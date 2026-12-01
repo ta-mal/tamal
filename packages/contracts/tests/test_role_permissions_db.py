@@ -1,7 +1,7 @@
 """What the database copies from the Tamal contract stays in step with it.
 
 app.role_permissions (SQL, read by the row-level security policies) says exactly what
-tamal_contracts.permissions says, and app.is_sync_flags accepts every tamal_contracts.pos.SyncFlag.
+tamal_contracts.permissions says, and app.sync_flags is exactly tamal_contracts.pos.SyncFlag.
 Change the contract and this fails until a migration follows.
 """
 
@@ -50,15 +50,15 @@ def test_policies_name_real_permissions(db_url: str) -> None:
     assert set(named) <= {p.value for p in Permission}
 
 
-def test_the_database_accepts_every_sync_flag_of_the_contract(db_url: str) -> None:
-    """A flag the contract has and the database lacks would refuse a sale that happened. The
-    database may know more flags than this branch of the contract (v0.2 adds two)."""
-    flags = [flag.value for flag in SyncFlag]
+def test_the_database_has_exactly_the_sync_flags_of_the_contract(db_url: str) -> None:
+    """A flag the contract has and the database lacks would refuse a sale that happened; one the
+    database has and the contract lacks could be stored and never read back."""
     with psycopg.connect(db_url) as conn:
-        each = conn.execute(
-            "select f, app.is_sync_flags(array[f]) from unnest(%s::text[]) f", (flags,)
-        ).fetchall()
-        unknown = conn.execute("select app.is_sync_flags(array['not_a_flag'])").fetchone()
-    assert [flag for flag, accepted in each if not accepted] == []
-    assert len(each) == len(flags)
-    assert unknown == (False,)
+        row = conn.execute("select app.sync_flags()").fetchone()
+        accepted = conn.execute(
+            "select app.is_sync_flags(app.sync_flags()), app.is_sync_flags(array['not_a_flag'])"
+        ).fetchone()
+    assert row is not None
+    assert sorted(row[0]) == sorted(flag.value for flag in SyncFlag)
+    assert len(set(row[0])) == len(row[0])
+    assert accepted == (True, False)

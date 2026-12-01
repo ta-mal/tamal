@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 29c0dfb4ca6f36245ec79bf0b067cb69bf70826c3463ed05aa936543c5ac90cd
+migrations_sha256: 6d8dcf6fbb4e4278a952ecb7d928f0d539bc807b68e469f077d09c19ab33a495
 """
 
 import datetime as dt
@@ -153,6 +153,9 @@ class OrderEventKind(StrEnum):
     precheck_printed = "precheck_printed"
     closed = "closed"
     receipt_printed = "receipt_printed"
+    print_failed = "print_failed"
+    print_rerouted = "print_rerouted"
+    reprinted = "reprinted"
     reopened = "reopened"
     cancelled = "cancelled"
 
@@ -907,6 +910,7 @@ class PosCheckRow(RowModel):
     updated_at: AwareDatetime
     version: int
     in_split: bool
+    gross: Cents
 
 
 class PosDeviceRow(RowModel):
@@ -973,6 +977,7 @@ class PosOrderRow(RowModel):
     channel_changed_at: AwareDatetime | None = None
     discount_changed_at: AwareDatetime | None = None
     split_changed_at: AwareDatetime | None = None
+    gross: Cents
 
 
 class PosOrderEventRow(RowModel):
@@ -1030,6 +1035,7 @@ class PosOrderLineRow(RowModel):
     version: int
     check_changed_at: AwareDatetime | None = None
     discount_changed_at: AwareDatetime | None = None
+    short_name: str | None = None
 
 
 class PosPaymentRow(RowModel):
