@@ -551,15 +551,31 @@ describe('the timer', () => {
     self.stop();
   });
 
-  it('wakes the push loop when the server answers again', async () => {
+  it('wakes the push loop when the server answers again after a real absence', async () => {
     const self = await started();
     self.connectivity.reportApi(false);
+    self.clock.now += 10_000;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(self.pusher.run).not.toHaveBeenCalled();
     self.connectivity.reportApi(true);
     await vi.advanceTimersByTimeAsync(20);
     expect(self.pusher.woken).toEqual(['online']);
     expect(self.pusher.run).toHaveBeenCalledTimes(1);
+    self.stop();
+  });
+
+  it('does not wake it for a server that dropped one request: that is no reason to hurry', async () => {
+    const self = await started();
+    // A push fails, the next small call answers: seen from here, the server blinked.
+    for (let blink = 0; blink < 5; blink += 1) {
+      self.connectivity.reportApi(false);
+      self.clock.now += 2000;
+      await vi.advanceTimersByTimeAsync(2000);
+      self.connectivity.reportApi(true);
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    // The loop is run (it answers "waiting" by itself), and never told to drop its pause.
+    expect(self.pusher.woken).toEqual([]);
     self.stop();
   });
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { es } from '../strings';
 import { Icon } from '../ui/Icon';
 import { OnlineDot } from './ConnectionBanner';
+import { OutboxChip } from './OutboxStatus';
 
 /** Sets the name of the tab or window, which is also what the frame announces after a navigation. */
 export function useDocumentTitle(title: string): void {
@@ -52,6 +53,8 @@ export function ScreenHeader({ title, wideTitle, subtitle, back, actions }: Scre
       </div>
       <div className="topbar-actions">
         <OnlineDot />
+        {/* What this device still has to send, on every screen of a device that sells (#143). */}
+        <OutboxChip />
         {actions}
       </div>
     </header>

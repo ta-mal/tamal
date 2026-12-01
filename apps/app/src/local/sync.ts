@@ -110,6 +110,12 @@ const PRUNE_EVERY_MS = 6 * 60 * 60 * 1000;
 /** A local change waits this long for the next one before a push is started. */
 const PUSH_SOON_MS = 250;
 const MAX_PAUSE_MS = 60_000;
+/**
+ * A server that was away this long and answers again is news for the push loop. One that
+ * dropped a request and answers the next is not: that is the loop's own failed push seen
+ * from outside, and its own pause stands, or every failure would be retried at once.
+ */
+const REAL_ABSENCE_MS = 10_000;
 
 function problemOf(error: unknown): SyncProblem {
   if (isPosError(error) && error.code === 'device_not_ready') return 'otherLocation';
@@ -306,6 +312,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
 
     start() {
       let wasOnline = connectionStatus(connectivity.getState()) === 'online';
+      let awaySince = wasOnline ? null : now();
+      let hadNoNetwork = false;
       let soon: ReturnType<typeof setTimeout> | undefined;
       let retry: ReturnType<typeof setTimeout> | undefined;
       let unwatch: (() => void) | undefined;
@@ -341,7 +349,10 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       };
       const stops = [
         connectivity.subscribe(() => {
-          const online = connectionStatus(connectivity.getState()) === 'online';
+          const status = connectionStatus(connectivity.getState());
+          const online = status === 'online';
+          if (!online && wasOnline) awaySince = now();
+          if (status === 'offline') hadNoNetwork = true;
           // The server stopped answering between two cycles: say so now, not at the next one
           // (there is none while it does not answer).
           if (!online && state.active && state.phase === 'idle' && state.problem === null) {
@@ -349,7 +360,12 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
           }
           if (online && !wasOnline) {
             notBefore = 0;
-            pusher?.wake?.('online');
+            // The device's own network came back, or the server after a real absence.
+            if (hadNoNetwork || now() - (awaySince ?? now()) >= REAL_ABSENCE_MS) {
+              pusher?.wake?.('online');
+            }
+            hadNoNetwork = false;
+            awaySince = null;
             tick('push');
           }
           wasOnline = online;

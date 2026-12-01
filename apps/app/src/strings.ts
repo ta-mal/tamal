@@ -292,11 +292,6 @@ export const es = {
     // is not news.
     syncing: 'Sincronizando…',
     syncingFirst: 'Descargando el menú y las mesas…',
-    /** Changes saved on the device that the server has not confirmed yet. */
-    pending: (count: number) =>
-      count === 1
-        ? 'Hay 1 cambio guardado en este dispositivo.'
-        : `Hay ${count} cambios guardados en este dispositivo.`,
     upgradeRequired: 'Hay que actualizar la app.',
     upgradeRequiredDetail: 'Puedes seguir vendiendo; lo de hoy se envía al actualizar.',
     notPaired: 'Este dispositivo ya no está vinculado.',
@@ -352,6 +347,116 @@ export const es = {
     chooseBody: 'Cada una dice lo que va a tener.',
     accessTitle: 'Tu acceso',
     accessLead: (role: string) => `Con el rol de ${role}, aquí puedes:`,
+  },
+
+  // ---- What this device still has to send to the server (#143) -----------------------------
+  outbox: {
+    /** The button in every screen's header. Short: it shares the bar with the title. */
+    chip: {
+      sent: 'Todo enviado',
+      waiting: (count: number) => `${count} por enviar`,
+      attention: 'Revisar envíos',
+    },
+    /**
+     * The button's name for a screen reader, which has no cloud to look at: a word of context
+     * and then exactly what the button shows.
+     */
+    chipLabel: {
+      sent: 'Envíos al servidor: Todo enviado',
+      waiting: (count: number) => `Envíos al servidor: ${count} por enviar`,
+      attention: 'Envíos al servidor: Revisar envíos',
+    },
+    count: (count: number) => (count === 1 ? '1 cambio por enviar' : `${count} cambios por enviar`),
+    /** `since` is `ago(...)`: "hace 12 min". */
+    oldest: (since: string) => `El más antiguo es de ${since}.`,
+    ago(ms: number): string {
+      const minutes = Math.floor(ms / 60_000);
+      if (minutes < 1) return 'hace un momento';
+      if (minutes < 60) return `hace ${minutes} min`;
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return `hace ${hours} h`;
+      const days = Math.floor(hours / 24);
+      return days === 1 ? 'hace 1 día' : `hace ${days} días`;
+    },
+    /** In the connection bar, after "Sin conexión." */
+    savedHere: (count: number, since: string) =>
+      count === 1
+        ? `1 cambio guardado en este dispositivo, de ${since}.`
+        : `${count} cambios guardados en este dispositivo; el más antiguo, de ${since}.`,
+    see: 'Ver',
+    sending: (count: number) => (count === 1 ? 'Enviando 1 cambio…' : `Enviando ${count} cambios…`),
+    allSent: 'Todo enviado.',
+    retrying: 'Se vuelve a intentar solo.',
+    /** The red bar: something a person has to look at. */
+    refusedBar: (count: number) =>
+      count === 1 ? '1 cambio no se pudo enviar.' : `${count} cambios no se pudieron enviar.`,
+    refusedBarDetail: 'Sigue guardado en este dispositivo.',
+    staleBar: 'Hay cambios sin enviar desde hace más de un día.',
+    staleBadge: 'Más de un día sin enviar',
+    signInBar: 'Hay que iniciar sesión de nuevo para enviar lo de este dispositivo.',
+    updateBar: 'Hay que actualizar la app para enviar lo de este dispositivo.',
+
+    sheetTitle: 'Envíos al servidor',
+    sheetSubtitle: 'Lo que se vendió en este dispositivo',
+    sentTitle: 'Todo enviado',
+    sentDetail: 'Lo que se hizo en este dispositivo ya está en el servidor.',
+    lastSync: (time: string) => `Última sincronización: ${time}`,
+    /** What "all sent" allows, on each kind of device. */
+    safe: {
+      suspended: 'Ya puedes cerrar la app o apagar la pantalla.',
+      throttled: 'Ya puedes cerrar esta pestaña.',
+      continues: 'Ya puedes cerrar la app.',
+    },
+    reason: {
+      going: 'Se están enviando.',
+      offline: 'No hay conexión. Se envían solos en cuanto vuelva.',
+      unreachable: 'El servidor no responde. Se vuelve a intentar solo.',
+      busy: 'El servidor pidió esperar un momento. Se vuelve a intentar solo.',
+      failed: 'El último envío falló. Se vuelve a intentar solo.',
+      signIn: 'Hay que iniciar sesión de nuevo para enviarlos.',
+      update: 'Hay que actualizar la app para enviarlos.',
+    },
+    retryIn: (seconds: number) =>
+      seconds < 60
+        ? `Siguiente intento en ${seconds} s.`
+        : `Siguiente intento en ${Math.ceil(seconds / 60)} min.`,
+    notLost: 'Nada se pierde: todo está guardado en este dispositivo.',
+    /** What a person must do while something waits, on each kind of device. */
+    keepOpen: {
+      suspended:
+        'Deja la app abierta y en pantalla hasta ver «Todo enviado». Con la pantalla apagada o en otra app, no se envía nada.',
+      throttled: 'Deja esta pestaña abierta hasta ver «Todo enviado».',
+      continues: 'Puedes minimizar la ventana, pero no cierres la app hasta ver «Todo enviado».',
+    },
+    sendNow: 'Enviar ahora',
+    sendingNow: 'Enviando…',
+    waitingTitle: 'Por enviar',
+    refusedTitle: 'No se pudieron enviar',
+    refusedLead:
+      'El servidor no los aceptó. Siguen guardados aquí y no detienen lo demás. Avisa a soporte.',
+    refusedDetail: 'Detalle para soporte',
+    retryRefused: 'Intentar de nuevo',
+    flaggedTitle: 'Para revisar',
+    flaggedLead: 'Se guardaron en el servidor con estas observaciones.',
+    andMore: (count: number) => (count === 1 ? 'y 1 más' : `y ${count} más`),
+    entity: {
+      order: (folio: string | null) => (folio === null ? 'Cuenta' : `Cuenta ${folio}`),
+      shift: 'Turno de caja',
+      cash_movement: 'Movimiento de caja',
+    },
+    attempts: (count: number) => (count === 1 ? '1 intento' : `${count} intentos`),
+    flags: {
+      totals_mismatch:
+        'Los importes del dispositivo no coincidían con los del servidor. Se guardaron los del servidor.',
+      unknown_menu_item: 'Tiene un platillo que ya no está en el menú.',
+      unknown_staff: 'La registró alguien que ya no está en el personal.',
+      permission_missing: 'Tiene una cancelación, un descuento o una reapertura sin autorización.',
+      business_date_adjusted: 'Su fecha de operación se ajustó al corte del restaurante.',
+      shift_closed: 'Llegó un pago de un turno de caja que ya estaba cerrado.',
+      clock_skew: 'El reloj del dispositivo estaba desfasado.',
+      duplicate_folio: 'Otra cuenta tiene el mismo folio ese día.',
+      sync_conflict: 'Dos dispositivos la cambiaron a la vez. Revisa sus pagos y totales.',
+    },
   },
 
   // ---- Printing: the jobs, wherever a person is in the app (#167) --------------------------

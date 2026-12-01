@@ -1,7 +1,8 @@
 import { type ApiClient, type ApiError, isApiError } from '@tamal/api-client';
 import { instantOf } from '@tamal/pos-documents';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import type { AuthProvider } from '../session/types';
-import { type LocalStore, q } from './index';
+import { type LocalStore, type OutboxSummary, q } from './index';
 import type { PushBatch } from './outbox';
 
 /**
@@ -117,6 +118,75 @@ export const PUSH_TIMINGS: PushTimings = {
 const MOST_DOCUMENTS_IN_A_PUSH = 100;
 /** Batches in one run. More wait for the next cycle, after a pull. */
 const MOST_BATCHES = 20;
+
+/** What a person is told about what this device still has to send. */
+export interface OutboxStatus {
+  /**
+   * - `sent`: everything sold here is on the server. The device can be closed.
+   * - `waiting`: some of it is on its way. Nothing for a person to do but keep the app open.
+   * - `attention`: something a person must look at: a document the server refused, a change
+   *   that has waited more than a day, a session to renew, an app to update.
+   */
+  tone: 'sent' | 'waiting' | 'attention';
+  /** Documents on their way. */
+  waiting: number;
+  /** Documents the server refused: kept on the device, shown to a person. */
+  refused: number;
+  /** When the oldest change that has not reached the server was made. */
+  oldestSince: number | null;
+  /** That was more than a day ago. */
+  stale: boolean;
+  /** A push is in the air right now. */
+  sending: boolean;
+  /** Why what waits is not going. Null: it is going, or nothing waits. */
+  reason: 'offline' | 'unreachable' | 'busy' | 'signIn' | 'update' | 'failed' | null;
+  /** When the loop tries again by itself. */
+  retryAt: number | null;
+}
+
+/** A change that has waited this long is said in red: a day's sales are not on the server. */
+export const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+const REASON_OF = {
+  unreachable: 'unreachable',
+  busy: 'busy',
+  unauthenticated: 'signIn',
+  upgradeRequired: 'update',
+  failed: 'failed',
+} as const satisfies Record<PushProblem, OutboxStatus['reason']>;
+
+export function outboxStatus(
+  summary: OutboxSummary | undefined,
+  push: PushState,
+  connection: ConnectionStatus,
+  nowMs: number,
+): OutboxStatus {
+  const waiting = summary?.waiting ?? 0;
+  const refused = summary?.refused ?? 0;
+  const oldestSince = summary?.oldestWaiting ?? summary?.oldestSince ?? null;
+  const stale = oldestSince !== null && nowMs - oldestSince > STALE_AFTER_MS;
+  const reason =
+    waiting === 0
+      ? null
+      : connection === 'offline'
+        ? 'offline'
+        : connection === 'serverUnreachable'
+          ? 'unreachable'
+          : push.problem === null
+            ? null
+            : REASON_OF[push.problem];
+  const attention = refused > 0 || stale || reason === 'signIn' || reason === 'update';
+  return {
+    tone: attention ? 'attention' : waiting > 0 ? 'waiting' : 'sent',
+    waiting,
+    refused,
+    oldestSince,
+    stale,
+    sending: push.phase === 'sending',
+    reason,
+    retryAt: waiting > 0 ? push.retryAt : null,
+  };
+}
 
 export interface PusherOptions {
   api: ApiClient;
