@@ -9,6 +9,7 @@ import type { SessionUser } from '../session/types';
 import { es } from '../strings';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { ErrorState, LoadingState } from '../ui/States';
+import { ToastSlot } from '../ui/ToastSlot';
 import { ConnectionBanner } from './ConnectionBanner';
 import { Navigation } from './Navigation';
 
@@ -97,6 +98,8 @@ function Frame({ user }: { user: SessionUser }) {
             </Suspense>
           </ErrorBoundary>
         </main>
+        {/* Messages appear at the bottom of the screen's area, clear of the navigation. */}
+        <ToastSlot of="frame" />
       </div>
       <RouteAnnouncer />
     </div>

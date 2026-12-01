@@ -128,7 +128,13 @@ A screen is built from the frame's pieces:
   the width of the app. What a phone cannot show beside the rest goes in a route or a `Sheet`.
 - `Sheet` for anything modal: a sheet from the bottom on a phone, a dialog from a tablet up.
 - `EmptyState`, `ErrorState`, `LoadingState` for the three states every list has.
-- `toasts.show(...)` from `useServices()` to confirm that something happened.
+- `toasts.show(...)` from `useServices()` to confirm that something happened. A toast never
+  covers the navigation, a screen's title or a bar of main actions: it appears just above a
+  `ToastSlot` (`ui/ToastSlot.tsx`), a line of no height. The frame has one at the bottom of
+  the screen's area and every `Sheet` has one above its buttons, so most screens do nothing.
+  A screen with a bar of its own at the bottom, or with a pane beside its main one, puts a
+  `<ToastSlot />` where a message does no harm (above that bar, at the bottom of the main
+  pane). One message at a time; while the on-screen keyboard is up it is lifted above it.
 - `usePermissions()` with `canCall(permissions, 'createWaste')` to hide a button.
 - ERP data: `useQuery(apiQuery(api, 'listSuppliers', { query }))`. POS data: the local
   database, never the network: read with `useLocal(q.floor())`, write with

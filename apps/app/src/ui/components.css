@@ -637,6 +637,30 @@
   pointer-events: none;
 }
 
+/*
+ * Where a toast goes when a surface offers a place for it (ToastSlot.tsx): a line of no
+ * height, and the message floats just above it. `--toast-gap` is what the surface leaves
+ * under the message (the home indicator, where the slot reaches the edge of the screen);
+ * `--toast-lift` is the on-screen keyboard (Toaster.tsx).
+ */
+.toast-slot {
+  position: relative;
+  flex: none;
+  height: 0;
+  z-index: 60;
+}
+
+.toast-slot > .toasts {
+  top: auto;
+  bottom: calc(8px + var(--toast-gap, 0px) + var(--toast-lift, 0px));
+  padding: 0 12px;
+}
+
+/* A sheet with no buttons under its content: the slot is at the very bottom of the sheet. */
+.sheet-box:not(.has-foot) > .toast-slot {
+  --toast-gap: var(--safe-bottom);
+}
+
 /* The two live regions around a toast: a long message wraps instead of leaving the screen. */
 .toasts > * {
   max-width: 100%;
