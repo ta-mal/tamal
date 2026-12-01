@@ -215,6 +215,11 @@ p {
   gap: var(--gap);
 }
 
+/* The pane scrolls; its children keep their height (a flex column would squash the chip row). */
+.menu-pane > * {
+  flex-shrink: 0;
+}
+
 .who {
   color: var(--muted);
 }
@@ -230,6 +235,10 @@ p {
   gap: var(--gap);
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.saved button {
+  flex: none;
 }
 
 .warning {

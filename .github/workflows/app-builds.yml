@@ -65,7 +65,7 @@ jobs:
 
       # Printing to a local TCP listener and the SQLite transactions, on this operating system.
       - name: Rust tests
-        run: cargo test --manifest-path apps/app/src-tauri/Cargo.toml -p tamal-native
+        run: cargo test --locked --manifest-path apps/app/src-tauri/Cargo.toml -p tamal-native
 
       # A build that prints a test ticket by itself on start, run against the mock API and a
       # fake printer: fetch, store in SQLite, print, then again with the API stopped.
@@ -167,3 +167,11 @@ jobs:
           -configuration Debug
           -destination 'generic/platform=iOS Simulator'
           CODE_SIGNING_ALLOWED=NO
+
+      # The plugin's socket code against a local TCP listener, inside an iOS simulator.
+      - name: Printer plugin tests
+        working-directory: packages/capacitor-printer
+        run: |
+          device=$(xcrun simctl list devices available | grep -m 1 -E "^ +iPhone" | grep -oE "[0-9A-F-]{36}")
+          echo "Simulator: $device"
+          xcodebuild test -scheme TamalCapacitorPrinter -destination "platform=iOS Simulator,id=$device"

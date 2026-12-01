@@ -31,6 +31,14 @@ android {
     lintOptions {
         abortOnError = false
     }
+    testOptions {
+        unitTests.all {
+            // Name each test in the CI log, so a green run shows what it proved.
+            testLogging {
+                events "passed", "failed", "skipped"
+            }
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
