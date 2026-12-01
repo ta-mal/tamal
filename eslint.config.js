@@ -76,5 +76,77 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // The POS data on the device has one way in: the local store (apps/app/src/local). A
+    // screen reads with `useLocal(q...)` and writes with `usePos()`; it never holds the
+    // database, a transaction or the functions that save a document, so it cannot skip the
+    // rules the write layer keeps (docs/tamal/06-local-data.md). The first group repeats the
+    // rule above, because a later rule replaces an earlier one for the same file.
+    files: ['apps/app/src/**/*.{ts,tsx}'],
+    ignores: ['apps/app/src/local/**', 'apps/app/src/db/**', 'apps/app/src/platform/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@tauri-apps/*',
+                '@capacitor/*',
+                '@capacitor-community/*',
+                '@tamal/capacitor-printer',
+                '@sqlite.org/*',
+              ],
+              message:
+                'Shell-specific packages are only imported in src/platform and src/db/drivers. Use getPlatform() (src/platform/types.ts).',
+            },
+            {
+              group: ['**/db/types', '**/db/schema', '**/db/drivers/*'],
+              message:
+                'Only the local store (src/local) talks to the database. Read with useLocal(q...) and write with usePos() (src/local/react.ts).',
+            },
+            {
+              group: ['**/local/*', '!**/local/index', '!**/local/react', '!**/local/sync'],
+              message:
+                'Import the local store from src/local/index (q, types) and src/local/react (useLocal, usePos): its inside is not for screens.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.property.name='openDatabase']",
+          message:
+            'Only the local store opens the database (src/app/services.ts hands it the door). Screens use useLocal and usePos.',
+        },
+      ],
+    },
+  },
+  {
+    // The one place that hands the local store its database, and its temporary pairing.
+    files: ['apps/app/src/app/services.ts'],
+    rules: {
+      'no-restricted-syntax': 'off',
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@tauri-apps/*',
+                '@capacitor/*',
+                '@capacitor-community/*',
+                '@tamal/capacitor-printer',
+                '@sqlite.org/*',
+              ],
+              message:
+                'Shell-specific packages are only imported in src/platform and src/db/drivers. Use getPlatform() (src/platform/types.ts).',
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettier,
 );

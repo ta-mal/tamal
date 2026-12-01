@@ -18,4 +18,5 @@ export {
   taxIncluded,
   totalsMatch,
 } from './money';
+export { cashDifference, type CashTendered, changeDue, countedCash, sumCentavos } from './cash';
 export { type DecimalLimits, MONEY_LIMITS, MoneyError } from './exact';

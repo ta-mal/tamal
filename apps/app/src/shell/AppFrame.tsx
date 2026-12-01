@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { paths } from '../app/paths';
 import { destinationsFor } from '../modules/access';
 import { ModuleLoadError } from '../modules/ModuleRoute';
+import { PrintAttention } from '../printing/PrintJobs';
 import { useSessionState } from '../session/useSession';
 import type { SessionUser } from '../session/types';
 import { es } from '../strings';
@@ -66,6 +67,8 @@ function Frame({ user }: { user: SessionUser }) {
       <Navigation destinations={destinations} user={user} />
       <div className="main">
         <ConnectionBanner />
+        {/* A ticket that did not print is said here, on every screen (printing/PrintJobs.tsx). */}
+        <PrintAttention />
         <main id="contenido" ref={main} tabIndex={-1} className="screen">
           {/* One broken screen leaves the navigation standing; going elsewhere clears it. */}
           <ErrorBoundary

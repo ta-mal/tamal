@@ -1,0 +1,120 @@
+import type { Order, OrderLine, Station } from '@tamal/api-client';
+import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
+import { destinationOf, reasonLabel, staffName, type TicketContext } from './context';
+import { formatClock, formatQty } from './format';
+import { paper } from './strings';
+
+/**
+ * The ticket a station cooks from ("comanda"): no prices, big letters, and a mark nobody can
+ * miss when it is an addition to a table already cooking or a cancellation of something sent.
+ *
+ * Which lines go to which station is not decided here: the caller (#166) groups the lines of
+ * one "enviar" by station and asks for one ticket per station.
+ */
+export interface KitchenTicketInput {
+  order: Order;
+  station: Pick<Station, 'id' | 'name'>;
+  /** The lines to prepare: the ones this "enviar" sends to this station. */
+  lines: readonly OrderLine[];
+  /**
+   * Lines this station already received that were voided since: printed under "NO PREPARAR",
+   * with the reason. A ticket with only these is a cancellation ticket.
+   */
+  voided?: readonly OrderLine[];
+  /**
+   * True when this station already got a ticket for this order. Left out, it is worked out
+   * from the order: some other line of this station has a `sent_at`.
+   */
+  addition?: boolean;
+  /** When the lines were sent (ISO): the time printed on the ticket. */
+  sentAt: string;
+  context: TicketContext;
+  /** Menu item id to its short kitchen name (`MenuItem.short_name`). */
+  shortNames?: Readonly<Record<string, string>>;
+}
+
+function isAddition(input: KitchenTicketInput): boolean {
+  if (input.addition !== undefined) return input.addition;
+  const printing = new Set([...input.lines, ...(input.voided ?? [])].map((line) => line.id));
+  return (input.order.lines ?? []).some(
+    (line) =>
+      line.station_id === input.station.id &&
+      line.sent_at !== undefined &&
+      line.sent_at !== null &&
+      !printing.has(line.id),
+  );
+}
+
+function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean): TicketBlock[] {
+  const name = input.shortNames?.[line.menu_item_id] ?? line.name;
+  // A hanging indent: a long name wraps under the name, not under the quantity.
+  const qty = `${formatQty(line.qty)} x `;
+  const blocks: TicketBlock[] = [
+    row(qty + name, '', { bold: true, size: 'tall', indent: qty.length }),
+  ];
+  for (const modifier of line.modifiers ?? []) {
+    const times = modifier.qty !== undefined && modifier.qty > 1 ? `${modifier.qty} x ` : '';
+    blocks.push(row(`   + ${times}${modifier.name}`, '', { indent: 2 }));
+  }
+  const note = line.note?.trim();
+  if (note !== undefined && note !== '') {
+    blocks.push(row(`   ** ${note.toLocaleUpperCase('es-MX')} **`, '', { bold: true, indent: 3 }));
+  }
+  if (line.seat !== undefined && line.seat !== null) {
+    blocks.push(text(`   ${paper.kitchen.seat(line.seat)}`));
+  }
+  if (voided && line.void) {
+    blocks.push(
+      text(`   ${paper.kitchen.reason(reasonLabel(input.context, line.void.reason_code))}`),
+    );
+    if (line.void.was_prepared) blocks.push(text(`   ${paper.kitchen.wasPrepared}`));
+  }
+  return blocks;
+}
+
+export function kitchenTicket(input: KitchenTicketInput): Ticket {
+  const { order, station, context } = input;
+  const voided = input.voided ?? [];
+  const destination = destinationOf(order);
+  const onlyVoids = input.lines.length === 0 && voided.length > 0;
+  const waiter = staffName(context, order.assigned_to);
+
+  const blocks: TicketBlock[] = [
+    center(station.name.toLocaleUpperCase('es-MX'), { bold: true, size: 'big' }),
+  ];
+  if (onlyVoids) {
+    blocks.push(center(paper.kitchen.voidTitle, { bold: true, size: 'tall', invert: true }));
+  } else if (isAddition(input)) {
+    blocks.push(center(paper.kitchen.addition, { bold: true, size: 'tall', invert: true }));
+  }
+  blocks.push(
+    center(destination, { bold: true, size: 'big' }),
+    row(paper.folio(order.folio), formatClock(input.sentAt, context.location.timezone)),
+  );
+  const guests =
+    order.guests !== undefined && order.guests !== null ? paper.guests(order.guests) : '';
+  if (waiter !== null) blocks.push(row(paper.kitchen.waiter(waiter), guests));
+  else if (guests !== '') blocks.push(row('', guests));
+  const orderNote = order.note?.trim();
+  if (orderNote !== undefined && orderNote !== '') {
+    blocks.push(text(paper.kitchen.orderNote(orderNote), { bold: true }));
+  }
+  blocks.push(rule());
+
+  for (const line of input.lines) blocks.push(...lineBlocks(input, line, false));
+
+  if (voided.length > 0) {
+    if (input.lines.length > 0) blocks.push(rule());
+    blocks.push(center(paper.kitchen.voidSection, { bold: true, size: 'tall', invert: true }));
+    for (const line of voided) blocks.push(...lineBlocks(input, line, true));
+  }
+
+  blocks.push(rule(), blank());
+  return {
+    kind: 'kitchen',
+    title: paper.kitchen.title(station.name, destination, order.folio),
+    blocks,
+    beep: true,
+    copyLabel: paper.copy,
+  };
+}

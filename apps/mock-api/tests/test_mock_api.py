@@ -311,6 +311,35 @@ def test_snapshot_push_pull() -> None:
     assert str(order.id) in {o["id"] for o in fresh["open_orders"]}
 
 
+def test_a_changed_menu_item_reaches_the_devices() -> None:
+    """A price changed in the back office shows up in the next pull, and in a new snapshot."""
+    snap = PosSnapshot.model_validate(
+        client.get("/v1/pos/snapshot", params={"location_id": LOC}).json()
+    )
+    item = snap.menu_items[0]
+    changed = client.patch(f"/v1/menu/items/{item.id}", json={"price": item.price + 500})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["version"] == item.version + 1
+
+    pulled = PullResponse.model_validate(
+        client.get("/v1/pos/sync/pull", params={"location_id": LOC, "cursor": snap.cursor}).json()
+    )
+    assert [(m.id, m.price) for m in pulled.changes.menu_items.upserts] == [
+        (item.id, item.price + 500)
+    ]
+    # Once pulled, it is not sent again; a new device gets it in its snapshot.
+    again = PullResponse.model_validate(
+        client.get("/v1/pos/sync/pull", params={"location_id": LOC, "cursor": pulled.cursor}).json()
+    )
+    assert again.changes.menu_items.upserts == []
+    fresh = PosSnapshot.model_validate(
+        client.get("/v1/pos/snapshot", params={"location_id": LOC}).json()
+    )
+    assert next(m.price for m in fresh.menu_items if m.id == item.id) == item.price + 500
+    # Put it back, so the other tests see the demo's menu.
+    client.patch(f"/v1/menu/items/{item.id}", json={"price": item.price})
+
+
 def test_a_sale_with_wrong_totals_is_stored_and_flagged() -> None:
     order = _new_order()
     wrong = order.model_copy(

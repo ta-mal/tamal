@@ -1,0 +1,53 @@
+/**
+ * The sums a cash drawer needs, for the client only: the server works its own out again from
+ * the documents (the shift report), so `money.py` has no twin of these. They are here, and not
+ * in the code that saves a payment or closes a shift, because no amount is ever added or
+ * subtracted outside this package. Exact like the rest: integers in, `bigint` in between, and
+ * a `MoneyError` instead of an amount the contract cannot carry.
+ */
+import type { Centavos, DenominationCount } from '@tamal/api-client';
+import { carried, integer, MoneyError, sum } from './exact';
+
+/** The sum of some amounts. Nothing gives 0. */
+export function sumCentavos(amounts: Iterable<Centavos>): Centavos {
+  const exact: bigint[] = [];
+  for (const amount of amounts) exact.push(integer(amount, 'amount'));
+  return carried(sum(exact), 'the sum') as Centavos;
+}
+
+/** What a cash payment is made of: what was applied to the check, the tip, what was handed over. */
+export interface CashTendered {
+  amount: Centavos;
+  /** 0 when left out. */
+  tip?: Centavos;
+  tendered: Centavos;
+}
+
+/**
+ * The change to give back: `tendered - amount - tip` (money rule 13). A `MoneyError` when the
+ * cash handed over does not cover the amount and the tip.
+ */
+export function changeDue(cash: CashTendered): Centavos {
+  const change =
+    integer(cash.tendered, 'tendered', 1n) -
+    integer(cash.amount, 'amount', 1n) -
+    integer(cash.tip ?? 0, 'tip', 0n);
+  if (change < 0n) throw new MoneyError('the cash handed over does not cover the amount and tip');
+  return carried(change, 'the change', 0n) as Centavos;
+}
+
+/** What the cashier counted: each denomination times how many of it. */
+export function countedCash(counted: readonly DenominationCount[]): Centavos {
+  const total = sum(
+    counted.map(
+      (each) => integer(each.denomination, 'denomination', 1n) * integer(each.count, 'count', 0n),
+    ),
+  );
+  return carried(total, 'the counted cash', 0n) as Centavos;
+}
+
+/** `counted - expected`: above 0 there is cash left over, below 0 some is missing. */
+export function cashDifference(counted: Centavos, expected: Centavos): Centavos {
+  const difference = integer(counted, 'counted', 0n) - integer(expected, 'expected');
+  return carried(difference, 'the difference') as Centavos;
+}

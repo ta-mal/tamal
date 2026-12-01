@@ -9,7 +9,10 @@ on:
     paths:
       - apps/app/**
       - packages/api-client/**
+      - packages/money/**
+      - packages/pos-documents/**
       - packages/escpos/**
+      - packages/tickets/**
       - packages/capacitor-printer/**
       - package.json
       - pnpm-lock.yaml
@@ -68,14 +71,15 @@ jobs:
       - name: Rust tests
         run: cargo test --locked --manifest-path apps/app/src-tauri/Cargo.toml -p tamal-native
 
-      # A build that prints a test ticket by itself on start, run against the mock API and a
-      # fake printer: fetch, store in SQLite, print, then again with the API stopped.
+      # A build that saves a test order and prints it by itself on start, then writes without
+      # pause. Run against the mock API and a fake printer: snapshot, SQLite, print; the app
+      # is killed while it writes and its database checked; then again with the API stopped.
       - name: Build the self-test app
         run: pnpm --filter @tamal/app tauri build --no-bundle
         env:
           VITE_SELFTEST_PRINTER: 127.0.0.1:9100
 
-      - name: Run it end to end (online, then offline)
+      - name: Run it end to end (online, killed while writing, then offline)
         run: node apps/app/scripts/desktop-smoke.mjs ${{ matrix.binary }}
 
       - name: Build the installable app
@@ -152,13 +156,22 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
 
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --locked --package tamal-mock-api
+
+      # The same self-test build as the desktop: it saves a test order and prints it by itself.
       - name: Build the web app and copy it into the iOS project
         run: |
           pnpm --filter @tamal/app build
           pnpm --filter @tamal/app exec cap sync ios
+        env:
+          VITE_SELFTEST_PRINTER: 127.0.0.1:9100
 
       - name: Build for the simulator
         run: >
@@ -167,7 +180,14 @@ jobs:
           -scheme App
           -configuration Debug
           -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build/ios
           CODE_SIGNING_ALLOWED=NO
+
+      # The app in a simulator against the mock API and a fake printer, on the phone's own
+      # SQLite: snapshot, a test order, print; killed while it writes and its database
+      # checked; then again with the API stopped.
+      - name: Run it end to end (online, killed while writing, then offline)
+        run: node apps/app/scripts/ios-smoke.mjs build/ios/Build/Products/Debug-iphonesimulator/App.app
 
       # The plugin's socket code against a local TCP listener, inside an iOS simulator.
       - name: Printer plugin tests

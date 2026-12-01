@@ -1,15 +1,19 @@
-"""The only memory the mock has: what POS devices pushed since it started.
+"""The only memory the mock has: what POS devices pushed since it started, and the menu items
+someone changed.
 
 Enough for a client to develop its sync loop against: push a document, pull it back, see it
 in the snapshot. A push is merged with the real rules (`tamal_pos_core`, the same engine the
 backend uses; docs/tamal/03-api-contract.md section 5), so two devices that touch one order
-get the conflicts and the flags they would get in production. Restart the mock to reset.
+get the conflicts and the flags they would get in production. A change to a menu item (a new
+price, sold out) is remembered too, so a device sees it arrive in its next pull. Restart the
+mock to reset.
 """
 
 import datetime as dt
 from dataclasses import replace
 from uuid import UUID
 
+from tamal_contracts.catalog import MenuItem
 from tamal_contracts.pos import CashMovement, Order, OrderStatus, Shift, ShiftStatus
 from tamal_contracts.sync import PushRequest, PushResult
 from tamal_mock_api import demo
@@ -30,6 +34,7 @@ class PosState:
         self.orders: dict[UUID, tuple[int, Order]] = {}
         self.shifts: dict[UUID, tuple[int, Shift]] = {}
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
+        self.menu: dict[UUID, tuple[int, MenuItem]] = {}
         # The demo documents go through the same merge, so what a device pulls is already in
         # the form the server keeps (lines by time, then id).
         seed = PushRequest(
@@ -67,6 +72,18 @@ class PosState:
         for movement in merged.cash_movements:
             self.cash[movement.id] = (self._next(), movement)
         return merged.results
+
+    def change_menu_item(self, item: MenuItem) -> None:
+        """Remember a changed menu item. It gets a sequence number, like a pushed document, so
+        the pull sends it to every device whose cursor is before it."""
+        self.menu[item.id] = (self._next(), item)
+
+    def menu_items(self) -> list[MenuItem]:
+        """The demo's menu, with the items that were changed since the mock started."""
+        return [self.menu[m.id][1] if m.id in self.menu else m for m in demo.MENU_ITEMS]
+
+    def menu_items_after(self, seq: int) -> list[MenuItem]:
+        return [m for s, m in sorted(self.menu.values(), key=lambda x: x[0]) if s > seq]
 
     def open_orders(self) -> list[Order]:
         return [o for _, o in self.orders.values() if o.status is OrderStatus.open]

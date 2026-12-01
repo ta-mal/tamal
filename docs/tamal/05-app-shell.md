@@ -22,13 +22,18 @@ apps/app/src/
   shell/                   AppFrame, Navigation (bar and rail), AccountMenu, ConnectionBanner,
                            ScreenHeader, Panes, shell.css
   ui/                      tokens.css (PROVISIONAL), base.css, components.css, Button, Sheet,
-                           Toaster, States (empty, error, loading), ErrorBoundary, Icon, theme.ts
+                           Toaster, States (empty, error, loading), ErrorBoundary, Icon, theme.ts,
+                           Field (text and select fields, forms.css)
   session/                 types.ts (AuthProvider, SessionUser), session.ts, demoAuth.ts (TEMPORARY)
   connectivity/            connectivity.ts (network and "does the API answer")
   data/                    queries.ts (TanStack Query over the API client)
+  local/                   the POS database on the device (#142): index.ts and react.ts are what
+                           a screen imports; the rest is its inside (06-local-data.md)
   platform/                types.ts (the interface), index.ts, shells/{capacitor,tauri,web}.ts
   screens/                 SignInScreen (TEMPORARY), StatusScreens, diagnostics/
-  db/, printing/           from the spike (#138), now reached through platform/
+  db/                      the door to SQLite (types.ts), one driver per shell, the migrations
+  printing/                the print queue, the printers of the device, the ticket preview
+                           and the jobs a person sees (#167, docs/tamal/07-printing.md)
 apps/app/e2e/              browser tests (Playwright): roles, frame, resilience, accessibility
 ```
 
@@ -46,7 +51,7 @@ Checked on the npm registry on 2026-12-01. Few on purpose.
 |---|---|---|---|
 | Routing | **React Router 8.5** (`react-router`, data mode) | The most used router for React, kept by a team inside Shopify; version 8 is from June 2026 and its last release from 2026-11-24. Nested routes, an error boundary per route, hash and path addresses from the same route table, `NavLink` marks the current place for screen readers. | TanStack Router 1.170: typed addresses, but no release since 2026-10-22 and an independent project. wouter: too small (no nested layouts). |
 | Server data (ERP) | **TanStack Query 5.108** | The standard for "ask the API, cache, retry, refetch". One place sets the rules for every screen: retry only when the server did not answer, pause while it cannot be reached. | SWR: fewer tools for mutations. Hand-written `useEffect`: every screen would redo it. |
-| App state | **None** | The session, connectivity and toasts are three small stores read with React's own `useSyncExternalStore`. The POS keeps its state in SQLite (#142). Add a state library only with a reason written here. | Zustand, Redux. |
+| App state | **None** | The session, connectivity, the sync engine and toasts are small stores read with React's own `useSyncExternalStore`. The POS keeps its state in SQLite and reads it with `useLocal`, which is TanStack Query over the local database (`06-local-data.md`). Add a state library only with a reason written here. | Zustand, Redux. |
 | Fonts | **Fontsource** (Inter, Bricolage Grotesque; Latin subset, 90 kB) | The mock's two typefaces, packaged in the app: a POS cannot fetch fonts from the internet. | A CDN (needs a network). The system font (zero bytes; see section 9). |
 | Browser tests | **Playwright 1.65** with **axe-core 4.14** | From Microsoft and Deque. Runs the built app in Chromium (Android, Windows, Chrome) and WebKit (iPhone, iPad, Mac). | Component tests in a simulated DOM: they cannot see layout, focus or contrast. |
 | Icons | **None** | 35 line icons drawn in `ui/Icon.tsx`. | An icon package: the design system (#134) decides. |
@@ -126,7 +131,8 @@ A screen is built from the frame's pieces:
 - `toasts.show(...)` from `useServices()` to confirm that something happened.
 - `usePermissions()` with `canCall(permissions, 'createWaste')` to hide a button.
 - ERP data: `useQuery(apiQuery(api, 'listSuppliers', { query }))`. POS data: the local
-  database (#142), never the network.
+  database, never the network: read with `useLocal(q.floor())`, write with
+  `usePos().addLine(...)`. The rules are in `06-local-data.md`, sections 3 and 4.
 
 Rules a screen follows:
 
@@ -198,31 +204,38 @@ Today there is one implementation, **temporary**: `session/demoAuth.ts` with
   list of the local database and whose `getToken('deviceAuth')` gives the device token.
   `userFromMe` has no twin for `PosStaff` yet: add `userFromStaff`. Which provider is active
   (account or PIN) is a decision of that ticket; `services.auth` is one field today.
-- **#142 (local database):** `connectivity` (`getState`, `subscribe`) is a store outside React
-  for the sync loop: `connectionStatus()` gives `online`, `offline` or `serverUnreachable`.
-  Every call through `services.api` reports to it by itself. `ConnectionBanner` is where
-  "sincronizando" and the count of changes waiting belong. `platform.openDatabase()` and
-  `db/open.ts` are the spike's, unchanged.
+- **#142 (local database), built:** `services.local` is the POS database on the device and
+  `services.sync` keeps it in step with the server, following `connectivity`. A screen reads
+  with `useLocal` and writes with `usePos` (`06-local-data.md`); nothing else holds the
+  database. `ConnectionBanner` says "Sincronizando…" when a sync lasts and how many changes are
+  saved on the device while offline. `services.pairing` is **temporary** (`local/demoPairing.ts`):
+  the device adopts the location of the first person who signs in with a POS role, until #141
+  pairs it for real.
 - **#164 (floor):** replace the placeholder route of `pos`/`floor` in `modules/pos/index.tsx`.
   The mock's "Para llevar" button in the navigation is not built: the navigation only holds
   places today. Add it as an action slot of `Navigation` when the floor screen needs it.
-- **#167 (printers):** the section `devices`/`printers` (`/dispositivos/impresoras`) is its
-  place, behind `devices.manage`. Printing goes through `platform.printer`
-  (`printing/transport.ts`); `platform.printer.isAvailable` is false in a browser.
+- **#167 (printers): built.** `/dispositivos/impresoras` is a real screen
+  (`modules/devices/printers/`), behind `devices.manage`. Anything that prints calls
+  `services.printing` (`printing/service.ts`), never the transport: a ticket becomes a job of
+  the print queue, and `PrintAttention` in the frame says, above every screen, when one did
+  not print. `platform.printer.connect()` is a conversation with a printer (write and read);
+  `platform.printer.isAvailable` is false in a browser. See `07-printing.md`.
 
 ## 6. The diagnostics screen
 
-`/diagnostico` is the proof screen of #138, restyled with the tokens and otherwise unchanged:
-fetch, store in SQLite, test order, ticket to a printer. It is outside the frame and needs no
-login, because on a new device it is where the server's address is typed before anyone can
-sign in. It is reached from the sign-in screen and from the account menu. The hardware
+`/diagnostico` is the proof screen of #138, restyled with the tokens and, since #142, on the
+app's real local database: it takes the snapshot, shows the menu from the device, saves a test
+order through the write layer and sends a ticket to a printer. "Base de datos local" shows what
+the device holds and has the two checks of `06-local-data.md`, section 7. It is outside the
+frame and needs no login, because on a new device it is where the server's address is typed
+before anyone can sign in. It is reached from the sign-in screen and from the account menu. The hardware
 checklist (`04-client-stack.md`, section 9) and the desktop end-to-end run in CI use it.
 
 ## 7. Tests
 
 | Command | What |
 |---|---|
-| `pnpm check` | lint, format, types and unit tests (Vitest): who sees what for every role, the session, the demo sign-in, connectivity, the query rules, the bar's "Más". |
+| `pnpm check` | lint, format, types and unit tests (Vitest): who sees what for every role, the session, the demo sign-in, connectivity, the query rules, the bar's "Más", and the local database (migrations, snapshot and pull, the read and write layers, conflicts, the mock API, a process killed while writing). |
 | `pnpm test:e2e` | the built app in Chromium and WebKit against the mock API (needs uv; once: `pnpm --filter @tamal/app exec playwright install chromium webkit`). |
 
 The browser tests check: each role's navigation and home, on a desktop and on a phone;
@@ -230,8 +243,10 @@ addresses that are not yours; the four layouts (which navigation, how many panes
 sheet opens); nothing wider than the screen and nothing tappable under 48 px, at each size
 and at 320 px; a rotation that lands in its final layout in one frame; safe areas (a notch and
 a home indicator are simulated); keyboard paths; reduced motion; the connection bar; a module
-that fails to load; the diagnostics screen; the content security policy; and axe-core (WCAG
-2.2 AA and best practices) on every kind of screen at four sizes in light and dark.
+that fails to load; the diagnostics screen; the content security policy; the local database in
+the browser (the menu after a restart with no network, a price and another device's order
+arriving with a pull, the page's process killed while it writes); and axe-core (WCAG 2.2 AA
+and best practices) on every kind of screen at four sizes in light and dark.
 
 CI runs them in the job "App in a browser (Playwright)" and keeps the screenshots of the
 shell (13 screens, four sizes, light and dark) as the artifact `app-shell-screenshots`.

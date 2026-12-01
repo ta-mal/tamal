@@ -3,7 +3,7 @@ name = "tamal-app"
 version = "0.1.0"
 description = "Tamal desktop shell (macOS and Windows)"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.83"
 publish = false
 
 # `native/` holds the printing and database code without Tauri, so it can be tested alone:

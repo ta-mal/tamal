@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import sqlite3InitModule, { type Database } from '@sqlite.org/sqlite-wasm';
-import type { Row, SqlStatement, SqlValue } from '../types';
+import { describeDurability, type Row, type SqlStatement, type SqlValue } from '../types';
 
 /**
  * SQLite compiled to WebAssembly (the SQLite project's own build), in a worker.
@@ -16,21 +16,40 @@ export type WorkerRequest =
   | { id: number; op: 'batch'; statements: readonly SqlStatement[] };
 
 export type WorkerResponse =
-  | { id: number; ok: true; rows?: Row[]; persistent?: boolean; version?: string }
+  | {
+      id: number;
+      ok: true;
+      rows?: Row[];
+      persistent?: boolean;
+      version?: string;
+      durability?: string;
+    }
   | { id: number; ok: false; error: string };
 
 let db: Database | undefined;
 
-async function open(): Promise<{ persistent: boolean; version: string }> {
+interface Opened {
+  persistent: boolean;
+  version: string;
+  durability: string;
+}
+
+/** SQLite's own defaults here, a rollback journal and `synchronous` FULL, are kept. */
+function durabilityOf(database: Database): string {
+  const pragma = (name: string) => database.selectValue(`PRAGMA ${name}`) as SqlValue | undefined;
+  return describeDurability(pragma('journal_mode'), pragma('synchronous'));
+}
+
+async function open(): Promise<Opened> {
   const sqlite3 = await sqlite3InitModule();
   const version = sqlite3.version.libVersion;
   try {
     const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'tamal' });
     db = new pool.OpfsSAHPoolDb('/tamal.db');
-    return { persistent: true, version };
+    return { persistent: true, version, durability: durabilityOf(db) };
   } catch {
     db = new sqlite3.oo1.DB(':memory:');
-    return { persistent: false, version };
+    return { persistent: false, version, durability: durabilityOf(db) };
   }
 }
 

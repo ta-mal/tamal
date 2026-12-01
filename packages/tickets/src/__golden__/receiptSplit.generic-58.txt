@@ -1,0 +1,40 @@
+       Taquería El Güero
+ Taquería El Güero S.A. de C.V.
+        RFC TEG200101AAA
+    Av. Juárez 123, Centro,
+       Guadalajara, Jal.
+       Tel. 33 0000 0000
+--------------------------------
+        TICKET DE VENTA
+Folio B-0012    01/12/2026 14:05
+Mesa 2 · 3 pers.     Atendió Ana
+--------------------------------
+8 Gringa                 $520.00
+10 Taco de asada         $350.00
+4 Cerveza                $220.00
+0.754 Taco al pastor      $21.11
+--------------------------------
+Descuento               -$111.11
+TOTAL                  $1,000.00
+Subtotal sin IVA         $862.07
+IVA 16% incluido         $137.93
+--------------------------------
+Cuenta 1/3               $333.34
+Cuenta 2/3               $333.33
+Cuenta 3/3               $333.33
+--------------------------------
+Efectivo (Cuenta 1)      $333.34
+   Propina                $50.00
+   Recibido              $400.00
+   Cambio                 $16.66
+Tarjeta 4821 (Cuenta 2)  $333.33
+   Propina                $33.33
+Efectivo (Cuenta 3)      $200.00
+   Recibido              $200.00
+Transferencia (Cuenta 3) $133.33
+Propinas                  $83.33
+--------------------------------
+    ¡Gracias por su visita!
+Este ticket no es un comprobante
+            fiscal.
+

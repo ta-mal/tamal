@@ -58,7 +58,8 @@
   color: var(--ok-text);
 }
 
-.diag-status-offline {
+.diag-status-offline,
+.diag-status-attention {
   color: var(--pending-text);
 }
 
@@ -253,6 +254,34 @@
 
 .diag-engine {
   color: var(--ink-2);
+}
+
+/* What the local database holds: a name and a value per row, the value free to wrap. */
+.diag-facts {
+  display: grid;
+  gap: 6px;
+  font-size: var(--t-sm);
+}
+
+.diag-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--gap);
+}
+
+.diag-facts dt {
+  color: var(--ink-2);
+}
+
+.diag-facts dd {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-local .note ul {
+  margin-top: 4px;
+  padding-left: 18px;
+  list-style: disc;
 }
 
 .diag-order {
