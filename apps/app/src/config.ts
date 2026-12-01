@@ -1,3 +1,5 @@
+import { MOCK_API_BASE_URL } from '@tamal/api-client';
+
 /**
  * Where the API lives.
  *
@@ -7,7 +9,7 @@
  */
 
 const STORAGE_KEY = 'tamal.apiBaseUrl';
-const BUILD_DEFAULT = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8600';
+const BUILD_DEFAULT = import.meta.env.VITE_API_BASE_URL ?? MOCK_API_BASE_URL;
 
 function readOverride(): string | null {
   try {

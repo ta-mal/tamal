@@ -1,6 +1,6 @@
 import { drawerKickBytes, PAPER_58MM, PAPER_80MM, renderKitchenTicket } from '@tamal/escpos';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchMe, fetchSnapshot } from './api';
+import { api } from './api';
 import { getApiBaseUrl, SELFTEST_PRINTER, setApiBaseUrl } from './config';
 import { openLocalDb } from './db/open';
 import {
@@ -59,10 +59,10 @@ export function App() {
   const refresh = useCallback(async (database: LocalDb) => {
     setStatus('syncing');
     try {
-      const me = await fetchMe();
+      const me = await api.call('getMe');
       const location = me.locations[0];
       if (!location) throw new Error('The user has no location.');
-      const snapshot = await fetchSnapshot(location.id);
+      const snapshot = await api.call('getPosSnapshot', { query: { location_id: location.id } });
       await saveSnapshot(database, me, snapshot, new Date());
       setState(await loadLocalState(database));
       setStatus('upToDate');

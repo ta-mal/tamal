@@ -1,3 +1,4 @@
+import { centavos } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import type { DraftLine } from '../db/store';
 import { uuidv7 } from '../uuid';
@@ -36,7 +37,7 @@ describe('ticketFromDraft', () => {
     id: uuidv7(),
     menu_item_id: menuItemId,
     name,
-    unit_price: 2800,
+    unit_price: centavos(2800),
     station_id: 's1',
     created_at: '2026-12-01T19:00:00.000Z',
   });

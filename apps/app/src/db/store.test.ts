@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Me, PosSnapshot } from '../api';
+import { type Centavos, centavos, type Me } from '@tamal/api-client';
 import { openTestDb } from './drivers/node.testing';
 import { migrate } from './schema';
-import { addDraftLine, clearDraft, listDraft, loadLocalState, saveSnapshot } from './store';
+import {
+  addDraftLine,
+  type CatalogSnapshot,
+  clearDraft,
+  listDraft,
+  loadLocalState,
+  saveSnapshot,
+} from './store';
 import type { LocalDb } from './types';
 
 const me: Me = {
@@ -10,13 +17,13 @@ const me: Me = {
   tenant: { id: 't1', name: 'Taquería de prueba' },
   role: 'owner',
   permissions: ['pos.sell'],
+  all_locations: false,
   locations: [{ id: 'loc1', name: 'Centro' }],
 };
 
-const snapshot: PosSnapshot = {
+const snapshot: CatalogSnapshot = {
   cursor: '7',
-  generated_at: '2026-12-01T13:00:00Z',
-  location: { id: 'loc1', name: 'Centro', timezone: 'America/Mexico_City' },
+  location: { id: 'loc1', name: 'Centro' },
   menu_categories: [
     { id: 'c2', name: 'Bebidas', sort_order: 2 },
     { id: 'c1', name: 'Tacos', sort_order: 1 },
@@ -27,7 +34,7 @@ const snapshot: PosSnapshot = {
       name: 'Taco al pastor',
       short_name: 'PASTOR',
       category_id: 'c1',
-      price: 2800,
+      price: centavos(2800),
       station_id: 's1',
       sort_order: 1,
       is_active: true,
@@ -38,7 +45,7 @@ const snapshot: PosSnapshot = {
       name: 'Agua de piña',
       short_name: null,
       category_id: 'c2',
-      price: 3000,
+      price: centavos(3000),
       station_id: null,
       sort_order: 2,
       is_active: true,
@@ -49,7 +56,7 @@ const snapshot: PosSnapshot = {
       name: 'Platillo archivado',
       short_name: null,
       category_id: 'c1',
-      price: 100,
+      price: centavos(100),
       station_id: null,
       sort_order: 3,
       is_active: false,
@@ -119,7 +126,7 @@ describe('snapshot', () => {
     await saveSnapshot(
       db,
       me,
-      { ...snapshot, menu_items: [{ ...first, price: 3200 }] },
+      { ...snapshot, menu_items: [{ ...first, price: centavos(3200) }] },
       new Date(),
     );
     const state = await loadLocalState(db);
@@ -130,7 +137,7 @@ describe('snapshot', () => {
     await saveSnapshot(db, me, snapshot, new Date('2026-12-01T19:00:00Z'));
     const first = snapshot.menu_items[0];
     if (!first) throw new Error('fixture');
-    const broken: PosSnapshot = {
+    const broken: CatalogSnapshot = {
       ...snapshot,
       // The same id twice breaks the primary key after the old rows were already deleted.
       menu_items: [first, first],
@@ -146,7 +153,8 @@ describe('snapshot', () => {
   it('refuses a price that is not an integer number of centavos', async () => {
     const first = snapshot.menu_items[0];
     if (!first) throw new Error('fixture');
-    const wrong = { ...snapshot, menu_items: [{ ...first, price: 28.5 }] };
+    // The types no longer let a float be money, so this is what a broken server would send.
+    const wrong = { ...snapshot, menu_items: [{ ...first, price: 28.5 as Centavos }] };
     await expect(saveSnapshot(db, me, wrong, new Date())).rejects.toThrow();
   });
 });
