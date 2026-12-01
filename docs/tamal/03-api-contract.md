@@ -379,8 +379,10 @@ The details the table leaves open, as the engine decides them:
    that is gone moves to the first check. Nothing sold and nothing paid leaves the order.
 4. **Status.** At the same `reopen_count`, closed beats cancelled: one device was paid, so the
    sale happened. `closed_at` and `cancelled_at` come with the status and are set once within
-   a `reopen_count`; if the device left one empty, the server uses that document's
-   `updated_at`. `merged_into_order_id` is set once.
+   a `reopen_count`. A closed order always has `closed_at` and a cancelled one `cancelled_at`:
+   if the device left it empty, the server takes the time of that document's last `closed` or
+   `cancelled` event, or its `updated_at` when there is none. A reopened order keeps whatever
+   the reopening device sent. `merged_into_order_id` is set once.
 5. **Order inside a document.** Lines and payments are listed by `created_at`, then `id`;
    events by `at`, then `id`. This is the line order the money rules use for ties. An id that
    appears twice in one document counts once (the first).
@@ -444,6 +446,10 @@ Flags show up for managers (`GET /v1/orders?flagged=true`), never for the waiter
 - No flag says "two devices disagreed and a manager should look" unless money shows it. Two
   full payments for one open order, or a check kept by rule 3, are stored without a flag.
 - `CashMovement` has no `flags`, so only the first answer for a movement carries its flags.
+- The merge does not look at text or at other documents. A blank `name`, `label` or
+  `reference`, which the models allow and the tables do not, passes through unchanged; and
+  two orders with the same `folio` on one business date are both stored, with no flag.
+  Whoever writes the merged documents has to deal with both.
 
 **What follows a push.** The server writes the audit log from the difference, projects closed
 orders into the sales fact tables, and emits the events that discount inventory: a sent line

@@ -30,6 +30,7 @@ from tamal_contracts.pos import (
     EqualPart,
     Order,
     OrderEvent,
+    OrderEventKind,
     OrderLine,
     OrderStatus,
     Payment,
@@ -132,6 +133,11 @@ def _merge_checks(last: Order, other: Order, payments: Sequence[Payment]) -> lis
     return checks
 
 
+def _last_event(order: Order, kind: OrderEventKind) -> dt.datetime:
+    """When the device's trail says it happened; without that event, its last change."""
+    return max((event.at for event in order.events if event.kind is kind), default=order.updated_at)
+
+
 def _status(old: Order, new: Order) -> dict[str, object]:
     old_key = (old.reopen_count, _STATUS_RANK[old.status])
     new_key = (new.reopen_count, _STATUS_RANK[new.status])
@@ -142,9 +148,9 @@ def _status(old: Order, new: Order) -> dict[str, object]:
         cancelled_at = cancelled_at if cancelled_at is not None else new.cancelled_at
     # The tables require the instant of a close or a cancellation; never refuse the sale for it.
     if source.status is OrderStatus.closed and closed_at is None:
-        closed_at = source.updated_at
+        closed_at = _last_event(source, OrderEventKind.closed)
     if source.status is OrderStatus.cancelled and cancelled_at is None:
-        cancelled_at = source.updated_at
+        cancelled_at = _last_event(source, OrderEventKind.cancelled)
     return {
         "status": source.status,
         "reopen_count": source.reopen_count,

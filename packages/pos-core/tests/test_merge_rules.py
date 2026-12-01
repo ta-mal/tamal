@@ -367,11 +367,20 @@ def test_a_close_beats_a_cancellation_of_the_same_order() -> None:
     assert (merged.closed_at, merged.cancelled_at) == (at(10), None)
 
 
-def test_a_close_without_its_instant_gets_the_documents_updated_at() -> None:
-    careless = order([], status=p.OrderStatus.closed, t=7)
-    assert server(careless).closed_at == at(7)
-    cancelled = order([], status=p.OrderStatus.cancelled, t=8)
-    assert server(cancelled).cancelled_at == at(8)
+def test_a_close_without_its_instant_takes_it_from_the_trail() -> None:
+    """The tables refuse a closed order with no `closed_at`; the sale is not refused for it."""
+    trail = [event(1, "closed", t=3), event(2, "receipt_printed", t=5), event(3, "closed", t=4)]
+    assert server(order([], status=p.OrderStatus.closed, events=trail, t=7)).closed_at == at(4)
+    gone = [event(1, "cancelled", t=6, by=MANAGER)]
+    cancelled = order([], status=p.OrderStatus.cancelled, events=gone, t=8)
+    assert server(cancelled).cancelled_at == at(6)
+    # with no such event, the document's last change
+    assert server(order([], status=p.OrderStatus.closed, t=7)).closed_at == at(7)
+    assert server(order([], status=p.OrderStatus.cancelled, t=8)).cancelled_at == at(8)
+    # and it does not depend on who arrives first
+    base = order([line(1)], payments=[payment(1, 1000)])
+    closed = edit(base, 10, status=p.OrderStatus.closed, events=[event(1, "closed", t=9)])
+    assert both_ways(base, closed, edit(base, 20, note="Listo")).closed_at == at(9)
 
 
 def test_the_order_an_order_was_merged_into_is_set_once() -> None:
