@@ -5,6 +5,7 @@ import { useServices } from '../../app/services';
 import { q } from '../../local/index';
 import { useLocal } from '../../local/react';
 import type { PairedDevice } from '../../pairing/pairing';
+import { PrintAttentionLocked } from '../../printing/PrintJobs';
 import { useSessionState } from '../../session/useSession';
 import { ConnectionBanner } from '../../shell/ConnectionBanner';
 import { useDocumentTitle } from '../../shell/ScreenHeader';
@@ -195,6 +196,8 @@ export function LockScreen({ device }: { device: PairedDevice }) {
   return (
     <div className="solo-frame">
       <ConnectionBanner />
+      {/* #167: a ticket that did not print is said here too, without saying which. */}
+      <PrintAttentionLocked />
       <main className={picked === null ? 'lock' : 'lock has-pick'}>
         <header className="lock-head">
           <span className="mark mark-lg" aria-hidden="true">

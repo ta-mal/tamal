@@ -341,6 +341,24 @@ function PrintJobsSheet() {
 }
 
 /**
+ * The same bar on a locked device (#141): that tickets did not print, never which, and no way
+ * to the list from there. The list is for a person who entered (`PrintAttention`).
+ */
+export function PrintAttentionLocked() {
+  const count = usePrintJobs().filter(needsAttention).length;
+  return (
+    <div role="status" className="print-bar-region">
+      {count > 0 && (
+        <div className="print-bar">
+          <Icon name="printer" />
+          <b>{es.printing.attention(count)}</b>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * The bar that says a ticket did not print, the sheet it opens and the element the system's
  * print dialog prints from. Rendered once, by the frame, above every screen.
  */
