@@ -1,0 +1,203 @@
+/*
+ * Pairing a device (#141): the code, the first download, and a device that was un-paired.
+ * The page itself (`.lock`, its head and foot) is the lock screen's: `screens/lock/lock.css`.
+ */
+
+.pair-form,
+.pair-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Six digits, spaced so they are read one by one against the manager's screen. */
+.pair-code .form-input {
+  font: 600 var(--t-2xl) / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+  text-align: center;
+  /* The spacing after the last digit would push the code off centre. */
+  padding-left: calc(12px + 0.3em);
+}
+
+.note.note-pending {
+  background: var(--pending-soft);
+  color: var(--pending-text);
+  font-weight: 600;
+}
+
+/* ---- the first download, step by step ---- */
+
+.pair-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 14px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.pair-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.pair-step + .pair-step {
+  border-top: 1px solid var(--line);
+}
+
+.pair-step-mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  color: var(--ink-2);
+}
+
+.pair-step-mark .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.6;
+}
+
+.pair-step-mark .spinner {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+.pair-step.is-done .pair-step-mark {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: var(--surface);
+}
+
+.pair-step.is-now .pair-step-mark {
+  border-color: var(--accent);
+}
+
+.pair-step.is-stopped .pair-step-mark {
+  border-color: var(--pending);
+  background: var(--pending-soft);
+  color: var(--pending-text);
+}
+
+.pair-step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 3px;
+  line-height: 1.3;
+}
+
+.pair-step.is-next .pair-step-text b {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.pair-step-text small {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* The bar: drawn by the app, so it is the same in every engine. */
+.pair-bar {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: var(--line);
+  color: var(--accent);
+}
+
+.pair-bar::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.pair-bar::-webkit-progress-value {
+  background: var(--ok);
+}
+
+.pair-bar::-moz-progress-bar {
+  background: var(--ok);
+}
+
+/*
+ * Without a value it is "working, no percentage": a band that travels. At rest (a person who
+ * asked for no motion) the band is simply there, in the middle.
+ */
+.pair-bar:indeterminate {
+  background-image: linear-gradient(
+    90deg,
+    var(--line) 0 40%,
+    var(--accent) 40% 60%,
+    var(--line) 60%
+  );
+  background-size: 300% 100%;
+  background-position: 50% 0;
+  animation: pair-travel 1.4s linear infinite;
+}
+
+.pair-bar:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+
+.pair-bar:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+
+@keyframes pair-travel {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* ---- a device that was un-paired ---- */
+
+.revoked {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 var(--gutter-right) calc(24px + var(--safe-bottom)) var(--gutter-left);
+}
+
+.revoked .state {
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.revoked-actions {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: auto;
+}
+
+.revoked-actions .btn-quiet {
+  align-self: center;
+}

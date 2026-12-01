@@ -1,0 +1,492 @@
+/*
+ * The lock screen of a paired device (#141): who are you, and your PIN. Also the pieces the
+ * pairing screen shares with it (the head, the foot).
+ *
+ * A phone shows one step at a time, with the PIN pad low on the screen where a thumb reaches
+ * it. From 760 px of app width both steps sit side by side in one card, and the pad stops
+ * growing: on a desktop it is the size of a hand, not of the window.
+ *
+ * Every size is a token; every layout rule asks the `app` container, never the screen.
+ */
+
+.lock {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 20px var(--gutter-right) calc(20px + var(--safe-bottom)) var(--gutter-left);
+}
+
+.lock > * {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 400px;
+}
+
+.lock-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  text-align: center;
+}
+
+.lock-head h1 {
+  font: 700 var(--t-2xl) / 1.1 var(--font-display);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.lock-head p {
+  overflow-wrap: anywhere;
+}
+
+.lock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lock-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: auto;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+/* A phone: the pad sits at the bottom, under the thumb; the name of the place stays on top. */
+.lock.has-pick .lock-card {
+  margin-top: auto;
+}
+
+.lock.has-pick .lock-foot {
+  margin-bottom: 0;
+}
+
+.lock-who,
+.lock-pin {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Sections that receive focus when their step comes on screen: no ring around a whole step. */
+.lock-who:focus,
+.lock-pin:focus {
+  outline: none;
+}
+
+.lock:not(.has-pick) .lock-pin,
+.lock.has-pick .lock-who {
+  display: none;
+}
+
+.lock-eyebrow {
+  font-size: var(--t-xs);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+/* ---- the people ---- */
+
+.who-grid {
+  display: grid;
+  /* Two across on a phone; one when the names are large (200 % text) or the phone is small. */
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+  gap: 10px;
+}
+
+.who-grid li {
+  display: flex;
+}
+
+.who-card {
+  flex: 1;
+  min-width: 0;
+  min-height: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  transition:
+    transform 0.08s var(--ease),
+    border-color 0.08s;
+}
+
+.who-card:active:not(:disabled) {
+  transform: scale(0.98);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.who-card[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.who-card:disabled {
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.who-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+.who-text b {
+  font-size: var(--t-lg);
+  overflow-wrap: anywhere;
+}
+
+.who-text small {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+/* ---- the PIN ---- */
+
+.lock-pin {
+  align-items: center;
+  gap: 14px;
+}
+
+.pin-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--tap);
+}
+
+.pin-who .avatar.is-empty {
+  background: var(--line-strong);
+  color: var(--ink);
+}
+
+.pin-who-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  line-height: 1.25;
+}
+
+.pin-who-text b {
+  font-size: var(--t-lg);
+  overflow-wrap: anywhere;
+}
+
+.pin-who-text small {
+  font-size: var(--t-sm);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.pin-pad {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.pin-dots {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 20px;
+}
+
+.pin-dots i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+}
+
+.pin-dots i.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+/* Wrong: a different shape (a bar, not a ring) and a shake, besides the colour and the words. */
+.pin-dots.is-error {
+  animation: pin-shake 0.32s;
+}
+
+.pin-dots.is-error i {
+  height: 4px;
+  border-radius: 2px;
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+@keyframes pin-shake {
+  25% {
+    transform: translateX(-6px);
+  }
+
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+.pin-msg {
+  min-height: 2.6em;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.pin-msg.is-error {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.pin-msg .icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.pin-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  /* The size of a hand, whatever the window: a desktop does not stretch it. */
+  max-width: 300px;
+}
+
+.pin-key {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  font: 600 1.4rem / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The answer to a finger is at once, and does not wait for a transition to start. */
+.pin-key:active:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  transform: scale(0.97);
+}
+
+.pin-key:disabled {
+  opacity: 0.45;
+}
+
+.pin-key-fn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font: 600 var(--t-sm) / 1 var(--font-body);
+}
+
+.pin-key-enter:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.pin-key .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---- from a tablet up: the people and the pad side by side, in one card ---- */
+
+@container app (min-width: 760px) {
+  .lock > * {
+    max-width: 720px;
+  }
+
+  .lock .lock-card,
+  .lock.has-pick .lock-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 28px;
+    margin-top: 0;
+    padding: 28px;
+    border-radius: var(--r-xl);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
+  }
+
+  .lock .lock-foot,
+  .lock.has-pick .lock-foot {
+    margin-bottom: auto;
+  }
+
+  .lock:not(.has-pick) .lock-pin,
+  .lock.has-pick .lock-who {
+    display: flex;
+  }
+
+  .who-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .who-card {
+    min-height: 64px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    background: var(--surface-2);
+    box-shadow: none;
+  }
+
+  .who-text {
+    flex: 1;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  /* Both steps are on screen: tapping another name is the way to change. */
+  .lock .pin-change {
+    display: none;
+  }
+
+  /* A long list of people scrolls the page; the pad stays where the hand is. */
+  .lock-pin {
+    position: sticky;
+    top: 0;
+  }
+}
+
+/* ---- a short window: a phone on its side, a small phone, half of a split screen ---- */
+
+@container app (max-height: 700px) {
+  .lock {
+    gap: 12px;
+    padding-top: 12px;
+    padding-bottom: calc(12px + var(--safe-bottom));
+  }
+
+  .lock-head .mark {
+    display: none;
+  }
+
+  .pin-key {
+    min-height: 52px;
+  }
+
+  .lock-pin,
+  .pin-pad {
+    gap: 10px;
+  }
+}
+
+@container app (max-height: 560px) {
+  .pin-key {
+    min-height: var(--tap);
+  }
+
+  .lock-head h1 {
+    font-size: var(--t-xl);
+  }
+
+  .pin-msg {
+    min-height: 1.4em;
+  }
+}
+
+/*
+ * A phone on its side: wide enough for both steps, and barely taller than the pad. The pad
+ * must fit without scrolling, so everything that only repeats what is on screen steps aside:
+ * the name of the place goes to one line, and the row that says who was chosen goes (the
+ * list beside it shows it). The people scroll on their own.
+ */
+@container app (min-width: 760px) and (max-height: 480px) {
+  .lock {
+    gap: 6px;
+    padding-top: 6px;
+    padding-bottom: calc(6px + var(--safe-bottom));
+  }
+
+  .lock-head {
+    flex-direction: row;
+    justify-content: center;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .lock-head h1 {
+    font-size: var(--t-lg);
+  }
+
+  .lock .lock-card,
+  .lock.has-pick .lock-card {
+    padding: 10px 16px;
+    gap: 16px;
+  }
+
+  .lock-who {
+    max-height: calc(100cqh - 76px - var(--safe-top) - var(--safe-bottom));
+    overflow-y: auto;
+  }
+
+  .lock .pin-who,
+  .lock .lock-foot {
+    display: none;
+  }
+
+  .lock-pin,
+  .pin-pad {
+    gap: 6px;
+  }
+
+  .pin-keys {
+    gap: 6px;
+  }
+}
+
+@media (hover: hover) {
+  .who-card:hover:not(:disabled),
+  .pin-key:hover:not(:disabled, .pin-key-fn) {
+    border-color: var(--accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .who-card:active:not(:disabled),
+  .pin-key:active:not(:disabled) {
+    transform: none;
+  }
+}

@@ -9,6 +9,8 @@ import { getApiBaseUrl, SELFTEST_PRINTER, setApiBaseUrl } from '../../config';
 import type { DraftLine } from '../../db/store';
 import { type DatabaseInfo, type PosCommands, q } from '../../local/index';
 import { useLocal, useSyncStatus } from '../../local/react';
+import { selfTestSecureStore } from '../../pairing/selfTest';
+import { usePairing } from '../../pairing/usePairing';
 import { getPref, setPref } from '../../prefs';
 import { selfTestConversation } from '../../printing/selfTest';
 import { ticketFromDraft } from '../../printing/ticket';
@@ -93,6 +95,7 @@ function draftOf(order: Order | null | undefined): DraftLine[] {
  */
 export function DiagnosticsScreen() {
   const { api, local, sync, pairing, platform } = useServices();
+  const pairingState = usePairing();
   const session = useSessionState();
   const syncStatus = useSyncStatus();
   const [database, setDatabase] = useState<DatabaseInfo | null>(null);
@@ -316,13 +319,25 @@ export function DiagnosticsScreen() {
       // Then the way back: a page through the real driver, which listens to the printer.
       const address = parsePrinterAddress(SELFTEST_PRINTER);
       if (address) await selfTestConversation(platform.printer, address).catch(() => undefined);
+      // #141: then the protected store of this system, through the same door the device
+      // credential uses, and its verdict as one more page.
+      if (address) {
+        await selfTestSecureStore(platform.secrets, platform.printer, address).catch(
+          () => undefined,
+        );
+      }
       // Then write without pause: the script that runs this build kills it in the middle.
       setBurstNow(true);
     })();
   }, [pos, settled, items, openOrders.isPending, order, addToOrder, printOrder, platform]);
 
+  // #141: a paired device keeps the server it was paired with. Its credential is only ever
+  // sent there, so the address cannot be changed from under it: un-pair first.
+  const serverFixed = pairingState.status === 'paired' && !pairingState.revoked;
+  const tenantName = session.status === 'signedIn' ? session.user.tenant.name : '';
+
   const saveSettings = () => {
-    setApiBaseUrl(apiUrl);
+    if (!serverFixed) setApiBaseUrl(apiUrl);
     setPref('printer', printer.trim());
     setPref('paper', paper);
     setPref('bigMenu', bigMenu ? '1' : '0');
@@ -351,10 +366,9 @@ export function DiagnosticsScreen() {
       <main className="diag-menu">
         {location && (
           <p className="diag-who">
-            <strong>
-              {session.status === 'signedIn' ? session.user.tenant.name : location.name}
-            </strong>
-            {session.status === 'signedIn' ? ` · ${location.name}` : ''}
+            {/* A person who entered with a PIN has no restaurant name yet (#141): the location. */}
+            <strong>{(session.status === 'signedIn' && tenantName) || location.name}</strong>
+            {session.status === 'signedIn' && tenantName !== '' ? ` · ${location.name}` : ''}
             {session.status === 'signedIn' && (
               <>
                 <br />
@@ -439,10 +453,12 @@ export function DiagnosticsScreen() {
               autoCorrect="off"
               spellCheck={false}
               value={apiUrl}
+              readOnly={serverFixed}
               onChange={(event) => {
                 setApiUrl(event.target.value);
               }}
             />
+            {serverFixed && <small>{es.settings.apiUrlPaired}</small>}
           </label>
           <label>
             {es.settings.printer}
