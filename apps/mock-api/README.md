@@ -21,8 +21,11 @@ What it does:
   same conflicts and flags as in production. It knows the demo's menu and staff, so an
   unknown item or a void without permission is flagged; it does not check the business date.
   Restart to reset.
-- **Forgets everything else.** A create echoes what it would have saved; an update returns the
-  demo row with your change applied.
+- **Remembers a changed menu item.** `PATCH /v1/menu/items/{id}` (a new price, `is_available`
+  false) is kept, and every POS device gets the row in its next pull: change a price in `/docs`
+  and watch it arrive on a tablet.
+- **Forgets everything else.** A create echoes what it would have saved; any other update
+  returns the demo row with your change applied.
 
 Demo PINs (mock only): Marisol 1111 (manager), Beto 2222 (cashier), Ana 3333 (waiter),
 Chuy 4444 (kitchen). The snapshot carries their PBKDF2 verifiers, so offline PIN login can be
