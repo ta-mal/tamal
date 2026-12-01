@@ -62,7 +62,10 @@ interface Device {
   open(): { pairing: DevicePairing; local: LocalStore; api: Pick<ApiClient, 'call'> };
 }
 
-function device(db: TestDb = openTestDb()): Device {
+/** A database that keeps what is written to it, as every installed app has. */
+const durable = (db: TestDb): TestDb => ({ ...db, persistent: true });
+
+function device(db: TestDb = durable(openTestDb())): Device {
   const secrets = memorySecrets();
   const prefs = memoryPrefs();
   const server: Device['server'] = {
@@ -344,7 +347,7 @@ describe('a protected store that does not answer', () => {
     one.secrets.broken.reads = true;
     const { pairing } = one.open();
     await pairing.start();
-    expect(pairing.getState()).toEqual({ status: 'unavailable' });
+    expect(pairing.getState()).toEqual({ status: 'unavailable', what: 'credential' });
     expect(pairing.token()).toBeNull();
     expect(pairing.context()).toBeNull();
     // Nothing can be paired over a store that was not read: it might hold a credential.
@@ -367,6 +370,51 @@ describe('a protected store that does not answer', () => {
       expect(pairing.getState(), junk).toEqual({ status: 'unpaired', lostData: false });
       expect(pairing.token()).toBeNull();
     }
+  });
+});
+
+describe('a database that keeps nothing (a browser tab whose storage another tab holds)', () => {
+  it('is not a database to sell from: a paired device says so instead of opening empty', async () => {
+    const { one } = await pairedDevice();
+    // The same device, opened where the database is only in memory.
+    const tab = device(openTestDb());
+    tab.secrets.values.set('deviceCredential', one.secrets.values.get('deviceCredential') ?? '');
+    const { pairing } = tab.open();
+    await pairing.start();
+    // Not "lost its data", not "not paired": nothing is decided.
+    expect(pairing.getState()).toEqual({ status: 'unavailable', what: 'database' });
+    expect(pairing.token()).toBeNull();
+    expect(pairing.context()).toBeNull();
+    expect(tab.secrets.values.get('deviceCredential')).toBe(
+      one.secrets.values.get('deviceCredential'),
+    );
+  });
+
+  it('is not paired at all: the code is not spent on a device that would forget it', async () => {
+    const tab = device(openTestDb());
+    const { pairing } = tab.open();
+    await pairing.start();
+    await expect(pairing.pair({ code: '482913', name: 'Caja 1' })).rejects.toMatchObject({
+      reason: 'database',
+    });
+    expect(tab.server.calls).toEqual([]);
+    expect(tab.secrets.values.size).toBe(0);
+  });
+
+  it('a database that cannot be opened at all is the same, for a paired device', async () => {
+    const { one } = await pairedDevice();
+    const broken = createLocalStore({ open: () => Promise.reject(new Error('disk')) });
+    const pairing = createPairing({
+      secrets: one.secrets,
+      prefs: one.prefs,
+      local: broken,
+      api: () => ({ call: vi.fn() }),
+      serverUrl: () => SERVER,
+      platform: 'android',
+      appVersion: '0.1.0',
+    });
+    await pairing.start();
+    expect(pairing.getState()).toEqual({ status: 'unavailable', what: 'database' });
   });
 });
 

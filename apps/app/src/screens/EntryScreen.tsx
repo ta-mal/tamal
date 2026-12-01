@@ -21,7 +21,7 @@ import { SignInScreen } from './SignInScreen';
 export function EntryScreen() {
   const pairing = usePairing();
   if (pairing.status === 'loading') return <Waiting />;
-  if (pairing.status === 'unavailable') return <StoreErrorScreen />;
+  if (pairing.status === 'unavailable') return <StoreErrorScreen what={pairing.what} />;
   if (pairing.status === 'unpaired') return <SignInScreen />;
   if (pairing.revoked) return <RevokedScreen />;
   return <PairedEntry device={pairing.device} />;

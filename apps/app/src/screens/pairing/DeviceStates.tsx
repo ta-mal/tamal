@@ -13,22 +13,27 @@ import { EmptyState, ErrorState } from '../../ui/States';
 import './pairing.css';
 
 /**
- * The device's protected store did not answer when the app opened. Nothing is decided: the
- * device may well be paired. It says so and tries again; it never offers to "start over".
+ * The app could not read what it needs to know whether this device is paired: its protected
+ * store did not answer, or (a paired device in a browser) its database is held by another
+ * tab. Nothing is decided: the device may well be paired, with sales on it. It says so and
+ * tries again; it never offers to "start over".
  */
-export function StoreErrorScreen() {
+export function StoreErrorScreen({ what }: { what: 'credential' | 'database' }) {
   const { pairing } = useServices();
-  useDocumentTitle(es.pairing.storeErrorTitle);
+  const title = what === 'database' ? es.pairing.databaseErrorTitle : es.pairing.storeErrorTitle;
+  useDocumentTitle(title);
   return (
     <main className="solo">
       <ErrorState
         level={1}
-        title={es.pairing.storeErrorTitle}
+        title={title}
         onRetry={() => {
-          void pairing.start();
+          // The database is opened once per run of the app: only a new run opens it again.
+          if (what === 'database') window.location.reload();
+          else void pairing.start();
         }}
       >
-        {es.pairing.storeErrorBody}
+        {what === 'database' ? es.pairing.databaseErrorBody : es.pairing.storeErrorBody}
       </ErrorState>
     </main>
   );

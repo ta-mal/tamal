@@ -360,6 +360,8 @@ export const es = {
         'Ese código es de otra sucursal, y este dispositivo guarda cambios sin enviar de la anterior. No se vinculó, para no perderlos: pide un código de la sucursal anterior.',
       storage:
         'El servidor aceptó el código, pero este dispositivo no pudo guardar su credencial. Pide un código nuevo e intenta otra vez.',
+      database:
+        'Este dispositivo no puede guardar datos ahora, así que no se vinculó y el código sigue sirviendo. Si la app está abierta en otra pestaña o ventana, ciérrala y vuelve a intentar.',
       failed: 'No se pudo vincular. Intenta otra vez; si sigue igual, pide un código nuevo.',
     },
     // The first download, step by step.
@@ -385,7 +387,7 @@ export const es = {
     upgradeRequired: 'Hay que actualizar la app para terminar de preparar este dispositivo.',
     otherLocation:
       'Este dispositivo guarda cambios sin enviar de otra sucursal. Vincúlalo de nuevo a esa sucursal para enviarlos.',
-    retry: 'Reintentar',
+    retry: 'Reintentar la descarga',
     readyTitle: 'Listo. Este dispositivo ya puede vender',
     readyBody: 'Lo que se necesita para vender está guardado aquí: funciona también sin internet.',
     continue: 'Entrar con PIN',
@@ -393,6 +395,9 @@ export const es = {
     storeErrorTitle: 'No pudimos leer la credencial de este dispositivo',
     storeErrorBody:
       'El almacén seguro del sistema no respondió. No se borró nada. Intenta de nuevo; si sigue igual, reinicia el dispositivo.',
+    databaseErrorTitle: 'No pudimos abrir los datos de este dispositivo',
+    databaseErrorBody:
+      'No se borró nada. Si la app está abierta en otra pestaña o ventana, ciérrala. Luego vuelve a abrir la app.',
     // A device the server no longer knows.
     revokedTitle: 'Este dispositivo ya no está vinculado',
     revokedBody:
@@ -470,6 +475,7 @@ export const es = {
   // ---- #141: the paired devices of the restaurant (/dispositivos/vinculados) ----------------
   pairedDevices: {
     title: 'Dispositivos vinculados',
+    listTitle: 'Dispositivos que pueden vender',
     add: 'Vincular un dispositivo',
     emptyTitle: 'Todavía no hay dispositivos vinculados',
     emptyBody: 'Vincula la primera tablet o caja con un código.',
@@ -831,6 +837,24 @@ export const es = {
     /** `id` is the start of the device's id; `prefix` starts its folios. */
     deviceValue: (id: string, prefix: string | null) =>
       prefix === null ? `${id} · sin vincular` : `${id} · folios ${prefix}-`,
+    // #141: the pairing of this device, and where its credential is kept.
+    pairing: 'Vinculación',
+    pairingValue: (state: 'paired' | 'revoked' | 'unpaired' | 'unavailable', store: string) =>
+      `${
+        {
+          paired: 'Vinculado',
+          revoked: 'Desvinculado por el servidor',
+          unpaired: 'Sin vincular',
+          unavailable: 'No se pudo leer',
+        }[state]
+      } · credencial en ${store}`,
+    secretStores: {
+      keychain: 'el Llavero de iOS',
+      keystore: 'el Keystore de Android',
+      credentialStore: 'el almacén de credenciales del sistema',
+      browserEncrypted: 'el navegador, cifrada (no es un almacén protegido)',
+      browserPlain: 'el navegador, sin cifrar',
+    },
     catalog: 'Catálogo',
     catalogValue: (items: number, tables: number, staff: number) =>
       `${items} platillos · ${tables} mesas · ${staff} personas`,

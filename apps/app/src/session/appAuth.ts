@@ -59,7 +59,8 @@ export function createAppAuth({ demo, pin, pairing }: AppAuthOptions): AppAuth {
     async restore() {
       await pairing.start();
       // A device that holds a credential is a POS: it opens locked, whoever used it last.
-      if (pairing.getState().status === 'paired') return null;
+      // So does one whose protected store could not be read: it may hold one.
+      if (pairing.getState().status !== 'unpaired') return null;
       const user = await demo.restore();
       via = user === null ? null : 'account';
       return user;

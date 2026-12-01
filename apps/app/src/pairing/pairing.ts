@@ -1,5 +1,5 @@
 import { type ApiClient, type DevicePlatform, isApiError } from '@tamal/api-client';
-import { type LocalStore, q } from '../local/index';
+import { type DatabaseInfo, type LocalStore, q } from '../local/index';
 import type { SyncContext, SyncEngine } from '../local/sync';
 import type { KeyValueStore, PlatformKind, SecretStore } from '../platform';
 import { type DeviceCredential, readCredential, writeCredential } from './credential';
@@ -14,7 +14,9 @@ import { type DeviceCredential, readCredential, writeCredential } from './creden
  * The states, and why there is no "half paired" one:
  *
  *   loading      the protected store is being read (the app just opened)
- *   unavailable  the store could not be read. NOT "unpaired": nothing is decided, try again
+ *   unavailable  the protected store could not be read, or the device holds a credential and
+ *                its database cannot keep anything (a browser whose storage another tab
+ *                holds). NOT "unpaired": nothing is decided, and nothing may be sold
  *   unpaired     no credential. `lostData`: there is one, but the local database is not the
  *                one it was made for (the app was reinstalled): it must be paired again
  *   paired       a credential. Whether the first snapshot is on the device is the sync
@@ -39,7 +41,7 @@ export interface PairedDevice {
 
 export type PairingState =
   | { status: 'loading' }
-  | { status: 'unavailable' }
+  | { status: 'unavailable'; what: 'credential' | 'database' }
   | { status: 'unpaired'; lostData: boolean }
   | { status: 'paired'; device: PairedDevice; revoked: boolean };
 
@@ -57,6 +59,8 @@ export type PairFailure =
   | 'otherLocation'
   /** The server accepted the code and this device could not keep the credential. */
   | 'storage'
+  /** This device cannot keep data at all right now (a browser tab without its storage). */
+  | 'database'
   | 'failed';
 
 export class PairingError extends Error {
@@ -109,6 +113,13 @@ export interface PairingOptions {
   serverUrl: () => string;
   platform: DevicePlatform;
   appVersion: string;
+  /**
+   * FOR BROWSER TESTS ONLY. True lets a device be paired on a database that is kept in
+   * memory. The test browser for the iPhone's engine (Playwright's WebKit) has no file
+   * storage at all, and without this nothing of the lock screen could be tested in it. A
+   * device paired like that forgets everything when the page is reloaded.
+   */
+  acceptsVolatileDatabase?: () => boolean;
   now?: () => number;
 }
 
@@ -167,6 +178,10 @@ export function createPairing(options: PairingOptions): DevicePairing {
   let pairing: Promise<PairedDevice> | null = null;
   let checking: Promise<'paired' | 'revoked' | 'unreachable' | 'unknown'> | null = null;
 
+  /** A database a point of sale can live on: one that is still there after a restart. */
+  const keeps = (database: DatabaseInfo): boolean =>
+    database.persistent || options.acceptsVolatileDatabase?.() === true;
+
   function set(next: PairingState): void {
     state = next;
     for (const listener of [...listeners]) listener();
@@ -184,7 +199,7 @@ export function createPairing(options: PairingOptions): DevicePairing {
       held = await readCredential(secrets);
     } catch {
       credential = null;
-      set({ status: 'unavailable' });
+      set({ status: 'unavailable', what: 'credential' });
       return;
     }
     if (held === null) {
@@ -193,6 +208,10 @@ export function createPairing(options: PairingOptions): DevicePairing {
       return;
     }
     try {
+      // A paired device sells from its database. One that keeps nothing (a browser gives a
+      // database in memory when another tab holds the file) is not a database to sell from,
+      // and its empty state says nothing about what the device really holds.
+      if (!keeps(await local.ready())) throw new Error('The database keeps nothing.');
       // The credential belongs to the database that made the device's id. Another id means
       // the database is a new one (the app was reinstalled and the Keychain outlived it):
       // its facts would be signed by a device the server never paired.
@@ -204,8 +223,9 @@ export function createPairing(options: PairingOptions): DevicePairing {
       }
       await ensureFolioPrefix(held);
     } catch {
-      // A database that cannot be opened is said by the screens that read it. The device is
-      // still paired: nothing here decides otherwise.
+      credential = null;
+      set({ status: 'unavailable', what: 'database' });
+      return;
     }
     credential = held;
     set({ status: 'paired', device: deviceOf(held), revoked: held.revokedAt !== null });
@@ -242,6 +262,11 @@ export function createPairing(options: PairingOptions): DevicePairing {
 
     let granted: DeviceCredential;
     try {
+      // Before the code is spent: a device that cannot keep its data cannot be a POS.
+      const database = await local.ready().catch(() => null);
+      if (database === null || !keeps(database)) {
+        throw new PairingError('database', 'This device cannot keep data right now.');
+      }
       const identity = await local.device.identity();
       const response = await options.api().call('pairDevice', {
         body: {

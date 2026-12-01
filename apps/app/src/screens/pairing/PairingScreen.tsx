@@ -6,7 +6,11 @@ import { useConnectionStatus } from '../../connectivity/useConnectivity';
 import { q } from '../../local/index';
 import { useLocal, useSync } from '../../local/react';
 import type { SyncState } from '../../local/sync';
-import { type PairedDevice, type PairFailure, PairingError } from '../../pairing/pairing';
+import {
+  type PairedDevice as PairedDeviceInfo,
+  type PairFailure,
+  PairingError,
+} from '../../pairing/pairing';
 import { usePairing } from '../../pairing/usePairing';
 import { ConnectionBanner } from '../../shell/ConnectionBanner';
 import { useDocumentTitle } from '../../shell/ScreenHeader';
@@ -31,15 +35,7 @@ import './pairing.css';
  * It is also where a device that was un-paired is paired again.
  */
 export function PairingScreen() {
-  const { pairing, sync } = useServices();
   const state = usePairing();
-  const syncState = useSync();
-  // A device that was ready when this screen opened has nothing to do here.
-  const [openedReady] = useState(() => {
-    const now = pairing.getState();
-    return now.status === 'paired' && !now.revoked && sync.getState().hasSnapshot === true;
-  });
-
   if (state.status === 'loading') {
     return (
       <div className="solo">
@@ -47,12 +43,32 @@ export function PairingScreen() {
       </div>
     );
   }
-  if (state.status === 'unavailable') return <StoreErrorScreen />;
-  if (state.status === 'paired' && !state.revoked) {
-    if (openedReady) return <Navigate to={paths.signIn} replace />;
-    return <Preparing device={state.device} sync={syncState} />;
-  }
+  if (state.status === 'unavailable') return <StoreErrorScreen what={state.what} />;
+  if (state.status === 'paired' && !state.revoked) return <PairedDevice device={state.device} />;
   return <CodeForm lostData={state.status === 'unpaired' && state.lostData} />;
+}
+
+/**
+ * A paired device on the pairing screen: its first download, unless it already had its data
+ * when the screen opened. Then there is nothing to do here, and it goes to its lock screen.
+ */
+function PairedDevice({ device }: { device: PairedDeviceInfo }) {
+  const sync = useSync();
+  const held = useLocal(q.status());
+  const [openedReady, setOpenedReady] = useState<boolean | null>(null);
+  // Decided once, by the first look at what the device holds.
+  if (openedReady === null && !held.isPending) {
+    setOpenedReady(held.data?.snapshotAt != null && held.data.location?.id === device.locationId);
+  }
+  if (openedReady === null) {
+    return (
+      <div className="solo">
+        <LoadingState />
+      </div>
+    );
+  }
+  if (openedReady) return <Navigate to={paths.signIn} replace />;
+  return <Preparing device={device} sync={sync} />;
 }
 
 // ---- 1. the code ------------------------------------------------------------------------------
@@ -237,7 +253,7 @@ function problemText(sync: SyncState): string | null {
   }
 }
 
-function Preparing({ device, sync }: { device: PairedDevice; sync: SyncState }) {
+function Preparing({ device, sync }: { device: PairedDeviceInfo; sync: SyncState }) {
   const services = useServices();
   const navigate = useNavigate();
   const counts = useLocal(q.counts());

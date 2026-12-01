@@ -72,6 +72,8 @@ export function createServices(): Services {
     local,
     api: () => api,
     serverUrl: getApiBaseUrl,
+    // Set by the browser tests of the iPhone's engine and by nothing else (`prefs.ts`).
+    acceptsVolatileDatabase: () => platform.prefs.get('testVolatileDatabase') === '1',
     platform: devicePlatformOf(platform.kind, navigator.userAgent),
     appVersion: platform.app.version,
   });

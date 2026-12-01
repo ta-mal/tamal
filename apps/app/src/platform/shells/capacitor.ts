@@ -20,13 +20,25 @@ import type {
  * turns one into the other.
  */
 export function capacitorSecrets(storage: SecretStorageKind): SecretStore {
-  const plugin = async () => (await import('@tamal/capacitor-device')).TamalSecureStore;
+  // The plugin is taken out of its module inside each call and never handed back from an
+  // `async` function: a Capacitor plugin answers to ANY name, also `then`, so a promise that
+  // resolves to the plugin itself would call a native method "then" and wait for ever. (The
+  // iOS simulator run found exactly that: the app sat on its first spinner.)
   return {
     isProtected: true,
     storage,
-    get: async (key) => (await (await plugin()).get({ key })).value,
-    set: async (key, value) => (await plugin()).set({ key, value }),
-    remove: async (key) => (await plugin()).remove({ key }),
+    async get(key) {
+      const { TamalSecureStore } = await import('@tamal/capacitor-device');
+      return (await TamalSecureStore.get({ key })).value;
+    },
+    async set(key, value) {
+      const { TamalSecureStore } = await import('@tamal/capacitor-device');
+      await TamalSecureStore.set({ key, value });
+    },
+    async remove(key) {
+      const { TamalSecureStore } = await import('@tamal/capacitor-device');
+      await TamalSecureStore.remove({ key });
+    },
   };
 }
 

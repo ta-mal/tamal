@@ -9,6 +9,7 @@ import { getApiBaseUrl, SELFTEST_PRINTER, setApiBaseUrl } from '../../config';
 import type { DraftLine } from '../../db/store';
 import { type DatabaseInfo, type PosCommands, q } from '../../local/index';
 import { useLocal, useSyncStatus } from '../../local/react';
+import { selfTestSecureStore } from '../../pairing/selfTest';
 import { usePairing } from '../../pairing/usePairing';
 import { getPref, setPref } from '../../prefs';
 import { selfTestConversation } from '../../printing/selfTest';
@@ -318,6 +319,13 @@ export function DiagnosticsScreen() {
       // Then the way back: a page through the real driver, which listens to the printer.
       const address = parsePrinterAddress(SELFTEST_PRINTER);
       if (address) await selfTestConversation(platform.printer, address).catch(() => undefined);
+      // #141: then the protected store of this system, through the same door the device
+      // credential uses, and its verdict as one more page.
+      if (address) {
+        await selfTestSecureStore(platform.secrets, platform.printer, address).catch(
+          () => undefined,
+        );
+      }
       // Then write without pause: the script that runs this build kills it in the middle.
       setBurstNow(true);
     })();

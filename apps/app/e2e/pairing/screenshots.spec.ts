@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { es } from '../../src/strings';
-import { expect, SIZES, test } from '../fixtures';
+import { expect, signInAs, SIZES } from '../fixtures';
 import {
   apiError,
   enterAs,
@@ -12,6 +12,7 @@ import {
   pinPad,
   staffCard,
   tapDigits,
+  test,
   typeCode,
   typePin,
 } from './device';
@@ -123,6 +124,24 @@ const SHOTS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await expect(
         page.getByRole('heading', { level: 1, name: es.pairing.revokedTitle }),
       ).toBeVisible({ timeout: 15_000 });
+    },
+  },
+  {
+    name: '13-paired-devices',
+    go: async (page) => {
+      await signInAs(page, 'owner');
+      await page.goto('/dispositivos/vinculados');
+      await expect(page.getByRole('list', { name: es.pairedDevices.listLabel })).toBeVisible();
+    },
+  },
+  {
+    name: '14-code-for-a-new-device',
+    go: async (page) => {
+      await signInAs(page, 'owner');
+      await page.goto('/dispositivos/vinculados');
+      await page.getByRole('button', { name: es.pairedDevices.add }).click();
+      await page.getByRole('button', { name: es.pairedDevices.generate }).click();
+      await expect(page.locator('.pair-code-digits')).toBeVisible();
     },
   },
 ];

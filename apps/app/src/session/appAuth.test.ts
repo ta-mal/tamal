@@ -113,6 +113,13 @@ describe('a paired device: a point of sale', () => {
     expect(await t.make().restore()).toBeNull();
   });
 
+  it('opens with nobody in when its protected store could not be read: it may be paired', async () => {
+    t.pairing.state = UNPAIRED;
+    await t.auth.signInAs('owner');
+    t.pairing.state = { status: 'unavailable', what: 'credential' };
+    expect(await t.make().restore()).toBeNull();
+  });
+
   it('has its device token whoever is at the screen, and nobody too', async () => {
     expect(await t.auth.getToken('deviceAuth')).toBe('device-token');
     await t.auth.pin.signIn(ANA.id, typed('3333'));

@@ -84,7 +84,8 @@ async function startMock(): Promise<void> {
 function app() {
   const secrets = memorySecrets();
   const prefs = memoryPrefs();
-  const db = openTestDb();
+  // A database that keeps what is written, as an installed app has.
+  const db = { ...openTestDb(), persistent: true };
   const sent: { url: string; authorization: string | null }[] = [];
   const connectivity = createConnectivity({ probe: () => Promise.resolve() });
   const local = createLocalStore({ open: () => Promise.resolve(db) });

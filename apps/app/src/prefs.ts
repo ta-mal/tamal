@@ -26,7 +26,13 @@ export type PrefKey =
   // `platform.prefs`: the wrong-PIN counters, and how many digits each person's PIN has.
   // Neither is a secret, and neither is the PIN or its verifier.
   | 'pinThrottle'
-  | 'pinLengths';
+  | 'pinLengths'
+  /**
+   * FOR BROWSER TESTS ONLY (`e2e/pairing/device.ts`): '1' lets a device be paired on a
+   * database kept in memory, which is all the test browser for the iPhone's engine has. The
+   * app never sets it. Without it a device is only paired where its data is kept.
+   */
+  | 'testVolatileDatabase';
 
 export function getPref(key: PrefKey): string | null {
   return getPlatform().prefs.get(key);

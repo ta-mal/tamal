@@ -243,7 +243,7 @@ and the on-screen keyboard are in H1 and H2.
 | Database bridge, iOS and Android | `@capacitor-community/sqlite` | a community organisation; recent commits are by one person (Robin Genz) | 8.1.1 from August 2026, fixes merged 2026-11-27 |
 | Database bridge, desktop | `rusqlite` 0.43 and our two commands | community project; the usual SQLite binding in Rust | released 2026-11-15 |
 | Database, browser | `@sqlite.org/sqlite-wasm` | the SQLite project itself | 3.54.1 |
-| Secure storage (device token) | **not built yet** | Keychain (Apple), Keystore (Google), the OS credential store on desktop | decide in #141; see below |
+| Secure storage (device token) | our code over the Keychain (Swift) and the Android Keystore (Java), in `packages/capacitor-device`; on desktop the `keyring` crate 3.6 over the login Keychain and the Windows Credential Manager | Tamal; the stores are Apple's, Google's and Microsoft's; `keyring` is the usual Rust crate for this (open-source-cooperative) | built in #141 (`08-pairing-and-login.md`, section 3). Proven on macOS and Windows in CI and in the iOS simulator; never run on Android (H15), nor on a real iPhone (H14) |
 | Updates | the stores | Apple, Google, Microsoft | section 6 |
 
 Where this is thinner than Flutter: two shells from two mid-sized organisations instead of one
@@ -254,9 +254,9 @@ framework from Google. Where it is the same: the plugins. What we do about it:
   screen. Printing has no third-party dependency at all.
 - If `@capacitor-community/sqlite` stalls, the replacement is a plugin of ours over the SQLite
   that iOS and Android already ship, the same shape as the printer plugin. About two days.
-- Secure storage for the device token: write it ourselves over Keychain and Keystore (about 80
-  lines per platform) rather than adopt a one-maintainer plugin for the thing that guards the
-  tenant's data.
+- Secure storage for the device token is ours over Keychain and Keystore (about 80 lines per
+  platform, `packages/capacitor-device`, #141) rather than a one-maintainer plugin for the
+  thing that guards the tenant's data.
 - No third-party live-update service in the MVP. Updates come from the three stores.
 
 ## 6. Installs and updates
@@ -376,7 +376,7 @@ Later tickets inherit these. They are small on purpose.
 | Package manager | **pnpm 11.29.0**, pinned in `package.json` (`packageManager`). Run through corepack: `corepack enable` once, then `pnpm`. Not pnpm 12 yet: the corepack shipped with Node 24 cannot start it. |
 | Node | **24** (`.node-version`). |
 | Workspace | `pnpm-workspace.yaml`: `apps/*` and `packages/*`. The folders are shared with the Python workspace: a folder with a `package.json` is a JS package, one with a `pyproject.toml` is a Python package. |
-| Names | `@tamal/<name>`, private, version `0.0.0`. So far: `@tamal/app` (`apps/app`), `@tamal/api-client` (`packages/api-client`), `@tamal/money` (`packages/money`), `@tamal/pos-documents` (`packages/pos-documents`), `@tamal/escpos` (`packages/escpos`), `@tamal/tickets` (`packages/tickets`), `@tamal/capacitor-printer` (`packages/capacitor-printer`). |
+| Names | `@tamal/<name>`, private, version `0.0.0`. So far: `@tamal/app` (`apps/app`), `@tamal/api-client` (`packages/api-client`), `@tamal/money` (`packages/money`), `@tamal/pos-documents` (`packages/pos-documents`), `@tamal/escpos` (`packages/escpos`), `@tamal/tickets` (`packages/tickets`), `@tamal/capacitor-printer` (`packages/capacitor-printer`), `@tamal/capacitor-device` (`packages/capacitor-device`). |
 | API | `@tamal/api-client`: the contract's models as types, and one `fetch` client for every operation (`createApiClient`). Its `src/generated/` is written by `pnpm generate:api` from the OpenAPI file (orval); a test fails when it is stale. Never type a model or a call by hand. |
 | Internal packages | No build step: `exports` points at `src/index.ts` and the app's bundler compiles it. Depend on them with `"workspace:*"`. |
 | TypeScript | **6.0, strict**, plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`. One `tsconfig.base.json`; each package extends it. Imports have no file extension. Not TypeScript 7 yet: `typescript-eslint` does not support it. |
@@ -450,10 +450,14 @@ Nothing below could be proven without real devices. Each item is about 15 minute
 
 On every device, tap "Diagnóstico del dispositivo" on the first screen (checks H1 to H3 and H13
 are done there; no login is needed), open "Ajustes de la prueba", paste the HTTPS address in
-"Servidor", type the printer's IP in "Impresora", press "Guardar".
+"Servidor", type the printer's IP in "Impresora", press "Guardar". Since #141 an installed app
+opens on "Vincula este dispositivo": the link to the device check is at the bottom of it. Do
+these checks before pairing the device (H14 to H17 pair it): on a paired device the device
+check is behind a PIN and its server address cannot be changed.
 
-Checks H4 to H12 are of the printers screen of #167 (`07-printing.md`): go back, choose the
-demo role "Dueño", and open "Dispositivos", "Impresoras". They need an installed app (the
+Checks H4 to H12 are of the printers screen of #167 (`07-printing.md`): go back, tap "Soy dueño
+o gerente: entrar con mi cuenta", choose the demo role "Dueño", and open "Dispositivos",
+"Impresoras". They need an installed app (the
 APK, the Windows installer or a build from Xcode): in a browser that screen can only say that
 it cannot reach a printer.
 
@@ -472,6 +476,10 @@ it cannot reach a printer.
 | H11 | **The tablet off the Wi-Fi** (#167) | Switch the tablet's Wi-Fi off. "Prueba de impresión". Wi-Fi on, "Reintentar". Then send a test and close the app from the app switcher at once; open it again. | "Este dispositivo no alcanza a la impresora" (on an iPad, also the hint about the local network), then one page after the retry. After the forced close: the job is in the list as "Revisa el papel" or "No se imprimió", and nothing prints by itself. On an iPhone or iPad the first print asks once for local network access: refuse it once on purpose and check that the message tells where to allow it. |
 | H12 | Two printers (#167) | Add both. Switch one off, print its test, and in the list choose "Mandar a" the other one. | The page comes out on the second printer, laid out for its paper, without the REIMPRESIÓN mark, and the first printer prints nothing when it is switched back on. |
 | H13 | **The Android tablet of H2**, then the iPad | In "Diagnóstico", open "Base de datos local" and note the lines "Motor" and "Guardado en disco". Press "Prueba de escritura (10 s)" and let it finish. Press it again and, while it counts, close the app from the app switcher (or hold the power button and turn the tablet off). Open the app, "Base de datos local", "Revisar base de datos". | The first run says how many changes it saved and how long each took: note both (the target is 20 ms or less each on the tablet). After the cut the check says "Base de datos íntegra". If it lists problems instead, copy them: that is a bug to fix before any pilot. This is the one target where the local database (#142) was never run. |
+| H14 | **iPhone or iPad**: the Keychain (#141) | Start the mock API as above. In the device check set "Servidor", go back, tap "Vincular este dispositivo", type any six digits and a name, "Vincular", "Entrar con PIN". Enter as Ana (3333, then "Entrar"). Close the app from the app switcher and open it. Then restart the iPad, unlock it, and open the app. Then delete the app, install it again and open it. | After pairing: the lock screen with the four demo people. After closing and after the restart: the lock screen again, at once, with no network needed (airplane mode is a good test). A wrong PIN makes the phone give its "refused" touch (an iPad has no motor). After the reinstall: "Este dispositivo estaba vinculado, pero sus datos ya no están aquí…" and the code form: the Keychain kept the credential and the app noticed its database is new. If instead it says "No pudimos leer la credencial", note the iOS version. |
+| H15 | **The Android tablet of H2**: the Keystore (#141) | The same as H14. Then: Settings, Apps, Tamal, Storage, "Clear storage", and open the app. | The same as H14 up to the restart. A wrong PIN vibrates. After "Clear storage": the code form of a new device (the Keystore key stays, the sealed credential went with the storage). If the app ever opens on "No pudimos leer la credencial", note the tablet's make and Android version: that is the Keystore not answering. |
+| H16 | **A Mac and a Windows PC**: the system's credential store (#141) | Install the app, pair it as in H14, quit it and open it. On the Mac open "Acceso a Llaveros" and search `mx.tamal.app`; on Windows open "Administrador de credenciales", "Credenciales de Windows". Install a newer build over it and open it. | The lock screen after quitting. One entry named `deviceCredential` under `mx.tamal.app`, whose value is not shown without the Mac's password. After the newer build: still paired. If the Mac asks "Tamal quiere usar tu información confidencial…", note it: the build is not signed with a stable identity yet (#145), and "Permitir siempre" is the answer until it is. |
+| H17 | **The lock screen with a real hand** (#141), on the iPhone, the iPad and the Android tablet | Pair the device. With one hand, as a waiter holds a phone: choose a name and type a PIN with the thumb. Type five wrong PINs. Turn the device. On the iPad open a second app in Split View. Turn on VoiceOver (iOS) or TalkBack (Android) and enter with a PIN. Connect a keyboard to the iPad and type a PIN and Enter. Leave it for three minutes. | Every key of the pad is under the thumb without moving the hand, and nothing is under the notch or the home indicator, in both orientations and in Split View. After five wrong PINs: "Demasiados intentos. Espera 1 min." and the keys are greyed; closing the app does not clear it. The screen reader says "1 dígito escrito", "2 dígitos escritos": never the digits. The keyboard's digits, Backspace and Enter work. After three minutes the lock screen is back. Note anything that needed a second tap. |
 
 Write what hurt next to each line. Then set T3 to `accepted` or reopen it.
 
