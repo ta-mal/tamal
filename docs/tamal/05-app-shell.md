@@ -7,8 +7,8 @@ capability. The stack itself is `04-client-stack.md`; the JS conventions are its
 **What exists:** routing, a module registry gated by the contract's permissions, a frame with
 four layouts, the base components the frame needs, a session with a temporary demo sign-in, a
 connection bar, error boundaries and the stack proof kept as a diagnostics screen.
-**What does not:** any ERP screen, and of the POS only the floor exists (#164, section 5). Each
-other module shows a placeholder that says what will be there.
+**What does not:** any ERP screen, and of the POS only the floor and the order exist (#164,
+#165, section 5). Each other module shows a placeholder that says what will be there.
 
 ## 1. Where things are
 
@@ -216,7 +216,7 @@ Today there is one implementation, **temporary**: `session/demoAuth.ts` with
   and how much; the orders with no table; from 960 px the list of open orders beside it. It
   reads `q.floor()` and `q.staff()` and writes with `usePos().openOrder(...)`, nothing else.
   An order lives under it, at `/venta/mesas/pedido/<id>` (`modules/pos/paths.ts`), so "Mesas"
-  stays marked in the navigation; #165 builds that screen. Things to know:
+  stays marked in the navigation. Things to know:
   - "Para llevar" and "Venta rápida" are buttons of the floor screen (in its top bar from a
     tablet up, in a bar under a thumb on a phone), not of `Navigation`: the navigation still
     only holds places.
@@ -226,6 +226,39 @@ Today there is one implementation, **temporary**: `session/demoAuth.ts` with
   - What the founders have not decided is one line each in `modules/pos/config.ts`.
   - `ui/components.css` gained `.chip`/`.chips` (a row of choices) and three pill colours;
     `ui/Icon.tsx` seven icons.
+- **#165 (order screen): built.** `modules/pos/order/`: the menu by category with a search
+  that forgives accents (`MenuPane`, `menu.ts`), the sheet of a dish with its option groups,
+  note, seat and quantity (`ItemSheet`, `modifiers.ts`), and the ticket with what was sent and
+  what was not (`Ticket`, `lines.ts`). It reads `q.order(id)`, `q.menu()`, `q.stations()`,
+  `q.settings()` and writes with `addLine`, `replaceLine`, `removeLine`. Things to know:
+  - Every change goes through `useOrderActions`: taps keep their order, each one sees the
+    order as the one before left it, and the order a command returns is shown without waiting
+    for the database to be read again.
+  - The ticket sits beside the menu from 760 px; under that it is behind the bar at the
+    bottom, which on a phone takes the place of the navigation's bar (an order is one task;
+    the way out is the arrow at the top). The rule is in `modules/pos/order.css` and uses
+    `:has()`, so it changes nothing in the frame.
+  - Sending to the kitchen (#166), voids and discounts (#168, #169), the bill and payment
+    (#172, #173) are not built: their buttons are where the mock has them and answer with a
+    message (`POS_CHOICES.laterSteps`, and `later(...)` in `OrderScreen.tsx`). The ticket that
+    builds a step replaces that call.
+  - `ui/Sheet.tsx` now keeps every sheet above the on-screen keyboard: while one is open it
+    reads the visual viewport and sets `--keyboard-inset` on the dialog.
+  - Measured on 2026-12-01 with 80 tables (40 taken) and 300 dishes in 12 categories, in
+    Chromium on one machine (Apple M4 Max), the page's main thread slowed as in
+    `06-local-data.md` section 8. **Not measured on a tablet.** Nothing is virtualized: the
+    dishes off the screen are skipped by the browser (`content-visibility`).
+
+    | What, to the frame it is painted | as it is | slowed 4x | slowed 6x |
+    |---|---|---|---|
+    | The floor, from its address to 80 tables | 271 ms | 499 ms | 608 ms |
+    | Back to the floor from an order | 14 ms | 55 ms | 83 ms |
+    | Tap how many guests, to the order's menu | 42 ms | 98 ms | 216 ms |
+    | Tap a dish, to the new quantity (median, p95) | 14, 27 ms | 24, 33 ms | 28, 42 ms |
+    | Tap "one more" on the ticket (median, p95) | 14, 42 ms | 21, 38 ms | 27, 48 ms |
+    | A search that matches all 300 dishes | 16 ms | 26 ms | 31 ms |
+    | Longest frame while the 300 dishes scroll | 18 ms | 23 ms | 25 ms |
+    | Keystrokes of 15 that took 16 ms or more to show | 0 | 0 | 4 (worst 24 ms) |
 - **#167 (printers): built.** `/dispositivos/impresoras` is a real screen
   (`modules/devices/printers/`), behind `devices.manage`. Anything that prints calls
   `services.printing` (`printing/service.ts`), never the transport: a ticket becomes a job of
@@ -262,9 +295,18 @@ and best practices) on every kind of screen at four sizes in light and dark.
 
 The POS screens have their own (`e2e/pos/`): the floor with the demo restaurant, opening a
 table (also with no network, with two fast taps, with the keyboard alone), an order pushed by
-another device arriving with the next pull, the layout from 320 to 1920 px and with text twice
-as large (nothing sticks out, nothing is cut, nothing is under 48 px), and axe-core on every
-state.
+another device arriving with the next pull; taking an order (a dish with a required option in
+three taps, options that change the price, note, seat and quantity, changing and taking off a
+line, nine taps on "one more" made at once, search, a sold-out dish, what was sent and what
+was cancelled), with totals compared to what `@tamal/money` gives for the same dishes; the
+layout from 320 to 1920 px with a very long name and a very large amount, and with text twice
+as large (nothing sticks out, nothing is cut, nothing is under 48 px); a sheet that stays
+above a keyboard; and axe-core on every state. `pnpm --filter @tamal/app bench` also measures
+both screens with 80 tables and 300 dishes (`e2e/bench/pos.bench.ts`).
+
+One thing these tests had to learn: with "reduce motion" on, `base.css` gives every change of
+style a transition of 0.01 ms, so for one frame a chip is between two states. A picture or a
+contrast check taken in that frame is wrong; `painted(page)` in `e2e/pos/pos.ts` waits it out.
 
 CI runs them in the job "App in a browser (Playwright)" and keeps the screenshots of the
 shell (13 screens, four sizes, light and dark) and of the POS (`pos/`) as the artifact

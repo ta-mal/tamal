@@ -103,7 +103,8 @@ await pos.sendLines(order.id);
 
 1. **Write with `usePos()`, nothing else.** ESLint refuses a screen that imports the database,
    the inside of `src/local` or `openDatabase`. The commands (`local/commands.ts`): `openOrder`,
-   `addLine`, `voidLine`, `sendLines`, `setLineDiscount`, `setOrderDiscount`, `moveToTable`,
+   `addLine`, `replaceLine`, `removeLine`, `voidLine`, `sendLines`, `setLineDiscount`,
+   `setOrderDiscount`, `moveToTable`,
    `setGuests`, `setOrderNote`, `assignTo`, `setChannel`, `moveLines`, `splitEqually`,
    `unsplit`, `addPayment`, `reversePayment`, `closeOrder`, `cancelOrder`, `reopenOrder`,
    `recordPrint`, `openShift`, `closeShift`, `addCashMovement`, `correctCashMovement`.
@@ -116,14 +117,23 @@ await pos.sendLines(order.id);
    the screens that show it have been told. It did all of it or none of it: the document, its
    columns, its payments and its row in the outbox are one transaction.
 4. **What it refuses is a `PosError` with a `code`** (`@tamal/pos-documents`): `item_unavailable`,
-   `modifiers_required`, `modifiers_too_many`, `order_not_open`, `order_has_due`,
+   `modifiers_required`, `modifiers_too_many`, `line_sent`, `line_voided`, `order_not_open`,
+   `order_has_due`,
    `order_has_payments`, `amount_over_due`, `tendered_too_low`, `check_in_use`,
    `no_open_shift`, `shift_already_open`, `shift_closed`, `device_not_ready`, `not_found`.
    The screen shows its own text for the code. `invalid` and a `MoneyError` are bugs.
 5. **Commands run one at a time, in the order they were called**, also when not awaited. But a
    command needs the id of its order: open the order, wait for it, then add to it. Two taps
    that each "open if there is none" make two orders.
-6. **To change what a line is, void it and add another.** There is no edit.
+6. **A line is never rewritten.** While it was not sent, `replaceLine(orderId, lineId, input)`
+   puts another line in its place in one step (another quantity, other options, another note
+   or seat) and `removeLine(orderId, lineId)` takes it off; neither asks for a reason or a
+   manager, because nobody made it. On the document both are a void with a reason of their own
+   (`UNSENT_REASON`: `replaced`, `not_sent`), which the server stores without a flag. `addLine`
+   with `merge: true` joins the unsent lines that are the same thing into one line with the
+   quantities added up, decided inside the command, so fast taps on one dish count every tap.
+   Once a station received the line, those two refuse it (`line_sent`): that is `voidLine`,
+   with a reason from the restaurant's list.
 7. A payment goes to the open shift of this device unless `shiftId` names another; with
    neither, `no_open_shift`.
 
@@ -255,9 +265,17 @@ staff id. The engine reports `unauthenticated` when the server no longer knows t
 it has orders; the amount is `order.totals.total`, "waiting to pay" is what the screen decides
 from the order. `q.floor().elsewhere` has takeout and quick sales.
 
-**#165 (order screen).** `useLocal(q.menu())`, `useLocal(q.order(id))` and the commands. A
-required modifier that is missing is refused by `addLine` (`modifiers_required`), a sold-out
-dish too. The running total is `order.totals`.
+**#165 (order screen), built.** `useLocal(q.menu())`, `useLocal(q.order(id))` and the commands
+(`modules/pos/order/`, `05-app-shell.md` section 5). It added `replaceLine`, `removeLine` and
+`merge` on `addLine` (section 4, rule 6). The running total is `order.totals`. Two things a
+later ticket should know:
+
+- A row of the ticket is not a line: changing an unsent line makes a new one, so the screen
+  follows each row back to the line it started as (`modules/pos/order/lines.ts`, `unsentRows`).
+  It tells a replacement by its instant: the old line was voided, with `replaced`, at the very
+  instant and by the very person that created the new one.
+- The voids with `UNSENT_REASON` are not voids of the restaurant: a report of voids, and the
+  cash report's `voids_count`, should leave out a void whose line has no `sent_at`.
 
 The diagnostics screen's test order is a real order of the device, cancelled when emptied. Once
 #143 pushes, those reach the server: keep the test order to non-production servers (#145).

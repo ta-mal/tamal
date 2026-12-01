@@ -1,6 +1,16 @@
-import { type MouseEvent, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { es } from '../strings';
 import { IconButton } from './Button';
+
+/**
+ * How much of the bottom of the page the on-screen keyboard covers, in CSS pixels: what the
+ * layout is tall, less what is still visible. A few pixels of difference are a browser bar
+ * moving, not a keyboard.
+ */
+export function keyboardInset(layoutHeight: number, visibleHeight: number, offsetTop: number) {
+  const covered = Math.round(layoutHeight - visibleHeight - offsetTop);
+  return covered > 60 ? covered : 0;
+}
 
 interface SheetProps {
   open: boolean;
@@ -41,6 +51,31 @@ export function Sheet({ open, onClose, title, subtitle, footer, children }: Shee
       dialog?.close();
     };
   }, []);
+
+  // The on-screen keyboard covers the bottom of the page without making the page shorter (iOS
+  // always, Android in a browser). While the sheet is open it is told how much is covered, so
+  // it stays above the keyboard and the field being typed in is never under it.
+  useEffect(() => {
+    const dialog = ref.current;
+    const viewport = window.visualViewport;
+    if (!open || !dialog || !viewport) return;
+    const follow = () => {
+      const covered = keyboardInset(window.innerHeight, viewport.height, viewport.offsetTop);
+      dialog.style.setProperty('--keyboard-inset', `${covered}px`);
+      const field = document.activeElement;
+      if (covered > 0 && field instanceof HTMLElement && dialog.contains(field)) {
+        field.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    follow();
+    viewport.addEventListener('resize', follow);
+    viewport.addEventListener('scroll', follow);
+    return () => {
+      viewport.removeEventListener('resize', follow);
+      viewport.removeEventListener('scroll', follow);
+      dialog.style.removeProperty('--keyboard-inset');
+    };
+  }, [open]);
 
   // The dialog element is the dimmed area; its content is the box inside. A tap that lands on
   // the dialog itself landed outside the box.

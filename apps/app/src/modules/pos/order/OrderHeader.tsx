@@ -78,11 +78,11 @@ export function OrderHeader({ order, fallbackTitle, onBack, actions }: OrderHead
   return (
     <header className="topbar">
       <span className="topbar-back">
-        <IconButton icon="back" label={es.pos.orderStub.backToFloor} onClick={onBack} />
+        <IconButton icon="back" label={es.pos.orderState.backToFloor} onClick={onBack} />
       </span>
       <div className="topbar-title">
         <h1>{title}</h1>
-        {facts.length > 0 && <small>{es.pos.orderStub.head(facts)}</small>}
+        {facts.length > 0 && <small>{es.pos.dots(facts)}</small>}
       </div>
       <div className="topbar-actions">
         <OnlineDot />

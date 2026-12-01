@@ -50,6 +50,8 @@ export interface LocalStore {
 const COMMANDS = [
   'openOrder',
   'addLine',
+  'replaceLine',
+  'removeLine',
   'voidLine',
   'sendLines',
   'setLineDiscount',
