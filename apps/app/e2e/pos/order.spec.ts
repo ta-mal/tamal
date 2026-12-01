@@ -301,6 +301,42 @@ test.describe('taking an order', () => {
     await expect(line(bill, 'Gringa')).toContainText('Queso +$15.00');
   });
 
+  test('a dish tapped the instant before leaving stays, and so does its table', async ({
+    page,
+  }) => {
+    await openFloor(page);
+    await openTable(page, '6', 2);
+    await expect(dish(page, 'Quesadilla')).toBeVisible();
+    // The dish and the arrow in the same instant: the screen has not drawn the dish yet.
+    await page.evaluate((back) => {
+      const dishes = [...document.querySelectorAll<HTMLElement>('.pos-item')];
+      dishes.find((each) => each.innerText.includes('Quesadilla'))?.click();
+      document.querySelector<HTMLElement>(`button[aria-label="${back}"]`)?.click();
+    }, es.pos.orderState.backToFloor);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mesas' })).toBeVisible();
+    await expect(table(page, '6')).toContainText(es.pos.stage.open);
+    await expect(table(page, '6')).toContainText(formatCentavos(4500));
+    await expect(page.locator('.toast')).toHaveCount(0);
+  });
+
+  test('a dish tapped and taken off leaves nothing: going back frees the table', async ({
+    page,
+  }) => {
+    await openFloor(page);
+    await openTable(page, '5', 2);
+    await dish(page, 'Quesadilla').click();
+    const bill = await ticket(page);
+    await line(bill, 'Quesadilla')
+      .getByRole('button', { name: es.pos.ticket.remove('Quesadilla') })
+      .click();
+    await expect(bill.locator('.pos-line')).toHaveCount(0);
+    await page.getByRole('button', { name: es.pos.orderState.backToFloor }).click();
+    await expect(table(page, '5')).toContainText(es.pos.stage.free);
+    // "Deshacer" left with the order: the message now on screen is the one about the table.
+    await expect(page.locator('.toast')).toContainText(es.pos.floor.freed('Mesa 5'));
+    await expect(page.getByRole('button', { name: es.pos.ticket.undo })).toHaveCount(0);
+  });
+
   test('the message that offers "Nota" leaves with the order', async ({ page }) => {
     await openFloor(page);
     await openTable(page, '3', 2);
@@ -466,6 +502,14 @@ test.describe('taking an order', () => {
     await dish(page, 'Quesadilla').click();
     await expect(page.locator('.toast')).toContainText(es.pos.ticket.locked);
     await expect(bill.locator('.pos-line')).toHaveCount(1);
+    // Nor one more of what is on it.
+    await line(bill, 'Cerveza').click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: new RegExp(`^${es.pos.ticket.repeat}`) })
+      .click();
+    await expect(bill.locator('.pos-line')).toHaveCount(1);
+    await expect(bill.locator('.pos-totals .is-due dd')).toHaveText(formatCentavos(6000));
   });
 
   test('with no network, taking an order works; it is saved on the device', async ({

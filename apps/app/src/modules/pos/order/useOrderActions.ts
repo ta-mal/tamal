@@ -28,6 +28,8 @@ export interface OrderActions {
   remove: (rowKey: string) => void;
   /** One more of a line the kitchen already has, as a new line not sent yet. */
   repeat: (line: OrderLine) => void;
+  /** Resolves once every tap made so far has been saved or refused. */
+  settled: () => Promise<unknown>;
 }
 
 /**
@@ -69,6 +71,15 @@ export function useOrderActions(order: Order): OrderActions {
     latest.current = newer(latest.current, order);
   }, [order]);
 
+  // "Deshacer" belongs to the screen that offered it: it leaves with it.
+  const undoToast = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (undoToast.current !== null) toasts.dismiss(undoToast.current);
+    },
+    [toasts],
+  );
+
   return useMemo(() => {
     const merge = POS_CHOICES.unsentLines === 'grouped';
 
@@ -94,21 +105,37 @@ export function useOrderActions(order: Order): OrderActions {
     const rowOf = (fresh: Order, rowKey: string) =>
       unsentRows(fresh).find((row) => row.key === rowKey);
 
+    /**
+     * An order someone already paid towards takes nothing more: the amounts were agreed.
+     * Asked of the order as it is now, so it also holds for a payment taken on another device.
+     */
+    const paidTowards = (fresh: Order): boolean => {
+      if (fresh.totals.paid <= 0) return false;
+      toasts.show({ text: es.pos.ticket.locked });
+      return true;
+    };
+
     const add = (draft: LineDraft) =>
       inTurn(async (fresh) => {
+        if (paidTowards(fresh)) return null;
         const known = new Set((fresh.lines ?? []).map((line) => line.id));
         const after = saved(await pos.addLine(orderId, { ...draft, merge }));
-        return unsentRows(after).find((row) => !known.has(row.line.id)) ?? null;
+        // The line this tap made: new, and of this dish (a pull may have brought another
+        // device's new line in the same moment).
+        const fresher = unsentRows(after).filter((row) => !known.has(row.line.id));
+        return fresher.reverse().find((row) => row.line.menu_item_id === draft.menuItemId) ?? null;
       }, null);
 
     return {
       add,
+      settled: () => tail.current,
 
       step: (rowKey, by) => {
         void inTurn(async (fresh) => {
           const row = rowOf(fresh, rowKey);
           const now = row === undefined ? null : wholeQty(row.line.qty);
           if (row === undefined || now === null || now + by < 1) return;
+          if (by > 0 && paidTowards(fresh)) return;
           saved(
             await pos.replaceLine(orderId, row.line.id, {
               ...factsOf(row.line),
@@ -126,6 +153,7 @@ export function useOrderActions(order: Order): OrderActions {
             toasts.show({ text: es.pos.errors.line_voided, tone: 'error' });
             return false;
           }
+          if (paidTowards(fresh)) return false;
           saved(
             await pos.replaceLine(orderId, row.line.id, {
               ...draft,
@@ -142,7 +170,7 @@ export function useOrderActions(order: Order): OrderActions {
           if (row === undefined) return;
           const { line } = row;
           saved(await pos.removeLine(orderId, line.id));
-          toasts.show({
+          undoToast.current = toasts.show({
             text: es.pos.ticket.removed(line.name),
             action: {
               label: es.pos.ticket.undo,
@@ -155,7 +183,8 @@ export function useOrderActions(order: Order): OrderActions {
       },
 
       repeat: (line) => {
-        void inTurn(async () => {
+        void inTurn(async (fresh) => {
+          if (paidTowards(fresh)) return;
           saved(await pos.addLine(orderId, { ...factsOf(line), qty: qtyOf(1), merge }));
           toasts.show({ text: es.pos.ticket.repeated(line.name) });
         }, undefined);

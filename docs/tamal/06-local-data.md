@@ -106,7 +106,8 @@ await pos.sendLines(order.id);
    `addLine`, `replaceLine`, `removeLine`, `voidLine`, `sendLines`, `setLineDiscount`,
    `setOrderDiscount`, `moveToTable`,
    `setGuests`, `setOrderNote`, `assignTo`, `setChannel`, `moveLines`, `splitEqually`,
-   `unsplit`, `addPayment`, `reversePayment`, `closeOrder`, `cancelOrder`, `reopenOrder`,
+   `unsplit`, `addPayment`, `reversePayment`, `closeOrder`, `cancelOrder`, `cancelIfEmpty`,
+   `reopenOrder`,
    `recordPrint`, `openShift`, `closeShift`, `addCashMovement`, `correctCashMovement`.
 2. **Give ids and choices, never facts.** A screen says which dish and which options; the
    command copies the name, the price and the tax from the menu on the device, makes the ids
@@ -276,6 +277,18 @@ later ticket should know:
   instant and by the very person that created the new one.
 - The voids with `UNSENT_REASON` are not voids of the restaurant: a report of voids, and the
   cash report's `voids_count`, should leave out a void whose line has no `sent_at`.
+- **Two devices that change the same unsent line both win.** Each takes the line back and adds
+  its own, and the merge keeps both new lines: two waiters who each make "1 taco" into 2 on
+  two devices, before either syncs, end with two lines of 2. And a line one device sent while
+  another was changing it ends sent, voided as `replaced`, with the other's new line waiting.
+  The merge has no way to know that a line replaced another. It needs the contract: a pointer
+  from a line to the line it replaced, or a rule for a `replaced` void that meets a `sent_at`.
+  Until then it shows on the ticket, and a person fixes it there.
+- `cancelIfEmpty(orderId, reason)` cancels an order nothing came of and leaves any other as
+  it is, decided on the saved document. The order screen calls it when someone leaves an
+  order they opened (`POS_CHOICES.freeEmptyOrderOnLeave`).
+- A line that replaces another of the same dish is not refused when the dish is sold out,
+  unless it asks for more of it; it takes today's price; and it keeps a line discount.
 
 The diagnostics screen's test order is a real order of the device, cancelled when emptied. Once
 #143 pushes, those reach the server: keep the test order to non-production servers (#145).

@@ -353,9 +353,15 @@ export const UNSENT_REASON = {
   replaced: 'replaced',
 } as const;
 
-function lineOfInput(order: Order, input: LineInput, stamp: Stamp): OrderLine {
+function lineOfInput(
+  order: Order,
+  input: LineInput,
+  stamp: Stamp,
+  alreadyOrdered = false,
+): OrderLine {
   const { item } = input;
-  if (item.is_active === false || item.is_available === false) {
+  // What is already on the order may be kept, noted or reduced after the dish ran out.
+  if (!alreadyOrdered && (item.is_active === false || item.is_available === false)) {
     throw new PosError('item_unavailable', `"${item.name}" cannot be sold right now`);
   }
   const check = input.checkId === undefined ? firstMember(order) : checkOf(order, input.checkId);
@@ -439,13 +445,33 @@ function takenBack(line: OrderLine, stamp: Stamp, reason: string): OrderLine {
 }
 
 /**
+ * True when the line asked for is more of the dish than the line it replaces. Whole
+ * quantities are compared; anything by weight counts as more unless it is the very same.
+ */
+function asksForMore(input: LineInput, replaced: OrderLine): boolean {
+  const wanted = input.qty === undefined ? '1' : wireDecimal(input.qty);
+  if (WHOLE.test(wanted) && WHOLE.test(replaced.qty)) return BigInt(wanted) > BigInt(replaced.qty);
+  return wanted !== replaced.qty;
+}
+
+/**
  * Puts a line on the order, in the place of `replaced` when there is one. With `merge`, the
  * unsent lines that are the same thing are taken back too and their quantities go to the new
  * line. Everything that happens carries one instant, the stamp's: a line was replaced by the
  * line that was created at the instant it was voided, by the same person.
  */
 function putLine(order: Order, input: LineInput, stamp: Stamp, replaced: OrderLine | null): Order {
-  const added = lineOfInput(order, input, stamp);
+  const added = lineOfInput(
+    order,
+    input,
+    stamp,
+    replaced !== null && replaced.menu_item_id === input.item.id && !asksForMore(input, replaced),
+  );
+  if (replaced?.discount != null) {
+    // The line that takes its place keeps the discount someone gave it, with its clock.
+    added.discount = replaced.discount;
+    added.changed_at = { ...added.changed_at, discount: replaced.changed_at?.discount ?? null };
+  }
   const gone = new Set<OrderLine>(replaced === null ? [] : [replaced]);
   if (input.merge === true && WHOLE.test(added.qty)) {
     let qty = BigInt(added.qty);
@@ -933,6 +959,20 @@ export function cancelOrder(order: Order, reason: Reason, actor: Actor): Order {
   return saved(order, stamp, { status: 'cancelled', cancelled_at: stamp.at }, [
     eventOf(stamp, 'cancelled', reason),
   ]);
+}
+
+/**
+ * Cancels an order that nothing came of: no payment, and no line that is still on it or that
+ * a station ever received (a dish tapped and taken off again leaves nothing). An order with
+ * anything on it comes back unchanged. For a table opened by mistake: the question is asked of
+ * the document as it is saved, not of what a screen last drew.
+ */
+export function cancelIfEmpty(order: Order, reason: Reason, actor: Actor): Order {
+  if (order.status !== 'open') return order;
+  const nothing =
+    (order.payments ?? []).length === 0 &&
+    (order.lines ?? []).every((line) => line.void != null && line.sent_at == null);
+  return nothing ? cancelOrder(order, reason, actor) : order;
 }
 
 /** Opens a closed or cancelled order again: a new step, with its own closing still to come. */

@@ -68,6 +68,7 @@ const COMMANDS = [
   'reversePayment',
   'closeOrder',
   'cancelOrder',
+  'cancelIfEmpty',
   'reopenOrder',
   'recordPrint',
   'openShift',

@@ -7,7 +7,14 @@ import { IconButton } from './Button';
  * layout is tall, less what is still visible. A few pixels of difference are a browser bar
  * moving, not a keyboard.
  */
-export function keyboardInset(layoutHeight: number, visibleHeight: number, offsetTop: number) {
+export function keyboardInset(
+  layoutHeight: number,
+  visibleHeight: number,
+  offsetTop: number,
+  scale = 1,
+) {
+  // Zoomed in with two fingers, less of the page is visible too: that is not a keyboard.
+  if (scale > 1.01) return 0;
   const covered = Math.round(layoutHeight - visibleHeight - offsetTop);
   return covered > 60 ? covered : 0;
 }
@@ -60,7 +67,12 @@ export function Sheet({ open, onClose, title, subtitle, footer, children }: Shee
     const viewport = window.visualViewport;
     if (!open || !dialog || !viewport) return;
     const follow = () => {
-      const covered = keyboardInset(window.innerHeight, viewport.height, viewport.offsetTop);
+      const covered = keyboardInset(
+        window.innerHeight,
+        viewport.height,
+        viewport.offsetTop,
+        viewport.scale,
+      );
       dialog.style.setProperty('--keyboard-inset', `${covered}px`);
       const field = document.activeElement;
       if (covered > 0 && field instanceof HTMLElement && dialog.contains(field)) {

@@ -374,19 +374,27 @@ describe('the lines of the ticket', () => {
     expect(keys(order)).not.toContain(agua);
   });
 
-  it('two changes in the same millisecond still give every row its own key', () => {
+  it('two rows changed in the same millisecond each keep their own place and key', () => {
     let order = addLine(open(), { item: AGUA }, at(1));
     order = addLine(order, { item: BEER }, at(2));
+    const before = keys(order);
     const [agua, beer] = unsentRows(order).map((row) => row.line);
     if (!agua || !beer) throw new Error('two rows');
-    order = replaceLine(order, agua.id, { item: AGUA, qty: decimal('2') }, at(5));
     order = replaceLine(order, beer.id, { item: BEER, qty: decimal('2') }, at(5));
-    const rows = unsentRows(order);
-    expect(rows.map((row) => `${row.line.qty} ${row.line.name}`)).toEqual([
-      '2 Agua de jamaica',
-      '2 Cerveza',
-    ]);
-    expect(new Set(rows.map((row) => row.key)).size).toBe(2);
+    order = replaceLine(order, agua.id, { item: AGUA, qty: decimal('2') }, at(5));
+    expect(shown(order)).toEqual(['2 Agua de jamaica', '2 Cerveza']);
+    expect(keys(order)).toEqual(before);
+  });
+
+  it('a row keeps its place when the clock of the device was set back', () => {
+    let order = addLine(open(), { item: AGUA }, at(100));
+    order = addLine(order, { item: BEER }, at(101));
+    const before = keys(order);
+    const agua = nth(unsentRows(order), 0).line;
+    // The replacement is "older" than the line it replaced.
+    order = replaceLine(order, agua.id, { item: AGUA, qty: decimal('2') }, at(50));
+    expect(keys(order)).toEqual(before);
+    expect(shown(order)).toEqual(['2 Agua de jamaica', '1 Cerveza']);
   });
 
   it('shows what was sent, cancelled or not, and never what was taken back before', () => {

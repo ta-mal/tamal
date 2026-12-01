@@ -20,6 +20,11 @@ describe('how much of a sheet the on-screen keyboard covers', () => {
     expect(keyboardInset(844, 843.6, 0)).toBe(0);
   });
 
+  it('does not take two fingers zooming in for a keyboard', () => {
+    expect(keyboardInset(844, 422, 0, 2)).toBe(0);
+    expect(keyboardInset(844, 508, 0, 1)).toBe(336);
+  });
+
   it('is a whole number of pixels', () => {
     expect(keyboardInset(844, 507.5, 0)).toBe(337);
   });

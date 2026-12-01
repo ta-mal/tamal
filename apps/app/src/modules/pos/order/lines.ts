@@ -62,16 +62,26 @@ export function unsentRows(order: Order): TicketRow[] {
   const originOf = (line: OrderLine): Origin => {
     const known = origins.get(line.id);
     if (known) return known;
-    let origin: Origin = { id: line.id, at: Date.parse(line.created_at) };
+    const self: Origin = { id: line.id, at: Date.parse(line.created_at) };
     // Set before looking further back, so two lines that point at each other cannot loop.
-    origins.set(line.id, origin);
+    origins.set(line.id, self);
+    // A line takes the place of a line of the same dish. Two rows changed in one millisecond
+    // are told apart by that; and a line that replaced another always goes back to it, also
+    // when the device's clock was set back in between.
+    let origin: Origin | null = null;
     for (const before of replaced.get(stampOf(line.created_at, line.created_by)) ?? []) {
-      if (before.id === line.id) continue;
+      if (before.id === line.id || before.menu_item_id !== line.menu_item_id) continue;
       const older = originOf(before);
-      if (older.at < origin.at || (older.at === origin.at && older.id < origin.id)) origin = older;
+      if (
+        origin === null ||
+        older.at < origin.at ||
+        (older.at === origin.at && older.id < origin.id)
+      ) {
+        origin = older;
+      }
     }
-    origins.set(line.id, origin);
-    return origin;
+    origins.set(line.id, origin ?? self);
+    return origin ?? self;
   };
 
   const used = new Set<string>();

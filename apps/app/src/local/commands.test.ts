@@ -445,6 +445,105 @@ describe('lines that were not sent yet', () => {
     ).rejects.toMatchObject({ code: 'line_voided' });
   });
 
+  it('lets what is already on the order be kept, noted or reduced after the dish ran out', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    const before = await pos.addLine(orderId, { menuItemId: AGUA, qty: decimal('3') });
+    const line = nth(before.lines ?? [], 0);
+    // The manager marks it sold out: the pull brings the dish again, not for sale.
+    const agua = nth(ITEMS, 2);
+    await local.incoming.pull(
+      pullOf('11', { menu_items: { upserts: [{ ...agua, is_available: false, version: 2 }] } }),
+    );
+    await expect(pos.addLine(orderId, { menuItemId: AGUA })).rejects.toMatchObject({
+      code: 'item_unavailable',
+    });
+
+    // Two were left: the three become two, with a note. Not four.
+    await expect(
+      pos.replaceLine(orderId, line.id, { menuItemId: AGUA, qty: decimal('4') }),
+    ).rejects.toMatchObject({ code: 'item_unavailable' });
+    const after = await pos.replaceLine(orderId, line.id, {
+      menuItemId: AGUA,
+      qty: decimal('2'),
+      note: 'sin hielo',
+    });
+    expect(liveLines(after).map((each) => [each.qty, each.note])).toEqual([['2', 'sin hielo']]);
+  });
+
+  it('a line that takes the place of a discounted one keeps the discount', async () => {
+    const { local, clock } = await readyStore();
+    const pos = local.actingAs(MARISOL);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    let order = await pos.addLine(orderId, { menuItemId: AGUA, qty: decimal('2') });
+    const line = nth(order.lines ?? [], 0);
+    clock.now = T0 + 1000;
+    order = await pos.setLineDiscount(orderId, line.id, {
+      kind: 'percent',
+      percent: decimal('50'),
+      reasonCode: 'promo',
+    });
+    const given = nth(order.lines ?? [], 0);
+    expect(order.totals.total).toBe(3000);
+
+    clock.now = T0 + 2000;
+    order = await pos.replaceLine(orderId, line.id, { menuItemId: AGUA, qty: decimal('4') });
+    const [kept] = liveLines(order);
+    expect(kept?.discount).toEqual(given.discount);
+    expect(kept?.changed_at?.discount).toBe(given.changed_at?.discount);
+    // 4 x 30.00, half off.
+    expect(order.totals.total).toBe(6000);
+    expect(totalsMatch(order)).toBe(true);
+  });
+
+  it('cancels an order nothing came of, and only that', async () => {
+    const { local, clock, db } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const reason = { reasonCode: 'opened_by_mistake' };
+
+    const empty = await pos.openOrder({ channel: 'dine_in', tableId: TABLES[0].id });
+    clock.now = T0 + 1000;
+    const gone = await pos.cancelIfEmpty(empty.id, reason);
+    expect(gone).toMatchObject({ status: 'cancelled', cancelled_at: instantOf(T0 + 1000) });
+    expect(gone.events?.at(-1)).toMatchObject({
+      kind: 'cancelled',
+      reason_code: reason.reasonCode,
+    });
+    // Again: it is not open any more, and nothing is written.
+    const revBefore = await db.query(`SELECT id, local_rev FROM pos_order ORDER BY id`);
+    expect(await pos.cancelIfEmpty(empty.id, reason)).toEqual(gone);
+    expect(await db.query(`SELECT id, local_rev FROM pos_order ORDER BY id`)).toEqual(revBefore);
+
+    // A dish tapped and taken off again leaves nothing either.
+    const mistake = await pos.openOrder({ channel: 'counter' });
+    const { lines } = await pos.addLine(mistake.id, { menuItemId: AGUA });
+    await pos.removeLine(mistake.id, nth(lines ?? [], 0).id);
+    expect((await pos.cancelIfEmpty(mistake.id, reason)).status).toBe('cancelled');
+
+    // A dish on it, or one the kitchen got and that was cancelled since: the order stays.
+    const taken = await pos.openOrder({ channel: 'counter' });
+    const withDish = await pos.addLine(taken.id, { menuItemId: AGUA });
+    expect(await pos.cancelIfEmpty(taken.id, reason)).toEqual(withDish);
+    await pos.sendLines(taken.id);
+    const voided = await pos.voidLine(taken.id, nth(withDish.lines ?? [], 0).id, {
+      reasonCode: 'wrong_item',
+      wasPrepared: true,
+    });
+    expect(await pos.cancelIfEmpty(taken.id, reason)).toEqual(voided);
+  });
+
+  it('a dish tapped just before leaving is on the order when the leaving is decided', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    // Not awaited, as two taps one after the other: the commands keep their order.
+    void pos.addLine(orderId, { menuItemId: AGUA });
+    const left = await pos.cancelIfEmpty(orderId, { reasonCode: 'opened_by_mistake' });
+    expect(left.status).toBe('open');
+    expect(liveLines(left)).toHaveLength(1);
+  });
+
   it('leaves what a station received to a void with a reason', async () => {
     const { local } = await readyStore();
     const pos = local.actingAs(ANA);

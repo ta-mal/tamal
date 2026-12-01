@@ -1,5 +1,13 @@
 import { centavos, type Order } from '@tamal/api-client';
-import { addLine, addPayment, openOrder, recordPrint, sendLines } from '@tamal/pos-documents';
+import {
+  addLine,
+  addPayment,
+  openOrder,
+  recordPrint,
+  removeLine,
+  sendLines,
+  voidLine,
+} from '@tamal/pos-documents';
 import {
   DEVICES,
   id,
@@ -95,6 +103,21 @@ describe('what an order says about itself', () => {
     order = withLine(order, 31, BEER);
     expect(billRequested(order)).toBe(false);
     expect(stageOf(order)).toBe<Stage>('open');
+  });
+
+  it('is open again when something is taken off after the bill was printed', () => {
+    let order = withLine(withLine(opened('A-0001', TABLES[0]), 1), 2, BEER);
+    order = sendLines(order, [order.lines?.[0]?.id ?? ''], actor(ANA, 3));
+    order = recordPrint(order, 'precheck_printed', actor(ANA, 30));
+    expect(stageOf(order)).toBe<Stage>('bill');
+    // The beer that was never sent comes off: the printed bill has a beer too many.
+    const beer = order.lines?.[1]?.id ?? '';
+    expect(stageOf(removeLine(order, beer, actor(ANA, 31)))).toBe<Stage>('open');
+    // And so does a taco the kitchen made, cancelled after the bill.
+    const sent = order.lines?.[0]?.id ?? '';
+    expect(
+      stageOf(voidLine(order, sent, { reasonCode: 'quality', wasPrepared: true }, actor(ANA, 32))),
+    ).toBe<Stage>('open');
   });
 
   it('is being paid once any payment is on it', () => {

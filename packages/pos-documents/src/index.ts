@@ -42,6 +42,7 @@ export {
   addPayment,
   assignTo,
   type Authorization,
+  cancelIfEmpty,
   cancelOrder,
   closeOrder,
   type DiscountInput,

@@ -13,32 +13,37 @@ import { useNow, useSayError, useWho } from '../hooks';
 import { minutesOpen, orderTitle } from '../orders';
 import { floorPath } from '../paths';
 
-/** An open order nobody added anything to: cancelling it loses nothing. */
-function leavesNothing(order: Order): boolean {
-  return (
-    POS_CHOICES.freeEmptyOrderOnLeave &&
-    order.status === 'open' &&
-    (order.lines ?? []).length === 0 &&
-    (order.payments ?? []).length === 0
-  );
-}
-
 /**
- * The way back to the floor. An order that never had a dish, opened by the person leaving it,
- * is cancelled on the way out, so a table opened by mistake does not stay taken at $0
- * (`POS_CHOICES.freeEmptyOrderOnLeave`). Only that person's: the same order may be open on another
- * device whose waiter is about to add to it.
+ * The way back to the floor. An order nothing came of, opened by the person leaving it, is
+ * cancelled on the way out, so a table opened by mistake does not stay taken at $0
+ * (`POS_CHOICES.freeEmptyOrderOnLeave`). Only that person's: the same order may be open on
+ * another device whose waiter is about to add to it.
+ *
+ * Whether anything came of it is asked of the saved order (`cancelIfEmpty`), and only once
+ * the taps made before leaving are saved (`settled`): a dish tapped a moment before the arrow
+ * is on the order by then, and the order stays.
  */
-export function useLeaveOrder(order: Order | null | undefined): () => void {
+export function useLeaveOrder(
+  order: Order | null | undefined,
+  settled?: () => Promise<unknown>,
+): () => void {
   const pos = usePos();
   const user = useUser();
   const navigate = useNavigate();
   const { toasts } = useServices();
   const sayError = useSayError();
   return () => {
-    if (order != null && leavesNothing(order) && order.opened_by === user.id) {
+    if (
+      POS_CHOICES.freeEmptyOrderOnLeave &&
+      order?.status === 'open' &&
+      order.opened_by === user.id
+    ) {
       const title = orderTitle(order);
-      pos.cancelOrder(order.id, { reasonCode: EMPTY_ORDER_REASON }).then(() => {
+      const discarded = (settled?.() ?? Promise.resolve()).then(() =>
+        pos.cancelIfEmpty(order.id, { reasonCode: EMPTY_ORDER_REASON }),
+      );
+      discarded.then((after) => {
+        if (after.status !== 'cancelled') return;
         toasts.show({
           text: order.table_id == null ? es.pos.floor.discarded(title) : es.pos.floor.freed(title),
         });

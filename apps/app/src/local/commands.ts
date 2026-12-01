@@ -14,6 +14,7 @@ import {
   addLine,
   addPayment,
   assignTo,
+  cancelIfEmpty,
   cancelOrder,
   cashCorrection,
   cashMovement,
@@ -111,6 +112,11 @@ export interface PosCommands {
   reversePayment(orderId: string, paymentId: string, reason: Reason): Promise<Order>;
   closeOrder(orderId: string): Promise<Order>;
   cancelOrder(orderId: string, reason: Reason): Promise<Order>;
+  /**
+   * Cancels an order nothing came of (no payment, nothing on it, nothing ever sent); any
+   * other order comes back as it is. Decided on the saved document, after every tap before it.
+   */
+  cancelIfEmpty(orderId: string, reason: Reason): Promise<Order>;
   reopenOrder(orderId: string, reason: Reason): Promise<Order>;
   recordPrint(
     orderId: string,
@@ -407,6 +413,9 @@ export function createCommands(core: Core, staffId: string, memo: DeviceMemo): P
 
     cancelOrder: (orderId, reason) =>
       onOrder(orderId, (order, actor) => cancelOrder(order, reason, actor)),
+
+    cancelIfEmpty: (orderId, reason) =>
+      onOrder(orderId, (order, actor) => cancelIfEmpty(order, reason, actor)),
 
     reopenOrder: (orderId, reason) =>
       onOrder(orderId, (order, actor) => reopenOrder(order, reason, actor)),

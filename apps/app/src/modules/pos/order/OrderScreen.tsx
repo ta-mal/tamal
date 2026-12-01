@@ -68,7 +68,6 @@ function OrderRoute({ orderId }: { orderId: string }) {
         menu={menu.data}
         stations={stations.data ?? NO_STATIONS}
         settings={settings.data ?? null}
-        onLeave={leave}
       />
     );
   }
@@ -108,12 +107,13 @@ interface OrderBodyProps {
   menu: Menu;
   stations: readonly Station[];
   settings: PosSettings | null;
-  onLeave: () => void;
 }
 
-function OrderBody({ order, menu, stations, settings, onLeave }: OrderBodyProps) {
+function OrderBody({ order, menu, stations, settings }: OrderBodyProps) {
   const { toasts } = useServices();
   const actions = useOrderActions(order);
+  // Leaving waits for the taps already made: they decide whether the order is empty.
+  const onLeave = useLeaveOrder(order, actions.settled);
   const who = useWho();
   const canPay = hasPermission(usePermissions(), 'pos.pay');
 
@@ -173,18 +173,21 @@ function OrderBody({ order, menu, stations, settings, onLeave }: OrderBodyProps)
   // The message that offers "Nota" belongs to this screen: it leaves with it, so its button
   // is never left on the floor doing nothing.
   const said = useRef<number | null>(null);
-  useEffect(
-    () => () => {
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
       if (said.current !== null) toasts.dismiss(said.current);
-    },
-    [toasts],
-  );
+    };
+  }, [toasts]);
 
   /** Adds a dish and says so, with the way to its note and options one tap away. */
   const addAndSay = useCallback(
     async (draft: LineDraft, item: MenuItem, hasOptions: boolean) => {
       const row = await actions.add(draft);
-      if (row === null) return;
+      // Saved after the person left (a tap and the arrow at once): nothing to offer here.
+      if (row === null || !onScreen.current) return;
       said.current = toasts.show({
         // How many the line has now: the third tap on a beer says "3 × Cerveza".
         text: es.pos.ticket.added(row.line.qty, item.name),
