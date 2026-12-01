@@ -121,10 +121,11 @@ export interface ShiftCashReport extends ShiftCash {
   shift: Shift;
   movements: CashMovement[];
   /**
-   * False when the device may not hold everything that happened in the shift: it learned of
-   * the shift from a snapshot, which carries neither the orders already closed nor the cash
-   * movements. The amounts are then a lower bound, and the server's shift report is the one
-   * to trust.
+   * False when the device may not hold everything that happened in the shift: a snapshot
+   * replaced what it had and did not carry this shift (it carries the open ones whole, with
+   * their cash movements and the orders already paid in them), or old orders of it were
+   * pruned. The amounts are then a lower bound, and the server's shift report is the one to
+   * trust.
    */
   complete: boolean;
 }

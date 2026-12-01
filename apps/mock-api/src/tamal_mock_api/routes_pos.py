@@ -7,17 +7,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 
 from tamal_contracts import pos as p
-from tamal_contracts.catalog import MenuItem
 from tamal_contracts.common import Page
 from tamal_contracts.permissions import Permission as P
-from tamal_contracts.sync import (
-    Changes,
-    PosSnapshot,
-    PullChanges,
-    PullResponse,
-    PushRequest,
-    PushResponse,
-)
+from tamal_contracts.sync import PosSnapshot, PullResponse, PushRequest, PushResponse
 from tamal_mock_api import demo
 from tamal_mock_api.kit import CursorParam, Limit, device_bearer, not_found, page, perm, user_bearer
 from tamal_mock_api.state import STATE
@@ -33,15 +25,21 @@ def _now() -> dt.datetime:
 @device.get("/snapshot", summary="Everything a device needs to sell at one location")
 def get_pos_snapshot(location_id: Annotated[UUID, Query()]) -> PosSnapshot:
     """Call it once after pairing, and again whenever a pull answers `reset_required`.
-    Then keep up to date with the pull, starting from `cursor`."""
+    Then keep up to date with the pull, starting from `cursor`. A device that starts in the
+    middle of a shift gets what the open shifts are made of: their cash movements and the
+    orders already paid in them."""
     snap = demo.snapshot()
     return snap.model_copy(
         update={
             "cursor": str(STATE.seq),
             "generated_at": _now(),
+            "location": STATE.location[1],
+            "settings": STATE.pos_settings(),
             "menu_items": STATE.menu_items(),
             "open_orders": STATE.open_orders(),
             "open_shifts": STATE.open_shifts(),
+            "shift_orders": STATE.shift_orders(),
+            "cash_movements": STATE.cash_of_open_shifts(),
         }
     )
 
@@ -49,22 +47,22 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()]) -> PosSnapshot:
 @device.get("/sync/pull", summary="What changed after a cursor")
 def pull_pos_changes(
     location_id: Annotated[UUID, Query()],
-    cursor: Annotated[str, Query(description="From the snapshot, the last pull or the last push.")],
-    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    cursor: Annotated[str, Query(description="From the snapshot or from the last pull.")],
+    limit: Annotated[
+        int, Query(ge=1, le=500, description="The most changes one page may carry.")
+    ] = 200,
 ) -> PullResponse:
-    """Menu, floor, staff and settings changes, plus every order, shift and cash movement that
-    changed, as whole merged documents. Includes what this same device pushed, so the device
-    ends up with exactly what the server has."""
-    seq = int(cursor) if cursor.isdigit() else 0
+    """Menu, floor, staff, location and settings changes, plus every order, shift and cash
+    movement that changed, as whole merged documents, oldest change first. Includes what this
+    same device pushed, so the device ends up with exactly what the server has. The answer's
+    `cursor` is where the page ends: nothing after it was sent, nothing before it is sent
+    again."""
+    page = STATE.pull(cursor, limit)
     return PullResponse(
-        cursor=str(STATE.seq),
-        has_more=False,
-        changes=PullChanges(
-            menu_items=Changes[MenuItem](upserts=STATE.menu_items_after(seq)),
-            orders=STATE.orders_after(seq),
-            shifts=STATE.shifts_after(seq),
-            cash_movements=STATE.cash_after(seq),
-        ),
+        cursor=page.cursor,
+        has_more=page.has_more,
+        reset_required=page.reset_required,
+        changes=page.changes,
         server_time=_now(),
     )
 
@@ -73,10 +71,10 @@ def pull_pos_changes(
 def push_pos_changes(body: PushRequest) -> PushResponse:
     """Whole documents, merged by id on the server. Safe to send twice. A sale that already
     happened is never refused: when something looks wrong the document is stored and comes
-    back with flags for a manager."""
+    back with flags for a manager. A push gives no cursor: pull next, from the cursor you
+    already hold, to get the merged documents back."""
     now = _now()
-    results = STATE.push(body, received_at=now)
-    return PushResponse(results=results, cursor=str(STATE.seq), server_time=now)
+    return PushResponse(results=STATE.push(body, received_at=now), server_time=now)
 
 
 @office.get("/orders", summary="List orders", **perm(P.reports_read))
@@ -118,4 +116,4 @@ def get_shift_report(id: UUID) -> p.ShiftReport:
     """The same numbers the device prints at the end of a shift, computed by the server."""
     if id not in STATE.shifts:
         raise not_found("shift")
-    return demo.shift_report()
+    return STATE.shift_report(id)

@@ -86,11 +86,14 @@ PositiveCents = Annotated[int, Field(strict=True, gt=0, le=MAX_CENTS, descriptio
 NonNegativeCents = Annotated[
     int, Field(strict=True, ge=0, le=MAX_CENTS, description="Centavos, >= 0.")
 ]
-# The whole numbers the money rules read that are not money: how many times a modifier is
-# taken, the number of a check. An integer and nothing else, like centavos, and small: no
-# order comes near, and no client has to carry a number it cannot hold.
+# The whole numbers of a POS document that are not money: how many times a modifier is taken,
+# the number of a check, a seat, the guests at a table, the bills of one denomination. An
+# integer and nothing else, like centavos, and small: no restaurant comes near 9,999 of any of
+# them, and no client has to carry a number it cannot hold. `Count` starts at 1; `CountOrZero`
+# is for the ones that can be none (times an order was reopened, bills counted).
 MAX_COUNT = 9999
 Count = Annotated[int, Field(strict=True, ge=1, le=MAX_COUNT)]
+CountOrZero = Annotated[int, Field(strict=True, ge=0, le=MAX_COUNT)]
 Qty = Annotated[Decimal, *_decimal(18, 6, "Quantity as a decimal string, up to 6 decimals.", "1.5")]
 UnitPrice = Annotated[
     Decimal,

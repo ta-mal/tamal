@@ -92,7 +92,19 @@ describe.skipIf(!canAskPython)('against the merge engine in Python', () => {
 
   it('merges a pulled order into pending changes to what the server ends with', async () => {
     // What the random runs reached, so this test cannot pass by never meeting a conflict.
-    const reached = { tie: 0, sameFact: 0, sameLine: 0, outOfSplit: 0, twoStatuses: 0 };
+    const reached = {
+      tie: 0,
+      sameFact: 0,
+      sameLine: 0,
+      outOfSplit: 0,
+      twoStatuses: 0,
+      // what contract v0.3 added: both devices sold a dish with a short name, both wrote what
+      // happened to a ticket, and a discount left a gross above the total
+      shortNames: 0,
+      ticketEvents: 0,
+      grossAboveTotal: 0,
+    };
+    const tickets = new Set(['print_failed', 'print_rerouted', 'reprinted']);
     const clocks = [
       'table',
       'guests',
@@ -114,6 +126,21 @@ describe.skipIf(!canAskPython)('against the merge engine in Python', () => {
       if (voided(a).some((id) => known.has(id) && voided(b).includes(id))) reached.sameLine += 1;
       if (merged.checks.some((check) => check.in_split === false)) reached.outOfSplit += 1;
       if (a.status !== b.status) reached.twoStatuses += 1;
+      const had = new Set((base.lines ?? []).map((line) => line.id));
+      const named = (side: Order) =>
+        (side.lines ?? []).some((line) => !had.has(line.id) && line.short_name != null);
+      if (named(a) && named(b)) reached.shortNames += 1;
+      const wrote = (side: Order) => (side.events ?? []).some((event) => tickets.has(event.kind));
+      if (wrote(a) && wrote(b)) reached.ticketEvents += 1;
+      if (merged.totals.gross > merged.totals.total) reached.grossAboveTotal += 1;
+      // every line of both devices kept the short name it was sold with
+      for (const side of [a, b]) {
+        for (const line of side.lines ?? []) {
+          const kept = (merged.lines ?? []).find((each) => each.id === line.id);
+          expect(kept?.short_name ?? null).toBe(line.short_name ?? null);
+        }
+      }
+      expect(merged.totals.gross).toBe(merged.totals.total + merged.totals.discount);
     };
     await fc.assert(
       fc.asyncProperty(
@@ -212,6 +239,12 @@ describe.skipIf(!canAskPython)('against the merge engine in Python', () => {
                 {
                   ...firstLine,
                   name: t.rename ? `${firstLine.name} (${t.newNote})` : firstLine.name,
+                  // a short name rewritten, or taken away: like the name, the first one stays
+                  short_name: t.rename
+                    ? t.reopen === 0
+                      ? null
+                      : t.newNote
+                    : (firstLine.short_name ?? null),
                   changed_at: { check: t.lineCheck, discount: t.lineDiscount },
                   sent_at: t.sentAt,
                   void:

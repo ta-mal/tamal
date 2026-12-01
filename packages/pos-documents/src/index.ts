@@ -54,6 +54,7 @@ export {
   type PaymentInput,
   type Reason,
   recordPrint,
+  recordTicket,
   reopenOrder,
   reversePayment,
   sendLines,

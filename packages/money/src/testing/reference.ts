@@ -48,6 +48,7 @@ export interface Requests {
     };
     answer: { result: string };
   };
+  tip_suggestions: { request: { total: string; percents: string[] }; answer: { result: string[] } };
 }
 
 export interface Reference {

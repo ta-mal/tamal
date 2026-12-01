@@ -52,8 +52,10 @@ export const SAMPLE_CONTEXT: TicketContext = {
     name: 'Centro',
     timezone: 'America/Mexico_City',
     receipt: {
+      trade_name: 'Taquería El Güero',
       legal_name: 'Taquería El Güero S.A. de C.V.',
       rfc: 'TEG200101AAA',
+      tax_regime: '601 General de Ley Personas Morales',
       address: 'Av. Juárez 123, Centro, Guadalajara, Jal.',
       phone: '33 0000 0000',
       footer: '¡Gracias por su visita!',
@@ -70,6 +72,7 @@ export const SAMPLE_CONTEXT: TicketContext = {
 
 const zero = centavos(0);
 const noTotals = () => ({
+  gross: zero,
   subtotal: zero,
   discount: zero,
   tax: zero,
@@ -258,7 +261,9 @@ export const SAMPLE_SPLIT_ORDER: Order = order('B-0012', '2', {
 });
 
 export const SAMPLE_SHIFT_REPORT: ShiftReport = {
+  location_name: 'Centro',
   cashier_name: 'Beto',
+  staff_names: { [BETO]: 'Beto', [ANA]: 'Ana' },
   shift: {
     id: SHIFT,
     location_id: LOCATION,

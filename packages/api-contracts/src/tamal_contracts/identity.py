@@ -22,8 +22,20 @@ class LocationRef(Model):
 class ReceiptHeader(Model):
     """What is printed at the top and bottom of a receipt."""
 
+    trade_name: str | None = Field(
+        default=None,
+        max_length=120,
+        description="The name people know the place by ('nombre comercial'): the first line "
+        "of a receipt. None: the location's name is printed.",
+    )
     legal_name: str | None = None
     rfc: str | None = None
+    tax_regime: str | None = Field(
+        default=None,
+        max_length=120,
+        description="The tax regime as it is printed under the RFC: the SAT code and its name.",
+        examples=["612 Personas Físicas con Actividades Empresariales y Profesionales"],
+    )
     address: str | None = None
     phone: str | None = None
     footer: str | None = None

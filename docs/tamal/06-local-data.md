@@ -242,7 +242,7 @@ server asked for, and starts a cycle 250 ms after a local change. Never run a pu
 pull. `q.outbox()` has the count, the age of the oldest change and how many were refused.
 Still to decide there: retry and backoff; a closed shift when more than 200 orders with its
 payments are waiting (contract 5.3, rule 11); the day-old badge; showing flags to a manager.
-**Do not use the cursor a push answers with** (section 10).
+A push answers no cursor since contract v0.3 (section 10): the cursor moves with a pull.
 
 **#141 (pairing and PIN).** `q.staff()` gives `PosStaff` with the PIN verifiers, offline.
 Replace `local/demoPairing.ts`: the sync engine needs `{ locationId }` of the paired device
@@ -263,6 +263,11 @@ The diagnostics screen's test order is a real order of the device, cancelled whe
 #143 pushes, those reach the server: keep the test order to non-production servers (#145).
 
 ## 10. Found in the contract
+
+All three were closed by contract v0.3 (TM-257; `03-api-contract.md`, section 5.5): a push
+answers no cursor; a snapshot carries `shift_orders` and `cash_movements`, so an open shift it
+brings is complete (`ShiftCashReport.complete: true`) and its expected cash is the server's; a
+pull carries `location`. They stay here as what was found and why it mattered.
 
 1. **The cursor of a push skips what it pushed.** `PushResponse.cursor` says "pull from here to
    get the merged documents back", and the mock answers the sequence after the merge. Smallest

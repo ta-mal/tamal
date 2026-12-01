@@ -1,6 +1,8 @@
        Taquería El Güero
  Taquería El Güero S.A. de C.V.
         RFC TEG200101AAA
+ Régimen fiscal: 601 General de
+      Ley Personas Morales
     Av. Juárez 123, Centro,
        Guadalajara, Jal.
        Tel. 33 0000 0000
@@ -21,6 +23,7 @@ Mesa 4 · 3 pers.     Atendió Ana
 1 Flan napolitano         $45.00
    Cortesía              -$45.00
 --------------------------------
+Importe                  $784.00
 Descuento                -$45.00
 TOTAL                    $739.00
 Subtotal sin IVA         $637.08

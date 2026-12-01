@@ -250,18 +250,22 @@ describe('kitchenTicket', () => {
     expect(out).toContain('+ Queso extra');
   });
 
-  it('uses the short kitchen name when the menu has one', () => {
+  it('prints the short name the dish was sold with, and the name when it has none', () => {
     const [first] = lines;
     if (!first) throw new Error('no sample line');
-    const ticket = kitchenTicket({
-      order: SAMPLE_OPEN_ORDER,
-      station: SAMPLE_KITCHEN,
-      lines: [first],
-      sentAt: '2026-12-01T13:40:00-06:00',
-      context: SAMPLE_CONTEXT,
-      shortNames: { [first.menu_item_id]: 'PASTOR' },
-    });
-    expect(text(ticket)).toContain('3 x PASTOR');
+    const print = (line: typeof first) =>
+      text(
+        kitchenTicket({
+          order: SAMPLE_OPEN_ORDER,
+          station: SAMPLE_KITCHEN,
+          lines: [line],
+          sentAt: '2026-12-01T13:40:00-06:00',
+          context: SAMPLE_CONTEXT,
+        }),
+      );
+    expect(print({ ...first, short_name: 'PASTOR' })).toContain('3 x PASTOR');
+    expect(print({ ...first, short_name: null })).toContain(`3 x ${first.name}`);
+    expect(print({ ...first, short_name: '  ' })).toContain(`3 x ${first.name}`);
   });
 
   it('rings the kitchen beeper and prints the time in the restaurant, not in UTC', () => {
@@ -352,6 +356,70 @@ describe('shiftReportTicket', () => {
     });
     expect(text(open)).toContain(paper.shift.partial);
     expect(text(open)).not.toContain(paper.shift.counted);
+  });
+
+  it('names the place and the people from the report itself', () => {
+    const text = (ticket: Ticket) =>
+      ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
+    const [first, ...others] = SAMPLE_SHIFT_REPORT.cash_movements;
+    if (!first) throw new Error('no sample movement');
+    const manager = '00000000-0000-7000-8000-000000000999';
+    const out = text(
+      shiftReportTicket({
+        report: {
+          ...SAMPLE_SHIFT_REPORT,
+          location_name: 'Sucursal Norte',
+          staff_names: { [first.created_by]: 'Beto', [manager]: 'Marisol' },
+          cash_movements: [{ ...first, authorized_by: manager }, ...others],
+        },
+        printedAt: '2026-12-01T17:12:00-06:00',
+        // a context that knows nobody and another location: the report is what is printed
+        context: {
+          ...SAMPLE_CONTEXT,
+          staff: {},
+          location: { ...SAMPLE_CONTEXT.location, name: 'X' },
+        },
+      }),
+    );
+    expect(out).toContain('Sucursal Norte');
+    expect(out).toContain(paper.shift.by('Beto'));
+    expect(out).toContain(paper.shift.authorizedBy('Marisol'));
+  });
+});
+
+describe('what contract v0.3 lets a bill print', () => {
+  const text = (ticket: Ticket) =>
+    ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
+  const bill = (context = SAMPLE_CONTEXT, order = SAMPLE_OPEN_ORDER) =>
+    text(billTicket({ order, printedAt: '2026-12-01T13:58:00-06:00', context }));
+
+  it('prints the trade name of the receipt header first, and the tax regime under the RFC', () => {
+    const receipt = { ...SAMPLE_CONTEXT.location.receipt, trade_name: 'El Güero Centro' };
+    const out = bill({ ...SAMPLE_CONTEXT, location: { ...SAMPLE_CONTEXT.location, receipt } });
+    const lines = out.split('\n').map((line) => line.trim());
+    expect(lines[0]).toBe('El Güero Centro');
+    expect(lines.indexOf('Régimen fiscal: 601 General de Ley Personas')).toBe(
+      lines.indexOf('RFC TEG200101AAA') + 1,
+    );
+  });
+
+  it('falls back to the name of the business when the header has no trade name', () => {
+    const receipt = { ...SAMPLE_CONTEXT.location.receipt, trade_name: null, tax_regime: null };
+    const out = bill({ ...SAMPLE_CONTEXT, location: { ...SAMPLE_CONTEXT.location, receipt } });
+    expect(out.split('\n')[0]?.trim()).toBe(SAMPLE_CONTEXT.businessName);
+    expect(out).not.toContain('Régimen fiscal');
+  });
+
+  it('prints the amount before discounts only when there is a discount', () => {
+    const { totals } = SAMPLE_OPEN_ORDER;
+    expect(totals.discount).toBeGreaterThan(0);
+    expect(totals.gross).toBe(totals.total + totals.discount);
+    const out = bill();
+    const amount = formatCentavos(totals.gross).replace('$', '\\$');
+    expect(out).toMatch(new RegExp(`${paper.bill.gross} +${amount}`));
+    expect(out.indexOf(paper.bill.gross)).toBeLessThan(out.indexOf(paper.bill.discount));
+    const plain = (SAMPLE_PAID_ORDER.checks[0]?.totals.discount ?? 1) === 0;
+    if (plain) expect(text(SAMPLE_TICKETS.receipt())).not.toContain(paper.bill.gross);
   });
 });
 

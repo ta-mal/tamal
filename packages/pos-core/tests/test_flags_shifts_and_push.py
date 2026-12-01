@@ -44,10 +44,13 @@ from tamal_pos_core import (
     PushContext,
     StoredDocuments,
     business_date,
+    expected_cash_of,
+    live_payments_of,
     merge_cash_movement,
     merge_order,
     merge_push,
     merge_shift,
+    orders_of_open_shifts,
 )
 
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
@@ -507,3 +510,65 @@ def test_the_push_clock_reaches_every_document() -> None:
     request = push(order([line(1)]), shift(), cash(1)).model_copy(update={"sent_at": at(4000)})
     merged = merge_push(request, StoredDocuments(), late)
     assert [r.flags for r in merged.results] == [[SyncFlag.clock_skew]] * 3
+
+
+# The cash of a shift ------------------------------------------------------------------------
+
+
+def test_the_expected_cash_of_a_shift_comes_from_its_documents() -> None:
+    """Money rule 14, from what a snapshot carries for an open shift."""
+    mine, other = shift(1), shift(2)
+    paid = order(
+        [line(1, 50000)],
+        payments=[
+            payment(1, 20000, method="cash", tip=1500, shift_id=mine.id),
+            payment(2, 10000, method="card", tip=900, shift_id=mine.id),  # not cash
+            payment(3, 5000, method="cash", shift_id=other.id),  # another drawer
+            payment(4, 7000, method="cash", shift_id=mine.id).model_copy(
+                update={"reversal": reversal(5)}
+            ),  # taken back
+        ],
+    )
+    movements = [
+        cash(1, 30000, kind=p.CashMovementKind.cash_in),
+        cash(2, 12000),  # a cash_out
+        cash(3, 40000, kind=p.CashMovementKind.withdrawal),
+        cash(4, -2000, kind=p.CashMovementKind.correction, corrects_id=uid(5, 2)),
+        cash(5, 99999, shift_id=other.id),
+    ]
+    assert [x.id for x in live_payments_of(mine, [paid])] == [uid(6, 1), uid(6, 2)]
+    expected = 150000 + (20000 + 1500) + 30000 - 12000 - 40000 - 2000
+    assert expected_cash_of(mine, [paid], movements) == expected
+    assert expected_cash_of(other, [paid], movements) == 150000 + 5000 - 99999
+    assert expected_cash_of(mine, [], []) == 150000
+
+
+def test_the_orders_a_snapshot_sends_for_its_open_shifts() -> None:
+    mine, done = shift(1), shift(2, t=5, close=shift_close(5))
+    still_open = order([line(1)], payments=[payment(1, 100, shift_id=mine.id)])
+    closed = order(
+        [line(1)],
+        id=uid(9, 2),
+        status=p.OrderStatus.closed,
+        closed_at=T0,
+        payments=[payment(2, 1000, shift_id=mine.id)],
+    )
+    cancelled = order(
+        [line(1)],
+        id=uid(9, 3),
+        status=p.OrderStatus.cancelled,
+        cancelled_at=T0,
+        payments=[payment(3, 1000, shift_id=mine.id).model_copy(update={"reversal": reversal()})],
+    )
+    earlier = order(
+        [line(1)],
+        id=uid(9, 4),
+        status=p.OrderStatus.closed,
+        closed_at=T0,
+        payments=[payment(4, 1000, shift_id=done.id)],
+    )
+    unpaid = order([], id=uid(9, 5), status=p.OrderStatus.cancelled, cancelled_at=T0)
+    everything = [still_open, closed, cancelled, earlier, unpaid]
+    sent = orders_of_open_shifts(everything, [mine, done])
+    # not the open one (it travels in `open_orders`), not the one of a closed shift
+    assert [x.id for x in sent] == [closed.id, cancelled.id]

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.2.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.3.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -420,9 +420,15 @@ export interface ChangesTable {
 }
 
 export interface EqualPart {
-  /** @minimum 1 */
+  /**
+   * @minimum 1
+   * @maximum 9999
+   */
   part: number;
-  /** @minimum 2 */
+  /**
+   * @minimum 2
+   * @maximum 9999
+   */
   parts: number;
 }
 
@@ -433,6 +439,8 @@ export interface Totals {
   discount: Centavos;
   /** total - paid. */
   due: Centavos;
+  /** total + discount: what it would cost with no discount, with IVA. The sum of the gross of its lines that are not voided. */
+  gross: Centavos;
   /** Sum of its payments, without tips. */
   paid: Centavos;
   /** total - tax: the amount without IVA. */
@@ -637,7 +645,10 @@ export interface Dashboard {
 }
 
 export interface DenominationCount {
-  /** @minimum 0 */
+  /**
+   * @minimum 0
+   * @maximum 9999
+   */
   count: number;
   /** 50000 = a $500 bill. */
   denomination: Centavos;
@@ -1038,6 +1049,10 @@ export interface ReceiptHeader {
   legal_name?: string | null;
   phone?: string | null;
   rfc?: string | null;
+  /** The tax regime as it is printed under the RFC: the SAT code and its name. */
+  tax_regime?: string | null;
+  /** The name people know the place by ('nombre comercial'): the first line of a receipt. None: the location's name is printed. */
+  trade_name?: string | null;
 }
 
 export interface Location {
@@ -1269,6 +1284,9 @@ export type OrderEventKind =
   | 'precheck_printed'
   | 'closed'
   | 'receipt_printed'
+  | 'print_failed'
+  | 'print_rerouted'
+  | 'reprinted'
   | 'reopened'
   | 'cancelled';
 export type OrderEventData = { [key: string]: JsonValue };
@@ -1314,6 +1332,8 @@ export interface OrderLine {
   seat?: number | null;
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
+  /** The item's short name when it was sold (`MenuItem.short_name`): what a kitchen ticket prints. None: the ticket prints `name`. */
+  short_name?: string | null;
   station_id?: string | null;
   /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
   tax_rate: DecimalString;
@@ -1396,7 +1416,10 @@ export interface Order {
   opened_at: string;
   opened_by: string;
   payments?: Payment[];
-  /** @minimum 0 */
+  /**
+   * @minimum 0
+   * @maximum 9999
+   */
   reopen_count?: number;
   split_mode?: SplitMode;
   status: OrderStatus;
@@ -1897,8 +1920,15 @@ export interface PosSettings {
   waste_reasons: ReasonOption[];
 }
 
+/**
+ * Everything a device needs to work at one location from now on, also when it starts in
+ * the middle of a shift: the catalog, what is open, and what the open shifts are made of.
+ */
 export interface PosSnapshot {
   areas: Area[];
+  /** Every cash movement of `open_shifts`. */
+  cash_movements: CashMovement[];
+  /** Where the snapshot stands in the location's sequence of changes: the first pull starts here and misses nothing. */
   cursor: string;
   generated_at: string;
   location: Location;
@@ -1908,6 +1938,8 @@ export interface PosSnapshot {
   open_orders: Order[];
   open_shifts: Shift[];
   settings: PosSettings;
+  /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. */
+  shift_orders: Order[];
   staff: PosStaff[];
   stations: Station[];
   tables: Table[];
@@ -1926,6 +1958,8 @@ export interface ProductionCreate {
 export interface PullChanges {
   areas?: ChangesArea;
   cash_movements?: CashMovement[];
+  /** The location, whole, when its name, time zone, day cutoff or receipt header changed. */
+  location?: Location | null;
   menu_categories?: ChangesMenuCategory;
   menu_items?: ChangesMenuItem;
   modifier_groups?: ChangesModifierGroup;
@@ -1940,6 +1974,7 @@ export interface PullChanges {
 
 export interface PullResponse {
   changes: PullChanges;
+  /** Where this page ends: the next pull starts here. Keep it only together with the changes of the page. */
   cursor: string;
   /** True: call again right away with the new cursor. */
   has_more: boolean;
@@ -2068,9 +2103,12 @@ export interface PushResult {
   outcome: PushOutcome;
 }
 
+/**
+ * One result per document. There is no cursor here on purpose: a push never moves a
+ * device's place in the sequence of changes. The next pull, from the cursor the device
+ * already holds, brings back what it pushed, merged, and everything else that changed.
+ */
 export interface PushResponse {
-  /** Pull from here to get the merged documents back. */
-  cursor: string;
   results: PushResult[];
   server_time: string;
 }
@@ -2185,6 +2223,11 @@ export interface SalesReport {
 }
 
 /**
+ * The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement. An id the server does not know is left out.
+ */
+export type ShiftReportStaffNames = { [key: string]: string };
+
+/**
  * What prints at the end of a shift, computed by the server from what was synced.
  */
 export interface ShiftReport {
@@ -2199,12 +2242,20 @@ export interface ShiftReport {
   discounts: Centavos;
   /** opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections. */
   expected_cash: Centavos;
+  /**
+   * The location of the shift, as printed.
+   * @minLength 1
+   * @maxLength 120
+   */
+  location_name: string;
   /** With IVA, after discounts, without tips. */
   net_sales: Centavos;
   orders_cancelled: number;
   orders_closed: number;
   orders_reopened: number;
   shift: Shift;
+  /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement. An id the server does not know is left out. */
+  staff_names: ShiftReportStaffNames;
   /** Centavos, >= 0. */
   tax: Centavos;
   /** Centavos, >= 0. */
@@ -2756,6 +2807,11 @@ export type ListMenuItemsParams = {
   cursor?: string | null;
 };
 
+export type CreateMenuItemHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
 export type GetMenuItemParams = {
   location_id?: string | null;
 };
@@ -2769,6 +2825,11 @@ export type ListModifierGroupsParams = {
   limit?: number;
   /** `next_cursor` of the previous page. */
   cursor?: string | null;
+};
+
+export type CreateModifierGroupHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
 };
 
 export type ListOrdersParams = {
@@ -2796,9 +2857,10 @@ export type GetPosSnapshotParams = {
 
 export type PullPosChangesParams = {
   location_id: string;
-  /** From the snapshot, the last pull or the last push. */
+  /** From the snapshot or from the last pull. */
   cursor: string;
   /**
+   * The most changes one page may carry.
    * @minimum 1
    * @maximum 500
    */

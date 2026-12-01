@@ -104,6 +104,8 @@ export function snapshotOf(more: Partial<PosSnapshot> = {}): PosSnapshot {
     staff: PEOPLE,
     open_orders: [],
     open_shifts: [],
+    shift_orders: [],
+    cash_movements: [],
     ...more,
   };
 }

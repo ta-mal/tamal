@@ -11,7 +11,7 @@ Requests (`op`):
 - `push`: what `/v1/pos/sync/push` does with it as a new order (`merge_order`): the outcome,
   the flags and the stored document.
 - `split_evenly`, `allocate`, `tax_included`, `discount_amount`, `round_half_up`,
-  `expected_cash`: the function of that name.
+  `expected_cash`, `tip_suggestions`: the function of that name.
 
 An answer is `{"ok": true, ...}` or `{"ok": false, "error": ...}`. Not ok means the server
 refuses the input: a `ValueError` (which a Pydantic validation error is) or an
@@ -27,11 +27,12 @@ from typing import Any
 from pydantic import TypeAdapter
 
 from tamal_contracts import money
-from tamal_contracts.common import Rate
+from tamal_contracts.common import Pct, Rate
 from tamal_contracts.pos import Discount, Order
 from tamal_pos_core import PushContext, merge_order
 
 _RATE: TypeAdapter[Decimal] = TypeAdapter(Rate)
+_PERCENTS: TypeAdapter[list[Decimal]] = TypeAdapter(list[Pct])
 
 
 def _order(request: dict[str, Any]) -> dict[str, Any]:
@@ -79,6 +80,12 @@ def _expected_cash(request: dict[str, Any]) -> dict[str, Any]:
     return {"result": str(money.expected_cash(*(int(request[name]) for name in names)))}
 
 
+def _tip_suggestions(request: dict[str, Any]) -> dict[str, Any]:
+    # The percents as the API reads them (`PosSettings.tip_presets_pct`).
+    percents = _PERCENTS.validate_python(request["percents"])
+    return {"result": [str(tip) for tip in money.tip_suggestions(int(request["total"]), percents)]}
+
+
 _OPS = {
     "order": _order,
     "push": _push,
@@ -88,6 +95,7 @@ _OPS = {
     "discount_amount": _discount_amount,
     "round_half_up": _round_half_up,
     "expected_cash": _expected_cash,
+    "tip_suggestions": _tip_suggestions,
 }
 
 

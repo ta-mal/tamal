@@ -28,6 +28,7 @@ import {
   moveLines,
   moveToTable,
   openOrder,
+  recordTicket,
   reopenOrder,
   reversePayment,
   sendLines,
@@ -105,12 +106,16 @@ function item(n: number, name: string, price: number, more: Partial<MenuItem> = 
   };
 }
 
+// Some have a short name for the kitchen ticket, one has a blank one (it is sold with none).
 export const ITEMS: MenuItem[] = [
-  item(1, 'Taco al pastor', 2800, { modifier_group_ids: [id(4, 1), id(4, 2)] }),
-  item(2, 'Gringa', 6500, { modifier_group_ids: [id(4, 2)] }),
-  item(3, 'Agua de jamaica', 3000, { kind: 'drink', station_id: null }),
+  item(1, 'Taco al pastor', 2800, {
+    short_name: 'PASTOR',
+    modifier_group_ids: [id(4, 1), id(4, 2)],
+  }),
+  item(2, 'Gringa', 6500, { short_name: 'GRINGA ñ', modifier_group_ids: [id(4, 2)] }),
+  item(3, 'Agua de jamaica', 3000, { kind: 'drink', station_id: null, short_name: '  ' }),
   item(4, 'Carnitas por kilo', 38000, { tax_rate: decimal('0') }),
-  item(5, 'Cerveza', 4500, { kind: 'drink', tax_rate: decimal('0.08') }),
+  item(5, 'Cerveza', 4500, { kind: 'drink', tax_rate: decimal('0.08'), short_name: null }),
 ];
 
 /** One thing a person does. The numbers pick what, to which line or check, and with what. */
@@ -135,6 +140,7 @@ const WHAT = [
   ...[16, 16, 16, 17, 17, 18], // the split
   ...[19, 19, 19, 21, 21], // pay, reverse
   ...[22, 23], // close or cancel, reopen
+  ...[24, 24], // a ticket failed, went to another printer or was printed again
 ];
 
 export const aMove: fc.Arbitrary<Move> = fc.record({
@@ -293,6 +299,25 @@ function oneMove(order: Order, move: Move, actor: Actor): Order {
     }
     case 22:
       return move.a % 3 === 0 ? cancelOrder(order, reason(move), actor) : closeOrder(order, actor);
+    case 24: {
+      const kind = pick(['print_failed', 'print_rerouted', 'reprinted'] as const, move.a);
+      const ticket = pick(['kitchen', 'precheck', 'receipt'] as const, move.b) ?? 'kitchen';
+      if (kind === undefined) return order;
+      return recordTicket(
+        order,
+        kind,
+        {
+          ticket,
+          stationId: ticket === 'kitchen' ? id(6, 9) : null,
+          lineIds: ticket === 'kitchen' && line !== undefined ? [line.id] : [],
+          checkId: ticket === 'kitchen' ? null : (pick(order.checks, move.c)?.id ?? null),
+          printer: pick(['Cocina', 'Barra ñ', null], move.c) ?? null,
+          fromPrinter: kind === 'print_rerouted' ? 'Cocina' : null,
+          reason: kind === 'print_failed' ? (pick(['paper_out', 'offline'], move.b) ?? null) : null,
+        },
+        actor,
+      );
+    }
     default:
       return reopenOrder(order, reason(move), actor);
   }

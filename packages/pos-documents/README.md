@@ -31,6 +31,9 @@ where the rules of section 5.3 live, so the code that calls them cannot break on
 | Compute before you push, in the merged form | every function ends with `canonicalOrder` |
 | A closed order has `closed_at`; a reopening is a new step | `closeOrder`, `cancelOrder`, `reopenOrder` |
 | No blank text | notes and labels are trimmed, and `null` when nothing is left |
+| A line keeps the short name it was sold with | `addLine` copies `MenuItem.short_name` |
+| What happens to a ticket is an event of its order | `recordTicket` (`print_failed`, `print_rerouted`, `reprinted`) |
+| No count beyond 9,999 | a seat, the guests, the parts of a split, a reopening are checked |
 
 A function with nothing to change gives back the very object it was given. What it refuses, it
 throws as a `PosError` with a `code`: a rule the person at the screen can act on

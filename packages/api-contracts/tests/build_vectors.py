@@ -21,7 +21,7 @@ from tamal_contracts.money import compute_order
 TARGET = Path(__file__).resolve().parents[1] / "vectors" / "totals.json"
 T0 = dt.datetime(2026, 12, 1, 14, 0, tzinfo=dt.timezone(dt.timedelta(hours=-6)))
 STAFF, DEVICE, LOC, SHIFT = (UUID(int=n) for n in (1, 2, 3, 4))
-ZERO = p.Totals(subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
+ZERO = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
 NONE = p.LineAmounts(gross=0, discount=0, net=0, tax=0)
 
 
@@ -165,7 +165,7 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         "line_percent_discount",
         "10 % of $33.33 is 333.3 centavos, rounded to 333. Net $30.00.",
         order([line(1, 3333, discount=disc("percent", percent="10"))]),
-        {"total": 3000, "discount": 333, "tax": 414},
+        {"total": 3000, "discount": 333, "gross": 3333, "tax": 414},
     ),
     (
         "line_amount_discount_capped",
@@ -183,13 +183,13 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         "voided_line",
         "A voided line keeps its gross for the trail and adds nothing to the total.",
         order([line(1, 2800, "2"), line(2, 5500, void=True)]),
-        {"total": 5600, "discount": 0},
+        {"total": 5600, "discount": 0, "gross": 5600},
     ),
     (
         "order_discount_shared",
         "$1.00 off three $10.00 lines: 34 + 33 + 33 centavos, first line first.",
         order([line(1, 1000), line(2, 1000), line(3, 1000)], discount=disc("amount", amount=100)),
-        {"total": 2900, "discount": 100, "line_discounts": [34, 33, 33]},
+        {"total": 2900, "discount": 100, "gross": 3000, "line_discounts": [34, 33, 33]},
     ),
     (
         "order_percent_after_line_discount",

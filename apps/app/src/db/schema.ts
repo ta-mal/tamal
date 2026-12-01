@@ -94,8 +94,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE INDEX pos_payment_by_order ON pos_payment (order_id)`,
     `CREATE INDEX pos_payment_by_shift ON pos_payment (shift_id)`,
 
-    // `seen_whole` is 0 when the device may have missed part of the shift's cash: it learned
-    // of the shift from a snapshot, which carries neither closed orders nor cash movements.
+    // `seen_whole` is 0 when the device may have missed part of the shift's cash: a snapshot
+    // replaced what it had, and the shift was not one of the open shifts that snapshot
+    // carries whole (with their cash movements and the orders already paid in them).
     `CREATE TABLE pos_shift (
        id TEXT PRIMARY KEY,
        status TEXT NOT NULL,

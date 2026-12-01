@@ -17,6 +17,7 @@ import {
   roundHalfUp,
   splitEvenly,
   taxIncluded,
+  tipSuggestions,
   totalsMatch,
 } from './index';
 import { anOrder, fromUnits } from './testing/arbitraries';
@@ -309,6 +310,37 @@ describe.skipIf(!canAskPython)('against the Python reference', () => {
       }),
       runs(5),
     );
+  }, 120_000);
+
+  it('suggests the same tips as the server, and refuses the same ones', async () => {
+    // A total a check can have, and percents as `PosSettings.tip_presets_pct` carries them:
+    // up to 3 digits and 4 decimals. A negative one, and a tip beyond 2^53 - 1, are refused.
+    const total = fc.oneof(
+      fc.integer({ min: 0, max: 5_000_000 }),
+      fc.maxSafeNat(),
+      fc.constantFrom(0, 1, 4, 5, 3333, MAX_SAFE),
+    );
+    const percent = fc.oneof(
+      fc.constantFrom('10', '15', '20', '12.5', '0', '100', '999.9999', '-5', '0.0001', '10.0'),
+      fc.bigInt({ min: 0n, max: 300_000n }).map((units) => fromUnits(units, 4)),
+      fc.bigInt({ min: -100n, max: 9_999_999n }).map((units) => fromUnits(units, 4)),
+    );
+    let refused = 0;
+    await fc.assert(
+      fc.asyncProperty(total, fc.array(percent, { maxLength: 4 }), async (amount, percents) => {
+        const answer = await python.ask('tip_suggestions', {
+          total: String(amount),
+          percents,
+        });
+        if (!answer.ok) refused += 1;
+        if (percents.some((each) => each.startsWith('-'))) expect(answer.ok).toBe(false);
+        agreeOnResult(answer, () =>
+          tipSuggestions(amount as Centavos, percents.map(decimal)).map((each) => each.amount),
+        );
+      }),
+      runs(5),
+    );
+    expect(refused).toBeGreaterThan(0);
   }, 120_000);
 
   it('expects the same cash in the drawer as the server', async () => {

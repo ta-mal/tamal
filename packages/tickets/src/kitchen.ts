@@ -29,8 +29,6 @@ export interface KitchenTicketInput {
   /** When the lines were sent (ISO): the time printed on the ticket. */
   sentAt: string;
   context: TicketContext;
-  /** Menu item id to its short kitchen name (`MenuItem.short_name`). */
-  shortNames?: Readonly<Record<string, string>>;
 }
 
 function isAddition(input: KitchenTicketInput): boolean {
@@ -46,7 +44,9 @@ function isAddition(input: KitchenTicketInput): boolean {
 }
 
 function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean): TicketBlock[] {
-  const name = input.shortNames?.[line.menu_item_id] ?? line.name;
+  // The short name the dish was sold with (`OrderLine.short_name`), made for narrow paper.
+  const short = line.short_name?.trim();
+  const name = short === undefined || short === '' ? line.name : short;
   // A hanging indent: a long name wraps under the name, not under the quantity.
   const qty = `${formatQty(line.qty)} x `;
   const blocks: TicketBlock[] = [

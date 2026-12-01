@@ -31,7 +31,11 @@ export const MONEY_LIMITS = {
    * modifiers, above or below zero.
    */
   maxCentavos: Number.MAX_SAFE_INTEGER,
-  /** Largest count: how many times a modifier is taken, and the number (`seq`) of a check. */
+  /**
+   * Largest count: every whole number of a POS document that is not money. How many times a
+   * modifier is taken, the number (`seq`) of a check, a seat, the guests, the parts of an
+   * equal split, the times an order was reopened, the bills counted of one denomination.
+   */
   maxCount: 9999,
   /** A quantity: above 0, up to 999999999999.999999. */
   qty: { wholeDigits: 12, decimals: 6 },

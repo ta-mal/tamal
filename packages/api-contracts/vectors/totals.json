@@ -44,6 +44,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "2",
       "unit_price": 2800,
       "tax_rate": "0.16",
@@ -80,6 +81,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5600,
        "subtotal": 4828,
        "discount": 0,
        "tax": 772,
@@ -93,6 +95,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 5600,
      "subtotal": 4828,
      "discount": 0,
      "tax": 772,
@@ -147,6 +150,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 3500,
       "tax_rate": "0.16",
@@ -198,6 +202,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5500,
        "subtotal": 4741,
        "discount": 0,
        "tax": 759,
@@ -211,6 +216,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 5500,
      "subtotal": 4741,
      "discount": 0,
      "tax": 759,
@@ -265,6 +271,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "0.35",
       "unit_price": 42000,
       "tax_rate": "0.16",
@@ -301,6 +308,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 14700,
        "subtotal": 12672,
        "discount": 0,
        "tax": 2028,
@@ -314,6 +322,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 14700,
      "subtotal": 12672,
      "discount": 0,
      "tax": 2028,
@@ -368,6 +377,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "0.125",
       "unit_price": 20,
       "tax_rate": "0",
@@ -404,6 +414,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 3,
        "subtotal": 3,
        "discount": 0,
        "tax": 0,
@@ -417,6 +428,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 3,
      "subtotal": 3,
      "discount": 0,
      "tax": 0,
@@ -472,6 +484,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "2",
       "unit_price": 2500,
       "tax_rate": "0",
@@ -508,6 +521,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5000,
        "subtotal": 5000,
        "discount": 0,
        "tax": 0,
@@ -521,6 +535,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 5000,
      "subtotal": 5000,
      "discount": 0,
      "tax": 0,
@@ -539,6 +554,7 @@
    "expect": {
     "total": 3000,
     "discount": 333,
+    "gross": 3333,
     "tax": 414
    },
    "order": {
@@ -576,6 +592,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 3333,
       "tax_rate": "0.16",
@@ -621,6 +638,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 3333,
        "subtotal": 2586,
        "discount": 333,
        "tax": 414,
@@ -634,6 +652,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 3333,
      "subtotal": 2586,
      "discount": 333,
      "tax": 414,
@@ -688,6 +707,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 3000,
       "tax_rate": "0.16",
@@ -726,6 +746,7 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
       "unit_price": 1000,
       "tax_rate": "0.16",
@@ -762,6 +783,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 4000,
        "subtotal": 862,
        "discount": 3000,
        "tax": 138,
@@ -775,6 +797,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 4000,
      "subtotal": 862,
      "discount": 3000,
      "tax": 138,
@@ -829,6 +852,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 5500,
       "tax_rate": "0.16",
@@ -867,6 +891,7 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
       "unit_price": 2800,
       "tax_rate": "0.16",
@@ -903,6 +928,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 8300,
        "subtotal": 2414,
        "discount": 5500,
        "tax": 386,
@@ -916,6 +942,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 8300,
      "subtotal": 2414,
      "discount": 5500,
      "tax": 386,
@@ -933,7 +960,8 @@
    "why": "A voided line keeps its gross for the trail and adds nothing to the total.",
    "expect": {
     "total": 5600,
-    "discount": 0
+    "discount": 0,
+    "gross": 5600
    },
    "order": {
     "id": "00000000-0000-0000-0000-000000002329",
@@ -970,6 +998,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "2",
       "unit_price": 2800,
       "tax_rate": "0.16",
@@ -999,6 +1028,7 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
       "unit_price": 5500,
       "tax_rate": "0.16",
@@ -1042,6 +1072,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5600,
        "subtotal": 4828,
        "discount": 0,
        "tax": 772,
@@ -1055,6 +1086,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 5600,
      "subtotal": 4828,
      "discount": 0,
      "tax": 772,
@@ -1073,6 +1105,7 @@
    "expect": {
     "total": 2900,
     "discount": 100,
+    "gross": 3000,
     "line_discounts": [
      34,
      33,
@@ -1123,6 +1156,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 1000,
       "tax_rate": "0.16",
@@ -1152,6 +1186,7 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
       "unit_price": 1000,
       "tax_rate": "0.16",
@@ -1181,6 +1216,7 @@
       "id": "00000000-0000-0000-0000-0000000007d3",
       "menu_item_id": "00000000-0000-0000-0000-000000000bbb",
       "name": "Item 3",
+      "short_name": null,
       "qty": "1",
       "unit_price": 1000,
       "tax_rate": "0.16",
@@ -1217,6 +1253,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 3000,
        "subtotal": 2501,
        "discount": 100,
        "tax": 399,
@@ -1230,6 +1267,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 3000,
      "subtotal": 2501,
      "discount": 100,
      "tax": 399,
@@ -1297,6 +1335,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 10000,
       "tax_rate": "0.16",
@@ -1335,6 +1374,7 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
       "unit_price": 5000,
       "tax_rate": "0.16",
@@ -1371,6 +1411,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 15000,
        "subtotal": 7758,
        "discount": 6000,
        "tax": 1242,
@@ -1384,6 +1425,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 15000,
      "subtotal": 7758,
      "discount": 6000,
      "tax": 1242,
@@ -1441,6 +1483,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "2",
       "unit_price": 2800,
       "tax_rate": "0.16",
@@ -1470,6 +1513,7 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
       "unit_price": 5500,
       "tax_rate": "0.16",
@@ -1506,6 +1550,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5600,
        "subtotal": 4828,
        "discount": 0,
        "tax": 772,
@@ -1524,6 +1569,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5500,
        "subtotal": 4741,
        "discount": 0,
        "tax": 759,
@@ -1537,6 +1583,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 11100,
      "subtotal": 9569,
      "discount": 0,
      "tax": 1531,
@@ -1601,6 +1648,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 100000,
       "tax_rate": "0.16",
@@ -1640,6 +1688,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 33334,
        "subtotal": 28736,
        "discount": 0,
        "tax": 4598,
@@ -1661,6 +1710,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 33333,
        "subtotal": 28735,
        "discount": 0,
        "tax": 4598,
@@ -1682,6 +1732,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 33333,
        "subtotal": 28736,
        "discount": 0,
        "tax": 4597,
@@ -1695,6 +1746,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 100000,
      "subtotal": 86207,
      "discount": 0,
      "tax": 13793,
@@ -1753,6 +1805,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 2,
       "tax_rate": "0",
@@ -1792,6 +1845,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 1,
        "subtotal": 1,
        "discount": 0,
        "tax": 0,
@@ -1813,6 +1867,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 1,
        "subtotal": 1,
        "discount": 0,
        "tax": 0,
@@ -1834,6 +1889,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 0,
        "subtotal": 0,
        "discount": 0,
        "tax": 0,
@@ -1847,6 +1903,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 2,
      "subtotal": 2,
      "discount": 0,
      "tax": 0,
@@ -1903,6 +1960,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 58000,
       "tax_rate": "0.16",
@@ -1939,6 +1997,7 @@
       "status": "paid",
       "fiscal_status": "none",
       "totals": {
+       "gross": 58000,
        "subtotal": 50000,
        "discount": 0,
        "tax": 8000,
@@ -1983,6 +2042,7 @@
     ],
     "events": [],
     "totals": {
+     "gross": 58000,
      "subtotal": 50000,
      "discount": 0,
      "tax": 8000,
@@ -2039,6 +2099,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 43000,
       "tax_rate": "0.16",
@@ -2075,6 +2136,7 @@
       "status": "paid",
       "fiscal_status": "none",
       "totals": {
+       "gross": 43000,
        "subtotal": 37069,
        "discount": 0,
        "tax": 5931,
@@ -2104,6 +2166,7 @@
     ],
     "events": [],
     "totals": {
+     "gross": 43000,
      "subtotal": 37069,
      "discount": 0,
      "tax": 5931,
@@ -2159,6 +2222,7 @@
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
       "unit_price": 58000,
       "tax_rate": "0.16",
@@ -2195,6 +2259,7 @@
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 58000,
        "subtotal": 50000,
        "discount": 0,
        "tax": 8000,
@@ -2224,6 +2289,7 @@
     ],
     "events": [],
     "totals": {
+     "gross": 58000,
      "subtotal": 50000,
      "discount": 0,
      "tax": 8000,

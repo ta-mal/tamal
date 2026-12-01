@@ -6,7 +6,9 @@
  * a `MoneyError` instead of an amount the contract cannot carry.
  */
 import type { Centavos, DenominationCount } from '@tamal/api-client';
-import { carried, integer, MoneyError, sum } from './exact';
+import { carried, integer, MONEY_LIMITS, MoneyError, sum } from './exact';
+
+const MAX_COUNT = BigInt(MONEY_LIMITS.maxCount);
 
 /** The sum of some amounts. Nothing gives 0. */
 export function sumCentavos(amounts: Iterable<Centavos>): Centavos {
@@ -36,11 +38,16 @@ export function changeDue(cash: CashTendered): Centavos {
   return carried(change, 'the change', 0n) as Centavos;
 }
 
-/** What the cashier counted: each denomination times how many of it. */
+/**
+ * What the cashier counted: each denomination times how many of it. How many is a count of
+ * the contract: from 0 to 9,999.
+ */
 export function countedCash(counted: readonly DenominationCount[]): Centavos {
   const total = sum(
     counted.map(
-      (each) => integer(each.denomination, 'denomination', 1n) * integer(each.count, 'count', 0n),
+      (each) =>
+        integer(each.denomination, 'denomination', 1n) *
+        integer(each.count, 'count', 0n, MAX_COUNT),
     ),
   );
   return carried(total, 'the counted cash', 0n) as Centavos;

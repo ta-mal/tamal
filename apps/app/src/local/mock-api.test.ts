@@ -358,6 +358,44 @@ describe.skipIf(!canStart)('against the mock API', () => {
     expect((await again.local.check()).problems).toEqual([]);
   });
 
+  it('a device that starts in the middle of a shift expects the same cash as the server', async () => {
+    // The demo's shift is open, with a cash-out, its correction and an order already paid in
+    // cash: none of it is an open order. Since contract v0.3 the snapshot carries them.
+    const { local, api } = await paired('M');
+    const shifts = await local.read(q.openShifts());
+    const report = await api.call('getShiftReport', { path: { id: shifts[0]?.id ?? '' } });
+    const cash = await local.read(q.shiftCash(report.shift.id));
+    expect(cash?.complete).toBe(true);
+    expect(cash?.expected).toBe(report.expected_cash);
+    expect(cash?.movements.map((each) => each.id).sort()).toEqual(
+      report.cash_movements.map((each) => each.id).sort(),
+    );
+    expect(cash?.cashPayments).toBeGreaterThan(0);
+    // And it can reprint: the order paid before it arrived is on the device, whole.
+    const snapshot = await api.call('getPosSnapshot', { query: { location_id: locationId } });
+    const paid = snapshot.shift_orders.find((order) => order.status === 'closed');
+    if (!paid) throw new Error('the demo has an order closed in the open shift');
+    expect(await theOrder(local, paid.id)).toEqual(paid);
+    expect((await local.check()).problems).toEqual([]);
+  });
+
+  it('a changed receipt header reaches the device with the next pull', async () => {
+    const { local, sync, api } = await paired('H');
+    const before = await local.read(q.location());
+    if (!before) throw new Error('the device has its location');
+    const receipt = { ...before.receipt, trade_name: 'El Güero de la esquina' };
+    await api.call('updateLocation', { path: { id: before.id }, body: { receipt } });
+    try {
+      await sync.syncNow();
+      expect((await local.read(q.location()))?.receipt?.trade_name).toBe('El Güero de la esquina');
+    } finally {
+      await api.call('updateLocation', {
+        path: { id: before.id },
+        body: { receipt: before.receipt ?? {} },
+      });
+    }
+  });
+
   it('interrupted in the middle of an answer, it keeps what it had and tries again', async () => {
     const one = await paired('I');
     const other = await paired('J');

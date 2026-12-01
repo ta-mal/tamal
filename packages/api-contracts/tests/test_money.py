@@ -16,6 +16,7 @@ from tamal_contracts.money import (
     line_gross,
     split_evenly,
     tax_included,
+    tip_suggestions,
     totals_match,
 )
 from tamal_contracts.pos import Order
@@ -117,6 +118,42 @@ def test_a_check_is_paid_when_it_has_a_payment_and_nothing_is_due() -> None:
     assert [c.status.value for c in compute_order(claimed).checks] == ["open", "open"]
     free = order([line(1, 1000, discount=disc("courtesy"))])
     assert compute_order(free).checks[0].status.value == "open"  # nothing was paid
+
+
+def test_the_gross_is_what_it_would_cost_with_no_discount() -> None:
+    lines = [
+        line(1, 10000, discount=disc("percent", percent="50")),
+        line(2, 5000, check_n=2),
+        line(3, 9900, check_n=2, void=True),
+    ]
+    two = [check(1), check(2)]
+    whole = disc("amount", amount=1000)
+    result = compute_order(order(lines, checks=two, split="by_item", discount=whole))
+    assert (result.totals.gross, result.totals.discount, result.totals.total) == (15000, 6000, 9000)
+    for totals in (result.totals, *(c.totals for c in result.checks)):
+        assert totals.gross == totals.total + totals.discount
+    live = [x for x in result.lines if x.void is None]
+    assert result.totals.gross == sum(x.amounts.gross for x in live)  # a voided line adds nothing
+    assert [c.totals.gross for c in result.checks] == [10000, 5000]
+    # in an equal split the gross of each check is still its total plus its discount
+    thirds = [check(n, (n, 3)) for n in (1, 2, 3)]
+    equal = compute_order(order([line(1, 10000)], checks=thirds, split="equal", discount=whole))
+    assert [c.totals.gross for c in equal.checks] == [3334, 3333, 3333]
+    assert sum(c.totals.gross for c in equal.checks) == equal.totals.gross == 10000
+    wrong = result.model_copy(update={"totals": result.totals.model_copy(update={"gross": 1})})
+    assert not totals_match(wrong)
+
+
+def test_tip_suggestions() -> None:
+    assert tip_suggestions(58000, [D("10"), D("15"), D("20")]) == [5800, 8700, 11600]
+    assert tip_suggestions(3333, [D("10"), D("12.5")]) == [333, 417]  # 333.3 and 416.625
+    assert tip_suggestions(5, [D("10")]) == [1]  # half a centavo rounds up
+    assert tip_suggestions(4, [D("10")]) == [0]
+    assert tip_suggestions(0, [D("15")]) == [0] and tip_suggestions(100, []) == []
+    assert tip_suggestions(100, [D("0"), D("100")]) == [0, 100]
+    for total, percent in ((-1, "10"), (100, "-1"), (2**53, "10"), (2**53 - 1, "101")):
+        with pytest.raises(ValueError):
+            tip_suggestions(total, [D(percent)])
 
 
 def test_expected_cash() -> None:

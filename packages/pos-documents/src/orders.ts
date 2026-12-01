@@ -81,6 +81,7 @@ const CODE = /^[a-z0-9_]{1,60}$/;
 
 function noTotals(): Totals {
   return {
+    gross: ZERO,
     subtotal: ZERO,
     discount: ZERO,
     tax: ZERO,
@@ -104,10 +105,11 @@ function reasonCode(value: string): string {
   return value;
 }
 
+/** A count of the contract (a seat, the guests): a whole number from 1 to 9,999. */
 function wholeNumber(value: number | null | undefined, what: string): number | null {
   if (value == null) return null;
-  if (!Number.isSafeInteger(value) || value < 1) {
-    throw new PosError('invalid', `${what} must be a whole number above 0`);
+  if (!Number.isSafeInteger(value) || value < 1 || value > MONEY_LIMITS.maxCount) {
+    throw new PosError('invalid', `${what} must be a whole number from 1 to 9,999`);
   }
   return value;
 }
@@ -345,6 +347,8 @@ export function addLine(order: Order, input: LineInput, actor: Actor): Order {
     id: uuidv7(stamp.ms),
     menu_item_id: item.id,
     name: item.name,
+    // What the kitchen ticket prints, as the menu had it when the dish was sold.
+    short_name: textOrNull(item.short_name, 24, 'the short name'),
     qty: (input.qty === undefined ? '1' : wireDecimal(input.qty)) as DecimalString,
     unit_price: item.price,
     tax_rate: item.tax_rate,
@@ -798,6 +802,9 @@ export function reopenOrder(order: Order, reason: Reason, actor: Actor): Order {
     throw new PosError('order_is_open', `order ${order.folio} is already open`);
   }
   const stamp = stampOf(actor);
+  if ((order.reopen_count ?? 0) >= MONEY_LIMITS.maxCount) {
+    throw new PosError('invalid', `order ${order.folio} cannot be reopened more than 9,999 times`);
+  }
   return saved(
     order,
     stamp,
@@ -820,5 +827,50 @@ export function recordPrint(
 ): Order {
   const stamp = stampOf(actor);
   const data = checkId === undefined ? {} : { check_id: checkOf(order, checkId).id };
+  return saved(order, stamp, {}, [eventOf(stamp, kind, { data })]);
+}
+
+/** Which ticket an event is about: the one a station cooks from, the bill, or the receipt. */
+export type TicketKind = 'kitchen' | 'precheck' | 'receipt';
+
+/** What happened to a ticket on its way to paper (contract section 5.6). */
+export interface TicketEvent {
+  ticket: TicketKind;
+  /** The station of a kitchen ticket. */
+  stationId?: string | null;
+  /** The lines on a kitchen ticket. */
+  lineIds?: readonly string[];
+  /** The check of a bill or a receipt, when it was for one check of a split. */
+  checkId?: string | null;
+  /** The printer it was sent to: the one that failed, or the one it went to instead. */
+  printer?: string | null;
+  /** For `print_rerouted`: the printer it should have gone to. */
+  fromPrinter?: string | null;
+  /** For `print_failed`: why, in a word (`paper_out`, `offline`, `cover_open`, `timeout`...). */
+  reason?: string | null;
+}
+
+/**
+ * A ticket that did not come out, came out of another printer or was printed again, added
+ * to the trail, so the server learns that the kitchen got something late or twice. It can be
+ * added to an order in any status: a receipt is reprinted after the order is closed.
+ */
+export function recordTicket(
+  order: Order,
+  kind: Extract<OrderEventKind, 'print_failed' | 'print_rerouted' | 'reprinted'>,
+  what: TicketEvent,
+  actor: Actor,
+): Order {
+  const stamp = stampOf(actor);
+  const lineIds = (what.lineIds ?? []).map((lineId) => lineOf(order, lineId).id);
+  const data = {
+    ticket: what.ticket,
+    station_id: what.stationId,
+    line_ids: lineIds.length === 0 ? null : lineIds,
+    check_id: what.checkId == null ? null : checkOf(order, what.checkId).id,
+    printer: textOrNull(what.printer, 120, 'the printer'),
+    from_printer: textOrNull(what.fromPrinter, 120, 'the printer'),
+    reason: textOrNull(what.reason, 60, 'the reason'),
+  };
   return saved(order, stamp, {}, [eventOf(stamp, kind, { data })]);
 }

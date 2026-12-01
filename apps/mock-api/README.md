@@ -21,9 +21,17 @@ What it does:
   same conflicts and flags as in production. It knows the demo's menu and staff, so an
   unknown item or a void without permission is flagged; it does not check the business date.
   Restart to reset.
-- **Remembers a changed menu item.** `PATCH /v1/menu/items/{id}` (a new price, `is_available`
-  false) is kept, and every POS device gets the row in its next pull: change a price in `/docs`
-  and watch it arrive on a tablet.
+- **Remembers a changed menu item, location and settings.** `PATCH /v1/menu/items/{id}` (a new
+  price, `is_available` false), `PATCH /v1/locations/{id}` (the receipt header, the day
+  cutoff) and `PATCH /v1/settings` are kept, and every POS device gets them in its next pull:
+  change a price in `/docs` and watch it arrive on a tablet.
+- **Keeps one sequence of changes.** A cursor is a place in it. A pull answers what changed
+  after the cursor, oldest first, in pages of `limit`, and the cursor of the last thing it
+  sent; a push answers no cursor. A cursor from before a restart of the mock answers
+  `reset_required`, and the device takes a snapshot again.
+- **Works a shift report out** from the documents it holds (`GET /v1/shifts/{id}`), and puts
+  what an open shift is made of in the snapshot, so a device that starts in the middle of a
+  shift expects the same cash.
 - **Forgets everything else.** A create echoes what it would have saved; any other update
   returns the demo row with your change applied.
 

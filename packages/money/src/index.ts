@@ -16,6 +16,8 @@ export {
   roundHalfUp,
   splitEvenly,
   taxIncluded,
+  type TipSuggestion,
+  tipSuggestions,
   totalsMatch,
 } from './money';
 export { cashDifference, type CashTendered, changeDue, countedCash, sumCentavos } from './cash';

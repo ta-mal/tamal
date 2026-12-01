@@ -23,11 +23,14 @@ from pydantic import AwareDatetime, Field, JsonValue, model_validator
 
 from tamal_contracts.common import (
     MAX_CENTS,
+    MAX_COUNT,
     NOT_BLANK,
     Cents,
     Code,
     Count,
+    CountOrZero,
     Model,
+    Name,
     NonNegativeCents,
     Pct,
     PositiveCents,
@@ -157,12 +160,19 @@ class OrderLine(Model):
     id: UUID
     menu_item_id: UUID
     name: Text = Field(description="The item's name when it was sold.")
+    short_name: str | None = Field(
+        default=None,
+        max_length=24,
+        pattern=NOT_BLANK,
+        description="The item's short name when it was sold (`MenuItem.short_name`): what a "
+        "kitchen ticket prints. None: the ticket prints `name`.",
+    )
     qty: Qty = Field(description="Above 0. Decimal for items sold by weight.")
     unit_price: NonNegativeCents = Field(description="With IVA, without modifiers.")
     tax_rate: Rate
     modifiers: list[LineModifier] = []
     note: Note | None = None
-    seat: int | None = Field(default=None, ge=1)
+    seat: Count | None = None
     check_id: UUID
     station_id: UUID | None = None
     created_at: AwareDatetime
@@ -193,6 +203,10 @@ class OrderLine(Model):
 
 
 class Totals(Model):
+    gross: NonNegativeCents = Field(
+        description="total + discount: what it would cost with no discount, with IVA. The "
+        "sum of the gross of its lines that are not voided."
+    )
     subtotal: NonNegativeCents = Field(description="total - tax: the amount without IVA.")
     discount: NonNegativeCents
     tax: NonNegativeCents
@@ -203,8 +217,8 @@ class Totals(Model):
 
 
 class EqualPart(Model):
-    part: int = Field(ge=1)
-    parts: int = Field(ge=2)
+    part: Count
+    parts: int = Field(strict=True, ge=2, le=MAX_COUNT)
 
     @model_validator(mode="after")
     def _part_in_range(self) -> Self:
@@ -293,6 +307,10 @@ class OrderEventKind(StrEnum):
     precheck_printed = "precheck_printed"
     closed = "closed"
     receipt_printed = "receipt_printed"
+    # What happened to a ticket on its way to paper. `data` says which one (section 5.6).
+    print_failed = "print_failed"  # a ticket did not come out
+    print_rerouted = "print_rerouted"  # it was printed on another printer than its own
+    reprinted = "reprinted"  # a copy was printed on request
     reopened = "reopened"
     cancelled = "cancelled"
 
@@ -360,10 +378,10 @@ class Order(Model):
     channel: OrderChannel
     table_id: UUID | None = None
     table_label: Text | None = None
-    guests: int | None = Field(default=None, ge=1)
+    guests: Count | None = None
     status: OrderStatus
     split_mode: SplitMode = SplitMode.none
-    reopen_count: int = Field(default=0, ge=0)
+    reopen_count: CountOrZero = 0
     opened_at: AwareDatetime
     opened_by: UUID
     assigned_to: UUID = Field(description="The waiter the order belongs to now.")
@@ -452,7 +470,7 @@ class ShiftStatus(StrEnum):
 
 class DenominationCount(Model):
     denomination: PositiveCents = Field(description="50000 = a $500 bill.", examples=[50000])
-    count: int = Field(ge=0)
+    count: CountOrZero
 
 
 class ShiftClose(Model):
@@ -536,7 +554,13 @@ class ShiftReport(Model):
     """What prints at the end of a shift, computed by the server from what was synced."""
 
     shift: Shift
+    location_name: Name = Field(description="The location of the shift, as printed.")
     cashier_name: str
+    staff_names: dict[UUID, Name] = Field(
+        description="The name of every staff id in this report: who opened and who closed "
+        "the shift, who recorded and who authorized each cash movement. An id the server "
+        "does not know is left out."
+    )
     orders_closed: int
     orders_cancelled: int
     orders_reopened: int
