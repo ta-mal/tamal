@@ -11,6 +11,7 @@ members = [
     "packages/api-contracts",
     "packages/contracts",
     "packages/fixtures",
+    "packages/pos-core",
 ]
 
 [dependency-groups]
