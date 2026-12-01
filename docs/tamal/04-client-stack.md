@@ -106,7 +106,9 @@ What was checked for each alternative (all on 2026-12-01):
   nothing about Windows [R1][R2]. So desktop would be the web build inside a shell anyway, and
   the UI would have to be written in React Native primitives and render three ways (iOS views,
   Android views, the DOM). Shopify, the best-known React Native point of sale, announced in
-  September 2026 that it is moving its apps back to Swift and Kotlin [R3].
+  September 2026 that it is moving its apps back to Swift and Kotlin. Its stated reason is not
+  speed ("React Native apps can be fast. Ours are.") but that coding agents made two native
+  codebases affordable and native "keeps us closer to platform capabilities" [R3].
 - **Capacitor + Electron.** `@capacitor-community/electron` had its last release in September
   2023, for Capacitor 5: dead [E1]. Electron itself (OpenJS Foundation, version 45, the base of
   VS Code and Slack) is healthy and is the **fallback for Tauri**: same web app, a shell of about
@@ -231,7 +233,7 @@ and the on-screen keyboard are in H1 and H2.
 | Printing | our code over Network.framework, `java.net.Socket`, Rust `std::net` | Tamal; the APIs are Apple's, Google's and the Rust project's | tested on every target |
 | Database engine | SQLite | the SQLite project | the same engine in all drivers |
 | Database bridge, iOS and Android | `@capacitor-community/sqlite` | a community organisation; recent commits are by one person (Robin Genz) | 8.1.1 from August 2026, fixes merged 2026-11-27 |
-| Database bridge, desktop | `rusqlite` 0.43 and our two commands | community project; the most used SQLite binding in Rust | released 2026-11-15 |
+| Database bridge, desktop | `rusqlite` 0.43 and our two commands | community project; the usual SQLite binding in Rust | released 2026-11-15 |
 | Database, browser | `@sqlite.org/sqlite-wasm` | the SQLite project itself | 3.54.1 |
 | Secure storage (device token) | **not built yet** | Keychain (Apple), Keystore (Google), the OS credential store on desktop | decide in #141; see below |
 | Updates | the stores | Apple, Google, Microsoft | section 6 |
@@ -282,7 +284,7 @@ Details worth knowing before #145:
   hardware list (#224) should prefer tablets with Google Play.
 - **Sideloading rules are changing.** Google now requires apps installed on certified Android
   devices to come from a verified developer, enforced in four countries since September 2026
-  and worldwide in 2027 [G3]. The Play organisation account covers it.
+  and worldwide in 2027 [G3]. A verified Play Console account covers it.
 - **Apple Business Manager, custom apps, unlisted apps.** Not worth it now. A custom app is
   only visible to organisations we name, and each restaurant would need its own Apple Business
   account; an unlisted app is a public app hidden from search, reachable by link [A4][A5]. Both
@@ -295,7 +297,7 @@ Details worth knowing before #145:
   requires those to use "purchase methods other than in-app purchase" (guideline 3.1.3(e)) and
   Google says Play billing "must not be used" for them [A1][G4]. So the POS is fine. The risk is
   **our own subscription**: it is a digital service, and selling it inside the iOS or Android
-  app would fall under in-app purchase rules. The safe design, used by every POS in the stores:
+  app would fall under in-app purchase rules. The safe design, the usual one for business apps in the stores:
   the app has no prices, no plans and no "buy" button. A restaurant becomes a customer on the
   web or through us. Apple allows an app sold "directly by you to organizations" to give access
   to what they already bought (3.1.3(c)) [A1].
@@ -409,6 +411,7 @@ needs a line there (it already needed one in `mypy_path`).
 | Tauri: Rust in the build, two different webviews on desktop (WKWebView, WebView2), no MSIX | moderate | CI builds and tests it; nobody needs Rust locally. Electron is a drop-in replacement for the shell if this bites. |
 | Store rejection over payments or account rules | low if 6.2 is followed | No purchase flow in the app; demo account; account deletion in settings. |
 | Data loss in the browser build | real | The web POS is a fallback. Sync early and often; show a warning when storage is not persistent (the proof does). |
+| The desktop shell is wide open to its own page: no content security policy yet (`csp: null`), and the page can run any SQL through `db_query` and `db_batch` | acceptable for a proof that only loads our own bundled code | Set a strict CSP and allow only the API origin when the shell gets real screens (#139). Never load remote pages in the app window. |
 | A second developer cannot build iOS | certain without a Mac | CI builds the simulator app; device builds and store uploads need a Mac with Xcode 26 (#145). |
 
 ## 9. Hardware checklist for Guillermo
