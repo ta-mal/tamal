@@ -19,17 +19,28 @@
         {
           "name": "plowhorse",
           "count": 5,
-          "top_items": ["Coca-Cola", "Agua de horchata", "Cerveza Corona"]
+          "top_items": [
+            "Coca-Cola",
+            "Agua de horchata",
+            "Cerveza Corona"
+          ]
         },
         {
           "name": "puzzle",
           "count": 3,
-          "top_items": ["Tacos de longaniza (orden de 3)", "Torta de pastor", "Alambre de res"]
+          "top_items": [
+            "Tacos de longaniza (orden de 3)",
+            "Torta de pastor",
+            "Alambre de res"
+          ]
         },
         {
           "name": "dog",
           "count": 2,
-          "top_items": ["Agua mineral", "Volcán de pastor"]
+          "top_items": [
+            "Agua mineral",
+            "Volcán de pastor"
+          ]
         }
       ]
     },

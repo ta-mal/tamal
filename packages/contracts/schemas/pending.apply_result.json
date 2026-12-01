@@ -16,7 +16,15 @@
       "type": "string"
     },
     "PendingChangeStatus": {
-      "enum": ["pending", "approved", "rejected", "expired", "conflict", "applied", "failed"],
+      "enum": [
+        "pending",
+        "approved",
+        "rejected",
+        "expired",
+        "conflict",
+        "applied",
+        "failed"
+      ],
       "title": "PendingChangeStatus",
       "type": "string"
     }
@@ -56,7 +64,10 @@
       "default": null
     }
   },
-  "required": ["code", "pending_change_id"],
+  "required": [
+    "code",
+    "pending_change_id"
+  ],
   "title": "ApplyResult",
   "type": "object"
 }

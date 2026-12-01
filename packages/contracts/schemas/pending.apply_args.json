@@ -13,7 +13,10 @@
       "type": "string"
     }
   },
-  "required": ["id", "user_id"],
+  "required": [
+    "id",
+    "user_id"
+  ],
   "title": "ApplyPendingChangeArgs",
   "type": "object"
 }

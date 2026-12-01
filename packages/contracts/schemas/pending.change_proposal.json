@@ -31,7 +31,10 @@
           "default": {}
         }
       },
-      "required": ["target_id", "kind"],
+      "required": [
+        "target_id",
+        "kind"
+      ],
       "title": "ImportBatchApproveProposal",
       "type": "object"
     },
@@ -66,7 +69,10 @@
           "default": {}
         }
       },
-      "required": ["target_id", "kind"],
+      "required": [
+        "target_id",
+        "kind"
+      ],
       "title": "ImportBatchRollbackProposal",
       "type": "object"
     },
@@ -97,7 +103,10 @@
           "title": "Unit Price"
         }
       },
-      "required": ["unit_price", "effective_from"],
+      "required": [
+        "unit_price",
+        "effective_from"
+      ],
       "title": "IngredientPriceSet",
       "type": "object"
     },
@@ -131,12 +140,22 @@
           "$ref": "#/$defs/IngredientPriceSet"
         }
       },
-      "required": ["target_id", "kind", "values"],
+      "required": [
+        "target_id",
+        "kind",
+        "values"
+      ],
       "title": "IngredientPriceSetProposal",
       "type": "object"
     },
     "IngredientPriceSource": {
-      "enum": ["cfdi", "nota", "sr_import", "manual", "benchmark"],
+      "enum": [
+        "cfdi",
+        "nota",
+        "sr_import",
+        "manual",
+        "benchmark"
+      ],
       "title": "IngredientPriceSource",
       "type": "string"
     },
@@ -162,7 +181,11 @@
           "type": "integer"
         }
       },
-      "required": ["price_gross", "location_id", "effective_from"],
+      "required": [
+        "price_gross",
+        "location_id",
+        "effective_from"
+      ],
       "title": "MenuItemPriceSet",
       "type": "object"
     },
@@ -196,7 +219,11 @@
           "$ref": "#/$defs/MenuItemPriceSet"
         }
       },
-      "required": ["target_id", "kind", "values"],
+      "required": [
+        "target_id",
+        "kind",
+        "values"
+      ],
       "title": "MenuItemPriceSetProposal",
       "type": "object"
     },
@@ -268,7 +295,11 @@
           "title": "Yield Override Pct"
         }
       },
-      "required": ["ingredient_name", "qty_base", "unit"],
+      "required": [
+        "ingredient_name",
+        "qty_base",
+        "unit"
+      ],
       "title": "RecipeLine",
       "type": "object"
     },
@@ -297,7 +328,10 @@
           "title": "Yield Qty"
         }
       },
-      "required": ["yield_qty", "lines"],
+      "required": [
+        "yield_qty",
+        "lines"
+      ],
       "title": "RecipeUpsert",
       "type": "object"
     },
@@ -331,7 +365,11 @@
           "$ref": "#/$defs/RecipeUpsert"
         }
       },
-      "required": ["target_id", "kind", "values"],
+      "required": [
+        "target_id",
+        "kind",
+        "values"
+      ],
       "title": "RecipeUpsertProposal",
       "type": "object"
     }

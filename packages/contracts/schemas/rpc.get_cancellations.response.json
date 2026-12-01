@@ -20,7 +20,10 @@
           "type": "integer"
         },
         "kind": {
-          "enum": ["cancellations", "discounts"],
+          "enum": [
+            "cancellations",
+            "discounts"
+          ],
           "title": "Kind",
           "type": "string"
         },
@@ -32,7 +35,13 @@
           "type": "array"
         }
       },
-      "required": ["kind", "count", "amount", "top_items", "by_staff"],
+      "required": [
+        "kind",
+        "count",
+        "amount",
+        "top_items",
+        "by_staff"
+      ],
       "title": "CancellationsData",
       "type": "object"
     },
@@ -57,7 +66,9 @@
           "title": "Message"
         }
       },
-      "required": ["code"],
+      "required": [
+        "code"
+      ],
       "title": "Flag",
       "type": "object"
     },
@@ -102,7 +113,9 @@
           "default": null
         }
       },
-      "required": ["as_of"],
+      "required": [
+        "as_of"
+      ],
       "title": "Meta",
       "type": "object"
     },
@@ -122,7 +135,10 @@
           "type": "string"
         }
       },
-      "required": ["raw", "text"],
+      "required": [
+        "raw",
+        "text"
+      ],
       "title": "Money",
       "type": "object"
     },
@@ -144,7 +160,11 @@
           "type": "string"
         }
       },
-      "required": ["name", "count", "amount"],
+      "required": [
+        "name",
+        "count",
+        "amount"
+      ],
       "title": "NamedAmount",
       "type": "object"
     },
@@ -163,7 +183,10 @@
           "type": "string"
         }
       },
-      "required": ["from", "to"],
+      "required": [
+        "from",
+        "to"
+      ],
       "title": "Period",
       "type": "object"
     },
@@ -178,12 +201,21 @@
           "type": "string"
         }
       },
-      "required": ["code", "message"],
+      "required": [
+        "code",
+        "message"
+      ],
       "title": "RpcError",
       "type": "object"
     },
     "RpcErrorCode": {
-      "enum": ["invalid_args", "not_found", "no_data", "forbidden", "internal"],
+      "enum": [
+        "invalid_args",
+        "not_found",
+        "no_data",
+        "forbidden",
+        "internal"
+      ],
       "title": "RpcErrorCode",
       "type": "string"
     }
@@ -227,7 +259,10 @@
       "type": "boolean"
     }
   },
-  "required": ["ok", "meta"],
+  "required": [
+    "ok",
+    "meta"
+  ],
   "title": "RpcEnvelope[CancellationsData]",
   "type": "object"
 }

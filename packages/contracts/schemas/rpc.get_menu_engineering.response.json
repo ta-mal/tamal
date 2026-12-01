@@ -21,7 +21,9 @@
           "title": "Message"
         }
       },
-      "required": ["code"],
+      "required": [
+        "code"
+      ],
       "title": "Flag",
       "type": "object"
     },
@@ -38,7 +40,9 @@
           "type": "array"
         }
       },
-      "required": ["quadrants"],
+      "required": [
+        "quadrants"
+      ],
       "title": "MenuEngineeringData",
       "type": "object"
     },
@@ -83,7 +87,9 @@
           "default": null
         }
       },
-      "required": ["as_of"],
+      "required": [
+        "as_of"
+      ],
       "title": "Meta",
       "type": "object"
     },
@@ -102,7 +108,10 @@
           "type": "string"
         }
       },
-      "required": ["from", "to"],
+      "required": [
+        "from",
+        "to"
+      ],
       "title": "Period",
       "type": "object"
     },
@@ -116,7 +125,12 @@
           "type": "integer"
         },
         "name": {
-          "enum": ["star", "plowhorse", "puzzle", "dog"],
+          "enum": [
+            "star",
+            "plowhorse",
+            "puzzle",
+            "dog"
+          ],
           "title": "Name",
           "type": "string"
         },
@@ -130,7 +144,11 @@
           "type": "array"
         }
       },
-      "required": ["name", "count", "top_items"],
+      "required": [
+        "name",
+        "count",
+        "top_items"
+      ],
       "title": "Quadrant",
       "type": "object"
     },
@@ -145,12 +163,21 @@
           "type": "string"
         }
       },
-      "required": ["code", "message"],
+      "required": [
+        "code",
+        "message"
+      ],
       "title": "RpcError",
       "type": "object"
     },
     "RpcErrorCode": {
-      "enum": ["invalid_args", "not_found", "no_data", "forbidden", "internal"],
+      "enum": [
+        "invalid_args",
+        "not_found",
+        "no_data",
+        "forbidden",
+        "internal"
+      ],
       "title": "RpcErrorCode",
       "type": "string"
     }
@@ -194,7 +221,10 @@
       "type": "boolean"
     }
   },
-  "required": ["ok", "meta"],
+  "required": [
+    "ok",
+    "meta"
+  ],
   "title": "RpcEnvelope[MenuEngineeringData]",
   "type": "object"
 }

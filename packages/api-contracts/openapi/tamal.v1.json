@@ -34,12 +34,19 @@
             "title": "Note"
           }
         },
-        "required": ["location_id", "kind", "lines"],
+        "required": [
+          "location_id",
+          "kind",
+          "lines"
+        ],
         "title": "AdjustmentCreate",
         "type": "object"
       },
       "AdjustmentKind": {
-        "enum": ["opening_balance", "manual_adjustment"],
+        "enum": [
+          "opening_balance",
+          "manual_adjustment"
+        ],
         "title": "AdjustmentKind",
         "type": "string"
       },
@@ -53,7 +60,9 @@
           },
           "qty": {
             "description": "Opening balance: what there is. Manual: the signed change.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
@@ -63,7 +72,11 @@
             "type": "string"
           }
         },
-        "required": ["ingredient_id", "qty", "unit"],
+        "required": [
+          "ingredient_id",
+          "qty",
+          "unit"
+        ],
         "title": "AdjustmentLine",
         "type": "object"
       },
@@ -78,7 +91,9 @@
             "type": "array"
           }
         },
-        "required": ["movements"],
+        "required": [
+          "movements"
+        ],
         "title": "AdjustmentResult",
         "type": "object"
       },
@@ -209,22 +224,39 @@
         "type": "object"
       },
       "AlertKind": {
-        "enum": ["low_stock", "price_increase", "inventory_variance", "margin_breach"],
+        "enum": [
+          "low_stock",
+          "price_increase",
+          "inventory_variance",
+          "margin_breach"
+        ],
         "title": "AlertKind",
         "type": "string"
       },
       "AlertSeverity": {
-        "enum": ["info", "warning", "urgent"],
+        "enum": [
+          "info",
+          "warning",
+          "urgent"
+        ],
         "title": "AlertSeverity",
         "type": "string"
       },
       "AlertStatus": {
-        "enum": ["open", "acknowledged", "resolved"],
+        "enum": [
+          "open",
+          "acknowledged",
+          "resolved"
+        ],
         "title": "AlertStatus",
         "type": "string"
       },
       "AlertSubjectKind": {
-        "enum": ["ingredient", "menu_item", "count"],
+        "enum": [
+          "ingredient",
+          "menu_item",
+          "count"
+        ],
         "title": "AlertSubjectKind",
         "type": "string"
       },
@@ -262,7 +294,12 @@
             "type": "integer"
           }
         },
-        "required": ["id", "location_id", "name", "version"],
+        "required": [
+          "id",
+          "location_id",
+          "name",
+          "version"
+        ],
         "title": "Area",
         "type": "object"
       },
@@ -286,7 +323,10 @@
             "type": "integer"
           }
         },
-        "required": ["location_id", "name"],
+        "required": [
+          "location_id",
+          "name"
+        ],
         "title": "AreaCreate",
         "type": "object"
       },
@@ -345,7 +385,11 @@
       },
       "BaseUnit": {
         "description": "Every ingredient is stored in exactly one of these.",
-        "enum": ["g", "ml", "pza"],
+        "enum": [
+          "g",
+          "ml",
+          "pza"
+        ],
         "title": "BaseUnit",
         "type": "string"
       },
@@ -363,7 +407,10 @@
             "type": "string"
           }
         },
-        "required": ["location_id", "file"],
+        "required": [
+          "location_id",
+          "file"
+        ],
         "title": "Body_import_purchase_cfdi",
         "type": "object"
       },
@@ -393,7 +440,10 @@
             "title": "Supplier Id"
           }
         },
-        "required": ["location_id", "file"],
+        "required": [
+          "location_id",
+          "file"
+        ],
         "title": "Body_import_purchase_photo",
         "type": "object"
       },
@@ -408,12 +458,19 @@
             "$ref": "#/components/schemas/FilePurpose"
           }
         },
-        "required": ["purpose", "file"],
+        "required": [
+          "purpose",
+          "file"
+        ],
         "title": "Body_upload_file",
         "type": "object"
       },
       "CaptureMethod": {
-        "enum": ["manual", "cfdi", "photo"],
+        "enum": [
+          "manual",
+          "cfdi",
+          "photo"
+        ],
         "title": "CaptureMethod",
         "type": "string"
       },
@@ -426,7 +483,9 @@
             "type": "integer"
           },
           "period": {
-            "examples": ["2026-12"],
+            "examples": [
+              "2026-12"
+            ],
             "pattern": "^[0-9]{4}-[0-9]{2}$",
             "title": "Period",
             "type": "string"
@@ -436,7 +495,11 @@
             "type": "integer"
           }
         },
-        "required": ["period", "used", "cap"],
+        "required": [
+          "period",
+          "used",
+          "cap"
+        ],
         "title": "CaptureUsage",
         "type": "object"
       },
@@ -561,7 +624,12 @@
         "type": "object"
       },
       "CashMovementKind": {
-        "enum": ["cash_in", "cash_out", "withdrawal", "correction"],
+        "enum": [
+          "cash_in",
+          "cash_out",
+          "withdrawal",
+          "correction"
+        ],
         "title": "CashMovementKind",
         "type": "string"
       },
@@ -585,7 +653,11 @@
             "type": "string"
           }
         },
-        "required": ["category_id", "name", "amount"],
+        "required": [
+          "category_id",
+          "name",
+          "amount"
+        ],
         "title": "CategoryAmount",
         "type": "object"
       },
@@ -817,17 +889,28 @@
             "$ref": "#/components/schemas/Totals"
           }
         },
-        "required": ["id", "seq", "status", "totals"],
+        "required": [
+          "id",
+          "seq",
+          "status",
+          "totals"
+        ],
         "title": "Check",
         "type": "object"
       },
       "CheckStatus": {
-        "enum": ["open", "paid"],
+        "enum": [
+          "open",
+          "paid"
+        ],
         "title": "CheckStatus",
         "type": "string"
       },
       "CogsBasis": {
-        "enum": ["theoretical", "actual"],
+        "enum": [
+          "theoretical",
+          "actual"
+        ],
         "title": "CogsBasis",
         "type": "string"
       },
@@ -879,7 +962,9 @@
           },
           "qty_base": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty Base",
             "type": "string"
@@ -888,7 +973,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -903,7 +990,9 @@
             "anyOf": [
               {
                 "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
-                "examples": ["0.185"],
+                "examples": [
+                  "0.185"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -914,12 +1003,21 @@
             "title": "Unit Cost"
           }
         },
-        "required": ["ingredient_id", "name", "qty_base", "base_unit"],
+        "required": [
+          "ingredient_id",
+          "name",
+          "qty_base",
+          "base_unit"
+        ],
         "title": "CostComponent",
         "type": "object"
       },
       "CostConfidence": {
-        "enum": ["confirmed", "estimated", "missing"],
+        "enum": [
+          "confirmed",
+          "estimated",
+          "missing"
+        ],
         "title": "CostConfidence",
         "type": "string"
       },
@@ -1056,7 +1154,9 @@
             "type": "array"
           }
         },
-        "required": ["location_id"],
+        "required": [
+          "location_id"
+        ],
         "title": "CountCreate",
         "type": "object"
       },
@@ -1094,7 +1194,9 @@
             "anyOf": [
               {
                 "description": "Quantity as a decimal string, up to 6 decimals.",
-                "examples": ["1.5"],
+                "examples": [
+                  "1.5"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -1136,7 +1238,11 @@
             "title": "Storage Area Id"
           }
         },
-        "required": ["ingredient_id", "name", "base_unit"],
+        "required": [
+          "ingredient_id",
+          "name",
+          "base_unit"
+        ],
         "title": "CountLine",
         "type": "object"
       },
@@ -1157,7 +1263,10 @@
             "type": "string"
           }
         },
-        "required": ["ingredient_id", "entries"],
+        "required": [
+          "ingredient_id",
+          "entries"
+        ],
         "title": "CountLineInput",
         "type": "object"
       },
@@ -1174,7 +1283,9 @@
             "type": "array"
           }
         },
-        "required": ["lines"],
+        "required": [
+          "lines"
+        ],
         "title": "CountLinesSave",
         "type": "object"
       },
@@ -1197,7 +1308,9 @@
             "type": "integer"
           }
         },
-        "required": ["value"],
+        "required": [
+          "value"
+        ],
         "title": "CountMetric",
         "type": "object"
       },
@@ -1213,12 +1326,18 @@
             "type": "integer"
           }
         },
-        "required": ["total", "counted"],
+        "required": [
+          "total",
+          "counted"
+        ],
         "title": "CountProgress",
         "type": "object"
       },
       "CountStatus": {
-        "enum": ["open", "closed"],
+        "enum": [
+          "open",
+          "closed"
+        ],
         "title": "CountStatus",
         "type": "string"
       },
@@ -1282,7 +1401,14 @@
             "type": "array"
           }
         },
-        "required": ["id", "location_id", "storage_area_ids", "status", "started_at", "progress"],
+        "required": [
+          "id",
+          "location_id",
+          "storage_area_ids",
+          "status",
+          "started_at",
+          "progress"
+        ],
         "title": "CountSummary",
         "type": "object"
       },
@@ -1389,14 +1515,19 @@
           },
           "denomination": {
             "description": "50000 = a $500 bill.",
-            "examples": [50000],
+            "examples": [
+              50000
+            ],
             "exclusiveMinimum": 0.0,
             "maximum": 9007199254740991.0,
             "title": "Denomination",
             "type": "integer"
           }
         },
-        "required": ["denomination", "count"],
+        "required": [
+          "denomination",
+          "count"
+        ],
         "title": "DenominationCount",
         "type": "object"
       },
@@ -1457,7 +1588,9 @@
           },
           "folio_prefix": {
             "description": "Short code unique in the location; starts every folio this device issues.",
-            "examples": ["A"],
+            "examples": [
+              "A"
+            ],
             "title": "Folio Prefix",
             "type": "string"
           },
@@ -1529,7 +1662,13 @@
         "type": "object"
       },
       "DevicePlatform": {
-        "enum": ["ios", "android", "macos", "windows", "web"],
+        "enum": [
+          "ios",
+          "android",
+          "macos",
+          "windows",
+          "web"
+        ],
         "title": "DevicePlatform",
         "type": "string"
       },
@@ -1595,7 +1734,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -1614,12 +1755,21 @@
             "type": "string"
           }
         },
-        "required": ["kind", "reason_code", "at", "by"],
+        "required": [
+          "kind",
+          "reason_code",
+          "at",
+          "by"
+        ],
         "title": "Discount",
         "type": "object"
       },
       "DiscountKind": {
-        "enum": ["percent", "amount", "courtesy"],
+        "enum": [
+          "percent",
+          "amount",
+          "courtesy"
+        ],
         "title": "DiscountKind",
         "type": "string"
       },
@@ -1653,7 +1803,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -1737,7 +1889,9 @@
           },
           "target_food_cost_pct": {
             "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-            "examples": ["34.1"],
+            "examples": [
+              "34.1"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Target Food Cost Pct",
             "type": "string"
@@ -1798,7 +1952,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -1894,7 +2050,9 @@
           },
           "target_food_cost_pct": {
             "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-            "examples": ["34.1"],
+            "examples": [
+              "34.1"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Target Food Cost Pct",
             "type": "string"
@@ -1929,7 +2087,10 @@
             "type": "integer"
           }
         },
-        "required": ["part", "parts"],
+        "required": [
+          "part",
+          "parts"
+        ],
         "title": "EqualPart",
         "type": "object"
       },
@@ -1969,7 +2130,11 @@
             "title": "Request Id"
           }
         },
-        "required": ["code", "message", "message_es"],
+        "required": [
+          "code",
+          "message",
+          "message_es"
+        ],
         "title": "ErrorBody",
         "type": "object"
       },
@@ -2009,7 +2174,9 @@
             "type": "string"
           }
         },
-        "required": ["message"],
+        "required": [
+          "message"
+        ],
         "title": "ErrorDetail",
         "type": "object"
       },
@@ -2021,7 +2188,9 @@
             "$ref": "#/components/schemas/ErrorBody"
           }
         },
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "title": "ErrorResponse",
         "type": "object"
       },
@@ -2164,7 +2333,12 @@
             "type": "integer"
           }
         },
-        "required": ["id", "name", "kind", "version"],
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "version"
+        ],
         "title": "ExpenseCategory",
         "type": "object"
       },
@@ -2182,7 +2356,9 @@
             "type": "string"
           }
         },
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "title": "ExpenseCategoryCreate",
         "type": "object"
       },
@@ -2312,12 +2488,20 @@
             "title": "Supplier Id"
           }
         },
-        "required": ["location_id", "category_id", "amount", "payment_method"],
+        "required": [
+          "location_id",
+          "category_id",
+          "amount",
+          "payment_method"
+        ],
         "title": "ExpenseCreate",
         "type": "object"
       },
       "ExpenseKind": {
-        "enum": ["fixed", "variable"],
+        "enum": [
+          "fixed",
+          "variable"
+        ],
         "title": "ExpenseKind",
         "type": "string"
       },
@@ -2425,17 +2609,32 @@
         "type": "object"
       },
       "FilePurpose": {
-        "enum": ["purchase_photo", "purchase_cfdi", "expense_receipt", "waste_photo"],
+        "enum": [
+          "purchase_photo",
+          "purchase_cfdi",
+          "expense_receipt",
+          "waste_photo"
+        ],
         "title": "FilePurpose",
         "type": "string"
       },
       "FiscalStatus": {
-        "enum": ["none", "requested", "stamped", "in_global"],
+        "enum": [
+          "none",
+          "requested",
+          "stamped",
+          "in_global"
+        ],
         "title": "FiscalStatus",
         "type": "string"
       },
       "Granularity": {
-        "enum": ["day", "week", "month", "total"],
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "total"
+        ],
         "title": "Granularity",
         "type": "string"
       },
@@ -2479,7 +2678,13 @@
             "$ref": "#/components/schemas/StatementPeriod"
           }
         },
-        "required": ["start", "end", "granularity", "periods", "total"],
+        "required": [
+          "start",
+          "end",
+          "granularity",
+          "periods",
+          "total"
+        ],
         "title": "IncomeStatement",
         "type": "object"
       },
@@ -2504,7 +2709,9 @@
             "anyOf": [
               {
                 "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
-                "examples": ["0.185"],
+                "examples": [
+                  "0.185"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -2571,13 +2778,21 @@
           },
           "yield_pct": {
             "description": "Usable share after cleaning and trimming. 100 = all.",
-            "examples": ["34.1"],
+            "examples": [
+              "34.1"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Yield Pct",
             "type": "string"
           }
         },
-        "required": ["id", "name", "base_unit", "yield_pct", "version"],
+        "required": [
+          "id",
+          "name",
+          "base_unit",
+          "yield_pct",
+          "version"
+        ],
         "title": "Ingredient",
         "type": "object"
       },
@@ -2636,7 +2851,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -2647,7 +2864,10 @@
             "title": "Yield Pct"
           }
         },
-        "required": ["name", "base_unit"],
+        "required": [
+          "name",
+          "base_unit"
+        ],
         "title": "IngredientCreate",
         "type": "object"
       },
@@ -2662,13 +2882,18 @@
           },
           "qty_delta": {
             "description": "In the ingredient's base unit; negative removes.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty Delta",
             "type": "string"
           }
         },
-        "required": ["ingredient_id", "qty_delta"],
+        "required": [
+          "ingredient_id",
+          "qty_delta"
+        ],
         "title": "IngredientEffect",
         "type": "object"
       },
@@ -2679,7 +2904,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -2735,13 +2962,19 @@
           },
           "unit_price": {
             "description": "Pesos per base unit, without IVA.",
-            "examples": ["0.185"],
+            "examples": [
+              "0.185"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Unit Price",
             "type": "string"
           }
         },
-        "required": ["effective_from", "unit_price", "source"],
+        "required": [
+          "effective_from",
+          "unit_price",
+          "source"
+        ],
         "title": "IngredientPricePoint",
         "type": "object"
       },
@@ -2838,7 +3071,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -2859,7 +3094,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -2901,13 +3138,20 @@
           },
           "units": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Units",
             "type": "string"
           }
         },
-        "required": ["menu_item_id", "name", "units", "net_sales"],
+        "required": [
+          "menu_item_id",
+          "name",
+          "units",
+          "net_sales"
+        ],
         "title": "ItemPerformance",
         "type": "object"
       },
@@ -2944,7 +3188,12 @@
             "type": "integer"
           }
         },
-        "required": ["gross", "discount", "net", "tax"],
+        "required": [
+          "gross",
+          "discount",
+          "net",
+          "tax"
+        ],
         "title": "LineAmounts",
         "type": "object"
       },
@@ -2983,7 +3232,11 @@
         "type": "object"
       },
       "LineMatch": {
-        "enum": ["matched", "suggested", "unmatched"],
+        "enum": [
+          "matched",
+          "suggested",
+          "unmatched"
+        ],
         "title": "LineMatch",
         "type": "string"
       },
@@ -3024,7 +3277,11 @@
             "type": "integer"
           }
         },
-        "required": ["group_id", "option_id", "name"],
+        "required": [
+          "group_id",
+          "option_id",
+          "name"
+        ],
         "title": "LineModifier",
         "type": "object"
       },
@@ -3080,7 +3337,12 @@
             "type": "boolean"
           }
         },
-        "required": ["at", "by", "reason_code", "was_prepared"],
+        "required": [
+          "at",
+          "by",
+          "reason_code",
+          "was_prepared"
+        ],
         "title": "LineVoid",
         "type": "object"
       },
@@ -3100,7 +3362,9 @@
           },
           "business_day_cutoff": {
             "description": "Sales before this local time belong to the previous business date.",
-            "examples": ["05:00:00"],
+            "examples": [
+              "05:00:00"
+            ],
             "format": "time",
             "title": "Business Day Cutoff",
             "type": "string"
@@ -3132,7 +3396,9 @@
             "default": {}
           },
           "timezone": {
-            "examples": ["America/Mexico_City"],
+            "examples": [
+              "America/Mexico_City"
+            ],
             "title": "Timezone",
             "type": "string"
           },
@@ -3141,7 +3407,13 @@
             "type": "integer"
           }
         },
-        "required": ["id", "name", "timezone", "business_day_cutoff", "version"],
+        "required": [
+          "id",
+          "name",
+          "timezone",
+          "business_day_cutoff",
+          "version"
+        ],
         "title": "Location",
         "type": "object"
       },
@@ -3191,7 +3463,10 @@
             "type": "string"
           }
         },
-        "required": ["name", "timezone"],
+        "required": [
+          "name",
+          "timezone"
+        ],
         "title": "LocationCreate",
         "type": "object"
       },
@@ -3210,7 +3485,10 @@
             "type": "string"
           }
         },
-        "required": ["id", "name"],
+        "required": [
+          "id",
+          "name"
+        ],
         "title": "LocationRef",
         "type": "object"
       },
@@ -3352,7 +3630,14 @@
             "$ref": "#/components/schemas/UserRef"
           }
         },
-        "required": ["user", "tenant", "role", "permissions", "all_locations", "locations"],
+        "required": [
+          "user",
+          "tenant",
+          "role",
+          "permissions",
+          "all_locations",
+          "locations"
+        ],
         "title": "Me",
         "type": "object"
       },
@@ -3397,7 +3682,11 @@
             "type": "integer"
           }
         },
-        "required": ["id", "name", "version"],
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
         "title": "MenuCategory",
         "type": "object"
       },
@@ -3428,7 +3717,9 @@
             "type": "integer"
           }
         },
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "title": "MenuCategoryCreate",
         "type": "object"
       },
@@ -3598,7 +3889,9 @@
           },
           "tax_rate": {
             "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
-            "examples": ["0.16"],
+            "examples": [
+              "0.16"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Tax Rate",
             "type": "string"
@@ -3608,7 +3901,15 @@
             "type": "integer"
           }
         },
-        "required": ["id", "name", "category_id", "kind", "price", "tax_rate", "version"],
+        "required": [
+          "id",
+          "name",
+          "category_id",
+          "kind",
+          "price",
+          "tax_rate",
+          "version"
+        ],
         "title": "MenuItem",
         "type": "object"
       },
@@ -3703,7 +4004,9 @@
             "anyOf": [
               {
                 "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
-                "examples": ["0.16"],
+                "examples": [
+                  "0.16"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -3715,12 +4018,21 @@
             "title": "Tax Rate"
           }
         },
-        "required": ["name", "category_id", "price"],
+        "required": [
+          "name",
+          "category_id",
+          "price"
+        ],
         "title": "MenuItemCreate",
         "type": "object"
       },
       "MenuItemKind": {
-        "enum": ["dish", "drink", "combo", "other"],
+        "enum": [
+          "dish",
+          "drink",
+          "combo",
+          "other"
+        ],
         "title": "MenuItemKind",
         "type": "string"
       },
@@ -3876,7 +4188,9 @@
             "anyOf": [
               {
                 "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
-                "examples": ["0.16"],
+                "examples": [
+                  "0.16"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -3926,7 +4240,12 @@
             "type": "integer"
           }
         },
-        "required": ["method", "count", "amount", "tips"],
+        "required": [
+          "method",
+          "count",
+          "amount",
+          "tips"
+        ],
         "title": "MethodTotal",
         "type": "object"
       },
@@ -3937,7 +4256,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -3970,7 +4291,9 @@
             "type": "integer"
           }
         },
-        "required": ["value"],
+        "required": [
+          "value"
+        ],
         "title": "Metric",
         "type": "object"
       },
@@ -4018,7 +4341,12 @@
             "type": "integer"
           }
         },
-        "required": ["id", "name", "options", "version"],
+        "required": [
+          "id",
+          "name",
+          "options",
+          "version"
+        ],
         "title": "ModifierGroup",
         "type": "object"
       },
@@ -4052,7 +4380,10 @@
             "type": "array"
           }
         },
-        "required": ["name", "options"],
+        "required": [
+          "name",
+          "options"
+        ],
         "title": "ModifierGroupCreate",
         "type": "object"
       },
@@ -4178,7 +4509,10 @@
             "type": "integer"
           }
         },
-        "required": ["id", "name"],
+        "required": [
+          "id",
+          "name"
+        ],
         "title": "ModifierOption",
         "type": "object"
       },
@@ -4231,7 +4565,9 @@
             "type": "integer"
           }
         },
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "title": "ModifierOptionInput",
         "type": "object"
       },
@@ -4252,7 +4588,14 @@
         "type": "string"
       },
       "MovementSource": {
-        "enum": ["order_line", "purchase", "production", "waste", "count", "adjustment"],
+        "enum": [
+          "order_line",
+          "purchase",
+          "production",
+          "waste",
+          "count",
+          "adjustment"
+        ],
         "title": "MovementSource",
         "type": "string"
       },
@@ -4592,7 +4935,12 @@
         "type": "object"
       },
       "OrderChannel": {
-        "enum": ["dine_in", "takeout", "counter", "delivery"],
+        "enum": [
+          "dine_in",
+          "takeout",
+          "counter",
+          "delivery"
+        ],
         "title": "OrderChannel",
         "type": "string"
       },
@@ -4672,7 +5020,13 @@
             "title": "Reason Code"
           }
         },
-        "required": ["id", "kind", "at", "by", "device_id"],
+        "required": [
+          "id",
+          "kind",
+          "at",
+          "by",
+          "device_id"
+        ],
         "title": "OrderEvent",
         "type": "object"
       },
@@ -4775,7 +5129,9 @@
           },
           "qty": {
             "description": "Above 0. Decimal for items sold by weight.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
@@ -4819,7 +5175,9 @@
           },
           "tax_rate": {
             "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
-            "examples": ["0.16"],
+            "examples": [
+              "0.16"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Tax Rate",
             "type": "string"
@@ -4860,7 +5218,11 @@
         "type": "object"
       },
       "OrderStatus": {
-        "enum": ["open", "closed", "cancelled"],
+        "enum": [
+          "open",
+          "closed",
+          "cancelled"
+        ],
         "title": "OrderStatus",
         "type": "string"
       },
@@ -5001,7 +5363,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Alert]",
         "type": "object"
       },
@@ -5027,7 +5391,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Area]",
         "type": "object"
       },
@@ -5053,7 +5419,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[CountSummary]",
         "type": "object"
       },
@@ -5079,7 +5447,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Device]",
         "type": "object"
       },
@@ -5105,7 +5475,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[DishCost]",
         "type": "object"
       },
@@ -5131,7 +5503,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[ExpenseCategory]",
         "type": "object"
       },
@@ -5157,7 +5531,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Expense]",
         "type": "object"
       },
@@ -5183,7 +5559,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[IngredientPricePoint]",
         "type": "object"
       },
@@ -5209,7 +5587,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Ingredient]",
         "type": "object"
       },
@@ -5235,7 +5615,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Location]",
         "type": "object"
       },
@@ -5261,7 +5643,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[MenuCategory]",
         "type": "object"
       },
@@ -5287,7 +5671,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[MenuItem]",
         "type": "object"
       },
@@ -5313,7 +5699,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[ModifierGroup]",
         "type": "object"
       },
@@ -5339,7 +5727,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[OrderSummary]",
         "type": "object"
       },
@@ -5365,7 +5755,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[PayrollEntry]",
         "type": "object"
       },
@@ -5391,7 +5783,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[ProductionBatch]",
         "type": "object"
       },
@@ -5417,7 +5811,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[PurchaseSummary]",
         "type": "object"
       },
@@ -5443,7 +5839,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Recipe]",
         "type": "object"
       },
@@ -5469,7 +5867,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[RecurringExpense]",
         "type": "object"
       },
@@ -5495,7 +5895,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Shift]",
         "type": "object"
       },
@@ -5521,7 +5923,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Staff]",
         "type": "object"
       },
@@ -5547,7 +5951,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Station]",
         "type": "object"
       },
@@ -5573,7 +5979,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[StockItem]",
         "type": "object"
       },
@@ -5599,7 +6007,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[StockMovement]",
         "type": "object"
       },
@@ -5625,7 +6035,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[StorageArea]",
         "type": "object"
       },
@@ -5651,7 +6063,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Supplier]",
         "type": "object"
       },
@@ -5677,7 +6091,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[Table]",
         "type": "object"
       },
@@ -5703,7 +6119,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "Page[WasteEntry]",
         "type": "object"
       },
@@ -5735,7 +6153,13 @@
             "$ref": "#/components/schemas/DevicePlatform"
           }
         },
-        "required": ["code", "device_id", "name", "platform", "app_version"],
+        "required": [
+          "code",
+          "device_id",
+          "name",
+          "platform",
+          "app_version"
+        ],
         "title": "PairRequest",
         "type": "object"
       },
@@ -5751,7 +6175,10 @@
             "type": "string"
           }
         },
-        "required": ["device", "device_token"],
+        "required": [
+          "device",
+          "device_token"
+        ],
         "title": "PairResponse",
         "type": "object"
       },
@@ -5774,7 +6201,11 @@
             "type": "string"
           }
         },
-        "required": ["code", "location_id", "expires_at"],
+        "required": [
+          "code",
+          "location_id",
+          "expires_at"
+        ],
         "title": "PairingCode",
         "type": "object"
       },
@@ -5787,7 +6218,9 @@
             "type": "string"
           }
         },
-        "required": ["location_id"],
+        "required": [
+          "location_id"
+        ],
         "title": "PairingCodeCreate",
         "type": "object"
       },
@@ -5912,7 +6345,13 @@
         "type": "object"
       },
       "PaymentMethod": {
-        "enum": ["cash", "card", "transfer", "voucher", "other"],
+        "enum": [
+          "cash",
+          "card",
+          "transfer",
+          "voucher",
+          "other"
+        ],
         "title": "PaymentMethod",
         "type": "string"
       },
@@ -5963,12 +6402,21 @@
             "type": "string"
           }
         },
-        "required": ["at", "by", "reason_code"],
+        "required": [
+          "at",
+          "by",
+          "reason_code"
+        ],
         "title": "PaymentReversal",
         "type": "object"
       },
       "PayrollArea": {
-        "enum": ["kitchen", "floor", "bar", "admin"],
+        "enum": [
+          "kitchen",
+          "floor",
+          "bar",
+          "admin"
+        ],
         "title": "PayrollArea",
         "type": "string"
       },
@@ -6031,7 +6479,14 @@
             "type": "integer"
           }
         },
-        "required": ["id", "location_id", "period_start", "period_end", "amount", "version"],
+        "required": [
+          "id",
+          "location_id",
+          "period_start",
+          "period_end",
+          "amount",
+          "version"
+        ],
         "title": "PayrollEntry",
         "type": "object"
       },
@@ -6084,7 +6539,12 @@
             "type": "string"
           }
         },
-        "required": ["location_id", "period_start", "period_end", "amount"],
+        "required": [
+          "location_id",
+          "period_start",
+          "period_end",
+          "amount"
+        ],
         "title": "PayrollEntryCreate",
         "type": "object"
       },
@@ -6174,7 +6634,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -6188,7 +6650,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -6199,7 +6663,9 @@
             "title": "Value"
           }
         },
-        "required": ["value"],
+        "required": [
+          "value"
+        ],
         "title": "PctMetric",
         "type": "object"
       },
@@ -6242,7 +6708,9 @@
             "type": "string"
           }
         },
-        "required": ["pin"],
+        "required": [
+          "pin"
+        ],
         "title": "PinSet",
         "type": "object"
       },
@@ -6270,7 +6738,11 @@
             "type": "string"
           }
         },
-        "required": ["iterations", "salt_b64", "hash_b64"],
+        "required": [
+          "iterations",
+          "salt_b64",
+          "hash_b64"
+        ],
         "title": "PinVerifier",
         "type": "object"
       },
@@ -6293,7 +6765,9 @@
           },
           "default_tax_rate": {
             "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
-            "examples": ["0.16"],
+            "examples": [
+              "0.16"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Default Tax Rate",
             "type": "string"
@@ -6319,7 +6793,9 @@
           "tip_presets_pct": {
             "items": {
               "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-              "examples": ["34.1"],
+              "examples": [
+                "34.1"
+              ],
               "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
               "type": "string"
             },
@@ -6493,12 +6969,25 @@
             "$ref": "#/components/schemas/Role"
           }
         },
-        "required": ["id", "display_name", "role", "permissions", "is_active", "pin"],
+        "required": [
+          "id",
+          "display_name",
+          "role",
+          "permissions",
+          "is_active",
+          "pin"
+        ],
         "title": "PosStaff",
         "type": "object"
       },
       "PriceSource": {
-        "enum": ["purchase", "cfdi", "photo", "manual", "import"],
+        "enum": [
+          "purchase",
+          "cfdi",
+          "photo",
+          "manual",
+          "import"
+        ],
         "title": "PriceSource",
         "type": "string"
       },
@@ -6519,7 +7008,9 @@
           },
           "expected_qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Expected Qty",
             "type": "string"
@@ -6560,7 +7051,9 @@
           },
           "produced_qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Produced Qty",
             "type": "string"
@@ -6574,7 +7067,9 @@
             "anyOf": [
               {
                 "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
-                "examples": ["0.185"],
+                "examples": [
+                  "0.185"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -6644,12 +7139,19 @@
             "type": "string"
           }
         },
-        "required": ["location_id", "recipe_id", "produced"],
+        "required": [
+          "location_id",
+          "recipe_id",
+          "produced"
+        ],
         "title": "ProductionCreate",
         "type": "object"
       },
       "Proration": {
-        "enum": ["open_days", "calendar_days"],
+        "enum": [
+          "open_days",
+          "calendar_days"
+        ],
         "title": "Proration",
         "type": "string"
       },
@@ -6771,7 +7273,12 @@
             "type": "string"
           }
         },
-        "required": ["cursor", "has_more", "changes", "server_time"],
+        "required": [
+          "cursor",
+          "has_more",
+          "changes",
+          "server_time"
+        ],
         "title": "PullResponse",
         "type": "object"
       },
@@ -7032,7 +7539,9 @@
             "title": "Tax"
           }
         },
-        "required": ["location_id"],
+        "required": [
+          "location_id"
+        ],
         "title": "PurchaseCreate",
         "type": "object"
       },
@@ -7063,7 +7572,9 @@
             "type": "array"
           }
         },
-        "required": ["purchase"],
+        "required": [
+          "purchase"
+        ],
         "title": "PurchaseImportResult",
         "type": "object"
       },
@@ -7106,7 +7617,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -7119,7 +7632,9 @@
           },
           "qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
@@ -7128,7 +7643,9 @@
             "anyOf": [
               {
                 "description": "Quantity as a decimal string, up to 6 decimals.",
-                "examples": ["1.5"],
+                "examples": [
+                  "1.5"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -7145,13 +7662,23 @@
           },
           "unit_price": {
             "description": "Pesos per `unit`, without IVA.",
-            "examples": ["0.185"],
+            "examples": [
+              "0.185"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Unit Price",
             "type": "string"
           }
         },
-        "required": ["id", "description", "match", "qty", "unit", "unit_price", "line_total"],
+        "required": [
+          "id",
+          "description",
+          "match",
+          "qty",
+          "unit",
+          "unit_price",
+          "line_total"
+        ],
         "title": "PurchaseLine",
         "type": "object"
       },
@@ -7196,7 +7723,9 @@
           },
           "qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
@@ -7213,18 +7742,28 @@
           },
           "unit_price": {
             "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
-            "examples": ["0.185"],
+            "examples": [
+              "0.185"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Unit Price",
             "type": "string"
           }
         },
-        "required": ["qty", "unit", "unit_price"],
+        "required": [
+          "qty",
+          "unit",
+          "unit_price"
+        ],
         "title": "PurchaseLineInput",
         "type": "object"
       },
       "PurchaseStatus": {
-        "enum": ["draft", "confirmed", "reversed"],
+        "enum": [
+          "draft",
+          "confirmed",
+          "reversed"
+        ],
         "title": "PurchaseStatus",
         "type": "string"
       },
@@ -7304,13 +7843,18 @@
           },
           "qty_base": {
             "description": "How many base units one of these holds. Above 0.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty Base",
             "type": "string"
           }
         },
-        "required": ["name", "qty_base"],
+        "required": [
+          "name",
+          "qty_base"
+        ],
         "title": "PurchaseUnit",
         "type": "object"
       },
@@ -7319,7 +7863,9 @@
         "properties": {
           "qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
@@ -7329,7 +7875,10 @@
             "type": "string"
           }
         },
-        "required": ["qty", "unit_name"],
+        "required": [
+          "qty",
+          "unit_name"
+        ],
         "title": "PurchaseUnitQty",
         "type": "object"
       },
@@ -7419,12 +7968,21 @@
         "type": "object"
       },
       "PushEntity": {
-        "enum": ["order", "shift", "cash_movement"],
+        "enum": [
+          "order",
+          "shift",
+          "cash_movement"
+        ],
         "title": "PushEntity",
         "type": "string"
       },
       "PushOutcome": {
-        "enum": ["applied", "merged", "unchanged", "rejected"],
+        "enum": [
+          "applied",
+          "merged",
+          "unchanged",
+          "rejected"
+        ],
         "title": "PushOutcome",
         "type": "string"
       },
@@ -7474,7 +8032,11 @@
             "type": "array"
           }
         },
-        "required": ["device_id", "location_id", "sent_at"],
+        "required": [
+          "device_id",
+          "location_id",
+          "sent_at"
+        ],
         "title": "PushRequest",
         "type": "object"
       },
@@ -7499,7 +8061,11 @@
             "type": "string"
           }
         },
-        "required": ["results", "cursor", "server_time"],
+        "required": [
+          "results",
+          "cursor",
+          "server_time"
+        ],
         "title": "PushResponse",
         "type": "object"
       },
@@ -7537,7 +8103,11 @@
             "$ref": "#/components/schemas/PushOutcome"
           }
         },
-        "required": ["entity", "id", "outcome"],
+        "required": [
+          "entity",
+          "id",
+          "outcome"
+        ],
         "title": "PushResult",
         "type": "object"
       },
@@ -7546,7 +8116,9 @@
         "properties": {
           "qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
@@ -7556,7 +8128,10 @@
             "type": "string"
           }
         },
-        "required": ["qty", "unit"],
+        "required": [
+          "qty",
+          "unit"
+        ],
         "title": "QtyInUnit",
         "type": "object"
       },
@@ -7576,7 +8151,10 @@
             "type": "string"
           }
         },
-        "required": ["code", "label_es"],
+        "required": [
+          "code",
+          "label_es"
+        ],
         "title": "ReasonOption",
         "type": "object"
       },
@@ -7650,7 +8228,9 @@
             "anyOf": [
               {
                 "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
-                "examples": ["0.185"],
+                "examples": [
+                  "0.185"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -7716,7 +8296,9 @@
           },
           "yield_qty": {
             "description": "Portions for a dish; base units produced for a sub-recipe (2000 ml).",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Yield Qty",
             "type": "string"
@@ -7768,14 +8350,18 @@
           },
           "qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
           },
           "qty_base": {
             "description": "The same quantity in the ingredient's base unit.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty Base",
             "type": "string"
@@ -7788,7 +8374,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -7799,7 +8387,13 @@
             "title": "Yield Override Pct"
           }
         },
-        "required": ["id", "ingredient_id", "qty", "unit", "qty_base"],
+        "required": [
+          "id",
+          "ingredient_id",
+          "qty",
+          "unit",
+          "qty_base"
+        ],
         "title": "RecipeLine",
         "type": "object"
       },
@@ -7813,7 +8407,9 @@
           },
           "qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
@@ -7826,7 +8422,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -7837,17 +8435,27 @@
             "title": "Yield Override Pct"
           }
         },
-        "required": ["ingredient_id", "qty", "unit"],
+        "required": [
+          "ingredient_id",
+          "qty",
+          "unit"
+        ],
         "title": "RecipeLineInput",
         "type": "object"
       },
       "RecipeStatus": {
-        "enum": ["draft", "confirmed"],
+        "enum": [
+          "draft",
+          "confirmed"
+        ],
         "title": "RecipeStatus",
         "type": "string"
       },
       "RecipeTargetKind": {
-        "enum": ["menu_item", "ingredient"],
+        "enum": [
+          "menu_item",
+          "ingredient"
+        ],
         "title": "RecipeTargetKind",
         "type": "string"
       },
@@ -7890,13 +8498,20 @@
           },
           "yield_qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Yield Qty",
             "type": "string"
           }
         },
-        "required": ["target_kind", "target_id", "yield_qty", "lines"],
+        "required": [
+          "target_kind",
+          "target_id",
+          "yield_qty",
+          "lines"
+        ],
         "title": "RecipeUpsert",
         "type": "object"
       },
@@ -8026,7 +8641,13 @@
             "type": "string"
           }
         },
-        "required": ["location_id", "category_id", "name", "amount", "starts_on"],
+        "required": [
+          "location_id",
+          "category_id",
+          "name",
+          "amount",
+          "starts_on"
+        ],
         "title": "RecurringExpenseCreate",
         "type": "object"
       },
@@ -8113,7 +8734,11 @@
         "type": "object"
       },
       "RecurringPeriod": {
-        "enum": ["weekly", "biweekly", "monthly"],
+        "enum": [
+          "weekly",
+          "biweekly",
+          "monthly"
+        ],
         "title": "RecurringPeriod",
         "type": "string"
       },
@@ -8171,7 +8796,10 @@
             "title": "Supplier Name"
           }
         },
-        "required": ["lines", "share_text_es"],
+        "required": [
+          "lines",
+          "share_text_es"
+        ],
         "title": "ReorderGroup",
         "type": "object"
       },
@@ -8201,7 +8829,9 @@
             "anyOf": [
               {
                 "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
-                "examples": ["0.185"],
+                "examples": [
+                  "0.185"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -8215,7 +8845,9 @@
             "anyOf": [
               {
                 "description": "Quantity as a decimal string, up to 6 decimals.",
-                "examples": ["1.5"],
+                "examples": [
+                  "1.5"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -8227,7 +8859,9 @@
           },
           "min_qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Min Qty",
             "type": "string"
@@ -8238,7 +8872,9 @@
           },
           "on_hand": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "On Hand",
             "type": "string"
@@ -8256,13 +8892,21 @@
           },
           "suggested_qty": {
             "description": "In the base unit: up to the maximum.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Suggested Qty",
             "type": "string"
           }
         },
-        "required": ["ingredient_id", "name", "on_hand", "min_qty", "suggested_qty"],
+        "required": [
+          "ingredient_id",
+          "name",
+          "on_hand",
+          "min_qty",
+          "suggested_qty"
+        ],
         "title": "ReorderLine",
         "type": "object"
       },
@@ -8287,17 +8931,37 @@
             "type": "string"
           }
         },
-        "required": ["location_id", "generated_at", "groups"],
+        "required": [
+          "location_id",
+          "generated_at",
+          "groups"
+        ],
         "title": "ReorderSuggestions",
         "type": "object"
       },
       "Role": {
-        "enum": ["owner", "admin", "manager", "cashier", "waiter", "kitchen", "support"],
+        "enum": [
+          "owner",
+          "admin",
+          "manager",
+          "cashier",
+          "waiter",
+          "kitchen",
+          "support"
+        ],
         "title": "Role",
         "type": "string"
       },
       "SalesGroupBy": {
-        "enum": ["day", "hour", "item", "category", "staff", "payment_method", "channel"],
+        "enum": [
+          "day",
+          "hour",
+          "item",
+          "category",
+          "staff",
+          "payment_method",
+          "channel"
+        ],
         "title": "SalesGroupBy",
         "type": "string"
       },
@@ -8340,7 +9004,14 @@
             "$ref": "#/components/schemas/SalesRow"
           }
         },
-        "required": ["location_id", "start", "end", "group_by", "rows", "total"],
+        "required": [
+          "location_id",
+          "start",
+          "end",
+          "group_by",
+          "rows",
+          "total"
+        ],
         "title": "SalesReport",
         "type": "object"
       },
@@ -8398,7 +9069,9 @@
             "anyOf": [
               {
                 "description": "Quantity as a decimal string, up to 6 decimals.",
-                "examples": ["1.5"],
+                "examples": [
+                  "1.5"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -8420,7 +9093,14 @@
             "type": "integer"
           }
         },
-        "required": ["key", "label", "net_sales", "discounts", "voids_count", "voids_amount"],
+        "required": [
+          "key",
+          "label",
+          "net_sales",
+          "discounts",
+          "voids_count",
+          "voids_amount"
+        ],
         "title": "SalesRow",
         "type": "object"
       },
@@ -8563,7 +9243,13 @@
             "title": "Note"
           }
         },
-        "required": ["at", "by", "counted_cash", "expected_cash", "difference"],
+        "required": [
+          "at",
+          "by",
+          "counted_cash",
+          "expected_cash",
+          "difference"
+        ],
         "title": "ShiftClose",
         "type": "object"
       },
@@ -8707,12 +9393,19 @@
         "type": "object"
       },
       "ShiftStatus": {
-        "enum": ["open", "closed"],
+        "enum": [
+          "open",
+          "closed"
+        ],
         "title": "ShiftStatus",
         "type": "string"
       },
       "SplitMode": {
-        "enum": ["none", "by_item", "equal"],
+        "enum": [
+          "none",
+          "by_item",
+          "equal"
+        ],
         "title": "SplitMode",
         "type": "string"
       },
@@ -8815,7 +9508,11 @@
             "$ref": "#/components/schemas/Role"
           }
         },
-        "required": ["display_name", "role", "location_ids"],
+        "required": [
+          "display_name",
+          "role",
+          "location_ids"
+        ],
         "title": "StaffCreate",
         "type": "object"
       },
@@ -8935,7 +9632,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -9017,7 +9716,12 @@
             "type": "string"
           }
         },
-        "required": ["start", "end", "lines", "quality"],
+        "required": [
+          "start",
+          "end",
+          "lines",
+          "quality"
+        ],
         "title": "StatementPeriod",
         "type": "object"
       },
@@ -9039,13 +9743,18 @@
           },
           "sales_without_recipe_pct": {
             "description": "Share of sales with no recipe behind them.",
-            "examples": ["34.1"],
+            "examples": [
+              "34.1"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Sales Without Recipe Pct",
             "type": "string"
           }
         },
-        "required": ["cogs_basis", "sales_without_recipe_pct"],
+        "required": [
+          "cogs_basis",
+          "sales_without_recipe_pct"
+        ],
         "title": "StatementQuality",
         "type": "object"
       },
@@ -9082,7 +9791,13 @@
             "type": "integer"
           }
         },
-        "required": ["id", "location_id", "name", "kind", "version"],
+        "required": [
+          "id",
+          "location_id",
+          "name",
+          "kind",
+          "version"
+        ],
         "title": "Station",
         "type": "object"
       },
@@ -9105,12 +9820,19 @@
             "type": "string"
           }
         },
-        "required": ["location_id", "name"],
+        "required": [
+          "location_id",
+          "name"
+        ],
         "title": "StationCreate",
         "type": "object"
       },
       "StationKind": {
-        "enum": ["kitchen", "bar", "other"],
+        "enum": [
+          "kitchen",
+          "bar",
+          "other"
+        ],
         "title": "StationKind",
         "type": "string"
       },
@@ -9193,7 +9915,9 @@
             "anyOf": [
               {
                 "description": "Quantity as a decimal string, up to 6 decimals.",
-                "examples": ["1.5"],
+                "examples": [
+                  "1.5"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -9207,7 +9931,9 @@
             "anyOf": [
               {
                 "description": "Quantity as a decimal string, up to 6 decimals.",
-                "examples": ["1.5"],
+                "examples": [
+                  "1.5"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -9223,7 +9949,9 @@
           },
           "on_hand": {
             "description": "Theoretical: the sum of the ledger.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "On Hand",
             "type": "string"
@@ -9247,7 +9975,9 @@
             "anyOf": [
               {
                 "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
-                "examples": ["0.185"],
+                "examples": [
+                  "0.185"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -9272,7 +10002,13 @@
             "title": "Value"
           }
         },
-        "required": ["ingredient_id", "name", "base_unit", "on_hand", "status"],
+        "required": [
+          "ingredient_id",
+          "name",
+          "base_unit",
+          "on_hand",
+          "status"
+        ],
         "title": "StockItem",
         "type": "object"
       },
@@ -9289,7 +10025,9 @@
             "anyOf": [
               {
                 "description": "Quantity as a decimal string, up to 6 decimals.",
-                "examples": ["1.5"],
+                "examples": [
+                  "1.5"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -9304,7 +10042,9 @@
             "anyOf": [
               {
                 "description": "Quantity as a decimal string, up to 6 decimals.",
-                "examples": ["1.5"],
+                "examples": [
+                  "1.5"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -9331,7 +10071,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -9343,7 +10085,9 @@
             "title": "Tolerance Pct"
           }
         },
-        "required": ["location_id"],
+        "required": [
+          "location_id"
+        ],
         "title": "StockLevel",
         "type": "object"
       },
@@ -9407,7 +10151,9 @@
           },
           "qty_delta": {
             "description": "Signed, in the base unit. A sale is negative.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty Delta",
             "type": "string"
@@ -9424,7 +10170,9 @@
             "anyOf": [
               {
                 "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
-                "examples": ["0.185"],
+                "examples": [
+                  "0.185"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -9465,7 +10213,12 @@
         "type": "object"
       },
       "StockStatus": {
-        "enum": ["ok", "below_min", "negative", "no_level"],
+        "enum": [
+          "ok",
+          "below_min",
+          "negative",
+          "no_level"
+        ],
         "title": "StockStatus",
         "type": "string"
       },
@@ -9507,7 +10260,13 @@
             "type": "integer"
           }
         },
-        "required": ["id", "location_id", "name", "kind", "version"],
+        "required": [
+          "id",
+          "location_id",
+          "name",
+          "kind",
+          "version"
+        ],
         "title": "StorageArea",
         "type": "object"
       },
@@ -9535,12 +10294,20 @@
             "type": "integer"
           }
         },
-        "required": ["location_id", "name"],
+        "required": [
+          "location_id",
+          "name"
+        ],
         "title": "StorageAreaCreate",
         "type": "object"
       },
       "StorageAreaKind": {
-        "enum": ["kitchen", "bar", "storeroom", "other"],
+        "enum": [
+          "kitchen",
+          "bar",
+          "storeroom",
+          "other"
+        ],
         "title": "StorageAreaKind",
         "type": "string"
       },
@@ -9648,7 +10415,14 @@
             "title": "Url"
           }
         },
-        "required": ["id", "purpose", "mime", "size_bytes", "sha256", "created_at"],
+        "required": [
+          "id",
+          "purpose",
+          "mime",
+          "size_bytes",
+          "sha256",
+          "created_at"
+        ],
         "title": "StoredFile",
         "type": "object"
       },
@@ -9736,7 +10510,12 @@
             "type": "integer"
           }
         },
-        "required": ["id", "name", "kind", "version"],
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "version"
+        ],
         "title": "Supplier",
         "type": "object"
       },
@@ -9811,12 +10590,18 @@
             "title": "Rfc"
           }
         },
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "title": "SupplierCreate",
         "type": "object"
       },
       "SupplierKind": {
-        "enum": ["cfdi", "market", "other"],
+        "enum": [
+          "cfdi",
+          "market",
+          "other"
+        ],
         "title": "SupplierKind",
         "type": "string"
       },
@@ -9970,7 +10755,9 @@
             "type": "boolean"
           },
           "label": {
-            "examples": ["12"],
+            "examples": [
+              "12"
+            ],
             "maxLength": 20,
             "minLength": 1,
             "title": "Label",
@@ -9998,7 +10785,12 @@
             "type": "integer"
           }
         },
-        "required": ["id", "area_id", "label", "version"],
+        "required": [
+          "id",
+          "area_id",
+          "label",
+          "version"
+        ],
         "title": "Table",
         "type": "object"
       },
@@ -10034,7 +10826,10 @@
             "type": "integer"
           }
         },
-        "required": ["area_id", "label"],
+        "required": [
+          "area_id",
+          "label"
+        ],
         "title": "TableCreate",
         "type": "object"
       },
@@ -10130,7 +10925,10 @@
             "type": "string"
           }
         },
-        "required": ["id", "name"],
+        "required": [
+          "id",
+          "name"
+        ],
         "title": "TenantRef",
         "type": "object"
       },
@@ -10139,7 +10937,9 @@
         "properties": {
           "card_fee_pct": {
             "description": "What the bank keeps of each card payment.",
-            "examples": ["34.1"],
+            "examples": [
+              "34.1"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Card Fee Pct",
             "type": "string"
@@ -10159,7 +10959,9 @@
           },
           "default_tax_rate": {
             "description": "IVA applied to new menu items.",
-            "examples": ["0.16"],
+            "examples": [
+              "0.16"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Default Tax Rate",
             "type": "string"
@@ -10179,7 +10981,9 @@
           },
           "target_food_cost_pct": {
             "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-            "examples": ["34.1"],
+            "examples": [
+              "34.1"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Target Food Cost Pct",
             "type": "string"
@@ -10187,7 +10991,9 @@
           "tip_presets_pct": {
             "items": {
               "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-              "examples": ["34.1"],
+              "examples": [
+                "34.1"
+              ],
               "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
               "type": "string"
             },
@@ -10196,7 +11002,9 @@
           },
           "variance_tolerance_pct": {
             "description": "Default tolerance of a count difference.",
-            "examples": ["34.1"],
+            "examples": [
+              "34.1"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Variance Tolerance Pct",
             "type": "string"
@@ -10242,7 +11050,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -10270,7 +11080,9 @@
             "anyOf": [
               {
                 "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
-                "examples": ["0.16"],
+                "examples": [
+                  "0.16"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -10298,7 +11110,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -10313,7 +11127,9 @@
               {
                 "items": {
                   "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                  "examples": ["34.1"],
+                  "examples": [
+                    "34.1"
+                  ],
                   "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                   "type": "string"
                 },
@@ -10329,7 +11145,9 @@
             "anyOf": [
               {
                 "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-                "examples": ["34.1"],
+                "examples": [
+                  "34.1"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -10435,7 +11253,15 @@
             "type": "integer"
           }
         },
-        "required": ["subtotal", "discount", "tax", "total", "tip", "paid", "due"],
+        "required": [
+          "subtotal",
+          "discount",
+          "tax",
+          "total",
+          "tip",
+          "paid",
+          "due"
+        ],
         "title": "Totals",
         "type": "object"
       },
@@ -10465,7 +11291,10 @@
             "type": "string"
           }
         },
-        "required": ["id", "name"],
+        "required": [
+          "id",
+          "name"
+        ],
         "title": "UserRef",
         "type": "object"
       },
@@ -10579,7 +11408,12 @@
             "title": "Storage Area Id"
           }
         },
-        "required": ["storage_area_id", "name", "difference_value", "over_tolerance_value"],
+        "required": [
+          "storage_area_id",
+          "name",
+          "difference_value",
+          "over_tolerance_value"
+        ],
         "title": "VarianceGroup",
         "type": "object"
       },
@@ -10591,14 +11425,18 @@
           },
           "counted_qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Counted Qty",
             "type": "string"
           },
           "difference_qty": {
             "description": "counted - expected. Negative = missing.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Difference Qty",
             "type": "string"
@@ -10619,7 +11457,9 @@
           },
           "expected_qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Expected Qty",
             "type": "string"
@@ -10651,7 +11491,9 @@
           },
           "tolerance_pct": {
             "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
-            "examples": ["34.1"],
+            "examples": [
+              "34.1"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Tolerance Pct",
             "type": "string"
@@ -10660,7 +11502,9 @@
             "anyOf": [
               {
                 "description": "Pesos per unit as a decimal string (not centavos), net of IVA.",
-                "examples": ["0.185"],
+                "examples": [
+                  "0.185"
+                ],
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -10672,7 +11516,9 @@
           },
           "waste_qty": {
             "description": "Waste recorded since the last count (already explained).",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Waste Qty",
             "type": "string"
@@ -10752,7 +11598,9 @@
           },
           "qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
@@ -10778,7 +11626,14 @@
             "type": "string"
           }
         },
-        "required": ["location_id", "subject_kind", "subject_id", "qty", "unit", "reason_code"],
+        "required": [
+          "location_id",
+          "subject_kind",
+          "subject_id",
+          "qty",
+          "unit",
+          "reason_code"
+        ],
         "title": "WasteCreate",
         "type": "object"
       },
@@ -10844,7 +11699,9 @@
           },
           "qty": {
             "description": "Quantity as a decimal string, up to 6 decimals.",
-            "examples": ["1.5"],
+            "examples": [
+              "1.5"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Qty",
             "type": "string"
@@ -10909,12 +11766,19 @@
         "type": "object"
       },
       "WasteSource": {
-        "enum": ["erp", "pos", "void"],
+        "enum": [
+          "erp",
+          "pos",
+          "void"
+        ],
         "title": "WasteSource",
         "type": "string"
       },
       "WasteSubjectKind": {
-        "enum": ["ingredient", "menu_item"],
+        "enum": [
+          "ingredient",
+          "menu_item"
+        ],
         "title": "WasteSubjectKind",
         "type": "string"
       }
@@ -11113,7 +11977,9 @@
           }
         ],
         "summary": "List alerts",
-        "tags": ["Alerts"],
+        "tags": [
+          "Alerts"
+        ],
         "x-permission": "alerts.read"
       }
     },
@@ -11230,7 +12096,9 @@
           }
         ],
         "summary": "Mark an alert as seen",
-        "tags": ["Alerts"],
+        "tags": [
+          "Alerts"
+        ],
         "x-permission": "alerts.read"
       }
     },
@@ -11404,7 +12272,9 @@
           }
         ],
         "summary": "Cost, food cost % and margin of every dish",
-        "tags": ["Costing"],
+        "tags": [
+          "Costing"
+        ],
         "x-permission": "costing.read"
       }
     },
@@ -11542,7 +12412,9 @@
           }
         ],
         "summary": "Where a dish's cost comes from",
-        "tags": ["Costing"],
+        "tags": [
+          "Costing"
+        ],
         "x-permission": "costing.read"
       }
     },
@@ -11686,7 +12558,9 @@
           }
         ],
         "summary": "List paired devices",
-        "tags": ["Staff and devices"],
+        "tags": [
+          "Staff and devices"
+        ],
         "x-permission": "devices.manage"
       }
     },
@@ -11787,7 +12661,9 @@
           }
         },
         "summary": "Trade a pairing code for a device token",
-        "tags": ["Staff and devices"]
+        "tags": [
+          "Staff and devices"
+        ]
       }
     },
     "/v1/devices/pairing-codes": {
@@ -11891,7 +12767,9 @@
           }
         ],
         "summary": "Create a code to pair a new device",
-        "tags": ["Staff and devices"],
+        "tags": [
+          "Staff and devices"
+        ],
         "x-permission": "devices.manage"
       }
     },
@@ -11992,7 +12870,9 @@
           }
         ],
         "summary": "Un-pair a device",
-        "tags": ["Staff and devices"],
+        "tags": [
+          "Staff and devices"
+        ],
         "x-permission": "devices.manage"
       }
     },
@@ -12098,7 +12978,9 @@
           }
         ],
         "summary": "Upload a photo or a document",
-        "tags": ["Files"]
+        "tags": [
+          "Files"
+        ]
       }
     },
     "/v1/files/{id}": {
@@ -12204,7 +13086,9 @@
           }
         ],
         "summary": "Get a short-lived link to a file",
-        "tags": ["Files"]
+        "tags": [
+          "Files"
+        ]
       }
     },
     "/v1/finance/expense-categories": {
@@ -12342,7 +13226,9 @@
           }
         ],
         "summary": "List expense categories",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.read"
       },
       "post": {
@@ -12465,7 +13351,9 @@
           }
         ],
         "summary": "Create a expense category",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       }
     },
@@ -12566,7 +13454,9 @@
           }
         ],
         "summary": "Archive a expense category",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       },
       "get": {
@@ -12671,7 +13561,9 @@
           }
         ],
         "summary": "Read a expense category",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.read"
       },
       "patch": {
@@ -12786,7 +13678,9 @@
           }
         ],
         "summary": "Update a expense category",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       }
     },
@@ -12925,7 +13819,9 @@
           }
         ],
         "summary": "List expenses",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.read"
       },
       "post": {
@@ -13048,7 +13944,9 @@
           }
         ],
         "summary": "Create a expense",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       }
     },
@@ -13149,7 +14047,9 @@
           }
         ],
         "summary": "Archive a expense",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       },
       "get": {
@@ -13254,7 +14154,9 @@
           }
         ],
         "summary": "Read a expense",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.read"
       },
       "patch": {
@@ -13369,7 +14271,9 @@
           }
         ],
         "summary": "Update a expense",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       }
     },
@@ -13519,7 +14423,9 @@
           }
         ],
         "summary": "Real profit for a period",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.read"
       }
     },
@@ -13658,7 +14564,9 @@
           }
         ],
         "summary": "List payroll entries",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.read"
       },
       "post": {
@@ -13781,7 +14689,9 @@
           }
         ],
         "summary": "Create a payroll entry",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       }
     },
@@ -13882,7 +14792,9 @@
           }
         ],
         "summary": "Archive a payroll entry",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       },
       "get": {
@@ -13987,7 +14899,9 @@
           }
         ],
         "summary": "Read a payroll entry",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.read"
       },
       "patch": {
@@ -14102,7 +15016,9 @@
           }
         ],
         "summary": "Update a payroll entry",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       }
     },
@@ -14241,7 +15157,9 @@
           }
         ],
         "summary": "List recurring expenses",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.read"
       },
       "post": {
@@ -14364,7 +15282,9 @@
           }
         ],
         "summary": "Create a recurring expense",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       }
     },
@@ -14465,7 +15385,9 @@
           }
         ],
         "summary": "Archive a recurring expense",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       },
       "get": {
@@ -14570,7 +15492,9 @@
           }
         ],
         "summary": "Read a recurring expense",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.read"
       },
       "patch": {
@@ -14685,7 +15609,9 @@
           }
         ],
         "summary": "Update a recurring expense",
-        "tags": ["Finance"],
+        "tags": [
+          "Finance"
+        ],
         "x-permission": "finance.write"
       }
     },
@@ -14824,7 +15750,9 @@
           }
         ],
         "summary": "List areas",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.read"
       },
       "post": {
@@ -14947,7 +15875,9 @@
           }
         ],
         "summary": "Create a area",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -15048,7 +15978,9 @@
           }
         ],
         "summary": "Archive a area",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.write"
       },
       "get": {
@@ -15153,7 +16085,9 @@
           }
         ],
         "summary": "Read a area",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.read"
       },
       "patch": {
@@ -15268,7 +16202,9 @@
           }
         ],
         "summary": "Update a area",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -15407,7 +16343,9 @@
           }
         ],
         "summary": "List tables",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.read"
       },
       "post": {
@@ -15530,7 +16468,9 @@
           }
         ],
         "summary": "Create a table",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -15631,7 +16571,9 @@
           }
         ],
         "summary": "Archive a table",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.write"
       },
       "get": {
@@ -15736,7 +16678,9 @@
           }
         ],
         "summary": "Read a table",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.read"
       },
       "patch": {
@@ -15851,7 +16795,9 @@
           }
         ],
         "summary": "Update a table",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -15990,7 +16936,9 @@
           }
         ],
         "summary": "List ingredients",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       },
       "post": {
@@ -16113,7 +17061,9 @@
           }
         ],
         "summary": "Create a ingredient",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       }
     },
@@ -16214,7 +17164,9 @@
           }
         ],
         "summary": "Archive a ingredient",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       },
       "get": {
@@ -16319,7 +17271,9 @@
           }
         ],
         "summary": "Read a ingredient",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       },
       "patch": {
@@ -16434,7 +17388,9 @@
           }
         ],
         "summary": "Update a ingredient",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       }
     },
@@ -16571,7 +17527,9 @@
           }
         ],
         "summary": "Price history of an ingredient",
-        "tags": ["Costing"],
+        "tags": [
+          "Costing"
+        ],
         "x-permission": "costing.read"
       }
     },
@@ -16696,7 +17654,9 @@
           }
         ],
         "summary": "Opening balance or a manual adjustment",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       }
     },
@@ -16851,7 +17811,9 @@
           }
         ],
         "summary": "List physical counts",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.count"
       },
       "post": {
@@ -16975,7 +17937,9 @@
           }
         ],
         "summary": "Start a physical count",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.count"
       }
     },
@@ -17083,7 +18047,9 @@
           }
         ],
         "summary": "Read a count",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.count"
       }
     },
@@ -17191,7 +18157,9 @@
           }
         ],
         "summary": "Close a count",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       }
     },
@@ -17309,7 +18277,9 @@
           }
         ],
         "summary": "Save counted quantities",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.count"
       }
     },
@@ -17416,7 +18386,9 @@
           }
         ],
         "summary": "Theoretical versus real",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       }
     },
@@ -17622,7 +18594,9 @@
           }
         ],
         "summary": "The stock ledger",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       }
     },
@@ -17761,7 +18735,9 @@
           }
         ],
         "summary": "List production batches",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       },
       "post": {
@@ -17885,7 +18861,9 @@
           }
         ],
         "summary": "Record a production batch",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       }
     },
@@ -18058,7 +19036,9 @@
           }
         ],
         "summary": "What should be on the shelf",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       }
     },
@@ -18231,7 +19211,9 @@
           }
         ],
         "summary": "List waste",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       },
       "post": {
@@ -18355,7 +19337,9 @@
           }
         ],
         "summary": "Record waste",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.waste"
       }
     },
@@ -18494,7 +19478,9 @@
           }
         ],
         "summary": "List locations",
-        "tags": ["Settings"],
+        "tags": [
+          "Settings"
+        ],
         "x-permission": "catalog.read"
       },
       "post": {
@@ -18617,7 +19603,9 @@
           }
         ],
         "summary": "Create a location",
-        "tags": ["Settings"],
+        "tags": [
+          "Settings"
+        ],
         "x-permission": "settings.manage"
       }
     },
@@ -18724,7 +19712,9 @@
           }
         ],
         "summary": "Read a location",
-        "tags": ["Settings"],
+        "tags": [
+          "Settings"
+        ],
         "x-permission": "catalog.read"
       },
       "patch": {
@@ -18839,7 +19829,9 @@
           }
         ],
         "summary": "Update a location",
-        "tags": ["Settings"],
+        "tags": [
+          "Settings"
+        ],
         "x-permission": "settings.manage"
       }
     },
@@ -18935,7 +19927,9 @@
           }
         ],
         "summary": "Who am I and what may I see",
-        "tags": ["Session"]
+        "tags": [
+          "Session"
+        ]
       }
     },
     "/v1/menu/categories": {
@@ -19073,7 +20067,9 @@
           }
         ],
         "summary": "List menu categories",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.read"
       },
       "post": {
@@ -19196,7 +20192,9 @@
           }
         ],
         "summary": "Create a menu category",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -19297,7 +20295,9 @@
           }
         ],
         "summary": "Archive a menu category",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.write"
       },
       "get": {
@@ -19402,7 +20402,9 @@
           }
         ],
         "summary": "Read a menu category",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.read"
       },
       "patch": {
@@ -19517,7 +20519,9 @@
           }
         ],
         "summary": "Update a menu category",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -19707,7 +20711,9 @@
           }
         ],
         "summary": "List menu items",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.read"
       },
       "post": {
@@ -19811,7 +20817,9 @@
           }
         ],
         "summary": "Create a menu item",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -19911,7 +20919,9 @@
           }
         ],
         "summary": "Archive a menu item",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.write"
       },
       "get": {
@@ -20033,7 +21043,9 @@
           }
         ],
         "summary": "Read a menu item",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.read"
       },
       "patch": {
@@ -20149,7 +21161,9 @@
           }
         ],
         "summary": "Update a menu item",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -20286,7 +21300,9 @@
           }
         ],
         "summary": "List modifier groups",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.read"
       },
       "post": {
@@ -20389,7 +21405,9 @@
           }
         ],
         "summary": "Create a modifier group",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -20489,7 +21507,9 @@
           }
         ],
         "summary": "Archive a modifier group",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.write"
       },
       "get": {
@@ -20594,7 +21614,9 @@
           }
         ],
         "summary": "Read a modifier group",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.read"
       },
       "patch": {
@@ -20709,7 +21731,9 @@
           }
         ],
         "summary": "Update a modifier group",
-        "tags": ["Menu"],
+        "tags": [
+          "Menu"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -20942,7 +21966,9 @@
           }
         ],
         "summary": "List orders",
-        "tags": ["Orders and shifts"],
+        "tags": [
+          "Orders and shifts"
+        ],
         "x-permission": "reports.read"
       }
     },
@@ -21049,7 +22075,9 @@
           }
         ],
         "summary": "Read an order with its full trail",
-        "tags": ["Orders and shifts"],
+        "tags": [
+          "Orders and shifts"
+        ],
         "x-permission": "reports.read"
       }
     },
@@ -21157,7 +22185,9 @@
           }
         ],
         "summary": "Everything a device needs to sell at one location",
-        "tags": ["POS sync"]
+        "tags": [
+          "POS sync"
+        ]
       }
     },
     "/v1/pos/sync/pull": {
@@ -21287,7 +22317,9 @@
           }
         ],
         "summary": "What changed after a cursor",
-        "tags": ["POS sync"]
+        "tags": [
+          "POS sync"
+        ]
       }
     },
     "/v1/pos/sync/push": {
@@ -21392,7 +22424,9 @@
           }
         ],
         "summary": "Send what the device created or changed",
-        "tags": ["POS sync"]
+        "tags": [
+          "POS sync"
+        ]
       }
     },
     "/v1/purchases": {
@@ -21604,7 +22638,9 @@
           }
         ],
         "summary": "List purchases",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.read"
       },
       "post": {
@@ -21727,7 +22763,9 @@
           }
         ],
         "summary": "Create a draft purchase",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.write"
       }
     },
@@ -21833,7 +22871,9 @@
           }
         ],
         "summary": "Turn a supplier's CFDI XML into a draft purchase",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.write"
       }
     },
@@ -21939,7 +22979,9 @@
           }
         ],
         "summary": "Turn a photo of a supplier note into a draft purchase",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.write"
       }
     },
@@ -22046,7 +23088,9 @@
           }
         ],
         "summary": "Read a purchase",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.read"
       },
       "patch": {
@@ -22162,7 +23206,9 @@
           }
         ],
         "summary": "Edit a draft purchase",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.write"
       }
     },
@@ -22270,7 +23316,9 @@
           }
         ],
         "summary": "Confirm a purchase",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.write"
       }
     },
@@ -22378,7 +23426,9 @@
           }
         ],
         "summary": "Reverse a confirmed purchase",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.write"
       }
     },
@@ -22473,7 +23523,9 @@
           }
         ],
         "summary": "Photo captures used this month",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.read"
       }
     },
@@ -22583,7 +23635,9 @@
           }
         ],
         "summary": "What to order, grouped by supplier",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.read"
       }
     },
@@ -22762,7 +23816,9 @@
           }
         ],
         "summary": "List recipes",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       },
       "post": {
@@ -22886,7 +23942,9 @@
           }
         ],
         "summary": "Create a recipe or a new version of one",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       }
     },
@@ -22993,7 +24051,9 @@
           }
         ],
         "summary": "Read a recipe",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       }
     },
@@ -23134,7 +24194,9 @@
           }
         ],
         "summary": "The owner's home screen in one call",
-        "tags": ["Reports"],
+        "tags": [
+          "Reports"
+        ],
         "x-permission": "finance.read"
       }
     },
@@ -23282,7 +24344,9 @@
           }
         ],
         "summary": "Sales grouped one way",
-        "tags": ["Reports"],
+        "tags": [
+          "Reports"
+        ],
         "x-permission": "reports.read"
       }
     },
@@ -23377,7 +24441,9 @@
           }
         ],
         "summary": "Read the restaurant's settings",
-        "tags": ["Settings"],
+        "tags": [
+          "Settings"
+        ],
         "x-permission": "catalog.read"
       },
       "patch": {
@@ -23480,7 +24546,9 @@
           }
         ],
         "summary": "Change the restaurant's settings",
-        "tags": ["Settings"],
+        "tags": [
+          "Settings"
+        ],
         "x-permission": "settings.manage"
       }
     },
@@ -23674,7 +24742,9 @@
           }
         ],
         "summary": "List cash shifts",
-        "tags": ["Orders and shifts"],
+        "tags": [
+          "Orders and shifts"
+        ],
         "x-permission": "reports.read"
       }
     },
@@ -23782,7 +24852,9 @@
           }
         ],
         "summary": "Read a shift report",
-        "tags": ["Orders and shifts"],
+        "tags": [
+          "Orders and shifts"
+        ],
         "x-permission": "reports.read"
       }
     },
@@ -23921,7 +24993,9 @@
           }
         ],
         "summary": "List staff",
-        "tags": ["Staff and devices"],
+        "tags": [
+          "Staff and devices"
+        ],
         "x-permission": "staff.manage"
       },
       "post": {
@@ -24044,7 +25118,9 @@
           }
         ],
         "summary": "Create a staff member",
-        "tags": ["Staff and devices"],
+        "tags": [
+          "Staff and devices"
+        ],
         "x-permission": "staff.manage"
       }
     },
@@ -24145,7 +25221,9 @@
           }
         ],
         "summary": "Archive a staff member",
-        "tags": ["Staff and devices"],
+        "tags": [
+          "Staff and devices"
+        ],
         "x-permission": "staff.manage"
       },
       "get": {
@@ -24250,7 +25328,9 @@
           }
         ],
         "summary": "Read a staff member",
-        "tags": ["Staff and devices"],
+        "tags": [
+          "Staff and devices"
+        ],
         "x-permission": "staff.manage"
       },
       "patch": {
@@ -24365,7 +25445,9 @@
           }
         ],
         "summary": "Update a staff member",
-        "tags": ["Staff and devices"],
+        "tags": [
+          "Staff and devices"
+        ],
         "x-permission": "staff.manage"
       }
     },
@@ -24476,7 +25558,9 @@
           }
         ],
         "summary": "Set a person's PIN",
-        "tags": ["Staff and devices"],
+        "tags": [
+          "Staff and devices"
+        ],
         "x-permission": "staff.manage"
       }
     },
@@ -24615,7 +25699,9 @@
           }
         ],
         "summary": "List stations",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.read"
       },
       "post": {
@@ -24738,7 +25824,9 @@
           }
         ],
         "summary": "Create a station",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -24839,7 +25927,9 @@
           }
         ],
         "summary": "Archive a station",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.write"
       },
       "get": {
@@ -24944,7 +26034,9 @@
           }
         ],
         "summary": "Read a station",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.read"
       },
       "patch": {
@@ -25059,7 +26151,9 @@
           }
         ],
         "summary": "Update a station",
-        "tags": ["Floor and stations"],
+        "tags": [
+          "Floor and stations"
+        ],
         "x-permission": "catalog.write"
       }
     },
@@ -25198,7 +26292,9 @@
           }
         ],
         "summary": "List storage areas",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       },
       "post": {
@@ -25321,7 +26417,9 @@
           }
         ],
         "summary": "Create a storage area",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       }
     },
@@ -25422,7 +26520,9 @@
           }
         ],
         "summary": "Archive a storage area",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       },
       "get": {
@@ -25527,7 +26627,9 @@
           }
         ],
         "summary": "Read a storage area",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.read"
       },
       "patch": {
@@ -25642,7 +26744,9 @@
           }
         ],
         "summary": "Update a storage area",
-        "tags": ["Inventory"],
+        "tags": [
+          "Inventory"
+        ],
         "x-permission": "inventory.write"
       }
     },
@@ -25781,7 +26885,9 @@
           }
         ],
         "summary": "List suppliers",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.read"
       },
       "post": {
@@ -25904,7 +27010,9 @@
           }
         ],
         "summary": "Create a supplier",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.write"
       }
     },
@@ -26005,7 +27113,9 @@
           }
         ],
         "summary": "Archive a supplier",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.write"
       },
       "get": {
@@ -26110,7 +27220,9 @@
           }
         ],
         "summary": "Read a supplier",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.read"
       },
       "patch": {
@@ -26225,7 +27337,9 @@
           }
         ],
         "summary": "Update a supplier",
-        "tags": ["Purchasing"],
+        "tags": [
+          "Purchasing"
+        ],
         "x-permission": "purchasing.write"
       }
     }
@@ -26322,7 +27436,12 @@
       "pos.sell",
       "pos.shift"
     ],
-    "kitchen": ["catalog.read", "inventory.count", "inventory.read", "inventory.waste"],
+    "kitchen": [
+      "catalog.read",
+      "inventory.count",
+      "inventory.read",
+      "inventory.waste"
+    ],
     "manager": [
       "alerts.read",
       "catalog.read",
@@ -26378,6 +27497,9 @@
       "purchasing.read",
       "reports.read"
     ],
-    "waiter": ["catalog.read", "pos.sell"]
+    "waiter": [
+      "catalog.read",
+      "pos.sell"
+    ]
   }
 }

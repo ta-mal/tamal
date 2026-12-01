@@ -28,7 +28,12 @@
           "title": "Tickets"
         }
       },
-      "required": ["key", "net_sales", "tickets", "share"],
+      "required": [
+        "key",
+        "net_sales",
+        "tickets",
+        "share"
+      ],
       "title": "BreakdownRow",
       "type": "object"
     },
@@ -53,7 +58,9 @@
           "title": "Message"
         }
       },
-      "required": ["code"],
+      "required": [
+        "code"
+      ],
       "title": "Flag",
       "type": "object"
     },
@@ -98,7 +105,9 @@
           "default": null
         }
       },
-      "required": ["as_of"],
+      "required": [
+        "as_of"
+      ],
       "title": "Meta",
       "type": "object"
     },
@@ -118,7 +127,10 @@
           "type": "string"
         }
       },
-      "required": ["raw", "text"],
+      "required": [
+        "raw",
+        "text"
+      ],
       "title": "Money",
       "type": "object"
     },
@@ -144,7 +156,10 @@
           "type": "string"
         }
       },
-      "required": ["raw", "text"],
+      "required": [
+        "raw",
+        "text"
+      ],
       "title": "Pct",
       "type": "object"
     },
@@ -163,7 +178,10 @@
           "type": "string"
         }
       },
-      "required": ["from", "to"],
+      "required": [
+        "from",
+        "to"
+      ],
       "title": "Period",
       "type": "object"
     },
@@ -178,12 +196,21 @@
           "type": "string"
         }
       },
-      "required": ["code", "message"],
+      "required": [
+        "code",
+        "message"
+      ],
       "title": "RpcError",
       "type": "object"
     },
     "RpcErrorCode": {
-      "enum": ["invalid_args", "not_found", "no_data", "forbidden", "internal"],
+      "enum": [
+        "invalid_args",
+        "not_found",
+        "no_data",
+        "forbidden",
+        "internal"
+      ],
       "title": "RpcErrorCode",
       "type": "string"
     },
@@ -191,7 +218,14 @@
       "additionalProperties": false,
       "properties": {
         "by": {
-          "enum": ["payment_method", "staff", "hour", "weekday", "channel", "category"],
+          "enum": [
+            "payment_method",
+            "staff",
+            "hour",
+            "weekday",
+            "channel",
+            "category"
+          ],
           "title": "By",
           "type": "string"
         },
@@ -203,7 +237,10 @@
           "type": "array"
         }
       },
-      "required": ["by", "rows"],
+      "required": [
+        "by",
+        "rows"
+      ],
       "title": "SalesBreakdownData",
       "type": "object"
     }
@@ -247,7 +284,10 @@
       "type": "boolean"
     }
   },
-  "required": ["ok", "meta"],
+  "required": [
+    "ok",
+    "meta"
+  ],
   "title": "RpcEnvelope[SalesBreakdownData]",
   "type": "object"
 }

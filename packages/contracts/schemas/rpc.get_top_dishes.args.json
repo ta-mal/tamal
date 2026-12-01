@@ -15,7 +15,10 @@
           "type": "string"
         }
       },
-      "required": ["from", "to"],
+      "required": [
+        "from",
+        "to"
+      ],
       "title": "Period",
       "type": "object"
     }
@@ -56,13 +59,21 @@
       "title": "Location Id"
     },
     "metric": {
-      "enum": ["units", "revenue", "margin", "margin_pct"],
+      "enum": [
+        "units",
+        "revenue",
+        "margin",
+        "margin_pct"
+      ],
       "title": "Metric",
       "type": "string"
     },
     "order": {
       "default": "desc",
-      "enum": ["asc", "desc"],
+      "enum": [
+        "asc",
+        "desc"
+      ],
       "title": "Order",
       "type": "string"
     },
@@ -89,7 +100,10 @@
       "title": "Period"
     }
   },
-  "required": ["period", "metric"],
+  "required": [
+    "period",
+    "metric"
+  ],
   "title": "GetTopDishesArgs",
   "type": "object"
 }

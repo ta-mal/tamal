@@ -20,7 +20,9 @@
       "title": "Location Id"
     }
   },
-  "required": ["dish"],
+  "required": [
+    "dish"
+  ],
   "title": "GetDishMarginArgs",
   "type": "object"
 }
