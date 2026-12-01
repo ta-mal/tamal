@@ -192,7 +192,7 @@ journal undoes a transaction that was cut. What was done to check it:
 | Target | How a write is kept | A kill in the middle of a write |
 |---|---|---|
 | Desktop (macOS, Windows) | write-ahead log, FULL; on a Mac also the flush that waits for the drive (`fullfsync`) | CI, both systems: `desktop-smoke.mjs` kills the app while it writes, then checks the file and starts it again offline |
-| iOS | write-ahead log, FULL (SQLCipher's SQLite) | iOS simulator, by hand, three runs: `scripts/ios-smoke.mjs` does the same with `SIGKILL` |
+| iOS | write-ahead log, FULL (SQLCipher's SQLite) | CI, in a simulator: `scripts/ios-smoke.mjs` does the same with `SIGKILL`. Not on a physical iPad |
 | Android | the journal its SQLite opens with, FULL | **not run** (no device, no emulator). Same driver code and the same statements as iOS. Hardware check H9 |
 | Browser | rollback journal, FULL, in the browser's private file system | CI, Chromium: the page's process is crashed in the middle of the write test (`e2e/local-data.spec.ts`) |
 | The engine itself | both journals | CI: `kill.test.ts`, ten `SIGKILL`s of a process writing to a real file; nothing confirmed is lost, at most the one change in flight is |

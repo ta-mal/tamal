@@ -26,7 +26,11 @@ test.describe('the connection bar', () => {
   test('tells a server that does not answer apart, and "Reintentar" asks again', async ({
     page,
   }) => {
+    // An owner also sells: the device takes its snapshot and pulls. Wait for that first, or a
+    // call of it that was on its way would bring the connection back before anyone retries.
+    const inStep = page.waitForResponse(/\/v1\/pos\/sync\/pull/);
     await signInAs(page, 'owner');
+    await inStep;
     await page.route(/\/v1\//, (route) => route.abort());
     // The app comes back to the front (a tablet waking up): it checks the server.
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
