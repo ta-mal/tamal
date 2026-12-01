@@ -7,7 +7,7 @@ from uuid import UUID
 
 import pytest
 from build_vectors import DEVICE, SHIFT, STAFF, T0, check, disc, line, order, pay
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from tamal_contracts import pos as p
 from tamal_contracts.common import Cents, Page, Pct, Qty
@@ -99,6 +99,95 @@ def test_order_references_must_be_inside_the_order() -> None:
         order([line(1, 1000)], checks=[check(1), check(2)], split="equal")
     with pytest.raises(ValidationError, match="equal_part"):
         order([line(1, 1000)], checks=[check(1, (1, 2))])
+
+
+def test_checks_have_unique_numbers_and_one_is_in_the_split() -> None:
+    with pytest.raises(ValidationError, match="duplicate check seq"):
+        order([line(1, 1000)], checks=[check(1), check(2).model_copy(update={"seq": 1})])
+    outside = check(2).model_copy(update={"in_split": False})
+    order([line(1, 1000)], checks=[check(1), outside])
+    with pytest.raises(ValidationError, match="in_split"):
+        order([line(1, 1000, check_n=2)], checks=[outside])
+    with pytest.raises(ValidationError, match="at least two checks"):
+        order([line(1, 1000)], checks=[check(1, (1, 2))], split="equal")
+
+
+def test_a_closed_or_cancelled_order_says_when() -> None:
+    draft = order([line(1, 1000)])
+    for status, instant in (("closed", "closed_at"), ("cancelled", "cancelled_at")):
+        document = draft.model_dump() | {"status": status}
+        with pytest.raises(ValidationError, match=instant):
+            p.Order.model_validate(document)
+        assert p.Order.model_validate(document | {instant: T0}).status == status
+    # a reopened order may keep the instant of its earlier close
+    p.Order.model_validate(draft.model_dump() | {"closed_at": T0, "reopen_count": 1})
+
+
+@pytest.mark.parametrize("blank", ["", " ", "\t\n", "\u00a0\u3000"])
+def test_blank_text_is_refused_where_the_pos_tables_refuse_it(blank: str) -> None:
+    """Every text column of the POS tables has a not-blank check. A push that passes the
+    contract must be storable, so the same text is refused here."""
+    document = order([line(1, 1000, mods=(500,))], payments=[pay(1, 1, "card", 500)]).model_dump()
+    places: list[tuple[str | int, ...]] = [
+        ("folio",),
+        ("table_label",),
+        ("note",),
+        ("checks", 0, "label"),
+        ("lines", 0, "name"),
+        ("lines", 0, "note"),
+        ("lines", 0, "modifiers", 0, "name"),
+        ("payments", 0, "reference"),
+    ]
+    for place in places:
+        broken = p.Order.model_validate(document).model_dump()
+        target: Any = broken
+        for key in place[:-1]:
+            target = target[key]
+        target[place[-1]] = blank
+        with pytest.raises(ValidationError):
+            p.Order.model_validate(broken)
+        target[place[-1]] = " ok "
+        p.Order.model_validate(broken)
+    facts: list[tuple[type[BaseModel], dict[str, Any]]] = [
+        (p.LineVoid, dict(at=T0, by=STAFF, reason_code="x", was_prepared=False)),
+        (p.PaymentReversal, dict(at=T0, by=STAFF, reason_code="x")),
+        (p.Discount, dict(kind="courtesy", at=T0, by=STAFF, reason_code="x")),
+        (p.OrderEvent, dict(id=UUID(int=1), kind="opened", at=T0, by=STAFF, device_id=DEVICE)),
+        (p.ShiftClose, dict(at=T0, by=STAFF, counted_cash=0, expected_cash=0, difference=0)),
+        (
+            p.CashMovement,
+            dict(
+                id=UUID(int=1),
+                shift_id=SHIFT,
+                kind="cash_in",
+                amount=5,
+                reason_code="x",
+                created_at=T0,
+                created_by=STAFF,
+                device_id=DEVICE,
+            ),
+        ),
+    ]
+    for model, fields in facts:
+        model.model_validate(fields | {"note": "ok"})
+        with pytest.raises(ValidationError):
+            model.model_validate(fields | {"note": blank})
+
+
+def test_the_clocks_of_an_order_start_empty() -> None:
+    document = order([line(1, 1000)])
+    assert document.changed_at == p.OrderChangedAt()
+    assert document.lines[0].changed_at == p.LineChangedAt()
+    assert set(p.OrderChangedAt.model_fields) == {
+        "table",
+        "guests",
+        "assigned_to",
+        "note",
+        "channel",
+        "discount",
+        "split",
+    }
+    assert set(p.LineChangedAt.model_fields) == {"check", "discount"}
 
 
 def test_a_correction_points_at_what_it_fixes() -> None:

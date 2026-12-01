@@ -64,10 +64,9 @@ def push_pos_changes(body: PushRequest) -> PushResponse:
     """Whole documents, merged by id on the server. Safe to send twice. A sale that already
     happened is never refused: when something looks wrong the document is stored and comes
     back with flags for a manager."""
-    results = [STATE.push_shift(s) for s in body.shifts]
-    results += [STATE.push_order(o) for o in body.orders]
-    results += [STATE.push_cash(m) for m in body.cash_movements]
-    return PushResponse(results=results, cursor=str(STATE.seq), server_time=_now())
+    now = _now()
+    results = STATE.push(body, received_at=now)
+    return PushResponse(results=results, cursor=str(STATE.seq), server_time=now)
 
 
 @office.get("/orders", summary="List orders", **perm(P.reports_read))

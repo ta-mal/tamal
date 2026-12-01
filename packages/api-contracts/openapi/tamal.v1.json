@@ -566,6 +566,15 @@
             "description": "Makes a cash-out an expense.",
             "title": "Expense Category Id"
           },
+          "flags": {
+            "default": [],
+            "description": "Set by the server; ignored on push.",
+            "items": {
+              "$ref": "#/components/schemas/SyncFlag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -577,8 +586,9 @@
           "note": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
                 "maxLength": 500,
-                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -821,7 +831,7 @@
       },
       "Check": {
         "additionalProperties": false,
-        "description": "One bill. Every order has at least one.",
+        "description": "One bill. Every order has at least one. The checks of an order and their numbers are\none fact, the split: it changes whole, with the clock `Order.changed_at.split`.",
         "properties": {
           "equal_part": {
             "anyOf": [
@@ -832,36 +842,47 @@
                 "type": "null"
               }
             ],
-            "description": "Only when the order is split equal."
+            "description": "Only when the order is split equal: its position by `seq`, and how many checks the order has."
           },
           "fiscal_status": {
             "$ref": "#/components/schemas/FiscalStatus",
-            "default": "none"
+            "default": "none",
+            "description": "Only moves forward: none, requested, in_global, stamped."
           },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
           },
+          "in_split": {
+            "default": true,
+            "description": "False: the split of the order no longer includes this check, but a line, a payment or an invoice still points at it, so it stays until nothing does. Set by the server; send it back as it came.",
+            "title": "In Split",
+            "type": "boolean"
+          },
           "label": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Fixed when the check is created.",
             "title": "Label"
           },
           "seq": {
-            "description": "1, 2, 3... as printed: 'Cuenta 2'.",
+            "description": "1, 2, 3... as printed: 'Cuenta 2'. Unique in the order.",
             "minimum": 1.0,
             "title": "Seq",
             "type": "integer"
           },
           "status": {
-            "$ref": "#/components/schemas/CheckStatus"
+            "$ref": "#/components/schemas/CheckStatus",
+            "description": "Computed like the amounts: paid when it has a payment and nothing is due."
           },
           "totals": {
             "$ref": "#/components/schemas/Totals"
@@ -1697,8 +1718,9 @@
           "note": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
                 "maxLength": 500,
-                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -3174,6 +3196,40 @@
         "title": "LineAmounts",
         "type": "object"
       },
+      "LineChangedAt": {
+        "additionalProperties": false,
+        "description": "The clocks of a line: when each fact that can change was last changed, by the clock of\nthe device that changed it. Empty means \"as created\". The later change wins, fact by fact.",
+        "properties": {
+          "check": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clock of `check_id`.",
+            "title": "Check"
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clock of `discount`. Set it too when removing the discount.",
+            "title": "Discount"
+          }
+        },
+        "title": "LineChangedAt",
+        "type": "object"
+      },
       "LineMatch": {
         "enum": [
           "matched",
@@ -3193,6 +3249,8 @@
             "type": "string"
           },
           "name": {
+            "description": "Not empty and not only spaces.",
+            "pattern": "\\S",
             "title": "Name",
             "type": "string"
           },
@@ -3252,8 +3310,9 @@
           "note": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
                 "maxLength": 500,
-                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -4561,7 +4620,12 @@
                 "type": "null"
               }
             ],
+            "description": "Required when cancelled.",
             "title": "Cancelled At"
+          },
+          "changed_at": {
+            "$ref": "#/components/schemas/OrderChangedAt",
+            "default": {}
           },
           "channel": {
             "$ref": "#/components/schemas/OrderChannel"
@@ -4584,6 +4648,7 @@
                 "type": "null"
               }
             ],
+            "description": "Required when closed. A reopened order may keep it.",
             "title": "Closed At"
           },
           "device_id": {
@@ -4623,6 +4688,7 @@
             "description": "Human number, issued by the device: its prefix + a counter ('A-0042').",
             "maxLength": 20,
             "minLength": 1,
+            "pattern": "\\S",
             "title": "Folio",
             "type": "string"
           },
@@ -4671,8 +4737,9 @@
           "note": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
                 "maxLength": 500,
-                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -4727,6 +4794,8 @@
           "table_label": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -4739,7 +4808,7 @@
             "$ref": "#/components/schemas/Totals"
           },
           "updated_at": {
-            "description": "Device clock at the last local change.",
+            "description": "Device clock at the last local change of anything in the order. It decides nothing in a merge: the clocks in `changed_at` do.",
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
@@ -4761,6 +4830,105 @@
           "updated_at"
         ],
         "title": "Order",
+        "type": "object"
+      },
+      "OrderChangedAt": {
+        "additionalProperties": false,
+        "description": "The clocks of an order: when each fact that can change was last changed, by the clock\nof the device that changed it. Empty means \"as created\". The later change wins, fact by\nfact, so a device that never saw a change of table cannot undo it by changing the note.",
+        "properties": {
+          "assigned_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clock of `assigned_to`.",
+            "title": "Assigned To"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clock of `channel`.",
+            "title": "Channel"
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clock of `discount`. Set it too when removing the discount.",
+            "title": "Discount"
+          },
+          "guests": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clock of `guests`.",
+            "title": "Guests"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clock of `note`.",
+            "title": "Note"
+          },
+          "split": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clock of the split: `split_mode`, which checks are `in_split` and their `seq`.",
+            "title": "Split"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clock of `table_id` and `table_label`.",
+            "title": "Table"
+          }
+        },
+        "title": "OrderChangedAt",
         "type": "object"
       },
       "OrderChannel": {
@@ -4823,8 +4991,9 @@
           "note": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
                 "maxLength": 500,
-                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -4878,9 +5047,14 @@
       },
       "OrderLine": {
         "additionalProperties": false,
+        "description": "One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes\nafter creation: to change it, void the line and add another.",
         "properties": {
           "amounts": {
             "$ref": "#/components/schemas/LineAmounts"
+          },
+          "changed_at": {
+            "$ref": "#/components/schemas/LineChangedAt",
+            "default": {}
           },
           "check_id": {
             "format": "uuid",
@@ -4932,14 +5106,16 @@
           },
           "name": {
             "description": "The item's name when it was sold.",
+            "pattern": "\\S",
             "title": "Name",
             "type": "string"
           },
           "note": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
                 "maxLength": 500,
-                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -4979,7 +5155,7 @@
                 "type": "null"
               }
             ],
-            "description": "When it was sent to its station.",
+            "description": "When it was sent to its station. The earliest one stands.",
             "title": "Sent At"
           },
           "station_id": {
@@ -5018,7 +5194,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The earliest one stands."
           }
         },
         "required": [
@@ -6101,6 +6278,7 @@
             "anyOf": [
               {
                 "maxLength": 40,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -6118,7 +6296,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The earliest one stands."
           },
           "shift_id": {
             "format": "uuid",
@@ -6201,8 +6380,9 @@
           "note": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
                 "maxLength": 500,
-                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -9048,8 +9228,9 @@
           "note": {
             "anyOf": [
               {
+                "description": "Not empty and not only spaces.",
                 "maxLength": 500,
-                "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -10545,7 +10726,9 @@
           "permission_missing",
           "business_date_adjusted",
           "shift_closed",
-          "clock_skew"
+          "clock_skew",
+          "duplicate_folio",
+          "sync_conflict"
         ],
         "title": "SyncFlag",
         "type": "string"
@@ -11613,7 +11796,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs\n  (`tamal_contracts.permissions`).\n- `userAuth` is a person's session; `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
