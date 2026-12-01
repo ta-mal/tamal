@@ -2,6 +2,7 @@ import type {
   LocationRef,
   Me,
   Permission,
+  PosStaff,
   Role,
   TenantRef,
   TokenProvider,
@@ -22,6 +23,12 @@ export interface SessionUser {
   locations: readonly LocationRef[];
   /** Where they are working now. */
   location: LocationRef | null;
+  /**
+   * Set when the person entered with a PIN on a paired device (#141). Then `id` is their
+   * staff id, the session locks by itself when the device is left alone, and it has no
+   * `userAuth` token: only what the device token may call works (`/v1/pos/*`).
+   */
+  via?: 'pin';
 }
 
 /** A login as the shell sees it. Until #140 picks a location, the first one is used. */
@@ -38,11 +45,33 @@ export function userFromMe(me: Me): SessionUser {
 }
 
 /**
+ * A person who entered with their PIN, as the shell sees them. `id` is the staff id, which is
+ * what every fact they write carries (`by`). The device belongs to one location.
+ *
+ * The snapshot does not say which restaurant (tenant) the location belongs to, so the tenant
+ * of a PIN session is empty until the contract carries it (08-pairing-and-login.md, gaps).
+ * What shows "restaurant · location" shows the location alone.
+ */
+export function userFromStaff(staff: PosStaff, location: LocationRef): SessionUser {
+  return {
+    id: staff.id,
+    name: staff.display_name,
+    role: staff.role,
+    permissions: staff.permissions,
+    tenant: { id: '', name: '' },
+    locations: [location],
+    location,
+    via: 'pin',
+  };
+}
+
+/**
  * How people get in. The shell only knows this interface; the screen that asks for
  * credentials belongs to each implementation.
  *
- * Today there is one, temporary: `demoAuth.ts` (choose a demo role of the mock API).
- * #140 writes the account login (Supabase Auth) and #141 the PIN on a paired device.
+ * There are two, put together by `appAuth.ts`: `pin/pinAuth.ts` (a staff PIN on a paired
+ * device, #141) and, TEMPORARY, `demoAuth.ts` (choose a demo role of the mock API), which
+ * stands where the account login of #140 will be.
  */
 export interface AuthProvider {
   /**

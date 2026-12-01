@@ -1,11 +1,48 @@
 import type { LocalDb } from '../../db/types';
 import { toPrinterError } from '../printerError';
-import type { PrinterConnection, PrinterTransport } from '../types';
+import type {
+  Haptics,
+  PrinterConnection,
+  PrinterTransport,
+  SecretStorageKind,
+  SecretStore,
+} from '../types';
 
 /**
  * iOS and Android: the Capacitor shell. Printing goes through our own plugin
- * (`packages/capacitor-printer`), the database through `db/drivers/capacitor.ts`.
+ * (`packages/capacitor-printer`), the database through `db/drivers/capacitor.ts`, and the
+ * system's protected store and its haptics through `packages/capacitor-device`.
  */
+
+/**
+ * The Keychain on iOS, the Android Keystore on Android (#141). The native side answers a
+ * missing value with null and rejects when the store itself could not be read; nothing here
+ * turns one into the other.
+ */
+export function capacitorSecrets(storage: SecretStorageKind): SecretStore {
+  const plugin = async () => (await import('@tamal/capacitor-device')).TamalSecureStore;
+  return {
+    isProtected: true,
+    storage,
+    get: async (key) => (await (await plugin()).get({ key })).value,
+    set: async (key, value) => (await plugin()).set({ key, value }),
+    remove: async (key) => (await plugin()).remove({ key }),
+  };
+}
+
+export const capacitorHaptics: Haptics = {
+  isAvailable: true,
+  error() {
+    void import('@tamal/capacitor-device')
+      .then(({ TamalHaptics }) => TamalHaptics.error())
+      .catch(() => undefined);
+  },
+  success() {
+    void import('@tamal/capacitor-device')
+      .then(({ TamalHaptics }) => TamalHaptics.success())
+      .catch(() => undefined);
+  },
+};
 
 export function toBase64(bytes: Uint8Array): string {
   let binary = '';

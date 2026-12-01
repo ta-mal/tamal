@@ -17,8 +17,16 @@ export type PrefKey =
   // and `printing/queue.ts` through `platform.prefs`, named here so nothing else takes them.
   | 'printers'
   | 'printQueue'
-  /** TEMPORARY (`local/demoPairing.ts`): the location this device sells at, until #141. */
-  | 'posLocation';
+  /**
+   * TEMPORARY (`pairing/pairing.ts`): the location a device that is NOT paired adopts with
+   * the demo sign-in. A paired device keeps its location in its credential, never here.
+   */
+  | 'posLocation'
+  // The PIN pad (#141), written by `pin/throttle.ts` and `pin/pinAuth.ts` through
+  // `platform.prefs`: the wrong-PIN counters, and how many digits each person's PIN has.
+  // Neither is a secret, and neither is the PIN or its verifier.
+  | 'pinThrottle'
+  | 'pinLengths';
 
 export function getPref(key: PrefKey): string | null {
   return getPlatform().prefs.get(key);

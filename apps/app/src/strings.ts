@@ -323,8 +323,196 @@ export const es = {
     entering: 'Entrando…',
     failed: (reason: string) => `No pudimos entrar. ${reason}`,
     serverHint: 'Si el servidor está en otra dirección, cámbiala en el diagnóstico.',
-    footer: 'Acceso temporal. El inicio de sesión con cuenta y con PIN llega después.',
+    footer: 'Acceso temporal. El inicio de sesión con cuenta llega después.',
     sessionEnded: 'Tu sesión terminó. Vuelve a entrar.',
+    /** On a device that is not paired: the way to make it a point of sale. */
+    pairThisDevice: 'Vincular este dispositivo',
+  },
+
+  // ---- #141: pairing a device (/vincular) ---------------------------------------------------
+  pairing: {
+    title: 'Vincula este dispositivo',
+    lead: 'Pide a quien administra el restaurante un código de 6 dígitos. Lo genera en Dispositivos, "Vincular un dispositivo".',
+    codeLabel: 'Código de vinculación',
+    codeHint: 'Son 6 dígitos y vence a los pocos minutos.',
+    nameLabel: 'Nombre de este dispositivo',
+    nameHint: 'Como lo va a reconocer tu equipo: "Caja 1", "Tablet terraza".',
+    defaultNames: { ios: 'iPad', android: 'Tablet', desktop: 'Caja', web: 'Navegador' },
+    submit: 'Vincular',
+    submitting: 'Vinculando…',
+    account: 'Soy dueño o gerente: entrar con mi cuenta',
+    lostData:
+      'Este dispositivo estaba vinculado, pero sus datos ya no están aquí (la app se instaló de nuevo). Pide un código nuevo para vincularlo otra vez.',
+    /** Shown before a code is typed, on a device that still holds changes nobody received. */
+    pendingWarning: (count: number, location: string | null) =>
+      `Este dispositivo guarda ${count === 1 ? '1 cambio' : `${count} cambios`} sin enviar${
+        location === null ? '' : ` de ${location}`
+      }. No se borran. Para enviarlos, vincúlalo a esa misma sucursal.`,
+    errors: {
+      invalidCode:
+        'Ese código no es válido. Revisa que esté bien escrito; si ya pasaron unos minutos, pide uno nuevo.',
+      usedCode: 'Ese código ya se usó. Cada código vincula un solo dispositivo: pide uno nuevo.',
+      offline:
+        'No hay conexión con el servidor, así que no se vinculó nada. Revisa el internet y vuelve a intentar con el mismo código.',
+      rateLimited: 'Demasiados intentos. Espera un minuto y vuelve a intentar.',
+      upgradeRequired: 'Hay que actualizar la app antes de vincular este dispositivo.',
+      otherLocation:
+        'Ese código es de otra sucursal, y este dispositivo guarda cambios sin enviar de la anterior. No se vinculó, para no perderlos: pide un código de la sucursal anterior.',
+      storage:
+        'El servidor aceptó el código, pero este dispositivo no pudo guardar su credencial. Pide un código nuevo e intenta otra vez.',
+      failed: 'No se pudo vincular. Intenta otra vez; si sigue igual, pide un código nuevo.',
+    },
+    // The first download, step by step.
+    preparingTitle: 'Preparando este dispositivo',
+    stepsLabel: 'Pasos para dejarlo listo',
+    stepPaired: 'Dispositivo vinculado',
+    stepPairedDetail: (name: string, prefix: string) =>
+      `${name} · sus folios empiezan con ${prefix}-`,
+    stepDownload: 'Descargar el menú, las mesas y el personal',
+    stepDownloadBusy: 'Descargando y guardando en este dispositivo…',
+    stepDownloadDone: (items: number, tables: number, staff: number) =>
+      `${items} platillos, ${tables} mesas y ${staff} personas guardados aquí.`,
+    stepReady: 'Vender, también sin internet',
+    stepDone: 'Hecho',
+    stepNow: 'En curso',
+    stepNext: 'Pendiente',
+    stepStopped: 'En pausa',
+    progressLabel: 'Descarga de los datos del restaurante',
+    waitingNetwork:
+      'Sin conexión. La descarga sigue sola en cuanto vuelva el internet: no hay que vincular de nuevo.',
+    downloadFailed:
+      'No se pudo descargar. Lo seguimos intentando; también puedes reintentar ahora.',
+    upgradeRequired: 'Hay que actualizar la app para terminar de preparar este dispositivo.',
+    otherLocation:
+      'Este dispositivo guarda cambios sin enviar de otra sucursal. Vincúlalo de nuevo a esa sucursal para enviarlos.',
+    retry: 'Reintentar',
+    readyTitle: 'Listo. Este dispositivo ya puede vender',
+    readyBody: 'Lo que se necesita para vender está guardado aquí: funciona también sin internet.',
+    continue: 'Entrar con PIN',
+    // The protected store did not answer.
+    storeErrorTitle: 'No pudimos leer la credencial de este dispositivo',
+    storeErrorBody:
+      'El almacén seguro del sistema no respondió. No se borró nada. Intenta de nuevo; si sigue igual, reinicia el dispositivo.',
+    // A device the server no longer knows.
+    revokedTitle: 'Este dispositivo ya no está vinculado',
+    revokedBody:
+      'Quien administra el restaurante lo desvinculó. Ya no puede vender ni sincronizar hasta que se vincule de nuevo.',
+    revokedPending: (count: number) =>
+      `${
+        count === 1
+          ? 'Hay 1 cambio guardado aquí que no se envió.'
+          : `Hay ${count} cambios guardados aquí que no se enviaron.`
+      } No se borran: se envían al vincular este dispositivo de nuevo a la misma sucursal.`,
+    revokedNothingPending: 'No quedó nada sin enviar en este dispositivo.',
+    pairAgain: 'Vincular de nuevo',
+    recheck: 'Volver a comprobar',
+    rechecking: 'Comprobando…',
+    stillRevoked: 'El servidor confirma que este dispositivo no está vinculado.',
+    recheckOffline: 'No hay conexión con el servidor. Intenta cuando vuelva.',
+    recheckUnknown: 'El servidor no respondió lo esperado. Intenta de nuevo en un momento.',
+    restored: 'Este dispositivo está vinculado otra vez.',
+  },
+
+  // ---- #141: the lock screen: who are you, and your PIN (/entrar on a paired device) --------
+  lock: {
+    whoTitle: '¿Quién eres?',
+    staffLabel: 'Personal de este dispositivo',
+    pinTitle: 'PIN',
+    pinEveryone: 'Cada quien entra con el suyo',
+    choose: 'Elige tu nombre para empezar',
+    typePin: 'Escribe tu PIN',
+    typePinEnter: 'Escribe tu PIN y toca Entrar',
+    change: 'Cambiar',
+    changeLabel: 'Cambiar de persona',
+    padLabel: 'Teclado del PIN',
+    enter: 'Entrar',
+    erase: 'Borrar',
+    eraseLabel: 'Borrar el último dígito',
+    /** For a screen reader: how many, never which. */
+    digitsTyped: (count: number) =>
+      count === 0
+        ? 'Ningún dígito escrito'
+        : count === 1
+          ? '1 dígito escrito'
+          : `${count} dígitos escritos`,
+    checking: 'Comprobando…',
+    wrong: (attemptsLeft: number) =>
+      attemptsLeft <= 0
+        ? 'PIN incorrecto.'
+        : attemptsLeft === 1
+          ? 'PIN incorrecto. Te queda 1 intento.'
+          : `PIN incorrecto. Te quedan ${attemptsLeft} intentos.`,
+    waiting: (time: string) => `Demasiados intentos. Espera ${time}.`,
+    waitSeconds: (seconds: number) => `${seconds} s`,
+    waitMinutes: (minutes: number, seconds: number) =>
+      seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} s`,
+    noPin: 'Sin PIN',
+    notAllowed: 'Ya no puedes entrar en este dispositivo. Pregúntale a tu gerente.',
+    unsupported:
+      'Este dispositivo no puede comprobar tu PIN. Actualiza la app; en un navegador, ábrela con https.',
+    deviceNotReady: 'Este dispositivo todavía no está listo para vender.',
+    failed: 'No se pudo comprobar el PIN. Intenta de nuevo.',
+    failedBefore: (count: number) =>
+      count === 1
+        ? 'Hubo 1 intento fallido con tu nombre desde la última vez que entraste.'
+        : `Hubo ${count} intentos fallidos con tu nombre desde la última vez que entraste. Si no fuiste tú, avisa a tu gerente.`,
+    footer: (device: string, location: string) =>
+      `${device} · vinculado a ${location}. El PIN funciona sin internet.`,
+    noStaffTitle: 'Nadie tiene PIN en este dispositivo',
+    noStaffBody:
+      'Quien administra el restaurante asigna los PIN en Personal. Aparecen aquí cuando el dispositivo sincroniza.',
+    /** In the account menu of a person who entered with a PIN. */
+    lockNow: 'Bloquear y cambiar de usuario',
+    pinRoleNote: 'Entraste con tu PIN. El dispositivo se bloquea solo si se queda sin uso.',
+    accountSubtitle: (role: string, device: string) => `${role} · ${device}`,
+  },
+
+  // ---- #141: the paired devices of the restaurant (/dispositivos/vinculados) ----------------
+  pairedDevices: {
+    title: 'Dispositivos vinculados',
+    add: 'Vincular un dispositivo',
+    emptyTitle: 'Todavía no hay dispositivos vinculados',
+    emptyBody: 'Vincula la primera tablet o caja con un código.',
+    loadFailed: 'No se pudo cargar la lista de dispositivos.',
+    listLabel: 'Dispositivos vinculados',
+    thisDevice: 'Este dispositivo',
+    revoked: 'Desvinculado',
+    detail: (platform: string, prefix: string) => `${platform} · folios ${prefix}-`,
+    lastSeen: (when: string) => `Última conexión: ${when}`,
+    neverSeen: 'Todavía no se conecta',
+    platforms: {
+      ios: 'iPhone o iPad',
+      android: 'Android',
+      macos: 'Mac',
+      windows: 'Windows',
+      web: 'Navegador',
+    },
+    unpair: 'Desvincular',
+    unpairLabel: (name: string) => `Desvincular ${name}`,
+    unpairTitle: (name: string) => `¿Desvincular ${name}?`,
+    unpairBody:
+      'Deja de vender y de sincronizar en cuanto se conecte a internet. Lo que tenga sin enviar se queda guardado en el dispositivo, y se envía si lo vinculas de nuevo a la misma sucursal.',
+    unpairLost:
+      'Si el dispositivo se perdió y no vuelve a conectarse, seguirá abriendo con los PIN que ya tenía: cambia los PIN de tu equipo en Personal.',
+    unpairConfirm: 'Sí, desvincular',
+    unpairing: 'Desvinculando…',
+    unpaired: (name: string) => `${name} quedó desvinculado.`,
+    unpairFailed: 'No se pudo desvincular. Intenta de nuevo.',
+    keep: 'No, dejarlo',
+    codeTitle: 'Código para vincular',
+    codeLocation: 'Sucursal del dispositivo',
+    codeLead: 'Escríbelo en el dispositivo nuevo, en la pantalla "Vincula este dispositivo".',
+    codeLabel: 'Código',
+    /** Read by a screen reader digit by digit. */
+    codeSpoken: (code: string) => code.split('').join(' '),
+    codeExpires: (time: string) => `Vence en ${time}.`,
+    codeExpired: 'Este código ya venció.',
+    codeOnce: 'Sirve una sola vez y para un solo dispositivo. No lo mandes por mensaje.',
+    generating: 'Generando el código…',
+    newCode: 'Generar otro código',
+    generate: 'Generar código',
+    codeFailed: 'No se pudo generar el código. Intenta de nuevo.',
+    done: 'Listo',
   },
 
   states: {
@@ -613,6 +801,9 @@ export const es = {
   settings: {
     title: 'Ajustes de la prueba',
     apiUrl: 'Servidor (URL del API)',
+    /** #141: why the address cannot be changed on a paired device. */
+    apiUrlPaired:
+      'Este dispositivo está vinculado con este servidor. Para cambiarlo hay que desvincularlo.',
     printer: 'Impresora (IP o IP:puerto)',
     printerHint: 'Ejemplo: 192.168.1.50 — el puerto 9100 es el normal',
     paper: 'Papel',
