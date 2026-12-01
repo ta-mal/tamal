@@ -6,8 +6,9 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
-from build_vectors import CASES, TARGET, build, check, disc, line, order
+from build_vectors import CASES, STAFF, T0, TARGET, build, check, disc, line, order, pay
 
+from tamal_contracts import pos as p
 from tamal_contracts.money import (
     allocate,
     compute_order,
@@ -61,6 +62,32 @@ def test_tax_inside_a_price() -> None:
     assert tax_included(11600, D("0.16")) == 1600
     assert tax_included(100, D("0")) == 0
     assert tax_included(1, D("0.16")) == 0
+
+
+def test_a_check_is_paid_when_it_has_a_payment_and_nothing_is_due() -> None:
+    two = [check(1), check(2)]
+    lines = [line(1, 1000), line(2, 500, check_n=2)]
+
+    def statuses(*payments: Any) -> list[str]:
+        document = order(lines, checks=two, split="by_item", payments=list(payments))
+        return [c.status.value for c in compute_order(document).checks]
+
+    assert statuses() == ["open", "open"]
+    assert statuses(pay(1, 1, "card", 999)) == ["open", "open"]
+    assert statuses(pay(1, 1, "card", 1000)) == ["paid", "open"]
+    assert statuses(pay(1, 1, "card", 600), pay(2, 1, "cash", 400)) == ["paid", "open"]
+    assert statuses(pay(1, 1, "card", 1000), pay(2, 2, "card", 700)) == ["paid", "paid"]
+    reversed_payment = pay(1, 1, "card", 1000).model_copy(
+        update={
+            "reversal": p.PaymentReversal(at=T0, by=STAFF, reason_code="wrong_method"),
+        }
+    )
+    assert statuses(reversed_payment) == ["open", "open"]
+    # what the document said before does not matter: the status is computed
+    claimed = order(lines, checks=[c.model_copy(update={"status": "paid"}) for c in two])
+    assert [c.status.value for c in compute_order(claimed).checks] == ["open", "open"]
+    free = order([line(1, 1000, discount=disc("courtesy"))])
+    assert compute_order(free).checks[0].status.value == "open"  # nothing was paid
 
 
 def test_expected_cash() -> None:

@@ -1,9 +1,13 @@
 """The flags a push can raise (docs/tamal/03-api-contract.md section 5).
 
 A flag never blocks anything: the document is stored either way and a manager looks at it.
-Flags about content describe the document as the server stores it (after the merge). Flags
-about the push itself (the device's amounts, its clock, a payment that arrives late) describe
-what the device sent.
+There are two kinds, and a flag is always of one kind:
+
+- A flag that records something that happened (`STICKY`): the device's amounts were wrong,
+  its clock was off, a payment arrived late. It stays on the document.
+- A flag that describes the document as the server stores it after the merge: an unknown
+  item, a missing permission, a conflict. It is worked out again on every push, so it goes
+  away when the document is right again, and it does not depend on who arrived first.
 """
 
 import datetime as dt
@@ -23,6 +27,17 @@ from tamal_contracts.pos import (
 from tamal_pos_core.context import PushContext
 
 Staff = Mapping[UUID, Collection[Permission]]
+
+STICKY = frozenset(
+    {
+        SyncFlag.totals_mismatch,
+        SyncFlag.business_date_adjusted,
+        SyncFlag.shift_closed,
+        SyncFlag.clock_skew,
+        # Raised by whoever stores the documents, which can see the other orders of the day.
+        SyncFlag.duplicate_folio,
+    }
+)
 
 
 def in_contract_order(flags: Iterable[SyncFlag]) -> list[SyncFlag]:
@@ -81,14 +96,27 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
     return all(_allowed(staff, permission, by, auth) for permission, by, auth in needs)
 
 
-def content_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
+def needs_a_person(order: Order) -> bool:
+    """The merge kept everything, and what it kept does not fit together. Each device may have
+    been right about what it knew."""
+    return (
+        # paid more than it owes: two devices charged the same check, or a line was voided
+        # after it was paid
+        any(check.totals.due < 0 for check in order.checks)
+        # "closed" means fully paid, but a line the closing device never saw is still owed
+        or (order.status is OrderStatus.closed and order.totals.due != 0)
+        # one device cancelled what another one charged
+        or (order.status is OrderStatus.cancelled and order.totals.paid > 0)
+        # a line or a payment sits on a check that the split no longer has
+        or any(not check.in_split for check in order.checks)
+    )
+
+
+def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
     """Flags that depend only on the document as stored and on the catalog."""
     flags: set[SyncFlag] = set()
-    # "Closed" means fully paid. When a merge leaves a closed order with a balance (a line or
-    # a payment the closing device never saw), the amounts that device closed on are not the
-    # server's.
-    if order.status is OrderStatus.closed and order.totals.due != 0:
-        flags.add(SyncFlag.totals_mismatch)
+    if needs_a_person(order):
+        flags.add(SyncFlag.sync_conflict)
     if ctx.menu_item_ids is not None and any(
         line.menu_item_id not in ctx.menu_item_ids for line in order.lines
     ):
@@ -103,8 +131,8 @@ def content_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
 
 def changes_money_facts(stored: Order, pushed: Order) -> bool:
     """True when the device sends different money facts for a line or a payment the server
-    already has. Those are fixed, so the server keeps its own and the device's amounts are no
-    longer the server's."""
+    already has. Those never change, so the server keeps its own and the device's amounts are
+    no longer the server's. Only a client that breaks the contract does this."""
     lines = {line.id: line for line in stored.lines}
     for line in pushed.lines:
         mine = lines.get(line.id)
@@ -145,7 +173,7 @@ def clock_is_off(ctx: PushContext, stamped: dt.datetime) -> bool:
     return stamped - ctx.received_at > limit
 
 
-def content_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
+def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
     people = [shift.opened_by, shift.close.by if shift.close is not None else None]
     if ctx.staff is not None and not _known(people, ctx.staff):
         return {SyncFlag.unknown_staff}

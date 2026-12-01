@@ -3,6 +3,7 @@
 
 import datetime as dt
 from dataclasses import replace
+from itertools import permutations
 from typing import Any
 from uuid import UUID
 
@@ -20,6 +21,7 @@ from pos_documents import (
     WAITER,
     at,
     cash,
+    check,
     discount,
     edit,
     event,
@@ -128,7 +130,7 @@ def test_permission_missing_looks_at_the_merged_order() -> None:
 
 
 def test_permission_missing_for_a_discount_a_reversal_a_cancellation_and_a_reopening() -> None:
-    base = order([line(1)], payments=[payment(1, 1000)])
+    base = order([line(1)], payments=[payment(1, 900)])
     cases: list[dict[str, Any]] = [
         {"discount": discount(by=WAITER)},
         {"lines": with_line(base, L1, discount=discount(by=CASHIER))},
@@ -147,24 +149,59 @@ def test_permission_missing_for_a_discount_a_reversal_a_cancellation_and_a_reope
         assert flags_of(edit(base, 1, **case)) == [], case
 
 
-def test_a_closed_order_that_is_not_fully_paid_is_a_totals_mismatch() -> None:
+def conflict_after(base: p.Order, *devices: p.Order) -> list[SyncFlag]:
+    """The flags after the devices pushed, the same in whichever order they arrived."""
+    answers = []
+    for arrival in permutations(devices):
+        stored: p.Order | None = base
+        for pushed in arrival:
+            stored = merge_order(stored, pushed, CTX).document
+        assert stored is not None
+        answers.append(stored.flags)
+    assert all(answer == answers[0] for answer in answers)
+    return answers[0]
+
+
+def test_sync_conflict_for_two_full_payments_on_one_open_order() -> None:
+    """Each device charged the whole check. Each one's totals are right for what it knew, so
+    the money rules have nothing to say: this is the flag for it."""
+    base = order([line(1)])
+    a = edit(base, 10, payments=[payment(1, 1000, t=10, device=1)])
+    b = edit(base, 20, payments=[payment(1, 1000, t=20, device=2)])
+    assert conflict_after(base, a) == []
+    assert conflict_after(base, a, b) == [SyncFlag.sync_conflict]
+    # it describes the document: it goes away when one of the payments is reversed
+    fixed = edit(b, 30, payments=with_payment(b, uid(6, 1, 2), reversal=reversal(30)))
+    assert conflict_after(base, a, b, fixed) == []
+
+
+def test_sync_conflict_for_one_check_paid_twice_while_another_is_still_owed() -> None:
+    two = [check(1), check(2)]
+    base = order([line(1), line(2, t=1, check_n=2)], checks=two, split_mode=p.SplitMode.by_item)
+    a = edit(base, 10, payments=[payment(1, 1000, t=10, device=1)])
+    b = edit(base, 20, payments=[payment(1, 1000, t=20, device=2)])
+    merged = merge_order(merge_order(base, a, CTX).document, b, CTX).document
+    assert merged is not None and merged.totals.due == 0  # the order looks settled
+    assert conflict_after(base, a, b) == [SyncFlag.sync_conflict]
+
+
+def test_sync_conflict_for_a_closed_order_that_is_not_fully_paid() -> None:
     """One device closes a paid order; another had added a line it never saw."""
     base = order([line(1)])
     closed = edit(
         base, 20, status=p.OrderStatus.closed, closed_at=at(20), payments=[payment(1, 1000, t=20)]
     )
     late = edit(base, 10, lines=[*base.lines, line(1, 500, t=10, device=1)])
-    for first, second in ((closed, late), (late, closed)):
-        stored = merge_order(base, first, CTX).document
-        merged = merge_order(stored, second, CTX)
-        assert merged.document is not None and merged.document.status is p.OrderStatus.closed
-        assert merged.document.totals.due == 500
-        assert merged.result.flags == [SyncFlag.totals_mismatch]
-    # two devices each took the full payment: closed and overpaid
-    twice = edit(base, 30, payments=[payment(1, 1000, t=30, device=2)])
-    assert flags_of(twice, CTX, stored=merge_order(base, closed, CTX).document) == [
-        SyncFlag.totals_mismatch
-    ]
+    assert conflict_after(base, closed) == []
+    assert conflict_after(base, closed, late) == [SyncFlag.sync_conflict]
+
+
+def test_sync_conflict_for_a_cancelled_order_that_was_charged() -> None:
+    base = order([line(1)])
+    paid = edit(base, 10, payments=[payment(1, 1000, t=10, device=1)])
+    cancelled = edit(base, 20, status=p.OrderStatus.cancelled, cancelled_at=at(20))
+    assert conflict_after(base, cancelled) == []
+    assert conflict_after(base, paid, cancelled) == [SyncFlag.sync_conflict]
 
 
 def test_business_date_adjusted() -> None:
@@ -206,6 +243,9 @@ def test_shift_closed_for_a_payment_that_arrives_late() -> None:
     paid = edit(base, 10, payments=[payment(1, 1000, t=10)])
     assert flags_of(paid, closed) == [SyncFlag.shift_closed]
     assert flags_of(paid, closed, stored=base) == [SyncFlag.shift_closed]
+    # it happened: the flag stays on the order through later pushes
+    late = merge_order(base, paid, closed).document
+    assert flags_of(edit(paid, 20, note="Listo"), CTX, stored=late) == [SyncFlag.shift_closed]
     # a payment the server already had when the shift closed is not late
     stored = merge_order(base, paid, CTX).document
     assert flags_of(edit(paid, 20, note="Listo"), closed, stored=stored) == []
@@ -257,6 +297,9 @@ def test_a_shifts_close_is_set_once() -> None:
     late = merge_shift(closed.document, second, CTX)
     assert late.document is not None and late.document.close == first.close
     assert late.document.updated_at == at(20)
+    # of two closes the earliest stands, whichever arrives first
+    other_way = merge_shift(merge_shift(opened, second, CTX).document, first, CTX)
+    assert other_way.document == late.document
     # a device that still holds it open does not reopen it
     stale = merge_shift(closed.document, shift(t=30), CTX)
     assert stale.document is not None and stale.document.status is p.ShiftStatus.closed
@@ -311,9 +354,10 @@ def test_cash_movements_are_append_only_and_the_first_version_wins() -> None:
     applied = merge_cash_movement(None, first, CTX)
     assert applied.result.outcome is PushOutcome.applied and applied.document == first
     assert (applied.result.entity, applied.result.id) == (PushEntity.cash_movement, first.id)
-    edited = cash(1, 35000, note="Eran $350")
+    edited = cash(1, 35000, note="Eran $350", flags=[SyncFlag.sync_conflict])
     again = merge_cash_movement(applied.document, edited, CTX)
     assert again.result.outcome is PushOutcome.unchanged and again.document == first
+    assert again.result.flags == []
     # the mistake is fixed with a new movement that points at the first
     fix = cash(2, -315000, kind=p.CashMovementKind.correction, corrects_id=first.id)
     assert merge_cash_movement(None, fix, CTX).result.outcome is PushOutcome.applied
@@ -327,7 +371,15 @@ def test_flags_of_a_cash_movement() -> None:
         SyncFlag.unknown_staff
     ]
     closed = replace(KNOWS, closed_shift_ids={uid(8, 1)})
-    assert merge_cash_movement(None, cash(1), closed).result.flags == [SyncFlag.shift_closed]
+    late_one = merge_cash_movement(None, cash(1), closed)
+    assert late_one.result.flags == [SyncFlag.shift_closed]
+    # the flags are stored on the movement, so a repeat gets the same answer
+    assert late_one.document is not None and late_one.document.flags == [SyncFlag.shift_closed]
+    repeat = merge_cash_movement(late_one.document, cash(1), KNOWS)
+    assert repeat.result.outcome is PushOutcome.unchanged
+    assert repeat.result.flags == [SyncFlag.shift_closed]
+    claimed = cash(1, flags=[SyncFlag.shift_closed])  # what a device sends is ignored
+    assert merge_cash_movement(None, claimed, KNOWS).document == cash(1)
     late = replace(KNOWS, received_at=at(0), sent_at=at(0))
     assert merge_cash_movement(None, cash(1, t=4000), late).result.flags == [SyncFlag.clock_skew]
     assert merge_cash_movement(None, cash(1), late).result.flags == []

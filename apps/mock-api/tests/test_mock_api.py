@@ -326,17 +326,35 @@ def test_two_devices_push_the_same_order() -> None:
     def later(seconds: int) -> dt.datetime:
         return base.updated_at + dt.timedelta(seconds=seconds)
 
-    # Device A sends the tacos to the kitchen and adds a beer.
+    # Device A sends the tacos to the kitchen, adds a beer and seats the order at table 4.
+    # The table is a fact with its own clock: A moves that clock.
     sent = tacos.model_copy(update={"sent_at": later(30)})
     beer = _line("cerveza", "2", check_id, later(30))
-    a = compute_order(base.model_copy(update={"lines": [sent, beer], "updated_at": later(30)}))
+    a = compute_order(
+        base.model_copy(
+            update={
+                "lines": [sent, beer],
+                "table_id": demo.TABLES[3].id,
+                "table_label": "4",
+                "changed_at": p.OrderChangedAt(table=later(30)),
+                "updated_at": later(30),
+            }
+        )
+    )
     # Device B never saw that. For B the tacos were not sent, so the waiter takes them back
-    # alone, and adds a horchata.
+    # alone, adds a horchata and writes a note. B writes last and still holds no table.
     void = p.LineVoid(at=later(60), by=demo.ANA, reason_code="wrong_item", was_prepared=False)
     voided = tacos.model_copy(update={"void": void})
     horchata = _line("horchata", "1", check_id, later(60))
     b = compute_order(
-        base.model_copy(update={"lines": [voided, horchata], "updated_at": later(60)})
+        base.model_copy(
+            update={
+                "lines": [voided, horchata],
+                "note": "Sin prisa",
+                "changed_at": p.OrderChangedAt(note=later(60)),
+                "updated_at": later(60),
+            }
+        )
     )
 
     assert [(r.outcome, r.flags) for r in _push(a).results] == [(PushOutcome.merged, [])]
@@ -348,6 +366,9 @@ def test_two_devices_push_the_same_order() -> None:
     stored = p.Order.model_validate(client.get(f"/v1/orders/{base.id}").json())
     assert [line.id for line in stored.lines] == [tacos.id, beer.id, horchata.id]
     assert stored.lines[0].sent_at == later(30) and stored.lines[0].void == void
+    # B did not undo the table it never saw, and A did not undo B's note
+    assert (stored.table_label, stored.note) == ("4", "Sin prisa")
+    assert stored.changed_at == p.OrderChangedAt(table=later(30), note=later(60))
     assert stored.totals.total == beer.unit_price * 2 + horchata.unit_price
     assert stored.totals == compute_order(stored).totals
     assert stored.flags == [p.SyncFlag.permission_missing]
@@ -355,6 +376,34 @@ def test_two_devices_push_the_same_order() -> None:
     again = _push(a).results[0]
     assert (again.outcome, again.flags) == (PushOutcome.unchanged, [p.SyncFlag.permission_missing])
     assert client.get(f"/v1/orders/{base.id}").json() == stored.model_dump(mode="json")
+
+
+def test_two_devices_charge_the_same_check() -> None:
+    """Each device's totals are right for what it knew, so no amount looks wrong: the merged
+    order is paid twice, and `sync_conflict` says a person has to look."""
+    base = _new_order()
+    _push(base)
+    paid = []
+    for seconds, device in ((30, demo.DEVICE), (60, demo.DEVICE_2)):
+        when = base.updated_at + dt.timedelta(seconds=seconds)
+        payment = p.Payment(
+            id=uuid4(),
+            check_id=base.checks[0].id,
+            shift_id=demo.SHIFT,
+            method=p.PaymentMethod.card,
+            amount=base.totals.total,
+            created_at=when,
+            created_by=demo.BETO,
+            device_id=device,
+        )
+        paid.append(
+            compute_order(base.model_copy(update={"payments": [payment], "updated_at": when}))
+        )
+    assert [r.flags for r in _push(paid[0]).results] == [[]]
+    assert [r.flags for r in _push(paid[1]).results] == [[p.SyncFlag.sync_conflict]]
+    stored = client.get(f"/v1/orders/{base.id}").json()
+    assert stored["totals"]["due"] == -base.totals.total
+    assert stored["checks"][0]["status"] == "paid" and stored["flags"] == ["sync_conflict"]
 
 
 def test_the_demo_documents_are_stored_as_the_merge_leaves_them() -> None:

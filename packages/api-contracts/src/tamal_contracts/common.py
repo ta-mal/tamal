@@ -93,6 +93,13 @@ Rate = Annotated[
 
 Name = Annotated[str, Field(min_length=1, max_length=120)]
 Note = Annotated[str, Field(min_length=1, max_length=500)]
+# The database refuses blank text in every column. The POS documents refuse it here too, so a
+# push that validates can be stored: at least one character that is not white space.
+NOT_BLANK = r"\S"
+Text = Annotated[str, Field(pattern=NOT_BLANK, description="Not empty and not only spaces.")]
+NoteText = Annotated[
+    str, Field(max_length=500, pattern=NOT_BLANK, description="Not empty and not only spaces.")
+]
 Code = Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[a-z0-9_]+$")]
 
 

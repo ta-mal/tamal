@@ -2,12 +2,16 @@
 
 A device owns nothing exclusively: two devices can touch the same order, and a device can be
 offline for hours. So these documents are built to be merged (docs/tamal/03-api-contract.md
-section 5):
-- Lines, payments, events and cash movements are added by id and never removed.
+section 5), and the merge gives the same order whatever the order of arrival:
+- Lines, payments, events and cash movements are added by id and never removed. What they
+  are never changes.
 - A void, a reversal or a correction is a new fact attached to the old one, not a deletion.
+  When two devices attach one to the same thing, the earlier one stands.
+- Every fact that can change after creation (the table, a discount, the check of a line, the
+  split) has its own clock in `changed_at`: the last change of that fact wins, alone.
 - Every fact says who did it (`by`), who authorized it (`authorized_by`) and when.
-Amounts are computed by the rules in `tamal_contracts.money`, on the device and again on the
-server.
+Amounts and check statuses are computed by the rules in `tamal_contracts.money`, on the device
+and again on the server.
 """
 
 import datetime as dt
@@ -18,16 +22,18 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, JsonValue, model_validator
 
 from tamal_contracts.common import (
+    NOT_BLANK,
     Cents,
     Code,
     Model,
     NonNegativeCents,
-    Note,
     Pct,
     PositiveCents,
     Qty,
     Rate,
+    Text,
 )
+from tamal_contracts.common import NoteText as Note
 
 
 class OrderChannel(StrEnum):
@@ -109,7 +115,7 @@ class LineModifier(Model):
 
     group_id: UUID
     option_id: UUID
-    name: str
+    name: Text
     price_delta: Cents = 0
     qty: int = Field(default=1, ge=1)
 
@@ -132,10 +138,23 @@ class LineAmounts(Model):
     tax: NonNegativeCents = Field(description="The IVA inside `net`.")
 
 
+class LineChangedAt(Model):
+    """The clocks of a line: when each fact that can change was last changed, by the clock of
+    the device that changed it. Empty means "as created". The later change wins, fact by fact."""
+
+    check: AwareDatetime | None = Field(default=None, description="Clock of `check_id`.")
+    discount: AwareDatetime | None = Field(
+        default=None, description="Clock of `discount`. Set it too when removing the discount."
+    )
+
+
 class OrderLine(Model):
+    """One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
+    after creation: to change it, void the line and add another."""
+
     id: UUID
     menu_item_id: UUID
-    name: str = Field(description="The item's name when it was sold.")
+    name: Text = Field(description="The item's name when it was sold.")
     qty: Qty = Field(description="Above 0. Decimal for items sold by weight.")
     unit_price: NonNegativeCents = Field(description="With IVA, without modifiers.")
     tax_rate: Rate
@@ -148,10 +167,11 @@ class OrderLine(Model):
     created_by: UUID
     device_id: UUID
     sent_at: AwareDatetime | None = Field(
-        default=None, description="When it was sent to its station."
+        default=None, description="When it was sent to its station. The earliest one stands."
     )
-    void: LineVoid | None = None
+    void: LineVoid | None = Field(default=None, description="The earliest one stands.")
     discount: Discount | None = None
+    changed_at: LineChangedAt = LineChangedAt()
     amounts: LineAmounts
 
     @model_validator(mode="after")
@@ -183,16 +203,30 @@ class EqualPart(Model):
 
 
 class Check(Model):
-    """One bill. Every order has at least one."""
+    """One bill. Every order has at least one. The checks of an order and their numbers are
+    one fact, the split: it changes whole, with the clock `Order.changed_at.split`."""
 
     id: UUID
-    seq: int = Field(ge=1, description="1, 2, 3... as printed: 'Cuenta 2'.")
-    label: str | None = None
+    seq: int = Field(ge=1, description="1, 2, 3... as printed: 'Cuenta 2'. Unique in the order.")
+    label: Text | None = Field(default=None, description="Fixed when the check is created.")
     equal_part: EqualPart | None = Field(
-        default=None, description="Only when the order is split equal."
+        default=None,
+        description="Only when the order is split equal: its position by `seq`, and how many "
+        "checks the order has.",
     )
-    status: CheckStatus
-    fiscal_status: FiscalStatus = FiscalStatus.none
+    in_split: bool = Field(
+        default=True,
+        description="False: the split of the order no longer includes this check, but a line, "
+        "a payment or an invoice still points at it, so it stays until nothing does. Set by "
+        "the server; send it back as it came.",
+    )
+    status: CheckStatus = Field(
+        description="Computed like the amounts: paid when it has a payment and nothing is due."
+    )
+    fiscal_status: FiscalStatus = Field(
+        default=FiscalStatus.none,
+        description="Only moves forward: none, requested, in_global, stamped.",
+    )
     totals: Totals
 
 
@@ -218,12 +252,15 @@ class Payment(Model):
     )
     change: NonNegativeCents | None = None
     reference: str | None = Field(
-        default=None, max_length=40, description="Card last digits, transfer ref."
+        default=None,
+        max_length=40,
+        pattern=NOT_BLANK,
+        description="Card last digits, transfer ref.",
     )
     created_at: AwareDatetime
     created_by: UUID
     device_id: UUID
-    reversal: PaymentReversal | None = None
+    reversal: PaymentReversal | None = Field(default=None, description="The earliest one stands.")
 
     @model_validator(mode="after")
     def _cash_adds_up(self) -> Self:
@@ -273,6 +310,30 @@ class SyncFlag(StrEnum):
     business_date_adjusted = "business_date_adjusted"
     shift_closed = "shift_closed"  # a payment arrived for a shift that was already closed
     clock_skew = "clock_skew"  # the device clock is far from the server's
+    duplicate_folio = "duplicate_folio"  # another order of the location has this folio that day
+    sync_conflict = "sync_conflict"  # devices disagreed and the merged order needs a person
+
+
+class OrderChangedAt(Model):
+    """The clocks of an order: when each fact that can change was last changed, by the clock
+    of the device that changed it. Empty means "as created". The later change wins, fact by
+    fact, so a device that never saw a change of table cannot undo it by changing the note."""
+
+    table: AwareDatetime | None = Field(
+        default=None, description="Clock of `table_id` and `table_label`."
+    )
+    guests: AwareDatetime | None = Field(default=None, description="Clock of `guests`.")
+    assigned_to: AwareDatetime | None = Field(default=None, description="Clock of `assigned_to`.")
+    note: AwareDatetime | None = Field(default=None, description="Clock of `note`.")
+    channel: AwareDatetime | None = Field(default=None, description="Clock of `channel`.")
+    discount: AwareDatetime | None = Field(
+        default=None, description="Clock of `discount`. Set it too when removing the discount."
+    )
+    split: AwareDatetime | None = Field(
+        default=None,
+        description="Clock of the split: `split_mode`, which checks are `in_split` and their "
+        "`seq`.",
+    )
 
 
 class Order(Model):
@@ -282,11 +343,12 @@ class Order(Model):
     folio: str = Field(
         min_length=1,
         max_length=20,
+        pattern=NOT_BLANK,
         description="Human number, issued by the device: its prefix + a counter ('A-0042').",
     )
     channel: OrderChannel
     table_id: UUID | None = None
-    table_label: str | None = None
+    table_label: Text | None = None
     guests: int | None = Field(default=None, ge=1)
     status: OrderStatus
     split_mode: SplitMode = SplitMode.none
@@ -295,24 +357,45 @@ class Order(Model):
     opened_by: UUID
     assigned_to: UUID = Field(description="The waiter the order belongs to now.")
     device_id: UUID = Field(description="The device that opened it.")
-    closed_at: AwareDatetime | None = None
-    cancelled_at: AwareDatetime | None = None
+    closed_at: AwareDatetime | None = Field(
+        default=None, description="Required when closed. A reopened order may keep it."
+    )
+    cancelled_at: AwareDatetime | None = Field(default=None, description="Required when cancelled.")
     merged_into_order_id: UUID | None = None
     note: Note | None = None
     discount: Discount | None = None
+    changed_at: OrderChangedAt = OrderChangedAt()
     lines: list[OrderLine] = []
     checks: list[Check] = Field(min_length=1)
     payments: list[Payment] = []
     events: list[OrderEvent] = []
     totals: Totals
-    updated_at: AwareDatetime = Field(description="Device clock at the last local change.")
+    updated_at: AwareDatetime = Field(
+        description="Device clock at the last local change of anything in the order. It decides "
+        "nothing in a merge: the clocks in `changed_at` do."
+    )
     flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
+
+    @model_validator(mode="after")
+    def _status_has_its_instant(self) -> Self:
+        if self.status is OrderStatus.closed and self.closed_at is None:
+            raise ValueError("a closed order needs `closed_at`")
+        if self.status is OrderStatus.cancelled and self.cancelled_at is None:
+            raise ValueError("a cancelled order needs `cancelled_at`")
+        return self
 
     @model_validator(mode="after")
     def _references_are_local(self) -> Self:
         check_ids = {c.id for c in self.checks}
         if len(check_ids) != len(self.checks):
             raise ValueError("duplicate check id")
+        if len({c.seq for c in self.checks}) != len(self.checks):
+            raise ValueError("duplicate check seq")
+        in_split = sum(1 for c in self.checks if c.in_split)
+        if in_split == 0:
+            raise ValueError("at least one check must be `in_split`")
+        if self.split_mode is SplitMode.equal and in_split < 2:
+            raise ValueError("an equal split needs at least two checks")
         for line in self.lines:
             if line.check_id not in check_ids:
                 raise ValueError(f"line {line.id} points at a check that is not in the order")
@@ -419,6 +502,7 @@ class CashMovement(Model):
     created_by: UUID
     authorized_by: UUID | None = None
     device_id: UUID
+    flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
 
     @model_validator(mode="after")
     def _shape_by_kind(self) -> Self:

@@ -558,6 +558,8 @@ def _closed_order() -> p.Order:
         device_id=DEVICE_2,
         closed_at=at(13, 20),
         updated_at=at(13, 20),
+        # each fact that changed after the order was opened has its own clock
+        changed_at=p.OrderChangedAt(split=at(13, 9), discount=at(13, 10)),
         discount=p.Discount(
             kind=p.DiscountKind.percent,
             percent=D("10"),

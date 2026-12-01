@@ -14,6 +14,8 @@ Rules:
 5. The IVA of a line is the tax inside its net: net - round(net / (1 + rate)).
 6. An order split in N equal checks gives the first checks the leftover centavos.
 7. Tips are not sales: they are summed apart and never taxed.
+8. A check is paid when it has a live payment and nothing is due. Its status is computed,
+   like its amounts.
 """
 
 from collections.abc import Sequence
@@ -22,6 +24,7 @@ from uuid import UUID
 
 from tamal_contracts.pos import (
     Check,
+    CheckStatus,
     Discount,
     DiscountKind,
     LineAmounts,
@@ -105,8 +108,14 @@ def _totals(total: int, tax: int, discount: int, paid: int, tip: int) -> Totals:
     )
 
 
+def check_status(totals: Totals) -> CheckStatus:
+    """Paid: it has a live payment and nothing is due. A reversal makes it open again."""
+    return CheckStatus.paid if totals.paid > 0 and totals.due <= 0 else CheckStatus.open
+
+
 def compute_order(order: Order) -> Order:
-    """Return a copy of the order with every amount recomputed from its facts."""
+    """Return a copy of the order with every amount, and the status of each check, recomputed
+    from its facts."""
     live = [line for line in order.lines if line.void is None]
     gross = {line.id: line_gross(line) for line in order.lines}
     own_discount = {line.id: discount_amount(gross[line.id], line.discount) for line in live}
@@ -162,7 +171,10 @@ def compute_order(order: Order) -> Order:
                 tip,
             )
 
-    checks: list[Check] = [c.model_copy(update={"totals": by_check[c.id]}) for c in order.checks]
+    checks: list[Check] = [
+        c.model_copy(update={"totals": by_check[c.id], "status": check_status(by_check[c.id])})
+        for c in order.checks
+    ]
     paid, tip = _paid_and_tip(order)
     return order.model_copy(
         update={
@@ -174,7 +186,8 @@ def compute_order(order: Order) -> Order:
 
 
 def totals_match(order: Order) -> bool:
-    """True when the amounts on the document are the ones these rules give."""
+    """True when the amounts on the document are the ones these rules give. A check's status
+    is not an amount: a stale one is corrected, not reported."""
     fresh = compute_order(order)
     return (
         fresh.totals == order.totals

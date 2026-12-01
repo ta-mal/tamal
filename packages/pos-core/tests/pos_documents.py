@@ -1,5 +1,6 @@
 """Documents for the merge tests: small builders, and a pretend device that edits an order
-the way the app would (it adds facts, never removes them, and stamps `updated_at`).
+the way the app must (it adds facts, never rewrites them, and moves the clock of each fact it
+changes).
 
 Ids are numbers so a failing case reads easily: a base document uses ids below one billion,
 and what device N creates starts at N billion.
@@ -40,11 +41,18 @@ def uid(kind: int, n: int, device: int = 0) -> UUID:
     return UUID(int=device * 1_000_000_000 + kind * 1_000_000 + n)
 
 
-def check(n: int, part: tuple[int, int] | None = None, *, device: int = 0) -> p.Check:
+def check(
+    n: int, part: tuple[int, int] | None = None, *, device: int = 0, **fields: Any
+) -> p.Check:
     equal = p.EqualPart(part=part[0], parts=part[1]) if part else None
-    return p.Check(
-        id=uid(1, n, device), seq=n, status=p.CheckStatus.open, totals=ZERO, equal_part=equal
-    )
+    base: dict[str, Any] = {
+        "id": uid(1, n, device),
+        "seq": n,
+        "status": p.CheckStatus.open,
+        "totals": ZERO,
+        "equal_part": equal,
+    }
+    return p.Check(**(base | fields))
 
 
 def line(
@@ -73,9 +81,19 @@ def line(
     )
 
 
-def void(t: float = 0, *, by: UUID = WAITER, authorized_by: UUID | None = None) -> p.LineVoid:
+def void(
+    t: float = 0,
+    *,
+    by: UUID = WAITER,
+    authorized_by: UUID | None = None,
+    was_prepared: bool = False,
+) -> p.LineVoid:
     return p.LineVoid(
-        at=at(t), by=by, authorized_by=authorized_by, reason_code="wrong_item", was_prepared=False
+        at=at(t),
+        by=by,
+        authorized_by=authorized_by,
+        reason_code="wrong_item",
+        was_prepared=was_prepared,
     )
 
 
@@ -144,9 +162,19 @@ def event(
 
 
 def priced(order: p.Order) -> p.Order:
-    """The document as a correct device holds it: lines in order, amounts computed."""
+    """The document as a correct device holds it: no check that the split dropped and nothing
+    points at, equal parts numbered by `seq`, lines in order, amounts computed."""
+    used = {x.check_id for x in order.lines} | {x.check_id for x in order.payments}
+    checks = sorted((c for c in order.checks if c.in_split or c.id in used), key=lambda c: c.seq)
+    equal = order.split_mode is p.SplitMode.equal
+    checks = [
+        c.model_copy(
+            update={"equal_part": p.EqualPart(part=n, parts=len(checks)) if equal else None}
+        )
+        for n, c in enumerate(checks, 1)
+    ]
     lines = sorted(order.lines, key=lambda x: (x.created_at, x.id))
-    return compute_order(order.model_copy(update={"lines": lines}))
+    return compute_order(order.model_copy(update={"lines": lines, "checks": checks}))
 
 
 def order(
@@ -176,16 +204,55 @@ def order(
         "events": list(events),
         "totals": ZERO,
     }
-    return priced(p.Order(**(fields | header)))
+    return priced(p.Order.model_validate(fields | header))
 
 
-def edit(document: p.Order, t: float, **changes: Any) -> p.Order:
-    """A device changes its copy at second `t`: `updated_at` moves and amounts are recomputed."""
-    return priced(document.model_copy(update={**changes, "updated_at": at(t)}))
+# Which clock of `Order.changed_at` a field belongs to.
+_ORDER_CLOCK = {
+    "table_id": "table",
+    "table_label": "table",
+    "guests": "guests",
+    "assigned_to": "assigned_to",
+    "note": "note",
+    "channel": "channel",
+    "discount": "discount",
+    "split_mode": "split",
+    "checks": "split",
+}
+_LINE_CLOCK = {"check_id": "check", "discount": "discount"}
 
 
-def with_line(document: p.Order, line_id: UUID, **changes: Any) -> list[p.OrderLine]:
-    return [x.model_copy(update=changes) if x.id == line_id else x for x in document.lines]
+def _moved(clocks: Any, names: set[str], t: float) -> Any:
+    """Move the clocks of the facts a device changes at second `t`: to its own clock, or just
+    past the clock the fact already had when its own is behind."""
+    update = {}
+    for name in names:
+        before: dt.datetime | None = getattr(clocks, name)
+        tick = dt.timedelta(microseconds=1)
+        update[name] = at(t) if before is None else max(at(t), before + tick)
+    return clocks.model_copy(update=update)
+
+
+def edit(document: p.Order, t: float, *, forget_clocks: bool = False, **changes: Any) -> p.Order:
+    """A device changes its copy at second `t`. It moves the clock of every fact it changes
+    (unless it is a broken client that forgets), and `updated_at`; amounts are recomputed."""
+    facts = set() if forget_clocks else {_ORDER_CLOCK[k] for k in changes if k in _ORDER_CLOCK}
+    clocks = _moved(document.changed_at, facts, t)
+    update = {**changes, "changed_at": clocks, "updated_at": at(t)}
+    return priced(document.model_copy(update=update))
+
+
+def with_line(
+    document: p.Order, line_id: UUID, *, t: float | None = None, **changes: Any
+) -> list[p.OrderLine]:
+    """The lines with one of them changed. With `t`, the clocks of what changed move too."""
+
+    def changed(one: p.OrderLine) -> p.OrderLine:
+        facts = {_LINE_CLOCK[k] for k in changes if k in _LINE_CLOCK} if t is not None else set()
+        clocks = _moved(one.changed_at, facts, t or 0)
+        return one.model_copy(update={**changes, "changed_at": clocks})
+
+    return [changed(x) if x.id == line_id else x for x in document.lines]
 
 
 def with_payment(document: p.Order, payment_id: UUID, **changes: Any) -> list[p.Payment]:
@@ -241,13 +308,18 @@ OPS = (
     "line_discount",
     "order_discount",
     "move",
+    "move",
+    "pay",
     "pay",
     "reverse",
     "event",
-    "header",
+    "table",
+    "guests",
+    "waiter",
+    "note",
+    "channel",
     "split",
     "split",
-    "pay",
     "close",
     "cancel",
     "reopen",
@@ -255,13 +327,7 @@ OPS = (
 _QTYS = ("1", "2", "3", "0.5", "0.333", "1.275")
 _RATES = ("0.16", "0.16", "0.08", "0")
 _METHODS = ("cash", "card", "transfer")
-
-
-def _owns(device: int, fact_id: UUID) -> bool:
-    """Splits the facts between two devices, so each one can be told to leave the other's
-    set-once fields alone: its own facts, and half of the base document's."""
-    creator, n = divmod(fact_id.int, 1_000_000_000)
-    return creator == device if creator else n % 2 == device % 2
+_CHANNELS = (p.OrderChannel.dine_in, p.OrderChannel.takeout, p.OrderChannel.counter)
 
 
 def _some_discount(a: int, b: int, t: float) -> p.Discount | None:
@@ -274,33 +340,24 @@ def _some_discount(a: int, b: int, t: float) -> p.Discount | None:
     return p.Discount(kind=kind, amount=amount, reason_code="promo", at=at(t), by=MANAGER)
 
 
-def _resplit(doc: p.Order, device: int, a: int, n: int) -> dict[str, Any]:
+def _resplit(doc: p.Order, device: int, a: int, n: int, t: float) -> dict[str, Any]:
     checks = sorted(doc.checks, key=lambda c: c.seq)
     if a % 3 == 0:  # one more check, split by item
-        more = p.Check(
-            id=uid(1, 1000 + n, device),
-            seq=max(c.seq for c in checks) + 1,
-            status=p.CheckStatus.open,
-            totals=ZERO,
-        )
-        checks = [c.model_copy(update={"equal_part": None}) for c in [*checks, more]]
-        return {"checks": checks, "split_mode": p.SplitMode.by_item}
-    if a % 3 == 1 and len(checks) > 1:  # equal parts over the checks it has
-        parts = len(checks)
-        checks = [
-            c.model_copy(update={"equal_part": p.EqualPart(part=i, parts=parts)})
-            for i, c in enumerate(checks, 1)
-        ]
+        more = check(1, device=device, id=uid(1, 1000 + n, device), seq=checks[-1].seq + 1)
+        return {"checks": [*checks, more], "split_mode": p.SplitMode.by_item}
+    if a % 3 == 1 and len(checks) > 1:  # equal parts over every check it has
+        checks = [c.model_copy(update={"in_split": True}) for c in checks]
         return {"checks": checks, "split_mode": p.SplitMode.equal}
-    # Back to as few checks as it can: a device never removes a check it knows was paid.
+    # Back to as few checks as it can: a device never drops a check it knows was paid.
     paid = {x.check_id for x in doc.payments}
     kept = [c for i, c in enumerate(checks) if i == 0 or c.id in paid]
-    kept = [c.model_copy(update={"equal_part": None}) for c in kept]
+    kept = [c.model_copy(update={"in_split": True}) for c in kept]
     kept_ids = {c.id for c in kept}
-    lines = [
-        x if x.check_id in kept_ids else x.model_copy(update={"check_id": kept[0].id})
-        for x in doc.lines
-    ]
+    lines = doc.lines
+    for one in doc.lines:
+        if one.check_id not in kept_ids:
+            moved = doc.model_copy(update={"lines": lines})
+            lines = with_line(moved, one.id, t=t, check_id=kept[0].id)
     mode = p.SplitMode.none if len(kept) == 1 else p.SplitMode.by_item
     return {"checks": kept, "lines": lines, "split_mode": mode}
 
@@ -324,72 +381,56 @@ def _settle_and_close(doc: p.Order, device: int, t: float, n: int) -> dict[str, 
     }
 
 
-def act(
-    document: p.Order,
-    device: int,
-    ops: Sequence[Op],
-    *,
-    start: float,
-    polite: bool = False,
-) -> p.Order:
+def act(document: p.Order, device: int, ops: Sequence[Op], *, start: float) -> p.Order:
     """What device `device` holds after doing `ops` to its copy, one every two seconds from
-    `start`. A polite device leaves the other device's set-once fields alone, and only device
-    1 closes, cancels or reopens: that removes the conflicts the contract settles by arrival."""
+    `start`. It does anything the app allows, with no regard for what other devices do."""
     doc = document
     for n, (name, a, b) in enumerate(ops, int(start) + 1):  # also numbers what it creates
         t = start + 2 * (n - int(start))
-        mine = [x for x in doc.lines if not polite or _owns(device, x.id)]
         changes: dict[str, Any] = {}
+        some_line = doc.lines[a % len(doc.lines)] if doc.lines else None
+        some_check = doc.checks[b % len(doc.checks)].id
         if name == "line":
             new = line(n, 100 + a * 37 % 20000, _QTYS[b % 6], t=t, device=device, item=a % 10)
-            to = doc.checks[b % len(doc.checks)].id
-            new = new.model_copy(update={"check_id": to, "tax_rate": D(_RATES[a % 4])})
+            new = new.model_copy(update={"check_id": some_check, "tax_rate": D(_RATES[a % 4])})
             changes = {"lines": [*doc.lines, new]}
-        elif name == "send" and mine:
-            target = mine[a % len(mine)]
-            if target.sent_at is None:
-                changes = {"lines": with_line(doc, target.id, sent_at=at(t))}
-        elif name == "void" and mine:
-            target = mine[a % len(mine)]
-            if target.void is None:
-                changes = {"lines": with_line(doc, target.id, void=void(t, by=MANAGER))}
-        elif name == "line_discount" and doc.lines:
-            target = doc.lines[a % len(doc.lines)]
-            changes = {"lines": with_line(doc, target.id, discount=_some_discount(b, a, t))}
+        elif name == "send" and some_line is not None and some_line.sent_at is None:
+            changes = {"lines": with_line(doc, some_line.id, sent_at=at(t))}
+        elif name == "void" and some_line is not None and some_line.void is None:
+            fact = void(t, by=MANAGER, was_prepared=b % 2 == 0)
+            changes = {"lines": with_line(doc, some_line.id, void=fact)}
+        elif name == "line_discount" and some_line is not None:
+            changes = {"lines": with_line(doc, some_line.id, t=t, discount=_some_discount(b, a, t))}
         elif name == "order_discount":
             changes = {"discount": _some_discount(a, b, t)}
-        elif name == "move" and doc.lines:
-            target = doc.lines[a % len(doc.lines)]
-            to = doc.checks[b % len(doc.checks)].id
-            changes = {"lines": with_line(doc, target.id, check_id=to)}
+        elif name == "move" and some_line is not None:
+            changes = {"lines": with_line(doc, some_line.id, t=t, check_id=some_check)}
         elif name == "pay":
             pay = payment(n, 1 + a * 91 % 5000, t=t, device=device, method=_METHODS[b % 3])
-            to = doc.checks[b % len(doc.checks)].id
-            changes = {"payments": [*doc.payments, pay.model_copy(update={"check_id": to})]}
+            changes = {"payments": [*doc.payments, pay.model_copy(update={"check_id": some_check})]}
         elif name == "reverse":
-            live = [
-                x
-                for x in doc.payments
-                if x.reversal is None and (not polite or _owns(device, x.id))
-            ]
+            live = [x for x in doc.payments if x.reversal is None]
             if live:
                 changes = {
                     "payments": with_payment(doc, live[a % len(live)].id, reversal=reversal(t))
                 }
         elif name == "event":
             changes = {"events": [*doc.events, event(n, "precheck_printed", t=t, device=device)]}
-        elif name == "header":
+        elif name == "table":
             changes = {
                 "table_id": (None, TABLE, OTHER_TABLE)[a % 3],
                 "table_label": (None, "4", "5")[a % 3],
-                "guests": 1 + b % 6,
-                "assigned_to": (WAITER, CASHIER)[b % 2],
-                "note": ("Sin prisa", None)[a % 2],
             }
+        elif name == "guests":
+            changes = {"guests": 1 + b % 6}
+        elif name == "waiter":
+            changes = {"assigned_to": (WAITER, CASHIER)[b % 2]}
+        elif name == "note":
+            changes = {"note": ("Sin prisa", None, "Cumpleaños")[a % 3]}
+        elif name == "channel":
+            changes = {"channel": _CHANNELS[a % 3]}
         elif name == "split":
-            changes = _resplit(doc, device, a, n)
-        elif polite and device != 1:
-            pass  # the three below change the status
+            changes = _resplit(doc, device, a, n, t)
         elif name == "close" and doc.status is p.OrderStatus.open:
             changes = _settle_and_close(doc, device, t, n)
         elif name == "cancel" and doc.status is p.OrderStatus.open:
@@ -404,8 +445,6 @@ def act(
             changes = {
                 "status": p.OrderStatus.open,
                 "reopen_count": doc.reopen_count + 1,
-                "closed_at": None,
-                "cancelled_at": None,
                 "events": [*doc.events, reopened],
             }
         if changes:
