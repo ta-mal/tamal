@@ -55,6 +55,7 @@ select is(pg_temp.eval('{"app_role":"owner"}', $q$app.has_permission(null)$q$), 
 select is((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
            where p.pronamespace = 'app'::regnamespace
              and p.proname in ('next_sync_seq', 'record_sync_change', 'require_permission', 'guard_fact_update', 'block_delete',
+                               'guard_fixed_columns', 'is_sync_flags',
                                'staff_location_mirror_active', 'staff_push_active')
              and has_function_privilege('authenticated', p.oid, 'execute')),
           null, 'a session runs none of the sync, guard and policy-writing functions');

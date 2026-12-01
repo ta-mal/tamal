@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 79be55d05074ce237d081ec258afaa18e9338a28bb41421b308bd54975c04b84
+migrations_sha256: 29c0dfb4ca6f36245ec79bf0b067cb69bf70826c3463ed05aa936543c5ac90cd
 """
 
 import datetime as dt
@@ -880,6 +880,7 @@ class PosCashMovementRow(RowModel):
     device_id: UUID
     change_seq: int
     created_at: AwareDatetime
+    flags: list[str]
 
 
 class PosCheckRow(RowModel):
@@ -905,6 +906,7 @@ class PosCheckRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    in_split: bool
 
 
 class PosDeviceRow(RowModel):
@@ -964,6 +966,13 @@ class PosOrderRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    table_changed_at: AwareDatetime | None = None
+    guests_changed_at: AwareDatetime | None = None
+    assigned_to_changed_at: AwareDatetime | None = None
+    note_changed_at: AwareDatetime | None = None
+    channel_changed_at: AwareDatetime | None = None
+    discount_changed_at: AwareDatetime | None = None
+    split_changed_at: AwareDatetime | None = None
 
 
 class PosOrderEventRow(RowModel):
@@ -1019,6 +1028,8 @@ class PosOrderLineRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    check_changed_at: AwareDatetime | None = None
+    discount_changed_at: AwareDatetime | None = None
 
 
 class PosPaymentRow(RowModel):

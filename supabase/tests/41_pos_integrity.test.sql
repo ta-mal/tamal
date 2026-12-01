@@ -1,6 +1,7 @@
--- TM-121. Layer: integrity. Keys, checks and triggers of the POS tables (Tamal data model
--- section 3; merge rules of 03-api-contract section 5). Rows are written as postgres, the way the
--- backend's service role sees constraints (RLS bypassed).
+-- TM-121, TM-246. Layer: integrity. Keys, checks and triggers of the POS tables (Tamal data model
+-- section 3; merge rules of 03-api-contract section 5.1, contract v0.2: what never changes, what
+-- is set once and keeps the earliest, what has its own clock). Rows are written as postgres, the
+-- way the backend's service role sees constraints (RLS bypassed).
 begin;
 select * from no_plan();
 
@@ -198,7 +199,41 @@ select throws_ok($$update public.pos_order set status = 'cancelled' where id = '
   '23514', 'new row for relation "pos_order" violates check constraint "pos_order_cancelled_has_time"', 'a cancelled order needs cancelled_at');
 select lives_ok($$update public.pos_order set status = 'closed', closed_at = now() where id = '0de70000-0000-7000-8000-000000000001'$$, 'an order closes with its time');
 select lives_ok($$update public.pos_order set status = 'open', reopen_count = 1 where id = '0de70000-0000-7000-8000-000000000001'$$, 'and reopens, keeping when it had closed');
-select throws_ok($$update public.pos_order set folio = repeat('9', 21) where id = '0de70000-0000-7000-8000-000000000001'$$, '23514', null, 'a folio has at most 20 characters');
+select throws_ok($$insert into public.pos_order (tenant_id, location_id, business_date, folio, channel, opened_at, opened_by, assigned_to, device_id, client_updated_at, change_seq)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '2026-12-01', repeat('9', 21), 'dine_in', now(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), now(), 2)$$,
+  '23514', null, 'a folio has at most 20 characters');
+-- TM-246: the header of an order never changes
+select throws_ok($$update public.pos_order set folio = 'A-0009' where id = '0de70000-0000-7000-8000-000000000001'$$, '42501', 'pos_order.folio cannot change once written', 'the folio of an order is fixed');
+select throws_ok($$update public.pos_order set business_date = '2026-12-02' where id = '0de70000-0000-7000-8000-000000000001'$$, '42501', 'pos_order.business_date cannot change once written', 'its business date is decided when it is first stored');
+select throws_ok($$update public.pos_order set opened_at = now() + interval '1 hour' where id = '0de70000-0000-7000-8000-000000000001'$$, '42501', 'pos_order.opened_at cannot change once written', 'when it was opened is fixed');
+select throws_ok($$update public.pos_order set opened_by = gen_random_uuid() where id = '0de70000-0000-7000-8000-000000000001'$$, '42501', 'pos_order.opened_by cannot change once written', 'who opened it is fixed');
+select throws_ok($$update public.pos_order set device_id = gen_random_uuid() where id = '0de70000-0000-7000-8000-000000000001'$$, '42501', 'pos_order.device_id cannot change once written', 'the device that opened it is fixed');
+select throws_ok($$update public.pos_order set location_id = 'a2a2a2a2-0000-7000-8000-000000000002' where id = '0de70000-0000-7000-8000-000000000001'$$, '42501', 'pos_order.location_id cannot change once written', 'an order never changes location');
+select lives_ok($$update public.pos_order set folio = 'A-0001', business_date = '2026-12-01' where id = '0de70000-0000-7000-8000-000000000001'$$, 'writing the same header again is not a change');
+-- TM-246: each fact that can change carries the clock of its own last change
+select is((select num_nonnulls(table_changed_at, guests_changed_at, assigned_to_changed_at, note_changed_at, channel_changed_at, discount_changed_at, split_changed_at)
+           from public.pos_order where id = '0de70000-0000-7000-8000-000000000001'), 0, 'an order starts with no clock: every fact is as it was created');
+select lives_ok($$update public.pos_order set
+    table_id = gen_random_uuid(), table_label = 'Terraza 4', table_changed_at = '2026-12-01T19:00:00Z',
+    guests = 3, guests_changed_at = '2026-12-01T19:01:00Z',
+    assigned_to = gen_random_uuid(), assigned_to_changed_at = '2026-12-01T19:02:00Z',
+    note = 'sin prisa', note_changed_at = '2026-12-01T19:03:00Z',
+    channel = 'dine_in', channel_changed_at = '2026-12-01T19:04:00Z',
+    discount = '{"kind":"courtesy","reason_code":"owner_guest"}', discount_changed_at = '2026-12-01T19:05:00Z',
+    split_mode = 'by_item', split_changed_at = '2026-12-01T19:06:00Z'
+  where id = '0de70000-0000-7000-8000-000000000001'$$, 'the table, the guests, the waiter, the note, the channel, the discount and the split change, each with its clock');
+select is((select array[table_changed_at, guests_changed_at, assigned_to_changed_at, note_changed_at, channel_changed_at, discount_changed_at, split_changed_at]
+           from public.pos_order where id = '0de70000-0000-7000-8000-000000000001'),
+          (select array_agg('2026-12-01T19:00:00Z'::timestamptz + n * interval '1 minute' order by n) from generate_series(0, 6) n),
+          'the seven clocks are stored');
+select lives_ok($$update public.pos_order set note = null, note_changed_at = '2026-12-01T19:10:00Z', discount = null, discount_changed_at = '2026-12-01T19:11:00Z' where id = '0de70000-0000-7000-8000-000000000001'$$,
+  'removing a note or a discount moves its clock too');
+-- TM-246: the flags are the contract's
+select lives_ok($$update public.pos_order set flags = array['duplicate_folio', 'sync_conflict'] where id = '0de70000-0000-7000-8000-000000000001'$$, 'the two flags of contract v0.2 are stored');
+select throws_ok($$update public.pos_order set flags = array['made_up'] where id = '0de70000-0000-7000-8000-000000000001'$$,
+  '23514', 'new row for relation "pos_order" violates check constraint "pos_order_flags_known"', 'a flag the contract does not have is refused');
+select throws_ok($$update public.pos_order set flags = array[null]::text[] where id = '0de70000-0000-7000-8000-000000000001'$$, '23514', null, 'a null is not a flag');
+select is(pg_temp.attempt('service_role', $$update public.pos_order set flags = array['clock_skew', 'sync_conflict'] where id = '0de70000-0000-7000-8000-000000000001'$$), 'OK', 'the backend writes flags (it may run the check)');
 select throws_ok($$update public.pos_order set guests = 0 where id = '0de70000-0000-7000-8000-000000000001'$$, '23514', null, 'guests is at least 1, or unknown');
 select throws_ok($$update public.pos_order set total = -1 where id = '0de70000-0000-7000-8000-000000000001'$$, '23514', null, 'a total is not negative');
 select throws_ok($$update public.pos_order set discount = '[]' where id = '0de70000-0000-7000-8000-000000000001'$$, '23514', null, 'a discount is an object');
@@ -234,6 +269,17 @@ update public.pos_check set seq = 2 where id = :C1;
 update public.pos_check set seq = 1 where id = :C2;
 set constraints public.pos_check_seq_key immediate;
 select is((select string_agg(seq::text, ',' order by id) from public.pos_check where order_id = :O1), '2,1', 'a merge can renumber the checks of an order in one transaction');
+-- TM-246: a check the last split leaves out stays while something points at it
+select is((select bool_and(in_split) from public.pos_check where order_id = '0de70000-0000-7000-8000-000000000001'), true, 'a check is in the split unless the server says otherwise');
+select lives_ok($$update public.pos_check set in_split = false, seq = 3, status = 'open' where id = 'c4ec0000-0000-7000-8000-000000000002'$$, 'the server takes a check out of the split and gives it the next free number');
+select lives_ok($$update public.pos_check set in_split = true, seq = 1 where id = 'c4ec0000-0000-7000-8000-000000000002'$$, 'and a later split can bring it back');
+insert into public.pos_check (id, tenant_id, location_id, order_id, seq, label, in_split) values ('c4ec0000-0000-7000-8000-000000000003', 'aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 3, 'Niños', false);
+select throws_ok($$update public.pos_check set label = 'Adultos' where id = 'c4ec0000-0000-7000-8000-000000000003'$$, '42501', 'pos_check.label cannot change once written', 'the label of a check is fixed when it is created');
+select throws_ok($$update public.pos_check set label = null where id = 'c4ec0000-0000-7000-8000-000000000003'$$, '42501', null, 'it cannot be removed either');
+select throws_ok($$update public.pos_check set label = 'Cuenta de Ana' where id = 'c4ec0000-0000-7000-8000-000000000001'$$, '42501', null, 'nor given later to a check created without one');
+select throws_ok($$update public.pos_check set order_id = '0de70000-0000-7000-8000-000000000002' where id = 'c4ec0000-0000-7000-8000-000000000003'$$, '42501', 'pos_check.order_id cannot change once written', 'a check never moves to another order');
+select lives_ok($$update public.pos_check set label = 'Niños', fiscal_status = 'requested', total = 100 where id = 'c4ec0000-0000-7000-8000-000000000003'$$, 'the same label again, with what the server computes, is fine');
+select lives_ok($$delete from public.pos_check where id = 'c4ec0000-0000-7000-8000-000000000003'$$, 'a check nothing points at leaves the order');
 
 -- lines
 insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, unit_price, tax_rate, modifiers, created_at_device, created_by, device_id, gross, discount_total, net, tax)
@@ -280,18 +326,35 @@ select throws_ok($$update public.pos_order_line set modifiers = '[]' where id = 
 select throws_ok($$update public.pos_order_line set name = 'Otro', note = 'x' where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.name cannot change once written', 'its name and note are fixed');
 select throws_ok($$update public.pos_order_line set created_by = gen_random_uuid() where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', null, 'who created it is fixed');
 select lives_ok($$update public.pos_order_line set qty = 2.000000, name = 'Taco al pastor' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'writing the same facts again is not a change');
-select lives_ok($$update public.pos_order_line set check_id = 'c4ec0000-0000-7000-8000-000000000002' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'a line can move to another check of its order');
-select lives_ok($$update public.pos_order_line set discount = '{"kind":"percent","percent":"10"}', discount_total = 560, net = 5040, tax = 695 where id = '11ae0000-0000-7000-8000-000000000001'$$, 'its discount and its amounts can change');
-select lives_ok($$update public.pos_order_line set discount = null, discount_total = 0, net = 5600, tax = 772 where id = '11ae0000-0000-7000-8000-000000000001'$$, 'and change back');
+-- TM-246: the check and the discount of a line each have a clock
+select is((select num_nonnulls(check_changed_at, discount_changed_at) from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), 0, 'a line starts with no clock');
+select lives_ok($$update public.pos_order_line set check_id = 'c4ec0000-0000-7000-8000-000000000002', check_changed_at = '2026-12-01T19:00:00Z' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'a line can move to another check of its order, with the clock of the move');
+select lives_ok($$update public.pos_order_line set discount = '{"kind":"percent","percent":"10"}', discount_changed_at = '2026-12-01T19:01:00Z', discount_total = 560, net = 5040, tax = 695 where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  'its discount, the clock of the discount and its amounts can change');
+select lives_ok($$update public.pos_order_line set discount = null, discount_changed_at = '2026-12-01T19:02:00Z', discount_total = 0, net = 5600, tax = 772 where id = '11ae0000-0000-7000-8000-000000000001'$$, 'removing the discount moves its clock too');
+select is((select array[check_changed_at, discount_changed_at] from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'),
+          array['2026-12-01T19:00:00Z', '2026-12-01T19:02:00Z']::timestamptz[], 'the two clocks are stored');
+-- TM-246: set once, and the earliest stands. A later one is refused, an earlier one (it can
+-- arrive later) replaces it, and nothing clears it.
 select lives_ok($$update public.pos_order_line set sent_at = '2026-12-01T19:00:00Z' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'a line is sent to its station');
-select throws_ok($$update public.pos_order_line set sent_at = '2026-12-01T19:05:00Z' where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.sent_at cannot change once written', 'once');
-select throws_ok($$update public.pos_order_line set sent_at = null where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', null, 'and cannot be un-sent');
+select throws_ok($$update public.pos_order_line set sent_at = '2026-12-01T19:05:00Z' where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_order_line.sent_at is kept: only an earlier one replaces it, and it is never cleared', 'a later send does not replace it');
+select lives_ok($$update public.pos_order_line set sent_at = '2026-12-01T18:55:00Z' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'an earlier send, arriving later, does');
+select is((select sent_at from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), '2026-12-01T18:55:00Z'::timestamptz, 'the earliest send stands');
+select throws_ok($$update public.pos_order_line set sent_at = null where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.sent_at is kept: only an earlier one replaces it, and it is never cleared', 'and a line cannot be un-sent');
 select lives_ok($$update public.pos_order_line set void_at = '2026-12-01T19:10:00Z', void_by = '57aff000-0000-7000-8000-000000000001', void_reason_code = 'customer_changed_mind', void_was_prepared = true, net = 0, tax = 0 where id = '11ae0000-0000-7000-8000-000000000001'$$,
   'a line is voided, and keeps its gross');
-select throws_ok($$update public.pos_order_line set void_reason_code = 'other' where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.void_reason_code cannot change once written', 'the first void wins');
-select throws_ok($$update public.pos_order_line set void_authorized_by = gen_random_uuid() where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', null, 'nothing is added to a void later');
-select throws_ok($$update public.pos_order_line set void_at = null, void_by = null, void_reason_code = null, void_was_prepared = null where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', null, 'a void is not undone');
-select is((select version from public.pos_order_line where id = :L1), 7, 'each accepted change raised the version');
+select throws_ok($$update public.pos_order_line set void_at = '2026-12-01T19:20:00Z', void_by = '57aff000-0000-7000-8000-000000000002', void_reason_code = 'wrong_item', void_was_prepared = false where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_order_line.void_at is kept: only an earlier one replaces it, and it is never cleared', 'a later void does not replace it');
+select lives_ok($$update public.pos_order_line set void_at = '2026-12-01T19:05:00Z', void_by = '57aff000-0000-7000-8000-000000000002', void_authorized_by = '57aff000-0000-7000-8000-000000000001', void_reason_code = 'wrong_item', void_note = 'pidieron otra cosa', void_was_prepared = false where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  'an earlier void, arriving later, replaces the whole void');
+select is((select void_at::text || ' ' || void_by::text || ' ' || void_reason_code || ' ' || void_note || ' ' || void_was_prepared::text from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'),
+          '2026-12-01T19:05:00Z'::timestamptz::text || ' 57aff000-0000-7000-8000-000000000002 wrong_item pidieron otra cosa false', 'the earliest void stands, whole');
+select lives_ok($$update public.pos_order_line set void_reason_code = 'other', void_note = null where id = '11ae0000-0000-7000-8000-000000000001'$$, 'two voids at the same instant: the merge picks one, the table takes either');
+select throws_ok($$update public.pos_order_line set void_at = null, void_by = null, void_authorized_by = null, void_reason_code = null, void_was_prepared = null where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_order_line.void_at is kept: only an earlier one replaces it, and it is never cleared', 'a void is never cleared');
+select throws_ok($$update public.pos_order_line set void_at = '2026-12-01T19:04:00Z', qty = 1 where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.qty cannot change once written', 'an earlier void does not open the facts of the line');
+select is((select version from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), 10, 'each accepted change raised the version');
 select throws_ok($$delete from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line rows are never deleted', 'a line is never deleted');
 select throws_ok($$truncate public.pos_order_line$$, '42501', 'pos_order_line rows are never deleted', 'nor all of them');
 select is(pg_temp.attempt('service_role', $$delete from public.pos_order_line$$), 'ERR 42501 pos_order_line rows are never deleted', 'not by the backend either');
@@ -328,8 +391,17 @@ select throws_ok($$update public.pos_payment set amount = 1 where id = '9a1d0000
 select throws_ok($$update public.pos_payment set method = 'card' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its method');
 select throws_ok($$update public.pos_payment set check_id = 'c4ec0000-0000-7000-8000-000000000002' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its check');
 select throws_ok($$update public.pos_payment set shift_id = gen_random_uuid() where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its shift');
-select lives_ok($$update public.pos_payment set reversal_at = now(), reversal_by = gen_random_uuid(), reversal_reason_code = 'wrong_method' where id = '9a1d0000-0000-7000-8000-000000000001'$$, 'a mistake is fixed with a reversal');
-select throws_ok($$update public.pos_payment set reversal_note = 'later' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', 'pos_payment.reversal_note cannot change once written', 'the first reversal wins');
+select lives_ok($$update public.pos_payment set reversal_at = '2026-12-01T20:00:00Z', reversal_by = gen_random_uuid(), reversal_reason_code = 'wrong_method' where id = '9a1d0000-0000-7000-8000-000000000001'$$, 'a mistake is fixed with a reversal');
+-- TM-246: the earliest reversal stands
+select throws_ok($$update public.pos_payment set reversal_at = '2026-12-01T20:30:00Z', reversal_reason_code = 'duplicate' where id = '9a1d0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_payment.reversal_at is kept: only an earlier one replaces it, and it is never cleared', 'a later reversal does not replace it');
+select lives_ok($$update public.pos_payment set reversal_at = '2026-12-01T19:50:00Z', reversal_by = gen_random_uuid(), reversal_authorized_by = gen_random_uuid(), reversal_reason_code = 'duplicate', reversal_note = 'cobrado dos veces' where id = '9a1d0000-0000-7000-8000-000000000001'$$,
+  'an earlier reversal, arriving later, replaces the whole reversal');
+select is((select reversal_at::text || ' ' || reversal_reason_code || ' ' || reversal_note from public.pos_payment where id = '9a1d0000-0000-7000-8000-000000000001'),
+          '2026-12-01T19:50:00Z'::timestamptz::text || ' duplicate cobrado dos veces', 'the earliest reversal stands, whole');
+select throws_ok($$update public.pos_payment set reversal_at = null, reversal_by = null, reversal_authorized_by = null, reversal_reason_code = null, reversal_note = null where id = '9a1d0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_payment.reversal_at is kept: only an earlier one replaces it, and it is never cleared', 'a reversal is never cleared');
+select throws_ok($$update public.pos_payment set reversal_at = '2026-12-01T19:40:00Z', amount = 1 where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', 'pos_payment.amount cannot change once written', 'an earlier reversal does not open the payment');
 select throws_ok($$delete from public.pos_payment where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', 'pos_payment rows are never deleted', 'a payment is never deleted');
 select throws_ok($$truncate public.pos_payment$$, '42501', null, 'nor all of them');
 select throws_ok($$delete from public.pos_check where id = 'c4ec0000-0000-7000-8000-000000000001'$$, '23503', null, 'a check that has a payment cannot be removed');
@@ -362,11 +434,20 @@ select throws_ok($$update public.pos_shift set opening_float = 1 where id = '5a1
 select throws_ok($$update public.pos_shift set opened_by = gen_random_uuid() where id = '5a1f7000-0000-7000-8000-000000000001'$$, '42501', null, 'who opened it is fixed');
 select lives_ok($$update public.pos_shift set expected_cash = 52800, business_date = '2026-11-30', flags = array['business_date_adjusted'], change_seq = 5 where id = '5a1f7000-0000-7000-8000-000000000001'$$,
   'the server sets its expected cash, the business date and the flags');
-select lives_ok($$update public.pos_shift set status = 'closed', closed_at = now(), closed_by = gen_random_uuid(), counted = '[{"denomination":50000,"count":1}]', counted_cash = 52000, device_expected_cash = 52800, difference = -800, close_note = 'faltan 8 pesos' where id = '5a1f7000-0000-7000-8000-000000000001'$$,
+select lives_ok($$update public.pos_shift set status = 'closed', closed_at = '2026-12-01T23:00:00Z', closed_by = gen_random_uuid(), counted = '[{"denomination":50000,"count":1}]', counted_cash = 52000, device_expected_cash = 52800, difference = -800, close_note = 'faltan 8 pesos' where id = '5a1f7000-0000-7000-8000-000000000001'$$,
   'a shift closes with its count');
-select throws_ok($$update public.pos_shift set counted_cash = 52800 where id = '5a1f7000-0000-7000-8000-000000000001'$$, '42501', 'pos_shift.counted_cash cannot change once written', 'a close is set once');
+-- TM-246: the earliest close stands
+select throws_ok($$update public.pos_shift set closed_at = '2026-12-01T23:30:00Z', counted_cash = 52800 where id = '5a1f7000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_shift.closed_at is kept: only an earlier one replaces it, and it is never cleared', 'a later close does not replace it');
+select lives_ok($$update public.pos_shift set closed_at = '2026-12-01T22:45:00Z', closed_by = gen_random_uuid(), counted = '[]', counted_cash = 52800, device_expected_cash = 52800, close_note = null where id = '5a1f7000-0000-7000-8000-000000000001'$$,
+  'an earlier close, arriving later, replaces the whole close');
+select is((select closed_at::text || ' ' || counted::text || ' ' || counted_cash::text || ' ' || coalesce(close_note, '-') || ' ' || status::text from public.pos_shift where id = '5a1f7000-0000-7000-8000-000000000001'),
+          '2026-12-01T22:45:00Z'::timestamptz::text || ' [] 52800 - closed', 'the earliest close stands, whole');
 select throws_ok($$update public.pos_shift set status = 'open', closed_at = null, closed_by = null, counted = null, counted_cash = null, device_expected_cash = null, close_note = null where id = '5a1f7000-0000-7000-8000-000000000001'$$,
-  '42501', null, 'a closed shift does not reopen');
+  '42501', 'pos_shift.closed_at is kept: only an earlier one replaces it, and it is never cleared', 'a closed shift does not reopen');
+select throws_ok($$update public.pos_shift set closed_at = '2026-12-01T22:00:00Z', opening_float = 1 where id = '5a1f7000-0000-7000-8000-000000000001'$$, '42501', 'pos_shift.opening_float cannot change once written', 'an earlier close does not open the opening');
+select throws_ok($$update public.pos_shift set flags = array['made_up'] where id = '5a1f7000-0000-7000-8000-000000000001'$$,
+  '23514', 'new row for relation "pos_shift" violates check constraint "pos_shift_flags_known"', 'a shift takes only the contract''s flags');
 select lives_ok($$update public.pos_shift set expected_cash = 53000, difference = -1000, flags = array_append(flags, 'shift_closed') where id = '5a1f7000-0000-7000-8000-000000000001'$$,
   'a payment that arrives after the close still moves the server''s expected cash');
 select throws_ok($$insert into public.pos_shift (tenant_id, location_id, device_id, business_date, opened_at, opened_by, opening_float, client_updated_at, change_seq)
@@ -391,12 +472,33 @@ select is(pg_temp.move('correction', 0, 'ca540000-0000-7000-8000-000000000001'),
 select is(pg_temp.move('correction', -5000, 'ca540000-0000-7000-8000-000000000001'), 'OK', 'a correction with its signed effect');
 select is(pg_temp.move('correction', 5000, gen_random_uuid()), 'OK', 'a correction can arrive before what it corrects');
 select is(pg_temp.move('cash_in', 100, null, 'Not A Code'), 'ERR 23514', 'a reason is a code');
+-- TM-246: a cash movement keeps the flags it got when it arrived
+select is((select flags from public.pos_cash_movement where id = 'ca540000-0000-7000-8000-000000000001'), '{}'::text[], 'a cash movement has no flag unless the server gives it one');
+select lives_ok($$insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, device_id, change_seq, flags)
+  values ('ca540000-0000-7000-8000-000000000002', 'aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'cash_in', 500, 'ok', now(), gen_random_uuid(), gen_random_uuid(), 8, array['shift_closed', 'clock_skew'])$$,
+  'a cash movement arrives with its flags');
+select throws_ok($$insert into public.pos_cash_movement (tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, device_id, change_seq, flags)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'cash_in', 500, 'ok', now(), gen_random_uuid(), gen_random_uuid(), 9, array['made_up'])$$,
+  '23514', 'new row for relation "pos_cash_movement" violates check constraint "pos_cash_movement_flags_known"', 'a cash movement takes only the contract''s flags');
+select is(pg_temp.attempt('postgres', $$update public.pos_cash_movement set flags = array['clock_skew'] where id = 'ca540000-0000-7000-8000-000000000001'$$),
+  'ERR 42501 pos_cash_movement is append-only', 'flags are written when the movement arrives, never after');
 select is(pg_temp.attempt('service_role', 'update public.pos_cash_movement set note = note'), 'ERR 42501 permission denied for table pos_cash_movement', 'the backend cannot update a cash movement (privilege)');
 select is(pg_temp.attempt('service_role', 'delete from public.pos_cash_movement'), 'ERR 42501 permission denied for table pos_cash_movement', 'nor delete one');
 select is(pg_temp.attempt('postgres', 'update public.pos_cash_movement set note = note'), 'ERR 42501 pos_cash_movement is append-only', 'the owner role cannot update a cash movement (trigger)');
 select is(pg_temp.attempt('postgres', 'delete from public.pos_cash_movement'), 'ERR 42501 pos_cash_movement is append-only', 'nor delete one');
 select is(pg_temp.attempt('postgres', 'truncate public.pos_cash_movement'), 'ERR 42501 pos_cash_movement is append-only', 'nor truncate them');
 
+-- TM-246: app.is_sync_flags holds the values of tamal_contracts.pos.SyncFlag
+select is(app.is_sync_flags('{}'), true, 'no flag is fine');
+select is(app.is_sync_flags(array['totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing', 'business_date_adjusted',
+                                  'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict']), true, 'the nine flags of contract v0.2');
+select is(app.is_sync_flags(array['totals_mismatch', 'made_up']), false, 'one unknown value spoils the list');
+select is(app.is_sync_flags(array['Totals_Mismatch']), false, 'flags are matched exactly');
+select is(app.is_sync_flags(null), false, 'null is not a list of flags');
+select ok(has_function_privilege('service_role', 'app.is_sync_flags(text[])', 'execute')
+          and not has_function_privilege('authenticated', 'app.is_sync_flags(text[])', 'execute')
+          and not has_function_privilege('anon', 'app.is_sync_flags(text[])', 'execute'),
+          'only the backend (the one writer of flags) runs the check');
 -- sync -------------------------------------------------------------------------------------------------
 select is(app.next_sync_seq(:TA, :A1), 1::bigint, 'a location''s sequence starts at 1');
 select is(app.next_sync_seq(:TA, :A1), 2::bigint, 'and goes up by one');
