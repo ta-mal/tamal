@@ -71,11 +71,12 @@ describe('uuidv7', () => {
   });
 
   it('starts with the time, so later ids sort after earlier ones', () => {
-    const early = uuidv7(Date.UTC(2026, 11, 1, 19, 0, 0));
-    const late = uuidv7(Date.UTC(2026, 11, 1, 19, 0, 1));
+    // An hour from now, not a fixed date: an id never carries a time before the last one
+    // that was made, so a date that has passed would be replaced by the clock's.
+    const soon = Date.now() + 3_600_000;
+    const early = uuidv7(soon);
+    const late = uuidv7(soon + 1000);
     expect(early < late).toBe(true);
-    expect(parseInt(early.replace(/-/g, '').slice(0, 12), 16)).toBe(
-      Date.UTC(2026, 11, 1, 19, 0, 0),
-    );
+    expect(parseInt(early.replace(/-/g, '').slice(0, 12), 16)).toBe(soon);
   });
 });
