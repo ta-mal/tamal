@@ -53,6 +53,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Only for the mock API: packages/api-client tests its client against it (Vitest step).
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install the mock API
+        run: uv sync --locked --package tamal-mock-api
+
       - name: ESLint
         run: pnpm lint
 

@@ -17,7 +17,7 @@ Read `docs/tamal/03-api-contract.md` first.
 | `finance` | Dish costing, expenses, payroll, the income statement, reports, alerts, files |
 
 - `openapi/tamal.v1.json`: the contract of record, exported from `apps/mock-api`. Generated:
-  do not edit it by hand.
+  do not edit it by hand. `packages/api-client` is generated from it in turn.
 - `vectors/totals.json`: orders with correct amounts. Any implementation of the money rules
   (the server's, the client's) must reproduce them. Built by `tests/build_vectors.py`.
 
@@ -25,6 +25,7 @@ Read `docs/tamal/03-api-contract.md` first.
 uv run pytest packages/api-contracts apps/mock-api      # the contract's tests
 uv run python packages/api-contracts/tests/build_vectors.py   # after adding a money case
 uv run python -m tamal_mock_api.export_openapi          # after changing a model or a route
+pnpm generate:api                                       # then the TypeScript types (packages/api-client)
 ```
 
 Rules of the house: money is integer centavos; decimals travel as strings; unknown request

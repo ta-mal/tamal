@@ -6,7 +6,8 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    // Generated or native code: the native projects have their own tools (Xcode, Gradle, cargo).
+    // Generated or native code: the native projects have their own tools (Xcode, Gradle, cargo),
+    // and packages/api-client/src/generated is written by `pnpm generate:api`.
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
@@ -15,6 +16,7 @@ export default tseslint.config(
       '**/ios/**',
       '**/android/**',
       '**/src-tauri/**',
+      'packages/api-client/src/generated/**',
       '.claude/**',
     ],
   },
