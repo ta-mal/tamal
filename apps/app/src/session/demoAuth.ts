@@ -25,6 +25,11 @@ export interface DemoAuthOptions {
   prefs: KeyValueStore;
   /** `GET /v1/me` with the current token. Given by the caller, which owns the API client. */
   fetchMe: () => Promise<Me>;
+  /**
+   * A role to enter as when the device remembers nobody, so a build can open straight into
+   * the app with no one to tap (`VITE_DEMO_ROLE`: a simulator, a store screenshot).
+   */
+  startAs?: string | undefined;
 }
 
 const ROLE_KEY = 'demoRole';
@@ -54,7 +59,12 @@ function readSavedMe(prefs: KeyValueStore): Me | null {
   }
 }
 
-export function createDemoAuth({ secrets, prefs, fetchMe }: DemoAuthOptions): DemoAuthProvider {
+export function createDemoAuth({
+  secrets,
+  prefs,
+  fetchMe,
+  startAs,
+}: DemoAuthOptions): DemoAuthProvider {
   let role: Role | null = null;
 
   async function forget(): Promise<void> {
@@ -69,27 +79,32 @@ export function createDemoAuth({ secrets, prefs, fetchMe }: DemoAuthOptions): De
     return userFromMe(me);
   }
 
+  async function signInAs(chosen: Role): Promise<SessionUser> {
+    const before = role;
+    role = chosen;
+    try {
+      const user = await askServer();
+      await secrets.set(ROLE_KEY, chosen);
+      return user;
+    } catch (error) {
+      role = before;
+      throw error;
+    }
+  }
+
   return {
     roles: ROLES,
 
     getToken: (scheme) => (scheme === 'userAuth' && role !== null ? `mock-${role}` : null),
 
-    async signInAs(chosen) {
-      const before = role;
-      role = chosen;
-      try {
-        const user = await askServer();
-        await secrets.set(ROLE_KEY, chosen);
-        return user;
-      } catch (error) {
-        role = before;
-        throw error;
-      }
-    },
+    signInAs,
 
     async restore() {
       const saved = await secrets.get(ROLE_KEY);
-      if (!isRole(saved)) return null;
+      if (!isRole(saved)) {
+        const start = startAs ?? null;
+        return isRole(start) ? signInAs(start).catch(() => null) : null;
+      }
       role = saved;
       const me = readSavedMe(prefs);
       if (me?.role === saved) return userFromMe(me);

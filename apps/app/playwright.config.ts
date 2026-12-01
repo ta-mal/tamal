@@ -9,7 +9,7 @@ import { defineConfig } from '@playwright/test';
  * It tests the production build (with its content security policy), served by `vite preview`,
  * against a mock API it starts itself. Both use ports of their own, so neither clashes with a
  * dev server or a mock that is already running. Needs uv, and once:
- * `pnpm --filter @tamal/app exec playwright install chromium`.
+ * `pnpm --filter @tamal/app exec playwright install chromium webkit`.
  */
 
 const API_PORT = 8639;
@@ -31,6 +31,17 @@ export default defineConfig({
     timezoneId: 'America/Mexico_City',
     trace: 'retain-on-failure',
   },
+  projects: [
+    // Chromium is the engine of Android, Windows and Chrome: everything runs on it.
+    { name: 'chromium', use: { browserName: 'chromium' } },
+    // WebKit is the engine of iPhone, iPad and Mac: the frame and the roles run on it too.
+    // The accessibility checks and the pictures do not depend on the engine.
+    {
+      name: 'webkit',
+      use: { browserName: 'webkit' },
+      testIgnore: ['**/accessibility.spec.ts', '**/screenshots.spec.ts'],
+    },
+  ],
   webServer: [
     {
       command: `uv run --frozen --package tamal-mock-api uvicorn tamal_mock_api.app:app --port ${API_PORT} --log-level warning`,

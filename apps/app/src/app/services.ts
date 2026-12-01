@@ -42,6 +42,7 @@ export function createServices(): Services {
     secrets: platform.secrets,
     prefs: platform.prefs,
     fetchMe: () => api.call('getMe'),
+    startAs: import.meta.env.VITE_DEMO_ROLE,
   });
   const connectivity: Connectivity = createConnectivity({
     probe: () => api.call('getMe', { timeoutMs: 5000 }),

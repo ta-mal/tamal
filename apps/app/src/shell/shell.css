@@ -313,6 +313,8 @@
   /* The side padding of whatever touches an edge of the app. Panes adjust them (below). */
   --pad-left: var(--gutter-left);
   --pad-right: var(--gutter-right);
+  /* What a pane leaves free at its end. On a phone the bar below already clears the edge. */
+  --pad-end: 0px;
 }
 
 .screen {
@@ -328,9 +330,10 @@
 }
 
 @container app (min-width: 600px) {
-  /* The rail took the left edge and its safe area. */
+  /* The rail took the left edge and its safe area. No bar below: panes reach the bottom. */
   .main {
     --pad-left: 16px;
+    --pad-end: var(--safe-bottom);
   }
 }
 
@@ -473,7 +476,7 @@
 }
 
 /* Phone: one pane, the one the screen asked for. */
-@container app (width < 600px) {
+@container app (max-width: 599.98px) {
   .panes[data-phone='main'] > .pane-main,
   .panes[data-phone='list'] > .pane-list {
     display: flex;
@@ -482,14 +485,14 @@
 }
 
 .pane-list {
-  padding: 8px var(--pad-right) 24px var(--pad-left);
+  padding: 8px var(--pad-right) calc(24px + var(--pad-end)) var(--pad-left);
 }
 
 .pane-pad {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px var(--pad-right) 28px var(--pad-left);
+  padding: 16px var(--pad-right) calc(28px + var(--pad-end)) var(--pad-left);
 }
 
 .pane-title {

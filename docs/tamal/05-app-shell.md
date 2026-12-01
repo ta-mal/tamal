@@ -1,0 +1,266 @@
+# 05 - App shell: the frame every screen lives in
+
+Date: 2026-12-01. Ticket: #139. This file says where things are in `apps/app`, which
+libraries were chosen and why, and the rules for adding a module, a screen or a platform
+capability. The stack itself is `04-client-stack.md`; the JS conventions are its section 7.
+
+**What exists:** routing, a module registry gated by the contract's permissions, a frame with
+four layouts, the base components the frame needs, a session with a temporary demo sign-in, a
+connection bar, error boundaries and the stack proof kept as a diagnostics screen.
+**What does not:** any POS or ERP screen. Each module shows a placeholder that says what will
+be there.
+
+## 1. Where things are
+
+```
+apps/app/src/
+  main.tsx                 starts the theme, the services and React
+  strings.ts               every text a person reads (Mexican Spanish)
+  app/                     App.tsx, router.tsx (the map), paths.ts, services.ts (what exists once)
+  modules/                 registry.ts (every module), access.ts (who sees what), types.ts,
+                           ModulePlaceholder.tsx, and one folder per module with its index.tsx
+  shell/                   AppFrame, Navigation (bar and rail), AccountMenu, ConnectionBanner,
+                           ScreenHeader, Panes, shell.css
+  ui/                      tokens.css (PROVISIONAL), base.css, components.css, Button, Sheet,
+                           Toaster, States (empty, error, loading), ErrorBoundary, Icon, theme.ts
+  session/                 types.ts (AuthProvider, SessionUser), session.ts, demoAuth.ts (TEMPORARY)
+  connectivity/            connectivity.ts (network and "does the API answer")
+  data/                    queries.ts (TanStack Query over the API client)
+  platform/                types.ts (the interface), index.ts, shells/{capacitor,tauri,web}.ts
+  screens/                 SignInScreen (TEMPORARY), StatusScreens, diagnostics/
+  db/, printing/           from the spike (#138), now reached through platform/
+apps/app/e2e/              browser tests (Playwright): roles, frame, resilience, accessibility
+```
+
+The map of addresses is in `app/router.tsx`: `/` (to the person's first screen), `/entrar`
+(sign-in), `/diagnostico` (device check, open to anyone) and one address per module
+(`/venta`, `/inventario`, ...), inside the frame. A browser shows real paths; inside a shell
+the route goes after `#`, because there the page is a local file with no server behind it
+(`Platform.urlStyle`).
+
+## 2. Libraries: what was chosen and why
+
+Checked on the npm registry on 2026-12-01. Few on purpose.
+
+| Need | Choice | Why | Not chosen |
+|---|---|---|---|
+| Routing | **React Router 8.5** (`react-router`, data mode) | The most used router for React, kept by a team inside Shopify; version 8 is from June 2026 and its last release from 2026-11-24. Nested routes, an error boundary per route, hash and path addresses from the same route table, `NavLink` marks the current place for screen readers. | TanStack Router 1.170: typed addresses, but no release since 2026-10-22 and an independent project. wouter: too small (no nested layouts). |
+| Server data (ERP) | **TanStack Query 5.108** | The standard for "ask the API, cache, retry, refetch". One place sets the rules for every screen: retry only when the server did not answer, pause while it cannot be reached. | SWR: fewer tools for mutations. Hand-written `useEffect`: every screen would redo it. |
+| App state | **None** | The session, connectivity and toasts are three small stores read with React's own `useSyncExternalStore`. The POS keeps its state in SQLite (#142). Add a state library only with a reason written here. | Zustand, Redux. |
+| Fonts | **Fontsource** (Inter, Bricolage Grotesque; Latin subset, 90 kB) | The mock's two typefaces, packaged in the app: a POS cannot fetch fonts from the internet. | A CDN (needs a network). The system font (zero bytes; see section 9). |
+| Browser tests | **Playwright 1.65** with **axe-core 4.14** | From Microsoft and Deque. Runs the built app in Chromium (Android, Windows, Chrome) and WebKit (iPhone, iPad, Mac). | Component tests in a simulated DOM: they cannot see layout, focus or contrast. |
+| Icons | **None** | 35 line icons drawn in `ui/Icon.tsx`. | An icon package: the design system (#134) decides. |
+| Modal | **None** | The browser's `<dialog>`: focus trap, Escape, inert background for free. | A dialog library. |
+
+No UI component library: the UI kit is #134.
+
+## 3. Modules and permissions
+
+`modules/registry.ts` lists every module. A module has **sections**; each section names the
+permissions of the contract that open it (`anyOf`). The rule, the same as
+`tamal_contracts/permissions.py` states it:
+
+- a person sees a **section** when they hold one of its permissions;
+- a person sees a **module** when they see one of its sections;
+- nothing else decides. The permissions come from `Me.permissions` (or `PosStaff.permissions`
+  on a paired device), typed by `@tamal/api-client`: a name the contract does not have does
+  not compile. The API checks every call again; this only decides what the app shows.
+
+A module is `navigation: 'module'` (one entry in the navigation, its sections listed inside:
+the ERP areas) or `'sections'` (one entry per section, because people jump between them all
+day: the POS has "Mesas" and "Caja").
+
+What each role of the contract sees today (`modules/access.test.ts` and `e2e/roles.spec.ts`
+check it against the contract's role table and against the mock API):
+
+| Role | Navigation |
+|---|---|
+| owner, admin | Mesas, Caja, Reportes, Inventario, Compras, Costos, Finanzas, Alertas, Menú, Personal, Dispositivos, Ajustes |
+| manager | the same without Finanzas and Ajustes |
+| cashier | Mesas, Caja |
+| waiter | Mesas |
+| kitchen | Inventario |
+| support | Reportes, Inventario (without Conteos), Compras, Costos, Alertas |
+
+Two choices inside that table (section 9 asks the founders about the first):
+
+- **A cashier does not get "Inventario".** They hold `inventory.waste` only. Recording waste
+  is an action, to be offered inside the POS; the "Merma" list needs `inventory.read`.
+- **"Menú" needs `catalog.write`.** Everyone who sells holds `catalog.read`, so reading alone
+  cannot open the editor. A consequence: support, who only reads, does not see "Menú".
+
+### To add a module
+
+1. Add its id to `ModuleId` in `modules/types.ts`.
+2. Add an entry to `MODULES` in `modules/registry.ts`: address, group, icon, sections with
+   their permissions, and `load: () => import('./<id>')`.
+3. Add its texts to `modules` in `strings.ts` (TypeScript asks for the module; a test asks for
+   every section).
+4. Create `modules/<id>/index.tsx` with a default export. Its code is downloaded the first
+   time the module is opened.
+5. Add the role's expected navigation to the two tests named above.
+
+### To add a screen
+
+A module owns everything under its address. Its `index.tsx` is where its routes are:
+
+```tsx
+export default function InventoryModule() {
+  return (
+    <Routes>
+      <Route path="conteos" element={<CountsScreen />} />      {/* a real screen */}
+      <Route path="conteos/:id" element={<CountScreen />} />   {/* a screen that is not a section */}
+      <Route path="*" element={<ModulePlaceholder module={moduleById('inventory')} />} />
+    </Routes>
+  );
+}
+```
+
+A screen is built from the frame's pieces:
+
+- `ScreenHeader` for the bar at the top (the screen's only `h1`; it also names the window).
+- `Panes` for the body: give it `list`, `main` and `aside` and it shows one, two or three by
+  the width of the app. What a phone cannot show beside the rest goes in a route or a `Sheet`.
+- `Sheet` for anything modal: a sheet from the bottom on a phone, a dialog from a tablet up.
+- `EmptyState`, `ErrorState`, `LoadingState` for the three states every list has.
+- `toasts.show(...)` from `useServices()` to confirm that something happened.
+- `usePermissions()` with `canCall(permissions, 'createWaste')` to hide a button.
+- ERP data: `useQuery(apiQuery(api, 'listSuppliers', { query }))`. POS data: the local
+  database (#142), never the network.
+
+Rules a screen follows:
+
+1. **No text in a component.** Everything a person reads is in `strings.ts`.
+2. **No colour, size or font outside `ui/tokens.css`.** Stylesheets read the variables.
+3. **Layout by the width of the app, never of the screen.** Use `@container app (min-width: …)`
+   with the four widths (600, 960, 1280), not `@media`, and no JavaScript that measures the
+   window. The same code is then right in a phone, in half of a split-screen tablet and in a
+   desktop window being resized, and a rotation never jumps.
+4. **48 px for anything tappable**, with `touch-action: manipulation` (the base styles do it
+   for `button` and `a`). Nothing that only appears on hover.
+5. **The keyboard reaches everything**, in reading order, and focus is visible. A name for
+   every control (`IconButton` requires one).
+6. **Motion is optional**: `prefers-reduced-motion` turns animations off globally; do not
+   work around it.
+7. **No shell-specific import** (`@tauri-apps/*`, `@capacitor/*`). ESLint refuses it.
+
+### To add a platform capability
+
+Anything that differs between a phone, a desktop and a browser goes behind `Platform`
+(`platform/types.ts`): today the kind of shell, app info, preferences, secret storage,
+printing and the local database. Add the method to the interface and one implementation per
+shell in `platform/shells/`. Replacing Tauri with Electron means writing
+`shells/electron.ts` (and a database driver) and changing two lines of `platform/index.ts`.
+
+## 4. The frame
+
+| Width of the app | Layout | Navigation | Panes | Modal |
+|---|---|---|---|---|
+| under 600 | phone | bar at the bottom: up to 4 places, or 3 and "Más", then the account | 1 | sheet from the bottom |
+| 600 and up | tablet portrait | icon rail (84 px): up to 7 places, or 6 and "Más"; account at the bottom | 2 | dialog |
+| 960 and up | tablet landscape | icon rail | 3 | dialog |
+| 1280 and up | desktop | labelled rail (232 px) with every place, grouped | 3, wider | dialog |
+
+A short window (a phone on its side) keeps the rail and drops its labels.
+
+- **Safe areas.** `tokens.css` defines `--safe-top/right/bottom/left` (Capacitor's variables on
+  Android, `env()` elsewhere) and `--gutter-left/right` (16 px or the safe area, whichever is
+  larger). The frame pads itself; a pane uses `--pad-left`, `--pad-right` and `--pad-end`.
+- **Themes.** Light and dark follow the system; the account menu can fix one (`data-theme` on
+  `<html>`, set before the first paint by `public/theme-boot.js`).
+- **Focus and announcements.** After a navigation focus moves to the screen (`<main>`), and a
+  hidden live region reads the new window title. The first Tab stop is "Saltar al contenido".
+- **Errors.** A screen that fails to render is replaced by an error state inside the frame; the
+  navigation keeps working. A module whose code cannot be downloaded says so and offers to
+  reload. Only a failure outside every screen reaches the full-screen crash state.
+- **Content security policy.** The build writes one into the page (`vite.config.ts`): scripts
+  and styles only from the app, connections only to the API. It travels in the page, so it is
+  the same in every shell. #145 narrows `connect-src` to the real API address.
+
+## 5. Session and connectivity: the seams
+
+**`AuthProvider`** (`session/types.ts`) is how people get in: `restore()` (who the device
+remembers; must work with no network), `refresh()` (ask the server again), `getToken(scheme)`
+(handed to `createApiClient`, asked on every call) and `signOut()`. The shell only knows this
+interface and `SessionUser` (name, role, permissions, tenant, locations, current location).
+
+Today there is one implementation, **temporary**: `session/demoAuth.ts` with
+`screens/SignInScreen.tsx`. It sends `Bearer mock-<role>` and keeps the last answer of
+`/v1/me` so the app opens offline. It is not a login.
+
+- **#140 (accounts):** write an `AuthProvider` over Supabase Auth, replace `SignInScreen`, put
+  both in `app/services.ts`. Tokens go in `platform.secrets`, whose current implementation is
+  **not protected** (`isProtected: false`): #140 or #141 writes the Keychain, Keystore and
+  desktop versions. `SessionUser.locations` and `.location` are there for the location picker.
+  When `refresh()` answers null the shell signs the person out and says so; an expired session
+  in the middle of a call (a `401`) is not handled yet.
+- **#141 (PIN on a paired device):** a second `AuthProvider` whose `restore()` reads the staff
+  list of the local database and whose `getToken('deviceAuth')` gives the device token.
+  `userFromMe` has no twin for `PosStaff` yet: add `userFromStaff`. Which provider is active
+  (account or PIN) is a decision of that ticket; `services.auth` is one field today.
+- **#142 (local database):** `connectivity` (`getState`, `subscribe`) is a store outside React
+  for the sync loop: `connectionStatus()` gives `online`, `offline` or `serverUnreachable`.
+  Every call through `services.api` reports to it by itself. `ConnectionBanner` is where
+  "sincronizando" and the count of changes waiting belong. `platform.openDatabase()` and
+  `db/open.ts` are the spike's, unchanged.
+- **#164 (floor):** replace the placeholder route of `pos`/`floor` in `modules/pos/index.tsx`.
+  The mock's "Para llevar" button in the navigation is not built: the navigation only holds
+  places today. Add it as an action slot of `Navigation` when the floor screen needs it.
+- **#167 (printers):** the section `devices`/`printers` (`/dispositivos/impresoras`) is its
+  place, behind `devices.manage`. Printing goes through `platform.printer`
+  (`printing/transport.ts`); `platform.printer.isAvailable` is false in a browser.
+
+## 6. The diagnostics screen
+
+`/diagnostico` is the proof screen of #138, restyled with the tokens and otherwise unchanged:
+fetch, store in SQLite, test order, ticket to a printer. It is outside the frame and needs no
+login, because on a new device it is where the server's address is typed before anyone can
+sign in. It is reached from the sign-in screen and from the account menu. The hardware
+checklist (`04-client-stack.md`, section 9) and the desktop end-to-end run in CI use it.
+
+## 7. Tests
+
+| Command | What |
+|---|---|
+| `pnpm check` | lint, format, types and unit tests (Vitest): who sees what for every role, the session, the demo sign-in, connectivity, the query rules, the bar's "Más". |
+| `pnpm test:e2e` | the built app in Chromium and WebKit against the mock API (needs uv; once: `pnpm --filter @tamal/app exec playwright install chromium webkit`). |
+
+The browser tests check: each role's navigation and home, on a desktop and on a phone;
+addresses that are not yours; the four layouts (which navigation, how many panes, where a
+sheet opens); nothing wider than the screen and nothing tappable under 48 px, at each size
+and at 320 px; a rotation that lands in its final layout in one frame; safe areas (a notch and
+a home indicator are simulated); keyboard paths; reduced motion; the connection bar; a module
+that fails to load; the diagnostics screen; the content security policy; and axe-core (WCAG
+2.2 AA and best practices) on every kind of screen at four sizes in light and dark.
+
+CI runs them in the job "App in a browser (Playwright)" and keeps the screenshots of the
+shell (13 screens, four sizes, light and dark) as the artifact `app-shell-screenshots`.
+
+**Not covered by a machine**, to do by hand before a release: VoiceOver on an iPhone and
+TalkBack on an Android tablet through sign-in, navigation and a sheet; the Android back
+gesture closing a sheet; the on-screen keyboard over a form; real safe areas on a device
+(checked here in the iOS simulator only).
+
+## 8. Minimum versions
+
+The frame needs CSS container queries: **iOS and iPadOS 16**, **Android WebView 105**, any
+current desktop browser. Below that the app still works but shows the phone layout at every
+size. The Xcode project still says iOS 15 (section 9).
+
+## 9. For the founders to decide
+
+1. **Cashier and waste.** Either the cashier's navigation stays "Mesas, Caja" and recording
+   waste becomes a button inside the POS (built this way), or "Inventario" appears for
+   cashiers with only "Merma" in it.
+2. **Where an owner starts.** Either everyone who can sell opens in "Mesas" (built this way:
+   a POS device must), or an account login on a laptop opens in "Finanzas" or "Reportes".
+3. **Typefaces.** Either the mock's two fonts are packaged in the app (built this way: 90 kB,
+   the mock's look), or the app uses each system's own font (zero bytes, looks native on each
+   platform, loses the mock's character).
+4. **Addresses in Spanish.** Either `/inventario/conteos` (built this way: people see
+   addresses in a browser), or English like the code (`/inventory/counts`).
+5. **Oldest iPad.** Either raise the minimum to iOS 16 (drops the iPad Air 2, iPad mini 4 and
+   iPhone 7, from 2014 to 2016), or keep iOS 15 and those devices get the phone layout.
+
+The colours are the mock's, unreviewed. All of them are in `ui/tokens.css`, which the design
+system (#132, #134, #135) replaces.

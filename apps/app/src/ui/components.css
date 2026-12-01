@@ -362,7 +362,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 24px var(--gutter-right) 24px var(--gutter-left);
+  padding: 24px var(--gutter-right) calc(24px + var(--pad-end, 0px)) var(--gutter-left);
   text-align: center;
 }
 

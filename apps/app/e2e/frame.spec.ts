@@ -262,14 +262,128 @@ test.describe('turning the device and resizing the window', () => {
   });
 });
 
+test.describe('the notch, the rounded corners and the home indicator', () => {
+  /**
+   * A browser on a desk has no safe areas. Capacitor gives them to the page as the
+   * `--safe-area-inset-*` variables (tokens.css reads them first), so setting those is the
+   * same as running on a device that has them.
+   */
+  const withInsets = (page: Page, insets: Record<'top' | 'right' | 'bottom' | 'left', number>) =>
+    // Through the style object, not a <style> tag: the build's security policy refuses those.
+    page.evaluate((safe) => {
+      for (const [side, px] of Object.entries(safe)) {
+        document.documentElement.style.setProperty(`--safe-area-inset-${side}`, `${px}px`);
+      }
+    }, insets);
+
+  /** Everything a person reads or taps that is on screen and reaches into an unsafe edge. */
+  const underTheEdges = (page: Page, insets: Record<'top' | 'right' | 'bottom' | 'left', number>) =>
+    page.evaluate((safe) => {
+      const { clientWidth: width, clientHeight: height } = document.documentElement;
+      const selector = 'a[href], button, h1, h2, p, small, li, input';
+      return [...document.querySelectorAll<HTMLElement>(selector)]
+        .filter((element) => element.checkVisibility({ visibilityProperty: true }))
+        .filter((element) => !element.closest('.skip-link, .sr-only'))
+        .map((element) => ({ element, box: element.getBoundingClientRect() }))
+        .filter(
+          ({ box }) =>
+            box.width > 0 &&
+            (box.top < safe.top - 0.5 ||
+              box.left < safe.left - 0.5 ||
+              box.right > width - safe.right + 0.5 ||
+              box.bottom > height - safe.bottom + 0.5),
+        )
+        .map(({ element }) => `${element.tagName.toLowerCase()}.${element.className}`);
+    }, insets);
+
+  test('a phone held upright: nothing under the status bar or the home indicator', async ({
+    page,
+  }) => {
+    const insets = { top: 59, right: 0, bottom: 34, left: 0 };
+    await page.setViewportSize(SIZES.phone);
+    await signInAs(page, 'owner');
+    await withInsets(page, insets);
+    expect(await underTheEdges(page, insets)).toEqual([]);
+
+    await page.goto('/inventario');
+    await withInsets(page, insets);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await underTheEdges(page, insets)).toEqual([]);
+
+    // A sheet rises from the bottom: its last row stays above the home indicator.
+    await navigation(page)
+      .getByRole('button', { name: /^Cuenta de/ })
+      .click();
+    const sheet = page.locator('.sheet-box');
+    await sheet.evaluate((element) =>
+      Promise.all(element.getAnimations().map((animation) => animation.finished)),
+    );
+    const lastRow = await sheet.locator('.fine-print').boundingBox();
+    expect((lastRow?.y ?? 0) + (lastRow?.height ?? 0)).toBeLessThanOrEqual(844 - 34);
+  });
+
+  test('a phone on its side: nothing under the notch or the corners', async ({ page }) => {
+    const insets = { top: 0, right: 59, bottom: 21, left: 59 };
+    const height = 390;
+    await page.setViewportSize({ width: 844, height });
+    await signInAs(page, 'owner');
+    await page.goto('/inventario/conteos');
+    await withInsets(page, insets);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // A pane scrolls, so its rows pass under the bottom edge on their way (and continue
+    // below it, unseen): the sides and the top are what nothing may ever touch.
+    expect(await underTheEdges(page, { ...insets, bottom: -10_000 })).toEqual([]);
+
+    // What does not scroll stays above the home indicator...
+    const account = await navigation(page)
+      .getByRole('button', { name: /^Cuenta de/ })
+      .boundingBox();
+    expect((account?.y ?? 0) + (account?.height ?? 0)).toBeLessThanOrEqual(height - insets.bottom);
+    // ...and what scrolls can be scrolled clear of it.
+    const lastRow = page.locator('.pane-list .row-link').last();
+    await lastRow.scrollIntoViewIfNeeded();
+    await page.locator('.pane-list').evaluate((pane) => {
+      pane.scrollTop = pane.scrollHeight;
+    });
+    const row = await lastRow.boundingBox();
+    expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThanOrEqual(height - insets.bottom);
+  });
+
+  test('the screens outside the frame keep clear too', async ({ page }) => {
+    const insets = { top: 59, right: 0, bottom: 34, left: 0 };
+    await page.setViewportSize(SIZES.phone);
+    await page.goto('/entrar');
+    await withInsets(page, insets);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // The sign-in scrolls: what matters is that its top starts below the status bar.
+    const mark = await page.locator('.mark').boundingBox();
+    expect(mark?.y).toBeGreaterThanOrEqual(insets.top);
+
+    await page.goto('/diagnostico');
+    await withInsets(page, insets);
+    await expect(page.getByText(es.status.upToDate)).toBeVisible();
+    const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+    expect(title?.y).toBeGreaterThanOrEqual(insets.top);
+    const print = await page.getByRole('button', { name: es.order.print }).boundingBox();
+    expect((print?.y ?? 0) + (print?.height ?? 0)).toBeLessThanOrEqual(844 - insets.bottom);
+  });
+});
+
 test.describe('keyboard and screen reader', () => {
   test.use({ viewport: SIZES.tabletLandscape });
+
+  // Safari on a Mac moves to links with Option+Tab unless the person changed a setting;
+  // plain Tab only stops at form controls there. Every other browser uses Tab.
+  let tab = 'Tab';
+  test.beforeEach(({ browserName }) => {
+    tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  });
 
   test('the first Tab offers to jump over the navigation', async ({ page }) => {
     await signInAs(page, 'owner');
     await page.goto('/inventario');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab);
     const skip = page.getByRole('link', { name: es.nav.skip });
     await expect(skip).toBeFocused();
     await expect(skip).toBeInViewport();
@@ -281,10 +395,10 @@ test.describe('keyboard and screen reader', () => {
 
   test('every place is reached and opened with the keyboard alone', async ({ page }) => {
     await signInAs(page, 'cashier');
-    await page.keyboard.press('Tab'); // the skip link
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab); // the skip link
+    await page.keyboard.press(tab);
     await expect(navigation(page).getByRole('link', { name: 'Mesas' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab);
     await expect(navigation(page).getByRole('link', { name: 'Caja' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL('/venta/caja');
@@ -326,7 +440,7 @@ test.describe('keyboard and screen reader', () => {
     // The page behind cannot be reached: Tab only ever lands inside the dialog (or leaves
     // the page for the browser's own controls, which is the body here).
     for (let i = 0; i < 12; i++) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tab);
       const where = await page.evaluate(() => {
         const active = document.activeElement;
         return active === null || active === document.body || active.closest('dialog') !== null;

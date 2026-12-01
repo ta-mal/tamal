@@ -229,6 +229,31 @@ describe('the demo sign-in', () => {
     expect(await make().restore()).toBeNull();
   });
 
+  it('a demo build enters as its role by itself, but only when the device remembers nobody', async () => {
+    const prefs = memoryStore();
+    const secrets = createUnprotectedSecretStore(memoryStore());
+    const fetchMe = vi.fn(() => Promise.resolve(meOf('kitchen')));
+    const first = createDemoAuth({ secrets, prefs, fetchMe, startAs: 'kitchen' });
+    expect((await first.restore())?.role).toBe('kitchen');
+    expect(first.getToken('userAuth')).toBe('mock-kitchen');
+
+    // Someone chose another role since: the build's default does not override them.
+    await first.signInAs('kitchen');
+    await secrets.set('demoRole', 'waiter');
+    prefs.set('demoMe', JSON.stringify(meOf('waiter')));
+    const second = createDemoAuth({ secrets, prefs, fetchMe, startAs: 'kitchen' });
+    expect((await second.restore())?.role).toBe('waiter');
+
+    // Not a role of the contract: ignored.
+    const third = createDemoAuth({
+      secrets: createUnprotectedSecretStore(memoryStore()),
+      prefs: memoryStore(),
+      fetchMe,
+      startAs: 'chef',
+    });
+    expect(await third.restore()).toBeNull();
+  });
+
   it('does not trust a saved answer that is damaged or belongs to another role', async () => {
     const prefs = memoryStore();
     const secrets = createUnprotectedSecretStore(memoryStore());
