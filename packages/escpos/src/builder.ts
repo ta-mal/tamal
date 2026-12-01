@@ -1,11 +1,15 @@
 import { type CodePage, encodeText, printedWidth } from './codepage';
 
-/** What the app must know about one physical printer to lay a ticket out. */
-export interface PrinterProfile {
+/**
+ * The paper and code page of the spike's encoder (#138), which the diagnostics screen still
+ * uses. Tickets of the POS are laid out and encoded by `compose.ts` and `encode.ts`, with the
+ * full `PrinterProfile` of `profile.ts`.
+ */
+export interface PaperProfile {
   /** Characters per line at normal size: 48 on 80 mm paper, 32 on 58 mm (font A). */
   columns: number;
   /** The code page the text is encoded in. */
-  codePage: CodePage;
+  codePage: Exclude<CodePage, 'ascii'>;
   /**
    * The number that selects that code page on this printer (`ESC t n`).
    * Epson and most compatibles: 2 = PC850, 19 = PC858, 16 = Windows-1252. Brands disagree,
@@ -14,8 +18,8 @@ export interface PrinterProfile {
   codePageId: number;
 }
 
-export const PAPER_80MM: PrinterProfile = { columns: 48, codePage: 'cp850', codePageId: 2 };
-export const PAPER_58MM: PrinterProfile = { columns: 32, codePage: 'cp850', codePageId: 2 };
+export const PAPER_80MM: PaperProfile = { columns: 48, codePage: 'cp850', codePageId: 2 };
+export const PAPER_58MM: PaperProfile = { columns: 32, codePage: 'cp850', codePageId: 2 };
 
 export type Align = 'left' | 'center' | 'right';
 export type Scale = 1 | 2;
@@ -63,11 +67,11 @@ export function wrapText(text: string, width: number): string[] {
  * understand are used. No images, no QR, no vendor extensions.
  */
 export class EscPosBuilder {
-  readonly profile: PrinterProfile;
+  readonly profile: PaperProfile;
   private readonly chunks: Uint8Array[] = [];
   private widthScale: Scale = 1;
 
-  constructor(profile: PrinterProfile = PAPER_80MM) {
+  constructor(profile: PaperProfile = PAPER_80MM) {
     this.profile = profile;
   }
 

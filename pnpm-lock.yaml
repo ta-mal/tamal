@@ -136,6 +136,18 @@ importers:
         specifier: ^4.11.0
         version: 4.11.0
 
+  packages/tickets:
+    dependencies:
+      '@tamal/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@tamal/escpos':
+        specifier: workspace:*
+        version: link:../escpos
+      '@tamal/money':
+        specifier: workspace:*
+        version: link:../money
+
 packages:
 
   '@axe-core/playwright@4.14.1':

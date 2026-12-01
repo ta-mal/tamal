@@ -1,0 +1,251 @@
+import type {
+  Centavos,
+  Check,
+  DecimalString,
+  Order,
+  OrderLine,
+  Payment,
+  Totals,
+} from '@tamal/api-client';
+import { blank, center, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
+import { destinationOf, staffName, type TicketContext } from './context';
+import {
+  formatCentavos,
+  formatDateTime,
+  formatDeduction,
+  formatPercent,
+  formatQty,
+  formatRate,
+} from './format';
+import { paper } from './strings';
+
+/**
+ * What the customer is handed: the bill before paying ("precuenta") and the receipt after
+ * ("ticket de venta"). The same layout, and the receipt adds the payments.
+ *
+ * Every amount printed is one the order already carries (`amounts` of a line, `totals` of a
+ * check or of the order, the fields of a payment), computed once by `@tamal/money`. Nothing
+ * is added, subtracted or multiplied here: a number that is not on the document is not
+ * printed.
+ */
+export interface BillInput {
+  /** The order as `computeOrder` left it. */
+  order: Order;
+  /**
+   * One check of a split, by id. Left out: the whole order (and, when it is split, the list
+   * of its checks).
+   */
+  checkId?: string;
+  /** When it is printed (ISO). A receipt prints the closing time instead when the order has one. */
+  printedAt: string;
+  context: TicketContext;
+  /**
+   * Suggested tips for a bill, already computed by the caller: a suggestion is arithmetic,
+   * so it cannot be made here. Left out, none are printed.
+   */
+  tipSuggestions?: readonly { percent: DecimalString; amount: Centavos }[];
+}
+
+const live = (line: OrderLine): boolean => line.void === undefined || line.void === null;
+const stands = (payment: Payment): boolean =>
+  payment.reversal === undefined || payment.reversal === null;
+const bySeq = (a: Check, b: Check): number => a.seq - b.seq;
+
+/** The checks the split has now. One the split left behind (`in_split: false`) is not a bill. */
+function splitChecks(order: Order): Check[] {
+  return order.checks.filter((check) => check.in_split !== false).sort(bySeq);
+}
+
+function header(input: BillInput, title: string, when: string): TicketBlock[] {
+  const { order, context } = input;
+  const receipt = context.location.receipt;
+  const blocks: TicketBlock[] = [center(context.businessName, { bold: true, size: 'tall' })];
+  for (const line of [
+    receipt?.legal_name,
+    receipt?.rfc ? paper.bill.rfc(receipt.rfc) : null,
+    receipt?.address,
+    receipt?.phone ? paper.bill.phone(receipt.phone) : null,
+  ]) {
+    if (line !== undefined && line !== null && line.trim() !== '') blocks.push(center(line));
+  }
+  const guests =
+    order.guests !== undefined && order.guests !== null ? ` · ${paper.guests(order.guests)}` : '';
+  const waiter = staffName(context, order.assigned_to);
+  blocks.push(
+    rule(),
+    center(title, { bold: true }),
+    row(paper.folio(order.folio), formatDateTime(when, context.location.timezone)),
+    row(destinationOf(order) + guests, waiter === null ? '' : paper.bill.servedBy(waiter)),
+  );
+  return blocks;
+}
+
+function lineBlocks(order: Order, line: OrderLine): TicketBlock[] {
+  const blocks: TicketBlock[] = [
+    row(`${formatQty(line.qty)} ${line.name}`, formatCentavos(line.amounts.gross)),
+  ];
+  // A modifier that costs something is why the line is not qty x price. The free ones
+  // ("sin cebolla") are for the kitchen, not for the customer.
+  for (const modifier of line.modifiers ?? []) {
+    if (modifier.price_delta === undefined || modifier.price_delta === 0) continue;
+    const times = modifier.qty !== undefined && modifier.qty > 1 ? `${modifier.qty} x ` : '';
+    blocks.push(row(`   + ${times}${modifier.name}`, ''));
+  }
+  const discount = line.discount;
+  if (discount) {
+    const label =
+      discount.kind === 'percent' && discount.percent
+        ? paper.bill.discountPercent(formatPercent(discount.percent))
+        : paper.bill.discountKind[discount.kind];
+    // With a discount on the whole order too, the line's amount mixes both: the total
+    // discount is printed once, below, and the line only says that it has its own.
+    const hasOrderDiscount = order.discount !== undefined && order.discount !== null;
+    blocks.push(row(`   ${label}`, hasOrderDiscount ? '' : formatDeduction(line.amounts.discount)));
+  }
+  return blocks;
+}
+
+function taxLabel(lines: readonly OrderLine[]): string {
+  const rates = new Set(lines.map((line) => formatRate(line.tax_rate)));
+  const [only] = rates;
+  return rates.size === 1 && only !== undefined ? paper.bill.taxAt(only) : paper.bill.tax;
+}
+
+function totalsBlocks(totals: Totals, lines: readonly OrderLine[]): TicketBlock[] {
+  const blocks: TicketBlock[] = [];
+  if (totals.discount > 0) {
+    blocks.push(row(paper.bill.discount, formatDeduction(totals.discount)));
+  }
+  blocks.push(
+    row(paper.bill.total, formatCentavos(totals.total), { bold: true, size: 'tall' }),
+    row(paper.bill.subtotal, formatCentavos(totals.subtotal)),
+    row(taxLabel(lines), formatCentavos(totals.tax)),
+  );
+  return blocks;
+}
+
+function paymentBlocks(payment: Payment, check: Check | undefined): TicketBlock[] {
+  const reference = payment.reference?.trim();
+  const label = [
+    paper.bill.method[payment.method],
+    reference === undefined || reference === '' ? null : reference,
+    check === undefined ? null : `(${paper.bill.check(check.seq)})`,
+  ]
+    .filter((part) => part !== null)
+    .join(' ');
+  const blocks: TicketBlock[] = [row(label, formatCentavos(payment.amount))];
+  if (payment.tip !== undefined && payment.tip > 0) {
+    blocks.push(row(`   ${paper.bill.tip}`, formatCentavos(payment.tip)));
+  }
+  if (payment.tendered !== undefined && payment.tendered !== null) {
+    blocks.push(row(`   ${paper.bill.tendered}`, formatCentavos(payment.tendered)));
+  }
+  if (payment.change !== undefined && payment.change !== null && payment.change > 0) {
+    blocks.push(row(`   ${paper.bill.change}`, formatCentavos(payment.change)));
+  }
+  return blocks;
+}
+
+function build(input: BillInput, paid: boolean): Ticket {
+  const { order, context } = input;
+  const checks = splitChecks(order);
+  const check =
+    input.checkId === undefined
+      ? undefined
+      : order.checks.find((candidate) => candidate.id === input.checkId);
+  if (input.checkId !== undefined && check === undefined) {
+    throw new Error(`The order ${order.folio} has no check ${input.checkId}.`);
+  }
+  const equal = order.split_mode === 'equal';
+  const allLines = (order.lines ?? []).filter(live);
+  // In an equal split every check shares every line; otherwise a check owns its lines.
+  const lines =
+    check === undefined || equal ? allLines : allLines.filter((line) => line.check_id === check.id);
+  const totals = check === undefined ? order.totals : check.totals;
+  const when = paid && order.closed_at ? order.closed_at : input.printedAt;
+
+  const blocks = header(input, paid ? paper.bill.receipt : paper.bill.bill, when);
+  if (check !== undefined && checks.length > 1) {
+    blocks.push(center(paper.bill.checkOf(check.seq, checks.length), { bold: true }));
+  }
+  blocks.push(rule());
+  for (const line of lines) blocks.push(...lineBlocks(order, line));
+  blocks.push(rule());
+
+  if (check !== undefined && equal) {
+    // The lines above are the table's; this bill is one equal part of them.
+    blocks.push(row(paper.bill.tableTotal, formatCentavos(order.totals.total)));
+  }
+  blocks.push(...totalsBlocks(totals, lines));
+
+  if (check === undefined && checks.length > 1) {
+    blocks.push(rule());
+    for (const each of checks) {
+      const label = each.equal_part
+        ? paper.bill.checkPart(each.equal_part.part, each.equal_part.parts)
+        : paper.bill.check(each.seq);
+      blocks.push(row(label, formatCentavos(each.totals.total)));
+    }
+  }
+
+  if (paid) {
+    const payments = (order.payments ?? [])
+      .filter(stands)
+      .filter((payment) => check === undefined || payment.check_id === check.id);
+    if (payments.length > 0) {
+      blocks.push(rule());
+      for (const payment of payments) {
+        const of =
+          check === undefined && checks.length > 1
+            ? order.checks.find((candidate) => candidate.id === payment.check_id)
+            : undefined;
+        blocks.push(...paymentBlocks(payment, of));
+      }
+      if (totals.tip > 0) {
+        blocks.push(row(paper.bill.tips, formatCentavos(totals.tip), { bold: true }));
+      }
+    }
+    if (totals.due > 0) {
+      blocks.push(
+        row(paper.bill.paid, formatCentavos(totals.paid)),
+        row(paper.bill.due, formatCentavos(totals.due), { bold: true }),
+      );
+    }
+  } else if (input.tipSuggestions !== undefined && input.tipSuggestions.length > 0) {
+    blocks.push(rule(), center(paper.bill.tipSuggested));
+    for (const suggestion of input.tipSuggestions) {
+      blocks.push(row(formatPercent(suggestion.percent), formatCentavos(suggestion.amount)));
+    }
+  }
+
+  blocks.push(rule());
+  const footer = context.location.receipt?.footer?.trim();
+  if (footer !== undefined && footer !== '') blocks.push(center(footer));
+  // The fiscal state of one check; for a whole order, of its only check.
+  const fiscal = (check ?? (checks.length === 1 ? checks[0] : undefined))?.fiscal_status ?? 'none';
+  blocks.push(center(paper.bill.fiscal[paid ? fiscal : 'none']), blank());
+
+  const destination = destinationOf(order);
+  return {
+    kind: paid ? 'receipt' : 'bill',
+    title: paid
+      ? paper.bill.titleReceipt(destination, order.folio)
+      : paper.bill.titleBill(destination, order.folio),
+    blocks,
+    copyLabel: paper.copy,
+  };
+}
+
+/** The bill a customer asks for before paying ("precuenta"). */
+export function billTicket(input: BillInput): Ticket {
+  return build(input, false);
+}
+
+/**
+ * The receipt of a paid order ("ticket de venta"), with its payments, tips and change.
+ * `openDrawer` pulses the cash drawer first: the caller sets it when cash was taken.
+ */
+export function receiptTicket(input: BillInput & { openDrawer?: boolean }): Ticket {
+  const ticket = build(input, true);
+  return input.openDrawer === true ? { ...ticket, openDrawer: true } : ticket;
+}

@@ -1,4 +1,4 @@
-import { EscPosBuilder, PAPER_80MM, type PrinterProfile } from './builder';
+import { EscPosBuilder, PAPER_80MM, type PaperProfile } from './builder';
 
 export interface KitchenTicketLine {
   /** A decimal string, as it travels in the API ("2", "0.5"). */
@@ -22,7 +22,7 @@ export interface KitchenTicket {
 }
 
 export interface KitchenTicketOptions {
-  profile?: PrinterProfile;
+  profile?: PaperProfile;
   /** Cut the paper at the end. Default true. */
   cut?: boolean;
   /** Also pulse the cash drawer. Default false: a kitchen printer has no drawer. */
