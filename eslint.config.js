@@ -16,6 +16,7 @@ export default tseslint.config(
       '**/ios/**',
       '**/android/**',
       '**/src-tauri/**',
+      '**/e2e/.results/**',
       'packages/api-client/src/generated/**',
       '.claude/**',
     ],

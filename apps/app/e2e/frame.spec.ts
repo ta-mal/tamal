@@ -304,6 +304,9 @@ test.describe('the notch, the rounded corners and the home indicator', () => {
     await signInAs(page, 'owner');
     await withInsets(page, insets);
     expect(await underTheEdges(page, insets)).toEqual([]);
+    // The skip link waits off screen until the keyboard reaches it, even under a tall status
+    // bar (seen peeking out in the iOS simulator before this was checked).
+    await expect(page.getByRole('link', { name: es.nav.skip })).not.toBeInViewport();
 
     await page.goto('/inventario');
     await withInsets(page, insets);
