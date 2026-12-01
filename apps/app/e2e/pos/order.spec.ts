@@ -12,7 +12,6 @@ import {
   line,
   openFloor,
   openTable,
-  pushFromAnotherDevice,
   settled,
   snapshotOf,
   stickingOut,
@@ -94,6 +93,7 @@ test.describe('taking an order', () => {
     // The same dish again is counted on the same line, and on its button in the menu.
     await dish(page, 'Quesadilla').click();
     await dish(page, 'Quesadilla').click();
+    await expect(page.locator('.toast')).toContainText(es.pos.ticket.added('3', 'Quesadilla'));
     await expect(bill.locator('.pos-line')).toHaveCount(1);
     await expect(line(bill, 'Quesadilla').locator('.pos-line-qty')).toContainText('3');
     await expect(dish(page, 'Quesadilla').locator('.pos-item-badge')).toContainText('3');
@@ -363,21 +363,25 @@ test.describe('taking an order', () => {
     page,
     request,
   }) => {
-    // A table of its own, with the demo order's lines: three sent, one cancelled, one waiting.
+    // An order of its own with the demo order's lines: three sent, one cancelled, one waiting.
+    // It reaches this device in its snapshot, and no other test sees it.
     const served = await snapshotOf(request);
     const demo = served.open_orders.find((order) => order.folio === 'B-0017');
     if (!demo) throw new Error('the demo has an open order');
     const folio = `S-${String(Date.now()).slice(-6)}`;
-    await pushFromAnotherDevice(request, {
+    const theirs: Order = {
       ...demo,
       id: crypto.randomUUID(),
       folio,
       channel: 'delivery',
       table_id: null,
       table_label: null,
+    };
+    await withSnapshot(page, (snapshot) => {
+      snapshot.open_orders.push(theirs);
     });
     await openFloor(page);
-    await page.locator('.pos-card', { hasText: folio }).first().click({ timeout: 15_000 });
+    await page.locator('.pos-card', { hasText: folio }).first().click();
     await expect(
       page.getByRole('heading', { level: 1, name: es.pos.orderTitle.delivery }),
     ).toBeVisible();
@@ -443,11 +447,14 @@ test.describe('taking an order', () => {
     paid = addLine(paid, { item: beer, qty: decimal('2') }, actor);
     paid = sendLines(paid, undefined, actor);
     paid = addPayment(paid, { shiftId: shift.id, method: 'card', amount: centavos(5000) }, actor);
-    await pushFromAnotherDevice(request, paid);
+    // It reaches this device in its snapshot, and no other test sees it.
+    await withSnapshot(page, (snapshot) => {
+      snapshot.open_orders.push(paid);
+    });
 
     await openFloor(page, 'cashier');
     const card = page.locator('.pos-card', { hasText: folio }).first();
-    await expect(card).toContainText(es.pos.stage.paying, { timeout: 15_000 });
+    await expect(card).toContainText(es.pos.stage.paying);
     await card.click();
     const bill = await ticket(page);
     await expect(bill).toContainText(es.pos.ticket.locked);
@@ -709,6 +716,38 @@ test.describe('the order screen at every size', () => {
     expect((submit?.y ?? 0) + (submit?.height ?? 0)).toBeLessThanOrEqual(visible);
     const top = await sheet.locator('.sheet-head').boundingBox();
     expect(top?.y ?? -1).toBeGreaterThanOrEqual(0);
+  });
+
+  test('on a phone with a home indicator, the bar of the order stays above it', async ({
+    page,
+  }) => {
+    await page.setViewportSize(SIZES.phone);
+    await openFloor(page);
+    await openTable(page, '1', 2);
+    await dish(page, 'Quesadilla').click();
+    // Capacitor gives the safe areas to the page as these variables (tokens.css).
+    const insets = { top: 59, bottom: 34 };
+    await page.evaluate((safe) => {
+      for (const [side, px] of Object.entries(safe)) {
+        document.documentElement.style.setProperty(`--safe-area-inset-${side}`, `${px}px`);
+      }
+    }, insets);
+    const limit = SIZES.phone.height - insets.bottom;
+    for (const button of await page.locator('.pos-orderbar button').all()) {
+      const box = await button.boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(limit);
+    }
+    // The way back is under the status bar, not behind it.
+    const back = await page
+      .getByRole('button', { name: es.pos.orderState.backToFloor })
+      .boundingBox();
+    expect(back?.y ?? 0).toBeGreaterThanOrEqual(insets.top);
+    // And so are the buttons at the foot of the ticket's sheet.
+    const sheet = await ticket(page);
+    for (const button of await sheet.locator('.pos-ticket-actions button').all()) {
+      const box = await button.boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(limit);
+    }
   });
 
   test('a search with the keyboard up: the field is at the top, never under it', async ({

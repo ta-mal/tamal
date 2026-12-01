@@ -9,7 +9,6 @@ import {
   line,
   openFloor,
   openTable,
-  pushFromAnotherDevice,
   settled,
   snapshotOf,
   table,
@@ -137,16 +136,19 @@ async function sentOrder(page: Page, request: APIRequestContext): Promise<void> 
   const demo = served.open_orders.find((order) => order.folio === 'B-0017');
   if (!demo) throw new Error('the demo has an open order');
   const folio = `A-${crypto.randomUUID().slice(0, 8)}`;
-  await pushFromAnotherDevice(request, {
-    ...demo,
-    id: crypto.randomUUID(),
-    folio,
-    channel: 'delivery',
-    table_id: null,
-    table_label: null,
+  // It reaches this device in its snapshot, and no other test sees it.
+  await withSnapshot(page, (snapshot) => {
+    snapshot.open_orders.push({
+      ...demo,
+      id: crypto.randomUUID(),
+      folio,
+      channel: 'delivery',
+      table_id: null,
+      table_label: null,
+    });
   });
   await openFloor(page);
-  await page.locator('.pos-card', { hasText: folio }).first().click({ timeout: 15_000 });
+  await page.locator('.pos-card', { hasText: folio }).first().click();
   await expect(line(await ticket(page), 'Cerveza')).toBeVisible();
 }
 

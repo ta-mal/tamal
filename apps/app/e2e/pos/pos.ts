@@ -10,7 +10,8 @@ import { expect, navigation, signInAs } from '../fixtures';
  *
  * The mock API is one server for every test, and some tests push orders to it (a copy of the
  * demo's order at table 4, an order at T3). So a test here only relies on what is its own:
- * the tables it opens itself, which live in its own browser and are never pushed.
+ * the tables it opens itself, which live in its own browser and are never pushed, and what it
+ * puts in its own snapshot (`withSnapshot`). Only the test of the pull itself pushes.
  */
 
 /** Signs in and waits for the floor with its tables: the snapshot is on the device. */

@@ -186,7 +186,8 @@ function OrderBody({ order, menu, stations, settings, onLeave }: OrderBodyProps)
       const row = await actions.add(draft);
       if (row === null) return;
       said.current = toasts.show({
-        text: es.pos.ticket.added(draft.qty, item.name),
+        // How many the line has now: the third tap on a beer says "3 × Cerveza".
+        text: es.pos.ticket.added(row.line.qty, item.name),
         action: {
           label: hasOptions ? es.pos.ticket.addExtras : es.pos.ticket.addNote,
           run: () => {
