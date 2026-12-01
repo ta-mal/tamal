@@ -10,8 +10,8 @@ import type { Ticket, TicketSize } from './ticket';
  * and padded (`compose.ts`), so the printer is never asked to align or wrap anything, and a
  * line is the same on paper as in the preview.
  *
- * Each command is named with the page of the maker's reference it was checked against on
- * 2026-12-01 (the documents are listed in `profile.ts`).
+ * Each command is named with the page of the maker's document it was checked against on
+ * 2026-12-01 (the documents, and what could not be opened that day, are in `profile.ts`).
  */
 
 const ESC = 0x1b;
@@ -43,9 +43,10 @@ const DRAWER_OFF = 250;
 
 /**
  * ESC/POS: Epson's command set, which Star's ESC/POS mode and the generic printers copy.
- * [EPSON-REF] pages esc_atsign, esc_cr, esc_lt, esc_ce, gs_exclamation, gs_cb, esc_ld, gs_cv,
- * esc_lp; [STAR-ESCPOS] pages 56 (ESC @), 63 (ESC R), 76 (ESC t), 58 (ESC E), 86 (GS !),
- * 128 (GS B), 74 (ESC d), 141-142 (GS V), 75 (ESC p), 165 (FS .), 216 (ESC GS BEL).
+ * [STAR-ESCPOS] pages 56 (ESC @), 63 (ESC R), 76 (ESC t), 58 (ESC E), 86 (GS !), 128 (GS B),
+ * 74 (ESC d), 141-142 (GS V), 75 (ESC p), 165 (FS .), 216 (ESC GS BEL); the same commands
+ * in [EPSON-REF] are esc_atsign, esc_cr, esc_lt, esc_ce, gs_exclamation, gs_cb, esc_ld,
+ * gs_cv and esc_lp.
  */
 const ESCPOS: Commands = {
   init: (profile) => [

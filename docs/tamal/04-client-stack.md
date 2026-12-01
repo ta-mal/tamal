@@ -143,8 +143,10 @@ cashier's PC is the most common setup; Bluetooth after that. Every one of these 
 to `packages/capacitor-printer` and `src-tauri/native`, behind the same `sendToPrinter` call.
 
 What a raw socket cannot tell: whether paper came out. A printer with no paper still accepts
-the job. Real status needs the printer to answer status commands (`DLE EOT`), which is work for
-#167 and must be tried on real printers (H6).
+the job. Since #167 the app therefore holds a conversation on the connection instead of only
+writing: it asks the printer for its state (`DLE EOT`), sends the job and waits for the printer
+to confirm it (`07-printing.md`, section 4). The proof on this page is of the bytes going out;
+the way back is tested against fake printers and must be tried on real ones (H6, H10).
 
 Text: printers do not speak UTF-8. The encoder selects code page PC850 with `ESC t 2` and sends
 one byte per character. The number that selects a code page differs between brands, so it is a
@@ -372,7 +374,7 @@ Later tickets inherit these. They are small on purpose.
 | Package manager | **pnpm 11.29.0**, pinned in `package.json` (`packageManager`). Run through corepack: `corepack enable` once, then `pnpm`. Not pnpm 12 yet: the corepack shipped with Node 24 cannot start it. |
 | Node | **24** (`.node-version`). |
 | Workspace | `pnpm-workspace.yaml`: `apps/*` and `packages/*`. The folders are shared with the Python workspace: a folder with a `package.json` is a JS package, one with a `pyproject.toml` is a Python package. |
-| Names | `@tamal/<name>`, private, version `0.0.0`. So far: `@tamal/app` (`apps/app`), `@tamal/api-client` (`packages/api-client`), `@tamal/escpos` (`packages/escpos`), `@tamal/capacitor-printer` (`packages/capacitor-printer`). |
+| Names | `@tamal/<name>`, private, version `0.0.0`. So far: `@tamal/app` (`apps/app`), `@tamal/api-client` (`packages/api-client`), `@tamal/money` (`packages/money`), `@tamal/escpos` (`packages/escpos`), `@tamal/tickets` (`packages/tickets`), `@tamal/capacitor-printer` (`packages/capacitor-printer`). |
 | API | `@tamal/api-client`: the contract's models as types, and one `fetch` client for every operation (`createApiClient`). Its `src/generated/` is written by `pnpm generate:api` from the OpenAPI file (orval); a test fails when it is stale. Never type a model or a call by hand. |
 | Internal packages | No build step: `exports` points at `src/index.ts` and the app's bundler compiles it. Depend on them with `"workspace:*"`. |
 | TypeScript | **6.0, strict**, plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`. One `tsconfig.base.json`; each package extends it. Imports have no file extension. Not TypeScript 7 yet: `typescript-eslint` does not support it. |
@@ -443,20 +445,29 @@ Nothing below could be proven without real devices. Each item is about 15 minute
 4. Download the builds from the latest green "App builds" run on GitHub (Artifacts, kept for 14
    days): the Android APK and the Windows installer. The Mac app is there too.
 
-On every device, tap "Diagnóstico del dispositivo" on the first screen (the checks below are
+On every device, tap "Diagnóstico del dispositivo" on the first screen (checks H1 to H3 are
 done there; no login is needed), open "Ajustes de la prueba", paste the HTTPS address in
 "Servidor", type the printer's IP in "Impresora", press "Guardar".
+
+Checks H4 to H12 are of the printers screen of #167 (`07-printing.md`): go back, choose the
+demo role "Dueño", and open "Dispositivos", "Impresoras". They need an installed app (the
+APK, the Windows installer or a build from Xcode): in a browser that screen can only say that
+it cannot reach a printer.
 
 | # | Device | Do this | Pass when |
 |---|---|---|---|
 | H1 | iPad or iPhone | Open `apps/app/ios/App/App.xcodeproj` in Xcode, pick your team under Signing, run on the device. Save the settings. Tap three dishes. "Imprimir comanda". Then airplane mode with Wi-Fi off, close the app from the app switcher, open it again, tap two more dishes. Wi-Fi on, print. | iOS asks for local network access once. The ticket prints with `ñ` and accents. Offline, the menu and the order are still there and the status says "Sin conexión". |
 | H2 | **Mid-range Android tablet** (the one a restaurant would buy) | Install the APK. Same steps as H1. Then switch on "Menú grande", fling the list up and down, tap dishes quickly, rotate the tablet, open the keyboard in the settings. | It prints and survives offline like H1. Scrolling 280 dishes does not stutter. "Último toque guardado" stays under 50 ms. Cold start to a usable menu is under 2 seconds. Nothing hides under the status bar or the navigation bar in either orientation. **This is the condition of section 1.** |
 | H3 | Windows laptop | Run the installer (Windows will warn: it is not signed yet; "Más información", "Ejecutar de todas formas"). Same steps as H1; "offline" is Wi-Fi off. Resize the window from narrow to full screen. | It prints and survives offline. The layout goes from one column to two without breaking. |
-| H4 | Epson printer | Print a ticket and read two lines of it. Try both paper settings if you have 58 mm paper. | The ticket says "Mesa de prueba (ñ á é í ó ú ü)" and "** AÑO NUEVO, ¿MÁS PIÑA? ¡SÍ! **" with every letter right; the lines fit the paper; the paper is cut. |
-| H5 | Star printer, and one cheap generic printer | Same as H4. | Same. If accents are wrong, note the model: its code page number differs (the fix is one number in the printer profile). If nothing sensible prints on the Star, it is in StarPRNT mode: note it. |
-| H6 | Any printer | Open the cover or remove the paper, print. Then turn the printer off, print. | Note exactly what the app says in each case. Expected today: "Enviado" with the cover open (the socket cannot know), and an error after 5 seconds with the printer off. This decides how much status work #167 needs. |
-| H7 | Receipt printer with a cash drawer | Press "Abrir cajón". | The drawer opens. If not, note the printer model (some use pin 5). |
+| H4 | **Epson printer** (#167) | Sign in as owner. "Dispositivos", "Impresoras", "Agregar impresora": name "Cocina", the printer's IP, "Epson", the paper it has. Wait for the label on its card. "Prueba de impresión". | The card says "Lista", then "Impreso". On paper: `Acentos: á é í ó ú ü ñ Á É Í Ó Ú Ü Ñ ¿? ¡!` and `AÑO NUEVO, ¿MÁS PIÑA? ¡SÍ!` with every letter right; **the ruler `1234567890…` fills exactly one line** (if it breaks in two: "Editar", "Ajustes finos", fewer columns; if a margin is left at the right: more; a TM-T88 is 42, a TM-T20 is 48); `$1,234.50` touches the right edge; GRANDE is double size; INVERTIDO is white on black; the paper is cut. Note the model and the column count that fits. |
+| H5 | **Star printer**, and one cheap generic printer (#167) | The same with "Star en su modo" (how a Star leaves the factory); if nothing sensible prints, with "Star en modo ESC/POS". For the generic one: "Otra marca". On each, edit the printer, "Ajustes finos", "Timbre": "El de la impresora", save, and print the test again. | The same paper as H4, and one of the two Star choices works: note which, and the model. If accents are wrong: try the other choices of "Acentos y ñ" and note the one that works ("Sin acentos" must always be legible). Generic: note whether a stray `.` appears at the top of the ticket, and whether the beeper rings. Star: note whether the card says "Lista" (it answers) or "Conectada" (it does not). |
+| H6 | Any printer: **what it says about itself** (#167) | (a) Open the cover, press "Revisar" on its card, then "Prueba de impresión". Close it, "Reintentar" in the red bar's list. (b) Take the paper out and do the same. (c) Switch the printer off, "Prueba de impresión"; switch it on, "Reintentar". | (a) "Tapa abierta" on the card; the test does not print and a red bar says "1 ticket sin imprimir"; after closing, one test page comes out, once. (b) The same with "Sin papel". (c) "No responde" within about 8 seconds, then one page after the retry. If the card only ever says "Conectada", the printer does not report its state: note the model, and what the app said in (a) and (b). |
+| H7 | Receipt printer with a **cash drawer** (#167) | In "Qué se imprime en cada una", choose this printer for "Cuentas y tickets de venta". Press "Abrir cajón" on its card. Then in "Así salen los tickets" choose "Ticket de venta" and this printer, and "Imprimir este ejemplo". | The drawer opens both times, and no paper comes out for "Abrir cajón". If it does not open: "Editar", "Ajustes finos", "Cajón de dinero": "Conector 2", and note the model. |
 | H8 | iPad | Settings, Accessibility, Guided Access: lock the iPad to the app, print a ticket, leave with the passcode. | Printing works while locked. Five minutes of setup, written down for the onboarding guide. |
+| H9 | Every ticket on paper (#167) | With a printer on 80 mm and one on 58 mm paper if you have both: in "Así salen los tickets" print each example on each: Comanda, adición, cancelación, Precuenta, Ticket de venta, Ticket: cuenta dividida, Corte de caja. | Each is the same, line for line, as its preview on the screen. No line breaks in the wrong place, amounts line up at the right, "ADICIÓN" and "NO PREPARAR" are white on black, the kitchen printer rings if it has a beeper. Keep the papers: they are the first thing to show a restaurant. |
+| H10 | **A ticket cut short** (#167) | Print "Corte de caja" (the longest) and, while it prints, (a) switch the printer off; next time (b) open the cover; next time (c) let a nearly empty roll run out. | Each time the app says "Revisa el papel" and prints nothing more by itself. "Reimprimir" gives a whole ticket with **REIMPRESIÓN** at the top and at the bottom. If the app said "Impreso" or "Enviado" for a ticket that is not whole, note the printer: that is the case this whole design exists to prevent. |
+| H11 | **The tablet off the Wi-Fi** (#167) | Switch the tablet's Wi-Fi off. "Prueba de impresión". Wi-Fi on, "Reintentar". Then send a test and close the app from the app switcher at once; open it again. | "Este dispositivo no alcanza a la impresora" (on an iPad, also the hint about the local network), then one page after the retry. After the forced close: the job is in the list as "Revisa el papel" or "No se imprimió", and nothing prints by itself. On an iPhone or iPad the first print asks once for local network access: refuse it once on purpose and check that the message tells where to allow it. |
+| H12 | Two printers (#167) | Add both. Switch one off, print its test, and in the list choose "Mandar a" the other one. | The page comes out on the second printer, laid out for its paper, without the REIMPRESIÓN mark, and the first printer prints nothing when it is switched back on. |
 
 Write what hurt next to each line. Then set T3 to `accepted` or reopen it.
 

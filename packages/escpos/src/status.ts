@@ -15,10 +15,11 @@ import type { Dialect } from './profile';
  * Not every printer answers. One that stays silent is not an error: the job is then "sent",
  * not "printed", and the app says so.
  *
- * Checked on 2026-12-01 against the makers' references listed in `profile.ts`:
+ * Checked on 2026-12-01 against the makers' documents listed in `profile.ts`:
  * - ESC/POS: `DLE EOT n` (real time, one byte `0xx1xx10`) and `GS r n` (in order with the
- *   print data, one byte `0xx0xxxx`). [EPSON-REF] pages dle_eot and gs_lr; [STAR-ESCPOS]
- *   pages 38 and 157 and appendix 2 (6-2-1 "Identifying Transmission Status", 6-2-3).
+ *   print data, one byte `0xx0xxxx`). [STAR-ESCPOS] pages 38 and 157 and appendix 2 (6-2-1
+ *   "Identifying Transmission Status", 6-2-3 "DLE EOT Status"); in [EPSON-REF] they are the
+ *   pages dle_eot and gs_lr.
  * - Star Line Mode: `ESC ACK SOH` answers the automatic status (7 bytes or more), and
  *   `ESC GS ETX 1 n1 n2` waits until printing has ended and then echoes itself back with a
  *   counter. [STAR-LINE] pages 3-55, 3-58 and appendix 2 (5.2.3).

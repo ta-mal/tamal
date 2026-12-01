@@ -5,25 +5,28 @@ import type { CodePage } from './codepage';
  * understands, how many characters fit on its paper and which code page number means what.
  *
  * Printers of different makers disagree on all three, so they are data here and never
- * constants in the encoder. Every number below was checked on 2026-12-01 against the maker's
- * own published reference:
+ * constants in the encoder. The numbers below were checked on 2026-12-01 against the makers'
+ * own published documents:
  *
  * - [EPSON-TRG] Epson, "TM-T88V Technical Reference Guide" (rev. E): printing specifications
  *   (80 mm: 512 dots, 42 characters of font A; 58 mm: 360 dots, 30 characters), the list of
  *   ESC/POS command functions, the buzzer (it sounds with the drawer kick pulse) and the
  *   character code tables (page 0 PC437, 2 PC850, 16 WPC1252, 19 PC858).
  *   https://files.support.epson.com/pdf/pos/bulk/tmt88v_trg_reve.pdf
- * - [EPSON-REF] Epson, "ESC/POS Command Reference" (the command pages cited next to each
- *   command in `encode.ts` and `status.ts`).
- *   https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/
  * - [STAR-ESCPOS] Star Micronics, "Line Thermal Printer ESC/POS Mode Command Specifications",
- *   rev. 2.52: ESC t (0 PC437, 2 PC850, 16 WPC1252, 19 PC858), ESC p, GS V, GS r, DLE EOT and
- *   appendix 2 (status).
+ *   rev. 2.52: Star's own description of the ESC/POS commands. ESC t (0 PC437, 2 PC850,
+ *   16 WPC1252, 19 PC858), ESC p, GS V, GS r, DLE EOT and appendix 2 (status).
  *   https://starmicronics.com/support/Mannualfolder/escpos_cm_en.pdf
  * - [STAR-LINE] Star Micronics, "STAR Line Mode Command Specifications", rev. 1.80:
  *   ESC GS t (1 PC437, 4 PC858, 32 Windows-1252; there is no PC850), ESC i, ESC d, BEL,
  *   ESC GS BEL, ESC ACK SOH, ESC GS ETX and appendix 2 (status).
  *   https://starmicronics.com/support/Mannualfolder/starline_cm_en.pdf
+ * - [EPSON-REF] Epson, "ESC/POS Command Reference": the canonical description of each
+ *   command, at https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/ (one page per
+ *   command: esc_lt.html, gs_cv.html, dle_eot.html...). The site refused to be read by a
+ *   program on the day, so each ESC/POS command here was checked against [STAR-ESCPOS]
+ *   instead, page by page. Read it against Epson's own pages before trusting a detail that
+ *   only an Epson printer has.
  *
  * The generic profile is the Epson command set as the low-cost 58 and 80 mm printers copy
  * it. Two things in it come from those printers' own manuals and not from Epson or Star, and

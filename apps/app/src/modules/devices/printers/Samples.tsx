@@ -2,10 +2,12 @@ import { previewProfile, type PrinterProfile, resolveProfile, type Ticket } from
 import { testTicket } from '@tamal/tickets';
 import { SAMPLE_TICKETS, type SampleTicketId } from '@tamal/tickets/samples';
 import { useMemo, useState } from 'react';
+import { useServices } from '../../../app/services';
 import { describeProfile } from '../../../printing/service';
 import { TicketPreview } from '../../../printing/TicketPreview';
-import { usePrinterConfig } from '../../../printing/usePrinting';
+import { usePrinterConfig, usePrinting } from '../../../printing/usePrinting';
 import { es } from '../../../strings';
+import { Button } from '../../../ui/Button';
 import { SelectField } from '../../../ui/Field';
 
 /**
@@ -44,6 +46,8 @@ function sampleTicket(id: SampleId, name: string, profile: PrinterProfile): Tick
 
 export function Samples() {
   const { printers } = usePrinterConfig();
+  const printing = usePrinting();
+  const { toasts } = useServices();
   const [sample, setSample] = useState<SampleId>('kitchen');
   const [on, setOn] = useState('paper-80');
 
@@ -83,6 +87,18 @@ export function Samples() {
       <div className="samples-paper">
         <TicketPreview ticket={ticket} profile={profile} />
       </div>
+      {/* On paper too, to see it on the real printer: a sample is a ticket like any other. */}
+      {printer !== undefined && printing.isAvailable && (
+        <Button
+          icon="printer"
+          onClick={() => {
+            printing.print({ ticket, route: { to: 'printer', printerId: printer.id } });
+            toasts.show({ text: es.printers.samples.sent(printer.name) });
+          }}
+        >
+          {es.printers.samples.print(printer.name)}
+        </Button>
+      )}
       <p className="fine-print">{es.printers.samples.note}</p>
     </div>
   );

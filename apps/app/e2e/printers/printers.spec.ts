@@ -154,6 +154,39 @@ test.describe('in the installed app', () => {
     ]);
   });
 
+  test('a sample of any ticket can be put on real paper, laid out for that printer', async ({
+    page,
+  }) => {
+    await fakeDesktopShell(page, [{ address: KITCHEN, mode: 'ok' }]);
+    await openPrinters(page);
+    await addPrinter(page, { name: 'Cocina', host: '192.168.1.50', paper: 58 });
+
+    const samples = page.getByRole('complementary', { name: es.printers.samples.title });
+    await samples
+      .getByLabel(es.printers.samples.which, { exact: true })
+      .selectOption({ label: es.printers.samples.names.kitchenAddition });
+    // Nothing to print on while the sample is on plain paper.
+    await expect(samples.getByRole('button', { name: /Imprimir este ejemplo/ })).toHaveCount(0);
+    await samples
+      .getByLabel(es.printers.samples.on, { exact: true })
+      .selectOption({ label: 'Cocina' });
+    await expect(samples.getByRole('group', { name: es.printing.preview })).toHaveClass(
+      /ticket-30/,
+    );
+    await samples.getByRole('button', { name: es.printers.samples.print('Cocina') }).click();
+
+    await expect.poll(async () => (await paperOf(page, KITCHEN)).length).toBe(1);
+    const [paper] = await paperOf(page, KITCHEN);
+    expect(paper).toContain('ADICIÓN');
+    expect(paper).toContain('** SIN PICANTE: ALERGIA AL');
+    // What is on the screen is what went to the printer, line for line.
+    const shown = await samples.getByRole('group', { name: es.printing.preview }).innerText();
+    for (const line of ['Folio B-0042', '+ Tortilla de maíz azul', '1 x Flan napolitano']) {
+      expect(shown).toContain(line);
+      expect(paper).toContain(line);
+    }
+  });
+
   test('edit a printer and remove it; what it printed is left without a printer', async ({
     page,
   }) => {

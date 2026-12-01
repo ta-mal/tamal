@@ -542,6 +542,8 @@ export const es = {
         shiftReport: 'Corte de caja',
         testPage: 'Prueba de impresión',
       },
+      print: (printer: string) => `Imprimir este ejemplo en ${printer}`,
+      sent: (printer: string) => `Ejemplo enviado a ${printer}.`,
       note: 'Con datos de ejemplo. Lo que ves es lo que sale en el papel, con el ancho y los acentos de esa impresora.',
     },
     platform: {
