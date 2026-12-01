@@ -718,10 +718,9 @@ not an id. `data` is a free dictionary in the models; these keys are the convent
 
 - The mock stores what POS devices push and a changed menu item, location or settings; other
   ERP creates and updates echo and are forgotten.
-- The POS tables (TM-121) were written for contract v0. The columns v0.2 and v0.3 need (the
-  clocks, `in_split`, flags on cash movements, set-once columns that an earlier fact may
-  replace; `short_name` on a line, `gross` on orders and checks, the new event kinds, the
-  9,999 limits, the receipt header's new keys) are a follow-up migration.
+- The POS tables follow this contract (`02-data-model.md` section 3; the receipt header's new
+  keys need no column). The push, pull and snapshot endpoints on top of them are not built;
+  what they must do with the sync numbers is written there.
 - A device cannot read a shift report from the server: `GET /v1/shifts/{id}` takes a person's
   token. It builds its own from the snapshot and the pulls (section 5.5).
 - No copy of a device's printers on the server: a replaced tablet is set up by hand again.
