@@ -176,8 +176,14 @@ export function OutboxSaved() {
   return <>{es.outbox.savedHere(status.waiting, oldestText(status, now))}</>;
 }
 
-/** The "Ver" at the end of a bar: opens the list. */
+/**
+ * The "Ver" at the end of a bar: opens the list. Only for a person who is signed in: the
+ * list is in the frame, and the bar is also on the screens before it (the lock screen of a
+ * paired device, #141), where it says how much waits and nothing of what.
+ */
 export function OutboxSee() {
+  const session = useSessionState();
+  if (session.status !== 'signedIn') return null;
   return (
     <button type="button" className="conn-action" aria-haspopup="dialog" onClick={panel.open}>
       {es.outbox.see}
