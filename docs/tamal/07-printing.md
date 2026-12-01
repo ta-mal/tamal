@@ -110,7 +110,9 @@ left"; on one connection it:
 
 A printer that never answers the first question is not an error: it gets the job without the
 mark and the ticket is `sent`. It is not asked again for two minutes, so it costs no wait on
-every ticket. A Star printer on Ethernet may wrap each answer in its own envelope [S1 6-2-5]:
+every ticket. The same for a printer that reports its state and never confirms a job: it is
+waited for once, and for two minutes its tickets go without the mark and are `sent` at once.
+Its state is still asked before each one, so no paper still stops a ticket. A Star printer on Ethernet may wrap each answer in its own envelope [S1 6-2-5]:
 the parsers accept both forms, from the published format, untested on a real one (H5).
 
 ## 5. The queue: states, and what a person sees

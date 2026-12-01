@@ -430,6 +430,29 @@ describe('a printer that never answers', () => {
   });
 });
 
+describe('a printer that says how it is but never confirms a job', () => {
+  it('is waited for once, then its tickets are "sent" without the wait', async () => {
+    const fake = await fakePrinter({ confirms: false });
+    const { queue } = bench([configOf(fake, 'cocina')]);
+
+    const first = await queue.whenSettled(queue.enqueue(toKitchen('Uno')).id);
+    expect(first.state).toBe('sent');
+
+    const started = Date.now();
+    const second = await queue.whenSettled(queue.enqueue(toKitchen('Dos')).id);
+    expect(second.state).toBe('sent');
+    expect(Date.now() - started).toBeLessThan(FAST.confirmBaseMs);
+    expect(queue.getHealth().cocina).toMatchObject({ state: 'ready', reports: true });
+    expect(fake.jobs).toHaveLength(2);
+
+    // It still says when it has no paper, and that still stops a ticket.
+    fake.state.paperOut = true;
+    const third = await queue.whenSettled(queue.enqueue(toKitchen('Tres')).id);
+    expect(third).toMatchObject({ state: 'failed', cause: 'paper_out' });
+    expect(fake.jobs).toHaveLength(2);
+  });
+});
+
 describe('a ticket with nowhere to go', () => {
   it('fails, visibly, when no printer is assigned on this device', async () => {
     const fake = await fakePrinter();

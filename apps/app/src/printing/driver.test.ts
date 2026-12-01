@@ -126,6 +126,29 @@ describe('a printer that does not answer', () => {
   });
 });
 
+describe('a printer known to report its state but not the end of a job', () => {
+  const quick = (fake: FakePrinter) =>
+    runPrintJob(nodeTransport, fake.target, 'escpos', JOB, {
+      timings: FAST,
+      expectConfirmation: false,
+    });
+
+  it('is not waited for: the job goes without the mark and is "sent" at once', async () => {
+    const fake = await printer({ confirms: false });
+    const started = Date.now();
+    expect(await quick(fake)).toMatchObject({ result: 'sent', status: { online: true } });
+    expect(Date.now() - started).toBeLessThan(FAST.confirmBaseMs);
+    expect(fake.jobs).toEqual([JOB]);
+  });
+
+  it('is still asked how it is first: no paper stops the job', async () => {
+    const fake = await printer({ confirms: false });
+    fake.state.paperOut = true;
+    expect(await quick(fake)).toMatchObject({ result: 'not_started', cause: 'paper_out' });
+    expect(fake.jobs).toEqual([]);
+  });
+});
+
 describe('trouble in the middle of a ticket', () => {
   it('is uncertain, with the reason, when the paper ends', async () => {
     const fake = await printer();

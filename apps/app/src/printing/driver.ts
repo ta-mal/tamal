@@ -85,6 +85,12 @@ export interface JobOptions {
    * a wait on every ticket. The outcome is then `sent` at best.
    */
   askStatus?: boolean;
+  /**
+   * False sends the job without the mark and does not wait for a confirmation: for a
+   * printer known to report its state but not the end of a job. Its state is still asked
+   * first, so a problem still stops the job; the outcome is `sent` at best.
+   */
+  expectConfirmation?: boolean;
   /** A number of the caller's, different for each job: it goes into the mark. */
   nonce?: number;
   now?: () => number;
@@ -164,16 +170,17 @@ export async function runPrintJob(
     // 2. The job. The mark goes with it only to a printer that answers: a silent one may
     // not know the command, and what it does with an unknown command is its own business.
     const mark = statusProtocol(dialect).completion(options.nonce ?? now());
+    const confirms = before !== null && options.expectConfirmation !== false;
     try {
-      await connection.write(before === null ? job : concat(job, mark.bytes), timings.writeMs);
+      await connection.write(confirms ? concat(job, mark.bytes) : job, timings.writeMs);
     } catch (error) {
       return { result: 'uncertain', cause: causeOf(error), status: before };
     }
-    if (before === null) {
+    if (!confirms || before === null) {
       // Nobody will answer. Listen a moment anyway, so the job is on its way before the
       // connection closes.
       await connection.read(16, timings.lingerMs).catch(() => undefined);
-      return { result: 'sent', status: null };
+      return { result: 'sent', status: before };
     }
 
     // 3. The printer answers the mark when it has printed everything before it.

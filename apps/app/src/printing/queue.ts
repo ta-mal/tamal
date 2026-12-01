@@ -119,7 +119,11 @@ export interface QueueOptions {
    * reprints yesterday's kitchen ticket, and the list must not grow for ever.
    */
   forgetMs?: number;
-  /** How long a printer that did not answer a status question is not asked again. */
+  /**
+   * How long a printer that did not answer is not asked again: the status question for one
+   * that never answered it, the end-of-job confirmation for one that reports its state but
+   * never confirmed. Without it every ticket would wait out a timeout before being `sent`.
+   */
   silentMs?: number;
   /** Finished jobs kept for the list. Jobs that need a person are always kept. */
   keepFinished?: number;
@@ -272,6 +276,8 @@ export function createPrintQueue(options: QueueOptions): PrintQueue {
   const broken = new Map<string, { until: number; cause: JobCause }>();
   /** Printers that did not answer a status question, and until when they are not asked. */
   const silent = new Map<string, number>();
+  /** Printers that reported their state and did not confirm a job, and until when. */
+  const unconfirming = new Map<string, number>();
   let nonce = 0;
 
   const iso = () => new Date(now()).toISOString();
@@ -329,6 +335,7 @@ export function createPrintQueue(options: QueueOptions): PrintQueue {
   async function attempt(printer: PrinterConfig, ticket: Ticket): Promise<PrintOutcome> {
     const profile = resolveProfile(printer.settings);
     const askStatus = (silent.get(printer.id) ?? 0) <= now();
+    const expectConfirmation = (unconfirming.get(printer.id) ?? 0) <= now();
     nonce += 1;
     const outcome = await runPrintJob(
       transport,
@@ -338,14 +345,20 @@ export function createPrintQueue(options: QueueOptions): PrintQueue {
       {
         ...(options.timings === undefined ? {} : { timings: options.timings }),
         askStatus,
+        expectConfirmation,
         nonce,
         now,
       },
     );
-    // A printer that took the job and said nothing is not asked again for a while.
+    // A printer that took the job and said nothing is not asked again for a while; one that
+    // said how it is and then did not confirm is not waited for again for as long.
     if (askStatus && outcome.result === 'sent' && outcome.status === null) {
       silent.set(printer.id, now() + silentMs);
     }
+    if (expectConfirmation && outcome.result === 'sent' && outcome.status !== null) {
+      unconfirming.set(printer.id, now() + silentMs);
+    }
+    if (outcome.result === 'printed') unconfirming.delete(printer.id);
     if (askStatus || outcome.result !== 'sent') setHealth(printer.id, healthOf(outcome, iso()));
     return outcome;
   }
