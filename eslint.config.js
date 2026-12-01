@@ -44,5 +44,36 @@ export default tseslint.config(
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { globals: { ...globals.node } },
   },
+  {
+    // Served to the browser as they are, as classic scripts.
+    files: ['apps/app/public/**/*.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
+  },
+  {
+    // What is different per shell (Tauri, Capacitor, a browser) stays behind the platform
+    // interface: a screen that imported a shell's package would only work in that shell.
+    files: ['apps/app/src/**/*.{ts,tsx}'],
+    ignores: ['apps/app/src/platform/**', 'apps/app/src/db/drivers/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@tauri-apps/*',
+                '@capacitor/*',
+                '@capacitor-community/*',
+                '@tamal/capacitor-printer',
+                '@sqlite.org/*',
+              ],
+              message:
+                'Shell-specific packages are only imported in src/platform and src/db/drivers. Use getPlatform() (src/platform/types.ts).',
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettier,
 );

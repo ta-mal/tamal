@@ -1,0 +1,340 @@
+/*
+ * The diagnostics screen (the stack proof of #138). Every rule starts with `.diag`, so
+ * nothing here reaches another screen. Mobile first: one column with the order pinned at the
+ * bottom; two columns when the app is wide, or wider than tall.
+ */
+
+.diag {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  --gap: 12px;
+}
+
+.diag h2 {
+  font-size: 1rem;
+}
+
+.diag-top {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: calc(var(--safe-top) + 8px) var(--gutter-right) 8px max(8px, var(--safe-left));
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+}
+
+.diag-brand {
+  flex: 1;
+  min-width: 0;
+}
+
+.diag-brand h1 {
+  font: 700 var(--t-xl) / 1.15 var(--font-display);
+}
+
+.diag-brand small {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diag-status {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid currentColor;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.diag-status-upToDate {
+  color: var(--ok-text);
+}
+
+.diag-status-offline {
+  color: var(--pending-text);
+}
+
+.diag-menu {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: var(--gap) var(--gutter-right) var(--gap) var(--gutter-left);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+/* The pane scrolls; its children keep their height (a flex column would squash the chip row). */
+.diag-menu > * {
+  flex-shrink: 0;
+}
+
+.diag-who {
+  color: var(--ink-2);
+}
+
+.diag-who strong {
+  color: var(--ink);
+}
+
+.diag-saved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+
+.diag-saved .btn {
+  flex: none;
+}
+
+.diag-warning {
+  color: var(--pending-text);
+  font-size: var(--t-sm);
+}
+
+.diag-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Bleed to the screen edge so a half-visible chip hints that the row scrolls. */
+  margin-inline: calc(-1 * var(--gutter-left)) calc(-1 * var(--gutter-right));
+  padding: 3px var(--gutter-right) 3px var(--gutter-left);
+}
+
+.diag-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.diag-chip {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.diag-chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.diag-items {
+  display: grid;
+  /* Two columns on the narrowest phone, more as the pane widens. No breakpoints needed. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+  gap: 10px;
+}
+
+.diag-item {
+  min-height: 84px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+  /* Skip painting rows that are off screen, so a long menu scrolls like a short one. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+}
+
+.diag-item:disabled {
+  opacity: 0.45;
+}
+
+.diag-item:active:not(:disabled) {
+  transform: scale(0.97);
+  border-color: var(--accent);
+}
+
+.diag-item-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.diag-item-price {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-settings {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  padding: 0 16px;
+}
+
+.diag-settings summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.diag-settings[open] {
+  padding-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.diag-settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.diag-settings input:not([type='checkbox']),
+.diag-settings select {
+  min-height: var(--tap);
+  width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.diag-settings label.diag-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  color: var(--ink);
+}
+
+.diag-check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  accent-color: var(--accent);
+}
+
+.diag-engine {
+  color: var(--ink-2);
+}
+
+.diag-order {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px var(--gutter-right) calc(var(--safe-bottom) + 10px) var(--gutter-left);
+  background: var(--bar);
+  border-top: 1px solid var(--line);
+}
+
+.diag-order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.diag-order-empty,
+.diag-tap {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+
+.diag-order-lines {
+  /* On a phone the menu keeps most of the screen; the order scrolls inside its own strip. */
+  max-height: 22cqh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.diag-order-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gap);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-order-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-order-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+}
+
+.diag-order-actions .btn {
+  padding: 0 8px;
+}
+
+/* Room for two columns: a tablet in landscape, a desktop, a phone on its side. */
+@container app (min-width: 900px) or ((min-width: 600px) and (orientation: landscape)) {
+  .diag {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 34cqw, 400px);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .diag-top {
+    grid-column: 1 / -1;
+  }
+
+  .diag-menu {
+    padding-right: 16px;
+    padding-bottom: calc(var(--safe-bottom) + var(--gap));
+  }
+
+  .diag-chips {
+    margin-right: -16px;
+    padding-right: 16px;
+  }
+
+  .diag-order {
+    border-top: none;
+    border-left: 1px solid var(--line);
+    padding-left: 16px;
+    padding-top: var(--gap);
+  }
+
+  /* The order has the full height of its column: the lines take what the buttons leave. */
+  .diag-order-lines {
+    max-height: none;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .diag-order-empty {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .diag-item {
+    transition: transform 80ms ease-out;
+  }
+}

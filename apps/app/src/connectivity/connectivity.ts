@@ -1,0 +1,197 @@
+import { type ApiClient, isApiError } from '@tamal/api-client';
+
+/**
+ * Whether the app can talk to the server, for the whole app.
+ *
+ * Two facts, because they fail differently:
+ * - `network`: what the device says. "Offline" is reliable; "online" only means there is a
+ *   network, not that the server answers (a café wifi with a login page says "online").
+ * - `api`: what the last call to the API showed. Every call made through the app's client
+ *   reports here by itself (`observeApi`), so nothing has to remember to do it.
+ *
+ * While the server is not answering, a small call is retried with growing pauses until it
+ * does. Like the session, this is a store outside React: #142's sync loop subscribes to it.
+ */
+
+export interface ConnectivityState {
+  network: 'online' | 'offline';
+  api: 'unknown' | 'reachable' | 'unreachable';
+}
+
+/** The one word the screen needs. */
+export type ConnectionStatus = 'online' | 'offline' | 'serverUnreachable';
+
+export function connectionStatus(state: ConnectivityState): ConnectionStatus {
+  if (state.network === 'offline') return 'offline';
+  // Unknown counts as online: the banner must not flash before the first call answers.
+  return state.api === 'unreachable' ? 'serverUnreachable' : 'online';
+}
+
+export interface Connectivity {
+  getState: () => ConnectivityState;
+  subscribe: (listener: () => void) => () => void;
+  /** What a call to the API showed. `observeApi` calls it; nothing else needs to. */
+  reportApi: (reachable: boolean) => void;
+  /** Starts listening to the device and to the app coming back to the front. */
+  start: () => () => void;
+  /** Asks the server now, without waiting for the next retry. */
+  checkNow: () => void;
+}
+
+export interface ConnectivityOptions {
+  /**
+   * A cheap call to the API, made through a client wrapped by `observeApi`. Its result is
+   * ignored here: the wrapper already reported whether the server answered.
+   */
+  probe: () => Promise<unknown>;
+  /** The pauses between retries while the server does not answer; the last one repeats. */
+  retryDelaysMs?: readonly number[];
+}
+
+const RETRY_DELAYS_MS = [2000, 5000, 10_000, 20_000, 30_000] as const;
+
+export function createConnectivity(options: ConnectivityOptions): Connectivity {
+  const delays = options.retryDelaysMs ?? RETRY_DELAYS_MS;
+  const listeners = new Set<() => void>();
+  let state: ConnectivityState = {
+    // Outside a browser the property does not exist, and that is not "offline".
+    network:
+      typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine
+        ? 'offline'
+        : 'online',
+    api: 'unknown',
+  };
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let retries = 0;
+  let probing = false;
+
+  function set(next: ConnectivityState): void {
+    if (next.network === state.network && next.api === state.api) return;
+    state = next;
+    for (const listener of listeners) listener();
+  }
+
+  function stopRetrying(): void {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+  }
+
+  function probe(): void {
+    if (probing) return;
+    probing = true;
+    stopRetrying();
+    void options
+      .probe()
+      .catch(() => undefined)
+      .finally(() => {
+        probing = false;
+        // Still down after this try: wait a little longer each time, then try again.
+        if (state.api === 'unreachable' && state.network === 'online') scheduleRetry();
+      });
+  }
+
+  function scheduleRetry(): void {
+    if (retryTimer !== undefined || probing) return;
+    const delay = delays[Math.min(retries, delays.length - 1)] ?? 30_000;
+    retries += 1;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      probe();
+    }, delay);
+  }
+
+  function reportApi(reachable: boolean): void {
+    if (reachable) {
+      retries = 0;
+      stopRetrying();
+      // An answer from the server proves there is a network, whatever the device claims.
+      set({ network: 'online', api: 'reachable' });
+    } else {
+      set({ ...state, api: 'unreachable' });
+      if (state.network === 'online') scheduleRetry();
+    }
+  }
+
+  return {
+    getState: () => state,
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    reportApi,
+
+    checkNow: probe,
+
+    start() {
+      const onOnline = () => {
+        set({ ...state, network: 'online' });
+        retries = 0;
+        probe();
+      };
+      const onOffline = () => {
+        stopRetrying();
+        set({ ...state, network: 'offline' });
+      };
+      // Back from the background (a tablet waking up): what was true before may not be now.
+      const onVisible = () => {
+        if (document.visibilityState === 'visible' && state.network === 'online') probe();
+      };
+      window.addEventListener('online', onOnline);
+      window.addEventListener('offline', onOffline);
+      document.addEventListener('visibilitychange', onVisible);
+      return () => {
+        stopRetrying();
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+        document.removeEventListener('visibilitychange', onVisible);
+      };
+    },
+  };
+}
+
+/**
+ * The same client, telling `report` what each call showed: true when the server answered
+ * (even with an error of its own), false when it could not be reached. A call the app itself
+ * cancelled says nothing.
+ */
+export function observeApi(client: ApiClient, report: (reachable: boolean) => void): ApiClient {
+  function note(error: unknown): void {
+    if (isApiError(error) && error.code !== 'aborted') report(!error.unreachable);
+  }
+  async function seen<T>(answer: Promise<T>): Promise<T> {
+    try {
+      const value = await answer;
+      report(true);
+      return value;
+    } catch (error) {
+      note(error);
+      throw error;
+    }
+  }
+  async function* seenPages<T>(pages: AsyncGenerator<T, void, undefined>) {
+    try {
+      for await (const page of pages) {
+        report(true);
+        yield page;
+      }
+    } catch (error) {
+      note(error);
+      throw error;
+    }
+  }
+  // The typed surface is the client's own; these wrappers pass its arguments through untouched.
+  const loose = client as unknown as {
+    call: (...args: unknown[]) => Promise<unknown>;
+    pages: (...args: unknown[]) => AsyncGenerator<unknown, void, undefined>;
+    listAll: (...args: unknown[]) => Promise<unknown>;
+  };
+  return {
+    call: (...args: unknown[]) => seen(loose.call(...args)),
+    pages: (...args: unknown[]) => seenPages(loose.pages(...args)),
+    listAll: (...args: unknown[]) => seen(loose.listAll(...args)),
+  } as unknown as ApiClient;
+}

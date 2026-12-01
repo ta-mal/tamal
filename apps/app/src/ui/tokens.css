@@ -1,0 +1,192 @@
+/*
+ * Tamal design tokens: PROVISIONAL.
+ *
+ * Ported from the interactive POS mock that set the visual direction. The founders have not
+ * signed off the colours and the design system (#132, #134, #135) does not exist yet, so
+ * this file is the one place to replace: every other stylesheet only reads these variables.
+ *
+ * Colour roles: accent = the next action. Semantic colours are separate: pending = waiting
+ * for someone, ok = done or sent, danger = cancel or short.
+ *
+ * Layout breakpoints are not tokens (CSS cannot read a variable in a container query). They
+ * are four widths of the `app` container, written the same way everywhere:
+ *   under 600  phone             one pane, bottom tab bar, bottom sheets
+ *   600+       tablet portrait   icon rail, two panes, dialogs
+ *   960+       tablet landscape  icon rail, three panes
+ *   1280+      desktop           labelled rail, wider panes
+ */
+
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')
+    format('woff2-variations');
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2')
+    format('woff2-variations');
+}
+
+:root {
+  /* colour: surfaces and ink (neutrals lean cobalt) */
+  --bg: #edeff5;
+  --surface: #ffffff;
+  --surface-2: #f5f6fa;
+  --bar: #ffffff;
+  --ink: #131a2e;
+  --ink-2: #465070;
+  /* Only on --surface and --bar: on --bg it falls under the 4.5:1 that small text needs. */
+  --ink-3: #687190;
+  --line: #dbdfea;
+  --line-strong: #b7bed1;
+  /* colour: accent */
+  --accent: #2443c9;
+  --accent-ink: #ffffff;
+  --accent-soft: #e6eafb;
+  --accent-text: #1d37a8;
+  /* colour: semantic */
+  --pending: #f0b133;
+  --pending-ink: #2b1d00;
+  --pending-soft: #fff2d2;
+  --pending-text: #7a4d00;
+  --ok: #1c8a57;
+  --ok-soft: #ddf2e6;
+  --ok-text: #0e663f;
+  --danger: #c5342a;
+  --danger-ink: #ffffff;
+  --danger-soft: #fbe3e0;
+  --danger-text: #a0231b;
+  --scrim: rgba(15, 20, 40, 0.46);
+  --shadow-1: 0 1px 2px rgba(19, 26, 46, 0.06), 0 1px 1px rgba(19, 26, 46, 0.04);
+  --shadow-2: 0 12px 32px rgba(19, 26, 46, 0.18), 0 2px 6px rgba(19, 26, 46, 0.08);
+
+  /* type */
+  --font-display: 'Bricolage Grotesque Variable', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --t-xs: 0.75rem;
+  --t-sm: 0.8125rem;
+  --t-md: 0.9375rem;
+  --t-lg: 1.0625rem;
+  --t-xl: 1.25rem;
+  --t-2xl: 1.625rem;
+  --t-3xl: 2.125rem;
+
+  /* spacing (4 px base) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+
+  /* radius */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+  --r-pill: 999px;
+
+  /* Nothing a finger must hit is smaller than this (Material: 48dp, Apple: 44pt). */
+  --tap: 48px;
+  --tap-lg: 56px;
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 0.22s;
+
+  /*
+   * The notch, the home indicator and rounded corners. Zero on screens without them.
+   * Capacitor sets the --safe-area-inset-* variables on Android, where older WebViews
+   * (before 140) report wrong env() values; everywhere else env() is used.
+   */
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  /* The side gutters of a pane that touches the screen edge: 16 px, or the safe area if larger. */
+  --gutter-left: max(16px, var(--safe-left));
+  --gutter-right: max(16px, var(--safe-right));
+
+  color-scheme: light dark;
+}
+
+/*
+ * Dark. The same block twice on purpose: once for "follow the system", once for a person who
+ * chose dark in the account menu (`data-theme` on <html>, see src/ui/theme.ts). `light-dark()`
+ * would say it once, but tablets still in use do not know it.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0d101b;
+    --surface: #171b2b;
+    --surface-2: #1e2336;
+    --bar: #131726;
+    --ink: #edf0f9;
+    --ink-2: #b5bcd3;
+    --ink-3: #8c94b0;
+    --line: #293047;
+    --line-strong: #3f4867;
+    --accent: #4c68f0;
+    --accent-ink: #ffffff;
+    --accent-soft: #1c2650;
+    --accent-text: #aebbff;
+    --pending: #f0b133;
+    --pending-ink: #2b1d00;
+    --pending-soft: #3a2d0e;
+    --pending-text: #f8d184;
+    --ok: #3bbe82;
+    --ok-soft: #113424;
+    --ok-text: #82ddb1;
+    --danger: #e2554a;
+    --danger-ink: #ffffff;
+    --danger-soft: #401a17;
+    --danger-text: #ffa198;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 16px 40px rgba(0, 0, 0, 0.55);
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #0d101b;
+  --surface: #171b2b;
+  --surface-2: #1e2336;
+  --bar: #131726;
+  --ink: #edf0f9;
+  --ink-2: #b5bcd3;
+  --ink-3: #8c94b0;
+  --line: #293047;
+  --line-strong: #3f4867;
+  --accent: #4c68f0;
+  --accent-ink: #ffffff;
+  --accent-soft: #1c2650;
+  --accent-text: #aebbff;
+  --pending: #f0b133;
+  --pending-ink: #2b1d00;
+  --pending-soft: #3a2d0e;
+  --pending-text: #f8d184;
+  --ok: #3bbe82;
+  --ok-soft: #113424;
+  --ok-text: #82ddb1;
+  --danger: #e2554a;
+  --danger-ink: #ffffff;
+  --danger-soft: #401a17;
+  --danger-text: #ffa198;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 16px 40px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}

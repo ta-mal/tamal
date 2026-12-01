@@ -1,0 +1,78 @@
+import { type MouseEvent, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { es } from '../strings';
+import { IconButton } from './Button';
+
+interface SheetProps {
+  open: boolean;
+  /** Asked by the close button, the Escape key, the system's back gesture and a tap outside. */
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  /** Buttons pinned under the content. */
+  footer?: ReactNode;
+  children: ReactNode;
+}
+
+/**
+ * The app's one modal surface. The same component is a sheet that rises from the bottom on a
+ * phone and a dialog in the middle from a tablet up: the stylesheet decides from the width of
+ * the app, so a screen never chooses.
+ *
+ * It is the browser's own `<dialog>`: the page behind cannot be reached or read while it is
+ * open, focus moves in and goes back to where it was on close, and Escape closes it.
+ */
+export function Sheet({ open, onClose, title, subtitle, footer, children }: SheetProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  // The <dialog> element stays in the page, closed, and only its content comes and goes:
+  // the browser hands focus back to what opened a dialog only if it is closed while still
+  // in the page. A layout effect, so it opens before anything is painted.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => {
+      dialog?.close();
+    };
+  }, []);
+
+  // The dialog element is the dimmed area; its content is the box inside. A tap that lands on
+  // the dialog itself landed outside the box.
+  const closeIfOutside = (event: MouseEvent<HTMLDialogElement>) => {
+    if (event.target === event.currentTarget) onClose();
+  };
+
+  return (
+    <dialog
+      ref={ref}
+      className="sheet"
+      aria-labelledby={open ? titleId : undefined}
+      onClick={closeIfOutside}
+      // Escape and the back gesture: the owner updates its state, and the effect closes it.
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      {open && (
+        <div className={footer === undefined ? 'sheet-box' : 'sheet-box has-foot'}>
+          <header className="sheet-head">
+            <h2 id={titleId}>
+              {title}
+              {subtitle !== undefined && <small>{subtitle}</small>}
+            </h2>
+            <IconButton icon="x" label={es.common.close} onClick={onClose} />
+          </header>
+          <div className="sheet-body">{children}</div>
+          {footer !== undefined && <footer className="sheet-foot">{footer}</footer>}
+        </div>
+      )}
+    </dialog>
+  );
+}

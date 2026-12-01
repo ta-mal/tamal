@@ -1,0 +1,607 @@
+/*
+ * The base components (src/ui/*.tsx). Only the ones the shell itself needs: the UI kit is
+ * #134. Colours, sizes and type come from tokens.css and from nowhere else.
+ */
+
+/* ---- icon ---- */
+
+.icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- button ---- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 16px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: var(--t-md);
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--danger-ink);
+}
+
+.btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent-text);
+}
+
+.btn-lg {
+  min-height: var(--tap-lg);
+  font-size: var(--t-lg);
+  border-radius: var(--r-lg);
+}
+
+.btn-block {
+  display: flex;
+  width: 100%;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.icon-btn {
+  width: var(--tap);
+  height: var(--tap);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+}
+
+/* ---- small pieces ---- */
+
+.muted {
+  color: var(--ink-2);
+}
+
+/* --ink-3 is too faint for small text on the page background: it is for text on a surface. */
+.fine-print {
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.pill-pending {
+  background: var(--pending);
+  color: var(--pending-ink);
+}
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: var(--t-sm);
+}
+
+/* The brand, until there is a logo. */
+.mark {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 700 1.35rem/1 var(--font-display);
+  padding-bottom: 2px;
+}
+
+.mark-lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  font-size: 1.8rem;
+}
+
+.spinner {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  border: 2.5px solid var(--line-strong);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.note .icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+
+.note-ok {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+.note-danger {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+/* A group of controls with a name: <fieldset class="field"><legend>. */
+.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.field legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* One choice of a few, side by side. The chosen one has aria-pressed="true". */
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.segmented button {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: var(--t-sm);
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
+  outline: 1px solid var(--line-strong);
+}
+
+.segmented button[aria-pressed='true']:focus-visible {
+  outline: 3px solid var(--accent);
+}
+
+.segmented .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---- rows: a list of places to go, or of things to do ---- */
+
+.row-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.row-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.row-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: var(--tap-lg);
+  padding: 8px 4px;
+  border-radius: var(--r-md);
+  font-weight: 600;
+}
+
+.row-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.row-text b {
+  font-weight: 600;
+}
+
+.row-text small {
+  font-weight: 400;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.row-chevron {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+}
+
+.row-link[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.row-link[aria-current='page'] .row-icon {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.row-link[aria-current='page'] small,
+.row-link[aria-current='page'] .row-chevron {
+  color: inherit;
+}
+
+.row-link:active {
+  transform: scale(0.99);
+}
+
+.check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.check-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.check-list .icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--ok-text);
+  stroke-width: 2.4;
+}
+
+/* ---- empty, error and loading states ---- */
+
+.state {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px var(--gutter-right) 24px var(--gutter-left);
+  text-align: center;
+}
+
+.state h1,
+.state h2 {
+  font: 700 var(--t-xl) / 1.2 var(--font-display);
+  text-wrap: balance;
+}
+
+.state h1 {
+  font-size: var(--t-2xl);
+}
+
+.state p {
+  max-width: 38ch;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.state-icon {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.state-icon .icon {
+  width: 30px;
+  height: 30px;
+}
+
+.state-danger .state-icon {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+/* The element with role="alert" around an error state: it must not break the column it sits in. */
+.state-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- sheet: rises from the bottom on a phone, a dialog from a tablet up ---- */
+
+.sheet {
+  /* The <dialog> is the dimmed area the box sits in. */
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: hidden;
+}
+
+.sheet[open] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sheet::backdrop {
+  background: var(--scrim);
+}
+
+.sheet-box {
+  width: 100%;
+  max-height: 94%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bar);
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  box-shadow: var(--shadow-2);
+  --pad-left: var(--gutter-left);
+  --pad-right: var(--gutter-right);
+}
+
+.sheet[open]::backdrop {
+  animation: fade var(--dur) var(--ease);
+}
+
+.sheet[open] .sheet-box {
+  animation: rise var(--dur) var(--ease);
+}
+
+.sheet-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px max(8px, var(--safe-right)) 4px var(--pad-left);
+}
+
+.sheet-head h2 {
+  flex: 1;
+  min-width: 0;
+  font: 700 var(--t-xl) / 1.2 var(--font-display);
+}
+
+.sheet-head h2 small {
+  display: block;
+  font: 500 var(--t-sm) / 1.3 var(--font-body);
+  color: var(--ink-2);
+}
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px var(--pad-right) calc(16px + var(--safe-bottom)) var(--pad-left);
+}
+
+.sheet-body > * {
+  flex-shrink: 0;
+}
+
+.sheet-foot {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 10px var(--pad-right) calc(12px + var(--safe-bottom)) var(--pad-left);
+  border-top: 1px solid var(--line);
+}
+
+.sheet-foot .btn {
+  flex: 1;
+}
+
+.sheet-box.has-foot .sheet-body {
+  padding-bottom: 16px;
+}
+
+@container app (min-width: 600px) {
+  .sheet[open] {
+    align-items: center;
+  }
+
+  .sheet-box {
+    width: min(480px, 100% - 48px);
+    max-height: 90%;
+    border-radius: var(--r-xl);
+    --pad-left: 20px;
+    --pad-right: 20px;
+  }
+
+  .sheet-head {
+    padding-right: 12px;
+  }
+
+  .sheet-body,
+  .sheet-box.has-foot .sheet-body {
+    padding-bottom: 20px;
+  }
+
+  .sheet-foot {
+    padding-bottom: 16px;
+  }
+}
+
+/* ---- toast ---- */
+
+.toasts {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--safe-top) + 8px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--gutter-right) 0 var(--gutter-left);
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  width: max-content;
+  max-width: min(100%, 460px);
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 16px;
+  border-radius: var(--r-md);
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 500;
+  font-size: var(--t-sm);
+  box-shadow: var(--shadow-2);
+  animation: rise var(--dur) var(--ease);
+}
+
+.toast span {
+  padding: 6px 12px 6px 0;
+}
+
+.toast button {
+  min-height: var(--tap);
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: rgba(128, 128, 128, 0.3);
+  background: color-mix(in srgb, var(--bg) 18%, transparent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.toast button:focus-visible {
+  outline-color: var(--bg);
+  outline-offset: -3px;
+}
+
+/* A pointer that can hover gets a hint. Nothing depends on it: touch has no hover. */
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+
+  .btn:not(.btn-primary, .btn-danger, .btn-quiet):hover:not(:disabled) {
+    border-color: var(--ink-2);
+  }
+
+  .btn-quiet:hover:not(:disabled),
+  .icon-btn:hover:not(:disabled),
+  .row-link:hover:not([aria-current='page']) {
+    background: var(--surface-2);
+  }
+}
