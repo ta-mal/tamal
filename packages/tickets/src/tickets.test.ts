@@ -156,7 +156,7 @@ function amountsIn(value: unknown, found = new Set<string>()): Set<string> {
 }
 
 function printedAmounts(ticket: Ticket): string[] {
-  const lines = ticketToText(composeTicket(ticket, PROFILES['generic-80'] as PrinterProfile));
+  const lines = ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' }));
   return lines.flatMap((line) => line.match(/-?\$[\d,]+\.\d\d/g) ?? []);
 }
 
@@ -224,7 +224,7 @@ describe('kitchenTicket', () => {
   it('does not mark the first ticket of an order', () => {
     const fresh: Order = {
       ...SAMPLE_OPEN_ORDER,
-      lines: lines.map(({ sent_at: _, ...line }) => line),
+      lines: lines.map((line) => ({ ...line, sent_at: null })),
     };
     const ticket = kitchenTicket({
       order: fresh,
@@ -340,11 +340,10 @@ describe('shiftReportTicket', () => {
     const text = (ticket: Ticket) =>
       ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
     expect(text(SAMPLE_TICKETS.shiftReport())).toMatch(/Faltante +-\$15\.00/);
-    const { close: _, ...openShift } = SAMPLE_SHIFT_REPORT.shift;
     const open = shiftReportTicket({
       report: {
         ...SAMPLE_SHIFT_REPORT,
-        shift: { ...openShift, status: 'open' },
+        shift: { ...SAMPLE_SHIFT_REPORT.shift, close: null, status: 'open' },
         counted_cash: null,
         difference: null,
       },

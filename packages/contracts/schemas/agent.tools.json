@@ -16,10 +16,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "from",
-            "to"
-          ],
+          "required": ["from", "to"],
           "type": "object"
         }
       },
@@ -59,9 +56,7 @@
           ]
         }
       },
-      "required": [
-        "period"
-      ],
+      "required": ["period"],
       "type": "object"
     },
     "name": "get_sales_summary"
@@ -83,10 +78,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "from",
-            "to"
-          ],
+          "required": ["from", "to"],
           "type": "object"
         }
       },
@@ -105,14 +97,7 @@
           "default": null
         },
         "metric": {
-          "enum": [
-            "net_sales",
-            "tickets",
-            "avg_ticket",
-            "guests",
-            "food_cost_pct",
-            "units"
-          ],
+          "enum": ["net_sales", "tickets", "avg_ticket", "guests", "food_cost_pct", "units"],
           "type": "string"
         },
         "period_a": {
@@ -158,11 +143,7 @@
           ]
         }
       },
-      "required": [
-        "metric",
-        "period_a",
-        "period_b"
-      ],
+      "required": ["metric", "period_a", "period_b"],
       "type": "object"
     },
     "name": "compare_periods"
@@ -184,10 +165,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "from",
-            "to"
-          ],
+          "required": ["from", "to"],
           "type": "object"
         }
       },
@@ -209,14 +187,7 @@
           "default": null
         },
         "metric": {
-          "enum": [
-            "net_sales",
-            "tickets",
-            "avg_ticket",
-            "guests",
-            "food_cost_pct",
-            "units"
-          ],
+          "enum": ["net_sales", "tickets", "avg_ticket", "guests", "food_cost_pct", "units"],
           "type": "string"
         },
         "period": {
@@ -241,10 +212,7 @@
           ]
         }
       },
-      "required": [
-        "metric",
-        "period"
-      ],
+      "required": ["metric", "period"],
       "type": "object"
     },
     "name": "compare_locations"
@@ -266,10 +234,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "from",
-            "to"
-          ],
+          "required": ["from", "to"],
           "type": "object"
         }
       },
@@ -306,20 +271,12 @@
           "default": null
         },
         "metric": {
-          "enum": [
-            "units",
-            "revenue",
-            "margin",
-            "margin_pct"
-          ],
+          "enum": ["units", "revenue", "margin", "margin_pct"],
           "type": "string"
         },
         "order": {
           "default": "desc",
-          "enum": [
-            "asc",
-            "desc"
-          ],
+          "enum": ["asc", "desc"],
           "type": "string"
         },
         "period": {
@@ -344,10 +301,7 @@
           ]
         }
       },
-      "required": [
-        "period",
-        "metric"
-      ],
+      "required": ["period", "metric"],
       "type": "object"
     },
     "name": "get_top_dishes"
@@ -369,24 +323,14 @@
               "type": "string"
             }
           },
-          "required": [
-            "from",
-            "to"
-          ],
+          "required": ["from", "to"],
           "type": "object"
         }
       },
       "additionalProperties": false,
       "properties": {
         "by": {
-          "enum": [
-            "payment_method",
-            "staff",
-            "hour",
-            "weekday",
-            "channel",
-            "category"
-          ],
+          "enum": ["payment_method", "staff", "hour", "weekday", "channel", "category"],
           "type": "string"
         },
         "location_id": {
@@ -423,10 +367,7 @@
           ]
         }
       },
-      "required": [
-        "period",
-        "by"
-      ],
+      "required": ["period", "by"],
       "type": "object"
     },
     "name": "get_sales_breakdown"
@@ -448,10 +389,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "from",
-            "to"
-          ],
+          "required": ["from", "to"],
           "type": "object"
         }
       },
@@ -459,10 +397,7 @@
       "properties": {
         "kind": {
           "default": "cancellations",
-          "enum": [
-            "cancellations",
-            "discounts"
-          ],
+          "enum": ["cancellations", "discounts"],
           "type": "string"
         },
         "location_id": {
@@ -499,9 +434,7 @@
           ]
         }
       },
-      "required": [
-        "period"
-      ],
+      "required": ["period"],
       "type": "object"
     },
     "name": "get_cancellations"
@@ -528,9 +461,7 @@
           "default": null
         }
       },
-      "required": [
-        "dish"
-      ],
+      "required": ["dish"],
       "type": "object"
     },
     "name": "get_dish_margin"
@@ -552,10 +483,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "from",
-            "to"
-          ],
+          "required": ["from", "to"],
           "type": "object"
         }
       },
@@ -563,10 +491,7 @@
       "properties": {
         "group_by": {
           "default": "none",
-          "enum": [
-            "none",
-            "category"
-          ],
+          "enum": ["none", "category"],
           "type": "string"
         },
         "location_id": {
@@ -603,9 +528,7 @@
           ]
         }
       },
-      "required": [
-        "period"
-      ],
+      "required": ["period"],
       "type": "object"
     },
     "name": "get_food_cost_pct"
@@ -627,10 +550,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "from",
-            "to"
-          ],
+          "required": ["from", "to"],
           "type": "object"
         }
       },
@@ -670,9 +590,7 @@
           ]
         }
       },
-      "required": [
-        "period"
-      ],
+      "required": ["period"],
       "type": "object"
     },
     "name": "get_menu_engineering"
@@ -694,10 +612,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "from",
-            "to"
-          ],
+          "required": ["from", "to"],
           "type": "object"
         }
       },
@@ -777,13 +692,7 @@
               "type": "string"
             },
             "unit": {
-              "enum": [
-                "g",
-                "kg",
-                "ml",
-                "l",
-                "pza"
-              ],
+              "enum": ["g", "kg", "ml", "l", "pza"],
               "type": "string"
             },
             "unit_price": {
@@ -799,11 +708,7 @@
               "description": "pesos per `unit` (> 0)"
             }
           },
-          "required": [
-            "unit_price",
-            "unit",
-            "effective_from"
-          ],
+          "required": ["unit_price", "unit", "effective_from"],
           "type": "object"
         },
         "MenuItemPriceInput": {
@@ -830,7 +735,7 @@
               "anyOf": [
                 {
                   "exclusiveMinimum": 0.0,
-                  "maximum": 9.223372036854776e+16,
+                  "maximum": 9.223372036854776e16,
                   "type": "number"
                 },
                 {
@@ -840,10 +745,7 @@
               "description": "pesos with IVA, at most 2 decimals (> 0)"
             }
           },
-          "required": [
-            "price_pesos",
-            "location"
-          ],
+          "required": ["price_pesos", "location"],
           "type": "object"
         },
         "NoPayload": {
@@ -882,13 +784,7 @@
               "description": "unit=quantity (> 0)"
             },
             "unit": {
-              "enum": [
-                "g",
-                "kg",
-                "ml",
-                "l",
-                "pza"
-              ],
+              "enum": ["g", "kg", "ml", "l", "pza"],
               "type": "string"
             },
             "yield_override_pct": {
@@ -912,11 +808,7 @@
               "default": null
             }
           },
-          "required": [
-            "ingredient_name",
-            "qty",
-            "unit"
-          ],
+          "required": ["ingredient_name", "qty", "unit"],
           "type": "object"
         },
         "RecipeUpsertInput": {
@@ -942,10 +834,7 @@
               "description": "unit=quantity (> 0)"
             }
           },
-          "required": [
-            "yield_qty",
-            "lines"
-          ],
+          "required": ["yield_qty", "lines"],
           "type": "object"
         }
       },
@@ -988,10 +877,7 @@
           "default": {}
         }
       },
-      "required": [
-        "kind",
-        "target"
-      ],
+      "required": ["kind", "target"],
       "type": "object"
     },
     "name": "propose_change"

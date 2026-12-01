@@ -1,11 +1,7 @@
 {
   "$defs": {
     "CostConfidence": {
-      "enum": [
-        "confirmed",
-        "estimated",
-        "missing"
-      ],
+      "enum": ["confirmed", "estimated", "missing"],
       "title": "CostConfidence",
       "type": "string"
     },
@@ -21,10 +17,7 @@
           "$ref": "#/$defs/Pct"
         }
       },
-      "required": [
-        "ingredient",
-        "share"
-      ],
+      "required": ["ingredient", "share"],
       "title": "CostDriver",
       "type": "object"
     },
@@ -42,10 +35,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "menu_item_id",
-        "name"
-      ],
+      "required": ["menu_item_id", "name"],
       "title": "DishCandidate",
       "type": "object"
     },
@@ -67,10 +57,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "match",
-        "candidates"
-      ],
+      "required": ["match", "candidates"],
       "title": "DishMarginAmbiguous",
       "type": "object"
     },
@@ -102,12 +89,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "match",
-        "menu_item_id",
-        "name",
-        "locations"
-      ],
+      "required": ["match", "menu_item_id", "name", "locations"],
       "title": "DishMarginNeedsLocation",
       "type": "object"
     },
@@ -203,9 +185,7 @@
           "title": "Message"
         }
       },
-      "required": [
-        "code"
-      ],
+      "required": ["code"],
       "title": "Flag",
       "type": "object"
     },
@@ -223,10 +203,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "location_id",
-        "name"
-      ],
+      "required": ["location_id", "name"],
       "title": "LocationRef",
       "type": "object"
     },
@@ -271,9 +248,7 @@
           "default": null
         }
       },
-      "required": [
-        "as_of"
-      ],
+      "required": ["as_of"],
       "title": "Meta",
       "type": "object"
     },
@@ -293,10 +268,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "raw",
-        "text"
-      ],
+      "required": ["raw", "text"],
       "title": "Money",
       "type": "object"
     },
@@ -322,10 +294,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "raw",
-        "text"
-      ],
+      "required": ["raw", "text"],
       "title": "Pct",
       "type": "object"
     },
@@ -344,10 +313,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "title": "Period",
       "type": "object"
     },
@@ -368,10 +334,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "raw",
-        "text"
-      ],
+      "required": ["raw", "text"],
       "title": "PositiveMoney",
       "type": "object"
     },
@@ -386,21 +349,12 @@
           "type": "string"
         }
       },
-      "required": [
-        "code",
-        "message"
-      ],
+      "required": ["code", "message"],
       "title": "RpcError",
       "type": "object"
     },
     "RpcErrorCode": {
-      "enum": [
-        "invalid_args",
-        "not_found",
-        "no_data",
-        "forbidden",
-        "internal"
-      ],
+      "enum": ["invalid_args", "not_found", "no_data", "forbidden", "internal"],
       "title": "RpcErrorCode",
       "type": "string"
     }
@@ -463,10 +417,7 @@
       "type": "boolean"
     }
   },
-  "required": [
-    "ok",
-    "meta"
-  ],
+  "required": ["ok", "meta"],
   "title": "RpcEnvelope[Annotated[Union[DishMarginResolved, DishMarginAmbiguous, DishMarginNeedsLocation], FieldInfo(annotation=NoneType, required=True, discriminator='match')]]",
   "type": "object"
 }

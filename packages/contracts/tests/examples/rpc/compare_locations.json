@@ -2,10 +2,7 @@
   "args": {
     "metric": "net_sales",
     "period": "last_week",
-    "location_ids": [
-      "705e8e51-376b-5785-adbb-405eff4e2a22",
-      "fdda5e3b-6bcd-5c48-a6de-f524be37463e"
-    ]
+    "location_ids": ["705e8e51-376b-5785-adbb-405eff4e2a22", "fdda5e3b-6bcd-5c48-a6de-f524be37463e"]
   },
   "response": {
     "ok": true,

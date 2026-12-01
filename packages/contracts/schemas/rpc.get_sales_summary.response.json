@@ -21,9 +21,7 @@
           "title": "Message"
         }
       },
-      "required": [
-        "code"
-      ],
+      "required": ["code"],
       "title": "Flag",
       "type": "object"
     },
@@ -68,9 +66,7 @@
           "default": null
         }
       },
-      "required": [
-        "as_of"
-      ],
+      "required": ["as_of"],
       "title": "Meta",
       "type": "object"
     },
@@ -90,10 +86,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "raw",
-        "text"
-      ],
+      "required": ["raw", "text"],
       "title": "Money",
       "type": "object"
     },
@@ -119,10 +112,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "raw",
-        "text"
-      ],
+      "required": ["raw", "text"],
       "title": "Pct",
       "type": "object"
     },
@@ -141,10 +131,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "title": "Period",
       "type": "object"
     },
@@ -159,21 +146,12 @@
           "type": "string"
         }
       },
-      "required": [
-        "code",
-        "message"
-      ],
+      "required": ["code", "message"],
       "title": "RpcError",
       "type": "object"
     },
     "RpcErrorCode": {
-      "enum": [
-        "invalid_args",
-        "not_found",
-        "no_data",
-        "forbidden",
-        "internal"
-      ],
+      "enum": ["invalid_args", "not_found", "no_data", "forbidden", "internal"],
       "title": "RpcErrorCode",
       "type": "string"
     },
@@ -252,14 +230,7 @@
           "title": "Tickets"
         }
       },
-      "required": [
-        "net_sales",
-        "tickets",
-        "avg_ticket",
-        "guests",
-        "discounts",
-        "cancellations"
-      ],
+      "required": ["net_sales", "tickets", "avg_ticket", "guests", "discounts", "cancellations"],
       "title": "SalesSummaryData",
       "type": "object"
     }
@@ -303,10 +274,7 @@
       "type": "boolean"
     }
   },
-  "required": [
-    "ok",
-    "meta"
-  ],
+  "required": ["ok", "meta"],
   "title": "RpcEnvelope[SalesSummaryData]",
   "type": "object"
 }

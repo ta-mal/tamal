@@ -16,10 +16,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "id",
-        "label"
-      ],
+      "required": ["id", "label"],
       "title": "Choice",
       "type": "object"
     },
@@ -46,11 +43,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "kind",
-        "text",
-        "options"
-      ],
+      "required": ["kind", "text", "options"],
       "title": "ChoicesMsg",
       "type": "object"
     },
@@ -73,11 +66,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "kind",
-        "rpc",
-        "data"
-      ],
+      "required": ["kind", "rpc", "data"],
       "title": "MetricCardMsg",
       "type": "object"
     },
@@ -95,10 +84,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "kind",
-        "text"
-      ],
+      "required": ["kind", "text"],
       "title": "TextMsg",
       "type": "object"
     }
@@ -132,13 +118,7 @@
       "type": "array"
     },
     "route": {
-      "enum": [
-        "handler",
-        "template",
-        "haiku",
-        "sonnet",
-        "fallback"
-      ],
+      "enum": ["handler", "template", "haiku", "sonnet", "fallback"],
       "title": "Route",
       "type": "string"
     },
@@ -156,10 +136,7 @@
       "title": "Usage Id"
     }
   },
-  "required": [
-    "messages",
-    "route"
-  ],
+  "required": ["messages", "route"],
   "title": "AgentResponse",
   "type": "object"
 }

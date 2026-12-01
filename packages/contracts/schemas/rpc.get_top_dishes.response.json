@@ -22,12 +22,7 @@
           "$ref": "#/$defs/Figure"
         }
       },
-      "required": [
-        "rank",
-        "menu_item_id",
-        "name",
-        "value"
-      ],
+      "required": ["rank", "menu_item_id", "name", "value"],
       "title": "DishValue",
       "type": "object"
     },
@@ -52,10 +47,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "raw",
-        "text"
-      ],
+      "required": ["raw", "text"],
       "title": "Figure",
       "type": "object"
     },
@@ -80,9 +72,7 @@
           "title": "Message"
         }
       },
-      "required": [
-        "code"
-      ],
+      "required": ["code"],
       "title": "Flag",
       "type": "object"
     },
@@ -127,9 +117,7 @@
           "default": null
         }
       },
-      "required": [
-        "as_of"
-      ],
+      "required": ["as_of"],
       "title": "Meta",
       "type": "object"
     },
@@ -148,10 +136,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "title": "Period",
       "type": "object"
     },
@@ -166,21 +151,12 @@
           "type": "string"
         }
       },
-      "required": [
-        "code",
-        "message"
-      ],
+      "required": ["code", "message"],
       "title": "RpcError",
       "type": "object"
     },
     "RpcErrorCode": {
-      "enum": [
-        "invalid_args",
-        "not_found",
-        "no_data",
-        "forbidden",
-        "internal"
-      ],
+      "enum": ["invalid_args", "not_found", "no_data", "forbidden", "internal"],
       "title": "RpcErrorCode",
       "type": "string"
     },
@@ -188,12 +164,7 @@
       "additionalProperties": false,
       "properties": {
         "metric": {
-          "enum": [
-            "units",
-            "revenue",
-            "margin",
-            "margin_pct"
-          ],
+          "enum": ["units", "revenue", "margin", "margin_pct"],
           "title": "Metric",
           "type": "string"
         },
@@ -206,10 +177,7 @@
           "type": "array"
         }
       },
-      "required": [
-        "metric",
-        "rows"
-      ],
+      "required": ["metric", "rows"],
       "title": "TopDishesData",
       "type": "object"
     }
@@ -253,10 +221,7 @@
       "type": "boolean"
     }
   },
-  "required": [
-    "ok",
-    "meta"
-  ],
+  "required": ["ok", "meta"],
   "title": "RpcEnvelope[TopDishesData]",
   "type": "object"
 }

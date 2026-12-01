@@ -15,10 +15,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "title": "Period",
       "type": "object"
     }
@@ -27,10 +24,7 @@
   "properties": {
     "kind": {
       "default": "cancellations",
-      "enum": [
-        "cancellations",
-        "discounts"
-      ],
+      "enum": ["cancellations", "discounts"],
       "title": "Kind",
       "type": "string"
     },
@@ -70,9 +64,7 @@
       "title": "Period"
     }
   },
-  "required": [
-    "period"
-  ],
+  "required": ["period"],
   "title": "GetCancellationsArgs",
   "type": "object"
 }

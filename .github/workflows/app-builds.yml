@@ -10,6 +10,8 @@ on:
       - apps/app/**
       - packages/api-client/**
       - packages/escpos/**
+      - packages/tickets/**
+      - packages/money/**
       - packages/capacitor-printer/**
       - package.json
       - pnpm-lock.yaml

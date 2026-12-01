@@ -15,10 +15,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "title": "Period",
       "type": "object"
     }
@@ -26,14 +23,7 @@
   "additionalProperties": false,
   "properties": {
     "by": {
-      "enum": [
-        "payment_method",
-        "staff",
-        "hour",
-        "weekday",
-        "channel",
-        "category"
-      ],
+      "enum": ["payment_method", "staff", "hour", "weekday", "channel", "category"],
       "title": "By",
       "type": "string"
     },
@@ -73,10 +63,7 @@
       "title": "Period"
     }
   },
-  "required": [
-    "period",
-    "by"
-  ],
+  "required": ["period", "by"],
   "title": "GetSalesBreakdownArgs",
   "type": "object"
 }

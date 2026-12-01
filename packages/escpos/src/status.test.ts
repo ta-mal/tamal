@@ -8,7 +8,7 @@ import {
 } from './index';
 
 const bytes = (...values: number[]) => Uint8Array.from(values);
-const ascii = (value: string) => [...value].map((ch) => ch.charCodeAt(0));
+const ascii = (value: string) => Array.from(value, (ch) => ch.charCodeAt(0));
 
 /** Asks every question of a protocol and folds the answers, as the driver does. */
 function ask(dialect: 'escpos' | 'star', answer: (query: Uint8Array) => Uint8Array): PrinterStatus {

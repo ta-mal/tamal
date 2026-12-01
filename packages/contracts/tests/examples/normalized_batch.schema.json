@@ -1,11 +1,7 @@
 {
   "$defs": {
     "BatchQuality": {
-      "enum": [
-        "file",
-        "push",
-        "ocr"
-      ],
+      "enum": ["file", "push", "ocr"],
       "title": "BatchQuality",
       "type": "string"
     },
@@ -141,32 +137,18 @@
           "title": "Tips"
         }
       },
-      "required": [
-        "business_date",
-        "net_sales"
-      ],
+      "required": ["business_date", "net_sales"],
       "title": "DailySalesIn",
       "type": "object"
     },
     "FiscalStatus": {
-      "enum": [
-        "none",
-        "requested",
-        "in_global",
-        "stamped"
-      ],
+      "enum": ["none", "requested", "in_global", "stamped"],
       "title": "FiscalStatus",
       "type": "string"
     },
     "Grain": {
       "description": "What one row of the batch means (09 section 3).",
-      "enum": [
-        "ticket",
-        "item_daily",
-        "daily",
-        "purchase",
-        "catalog"
-      ],
+      "enum": ["ticket", "item_daily", "daily", "purchase", "catalog"],
       "title": "Grain",
       "type": "string"
     },
@@ -201,20 +183,12 @@
           "$ref": "#/$defs/IssueSeverity"
         }
       },
-      "required": [
-        "severity",
-        "code",
-        "message_es"
-      ],
+      "required": ["severity", "code", "message_es"],
       "title": "IssueIn",
       "type": "object"
     },
     "IssueSeverity": {
-      "enum": [
-        "info",
-        "warning",
-        "error"
-      ],
+      "enum": ["info", "warning", "error"],
       "title": "IssueSeverity",
       "type": "string"
     },
@@ -284,15 +258,7 @@
           "title": "Units"
         }
       },
-      "required": [
-        "item_name",
-        "period_from",
-        "period_to",
-        "units",
-        "gross",
-        "discount",
-        "net"
-      ],
+      "required": ["item_name", "period_from", "period_to", "units", "gross", "discount", "net"],
       "title": "ItemSalesIn",
       "type": "object"
     },
@@ -373,20 +339,12 @@
           "title": "Tax Rate"
         }
       },
-      "required": [
-        "name"
-      ],
+      "required": ["name"],
       "title": "MenuItemIn",
       "type": "object"
     },
     "MenuItemKind": {
-      "enum": [
-        "dish",
-        "drink",
-        "modifier",
-        "combo",
-        "other"
-      ],
+      "enum": ["dish", "drink", "modifier", "combo", "other"],
       "title": "MenuItemKind",
       "type": "string"
     },
@@ -439,21 +397,12 @@
           "type": "integer"
         }
       },
-      "required": [
-        "method",
-        "amount"
-      ],
+      "required": ["method", "amount"],
       "title": "PaymentIn",
       "type": "object"
     },
     "PaymentMethod": {
-      "enum": [
-        "cash",
-        "card",
-        "transfer",
-        "voucher",
-        "other"
-      ],
+      "enum": ["cash", "card", "transfer", "voucher", "other"],
       "title": "PaymentMethod",
       "type": "string"
     },
@@ -472,19 +421,12 @@
           "type": "string"
         }
       },
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "title": "Period",
       "type": "object"
     },
     "PurchaseDocKind": {
-      "enum": [
-        "cfdi",
-        "nota_photo",
-        "manual"
-      ],
+      "enum": ["cfdi", "nota_photo", "manual"],
       "title": "PurchaseDocKind",
       "type": "string"
     },
@@ -538,13 +480,7 @@
           "type": "integer"
         }
       },
-      "required": [
-        "supplier",
-        "kind",
-        "issued_at",
-        "subtotal",
-        "total"
-      ],
+      "required": ["supplier", "kind", "issued_at", "subtotal", "total"],
       "title": "PurchaseIn",
       "type": "object"
     },
@@ -600,12 +536,7 @@
           "title": "Unit Price Net"
         }
       },
-      "required": [
-        "description",
-        "qty",
-        "unit",
-        "unit_price_net"
-      ],
+      "required": ["description", "qty", "unit", "unit_price_net"],
       "title": "PurchaseLineIn",
       "type": "object"
     },
@@ -652,11 +583,7 @@
           "title": "Yield Qty"
         }
       },
-      "required": [
-        "menu_item_name",
-        "yield_qty",
-        "lines"
-      ],
+      "required": ["menu_item_name", "yield_qty", "lines"],
       "title": "RecipeIn",
       "type": "object"
     },
@@ -720,22 +647,12 @@
           "title": "Yield Override Pct"
         }
       },
-      "required": [
-        "ingredient_name",
-        "qty_base",
-        "unit"
-      ],
+      "required": ["ingredient_name", "qty_base", "unit"],
       "title": "RecipeLineIn",
       "type": "object"
     },
     "SaleChannel": {
-      "enum": [
-        "dine_in",
-        "takeout",
-        "delivery_app",
-        "delivery",
-        "counter"
-      ],
+      "enum": ["dine_in", "takeout", "delivery_app", "delivery", "counter"],
       "title": "SaleChannel",
       "type": "string"
     },
@@ -789,9 +706,7 @@
           "title": "Role"
         }
       },
-      "required": [
-        "display_name"
-      ],
+      "required": ["display_name"],
       "title": "StaffIn",
       "type": "object"
     },
@@ -821,19 +736,12 @@
           "title": "Rfc"
         }
       },
-      "required": [
-        "name",
-        "kind"
-      ],
+      "required": ["name", "kind"],
       "title": "SupplierIn",
       "type": "object"
     },
     "SupplierKind": {
-      "enum": [
-        "cfdi",
-        "market",
-        "other"
-      ],
+      "enum": ["cfdi", "market", "other"],
       "title": "SupplierKind",
       "type": "string"
     },
@@ -999,13 +907,7 @@
           "type": "integer"
         }
       },
-      "required": [
-        "external_id",
-        "business_date",
-        "subtotal",
-        "total",
-        "status"
-      ],
+      "required": ["external_id", "business_date", "subtotal", "total", "status"],
       "title": "TicketIn",
       "type": "object"
     },
@@ -1105,20 +1007,12 @@
           "title": "Void Reason"
         }
       },
-      "required": [
-        "item_name",
-        "qty",
-        "unit_price",
-        "net"
-      ],
+      "required": ["item_name", "qty", "unit_price", "net"],
       "title": "TicketLineIn",
       "type": "object"
     },
     "TicketStatus": {
-      "enum": [
-        "paid",
-        "cancelled"
-      ],
+      "enum": ["paid", "cancelled"],
       "title": "TicketStatus",
       "type": "string"
     },
@@ -1168,9 +1062,7 @@
           "title": "Units"
         }
       },
-      "required": [
-        "lines"
-      ],
+      "required": ["lines"],
       "title": "Totals",
       "type": "object"
     }
@@ -1268,13 +1160,7 @@
       "$ref": "#/$defs/Totals"
     }
   },
-  "required": [
-    "parser",
-    "source_kind",
-    "period",
-    "grain",
-    "totals"
-  ],
+  "required": ["parser", "source_kind", "period", "grain", "totals"],
   "title": "NormalizedBatch",
   "type": "object"
 }

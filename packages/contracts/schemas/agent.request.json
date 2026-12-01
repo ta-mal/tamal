@@ -15,19 +15,12 @@
           "type": "string"
         }
       },
-      "required": [
-        "type",
-        "action_id"
-      ],
+      "required": ["type", "action_id"],
       "title": "ActionInput",
       "type": "object"
     },
     "Channel": {
-      "enum": [
-        "whatsapp",
-        "web",
-        "pos"
-      ],
+      "enum": ["whatsapp", "web", "pos"],
       "title": "Channel",
       "type": "string"
     },
@@ -45,10 +38,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "type",
-        "raw_file_id"
-      ],
+      "required": ["type", "raw_file_id"],
       "title": "MediaInput",
       "type": "object"
     },
@@ -66,10 +56,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "type",
-        "text"
-      ],
+      "required": ["type", "text"],
       "title": "TextInput",
       "type": "object"
     }
@@ -138,14 +125,7 @@
       "title": "Window Open Until"
     }
   },
-  "required": [
-    "tenant_id",
-    "user_id",
-    "location_ids",
-    "channel",
-    "conversation_id",
-    "input"
-  ],
+  "required": ["tenant_id", "user_id", "location_ids", "channel", "conversation_id", "input"],
   "title": "AgentRequest",
   "type": "object"
 }

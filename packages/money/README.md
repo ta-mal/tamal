@@ -44,18 +44,18 @@ What the caller prepares before `computeOrder` (contract section 5.3, rule 6):
 
 Same names as `money.py`, in camelCase.
 
-| Function | What it gives |
-|---|---|
-| `computeOrder(order)` | A copy of the order with every amount and every check status recomputed. |
-| `totalsMatch(order)` | True when the amounts on the document are the ones the rules give. |
-| `lineGross(line)` | qty x (unit price + modifiers), rounded half up once. |
-| `discountAmount(base, discount)` | What a discount takes off, never more than `base`. |
-| `taxIncluded(net, rate)` | The IVA inside an amount that already includes it. |
-| `splitEvenly(total, parts)` | Equal parts; the first ones take the leftover centavos. |
-| `allocate(total, weights)` | Shares in proportion, by largest remainder; ties to the earlier one. |
-| `checkStatus(totals)` | `paid` when something was paid and nothing is due. |
-| `expectedCash({ openingFloat, cashPayments, cashIn, cashOut, withdrawals, corrections })` | What should be in the drawer. |
-| `roundHalfUp(value)` | A decimal string to the nearest integer; a half goes away from zero. |
+| Function                                                                                  | What it gives                                                            |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `computeOrder(order)`                                                                     | A copy of the order with every amount and every check status recomputed. |
+| `totalsMatch(order)`                                                                      | True when the amounts on the document are the ones the rules give.       |
+| `lineGross(line)`                                                                         | qty x (unit price + modifiers), rounded half up once.                    |
+| `discountAmount(base, discount)`                                                          | What a discount takes off, never more than `base`.                       |
+| `taxIncluded(net, rate)`                                                                  | The IVA inside an amount that already includes it.                       |
+| `splitEvenly(total, parts)`                                                               | Equal parts; the first ones take the leftover centavos.                  |
+| `allocate(total, weights)`                                                                | Shares in proportion, by largest remainder; ties to the earlier one.     |
+| `checkStatus(totals)`                                                                     | `paid` when something was paid and nothing is due.                       |
+| `expectedCash({ openingFloat, cashPayments, cashIn, cashOut, withdrawals, corrections })` | What should be in the drawer.                                            |
+| `roundHalfUp(value)`                                                                      | A decimal string to the nearest integer; a half goes away from zero.     |
 
 ## Exact by construction
 
@@ -63,14 +63,14 @@ No float is ever involved. A decimal string is read as an integer at a fixed sca
 product and division is done on `bigint`, and an amount is a `number` only when it comes in and
 when it goes out, checked both times. Nothing in between can overflow.
 
-| Value | Read as | Exact up to | Beyond it |
-|---|---|---|---|
-| Money (centavos) | integer | ±(2^53 - 1), about 90 trillion pesos, in and out | `MoneyError` |
-| Quantity | millionths | 999999999999.999999; above 0 | `MoneyError` |
-| Discount percent | ten-thousandths | above 0, at most 100, 4 decimals | `MoneyError` |
-| Tax rate | ten-thousandths | from 0 to 9.9999, 4 decimals | `MoneyError` |
-| Unit price with its modifiers | integer | ±(2^53 - 1) centavos | `MoneyError` |
-| Count (times a modifier is taken, number of a check) | integer | 1 to 9,999 | `MoneyError` |
+| Value                                                | Read as         | Exact up to                                      | Beyond it    |
+| ---------------------------------------------------- | --------------- | ------------------------------------------------ | ------------ |
+| Money (centavos)                                     | integer         | ±(2^53 - 1), about 90 trillion pesos, in and out | `MoneyError` |
+| Quantity                                             | millionths      | 999999999999.999999; above 0                     | `MoneyError` |
+| Discount percent                                     | ten-thousandths | above 0, at most 100, 4 decimals                 | `MoneyError` |
+| Tax rate                                             | ten-thousandths | from 0 to 9.9999, 4 decimals                     | `MoneyError` |
+| Unit price with its modifiers                        | integer         | ±(2^53 - 1) centavos                             | `MoneyError` |
+| Count (times a modifier is taken, number of a check) | integer         | 1 to 9,999                                       | `MoneyError` |
 
 These are the limits of the contract (`MONEY_LIMITS`; contract sections 1 and 4), and the
 server's models enforce the same ones: nothing is ever rounded to fit, and what one side

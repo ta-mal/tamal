@@ -3,18 +3,18 @@
 The Tamal API contract: the request and response models shared by the app and the backend.
 Read `docs/tamal/03-api-contract.md` first.
 
-| Module | What is in it |
-|---|---|
-| `common` | Wire types: centavos, decimal strings, pages, the error body |
+| Module        | What is in it                                                                   |
+| ------------- | ------------------------------------------------------------------------------- |
+| `common`      | Wire types: centavos, decimal strings, pages, the error body                    |
 | `permissions` | Roles and what each may do (the app's navigation and the API's checks use this) |
-| `identity` | `Me`, locations, settings, staff, PIN verifier, devices |
-| `catalog` | Menu, modifier groups, areas, tables, stations |
-| `pos` | Orders, checks, payments, the order trail, cash shifts |
-| `sync` | Snapshot, pull and push |
-| `money` | The money rules as code (the reference implementation) |
-| `inventory` | Ingredients, recipes, the stock ledger, production, waste, counts, variance |
-| `purchasing` | Suppliers, purchases, capture, the suggested order list |
-| `finance` | Dish costing, expenses, payroll, the income statement, reports, alerts, files |
+| `identity`    | `Me`, locations, settings, staff, PIN verifier, devices                         |
+| `catalog`     | Menu, modifier groups, areas, tables, stations                                  |
+| `pos`         | Orders, checks, payments, the order trail, cash shifts                          |
+| `sync`        | Snapshot, pull and push                                                         |
+| `money`       | The money rules as code (the reference implementation)                          |
+| `inventory`   | Ingredients, recipes, the stock ledger, production, waste, counts, variance     |
+| `purchasing`  | Suppliers, purchases, capture, the suggested order list                         |
+| `finance`     | Dish costing, expenses, payroll, the income statement, reports, alerts, files   |
 
 - `openapi/tamal.v1.json`: the contract of record, exported from `apps/mock-api`. Generated:
   do not edit it by hand. `packages/api-client` is generated from it in turn.

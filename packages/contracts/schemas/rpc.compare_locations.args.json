@@ -15,10 +15,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "title": "Period",
       "type": "object"
     }
@@ -42,14 +39,7 @@
       "title": "Location Ids"
     },
     "metric": {
-      "enum": [
-        "net_sales",
-        "tickets",
-        "avg_ticket",
-        "guests",
-        "food_cost_pct",
-        "units"
-      ],
+      "enum": ["net_sales", "tickets", "avg_ticket", "guests", "food_cost_pct", "units"],
       "title": "Metric",
       "type": "string"
     },
@@ -76,10 +66,7 @@
       "title": "Period"
     }
   },
-  "required": [
-    "metric",
-    "period"
-  ],
+  "required": ["metric", "period"],
   "title": "CompareLocationsArgs",
   "type": "object"
 }
