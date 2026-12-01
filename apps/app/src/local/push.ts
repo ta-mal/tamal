@@ -114,7 +114,7 @@ export const PUSH_TIMINGS: PushTimings = {
 };
 
 /** The most documents in one push. Halved when a push is too much, doubled back as they pass. */
-const MOST_DOCUMENTS = 100;
+const MOST_DOCUMENTS_IN_A_PUSH = 100;
 /** Batches in one run. More wait for the next cycle, after a pull. */
 const MOST_BATCHES = 20;
 
@@ -130,6 +130,8 @@ export interface PusherOptions {
   /** Between 0 and 1, for the jitter. */
   random?: () => number;
   timings?: Partial<PushTimings>;
+  /** The most documents in one push. Default: 100. */
+  maxDocuments?: number;
 }
 
 /** What to do after a push that did not get through. */
@@ -147,6 +149,7 @@ export function createPusher(options: PusherOptions): Pusher {
   const now = options.now ?? Date.now;
   const random = options.random ?? Math.random;
   const timings = { ...PUSH_TIMINGS, ...options.timings };
+  const MOST_DOCUMENTS = Math.max(1, options.maxDocuments ?? MOST_DOCUMENTS_IN_A_PUSH);
   const listeners = new Set<() => void>();
   let state: PushState = {
     phase: 'idle',

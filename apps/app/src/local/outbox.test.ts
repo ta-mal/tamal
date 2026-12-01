@@ -364,6 +364,26 @@ describe('a shift and what points at it', () => {
     expect(batch.request.shifts[0]?.status).toBe('closed');
   });
 
+  it('holds the closed shift back when a payment of it is left behind for size, not for count', async () => {
+    const { local, cashier, shift, sell } = await withDrawer();
+    const first = await sell();
+    await sell();
+    await local.outbox.settle(await waitingBatch(local, { maxDocuments: 1 }), [
+      { entity: 'shift', id: shift.id, outcome: 'applied' },
+    ]);
+    await cashier.closeShift(shift.id, { countedCash: centavos(1000) });
+    const whole = await waitingBatch(local);
+    expect(whole.sent).toHaveLength(3);
+    await local.outbox.release();
+
+    // Room for the first order and for the small shift document, not for the second order.
+    const bytesOf = (doc: unknown) => new TextEncoder().encode(JSON.stringify(doc)).length;
+    const room = bytesOf(whole.request.orders[0]) + bytesOf(whole.request.shifts[0]) + 10;
+    const batch = await waitingBatch(local, { maxBytes: room });
+    expect(batch.sent.map((sent) => sent.id)).toEqual([first.id]);
+    expect(batch.more).toBe(true);
+  });
+
   it('does not let a refused order hold its shift back for ever', async () => {
     const { local, cashier, shift, sell } = await withDrawer();
     const order = await sell();
