@@ -335,6 +335,7 @@ describe('what is refused instead of rounded', () => {
   it('states its limits', () => {
     expect(MONEY_LIMITS).toEqual({
       maxCentavos: 9007199254740991,
+      maxCount: 9999,
       qty: { wholeDigits: 12, decimals: 6 },
       percent: { wholeDigits: 3, decimals: 4 },
       rate: { wholeDigits: 1, decimals: 4 },
@@ -393,14 +394,60 @@ describe('what is refused instead of rounded', () => {
     expect(withLine({ tax_rate: '9.9999' })).not.toThrow();
   });
 
-  it('a negative tax rate, when the server refuses it: the tax would be negative', () => {
-    expect(withLine({ tax_rate: '-0.1' })).toThrow(MoneyError);
-    expect(withLine({ tax_rate: '-1' })).toThrow(/division by zero/);
+  it('a negative tax rate, however small the line', () => {
+    for (const rate of ['-0.0001', '-0.1', '-1', '-9.9999']) {
+      expect(withLine({ tax_rate: rate }), rate).toThrow(/tax_rate cannot be negative/);
+      expect(withLine({ tax_rate: rate, unit_price: 4 }), rate).toThrow(MoneyError);
+      expect(() => taxIncluded(centavos(100), decimal(rate))).toThrow(/rate cannot be negative/);
+    }
+    expect(withLine({ tax_rate: '0' })).not.toThrow();
+    expect(withLine({ tax_rate: '-0' })).not.toThrow(); // zero, written oddly
   });
 
-  it('a modifier taken zero times, or a fraction of a time', () => {
+  it('a modifier taken zero times, a fraction of a time, or more than 9,999 times', () => {
     expect(withLine({ modifiers: [modifier(1, 500, 0)] })).toThrow(MoneyError);
     expect(withLine({ modifiers: [modifier(1, 500, 1.5)] })).toThrow(MoneyError);
+    expect(withLine({ modifiers: [modifier(1, 5, 10_000)] })).toThrow(/from 1 to 9999/);
+    expect(lineGross({ ...line(1, 100, '2'), modifiers: [modifier(1, 5, 9999)] })).toBe(100190);
+  });
+
+  it('a check whose number is not 1 to 9,999', () => {
+    const numbered = (seq: number) => () =>
+      computeOrder(order([line(1, 2800)], { checks: [{ ...check(1), seq }] }));
+    for (const seq of [0, -1, 10_000, 1.5, MAX])
+      expect(numbered(seq), String(seq)).toThrow(MoneyError);
+    expect(numbered(9999)).not.toThrow();
+  });
+
+  it('a unit price that, with its modifiers, is beyond 2^53 - 1 centavos either way', () => {
+    const priced = (price: number, ...mods: ReturnType<typeof modifier>[]) =>
+      withLine({ unit_price: price, modifiers: mods });
+    expect(priced(MAX, modifier(1, 1))).toThrow(/must stay within 2\^53 - 1/);
+    expect(priced(0, modifier(1, -MAX, 2))).toThrow(MoneyError);
+    expect(priced(0, modifier(1, -MAX), modifier(2, -1))).toThrow(MoneyError);
+    // the line that used to run the server's arithmetic out of digits
+    expect(priced(0, { ...modifier(1, -MAX), qty: 1_110_223_024_626 })).toThrow(MoneyError);
+    // at the limit itself, with the largest quantity there is: a gross of 0, or refused as
+    // an amount (not as a unit price) when it is above zero
+    const widest = line(1, 0, '999999999999.999999');
+    expect(lineGross({ ...widest, modifiers: [modifier(1, -MAX)] })).toBe(0);
+    expect(() => lineGross({ ...widest, unit_price: centavos(MAX) })).toThrow(/gross would be/);
+    expect(lineGross({ ...line(1, MAX, '0.000001') })).toBe(9007199255); // 9007199254.74
+  });
+
+  it('null where a field may only be left out', () => {
+    expect(withLine({ modifiers: [{ ...modifier(1, 500), qty: null }] })).toThrow(MoneyError);
+    expect(withLine({ modifiers: [{ ...modifier(1, 500), price_delta: null }] })).toThrow(
+      MoneyError,
+    );
+    expect(withLine({ modifiers: null })).toThrow(/must be a list/);
+    const partly = (patch: object) => () =>
+      computeOrder({ ...order([line(1, 2800)], { payments: [pay(1, 1, 'card', 100)] }), ...patch });
+    expect(partly({ lines: null })).toThrow(/must be a list/);
+    expect(partly({ payments: null })).toThrow(/must be a list/);
+    expect(partly({ split_mode: null })).toThrow(/unknown split_mode/);
+    expect(partly({ split_mode: 'half' })).toThrow(/unknown split_mode/);
+    expect(partly({})).not.toThrow();
   });
 
   it('a line or a payment that points at a check the order does not have', () => {
@@ -435,14 +482,7 @@ describe('what is refused instead of rounded', () => {
     expect(paidWith({ tendered: 5000, change: 2000 })).toThrow(/tendered must equal/);
     expect(paidWith({ tendered: 5000, change: 2200 })).not.toThrow();
     expect(paidWith({ tendered: 2800 })).not.toThrow();
-  });
-
-  it('a line with more digits than the server computes with, as the server does', () => {
-    // -(2^53 - 1) x 1110223024626 is just past -10^28: the exact gross would be 0
-    const past = { ...modifier(1, -MAX), qty: 1_110_223_024_626 };
-    expect(withLine({ unit_price: 0, modifiers: [past] })).toThrow(/more digits than the server/);
-    const within = { ...modifier(1, -MAX), qty: 1_110_223_024_625 };
-    expect(lineGross({ ...line(1, 0), modifiers: [within] })).toBe(0);
+    expect(paidWith({ tip: null })).toThrow(MoneyError);
   });
 });
 

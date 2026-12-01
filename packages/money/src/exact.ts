@@ -21,22 +21,28 @@ export interface DecimalLimits {
 }
 
 /**
- * The limits of each decimal, the same as `tamal_contracts.common` (`Qty`, `Pct`, `Rate`).
+ * The limits of the contract, the same as `tamal_contracts.common` (`Cents`, `Count`, `Qty`,
+ * `Pct`, `Rate`) and the models of an order: what is outside them is refused on both sides.
  * Zeros that change nothing ("01.50") are not counted, as on the server.
  */
 export const MONEY_LIMITS = {
-  /** Largest amount, in centavos, in or out: 2^53 - 1. */
+  /**
+   * Largest amount, in centavos, in or out: 2^53 - 1. Also the largest unit price with its
+   * modifiers, above or below zero.
+   */
   maxCentavos: Number.MAX_SAFE_INTEGER,
+  /** Largest count: how many times a modifier is taken, and the number (`seq`) of a check. */
+  maxCount: 9999,
   /** A quantity: above 0, up to 999999999999.999999. */
   qty: { wholeDigits: 12, decimals: 6 },
   /** A discount percentage: above 0, up to 100, 4 decimals. */
   percent: { wholeDigits: 3, decimals: 4 },
-  /** A tax rate: up to 9.9999, 4 decimals. */
+  /** A tax rate: from 0 to 9.9999, 4 decimals. */
   rate: { wholeDigits: 1, decimals: 4 },
 } as const satisfies Record<string, number | DecimalLimits>;
 
 const PLAIN_DECIMAL = /^(-?)([0-9]+)(?:\.([0-9]+))?$/;
-const MAX_CENTAVOS = BigInt(Number.MAX_SAFE_INTEGER);
+export const MAX_CENTAVOS = BigInt(Number.MAX_SAFE_INTEGER);
 
 export function scaleOf(limits: DecimalLimits): bigint {
   return 10n ** BigInt(limits.decimals);
@@ -98,15 +104,22 @@ export function sum(values: Iterable<bigint>): bigint {
   return total;
 }
 
-/** A whole number a JavaScript `number` carries exactly, at least `least`, as a bigint. */
-export function integer(value: unknown, what: string, least = -MAX_CENTAVOS): bigint {
+/** A whole number a JavaScript `number` carries exactly, from `least` to `most`, as a bigint. */
+export function integer(
+  value: unknown,
+  what: string,
+  least = -MAX_CENTAVOS,
+  most = MAX_CENTAVOS,
+): bigint {
   if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
     throw new MoneyError(
       `${what} is ${String(value)}: not a whole number within ±(2^53 - 1), so it is not exact`,
     );
   }
   const exact = BigInt(value);
-  if (exact < least) throw new MoneyError(`${what} is ${value}: it cannot be below ${least}`);
+  if (exact < least || exact > most) {
+    throw new MoneyError(`${what} is ${value}: it must be from ${least} to ${most}`);
+  }
   return exact;
 }
 

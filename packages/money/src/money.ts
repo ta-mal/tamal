@@ -41,6 +41,7 @@ import {
   divideHalfUp,
   fraction,
   integer,
+  MAX_CENTAVOS,
   min,
   MONEY_LIMITS,
   MoneyError,
@@ -52,13 +53,7 @@ import {
 const QTY_ONE = scaleOf(MONEY_LIMITS.qty);
 const HUNDRED_PERCENT = 100n * scaleOf(MONEY_LIMITS.percent);
 const RATE_ONE = scaleOf(MONEY_LIMITS.rate);
-/**
- * The server multiplies with 28 significant digits (Python's `Decimal`) and refuses a line
- * whose qty x unit price rounds to 10^28 centavos or more, even a negative one that would end
- * as a gross of 0. No sale comes near; the same line is refused here so the two never differ.
- * In millionths of a centavo, and doubled so the half that rounds up is a whole number.
- */
-const TWICE_THE_SERVER_LIMIT = (2n * 10n ** 28n - 1n) * QTY_ONE;
+const MAX_COUNT = BigInt(MONEY_LIMITS.maxCount);
 
 // The facts, read and checked ------------------------------------------------------------------
 
@@ -120,19 +115,45 @@ function readDiscount(discount: Discount | null | undefined, where: string): Dis
   throw new MoneyError(`${where}: unknown kind of discount ${JSON.stringify(kind)}`);
 }
 
+/** A field the contract lets a client leave out. `null` is not left out: it is refused. */
+function orDefault(value: unknown, whenLeftOut: number): unknown {
+  return value === undefined ? whenLeftOut : value;
+}
+
+/** A list the contract lets a client leave out, which then is empty. */
+function listOf<T>(value: readonly T[] | undefined, what: string): readonly T[] {
+  if (value === undefined) return [];
+  const given: unknown = value;
+  if (!Array.isArray(given)) throw new MoneyError(`${what} must be a list`);
+  return value;
+}
+
+/** A tax rate: never negative, or the tax inside a price would be negative too. */
+function readRate(rate: unknown, what: string): bigint {
+  const exact = scaled(rate, MONEY_LIMITS.rate, what);
+  if (exact < 0n) throw new MoneyError(`${what} cannot be negative`);
+  return exact;
+}
+
 function readLine(line: OrderLine): LineFacts {
   const where = `line ${line.id}`;
   const qty = scaled(line.qty, MONEY_LIMITS.qty, `${where}: qty`);
   if (qty <= 0n) throw new MoneyError(`${where}: qty must be above 0; to remove a line, void it`);
   let unit = integer(line.unit_price, `${where}: unit_price`, 0n);
-  for (const modifier of line.modifiers ?? []) {
-    const delta = integer(modifier.price_delta ?? 0, `${where}: modifier price_delta`);
-    unit += delta * integer(modifier.qty ?? 1, `${where}: modifier qty`, 1n);
+  for (const modifier of listOf(line.modifiers, `${where}: modifiers`)) {
+    const delta = integer(orDefault(modifier.price_delta, 0), `${where}: modifier price_delta`);
+    const times = integer(orDefault(modifier.qty, 1), `${where}: modifier qty`, 1n, MAX_COUNT);
+    unit += delta * times;
+  }
+  // What one unit costs is centavos too. Bounded, qty x unit stays far inside the 28 digits
+  // the server multiplies with (Python's Decimal), whatever the quantity.
+  if (abs(unit) > MAX_CENTAVOS) {
+    throw new MoneyError(`${where}: unit_price plus the modifiers must stay within 2^53 - 1`);
   }
   return {
     qty,
     unit,
-    rate: scaled(line.tax_rate, MONEY_LIMITS.rate, `${where}: tax_rate`),
+    rate: readRate(line.tax_rate, `${where}: tax_rate`),
     discount: readDiscount(line.discount, `${where}: discount`),
   };
 }
@@ -140,7 +161,7 @@ function readLine(line: OrderLine): LineFacts {
 function readPayment(payment: Payment): PaymentFacts {
   const where = `payment ${payment.id}`;
   const amount = integer(payment.amount, `${where}: amount`, 1n);
-  const tip = integer(payment.tip ?? 0, `${where}: tip`, 0n);
+  const tip = integer(orDefault(payment.tip, 0), `${where}: tip`, 0n);
   const change = payment.change == null ? 0n : integer(payment.change, `${where}: change`, 0n);
   if (payment.tendered != null) {
     const tendered = integer(payment.tendered, `${where}: tendered`, 1n);
@@ -198,11 +219,7 @@ function taxExact(net: bigint, rate: bigint): bigint {
 }
 
 function grossExact(line: LineFacts): bigint {
-  const product = line.qty * line.unit; // millionths of a centavo
-  if (2n * abs(product) >= TWICE_THE_SERVER_LIMIT) {
-    throw new MoneyError('qty x unit price has more digits than the server computes with');
-  }
-  const gross = divideHalfUp(product, QTY_ONE);
+  const gross = divideHalfUp(line.qty * line.unit, QTY_ONE);
   return gross > 0n ? gross : 0n;
 }
 
@@ -269,7 +286,7 @@ export function allocate(total: Centavos, weights: readonly Centavos[]): Centavo
 
 /** The IVA inside an amount that already includes it. */
 export function taxIncluded(net: Centavos, rate: DecimalString): Centavos {
-  const tax = taxExact(integer(net, 'net'), scaled(rate, MONEY_LIMITS.rate, 'rate'));
+  const tax = taxExact(integer(net, 'net'), readRate(rate, 'rate'));
   return carried(tax, 'tax') as Centavos;
 }
 
@@ -295,15 +312,19 @@ export function checkStatus(totals: Totals): CheckStatus {
  * by `created_at`, then `id`, as every merged document has them (contract section 4, rule 5).
  */
 export function computeOrder(order: Order): Order {
-  const orderLines = order.lines ?? [];
-  const payments = order.payments ?? [];
+  const orderLines = listOf(order.lines, 'lines');
+  const payments = listOf(order.payments, 'payments');
+  const splitMode: unknown = order.split_mode;
+  if (![undefined, 'none', 'by_item', 'equal'].includes(splitMode as string | undefined)) {
+    throw new MoneyError(`unknown split_mode ${JSON.stringify(splitMode)}`);
+  }
   const checkIds = unique(
     order.checks.map((check) => check.id),
     'check id',
   );
   if (checkIds.size === 0) throw new MoneyError('an order has at least one check');
   unique(
-    order.checks.map((check) => integer(check.seq, `check ${check.id}: seq`, 1n)),
+    order.checks.map((check) => integer(check.seq, `check ${check.id}: seq`, 1n, MAX_COUNT)),
     'check seq',
   );
   unique(

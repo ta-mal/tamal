@@ -5,9 +5,8 @@
  *   `created_at` then `id`, checks numbered as the server numbers them): fractional
  *   quantities, modifiers, line and order discounts, voids, splits by item and in equal
  *   parts, payments with tips, change and reversals.
- * - `aHostileOrder()`: the same, with one to three facts replaced by a value at or beyond a
- *   limit of the contract. Either both implementations refuse it, or both give the same
- *   amounts.
+ *
+ * Orders with a fact at or beyond a limit of the contract are in `limits.ts`.
  *
  * Every decimal is built from an integer and written as text, never from a float.
  */
@@ -26,8 +25,6 @@ import {
 import fc from 'fast-check';
 import { computeOrder } from '../index';
 import { id, noAmounts, noTotals, STAFF, T0 } from './build';
-
-const MAX = Number.MAX_SAFE_INTEGER;
 
 /** `units` / 10^decimals as the shortest plain decimal: (350000n, 6) is "0.35". */
 export function fromUnits(units: bigint, decimals: number): string {
@@ -95,6 +92,8 @@ export interface OrderSize {
   /** How many lines at most (default 12). */
   maxLines?: number;
   minLines?: number;
+  /** How many payments at least (default 0), before the ones that settle a check. */
+  minPayments?: number;
   /** Amounts near the largest the contract carries, instead of restaurant prices. */
   large?: boolean;
 }
@@ -203,7 +202,7 @@ function aSeed(size: OrderSize): fc.Arbitrary<OrderSeed> {
     checksReversed: fc.boolean(),
     modePick: fc.nat(9),
     discount: aDiscount(large),
-    payments: fc.array(aPayment(large), { maxLength: 4 }),
+    payments: fc.array(aPayment(large), { minLength: size.minPayments ?? 0, maxLength: 4 }),
     settle: fc.array(oneIn(3), { minLength: 7, maxLength: 7 }),
     allVoided: oneIn(25),
   });
@@ -373,128 +372,4 @@ function build(seed: OrderSeed): Order {
 /** An order a restaurant could have, as a device has it before it computes. */
 export function anOrder(size: OrderSize = {}): fc.Arbitrary<Order> {
   return aSeed(size).map(build);
-}
-
-// Values at and beyond the limits --------------------------------------------------------------
-
-const HOSTILE_QTY: unknown[] = [
-  ...['0', '-1', '-0.5', '0.0000001', '0.000001', '0.0000000', '00', '999999999999.999999'],
-  ...['1000000000000', '123456789012', '1234567890123', '0000000000001.5000000', '0.1234567'],
-  ...['1e3', '', '1.', '.5', '+1', ' 1', '1 ', '1\n', 'NaN', '１', '1,5', null],
-];
-const HOSTILE_RATE: unknown[] = [
-  ...['-1', '-0.0001', '-0.5', '-0.9999', '-2', '-9.9999', '9.9999', '10', '1', '0.00001'],
-  ...['0.16000', '00.16', `0.16${'0'.repeat(40)}`, '0.16 ', 'x', null],
-];
-const HOSTILE_PERCENT: unknown[] = [
-  ...['0', '0.0000', '100', '100.0000', '100.0001', '0.0001', '99.9999', '1000', '-5'],
-  ...['0.00001', '33.3333', `50.${'0'.repeat(32)}`, '100.00000', '0100', '%', null],
-];
-const HOSTILE_CENTAVOS: unknown[] = [0, 1, -1, MAX, MAX - 1, -MAX, MAX + 1, 2 ** 52, 1.5, 1e21];
-const HOSTILE_COUNT: unknown[] = [0, 1, 2, -1, MAX, 1_110_223_024_625, 1_110_223_024_626, 1.5];
-
-type Mutation = (order: Order) => Order;
-
-function patchLine(pickLine: number, patch: (line: OrderLine) => object): Mutation {
-  return (order) => {
-    const lines = order.lines ?? [];
-    if (lines.length === 0) return order;
-    const target = pickLine % lines.length;
-    return {
-      ...order,
-      lines: lines.map((line, n) => (n === target ? { ...line, ...patch(line) } : line)),
-    };
-  };
-}
-
-function patchPayment(pickPayment: number, patch: (payment: Payment) => object): Mutation {
-  return (order) => {
-    const payments = order.payments ?? [];
-    if (payments.length === 0) return order;
-    const target = pickPayment % payments.length;
-    return {
-      ...order,
-      payments: payments.map((payment, n) =>
-        n === target ? { ...payment, ...patch(payment) } : payment,
-      ),
-    };
-  };
-}
-
-export function aHostileDiscount(): fc.Arbitrary<unknown> {
-  const base = { reason_code: 'promo', at: T0, by: STAFF };
-  return fc.oneof(
-    fc.constantFrom(...HOSTILE_PERCENT).map((percent) => ({ ...base, kind: 'percent', percent })),
-    fc.constantFrom(...HOSTILE_CENTAVOS).map((amount) => ({ ...base, kind: 'amount', amount })),
-    fc.constantFrom<unknown>(
-      { ...base, kind: 'courtesy' },
-      { ...base, kind: 'courtesy', percent: '10' },
-      { ...base, kind: 'courtesy', amount: 100 },
-      { ...base, kind: 'courtesy', percent: null, amount: null },
-      { ...base, kind: 'percent', percent: '10', amount: 100 },
-      { ...base, kind: 'percent' },
-      { ...base, kind: 'amount', amount: 100, percent: '10' },
-      { ...base, kind: 'amount' },
-      { ...base, kind: 'half' },
-      null,
-    ),
-  );
-}
-
-function aMutation(): fc.Arbitrary<Mutation> {
-  const pick = fc.nat(1000);
-  const centavos = fc.oneof(fc.constantFrom(...HOSTILE_CENTAVOS), fc.maxSafeNat());
-  const modifier = (extra: object): object => ({
-    modifiers: [{ group_id: id(4, 0), option_id: id(5, 0), name: 'Mod', ...extra }],
-  });
-  return fc.oneof(
-    fc
-      .tuple(
-        pick,
-        fc.oneof(
-          fc.constantFrom(...HOSTILE_QTY),
-          fc.bigInt({ min: 1n, max: 10n ** 18n - 1n }).map((units) => fromUnits(units, 6)),
-        ),
-      )
-      .map(([n, qty]) => patchLine(n, () => ({ qty }))),
-    fc.tuple(pick, centavos).map(([n, price]) => patchLine(n, () => ({ unit_price: price }))),
-    fc
-      .tuple(pick, fc.constantFrom(...HOSTILE_RATE))
-      .map(([n, rate]) => patchLine(n, () => ({ tax_rate: rate }))),
-    fc
-      .tuple(pick, centavos, fc.constantFrom(...HOSTILE_COUNT))
-      .map(([n, delta, qty]) => patchLine(n, () => modifier({ price_delta: delta, qty }))),
-    fc
-      .tuple(pick, fc.constantFrom(...HOSTILE_COUNT))
-      .map(([n, qty]) => patchLine(n, () => modifier({ price_delta: -MAX, qty }))),
-    fc.tuple(pick, aHostileDiscount()).map(([n, discount]) => patchLine(n, () => ({ discount }))),
-    aHostileDiscount().map(
-      (discount): Mutation =>
-        (order) =>
-          ({ ...order, discount }) as Order,
-    ),
-    fc.tuple(pick, centavos).map(([n, amount]) => patchPayment(n, () => ({ amount }))),
-    fc
-      .tuple(pick, fc.constantFrom(...HOSTILE_CENTAVOS))
-      .map(([n, tip]) => patchPayment(n, () => ({ tip }))),
-    fc
-      .tuple(pick, fc.constantFrom(...HOSTILE_CENTAVOS), fc.constantFrom(...HOSTILE_CENTAVOS, null))
-      .map(([n, tendered, change]) => patchPayment(n, () => ({ tendered, change }))),
-    fc.tuple(pick, fc.integer({ min: 0, max: 3 })).map(([n, change]) =>
-      patchPayment(n, (payment) => ({
-        tendered: payment.amount + (payment.tip ?? 0) + change,
-        change,
-      })),
-    ),
-  );
-}
-
-/** An order with one to three facts at or beyond a limit of the contract. */
-export function aHostileOrder(): fc.Arbitrary<Order> {
-  return fc
-    .tuple(
-      anOrder({ minLines: 1, maxLines: 4 }),
-      fc.array(aMutation(), { minLength: 1, maxLength: 3 }),
-    )
-    .map(([order, mutations]) => mutations.reduce((current, mutate) => mutate(current), order));
 }

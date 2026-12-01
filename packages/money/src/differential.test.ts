@@ -1,4 +1,11 @@
-import { centavos, type Centavos, decimal, type Discount, type Order } from '@tamal/api-client';
+import {
+  centavos,
+  type Centavos,
+  decimal,
+  type DecimalString,
+  type Discount,
+  type Order,
+} from '@tamal/api-client';
 import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -12,14 +19,22 @@ import {
   taxIncluded,
   totalsMatch,
 } from './index';
-import { aHostileDiscount, aHostileOrder, anOrder, fromUnits } from './testing/arbitraries';
-import { line, modifier, order as anOrderOf } from './testing/build';
+import { anOrder, fromUnits } from './testing/arbitraries';
+import { check, line, modifier, order as anOrderOf } from './testing/build';
+import {
+  aBrokenDiscount,
+  aDiscountAtALimit,
+  anOrderAtItsLimits,
+  anOrderBeyondALimit,
+  anOrderOfAnySize,
+} from './testing/limits';
 import { canAskPython, type Reference, startReference } from './testing/reference';
 
 /**
  * The TypeScript engine against the server's (`tamal_contracts.money`, in Python), on random
  * orders: every amount of every line, of every check and of the order must be the same
- * centavo, and what one refuses the other must refuse.
+ * centavo. An order with a fact beyond a limit of the contract must be refused by each of the
+ * two, and one with facts exactly at a limit computed by each (`testing/limits.ts`).
  *
  * The orders are random but always the same ones: the seed is fixed, so a failure in CI is the
  * same failure on a laptop. fast-check prints the smallest order that fails. To look further:
@@ -39,7 +54,8 @@ const runs = (divisor: number): fc.Parameters<unknown> => ({
   numRuns: Math.ceil(RUNS / divisor),
 });
 
-const MAX = BigInt(Number.MAX_SAFE_INTEGER);
+const MAX_SAFE = Number.MAX_SAFE_INTEGER;
+const MAX = BigInt(MAX_SAFE);
 const exact = (text: string): boolean => BigInt(text) >= -MAX && BigInt(text) <= MAX;
 
 /** Every amount the rules compute, by id, so two documents can be compared field by field. */
@@ -117,13 +133,36 @@ describe.skipIf(!canAskPython)('against the Python reference', () => {
     expect(seen.computed).toBeGreaterThan(0);
   }, 300_000);
 
-  it('refuses exactly the orders the server refuses, at every limit', async () => {
+  it('refuses, as the server does, every order with one fact beyond a limit', async () => {
+    await fc.assert(
+      fc.asyncProperty(anOrderBeyondALimit(), async (order) => {
+        // Not "the two agree": each one must refuse, so neither can let a fact through.
+        const answer = await python.ask('order', { order });
+        expect(answer.ok, 'the server computed an order beyond a limit').toBe(false);
+        expect(() => computeOrder(order)).toThrow(MoneyError);
+      }),
+      runs(2),
+    );
+  }, 300_000);
+
+  it('computes, as the server does, every order with facts exactly at a limit', async () => {
+    await fc.assert(
+      fc.asyncProperty(anOrderAtItsLimits(), async (order) => {
+        const answer = await python.ask('order', { order });
+        if (!answer.ok) throw new Error(`the server refuses a valid order: ${answer.error}`);
+        expect(moneyOf(computeOrder(order))).toEqual(moneyOf(answer.order));
+      }),
+      runs(2),
+    );
+  }, 300_000);
+
+  it('refuses amounts beyond 2^53 - 1 centavos when the server does, and only then', async () => {
     seen.computed = 0;
     seen.refused = 0;
-    await fc.assert(fc.asyncProperty(aHostileOrder(), agreeOn), runs(1));
-    // The generator must keep reaching both sides of the limits.
-    expect(seen.computed).toBeGreaterThan(RUNS / 10);
-    expect(seen.refused).toBeGreaterThan(RUNS / 10);
+    await fc.assert(fc.asyncProperty(anOrderOfAnySize(), agreeOn), runs(2));
+    // The generator must keep reaching both sides of the largest amount.
+    expect(seen.computed).toBeGreaterThan(RUNS / 100);
+    expect(seen.refused).toBeGreaterThan(RUNS / 100);
   }, 300_000);
 
   it('pushes what it computed without a totals_mismatch', async () => {
@@ -150,25 +189,31 @@ describe.skipIf(!canAskPython)('against the Python reference', () => {
     expect(answer).toMatchObject({ ok: true, flags: ['totals_mismatch'] });
   });
 
-  it('refuses a line at the edge of the 28 digits the server computes with, and not before', async () => {
-    // qty 0.5 x a unit price of -(2 x 10^28 - 1) centavos is -(10^28 - 0.5): the server rounds
-    // it to 10^28 and gives up. Two centavos less and the line is a gross of 0 on both sides.
-    const lineOf = (twiceTheProduct: bigint): Order =>
-      anOrderOf([
-        {
-          ...line(1, 0, '0.5'),
-          modifiers: [
-            { ...modifier(1, -Number.MAX_SAFE_INTEGER), qty: Number(twiceTheProduct / MAX) },
-            modifier(2, -Number(twiceTheProduct % MAX)),
-          ],
-        },
-      ]);
+  it('agrees on the four cases the contract used to let through', async () => {
+    const one = line(1, 2800, '2');
+    const refusedByBoth = async (order: Order): Promise<void> => {
+      const answer = await python.ask('order', { order });
+      expect(answer.ok).toBe(false);
+      expect(() => computeOrder(order)).toThrow(MoneyError);
+    };
+    // 1. a JSON number where a decimal string belongs
+    await refusedByBoth(anOrderOf([{ ...one, qty: 2 as unknown as DecimalString }]));
+    // 2. a negative tax rate: on 4 centavos the tax came out as 0, and -1 divided by zero
+    await refusedByBoth(anOrderOf([line(1, 4, '1', { rate: '-0.1' })]));
+    await refusedByBoth(anOrderOf([line(1, 2800, '1', { rate: '-1' })]));
+    // 3. a unit price so far below zero that the server's arithmetic ran out of digits
+    const absurd = { ...modifier(1, -Number.MAX_SAFE_INTEGER), qty: 1_110_223_024_626 };
+    await refusedByBoth(anOrderOf([{ ...line(1, 0), modifiers: [absurd] }]));
+    await refusedByBoth(anOrderOf([{ ...line(1, 0), modifiers: [modifier(1, -MAX_SAFE, 2)] }]));
+    // 4. a count no document can carry
+    await refusedByBoth(anOrderOf([{ ...one, modifiers: [modifier(1, 0, 10_000)] }]));
+    await refusedByBoth(anOrderOf([one], { checks: [{ ...check(1), seq: 10_000 }] }));
+    // and the widest line there is computes on both sides: a gross of 0
     seen.computed = 0;
-    seen.refused = 0;
-    await agreeOn(lineOf(2n * 10n ** 28n - 1n));
-    expect(seen).toEqual({ computed: 0, refused: 1 });
-    await agreeOn(lineOf(2n * 10n ** 28n - 3n));
-    expect(seen).toEqual({ computed: 1, refused: 1 });
+    await agreeOn(
+      anOrderOf([{ ...line(1, 0, '999999999999.999999'), modifiers: [modifier(1, -MAX_SAFE)] }]),
+    );
+    expect(seen.computed).toBe(1);
   });
 
   const anyCentavos = fc.oneof(fc.maxSafeInteger(), fc.integer({ min: -1000, max: 100_000 }));
@@ -220,19 +265,30 @@ describe.skipIf(!canAskPython)('against the Python reference', () => {
     await fc.assert(
       fc.asyncProperty(anyCentavos, rate, async (net, text) => {
         const answer = await python.ask('tax_included', { net: String(net), rate: text });
+        if (text.startsWith('-')) expect(answer.ok, `a rate of ${text}`).toBe(false);
         agreeOnResult(answer, () => taxIncluded(net as Centavos, decimal(text)));
       }),
       runs(5),
     );
   }, 120_000);
 
-  it('applies a discount like the server', async () => {
+  it('applies a discount like the server, and refuses the same ones', async () => {
+    const ask = (base: number, discount: unknown) =>
+      python.ask('discount_amount', { base: String(base), discount });
     await fc.assert(
-      fc.asyncProperty(anyCentavos, aHostileDiscount(), async (base, discount) => {
-        const answer = await python.ask('discount_amount', { base: String(base), discount });
+      fc.asyncProperty(anyCentavos, aDiscountAtALimit(), async (base, discount) => {
+        const answer = await ask(base, discount);
+        expect(answer.ok).toBe(true);
         agreeOnResult(answer, () => discountAmount(base as Centavos, discount as Discount | null));
       }),
-      runs(5),
+      runs(10),
+    );
+    await fc.assert(
+      fc.asyncProperty(anyCentavos, aBrokenDiscount(), async (base, discount) => {
+        expect((await ask(base, discount)).ok).toBe(false);
+        expect(() => discountAmount(base as Centavos, discount as Discount)).toThrow(MoneyError);
+      }),
+      runs(10),
     );
   }, 120_000);
 

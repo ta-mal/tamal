@@ -68,19 +68,22 @@ when it goes out, checked both times. Nothing in between can overflow.
 | Money (centavos) | integer | ±(2^53 - 1), about 90 trillion pesos, in and out | `MoneyError` |
 | Quantity | millionths | 999999999999.999999; above 0 | `MoneyError` |
 | Discount percent | ten-thousandths | above 0, at most 100, 4 decimals | `MoneyError` |
-| Tax rate | ten-thousandths | 9.9999, 4 decimals | `MoneyError` |
-| Modifier count | integer | 2^53 - 1; at least 1 | `MoneyError` |
+| Tax rate | ten-thousandths | from 0 to 9.9999, 4 decimals | `MoneyError` |
+| Unit price with its modifiers | integer | ±(2^53 - 1) centavos | `MoneyError` |
+| Count (times a modifier is taken, number of a check) | integer | 1 to 9,999 | `MoneyError` |
 
-These are the limits of the contract (`MONEY_LIMITS`): nothing is ever rounded to fit. Zeros
-that change nothing (`"01.50"`) are not counted. A `MoneyError` means the order has a fact the
-server refuses too: a quantity of 0, a tip below 0, cash that is not `amount + tip + change`, a
-line that points at a missing check. Check what a person types before it becomes a line, and
-treat the error as a bug to report, not as something to show the waiter.
+These are the limits of the contract (`MONEY_LIMITS`; contract sections 1 and 4), and the
+server's models enforce the same ones: nothing is ever rounded to fit, and what one side
+refuses the other refuses. Zeros that change nothing (`"01.50"`) are not counted. A
+`MoneyError` means the order has a fact the server refuses too: a quantity of 0, a number
+where a decimal string belongs, a negative tax rate, a tip below 0, cash that is not
+`amount + tip + change`, a line that points at a missing check. Check what a person types
+before it becomes a line, and treat the error as a bug to report, not as something to show the
+waiter.
 
-Three things are refused here that the server lets through today, all of them on purpose: a
-JSON number where a decimal string belongs (`"qty": 2`; the contract says a number is
-refused), a line or a payment id used twice in one order (the server keeps the first), and a
-count beyond 2^53 - 1 (JavaScript cannot hold it).
+One thing is refused here that the server lets through, on purpose: a line or a payment id
+used twice in one order. The server keeps the first (that is how its merge works); a device
+never has a reason to send one.
 
 ## Tests
 
@@ -93,9 +96,10 @@ pnpm --filter @tamal/money test
 - `money.test.ts`: each function, the edge cases by name, and what is refused.
 - `properties.test.ts`: for random orders, the lines and the checks always add up to the order.
 - `differential.test.ts`: random orders computed here and by the Python reference
-  (`reference/server.py`, started with uv), compared amount by amount; orders at the limits
-  must be refused by both or by neither; and what this package computes is pushed through the
-  server's merge without a `totals_mismatch`. The seed is fixed, so a run is reproducible:
+  (`reference/server.py`, started with uv), compared amount by amount; an order with a fact
+  beyond a limit must be refused by each of the two, and one with facts exactly at a limit
+  computed by each; and what this package computes is pushed through the server's merge
+  without a `totals_mismatch`. The seed is fixed, so a run is reproducible:
   `TAMAL_MONEY_SEED` and `TAMAL_MONEY_RUNS` change it. Without uv these tests are skipped on a
   laptop and fail in CI.
 
