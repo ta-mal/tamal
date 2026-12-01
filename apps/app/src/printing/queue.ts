@@ -114,6 +114,11 @@ export interface QueueOptions {
   breakerMs?: number;
   /** A waiting job older than this when the app starts is not printed by itself any more. */
   staleMs?: number;
+  /**
+   * A job that needed a person for longer than this is closed when the app starts: nobody
+   * reprints yesterday's kitchen ticket, and the list must not grow for ever.
+   */
+  forgetMs?: number;
   /** How long a printer that did not answer a status question is not asked again. */
   silentMs?: number;
   /** Finished jobs kept for the list. Jobs that need a person are always kept. */
@@ -249,6 +254,7 @@ export function createPrintQueue(options: QueueOptions): PrintQueue {
     retryDelayMs = 1500,
     breakerMs = 10_000,
     staleMs = 10 * 60_000,
+    forgetMs = 24 * 60 * 60_000,
     silentMs = 2 * 60_000,
     keepFinished = 30,
     now = Date.now,
@@ -457,6 +463,9 @@ export function createPrintQueue(options: QueueOptions): PrintQueue {
         // It was on its way when the app closed: nobody knows how far it got.
         if (job.state === 'printing') {
           return { ...job, state: 'uncertain', cause: 'interrupted', updatedAt: at };
+        }
+        if (needsAttention(job) && now() - Date.parse(job.updatedAt) > forgetMs) {
+          return { ...job, state: 'cancelled', updatedAt: at };
         }
         if (job.state === 'queued' || job.state === 'retrying') {
           const age = now() - Date.parse(job.createdAt);

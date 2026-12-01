@@ -587,6 +587,22 @@ describe('after the app is closed and opened again', () => {
     expect((await queue.whenSettled('job-1')).state).toBe('printed');
   });
 
+  it('closes a failure nobody dealt with since yesterday, and keeps one from this morning', () => {
+    const hours = (n: number) => n * 60 * 60_000;
+    const failed = (id: string, ageMs: number): PrintJob => ({
+      ...waiting(ageMs),
+      id,
+      state: 'failed',
+      cause: 'timeout',
+    });
+    const { queue } = bench([], {}, [failed('old', hours(30)), failed('recent', hours(3))]);
+    queue.start();
+    expect(queue.getState().map((job) => [job.id, job.state])).toEqual([
+      ['old', 'cancelled'],
+      ['recent', 'failed'],
+    ]);
+  });
+
   it('keeps every job that needs a person and only the newest finished ones', async () => {
     const fake = await fakePrinter();
     const { queue, store } = bench([configOf(fake, 'cocina')], { keepFinished: 2 });

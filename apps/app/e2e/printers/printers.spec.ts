@@ -476,6 +476,56 @@ test.describe('in a browser', () => {
     await expect(page.locator('#root')).toBeHidden();
   });
 
+  test('a ticket asked for in a browser waits for the system dialog, and for the person', async ({
+    page,
+  }) => {
+    await stubSystemPrint(page);
+    // What a screen that prints leaves behind in a browser: a job that could not go anywhere.
+    await page.addInitScript(() => {
+      const at = new Date().toISOString();
+      const job = {
+        id: 'job-1',
+        ticket: {
+          kind: 'bill',
+          title: 'Cuenta · Mesa 4 · B-0042',
+          blocks: [{ type: 'text', text: 'PRECUENTA', align: 'center', bold: true }],
+          copyLabel: 'REIMPRESIÓN',
+        },
+        route: { to: 'receipts' },
+        printerId: null,
+        printerName: null,
+        state: 'failed',
+        cause: 'unavailable',
+        attempts: 0,
+        paperLow: false,
+        createdAt: at,
+        updatedAt: at,
+        dedupeKey: null,
+        source: null,
+        copyOf: null,
+      };
+      if (localStorage.getItem('tamal.printQueue') === null) {
+        localStorage.setItem('tamal.printQueue', JSON.stringify([job]));
+      }
+    });
+    await openPrintersInBrowser(page);
+
+    await page.locator('.print-bar').getByRole('button').click();
+    const job = jobsSheet(page).getByRole('listitem').first();
+    await expect(job).toContainText(es.printing.causes.unavailable);
+    // No button that cannot work: there is no printer to retry on.
+    await expect(job.getByRole('button', { name: es.printing.actions.retry })).toHaveCount(0);
+    await job.getByRole('button', { name: es.printing.actions.system }).click();
+    await expect.poll(() => page.evaluate(() => window.__printCalls)).toBe(1);
+
+    // The dialog closed. Only the person knows whether paper came out.
+    const ask = job.getByRole('group', { name: es.printing.systemAsk });
+    await expect(job).toContainText(es.printing.states.failed);
+    await ask.getByRole('button', { name: es.printing.systemYes }).click();
+    await expect(job).toContainText(es.printing.states.printed);
+    await expect(page.locator('.print-bar')).toHaveCount(0);
+  });
+
   test('shows how each ticket comes out, on 80 and on 58 mm paper', async ({ page }) => {
     await openPrintersInBrowser(page);
     const samples = page.getByRole('complementary', { name: es.printers.samples.title });
@@ -496,12 +546,19 @@ test.describe('in a browser', () => {
   });
 });
 
+/** The four layouts, plus the two that squeeze: the smallest phone, and a phone on its side. */
+const EVERY_SIZE = {
+  ...SIZES,
+  smallPhone: { width: 320, height: 568 },
+  phoneOnItsSide: { width: 844, height: 390 },
+} as const;
+
 test.describe('at every size', () => {
-  for (const size of SIZE_NAMES) {
+  for (const size of [...SIZE_NAMES, 'smallPhone', 'phoneOnItsSide'] as const) {
     test(`nothing is wider than the screen or smaller than a finger (${size})`, async ({
       page,
     }) => {
-      await page.setViewportSize(SIZES[size]);
+      await page.setViewportSize(EVERY_SIZE[size]);
       await fakeDesktopShell(page, [
         { address: KITCHEN, mode: 'ok' },
         { address: BAR, mode: 'off' },
