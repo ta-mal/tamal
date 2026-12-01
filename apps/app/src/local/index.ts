@@ -50,6 +50,8 @@ export interface LocalStore {
 const COMMANDS = [
   'openOrder',
   'addLine',
+  'replaceLine',
+  'removeLine',
   'voidLine',
   'sendLines',
   'setLineDiscount',
@@ -66,6 +68,7 @@ const COMMANDS = [
   'reversePayment',
   'closeOrder',
   'cancelOrder',
+  'cancelIfEmpty',
   'reopenOrder',
   'recordPrint',
   'recordTicket',

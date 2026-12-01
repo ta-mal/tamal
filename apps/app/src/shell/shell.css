@@ -317,6 +317,11 @@
   --pad-end: 0px;
 }
 
+/* The frame's place for messages: above the bar of a phone, above the home indicator elsewhere. */
+.main > .toast-slot {
+  --toast-gap: var(--pad-end);
+}
+
 .screen {
   flex: 1;
   min-height: 0;

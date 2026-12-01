@@ -1,0 +1,897 @@
+/*
+ * The order screen (#165): the menu, the ticket, and the sheet of a dish.
+ *
+ * Mobile first: these rules are the phone, where the menu has the screen and the ticket is
+ * behind the bar at the bottom. Wider layouts are added by the width of the `app` container:
+ *   760+   the ticket beside the menu (under that, a rail and a ticket leave the menu no room)
+ *   960+   the categories as a list at the side of the dishes
+ *   1280+  a wider ticket
+ * Colours, sizes and type come from tokens.css.
+ */
+
+.pos-order {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* ---- the menu ---- */
+
+.pos-menu {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template:
+    'tools' auto
+    'cats' auto
+    'items' minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+/* Where a message appears: over the foot of the dishes. */
+.pos-menu > .toast-slot {
+  grid-area: items;
+  align-self: end;
+}
+
+.pos-menu-tools {
+  grid-area: tools;
+  padding: 10px var(--pad-right) 8px var(--pad-left);
+}
+
+.pos-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pos-search > .icon {
+  position: absolute;
+  left: 14px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.pos-search input {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 48px 0 44px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.pos-search input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+.pos-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.pos-search .icon-btn {
+  position: absolute;
+  right: 0;
+}
+
+/* The categories: a row that scrolls sideways under the search. */
+.pos-cats {
+  grid-area: cats;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  /* Room for the focus ring, which a scroll box would otherwise clip. */
+  padding: 3px var(--pad-right) 8px var(--pad-left);
+  scroll-padding: 0 var(--pad-right) 0 var(--pad-left);
+}
+
+.pos-cats::-webkit-scrollbar {
+  display: none;
+}
+
+.pos-cat {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pos-cat small {
+  font-size: var(--t-sm);
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.pos-cat[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.pos-items,
+.pos-items-empty {
+  grid-area: items;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 8px var(--pad-right) calc(20px + var(--pad-end)) var(--pad-left);
+}
+
+.pos-items {
+  display: grid;
+  /* Two across on the narrowest phone (320), more as the width allows. */
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+.pos-items > li {
+  min-width: 0;
+  /* A long menu: what is off the screen is not laid out or painted until it scrolls in. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+.pos-item {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  text-align: left;
+}
+
+.pos-item b {
+  font-size: var(--t-md);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.pos-item-hint {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.pos-item-foot {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 6px;
+  font-weight: 700;
+}
+
+/* A price too long for its button breaks; it never leaves the button. */
+.pos-item-foot > .num {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pos-item-station {
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+/* Sold out: still there, plainly not for sale. The pill says it; the look only repeats it. */
+.pos-item.is-out {
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.pos-item.is-out b,
+.pos-item.is-out .pos-item-foot,
+.pos-item.is-out /* A price too long for its button breaks; it never leaves the button. */
+.pos-item-foot > .num {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pos-item-station {
+  color: var(--ink-2);
+}
+
+/* How many of the dish wait on the order. Inside the button: nothing sticks out of the grid. */
+.pos-item-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--pending);
+  color: var(--pending-ink);
+  font-size: var(--t-sm);
+  font-weight: 700;
+}
+
+/* The name leaves room for the number at its corner. */
+.pos-item:has(.pos-item-badge) b {
+  padding-right: 30px;
+}
+
+.pos-item:active,
+.pos-cat:active,
+.pos-step:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ---- the ticket ---- */
+
+.pos-ticket {
+  display: none;
+}
+
+.pos-ticket-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 10px var(--gutter-right) 8px 16px;
+}
+
+.pos-ticket-head h2 {
+  flex: 1;
+  min-width: 0;
+  font: 700 var(--t-lg) / 1.2 var(--font-display);
+}
+
+.pos-ticket-head h2 small {
+  display: block;
+}
+
+.pos-ticket-lines {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--gutter-right) 10px 16px;
+}
+
+.pos-ticket-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 6px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.pos-ticket-group::after {
+  content: '';
+  flex: 1;
+  min-width: 12px;
+  height: 1px;
+  background: var(--line);
+}
+
+.pos-ticket-group.is-pending {
+  color: var(--pending-text);
+}
+
+.pos-lines {
+  display: flex;
+  flex-direction: column;
+}
+
+.pos-line {
+  display: block;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  text-align: left;
+}
+
+.pos-line-main {
+  display: grid;
+  grid-template-columns: minmax(34px, auto) minmax(0, 1fr) minmax(0, auto);
+  gap: 2px 8px;
+  align-items: baseline;
+  width: 100%;
+}
+
+.pos-line-qty {
+  font-weight: 700;
+}
+
+.pos-line-times {
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.pos-line-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pos-line-amount {
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.pos-line-sub {
+  grid-column: 2 / -1;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.pos-line-sub.is-note {
+  font-style: italic;
+}
+
+.pos-line-sub.is-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.pos-line.is-unsent {
+  margin-bottom: 6px;
+  background: var(--pending-soft);
+}
+
+.pos-line.is-unsent .pos-line-sub,
+.pos-line.is-unsent .pos-line-times {
+  color: var(--pending-text);
+}
+
+.pos-line.is-void .pos-line-qty,
+.pos-line.is-void .pos-line-name,
+.pos-line.is-void .pos-line-amount {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+
+.pos-line-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.pos-line-edit {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.pos-edit {
+  padding: 0 12px;
+  font-size: var(--t-sm);
+}
+
+/* One less, how many, one more. Also the "how many" of the sheet of a dish. */
+.pos-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pos-step {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.pos-step:disabled {
+  opacity: 0.4;
+}
+
+.pos-stepper-value,
+.pos-stepper output {
+  min-width: 28px;
+  text-align: center;
+  font-size: var(--t-lg);
+  font-weight: 700;
+}
+
+.pos-ticket-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px var(--gutter-right) calc(12px + var(--pad-end)) 16px;
+  border-top: 1px solid var(--line);
+  background: var(--bar);
+}
+
+.pos-note-warn {
+  background: var(--pending-soft);
+  color: var(--pending-text);
+}
+
+.pos-totals {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+}
+
+.pos-totals > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.pos-totals dd {
+  min-width: 0;
+  margin: 0 0 0 auto;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.pos-totals .is-discount {
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+.pos-totals .is-total {
+  align-items: baseline;
+  margin-top: 2px;
+  color: var(--ink);
+  font: 700 var(--t-lg) / 1.15 var(--font-display);
+}
+
+.pos-totals .is-total dd {
+  font-size: var(--t-2xl);
+}
+
+.pos-totals .is-due {
+  color: var(--ink);
+  font-size: var(--t-lg);
+  font-weight: 700;
+}
+
+.pos-ticket-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 8px;
+}
+
+.pos-ticket-actions .btn {
+  min-width: 0;
+  padding: 0 10px;
+  font-size: var(--t-md);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+}
+
+/* ---- the bar under the menu, where the ticket is behind a tap ---- */
+
+.pos-orderbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px var(--pad-right) calc(8px + var(--pad-end)) var(--pad-left);
+  background: var(--bar);
+  border-top: 1px solid var(--line);
+}
+
+.pos-orderbar .btn {
+  white-space: normal;
+  line-height: 1.15;
+}
+
+/* The main action keeps its size beside the total, and takes the whole row under it. */
+.pos-orderbar > .btn-primary {
+  flex: 1 1 auto;
+}
+
+.pos-orderbar-sum {
+  flex: 3 1 150px;
+  min-width: 0;
+  /* When the two do not fit side by side (large text, a long amount), the amount goes under
+     the count, whole, before it is ever broken in the middle. */
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding: 4px 12px;
+}
+
+.pos-orderbar-sum .num {
+  margin-left: auto;
+}
+
+.pos-orderbar-sum .num,
+.pos-sheet-submit span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pos-orderbar-count {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/*
+ * Taking an order is one task with its own bar at the bottom: on a phone that bar takes the
+ * place of the navigation's (the way out is the arrow at the top). The bar then has to clear
+ * the home indicator itself.
+ */
+@container app (max-width: 599.98px) {
+  .frame:has(.pos-orderbar) .tabbar {
+    display: none;
+  }
+
+  .pos-orderbar {
+    padding-bottom: calc(8px + var(--safe-bottom));
+  }
+}
+
+/* ---- the ticket in a sheet: its own head and foot are the sheet's ---- */
+
+.pos-sheet-tools {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.pos-sheet-lines {
+  min-height: 120px;
+}
+
+.sheet-foot > .pos-ticket-foot {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.row-link.pos-row-danger {
+  color: var(--danger-text);
+}
+
+/* ---- the sheet of a dish ---- */
+
+.pos-item-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pos-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pos-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.pos-label em {
+  font-style: normal;
+  font-weight: 500;
+}
+
+.pos-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+
+.pos-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap-lg);
+  padding: 6px 14px;
+  border-radius: var(--r-md);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* The real control: over the whole option, unseen. The mark beside the text shows its state. */
+.pos-opt input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.pos-opt-mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+}
+
+.pos-opt-mark.is-box {
+  border-radius: 6px;
+}
+
+.pos-opt-mark .icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+  visibility: hidden;
+}
+
+.pos-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.pos-opt-text small {
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.pos-opt:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pos-opt:has(input:checked) .pos-opt-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.pos-opt:has(input:checked) .icon {
+  visibility: visible;
+}
+
+.pos-opt:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pos-opt:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pos-opt:active:not(:has(input:disabled)) {
+  transform: scale(0.98);
+}
+
+.pos-seat {
+  min-width: var(--tap);
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.pos-stepper-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pos-stepper-row .pos-stepper {
+  gap: 10px;
+}
+
+.pos-stepper-row output {
+  min-width: 36px;
+  font: 700 var(--t-xl) / 1 var(--font-display);
+}
+
+/* The foot of the sheet: "Quitar" keeps its size, the main button takes the rest. */
+.sheet-foot .pos-sheet-remove .btn {
+  min-height: var(--tap-lg);
+  color: var(--danger-text);
+}
+
+.sheet-foot .pos-sheet-submit {
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  padding: 6px 16px;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+/* What is missing is said on the button, and the button takes the person there. */
+.pos-sheet-submit[aria-disabled='true'] {
+  justify-content: center;
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+}
+
+@container app (min-width: 600px) {
+  .pos-items {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+}
+
+@container app (min-width: 760px) {
+  .pos-menu {
+    --pad-right: 16px;
+    /* No bar under the dishes here: a message keeps clear of the home indicator itself. */
+    --toast-gap: var(--pad-end);
+  }
+
+  .pos-ticket {
+    flex: none;
+    width: calc(324px + var(--gutter-right));
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bar);
+    border-left: 1px solid var(--line);
+  }
+
+  .pos-orderbar {
+    display: none;
+  }
+}
+
+@container app (min-width: 960px) {
+  .pos-ticket {
+    width: calc(364px + var(--gutter-right));
+  }
+
+  /* The categories become a list beside the dishes. */
+  .pos-menu {
+    grid-template:
+      'tools tools' auto
+      'cats items' minmax(0, 1fr) / 176px minmax(0, 1fr);
+  }
+
+  .pos-cats {
+    flex-direction: column;
+    gap: 6px;
+    overflow: hidden auto;
+    padding: 8px 4px calc(16px + var(--pad-end)) var(--pad-left);
+  }
+
+  .pos-cat {
+    justify-content: space-between;
+    min-height: var(--tap-lg);
+    padding: 0 14px;
+    border-radius: var(--r-md);
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-2);
+    white-space: normal;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .pos-cat[aria-pressed='true'] {
+    background: var(--surface);
+    border-color: var(--line-strong);
+    color: var(--ink);
+    box-shadow: var(--shadow-1);
+  }
+
+  .pos-items,
+  .pos-items-empty {
+    padding-left: 12px;
+  }
+}
+
+@container app (min-width: 1280px) {
+  .pos-ticket {
+    width: calc(424px + var(--gutter-right));
+  }
+
+  .pos-items {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .pos-item {
+    min-height: 104px;
+  }
+}
+
+/* A phone on its side, a short window: the tools give their room to the dishes. */
+@container app (max-height: 480px) {
+  .pos-menu-tools {
+    padding-top: 6px;
+    padding-bottom: 4px;
+  }
+
+  .pos-ticket-head {
+    min-height: 0;
+    padding-top: 4px;
+    padding-bottom: 2px;
+  }
+
+  .pos-ticket-foot {
+    gap: 6px;
+    padding-top: 6px;
+  }
+
+  .pos-totals .is-total dd {
+    font-size: var(--t-xl);
+  }
+}
+
+@media (hover: hover) {
+  .pos-item:hover,
+  .pos-opt:hover:not(:has(input:disabled)),
+  .pos-step:hover:not(:disabled),
+  .pos-cat:hover:not([aria-pressed='true']) {
+    border-color: var(--ink-2);
+  }
+
+  .pos-line.is-sent:hover {
+    background: var(--surface-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pos-item:active,
+  .pos-cat:active,
+  .pos-step:active:not(:disabled),
+  .pos-opt:active:not(:has(input:disabled)) {
+    transform: none;
+  }
+}

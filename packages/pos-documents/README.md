@@ -24,7 +24,8 @@ where the rules of section 5.3 live, so the code that calls them cannot break on
 | Rule of the contract | Where |
 |---|---|
 | Ids come from the device, UUIDv7, never reused | `uuidv7` (they also sort in the order they were made) |
-| A line, a payment, an event is added and never rewritten | there is no function that edits one |
+| A line, a payment, an event is added and never rewritten | there is no function that edits one: `replaceLine` takes an unsent line back and adds another in the same step, and `addLine` with `merge` does it to join identical unsent lines |
+| A line no station received leaves without a reason from the restaurant's list | `removeLine`, `replaceLine`: a void with `UNSENT_REASON`, refused once the line was sent |
 | A fact that changes moves its own clock, never backwards | `nextClock`: the device's time, or 1 ms after the clock it had |
 | Set-once facts are set once | `voidLine`, `sendLines`, `reversePayment`, `closeShift` leave what is already set |
 | A change of the split is one action | `moveLines`, `splitEqually`, `unsplit` |

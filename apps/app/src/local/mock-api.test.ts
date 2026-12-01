@@ -257,6 +257,34 @@ describe.skipIf(!canStart)('against the mock API', () => {
     expect(await one.local.read(q.order(opened.id))).toEqual(stored);
   });
 
+  it("lines a waiter joined, changed and took off before sending raise no flag, and the total is the server's", async () => {
+    const one = await paired('U');
+    // A waiter: no `pos.void`. Taking back what no station received needs none.
+    const pos = one.local.actingAs(waiter);
+    const opened = await pos.openOrder({ channel: 'counter' });
+    await pos.addLine(opened.id, { menuItemId: agua, merge: true });
+    await pos.addLine(opened.id, { menuItemId: agua, merge: true });
+    let order = await pos.addLine(opened.id, { menuItemId: agua, note: 'sin hielo' });
+    const [joined, noted] = order.lines?.filter((line) => line.void == null) ?? [];
+    if (!joined || !noted) throw new Error('two lines are on the order');
+    expect(joined.qty).toBe('2');
+    await pos.replaceLine(opened.id, joined.id, { menuItemId: agua, qty: '5' as never });
+    order = await pos.removeLine(opened.id, noted.id);
+    expect(order.lines).toHaveLength(4);
+    expect(order.lines?.filter((line) => line.void == null).map((line) => line.qty)).toEqual(['5']);
+
+    const answer = await one.push();
+    expect(answer.results).toEqual([
+      { entity: 'order', id: opened.id, outcome: 'applied', flags: [], message: null },
+    ]);
+    await one.sync.syncNow();
+    const stored = await theOrder(one.local, opened.id);
+    expect(stored).toEqual(order);
+    expect(stored.totals).toEqual(order.totals);
+    expect(stored.flags).toEqual([]);
+    expect(totalsMatch(stored)).toBe(true);
+  });
+
   it("another device's order arrives with the next pull, and so does each change to it", async () => {
     const mine = await paired('M');
     const theirs = await paired('T');

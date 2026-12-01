@@ -144,6 +144,21 @@ const ICONS = {
     </>
   ),
   signOut: <path d="M14 4.5h4.5v15H14M10 8l-4 4 4 4M6 12h9" />,
+  // ---- The POS screens (#164, #165) ----
+  minus: <path d="M5 12h14" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  bag: <path d="M5.5 8.5h13l-1 11.5h-11l-1-11.5zM9 8.5V7a3 3 0 016 0v1.5" />,
+  bolt: <path d="M13 3.5L5.5 13.5H11l-1 7 7.5-10H12l1-7z" />,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />,
+  send: <path d="M20.5 3.5L3.5 10.5l6.5 3 3 6.5 7.5-16.5zM10 13.5l4.5-4.5" />,
+  repeat: (
+    <path d="M4 12a8 8 0 0113.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.7L4 15.5M4 20v-4.5h4.5" />
+  ),
 } as const satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;
