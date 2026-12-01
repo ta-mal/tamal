@@ -52,10 +52,15 @@ function run(command, args) {
   return child;
 }
 async function stop(child) {
-  if (child.exitCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise((resolve) => child.once('exit', resolve));
   child.kill();
   await Promise.race([exited, sleep(5000)]);
+  // Asked nicely and still there (a server waiting for an open connection to close): now.
+  if (child.exitCode === null && child.signalCode === null) {
+    child.kill('SIGKILL');
+    await Promise.race([exited, sleep(5000)]);
+  }
 }
 /** No chance to finish what it was doing: SIGKILL, or TerminateProcess on Windows. */
 async function kill(child) {

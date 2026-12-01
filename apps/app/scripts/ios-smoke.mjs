@@ -104,6 +104,7 @@ function databaseFile(udid) {
 let api;
 let failed = false;
 const device = pickDevice();
+const wasBooted = device.state === 'Booted';
 try {
   console.log(`Simulator: ${device.name} (${device.udid})`);
   await new Promise((resolve) => printer.listen(PRINTER_PORT, '127.0.0.1', resolve));
@@ -119,7 +120,7 @@ try {
     await fetch(`${API}/v1/pos/snapshot?location_id=${me.locations[0].id}`)
   ).json();
 
-  if (device.state !== 'Booted') simctl('boot', device.udid);
+  if (!wasBooted) simctl('boot', device.udid);
   simctl('bootstatus', device.udid, '-b');
   // A clean start: no app, so no database left by an earlier run.
   try {
@@ -143,7 +144,11 @@ try {
   checkDatabase(databaseFile(device.udid), snapshot);
 
   // ---- offline: no server, the database the kill left, still prints ----
-  api.kill();
+  // Stopped at once, not asked to: a server that is asked waits for its open connections,
+  // and the check below would be one of them.
+  const gone = new Promise((resolve) => api.once('exit', resolve));
+  api.kill('SIGKILL');
+  await Promise.race([gone, sleep(5000)]);
   for (let i = 0; i < 20 && (await apiAnswers()); i++) await sleep(250);
   if (await apiAnswers()) throw new Error('The mock API is still answering.');
   simctl('launch', device.udid, APP_ID);
@@ -160,6 +165,14 @@ try {
     simctl('terminate', device.udid, APP_ID);
   } catch {
     // It was not running.
+  }
+  // Leave the Mac as it was found: a simulator this script started is stopped again.
+  if (!wasBooted) {
+    try {
+      simctl('shutdown', device.udid);
+    } catch {
+      // It never came up.
+    }
   }
   api?.kill();
   printer.close();
