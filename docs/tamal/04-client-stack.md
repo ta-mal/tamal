@@ -1,7 +1,8 @@
 # 04 - Client stack: the decision and the proof
 
-Date: 2026-12-01. Ticket: #138. Status: **accepted by the spike, with one condition** (section 1).
-Both founders still sign it off with the other architecture decisions.
+Date: 2026-12-01. Ticket: #138. Status: **the spike keeps the proposed stack, with one condition**
+(section 1). Not final: the hardware checks of section 9 are still to do, and both founders sign
+it off with the other architecture decisions.
 
 This file answers T3 of `01-architecture.md`: which technology the app is built with. It has the
 decision, what was proven and how, the options that lost and why, how people will install the
@@ -24,7 +25,7 @@ The spike changed two things inside it:
 
 **The condition.** Nothing was run on a physical tablet or printer (section 9). The stack stands
 if check H2 passes: on a mid-range Android tablet the menu must scroll and answer taps without
-visible delay. That is the one place where this stack is weaker than Flutter or React Native,
+visible delay. That is the main place where this stack is weaker than Flutter or React Native,
 and no public benchmark settles it. If H2 fails, stop and reopen this decision before #139 grows.
 
 The two strongest reasons for the choice:
@@ -32,8 +33,10 @@ The two strongest reasons for the choice:
 - **The team and the ERP.** Two people who write TypeScript and Python. Half the product is
   tables, forms and charts that an owner opens in a laptop browser, where web technology is the
   native one. Flutter's weakest target is the browser; React Native's weakest is the desktop.
-- **Printing and offline hold on every target with very little native code**, and that code is
-  ours. This was the open risk of the proposal and it is now proven on five targets (section 2).
+- **Printing and offline need very little native code, and that code is ours.** This was the
+  open risk of the proposal. It now runs end to end on Windows, macOS and the iOS simulator, and
+  offline storage runs in the browser; Android builds and its socket code is unit-tested, but
+  the app has not run on Android yet (section 2).
 
 The runner-up is **Flutter**. It wins the two criteria the founders added on 2026-12-01 (how
 native it feels, and one big company behind every target). It loses on the browser, on the ERP
@@ -48,7 +51,7 @@ device, and sends a kitchen ticket to a printer on TCP port 9100.
 | Target | Builds | Fetch, store in SQLite, show again with the API off | Send ticket bytes to TCP 9100 |
 |---|---|---|---|
 | Web | local and CI | local, in Chromium: reload with the API blocked shows the stored menu and order (SQLite WebAssembly on OPFS) | not possible in a browser (section 4.1); the app says so |
-| iOS | local (Xcode 26.3, simulator) and CI | local, iPad simulator: API stopped, app relaunched, data still there (native SQLite file) | local: the app in the simulator printed to a fake printer on the Mac, 283 bytes received intact; plus 4 XCTest cases in a simulator, local and CI |
+| iOS | local (Xcode 26.3, simulator) and CI | local, iPad simulator: API stopped, app relaunched, data still there (native SQLite file) | local: the app in the simulator printed to a fake printer on the Mac and the bytes arrived intact; plus 4 XCTest cases in a simulator, local and CI |
 | Android | CI (debug APK, 9.8 MB) | **not run** (no emulator, no device): H2 | JVM unit tests of the plugin's socket code against a local listener, in CI. **Not run inside the app**: H2 |
 | macOS | CI (`Tamal.app`, 4.4 MB packed) | CI, macOS 26 runner: the built app ran against the mock API, then again with the API stopped | CI: the same run printed to a fake printer, online and offline; plus Rust tests |
 | Windows | CI (NSIS installer, 3.4 MB) | CI, Windows Server 2025 runner: same end-to-end run as macOS | CI: same; plus Rust tests |
@@ -297,9 +300,9 @@ Details worth knowing before #145:
   requires those to use "purchase methods other than in-app purchase" (guideline 3.1.3(e)) and
   Google says Play billing "must not be used" for them [A1][G4]. So the POS is fine. The risk is
   **our own subscription**: it is a digital service, and selling it inside the iOS or Android
-  app would fall under in-app purchase rules. The safe design, the usual one for business apps in the stores:
-  the app has no prices, no plans and no "buy" button. A restaurant becomes a customer on the
-  web or through us. Apple allows an app sold "directly by you to organizations" to give access
+  app would fall under in-app purchase rules. The safe design, and the usual one for business
+  apps in the stores: the app has no prices, no plans and no "buy" button. A restaurant becomes
+  a customer on the web or through us. Apple allows an app sold "directly by you to organizations" to give access
   to what they already bought (3.1.3(c)) [A1].
 - **Login.** The whole app is behind a login, which is allowed because it has "significant
   account-based features". Review needs a working demo account and a live backend (2.1) [A1]:
@@ -426,8 +429,8 @@ Nothing below could be proven without real devices. Each item is about 15 minute
    `http://` to a laptop is blocked on Android and unreliable elsewhere.)
 3. Plug the printer into the same network as the devices and print its self-test page (hold
    FEED while turning it on): it shows the printer's IP address.
-4. Download the builds from the latest green "App builds" run on GitHub: the Android APK and
-   the Windows installer.
+4. Download the builds from the latest green "App builds" run on GitHub (Artifacts, kept for 14
+   days): the Android APK and the Windows installer. The Mac app is there too.
 
 On every device, open "Ajustes de la prueba", paste the HTTPS address in "Servidor", type the
 printer's IP in "Impresora", press "Guardar".
@@ -437,7 +440,7 @@ printer's IP in "Impresora", press "Guardar".
 | H1 | iPad or iPhone | Open `apps/app/ios/App/App.xcodeproj` in Xcode, pick your team under Signing, run on the device. Save the settings. Tap three dishes. "Imprimir comanda". Then airplane mode with Wi-Fi off, close the app from the app switcher, open it again, tap two more dishes. Wi-Fi on, print. | iOS asks for local network access once. The ticket prints with `ñ` and accents. Offline, the menu and the order are still there and the status says "Sin conexión". |
 | H2 | **Mid-range Android tablet** (the one a restaurant would buy) | Install the APK. Same steps as H1. Then switch on "Menú grande", fling the list up and down, tap dishes quickly, rotate the tablet, open the keyboard in the settings. | It prints and survives offline like H1. Scrolling 280 dishes does not stutter. "Último toque guardado" stays under 50 ms. Cold start to a usable menu is under 2 seconds. Nothing hides under the status bar or the navigation bar in either orientation. **This is the condition of section 1.** |
 | H3 | Windows laptop | Run the installer (Windows will warn: it is not signed yet; "Más información", "Ejecutar de todas formas"). Same steps as H1; "offline" is Wi-Fi off. Resize the window from narrow to full screen. | It prints and survives offline. The layout goes from one column to two without breaking. |
-| H4 | Epson printer | Print a ticket with "Agua de piña" in the order. Try both paper settings if you have 58 mm paper. | `ñ`, `í`, `ü` and `¡` print right; the lines fit the paper; the paper is cut. |
+| H4 | Epson printer | Print a ticket and read two lines of it. Try both paper settings if you have 58 mm paper. | The ticket says "Mesa de prueba (ñ á é í ó ú ü)" and "** AÑO NUEVO, ¿MÁS PIÑA? ¡SÍ! **" with every letter right; the lines fit the paper; the paper is cut. |
 | H5 | Star printer, and one cheap generic printer | Same as H4. | Same. If accents are wrong, note the model: its code page number differs (the fix is one number in the printer profile). If nothing sensible prints on the Star, it is in StarPRNT mode: note it. |
 | H6 | Any printer | Open the cover or remove the paper, print. Then turn the printer off, print. | Note exactly what the app says in each case. Expected today: "Enviado" with the cover open (the socket cannot know), and an error after 5 seconds with the printer off. This decides how much status work #167 needs. |
 | H7 | Receipt printer with a cash drawer | Press "Abrir cajón". | The drawer opens. If not, note the printer model (some use pin 5). |

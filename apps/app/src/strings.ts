@@ -45,7 +45,10 @@ export const es = {
     failed: (reason: string) => `No se pudo imprimir: ${reason}`,
     emptyOrder: 'Agrega al menos un platillo.',
   },
-  table: 'Mesa de prueba',
+  // The test ticket carries every Spanish character a printer can get wrong, in both cases
+  // (the note line is printed in capitals).
+  table: 'Mesa de prueba (ñ á é í ó ú ü)',
+  testNote: 'Año nuevo, ¿más piña? ¡Sí!',
   defaultStation: 'Cocina',
   roles: {
     owner: 'Dueño',

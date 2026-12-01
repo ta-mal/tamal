@@ -150,6 +150,7 @@ export function App() {
       const ticket = ticketFromDraft(lines, {
         station,
         destination: es.table,
+        firstNote: es.testNote,
         waiter: state?.me?.user.name ?? null,
         now: new Date(),
       });

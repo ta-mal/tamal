@@ -7,7 +7,14 @@ import type { DraftLine } from '../db/store';
  */
 export function ticketFromDraft(
   draft: readonly DraftLine[],
-  header: { station: string; destination: string; waiter: string | null; now: Date },
+  header: {
+    station: string;
+    destination: string;
+    waiter: string | null;
+    now: Date;
+    /** A note for the first dish, so a test ticket also exercises the note line. */
+    firstNote?: string;
+  },
 ): KitchenTicket {
   const counts = new Map<string, { name: string; qty: number }>();
   for (const line of draft) {
@@ -15,11 +22,11 @@ export function ticketFromDraft(
     if (entry) entry.qty += 1;
     else counts.set(line.menu_item_id, { name: line.name, qty: 1 });
   }
-  const lines: KitchenTicketLine[] = [...counts.values()].map((entry) => ({
+  const lines: KitchenTicketLine[] = [...counts.values()].map((entry, index) => ({
     qty: String(entry.qty),
     name: entry.name,
     modifiers: [],
-    note: null,
+    note: index === 0 ? (header.firstNote ?? null) : null,
   }));
 
   return {

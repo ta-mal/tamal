@@ -49,10 +49,11 @@ describe('ticketFromDraft', () => {
         destination: 'Mesa 4',
         waiter: 'Ana',
         now: new Date(2026, 11, 1, 13, 42),
+        firstNote: 'Sin cebolla',
       },
     );
     expect(ticket.lines).toEqual([
-      { qty: '2', name: 'Taco al pastor', modifiers: [], note: null },
+      { qty: '2', name: 'Taco al pastor', modifiers: [], note: 'Sin cebolla' },
       { qty: '1', name: 'Agua de piña', modifiers: [], note: null },
     ]);
     expect(ticket.time).toBe('13:42');
