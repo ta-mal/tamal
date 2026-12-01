@@ -1,6 +1,16 @@
+import { decimal } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { isPosError } from './errors';
-import { addLine, recordTicket, reopenOrder, setGuests } from './orders';
+import {
+  addLine,
+  cancelIfEmpty,
+  recordTicket,
+  removeLine,
+  reopenOrder,
+  replaceLine,
+  setGuests,
+  UNSENT_REASON,
+} from './orders';
 import { device, GROUPS, id, ITEMS, open, play } from './testing/sim';
 
 /**
@@ -46,6 +56,84 @@ describe('a line', () => {
     expect(
       refusal(() => addLine(order, { item: long, groups: GROUPS, options: [] }, on.actor)),
     ).toBe('invalid');
+  });
+});
+
+describe('a line changed before it is sent (the order screen, #165), as a v0.3 document', () => {
+  const agua = { item: dish(2), groups: GROUPS, options: [] };
+
+  it('one more tap is joined with the lines like it, and the totals say so', () => {
+    const on = device(0);
+    let order = addLine(open(on), { ...agua, merge: true }, on.actor);
+    order = addLine(order, { ...agua, merge: true }, on.actor);
+    const live = (order.lines ?? []).filter((line) => line.void == null);
+    expect(live).toHaveLength(1);
+    expect(live[0]).toMatchObject({ qty: '2', short_name: null });
+    expect(order.lines?.[0]?.void).toMatchObject({ reason_code: UNSENT_REASON.replaced });
+    // 2 x $30.00. `gross` is of contract v0.3: what was sold before any discount.
+    expect(order.totals).toMatchObject({ gross: 6000, total: 6000, due: 6000 });
+  });
+
+  it('is not joined with a line the kitchen ticket names differently', () => {
+    const on = device(0);
+    const taco = { item: dish(0), groups: GROUPS, options: TORTILLA, merge: true };
+    let order = addLine(open(on), taco, on.actor);
+    // The menu's short name changed between two taps: what was sold as PASTOR stays PASTOR.
+    const renamed = { ...taco, item: { ...dish(0), short_name: 'PASTOR GDE' } };
+    order = addLine(order, renamed, on.actor);
+    expect(order.lines?.map((line) => [line.short_name, line.qty, line.void == null])).toEqual([
+      ['PASTOR', '1', true],
+      ['PASTOR GDE', '1', true],
+    ]);
+    // The same name again: joined with its own, not with the other.
+    order = addLine(order, renamed, on.actor);
+    const live = (order.lines ?? []).filter((line) => line.void == null);
+    expect(live.map((line) => [line.short_name, line.qty])).toEqual([
+      ['PASTOR', '1'],
+      ['PASTOR GDE', '2'],
+    ]);
+  });
+
+  it('the line that takes the place of another carries the short name, and one taken off leaves nothing', () => {
+    const on = device(0);
+    const taco = { item: dish(0), groups: GROUPS, options: TORTILLA };
+    let order = addLine(open(on), taco, on.actor);
+    const first = order.lines?.[0];
+    if (first === undefined) throw new Error('no line');
+    order = replaceLine(
+      order,
+      first.id,
+      { ...taco, qty: decimal('3'), note: 'sin piña' },
+      on.actor,
+    );
+    const second = order.lines?.[1];
+    expect(second).toMatchObject({ short_name: 'PASTOR', qty: '3', note: 'sin piña', void: null });
+    expect(order.totals).toMatchObject({ gross: 8400, total: 8400 });
+    if (second === undefined) throw new Error('no line');
+    order = removeLine(order, second.id, on.actor);
+    expect(order.lines?.[1]?.void).toMatchObject({
+      reason_code: UNSENT_REASON.removed,
+      was_prepared: false,
+      authorized_by: null,
+    });
+    expect(order.totals).toMatchObject({ gross: 0, total: 0, due: 0 });
+    // Nothing came of the order: it can be cancelled as a table opened by mistake.
+    const gone = cancelIfEmpty(order, { reasonCode: 'opened_by_mistake' }, on.actor);
+    expect(gone.status).toBe('cancelled');
+    expect(gone.totals).toMatchObject({ gross: 0, total: 0 });
+  });
+
+  it('a seat or a count out of the contract is refused with `invalid`, also when replacing', () => {
+    const on = device(0);
+    const order = addLine(open(on), agua, on.actor);
+    const line = order.lines?.[0];
+    if (line === undefined) throw new Error('no line');
+    expect(refusal(() => replaceLine(order, line.id, { ...agua, seat: 10_000 }, on.actor))).toBe(
+      'invalid',
+    );
+    expect(replaceLine(order, line.id, { ...agua, seat: 9999 }, on.actor).lines?.[1]?.seat).toBe(
+      9999,
+    );
   });
 });
 

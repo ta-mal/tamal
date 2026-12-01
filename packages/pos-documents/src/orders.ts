@@ -423,6 +423,8 @@ function joins(line: OrderLine, added: OrderLine): boolean {
     WHOLE.test(line.qty) &&
     line.menu_item_id === added.menu_item_id &&
     line.name === added.name &&
+    // What the kitchen ticket prints (contract v0.3): a dish renamed there is another line.
+    (line.short_name ?? null) === (added.short_name ?? null) &&
     line.unit_price === added.unit_price &&
     line.tax_rate === added.tax_rate &&
     line.check_id === added.check_id &&
