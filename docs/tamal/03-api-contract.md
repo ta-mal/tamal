@@ -9,6 +9,7 @@ against now; the ERP half is a first draft that Arturo owns and will reshape as 
 | The contract of record (OpenAPI 3.1) | `packages/api-contracts/openapi/tamal.v1.json` |
 | A server that answers every endpoint | `apps/mock-api` |
 | The money rules as code, and their test cases | `tamal_contracts/money.py`, `packages/api-contracts/vectors/totals.json` |
+| The sync merge rules as code (no database, no HTTP) | `packages/pos-core` (`tamal_pos_core`) |
 | Roles and permissions | `tamal_contracts/permissions.py` |
 
 ```bash
@@ -297,7 +298,8 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
 5. **Order discount** comes off the sum of what is left of the lines, and is then shared out to
    the lines in proportion with the largest-remainder method (ties go to the earlier line), so
    the lines still add up to the order. A discount for one check of a split is simply a line
-   discount on its lines.
+   discount on its lines. "Earlier" is the order every merged document has: by `created_at`,
+   then by `id` (section 5). A device must keep its lines in that order before it computes.
 6. **Line net** = gross - discounts. A voided line has net 0 and keeps its gross for the trail.
 7. **IVA of a line** = `net - round_half_up(net / (1 + tax_rate))`. Tax is computed per line
    and summed, never recomputed on a total.
@@ -336,7 +338,11 @@ now. `reset_required` means the cursor is too old: push the outbox, then take a 
 **Push.** Up to 200 orders, 50 shifts and 200 cash movements, as whole documents. The answer
 has one result per document (`applied`, `merged`, `unchanged`, `rejected`) and a cursor.
 
-### Merge rules (the server's side; the mock only replaces by id)
+### Merge rules
+
+The rules are code in `packages/pos-core` (`tamal_pos_core.merge_push`): pure functions that
+take the stored document and the pushed one, with no database. The mock calls it today and
+the real API will, so the mock already shows the same conflicts and flags.
 
 A document a device sends means "this is what I know", never "this is all there is". Something
 missing from a push is unknown to that device, not deleted.
@@ -353,8 +359,49 @@ missing from a push is unknown to that device, not deleted.
 | Shifts | `close` is set once. |
 | Amounts | Recomputed by the server with the money rules after merging. |
 
+The details the table leaves open, as the engine decides them:
+
+1. **Fixed at creation** is everything no other row names. For an order: `location_id`,
+   `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. For a line: every field
+   except `check_id`, `discount`, `sent_at` and `void` (so also `name`, `note`, `seat`,
+   `station_id`). For a payment: every field except `reversal`. An event, whole. For a shift:
+   everything except `close`. To change a quantity or a price, void the line and add another.
+2. **Last writer** is one document, not one field: the one with the later `updated_at` gives
+   the whole group (`channel`, `table_id`, `table_label`, `guests`, `assigned_to`, `note`, the
+   order's `discount`, `split_mode`, the checks, and the `check_id` and `discount` of every
+   line it knows). On an exact tie the server keeps what it has. The merged `updated_at` is
+   the later of the two. A device must move `updated_at` forward on every local change, past
+   the `updated_at` it last pulled.
+3. **A check that holds a payment is never removed.** If the last writer's checks do not
+   include it (it split the order differently, offline), the check is kept after the last
+   writer's. A kept check takes the next free `seq` when its own is taken, and joins an equal
+   split (`equal_part` is renumbered 1..N for all the checks). A line that points at a check
+   that is gone moves to the first check. Nothing sold and nothing paid leaves the order.
+4. **Status.** At the same `reopen_count`, closed beats cancelled: one device was paid, so the
+   sale happened. `closed_at` and `cancelled_at` come with the status and are set once within
+   a `reopen_count`; if the device left one empty, the server uses that document's
+   `updated_at`. `merged_into_order_id` is set once.
+5. **Order inside a document.** Lines and payments are listed by `created_at`, then `id`;
+   events by `at`, then `id`. This is the line order the money rules use for ties. An id that
+   appears twice in one document counts once (the first).
+6. **Shifts.** `status` follows `close`. The cashier's count (`close`, with the expected cash
+   the device computed) is stored as sent; the server's own expected cash is in the shift
+   report, not in this document.
+7. **Cash movements and shifts that are not here yet.** A payment or a cash movement may
+   point at a shift the server has not received. It is stored anyway.
+8. **A push is processed** shifts first, then orders, then cash movements, and the results
+   come in that order. The same id twice in one push merges in turn.
+
+**Results.** `applied`: the id was new. `merged`: the stored document changed. `unchanged`:
+it did not (a repeat, or an old copy). A result's `flags` are the flags of the stored document
+after the merge, so a repeat gets the same answer. Flags accumulate: nothing in v0 clears one.
+The `flags` a device sends are ignored.
+
 **The server never refuses a sale that already happened.** `rejected` is only for a document
-that is malformed or belongs to another location. Everything else is stored and flagged:
+that is malformed or belongs to another location: its `location_id` is not the device's, its id
+already belongs to another location's document, the push itself names another location (then
+every document in it is rejected), a cash movement's shift is another location's, or its
+amounts are beyond what the contract can carry. Everything else is stored and flagged:
 
 | Flag | Meaning |
 |---|---|
@@ -365,7 +412,38 @@ that is malformed or belongs to another location. Everything else is stored and 
 | `shift_closed` | A payment arrived for a shift that was already closed. |
 | `clock_skew` | The device clock is far from the server's. |
 
+Exactly when each one is raised:
+
+- `totals_mismatch`: (a) the amounts on the pushed document are not what the money rules give
+  for that same document. They are not compared with the merged document: a device that has
+  not seen another device's line is not wrong. (b) For a line the server already has, the
+  device sends facts that give another gross or another `tax_rate`; or for a payment, another
+  `amount`, `tip` or `method`. The server keeps its own. (c) After merging, the order is
+  closed and its `due` is not 0 (a line or a payment the closing device never saw).
+- `unknown_menu_item`, `unknown_staff`, `permission_missing` look at the merged document.
+  `permission_missing` covers what the permission table gives to `pos.void` (the void of a
+  line that was sent, a payment reversal, a `cancelled` event), `pos.discount` (any discount)
+  and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
+- `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
+  time zone and its cutoff. The server's date is stored.
+- `shift_closed`: a payment the server did not have, for a shift that was closed before this
+  push arrived. A cash movement for such a shift raises it too. A shift closed by the same
+  push does not count.
+- `clock_skew`: the push's `sent_at` is more than 5 minutes from the server's clock, either
+  way, or a document's `updated_at` (a cash movement's `created_at`) is more than 5 minutes
+  ahead of it. Only documents the push changed are marked.
+
 Flags show up for managers (`GET /v1/orders?flagged=true`), never for the waiter.
+
+**What the merge does not solve in v0.**
+
+- There is one clock per order, not one per fact. A device that writes last without having
+  seen another device's change of table, waiter or discount puts the old value back (the
+  events keep the trail). With three or more devices, the check of a line can depend on the
+  order of arrival. Fixing it means a timestamp per fact: a contract change.
+- No flag says "two devices disagreed and a manager should look" unless money shows it. Two
+  full payments for one open order, or a check kept by rule 3, are stored without a flag.
+- `CashMovement` has no `flags`, so only the first answer for a movement carries its flags.
 
 **What follows a push.** The server writes the audit log from the difference, projects closed
 orders into the sales fact tables, and emits the events that discount inventory: a sent line

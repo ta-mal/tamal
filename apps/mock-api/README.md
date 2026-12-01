@@ -16,9 +16,11 @@ What it does:
   `mock-manager`, `mock-cashier`, `mock-kitchen`) changes what `GET /v1/me` returns. No token
   means owner. Nothing is actually protected.
 - **Remembers what POS devices push.** `POST /v1/pos/sync/push` stores orders, shifts and cash
-  movements in memory; the pull and the snapshot return them. It replaces a document by id and
-  recomputes its amounts (flagging `totals_mismatch`). The real merge rules are the backend's
-  job. Restart to reset.
+  movements in memory; the pull and the snapshot return them. A push is merged with the real
+  rules (`packages/pos-core`, section 5 of the contract), so two devices on one order get the
+  same conflicts and flags as in production. It knows the demo's menu and staff, so an
+  unknown item or a void without permission is flagged; it does not check the business date.
+  Restart to reset.
 - **Forgets everything else.** A create echoes what it would have saved; an update returns the
   demo row with your change applied.
 

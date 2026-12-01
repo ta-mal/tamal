@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn>=0.34",
     "python-multipart>=0.0.20",
     "tamal-contracts",
+    "tamal-pos-core",
 ]
 
 [dependency-groups]
@@ -17,6 +18,7 @@ dev = [
 
 [tool.uv.sources]
 tamal-contracts = { workspace = true }
+tamal-pos-core = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

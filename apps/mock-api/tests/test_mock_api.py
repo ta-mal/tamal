@@ -3,7 +3,7 @@
 import datetime as dt
 from decimal import Decimal as D
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -222,9 +222,25 @@ def test_the_demo_adds_up() -> None:
 # The sync loop a device runs --------------------------------------------------------------------
 
 
+def _line(item_key: str, qty: str, check_id: UUID, when: dt.datetime) -> p.OrderLine:
+    item = demo.ITEM[demo.item_id(item_key)]
+    return p.OrderLine(
+        id=uuid4(),
+        menu_item_id=item.id,
+        name=item.name,
+        qty=D(qty),
+        unit_price=item.price,
+        tax_rate=item.tax_rate,
+        check_id=check_id,
+        created_at=when,
+        created_by=demo.ANA,
+        device_id=demo.DEVICE_2,
+        amounts=p.LineAmounts(gross=0, discount=0, net=0, tax=0),
+    )
+
+
 def _new_order() -> p.Order:
     check_id = uuid4()
-    item = demo.ITEM[demo.item_id("pastor")]
     now = dt.datetime.now(dt.UTC)
     zero = p.Totals(subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
     return compute_order(
@@ -241,21 +257,7 @@ def _new_order() -> p.Order:
             device_id=demo.DEVICE_2,
             updated_at=now,
             checks=[p.Check(id=check_id, seq=1, status=p.CheckStatus.open, totals=zero)],
-            lines=[
-                p.OrderLine(
-                    id=uuid4(),
-                    menu_item_id=item.id,
-                    name=item.name,
-                    qty=D("3"),
-                    unit_price=item.price,
-                    tax_rate=item.tax_rate,
-                    check_id=check_id,
-                    created_at=now,
-                    created_by=demo.ANA,
-                    device_id=demo.DEVICE_2,
-                    amounts=p.LineAmounts(gross=0, discount=0, net=0, tax=0),
-                )
-            ],
+            lines=[_line("pastor", "3", check_id, now)],
             totals=zero,
         )
     )
@@ -312,3 +314,53 @@ def test_a_sale_with_wrong_totals_is_stored_and_flagged() -> None:
     assert stored["totals"]["total"] == order.totals.total and stored["flags"] == [
         "totals_mismatch"
     ]
+
+
+def test_two_devices_push_the_same_order() -> None:
+    """Two devices work on one table while offline. The mock merges them like the real server
+    (docs/tamal/03-api-contract.md section 5): nothing is lost, and what looks wrong is flagged."""
+    base = _new_order()
+    tacos, check_id = base.lines[0], base.checks[0].id
+    _push(base)
+
+    def later(seconds: int) -> dt.datetime:
+        return base.updated_at + dt.timedelta(seconds=seconds)
+
+    # Device A sends the tacos to the kitchen and adds a beer.
+    sent = tacos.model_copy(update={"sent_at": later(30)})
+    beer = _line("cerveza", "2", check_id, later(30))
+    a = compute_order(base.model_copy(update={"lines": [sent, beer], "updated_at": later(30)}))
+    # Device B never saw that. For B the tacos were not sent, so the waiter takes them back
+    # alone, and adds a horchata.
+    void = p.LineVoid(at=later(60), by=demo.ANA, reason_code="wrong_item", was_prepared=False)
+    voided = tacos.model_copy(update={"void": void})
+    horchata = _line("horchata", "1", check_id, later(60))
+    b = compute_order(
+        base.model_copy(update={"lines": [voided, horchata], "updated_at": later(60)})
+    )
+
+    assert [(r.outcome, r.flags) for r in _push(a).results] == [(PushOutcome.merged, [])]
+    result = _push(b).results[0]
+    # B's totals were right for what B knew, so that is not a mismatch. But the merged order
+    # has a waiter voiding a line the kitchen already received, with nobody authorizing it.
+    assert (result.outcome, result.flags) == (PushOutcome.merged, [p.SyncFlag.permission_missing])
+
+    stored = p.Order.model_validate(client.get(f"/v1/orders/{base.id}").json())
+    assert [line.id for line in stored.lines] == [tacos.id, beer.id, horchata.id]
+    assert stored.lines[0].sent_at == later(30) and stored.lines[0].void == void
+    assert stored.totals.total == beer.unit_price * 2 + horchata.unit_price
+    assert stored.totals == compute_order(stored).totals
+    assert stored.flags == [p.SyncFlag.permission_missing]
+    # A pushing its old copy again teaches the server nothing and takes nothing back.
+    again = _push(a).results[0]
+    assert (again.outcome, again.flags) == (PushOutcome.unchanged, [p.SyncFlag.permission_missing])
+    assert client.get(f"/v1/orders/{base.id}").json() == stored.model_dump(mode="json")
+
+
+def test_the_demo_documents_are_stored_as_the_merge_leaves_them() -> None:
+    for order in demo.ORDERS:
+        stored = p.Order.model_validate(client.get(f"/v1/orders/{order.id}").json())
+        assert stored.flags == [] and stored.totals == order.totals
+        assert [line.id for line in stored.lines] == [
+            line.id for line in sorted(order.lines, key=lambda x: (x.created_at, x.id))
+        ]
