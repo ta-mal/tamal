@@ -93,8 +93,32 @@ export interface PrinterTransport {
   connect(target: PrinterTarget, timeoutMs: number): Promise<PrinterConnection>;
 }
 
+/**
+ * What the system does with the app when it is not on screen. It decides what "your sales
+ * are safe" can promise (docs/tamal/06-local-data.md section 11):
+ *
+ * - `continues`: the app keeps running behind other windows, and keeps sending (desktop).
+ *   Quitting it stops it.
+ * - `throttled`: a tab that is not in front keeps running, slowly, until the browser decides
+ *   to unload it. Closing the tab stops it (web).
+ * - `suspended`: the system stops the app a few seconds after it leaves the screen, and wakes
+ *   it only when a person opens it again (iOS, Android). Nothing is sent in between.
+ */
+export type BackgroundBehaviour = 'continues' | 'throttled' | 'suspended';
+
+/** Whether the app is in front, and what happens to it when it is not. */
+export interface AppLifecycle {
+  readonly background: BackgroundBehaviour;
+  /**
+   * Calls `listener` when the app leaves the front (`background`: the last moment that is
+   * sure to run) and when it comes back (`foreground`). Returns how to stop.
+   */
+  onChange(listener: (where: 'foreground' | 'background') => void): () => void;
+}
+
 export interface Platform {
   readonly kind: PlatformKind;
+  readonly lifecycle: AppLifecycle;
   readonly app: AppInfo;
   readonly prefs: KeyValueStore;
   readonly secrets: SecretStore;

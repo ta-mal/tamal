@@ -17,6 +17,7 @@ import {
   type PrintQueue,
   type PrintRequest,
 } from './queue';
+import { followTickets, type RecordTicket } from './trail';
 
 /**
  * Printing, as the rest of the app sees it: `services.printing`.
@@ -100,9 +101,19 @@ export interface PrintingOptions {
   platform: Pick<Platform, 'printer' | 'prefs'>;
   toasts: Toasts;
   timings?: Partial<DriverTimings>;
+  /**
+   * Writes what happened to an order's ticket on the order (`trail.ts`): a ticket that did
+   * not print, went to another printer or was printed again. Left out: nothing is written.
+   */
+  recordTicket?: RecordTicket;
 }
 
-export function createPrinting({ platform, toasts, timings }: PrintingOptions): Printing {
+export function createPrinting({
+  platform,
+  toasts,
+  timings,
+  recordTicket,
+}: PrintingOptions): Printing {
   const config = createPrinterConfigStore(platform.prefs);
   const panel = createJobsPanel();
   const queue = createPrintQueue({
@@ -111,6 +122,8 @@ export function createPrinting({ platform, toasts, timings }: PrintingOptions): 
     store: createPrefsQueueStore(platform.prefs),
     ...(timings === undefined ? {} : { timings }),
   });
+
+  if (recordTicket !== undefined) followTickets(queue, config.getState, recordTicket);
 
   // A ticket that did not print is said out loud, wherever the person is in the app.
   queue.onSettled((job) => {

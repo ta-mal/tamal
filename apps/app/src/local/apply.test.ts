@@ -3,6 +3,7 @@ import { device, open, play } from '@tamal/pos-documents/testing';
 import { describe, expect, it } from 'vitest';
 import type { LocalDb } from '../db/types';
 import {
+  confirmWaiting,
   fromServer,
   id,
   ITEMS,
@@ -148,11 +149,7 @@ describe('a snapshot', () => {
     expect((await local.read(q.status())).location?.name).toBe('Centro');
 
     // Once the server confirmed everything, the device can move: nothing of the first stays.
-    const batch = await local.outbox.next();
-    await local.outbox.settle(
-      batch.sent,
-      batch.sent.map((sent) => ({ ...sent, outcome: 'applied' as const })),
-    );
+    await confirmWaiting(local);
     await local.incoming.snapshot(elsewhere);
     expect((await local.read(q.status())).location?.name).toBe('Norte');
     expect(await local.read(q.order(order.id))).toBeNull();

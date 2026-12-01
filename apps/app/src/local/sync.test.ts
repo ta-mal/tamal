@@ -21,6 +21,7 @@ import {
   type TestStore,
 } from './fixtures.testing';
 import { q } from './index';
+import type { PushOutcome } from './push';
 import { createSyncEngine, type SyncEngine, syncStatus } from './sync';
 
 function apiError(code: ApiErrorCode, status = 0): ApiError {
@@ -262,9 +263,11 @@ describe('a refresh', () => {
     const stale = serverOrder('A-0001');
     await local.incoming.pull(pullOf('10', { orders: [stale] }));
     const pushed: string[] = [];
-    sync.setPusher(() => {
-      pushed.push(`push after ${server.calls.at(-1) ?? 'nothing'}`);
-      return Promise.resolve();
+    sync.setPusher({
+      run() {
+        pushed.push(`push after ${server.calls.at(-1) ?? 'nothing'}`);
+        return Promise.resolve(undefined);
+      },
     });
     server.pulls.push({ ...pullOf('0'), reset_required: true }, pullOf('90'));
     server.snapshots.push(snapshotOf({ cursor: '90', open_orders: [serverOrder('A-0009')] }));
@@ -280,10 +283,13 @@ describe('a refresh', () => {
   it('pushes before it pulls, and never both at once', async () => {
     const { sync, server } = await loaded();
     const order: string[] = [];
-    sync.setPusher(async () => {
-      order.push('push starts');
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      order.push('push ends');
+    sync.setPusher({
+      async run() {
+        order.push('push starts');
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        order.push('push ends');
+        return undefined;
+      },
     });
     server.pulls.push(() => {
       order.push('pull');
@@ -374,6 +380,7 @@ describe('the timer', () => {
 
     // In the background (the tablet's screen is off): it waits.
     Object.assign(document, { visibilityState: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(20_000);
     expect(self.server.calls).toHaveLength(4);
     // Back in front: it asks at once.
@@ -437,8 +444,8 @@ describe('the timer', () => {
     const self = rig();
     self.server.snapshots.push(snapshotOf({ cursor: '10' }));
     self.server.quiet('10');
-    const pushes = vi.fn(() => Promise.resolve());
-    self.sync.setPusher(pushes);
+    const pushes = vi.fn(() => Promise.resolve(undefined));
+    self.sync.setPusher({ run: pushes });
     const stop = self.sync.start();
     await vi.advanceTimersByTimeAsync(100);
     await self.local.device.pair('B');
@@ -450,5 +457,144 @@ describe('the timer', () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(pushes).toHaveBeenCalledTimes(1);
     stop();
+  });
+
+  /** A push loop the test drives: what it answers, when it wants to try again. */
+  function scriptedPusher() {
+    const listeners = new Set<() => void>();
+    const self = {
+      outcome: 'empty' as PushOutcome,
+      retryAt: null as number | null,
+      woken: [] as string[],
+      run: vi.fn(() => Promise.resolve(self.outcome)),
+      wake(reason: string) {
+        self.woken.push(reason);
+      },
+      getState: () => ({ retryAt: self.retryAt }),
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      /** The loop failed and says when it tries again. */
+      waitUntil(at: number | null) {
+        self.retryAt = at;
+        for (const listener of listeners) listener();
+      },
+    };
+    return self;
+  }
+
+  async function started() {
+    const self = rig();
+    self.server.snapshots.push(snapshotOf({ cursor: '10' }));
+    self.server.quiet('10');
+    const pusher = scriptedPusher();
+    self.sync.setPusher(pusher);
+    const stop = self.sync.start();
+    await vi.advanceTimersByTimeAsync(100);
+    pusher.run.mockClear();
+    return { ...self, pusher, stop, pulls: () => self.server.calls.length };
+  }
+
+  it('pulls after a push that could not get through: the device still hears the others', async () => {
+    const self = await started();
+    self.pusher.outcome = 'waiting';
+    const before = self.pulls();
+    await self.sync.syncNow();
+    expect(self.pusher.run).toHaveBeenCalledTimes(1);
+    expect(self.pulls()).toBe(before + 1);
+    expect(self.sync.getState().problem).toBeNull();
+    self.stop();
+  });
+
+  it('comes straight back when the push loop has more than one run sends', async () => {
+    const self = await started();
+    self.pusher.run.mockResolvedValueOnce('more').mockResolvedValueOnce('more');
+    await self.sync.syncNow();
+    expect(self.pusher.run).toHaveBeenCalledTimes(3);
+    self.stop();
+  });
+
+  it('is there at the moment the push loop wants to try again, and not before', async () => {
+    const self = await started();
+    Object.assign(document, { visibilityState: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(100);
+    self.pusher.run.mockClear();
+
+    // In the background nothing is asked every few seconds; a push that waits is another matter.
+    self.pusher.waitUntil(self.clock.now + 12_000);
+    self.clock.now += 11_000;
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(self.pusher.run).not.toHaveBeenCalled();
+    self.clock.now += 1100;
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(self.pusher.run).toHaveBeenCalledTimes(1);
+    self.stop();
+  });
+
+  it('sends at once when the app leaves the front, and wakes the loop when it comes back', async () => {
+    const self = await started();
+    Object.assign(document, { visibilityState: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(20);
+    expect(self.pusher.run).toHaveBeenCalledTimes(1);
+    expect(self.pusher.woken).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(self.pusher.run).toHaveBeenCalledTimes(1);
+    Object.assign(document, { visibilityState: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(20);
+    expect(self.pusher.woken).toEqual(['foreground']);
+    expect(self.pusher.run).toHaveBeenCalledTimes(2);
+    self.stop();
+  });
+
+  it('wakes the push loop when the server answers again after a real absence', async () => {
+    const self = await started();
+    self.connectivity.reportApi(false);
+    self.clock.now += 10_000;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(self.pusher.run).not.toHaveBeenCalled();
+    self.connectivity.reportApi(true);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(self.pusher.woken).toEqual(['online']);
+    expect(self.pusher.run).toHaveBeenCalledTimes(1);
+    self.stop();
+  });
+
+  it('does not wake it for a server that dropped one request: that is no reason to hurry', async () => {
+    const self = await started();
+    // A push fails, the next small call answers: seen from here, the server blinked.
+    for (let blink = 0; blink < 5; blink += 1) {
+      self.connectivity.reportApi(false);
+      self.clock.now += 2000;
+      await vi.advanceTimersByTimeAsync(2000);
+      self.connectivity.reportApi(true);
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    // The loop is run (it answers "waiting" by itself), and never told to drop its pause.
+    expect(self.pusher.woken).toEqual([]);
+    self.stop();
+  });
+
+  it('takes the snapshot the server asks for even when the push before it failed', async () => {
+    const self = await started();
+    self.pusher.outcome = 'waiting';
+    await self.local.device.pair('B');
+    const mine = await self.local.actingAs(STAFF[0]).openOrder({ channel: 'counter' });
+    await vi.advanceTimersByTimeAsync(300);
+    self.server.pulls.push({ ...pullOf('0'), reset_required: true });
+    self.server.snapshots.push(snapshotOf({ cursor: '90' }));
+    self.server.quiet('90');
+    await self.sync.syncNow();
+
+    expect(await self.local.incoming.cursor()).toBe('90');
+    // What was never sent is still there, and still waiting.
+    expect(await self.local.read(q.order(mine.id))).toEqual(mine);
+    expect(await self.local.read(q.outbox())).toMatchObject({ waiting: 1 });
+    expect(self.sync.getState().problem).toBeNull();
+    self.stop();
   });
 });

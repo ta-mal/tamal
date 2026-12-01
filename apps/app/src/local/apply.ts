@@ -114,7 +114,31 @@ async function applyOrders(
   if (incoming.length === 0) return;
   const ids = incoming.map((order) => order.id);
   const have = empty ? new Map<string, Held>() : await held(tx, 'order', ids);
+  // What the server said about an order this device sent (`outbox_flag`, for a manager): the
+  // order as it arrives now is the server's latest word on it.
+  const said = new Map(
+    (await tx.query(`SELECT id, flags FROM outbox_flag WHERE entity = 'order'`)).map((row) => [
+      String(row.id),
+      String(row.flags),
+    ]),
+  );
   for (const server of incoming) {
+    const before = said.get(server.id);
+    const flags = (server.flags ?? []).join(',');
+    if (before !== undefined && before !== flags) {
+      tx.add(
+        flags === ''
+          ? {
+              sql: `DELETE FROM outbox_flag WHERE entity = 'order' AND id = ?`,
+              params: [server.id],
+            }
+          : {
+              sql: `UPDATE outbox_flag SET flags = ? WHERE entity = 'order' AND id = ?`,
+              params: [flags, server.id],
+            },
+      );
+      tx.touch(tags.outbox);
+    }
     const mine = have.get(server.id);
     if (mine === undefined) {
       tx.add(insertOrder(server, 0), ...putPayments(server));
@@ -259,6 +283,7 @@ export function applySnapshot(core: Core, snapshot: PosSnapshot): Promise<ApplyR
         );
       }
       tx.add(
+        { sql: `DELETE FROM outbox_flag` },
         { sql: `DELETE FROM pos_payment` },
         { sql: `DELETE FROM pos_order` },
         { sql: `DELETE FROM pos_shift` },

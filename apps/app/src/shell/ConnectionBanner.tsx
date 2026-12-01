@@ -1,26 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useServices } from '../app/services';
 import { connectionStatus } from '../connectivity/connectivity';
 import { useConnectionStatus } from '../connectivity/useConnectivity';
-import { q } from '../local/index';
-import { localQuery, useLastingSync, useSync } from '../local/react';
+import { useLastingSync, useOutboxStatus, useSync } from '../local/react';
 import { es } from '../strings';
 import { Icon } from '../ui/Icon';
+import { OutboxBar, OutboxSaved, OutboxSee } from './OutboxStatus';
 
 /** How long "Conexión restablecida" stays before the bar goes away. */
 const RESTORED_MS = 3000;
-
-/**
- * How many changes are saved on this device and not confirmed by the server yet. Only asked
- * on a device that uses the POS data: nobody else ever opens the local database.
- */
-function usePendingChanges(): number {
-  const { local } = useServices();
-  const { active } = useSync();
-  const outbox = useQuery({ ...localQuery(local, q.outbox()), enabled: active });
-  return active ? (outbox.data?.count ?? 0) : 0;
-}
 
 /**
  * The connection bar: calm, always in the same place (above the screen's title), and only
@@ -30,15 +18,22 @@ function usePendingChanges(): number {
  * On a device that sells, it also speaks for the data on it: "Sincronizando…" when the
  * device is fetching its menu or catching up (never for the quick pull of every few
  * seconds), how many changes are saved here while there is no way to send them, and the two
- * things only a person can fix: an app that is too old, a device that was un-paired.
+ * things only a person can fix: an app that is too old, a device that was un-paired. What
+ * the outbox has to say while the server can be reached is its own line (`OutboxBar`).
  */
 export function ConnectionBanner() {
   const { connectivity } = useServices();
   const status = useConnectionStatus();
   const sync = useSync();
   const syncing = useLastingSync();
-  const pending = usePendingChanges();
+  const pending = useOutboxStatus().waiting;
   const [restored, setRestored] = useState(false);
+  // With changes waiting, the good news of a connection that is back is theirs to give:
+  // "Todo enviado" (`OutboxBar`), once they have gone.
+  const holding = useRef(false);
+  useEffect(() => {
+    holding.current = pending > 0;
+  }, [pending]);
 
   useEffect(() => {
     let last = connectionStatus(connectivity.getState());
@@ -46,7 +41,7 @@ export function ConnectionBanner() {
     const unsubscribe = connectivity.subscribe(() => {
       const now = connectionStatus(connectivity.getState());
       clearTimeout(timer);
-      if (now === 'online' && last !== 'online') {
+      if (now === 'online' && last !== 'online' && !holding.current) {
         setRestored(true);
         timer = setTimeout(() => {
           setRestored(false);
@@ -62,7 +57,7 @@ export function ConnectionBanner() {
     };
   }, [connectivity]);
 
-  const waiting = pending > 0 ? es.connection.pending(pending) : null;
+  const waiting = pending > 0 ? <OutboxSaved /> : null;
   const online = status === 'online';
 
   // The region is always in the page, so a screen reader announces what appears inside it.
@@ -74,6 +69,7 @@ export function ConnectionBanner() {
           <span>
             <b>{es.connection.offline}</b> {waiting ?? es.connection.offlineDetail}
           </span>
+          {waiting !== null && <OutboxSee />}
         </div>
       )}
       {status === 'serverUnreachable' && (
@@ -86,6 +82,7 @@ export function ConnectionBanner() {
           <button type="button" className="conn-action" onClick={connectivity.checkNow}>
             {es.connection.retry}
           </button>
+          {waiting !== null && <OutboxSee />}
         </div>
       )}
       {online && sync.problem === 'upgradeRequired' && (
@@ -112,12 +109,13 @@ export function ConnectionBanner() {
           </span>
         </div>
       )}
-      {online && restored && !syncing && (
+      {online && restored && !syncing && pending === 0 && (
         <div className="conn conn-ok">
           <Icon name="check" />
           <span>{es.connection.restored}</span>
         </div>
       )}
+      <OutboxBar />
     </div>
   );
 }

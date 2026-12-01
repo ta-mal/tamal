@@ -56,6 +56,8 @@ export {
   recordPrint,
   recordTicket,
   reopenOrder,
+  type TicketEvent,
+  type TicketKind,
   reversePayment,
   sendLines,
   setChannel,

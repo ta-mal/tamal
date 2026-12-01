@@ -11,6 +11,7 @@ import {
 import { createQueryClient, followConnectivity } from '../data/queries';
 import { createDemoPairing, type DevicePairing } from '../local/demoPairing';
 import { createLocalStore, type LocalStore } from '../local/index';
+import { createPusher, type Pusher } from '../local/push';
 import { connectLocalQueries } from '../local/react';
 import { createSyncEngine, type SyncEngine } from '../local/sync';
 import { getPlatform, type Platform } from '../platform';
@@ -43,6 +44,8 @@ export interface Services {
   pairing: DevicePairing;
   /** Every ticket goes through here: the printers of this device and the print queue (#167). */
   printing: Printing;
+  /** Sends what was sold on this device to the server, and says how that is going (#143). */
+  pusher: Pusher;
 }
 
 export function createServices(): Services {
@@ -107,8 +110,14 @@ export function createServices(): Services {
     connectivity,
     context: pairing.context,
     onContextChange: pairing.subscribe,
+    lifecycle: platform.lifecycle,
   });
   connectLocalQueries(local, queryClient);
+
+  // #143: what was sold here goes to the server, in the sync engine's own lane (push, then
+  // pull). It only knows the session layer as "ask who this is again" (`AuthProvider`).
+  const pusher = createPusher({ api, local, auth });
+  sync.setPusher(pusher);
 
   // TEMPORARY, with the demo sign-in: a device is "paired" to the location of the first
   // person who signs in with a POS role. #141 pairs it for real.
@@ -121,7 +130,13 @@ export function createServices(): Services {
     void pairing.connect(state.user.location.id).catch(() => undefined);
   });
 
-  const printing = createPrinting({ platform, toasts });
+  const printing = createPrinting({
+    platform,
+    toasts,
+    // #143: a ticket that failed, went elsewhere or was printed again is part of its order.
+    recordTicket: (staffId, orderId, kind, what) =>
+      local.actingAs(staffId).recordTicket(orderId, kind, what),
+  });
 
   return {
     platform,
@@ -135,6 +150,7 @@ export function createServices(): Services {
     sync,
     pairing,
     printing,
+    pusher,
   };
 }
 

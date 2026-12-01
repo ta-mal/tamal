@@ -28,7 +28,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { checkDatabase } from './check-database.mjs';
+import { checkDatabase, ordersOnServer } from './check-database.mjs';
 
 const APP_ID = 'mx.tamal.app';
 const API_PORT = Number(process.env.TAMAL_API_PORT ?? 8600);
@@ -181,7 +181,13 @@ try {
   if (pid === null) throw new Error('The app had already stopped by itself.');
   process.kill(pid, 'SIGKILL');
   await sleep(1000);
-  checkDatabase(databaseFile(device.udid), snapshot);
+  // The push loop sends each change as it is saved (#143): every order made on the device is
+  // either still waiting in its outbox or already on the server. None is in neither.
+  checkDatabase(
+    databaseFile(device.udid),
+    snapshot,
+    await ordersOnServer(API, me.locations[0].id, snapshot.cursor),
+  );
 
   // ---- offline: no server, the database the kill left, still prints ----
   // Stopped at once, not asked to: a server that is asked waits for its open connections,

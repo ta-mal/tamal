@@ -20,7 +20,7 @@ apps/app/src/
   modules/                 registry.ts (every module), access.ts (who sees what), types.ts,
                            ModulePlaceholder.tsx, and one folder per module with its index.tsx
   shell/                   AppFrame, Navigation (bar and rail), AccountMenu, ConnectionBanner,
-                           ScreenHeader, Panes, shell.css
+                           OutboxStatus (what waits to be sent), ScreenHeader, Panes, shell.css
   ui/                      tokens.css (PROVISIONAL), base.css, components.css, Button, Sheet,
                            Toaster, States (empty, error, loading), ErrorBoundary, Icon, theme.ts,
                            Field (text and select fields, forms.css)
@@ -211,6 +211,12 @@ Today there is one implementation, **temporary**: `session/demoAuth.ts` with
   saved on the device while offline. `services.pairing` is **temporary** (`local/demoPairing.ts`):
   the device adopts the location of the first person who signs in with a POS role, until #141
   pairs it for real.
+- **#143 (outbox), built:** `services.pusher` sends what was sold on the device, in the sync
+  engine's lane (`06-local-data.md`, section 11). On a device that sells, every `ScreenHeader`
+  carries a small button ("Todo enviado", "3 por enviar", "Revisar envíos") that opens the list
+  of what waits (`OutboxSheet`, in the frame), and `ConnectionBanner` has the outbox's line when
+  there is something to say. `platform.lifecycle` says when the app leaves the front and what
+  the system does with it there.
 - **#164 (floor):** replace the placeholder route of `pos`/`floor` in `modules/pos/index.tsx`.
   The mock's "Para llevar" button in the navigation is not built: the navigation only holds
   places today. Add it as an action slot of `Navigation` when the floor screen needs it.

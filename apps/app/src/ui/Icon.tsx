@@ -103,6 +103,13 @@ const ICONS = {
   cloudOff: (
     <path d="M4 4l16 16M8.2 8.4A5 5 0 007 18h10.5M10.8 6.1A5 5 0 0117 10a4 4 0 012.7 6.9" />
   ),
+  // What this device sent to the server (#143): all of it, or some still on its way.
+  cloudDone: (
+    <path d="M7 18.5a5 5 0 01-.9-9.9A6 6 0 0117.7 10 4.3 4.3 0 0117 18.5H7zM9 13.2l2.2 2.2 4-4.2" />
+  ),
+  cloudUp: (
+    <path d="M7 18.5a5 5 0 01-.9-9.9A6 6 0 0117.7 10 4.3 4.3 0 0117 18.5H7zM12 16.5v-5M9.8 13.4L12 11.2l2.2 2.2" />
+  ),
   sun: (
     <>
       <circle cx="12" cy="12" r="4" />

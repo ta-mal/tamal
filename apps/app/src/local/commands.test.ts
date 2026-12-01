@@ -680,3 +680,45 @@ describe('every command', () => {
     expect(order.lines?.map((line) => line.unit_price)).toEqual([3000, 3500]);
   });
 });
+
+describe('what happens to a ticket', () => {
+  it('is written on its order, in any status, and waits to be pushed like any change', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const opened = await pos.openOrder({ channel: 'counter' });
+    const withLine = await pos.addLine(opened.id, { menuItemId: AGUA });
+    const [line] = withLine.lines ?? [];
+    if (!line) throw new Error('one line');
+    await pos.cancelOrder(opened.id, { reasonCode: 'mistake' });
+
+    const order = await pos.recordTicket(opened.id, 'print_failed', {
+      ticket: 'kitchen',
+      stationId: id(6, 9),
+      lineIds: [line.id],
+      printer: 'Cocina',
+      reason: 'paper_out',
+    });
+    expect(order.events?.at(-1)).toMatchObject({
+      kind: 'print_failed',
+      by: ANA,
+      data: {
+        ticket: 'kitchen',
+        station_id: id(6, 9),
+        line_ids: [line.id],
+        printer: 'Cocina',
+        reason: 'paper_out',
+      },
+    });
+    await pos.recordTicket(opened.id, 'reprinted', { ticket: 'kitchen', printer: 'Barra' });
+    const saved = await local.read(q.order(opened.id));
+    expect(saved?.events?.slice(-2).map((event) => event.kind)).toEqual([
+      'print_failed',
+      'reprinted',
+    ]);
+    expect(await local.read(q.outbox())).toMatchObject({ waiting: 1 });
+    // A line that is not of this order is refused, like in every command.
+    await expect(
+      pos.recordTicket(opened.id, 'print_failed', { ticket: 'kitchen', lineIds: [id(9, 9)] }),
+    ).rejects.toMatchObject({ name: 'PosError' });
+  });
+});
