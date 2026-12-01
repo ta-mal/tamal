@@ -34,7 +34,7 @@ Python 3.12, `uv` workspace (`apps/*`, `packages/*`), FastAPI (one always-on ser
 - `apps/api`: the one FastAPI service (ingestion today; the agent, WhatsApp channel and confirmation service go here).
 - `apps/mock-rpc`: one fixed answer per RPC from `packages/contracts/tests/examples/rpc/`; it ignores the args.
 - `apps/eval`: Agno eval harness (tool / args / numbers scores, Langfuse traces).
-- `supabase/`: migrations (append-only, never edit once merged) and pgTAP tests. A new table calls `app.finish_table(...)` and tags unit columns with `app.tag(...)` in the same migration.
+- `supabase/`: migrations (append-only, never edit once merged) and pgTAP tests. A new table calls `app.finish_table(...)` and tags unit columns with `app.tag(...)` in the same migration; a table only some roles may read also calls `app.require_permission(...)` (`docs/tamal/02-data-model.md` §3.4).
 - `fixtures/`, `packages/fixtures`: the "Taquería El Güero" seed and synthetic SR exports.
 
 ## Agent rules (`09` §4-5)
