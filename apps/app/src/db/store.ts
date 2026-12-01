@@ -1,4 +1,12 @@
-import type { Me, MenuCategory, MenuItem, PosSnapshot, Station } from '../api';
+import {
+  centavos,
+  type Centavos,
+  type Me,
+  type MenuCategory,
+  type MenuItem,
+  type PosSnapshot,
+  type Station,
+} from '@tamal/api-client';
 import { uuidv7 } from '../uuid';
 import type { LocalDb, SqlStatement } from './types';
 
@@ -8,23 +16,48 @@ export interface LocalState {
   location: { id: string; name: string } | null;
   /** When the snapshot on this device was downloaded (ISO), or null if there is none yet. */
   fetchedAt: string | null;
-  categories: MenuCategory[];
+  categories: LocalCategory[];
   items: LocalMenuItem[];
-  stations: Station[];
+  stations: LocalStation[];
   draft: DraftLine[];
 }
 
-export type LocalMenuItem = Pick<
-  MenuItem,
-  'id' | 'name' | 'short_name' | 'category_id' | 'price' | 'station_id' | 'is_available'
+// The fields of the contract's models that this proof keeps on the device.
+export type LocalCategory = Required<Pick<MenuCategory, 'id' | 'name' | 'sort_order'>>;
+export type LocalMenuItem = Required<
+  Pick<
+    MenuItem,
+    'id' | 'name' | 'short_name' | 'category_id' | 'price' | 'station_id' | 'is_available'
+  >
 >;
+export type LocalStation = Pick<Station, 'id' | 'name' | 'kind'>;
+
+/** What `saveSnapshot` reads of a snapshot. A whole `PosSnapshot` fits. */
+export interface CatalogSnapshot {
+  cursor: PosSnapshot['cursor'];
+  location: Pick<PosSnapshot['location'], 'id' | 'name'>;
+  menu_categories: readonly Pick<MenuCategory, 'id' | 'name' | 'sort_order'>[];
+  menu_items: readonly Pick<
+    MenuItem,
+    | 'id'
+    | 'name'
+    | 'short_name'
+    | 'category_id'
+    | 'price'
+    | 'station_id'
+    | 'sort_order'
+    | 'is_active'
+    | 'is_available'
+  >[];
+  stations: readonly LocalStation[];
+}
 
 /** One line of the test order kept on the device. */
 export interface DraftLine {
   id: string;
   menu_item_id: string;
   name: string;
-  unit_price: number;
+  unit_price: Centavos;
   station_id: string | null;
   created_at: string;
 }
@@ -39,7 +72,7 @@ const upsertMeta = (key: string, value: string): SqlStatement => ({
 export async function saveSnapshot(
   db: LocalDb,
   me: Me,
-  snapshot: PosSnapshot,
+  snapshot: CatalogSnapshot,
   fetchedAt: Date,
 ): Promise<void> {
   const statements: SqlStatement[] = [
@@ -50,11 +83,12 @@ export async function saveSnapshot(
   for (const c of snapshot.menu_categories) {
     statements.push({
       sql: `INSERT INTO menu_category (id, name, sort_order) VALUES (?, ?, ?)`,
-      params: [c.id, c.name, c.sort_order],
+      params: [c.id, c.name, c.sort_order ?? 0],
     });
   }
   for (const item of snapshot.menu_items) {
-    if (!item.is_active) continue;
+    // A field with a default is optional in the contract's types: left out means true here.
+    if (item.is_active === false) continue;
     statements.push({
       sql: `INSERT INTO menu_item
               (id, category_id, name, short_name, price, station_id, sort_order, is_available)
@@ -63,11 +97,11 @@ export async function saveSnapshot(
         item.id,
         item.category_id,
         item.name,
-        item.short_name,
+        item.short_name ?? null,
         item.price,
-        item.station_id,
-        item.sort_order,
-        item.is_available ? 1 : 0,
+        item.station_id ?? null,
+        item.sort_order ?? 0,
+        item.is_available === false ? 0 : 1,
       ],
     });
   }
@@ -119,17 +153,17 @@ export async function loadLocalState(db: LocalDb): Promise<LocalState> {
     })),
     items: items.map((r) => ({
       id: String(r.id),
-      category_id: r.category_id === null ? null : String(r.category_id),
+      category_id: String(r.category_id),
       name: String(r.name),
       short_name: r.short_name === null ? null : String(r.short_name),
-      price: Number(r.price),
+      price: centavos(Number(r.price)),
       station_id: r.station_id === null ? null : String(r.station_id),
       is_available: Number(r.is_available) === 1,
     })),
     stations: stations.map((r) => ({
       id: String(r.id),
       name: String(r.name),
-      kind: String(r.kind),
+      kind: String(r.kind) as Station['kind'],
     })),
     draft: await listDraft(db),
   };
@@ -163,7 +197,7 @@ export async function listDraft(db: LocalDb): Promise<DraftLine[]> {
     id: String(r.id),
     menu_item_id: String(r.menu_item_id),
     name: String(r.name),
-    unit_price: Number(r.unit_price),
+    unit_price: centavos(Number(r.unit_price)),
     station_id: r.station_id === null ? null : String(r.station_id),
     created_at: String(r.created_at),
   }));

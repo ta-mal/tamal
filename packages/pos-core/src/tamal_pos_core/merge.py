@@ -33,6 +33,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from tamal_contracts.common import MAX_COUNT
 from tamal_contracts.money import compute_order
 from tamal_contracts.pos import (
     CashMovement,
@@ -240,6 +241,8 @@ def _merge_checks(
     last_seq = members[-1].seq
     numbered = [(check.id, check.seq, True) for check in members]
     numbered += [(key, last_seq + n, False) for n, key in enumerate(sorted(in_use - member_ids), 1)]
+    if any(seq > MAX_COUNT for _, seq, _ in numbered):
+        raise ValueError("a check would get a number beyond what the contract can carry")
 
     equal = split.split_mode is SplitMode.equal
     return [

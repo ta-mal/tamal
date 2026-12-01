@@ -16,6 +16,7 @@ from fastapi.routing import APIRoute
 
 from tamal_contracts import API_VERSION
 from tamal_contracts.common import ErrorBody, ErrorCode, ErrorDetail, ErrorResponse
+from tamal_contracts.permissions import Role, permissions_of
 from tamal_mock_api import routes_core, routes_erp, routes_pos
 from tamal_mock_api.kit import ApiError
 
@@ -27,8 +28,8 @@ One API for the Tamal app: the POS and the ERP are two modules over the same dat
   are **decimal strings** (`"1.5"`). Instants carry a UTC offset.
 - Every error has the same body: `{"error": {"code", "message", "message_es", ...}}`.
 - Lists are paged: `{"items": [...], "next_cursor": "..."}`.
-- `x-permission` on an operation is the permission the caller needs
-  (`tamal_contracts.permissions`).
+- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`
+  at the top of this document is what each role may do (`tamal_contracts.permissions`).
 - `userAuth` is a person's session; `deviceAuth` is a paired POS device.
 """
 
@@ -64,7 +65,18 @@ def _operation_id(route: APIRoute) -> str:
     return route.name
 
 
-app = FastAPI(
+class _TamalApi(FastAPI):
+    def openapi(self) -> dict[str, Any]:
+        """The contract also carries the role table, so a client never copies it by hand."""
+        schema = super().openapi()
+        schema.setdefault(
+            "x-role-permissions",
+            {role.value: [p.value for p in permissions_of(role)] for role in Role},
+        )
+        return schema
+
+
+app = _TamalApi(
     title="Tamal API",
     version=API_VERSION,
     description=DESCRIPTION,

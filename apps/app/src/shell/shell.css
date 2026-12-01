@@ -1,0 +1,725 @@
+/*
+ * The frame: navigation, connection bar, screen header and panes.
+ *
+ * Mobile first. The base rules are the phone (one pane, a bar at the bottom). Wider layouts
+ * are added by the width of the `app` container, never of the screen:
+ *   600+   tablet portrait   icon rail, two panes
+ *   960+   tablet landscape  icon rail, three panes
+ *   1280+  desktop           labelled rail, wider panes
+ * Nothing here is switched by JavaScript, so a rotation or a resize never jumps.
+ */
+
+.frame {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template:
+    'main' minmax(0, 1fr)
+    'tabs' auto / minmax(0, 1fr);
+}
+
+/* Shown on a phone only, or from a tablet up only: for the few things that differ by size. */
+.from-tablet {
+  display: none !important;
+}
+
+@container app (min-width: 600px) {
+  .only-phone {
+    display: none !important;
+  }
+
+  .from-tablet {
+    display: revert !important;
+  }
+}
+
+/* ---- navigation: an entry of the bar or of the rail ---- */
+
+.nav-item {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 2px;
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.nav-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-item[aria-current='page'],
+.nav-item.is-current {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.nav-item:active {
+  transform: scale(0.98);
+}
+
+.nav-item .avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 0.7rem;
+}
+
+/* ---- phone: the bar at the bottom ---- */
+
+.tabbar {
+  grid-area: tabs;
+  display: flex;
+  gap: 4px;
+  padding: 6px var(--gutter-right) calc(6px + var(--safe-bottom)) var(--gutter-left);
+  background: var(--bar);
+  border-top: 1px solid var(--line);
+}
+
+/* ---- tablet and up: the rail at the side ---- */
+
+.rail {
+  grid-area: rail;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  width: calc(84px + var(--safe-left));
+  padding: calc(12px + var(--safe-top)) 8px calc(12px + var(--safe-bottom))
+    calc(8px + var(--safe-left));
+  background: var(--bar);
+  border-right: 1px solid var(--line);
+}
+
+.rail-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.rail-brand-name {
+  display: none;
+  min-width: 0;
+  font: 700 1.25rem/1 var(--font-display);
+}
+
+.rail-brand-name small {
+  display: block;
+  margin-top: 3px;
+  font: 500 var(--t-xs) / 1.3 var(--font-body);
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The places. Scrolls only if a window is too short for them, which a rail should rarely be. */
+.rail-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* Room for the focus ring, which the scroll box would otherwise clip. */
+  margin: -4px;
+  padding: 4px;
+}
+
+.rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.rail-group,
+.rail-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* On the icon rail a thin line separates the families; their names appear on a desktop. */
+.rail-group + .rail-group:not(.rail-extra) {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.rail-group-title {
+  display: none;
+}
+
+/* What does not fit on the icon rail waits behind "Más". A desktop shows it all. */
+.rail-extra {
+  display: none;
+}
+
+.rail .nav-item {
+  flex: none;
+  min-height: 64px;
+}
+
+.rail .nav-account {
+  margin-top: 6px;
+}
+
+.rail-more {
+  display: flex;
+  flex-direction: column;
+}
+
+@container app (min-width: 600px) {
+  .frame {
+    grid-template: 'rail main' minmax(0, 1fr) / auto minmax(0, 1fr);
+  }
+
+  .rail {
+    display: flex;
+  }
+
+  .tabbar {
+    display: none;
+  }
+}
+
+/* A short window (a phone on its side): icons only, so the places still fit. */
+@container app (min-width: 600px) and (max-height: 620px) {
+  .rail-brand {
+    display: none;
+  }
+
+  .rail {
+    gap: 2px;
+    padding-top: calc(6px + var(--safe-top));
+    padding-bottom: calc(6px + var(--safe-bottom));
+  }
+
+  .rail-scroll,
+  .rail-group,
+  .rail-group ul {
+    gap: 2px;
+  }
+
+  .rail .nav-item {
+    min-height: var(--tap);
+  }
+
+  /* Still read by a screen reader. */
+  .rail .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container app (min-width: 1280px) {
+  .rail {
+    width: calc(232px + var(--safe-left));
+    padding: calc(16px + var(--safe-top)) 12px calc(16px + var(--safe-bottom))
+      calc(12px + var(--safe-left));
+  }
+
+  .rail-brand {
+    justify-content: flex-start;
+    margin-bottom: 12px;
+    padding: 0 6px;
+  }
+
+  .rail-brand-name {
+    display: block;
+  }
+
+  .rail-group-title {
+    display: block;
+    padding: 8px 12px 0;
+    font-size: var(--t-xs);
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .rail-group + .rail-group:not(.rail-extra) {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .rail-scroll,
+  .rail-group,
+  .rail-group ul {
+    gap: 2px;
+  }
+
+  .rail-extra {
+    display: flex;
+  }
+
+  li.rail-extra {
+    display: list-item;
+  }
+
+  .rail-more {
+    display: none;
+  }
+
+  .rail .nav-item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: var(--tap);
+    padding: 0 12px;
+    font-size: var(--t-md);
+  }
+
+  .rail .nav-label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .rail .nav-item .avatar {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* ---- main: connection bar, then the screen ---- */
+
+.main {
+  grid-area: main;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* The top safe area is painted like the bar under it, whichever element comes first. */
+  padding-top: var(--safe-top);
+  background: var(--bar);
+  /* The side padding of whatever touches an edge of the app. Panes adjust them (below). */
+  --pad-left: var(--gutter-left);
+  --pad-right: var(--gutter-right);
+  /* What a pane leaves free at its end. On a phone the bar below already clears the edge. */
+  --pad-end: 0px;
+}
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.screen:focus {
+  outline: none;
+}
+
+@container app (min-width: 600px) {
+  /* The rail took the left edge and its safe area. No bar below: panes reach the bottom. */
+  .main {
+    --pad-left: 16px;
+    --pad-end: var(--safe-bottom);
+  }
+}
+
+.conn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  padding: 6px var(--pad-right, var(--gutter-right)) 6px var(--pad-left, var(--gutter-left));
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+
+.conn b {
+  font-weight: 700;
+}
+
+.conn .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.conn-warn {
+  background: var(--pending-soft);
+  color: var(--pending-text);
+}
+
+.conn-ok {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.conn-action {
+  margin-left: auto;
+  min-height: var(--tap);
+  /* The words are small; the place to tap is not. */
+  margin-block: -6px;
+  padding: 0 4px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+/* ---- the bar at the top of a screen ---- */
+
+.topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 8px var(--pad-right) 8px var(--pad-left);
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar-back {
+  margin-left: -10px;
+}
+
+.topbar-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.topbar-title h1 {
+  font: 700 var(--t-xl) / 1.15 var(--font-display);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-title small {
+  display: block;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.online-dot {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.online-dot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+@container app (min-width: 600px) {
+  .online-dot {
+    display: flex;
+  }
+}
+
+/* ---- panes: one, two or three, by the width of the app (Panes.tsx) ---- */
+
+.panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.pane {
+  display: none;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* A pane scrolls; what is inside keeps its height. */
+.pane > * {
+  flex-shrink: 0;
+}
+
+.pane > .state {
+  flex: 1 0 auto;
+}
+
+/* Phone: one pane, the one the screen asked for. */
+@container app (max-width: 599.98px) {
+  .panes[data-phone='main'] > .pane-main,
+  .panes[data-phone='list'] > .pane-list {
+    display: flex;
+    flex: 1;
+  }
+}
+
+.pane-list {
+  padding: 8px var(--pad-right) calc(24px + var(--pad-end)) var(--pad-left);
+}
+
+.pane-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px var(--pad-right) calc(28px + var(--pad-end)) var(--pad-left);
+}
+
+.pane-title {
+  font: 700 var(--t-lg) / 1.2 var(--font-display);
+}
+
+@container app (min-width: 600px) {
+  /* Tablet portrait: two panes. The list and the main one, or the main one and its aside. */
+  .panes > .pane-main {
+    display: flex;
+    flex: 1;
+  }
+
+  .panes > .pane-list {
+    display: flex;
+    flex: none;
+    width: 264px;
+    background: var(--bar);
+    border-right: 1px solid var(--line);
+    --pad-right: 12px;
+    padding-left: 12px;
+  }
+
+  .panes:not(.has-list) > .pane-aside {
+    display: flex;
+    flex: none;
+    width: 300px;
+    background: var(--bar);
+    border-left: 1px solid var(--line);
+    --pad-left: 16px;
+  }
+
+  .panes:not(.has-list).has-aside > .pane-main {
+    --pad-right: 16px;
+  }
+}
+
+@container app (min-width: 960px) {
+  /* Tablet landscape: three panes. */
+  .panes > .pane-aside {
+    display: flex;
+    flex: none;
+    width: 300px;
+    background: var(--bar);
+    border-left: 1px solid var(--line);
+    --pad-left: 16px;
+  }
+
+  .panes.has-aside > .pane-main {
+    --pad-right: 16px;
+  }
+
+  .panes > .pane-list {
+    width: 288px;
+  }
+}
+
+@container app (min-width: 1280px) {
+  /* Desktop: the same three, with room to breathe. */
+  .panes > .pane-list {
+    width: 340px;
+  }
+
+  .panes > .pane-aside,
+  .panes:not(.has-list) > .pane-aside {
+    width: 380px;
+  }
+
+  .pane-pad {
+    padding-top: 24px;
+  }
+
+  .pane-main > .pane-pad {
+    --pad-left: 32px;
+    --pad-right: 32px;
+  }
+}
+
+/* ---- what a module shows until its screens exist (ModulePlaceholder.tsx) ---- */
+
+.placeholder {
+  align-items: flex-start;
+  max-width: 64ch;
+}
+
+.placeholder h2 {
+  font: 700 var(--t-2xl) / 1.15 var(--font-display);
+  text-wrap: balance;
+}
+
+.placeholder p:last-child {
+  font-size: var(--t-lg);
+  text-wrap: pretty;
+}
+
+/* ---- screens outside the frame: sign-in, and the app's last-resort states ---- */
+
+.solo-frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--safe-top);
+}
+
+.solo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--safe-top) 0 var(--safe-bottom);
+}
+
+.sign-in {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 24px var(--gutter-right) calc(24px + var(--safe-bottom)) var(--gutter-left);
+}
+
+.sign-in > * {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 440px;
+}
+
+.sign-in-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  text-align: center;
+}
+
+.sign-in-head h1 {
+  font: 700 var(--t-2xl) / 1.1 var(--font-display);
+  text-wrap: balance;
+}
+
+.sign-in-head p {
+  text-wrap: pretty;
+}
+
+.role-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+/* Cards in the same row are the same height. */
+.role-grid li {
+  display: flex;
+}
+
+.role-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 14px;
+  border-radius: var(--r-lg);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.role-card:disabled {
+  opacity: 0.6;
+}
+
+.role-card:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.role-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.role-text b {
+  font-size: var(--t-lg);
+}
+
+.role-text small {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.sign-in-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: auto;
+  text-align: center;
+}
+
+@container app (min-width: 760px) {
+  .sign-in > * {
+    max-width: 760px;
+  }
+
+  .sign-in-head p {
+    max-width: 52ch;
+  }
+
+  .role-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (hover: hover) {
+  .nav-item:hover:not([aria-current='page'], .is-current) {
+    background: var(--surface-2);
+  }
+
+  .role-card:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+}

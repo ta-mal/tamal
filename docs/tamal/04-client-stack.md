@@ -44,9 +44,10 @@ half and on the team's skills. Section 3 shows the trade so the founders can ove
 
 ## 2. What was proven, and how
 
-The proof is `apps/app`: one screen that downloads `GET /v1/me` and the POS snapshot from the
-mock API, stores them in SQLite, shows the menu from the database, saves a test order on the
-device, and sends a kitchen ticket to a printer on TCP port 9100.
+The proof is one screen of `apps/app` (since #139 its diagnostics screen, `/diagnostico`). It
+downloads `GET /v1/me` and the POS snapshot from the mock API, stores them in SQLite, shows the
+menu from the database, saves a test order on the device, and sends a kitchen ticket to a
+printer on TCP port 9100.
 
 | Target | Builds | Fetch, store in SQLite, show again with the API off | Send ticket bytes to TCP 9100 |
 |---|---|---|---|
@@ -371,13 +372,14 @@ Later tickets inherit these. They are small on purpose.
 | Package manager | **pnpm 11.29.0**, pinned in `package.json` (`packageManager`). Run through corepack: `corepack enable` once, then `pnpm`. Not pnpm 12 yet: the corepack shipped with Node 24 cannot start it. |
 | Node | **24** (`.node-version`). |
 | Workspace | `pnpm-workspace.yaml`: `apps/*` and `packages/*`. The folders are shared with the Python workspace: a folder with a `package.json` is a JS package, one with a `pyproject.toml` is a Python package. |
-| Names | `@tamal/<name>`, private, version `0.0.0`. So far: `@tamal/app` (`apps/app`), `@tamal/escpos` (`packages/escpos`), `@tamal/capacitor-printer` (`packages/capacitor-printer`). |
+| Names | `@tamal/<name>`, private, version `0.0.0`. So far: `@tamal/app` (`apps/app`), `@tamal/api-client` (`packages/api-client`), `@tamal/escpos` (`packages/escpos`), `@tamal/capacitor-printer` (`packages/capacitor-printer`). |
+| API | `@tamal/api-client`: the contract's models as types, and one `fetch` client for every operation (`createApiClient`). Its `src/generated/` is written by `pnpm generate:api` from the OpenAPI file (orval); a test fails when it is stale. Never type a model or a call by hand. |
 | Internal packages | No build step: `exports` points at `src/index.ts` and the app's bundler compiles it. Depend on them with `"workspace:*"`. |
 | TypeScript | **6.0, strict**, plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`. One `tsconfig.base.json`; each package extends it. Imports have no file extension. Not TypeScript 7 yet: `typescript-eslint` does not support it. |
 | Tests | **Vitest**, files named `*.test.ts` next to the code. Tests that need a database use real SQLite (`node:sqlite`), not a mock. |
 | Lint and format | **ESLint 10** (flat config at the root, `typescript-eslint` strict and type-checked, React hooks rules) and **Prettier** (100 columns, single quotes). Prettier only touches JS, TS, CSS and HTML. |
 | Text for people | Mexican Spanish, in `apps/app/src/strings.ts`. No Spanish inside components. |
-| Money | Integer centavos in code and in SQLite (`INTEGER` in `STRICT` tables). Formatting divides by 100 for display only. |
+| Money | Integer centavos in code and in SQLite (`INTEGER` in `STRICT` tables). Formatting divides by 100 for display only. The type is `Centavos`, made with `centavos(2800)`; a quantity, a unit price, a percentage or a rate is a `DecimalString`, made with `decimal('1.5')`. A plain `number` or `string` does not fit either. Every amount of an order comes from `@tamal/money` (`packages/money`): `computeOrder`, once per change of the order. A screen never does arithmetic on money. |
 | Native projects | `apps/app/ios`, `apps/app/android` (Capacitor, committed) and `apps/app/src-tauri` (Tauri). Run `pnpm --filter @tamal/app exec cap sync` after changing a plugin or the web build. |
 | App id | `mx.tamal.app`, a **placeholder** (section 10). |
 
@@ -385,7 +387,9 @@ Commands, from the repo root:
 
 ```bash
 pnpm install                       # once
-pnpm check                         # lint + format check + typecheck + tests (what CI runs)
+pnpm check                         # lint + format check + typecheck + unit tests
+pnpm test:e2e                      # the built app in Chromium and WebKit (05-app-shell.md, section 7)
+pnpm generate:api                  # rewrite packages/api-client/src/generated after the OpenAPI file changed
 pnpm --filter @tamal/app dev       # the web app on http://localhost:5173 (needs the mock API)
 pnpm --filter @tamal/app build     # production web build in apps/app/dist
 pnpm --filter @tamal/app exec cap sync ios    # copy the build into the Xcode project
@@ -393,11 +397,18 @@ pnpm --filter @tamal/app exec cap open ios    # then Run in Xcode
 ```
 
 The API address comes from `VITE_API_BASE_URL` at build time (`apps/app/.env.example`; default
-`http://127.0.0.1:8600`, the mock) and can be changed on the device in "Ajustes de la prueba".
+`http://127.0.0.1:8600`, the mock) and can be changed on the device: "Diagnóstico del
+dispositivo" on the first screen, then "Ajustes de la prueba".
+
+How the app is organised, and the rules for adding a module or a screen: `05-app-shell.md`.
+
+`pnpm check` needs uv: the tests of `@tamal/api-client` start the mock API on a free port and
+call it, and the tests of `@tamal/money` ask the Python money rules for the same orders
+(without uv they are skipped on a developer's machine, and fail in CI).
 
 CI: the `JS` job in `ci.yml` runs lint, format check, typecheck, tests and the web build on
-every pull request. `app-builds.yml` builds and tests the native targets when `apps/app` or the
-JS packages change.
+every pull request, and the `App in a browser` job runs the built app in Chromium and WebKit.
+`app-builds.yml` builds and tests the native targets when `apps/app` or the JS packages change.
 
 One change to the Python side: `pyproject.toml` now lists the uv workspace members one by one,
 because uv refuses a folder under `apps/*` that has no `pyproject.toml`. A new Python package
@@ -414,7 +425,7 @@ needs a line there (it already needed one in `mypy_path`).
 | Tauri: Rust in the build, two different webviews on desktop (WKWebView, WebView2), no MSIX | moderate | CI builds and tests it; nobody needs Rust locally. Electron is a drop-in replacement for the shell if this bites. |
 | Store rejection over payments or account rules | low if 6.2 is followed | No purchase flow in the app; demo account; account deletion in settings. |
 | Data loss in the browser build | real | The web POS is a fallback. Sync early and often; show a warning when storage is not persistent (the proof does). |
-| The desktop shell is wide open to its own page: no content security policy yet (`csp: null`), and the page can run any SQL through `db_query` and `db_batch` | acceptable for a proof that only loads our own bundled code | Set a strict CSP and allow only the API origin when the shell gets real screens (#139). Never load remote pages in the app window. |
+| The page of the desktop shell can run any SQL through `db_query` and `db_batch` | acceptable while the page only runs our own bundled code | Since #139 the built page carries a content security policy (`apps/app/vite.config.ts`): scripts and styles only from the app, so nothing injected can reach those commands. It still allows any `https:` connection, for the tunnel of the hardware checks: narrow it to the API's address in #145. Never load remote pages in the app window. |
 | A second developer cannot build iOS | certain without a Mac | CI builds the simulator app; device builds and store uploads need a Mac with Xcode 26 (#145). |
 
 ## 9. Hardware checklist for Guillermo
@@ -432,8 +443,9 @@ Nothing below could be proven without real devices. Each item is about 15 minute
 4. Download the builds from the latest green "App builds" run on GitHub (Artifacts, kept for 14
    days): the Android APK and the Windows installer. The Mac app is there too.
 
-On every device, open "Ajustes de la prueba", paste the HTTPS address in "Servidor", type the
-printer's IP in "Impresora", press "Guardar".
+On every device, tap "Diagnóstico del dispositivo" on the first screen (the checks below are
+done there; no login is needed), open "Ajustes de la prueba", paste the HTTPS address in
+"Servidor", type the printer's IP in "Impresora", press "Guardar".
 
 | # | Device | Do this | Pass when |
 |---|---|---|---|

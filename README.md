@@ -13,6 +13,7 @@ apps/mock-rpc/            Mock server for the 11 read RPCs, answered from the fi
 supabase/                 Supabase CLI project: migrations (append-only), pgTAP tests
 packages/contracts/       Python package: generated DB row models and the NormalizedBatch contract
 packages/api-contracts/   Tamal API contract: models, OpenAPI file, money rules and their test cases
+packages/money/           The same money rules for the client (TypeScript), compared with the server's
 apps/mock-api/            Every endpoint of the Tamal contract, answered with the demo restaurant
 docs/tamal/               Tamal roadmap, architecture decisions, data model and API contract
 docs/kickoff/             Research, architecture (09) and the 4-week plan (08)

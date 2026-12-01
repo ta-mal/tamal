@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - apps/app/**
+      - packages/api-client/**
       - packages/escpos/**
       - packages/capacitor-printer/**
       - package.json
