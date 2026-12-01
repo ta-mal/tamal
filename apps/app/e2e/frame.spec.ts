@@ -189,6 +189,7 @@ for (const size of SIZE_NAMES) {
       await page.goto('/diagnostico');
       await expect(page.getByText(es.status.upToDate)).toBeVisible();
       await page.getByText(es.settings.title).click();
+      await page.getByText(es.local.title).click();
       await check('diagnostics');
     });
   });

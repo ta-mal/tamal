@@ -9,6 +9,10 @@ import {
   observeApi,
 } from '../connectivity/connectivity';
 import { createQueryClient, followConnectivity } from '../data/queries';
+import { createDemoPairing, type DevicePairing } from '../local/demoPairing';
+import { createLocalStore, type LocalStore } from '../local/index';
+import { connectLocalQueries } from '../local/react';
+import { createSyncEngine, type SyncEngine } from '../local/sync';
 import { getPlatform, type Platform } from '../platform';
 import { createDemoAuth, type DemoAuthProvider } from '../session/demoAuth';
 import { createSession, type Session } from '../session/session';
@@ -30,6 +34,12 @@ export interface Services {
   connectivity: Connectivity;
   queryClient: QueryClient;
   toasts: Toasts;
+  /** The local database of the POS: what its screens read and write (docs/tamal/06-local-data.md). */
+  local: LocalStore;
+  /** Keeps `local` in step with the server. */
+  sync: SyncEngine;
+  /** TEMPORARY: which location this device sells at. #141 puts the real pairing here. */
+  pairing: DevicePairing;
 }
 
 export function createServices(): Services {
@@ -84,12 +94,37 @@ export function createServices(): Services {
     }
   }
 
-  return { platform, api, auth, session, connectivity, queryClient, toasts };
+  // The POS reads and writes the device, never the network. Opening the database waits until
+  // something asks for it, so a person who only uses the ERP never loads SQLite.
+  const local = createLocalStore({ open: () => platform.openDatabase() });
+  const pairing = createDemoPairing(platform.prefs, local);
+  const sync = createSyncEngine({
+    api,
+    local,
+    connectivity,
+    context: pairing.context,
+    onContextChange: pairing.subscribe,
+  });
+  connectLocalQueries(local, queryClient);
+
+  // TEMPORARY, with the demo sign-in: a device is "paired" to the location of the first
+  // person who signs in with a POS role. #141 pairs it for real.
+  session.subscribe(() => {
+    const state = session.getState();
+    if (state.status !== 'signedIn' || state.user.location === null) return;
+    if (!state.user.permissions.some((permission) => permission.startsWith('pos.'))) return;
+    if (pairing.context() !== null) return;
+    // A database that cannot be opened is said by the screens that read it, not here.
+    void pairing.connect(state.user.location.id).catch(() => undefined);
+  });
+
+  return { platform, api, auth, session, connectivity, queryClient, toasts, local, sync, pairing };
 }
 
 /** Starts what runs for the life of the app. Called once, before the first render. */
 export function startServices(services: Services): void {
   services.connectivity.start();
+  services.sync.start();
   void services.session.start().then(async () => {
     // What the device remembered opened the app; now check it with the server, quietly.
     if ((await services.session.refresh()) === 'ended') {

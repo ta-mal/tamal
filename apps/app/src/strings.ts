@@ -288,6 +288,19 @@ export const es = {
     serverUnreachableDetail: 'Seguimos intentando.',
     restored: 'Conexión restablecida.',
     retry: 'Reintentar',
+    // The POS data on the device (#142). Only said when it lasts: a pull every few seconds
+    // is not news.
+    syncing: 'Sincronizando…',
+    syncingFirst: 'Descargando el menú y las mesas…',
+    /** Changes saved on the device that the server has not confirmed yet. */
+    pending: (count: number) =>
+      count === 1
+        ? 'Hay 1 cambio guardado en este dispositivo.'
+        : `Hay ${count} cambios guardados en este dispositivo.`,
+    upgradeRequired: 'Hay que actualizar la app.',
+    upgradeRequiredDetail: 'Puedes seguir vendiendo; lo de hoy se envía al actualizar.',
+    notPaired: 'Este dispositivo ya no está vinculado.',
+    notPairedDetail: 'Pide a quien administra el restaurante que lo vincule de nuevo.',
   },
 
   account: {
@@ -350,6 +363,7 @@ export const es = {
     syncing: 'Sincronizando',
     upToDate: 'Al día',
     offline: 'Sin conexión',
+    attention: 'Revisar',
   },
   savedAt: (time: string) => `Datos guardados en este dispositivo: ${time}`,
   noLocalData: 'Aún no hay datos en este dispositivo. Conéctate una vez para descargarlos.',
@@ -385,6 +399,57 @@ export const es = {
     browser: 'Un navegador no puede hablar con la impresora. Usa la app instalada.',
     failed: (reason: string) => `No se pudo imprimir: ${reason}`,
     emptyOrder: 'Agrega al menos un platillo.',
+  },
+  // ---- The local database, as the diagnostics screen shows it (#142) ------------------------
+  local: {
+    title: 'Base de datos local',
+    engine: 'Motor',
+    durability: 'Guardado en disco',
+    schema: 'Versión del esquema',
+    location: 'Sucursal',
+    device: 'Dispositivo',
+    /** `id` is the start of the device's id; `prefix` starts its folios. */
+    deviceValue: (id: string, prefix: string | null) =>
+      prefix === null ? `${id} · sin vincular` : `${id} · folios ${prefix}-`,
+    catalog: 'Catálogo',
+    catalogValue: (items: number, tables: number, staff: number) =>
+      `${items} platillos · ${tables} mesas · ${staff} personas`,
+    orders: 'Pedidos',
+    ordersValue: (open: number, all: number) => `${open} abiertos de ${all}`,
+    cash: 'Caja',
+    cashValue: (shifts: number, movements: number) => `${shifts} turnos · ${movements} movimientos`,
+    pending: 'Por enviar',
+    pendingValue: (count: number, refused: number) =>
+      refused > 0 ? `${count} (${refused} rechazados por el servidor)` : String(count),
+    synced: 'Última sincronización',
+    never: 'Todavía no',
+    clock: 'Reloj',
+    clockOk: 'A la hora del servidor',
+    clockOff: (minutes: number) =>
+      `Difiere ${minutes} min del servidor. Corrige la hora de este dispositivo.`,
+    problem: 'Estado',
+    problems: {
+      unreachable: 'Sin conexión con el servidor; se usa lo guardado aquí.',
+      unauthenticated: 'El servidor ya no reconoce este dispositivo.',
+      upgradeRequired: 'El servidor pide una versión más nueva de la app.',
+      otherLocation: 'Hay cambios de otra sucursal sin enviar.',
+      failed: 'La última sincronización falló; se intentará de nuevo.',
+    },
+    unmerged: (count: number) =>
+      `${count} pedidos no se pudieron combinar con la versión del servidor.`,
+    check: 'Revisar base de datos',
+    checking: 'Revisando…',
+    checkOk: (orders: number, pending: number) =>
+      `Base de datos íntegra: ${orders} pedidos, ${pending} por enviar.`,
+    checkFailed: (problems: number) => `La revisión encontró ${problems} problemas:`,
+    burst: 'Prueba de escritura (10 s)',
+    bursting: (count: number) => `Escribiendo… ${count}`,
+    burstDone: (count: number, median: number, worst: number) =>
+      `${count} cambios guardados. Cada uno: ${median} ms (el más lento, ${worst} ms).`,
+    burstNote: 'Prueba de escritura',
+    burstHint:
+      'Guarda cambios sin parar. Para probar un corte: cierra la app a la mitad, ábrela de nuevo y revisa la base de datos.',
+    notReady: 'Aún no hay datos para vender en este dispositivo.',
   },
   // The test ticket carries every Spanish character a printer can get wrong, in both cases
   // (the note line is printed in capitals).

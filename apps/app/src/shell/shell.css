@@ -368,6 +368,12 @@
   color: var(--ok-text);
 }
 
+/* Not a warning and not good news: the device is busy with the server, and says so calmly. */
+.conn-sync {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
 .conn-action {
   margin-left: auto;
   min-height: var(--tap);
