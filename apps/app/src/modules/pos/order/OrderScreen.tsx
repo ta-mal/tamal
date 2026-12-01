@@ -170,36 +170,19 @@ function OrderBody({ order, menu, stations, settings }: OrderBodyProps) {
     [toasts, targetOf],
   );
 
-  // The message that offers "Nota" belongs to this screen: it leaves with it, so its button
-  // is never left on the floor doing nothing.
-  const said = useRef<number | null>(null);
-  const onScreen = useRef(true);
-  useEffect(() => {
-    onScreen.current = true;
-    return () => {
-      onScreen.current = false;
-      if (said.current !== null) toasts.dismiss(said.current);
-    };
-  }, [toasts]);
+  // A dish added shows where it lands: the number on its button, the bar under the menu, the
+  // ticket. No message is put over the screen for it; people add several a second. A screen
+  // reader, which sees none of those change, is told in a quiet region.
+  const [said, setSaid] = useState('');
 
-  /** Adds a dish and says so, with the way to its note and options one tap away. */
+  /** Adds a dish, and says so to a screen reader. */
   const addAndSay = useCallback(
-    async (draft: LineDraft, item: MenuItem, hasOptions: boolean) => {
+    async (draft: LineDraft, item: MenuItem) => {
       const row = await actions.add(draft);
-      // Saved after the person left (a tap and the arrow at once): nothing to offer here.
-      if (row === null || !onScreen.current) return;
-      said.current = toasts.show({
-        // How many the line has now: the third tap on a beer says "3 × Cerveza".
-        text: es.pos.ticket.added(row.line.qty, item.name),
-        action: {
-          label: hasOptions ? es.pos.ticket.addExtras : es.pos.ticket.addNote,
-          run: () => {
-            edit(row.key);
-          },
-        },
-      });
+      // How many the line has now: the third tap on a beer says "3 × Cerveza".
+      if (row !== null) setSaid(es.pos.ticket.added(row.line.qty, item.name));
     },
-    [actions, toasts, edit],
+    [actions],
   );
 
   const tapItem = useCallback(
@@ -220,7 +203,6 @@ function OrderBody({ order, menu, stations, settings }: OrderBodyProps) {
       void addAndSay(
         { menuItemId: item.id, options: [], note: null, seat: null, qty: qtyOf(1) },
         item,
-        rules.length > 0,
       );
     },
     [toasts, locked, menu, targetOf, addAndSay],
@@ -256,6 +238,13 @@ function OrderBody({ order, menu, stations, settings }: OrderBodyProps) {
     rowCount.current = rows.length;
   }, [rows.length]);
 
+  // The ticket's sheet opens on what waits to be sent, which is what was added last: that is
+  // where "Editar" (a note, an extra) is for the dish just tapped.
+  const sheetLines = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ticketOpen) sheetLines.current?.lastElementChild?.scrollIntoView({ block: 'end' });
+  }, [ticketOpen]);
+
   const line = sent.find((each) => each.id === lineId && each.void == null) ?? null;
   const announced = POS_CHOICES.laterSteps === 'announced';
   const nextStep: LaterStep = rows.length > 0 ? 'send' : canPay ? 'pay' : 'bill';
@@ -275,6 +264,9 @@ function OrderBody({ order, menu, stations, settings }: OrderBodyProps) {
   return (
     <>
       <OrderHeader order={order} fallbackTitle={es.pos.orderState.title} onBack={onLeave} />
+      <p className="sr-only" role="status">
+        {said}
+      </p>
       <div className="pos-order">
         <MenuPane menu={menu} stations={stationNames} unsent={unsent} onTap={tapItem} />
         {/* Named "Cuenta" and nothing else: the folio under the title is not its name. */}
@@ -341,7 +333,9 @@ function OrderBody({ order, menu, stations, settings }: OrderBodyProps) {
         footer={foot}
       >
         {discountButton !== false && <div className="pos-sheet-tools">{discountButton}</div>}
-        <div className="pos-sheet-lines">{lines}</div>
+        <div className="pos-sheet-lines" ref={sheetLines}>
+          {lines}
+        </div>
       </Sheet>
 
       <Sheet
@@ -431,7 +425,7 @@ function OrderBody({ order, menu, stations, settings }: OrderBodyProps) {
         onSubmit={(draft, submitted) => {
           setTarget(null);
           if (submitted.editing === undefined) {
-            void addAndSay(draft, submitted.item, submitted.rules.length > 0);
+            void addAndSay(draft, submitted.item);
           } else {
             void actions.change(submitted.editing.rowKey, draft);
           }

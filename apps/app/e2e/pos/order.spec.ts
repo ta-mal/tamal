@@ -69,6 +69,9 @@ async function expectTotals(page: Page, totals: Totals): Promise<void> {
   );
 }
 
+/** What the order screen tells a screen reader after a dish is added. */
+const said = (page: Page) => page.locator('.screen > p[role="status"]');
+
 const addButton = (page: Page) =>
   page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${es.pos.item.add}`) });
 
@@ -84,7 +87,10 @@ test.describe('taking an order', () => {
     await openTable(page, '1', 2);
 
     await dish(page, 'Quesadilla').click();
-    await expect(page.locator('.toast')).toContainText(es.pos.ticket.added('1', 'Quesadilla'));
+    // Nothing is put over the screen for it: the number on the dish and the ticket say it.
+    // A screen reader is told.
+    await expect(said(page)).toHaveText(es.pos.ticket.added('1', 'Quesadilla'));
+    await expect(page.locator('.toast')).toHaveCount(0);
     const bill = await ticket(page);
     await expect(line(bill, 'Quesadilla')).toContainText(formatCentavos(4500));
     await expect(bill.getByRole('heading', { level: 3 })).toContainText(es.pos.ticket.toSend);
@@ -93,7 +99,7 @@ test.describe('taking an order', () => {
     // The same dish again is counted on the same line, and on its button in the menu.
     await dish(page, 'Quesadilla').click();
     await dish(page, 'Quesadilla').click();
-    await expect(page.locator('.toast')).toContainText(es.pos.ticket.added('3', 'Quesadilla'));
+    await expect(said(page)).toHaveText(es.pos.ticket.added('3', 'Quesadilla'));
     await expect(bill.locator('.pos-line')).toHaveCount(1);
     await expect(line(bill, 'Quesadilla').locator('.pos-line-qty')).toContainText('3');
     await expect(dish(page, 'Quesadilla').locator('.pos-item-badge')).toContainText('3');
@@ -287,18 +293,22 @@ test.describe('taking an order', () => {
     );
   });
 
-  test('"Nota" on the message opens the line that was just added', async ({ page }) => {
+  test('a dish added with one tap gets its extras and its note from its line', async ({ page }) => {
     await openFloor(page);
     await openTable(page, 'T2', 2);
+    // Its options can all be skipped: one tap adds it, and "Editar" on its line has them.
     await dish(page, 'Gringa').click();
-    // Its options can all be skipped: it was added with one tap, and they are one more away.
-    await page.locator('.toast').getByRole('button', { name: es.pos.ticket.addExtras }).click();
+    const bill = await ticket(page);
+    await line(bill, 'Gringa')
+      .getByRole('button', { name: es.pos.ticket.editSpoken('Gringa') })
+      .click();
     const sheet = itemSheet(page, 'Gringa');
     await sheet.getByRole('checkbox', { name: /^Queso/ }).check();
+    await sheet.getByRole('button', { name: 'Sin cebolla' }).click();
     await sheet.getByRole('button', { name: new RegExp(`^${es.pos.item.save}`) }).click();
-    const bill = await ticket(page);
     await expect(bill.locator('.pos-line')).toHaveCount(1);
     await expect(line(bill, 'Gringa')).toContainText('Queso +$15.00');
+    await expect(line(bill, 'Gringa')).toContainText('“Sin cebolla”');
   });
 
   test('a dish tapped the instant before leaving stays, and so does its table', async ({
@@ -310,7 +320,8 @@ test.describe('taking an order', () => {
     // The dish and the arrow in the same instant: the screen has not drawn the dish yet.
     await page.evaluate((back) => {
       const dishes = [...document.querySelectorAll<HTMLElement>('.pos-item')];
-      dishes.find((each) => each.innerText.includes('Quesadilla'))?.click();
+      // (By its text in the page, not as drawn: a dish that has not been painted yet has none.)
+      dishes.find((each) => each.textContent.includes('Quesadilla'))?.click();
       document.querySelector<HTMLElement>(`button[aria-label="${back}"]`)?.click();
     }, es.pos.orderState.backToFloor);
     await expect(page.getByRole('heading', { level: 1, name: 'Mesas' })).toBeVisible();
@@ -337,15 +348,21 @@ test.describe('taking an order', () => {
     await expect(page.getByRole('button', { name: es.pos.ticket.undo })).toHaveCount(0);
   });
 
-  test('the message that offers "Nota" leaves with the order', async ({ page }) => {
+  test('one message takes the place of another: there is never more than one', async ({ page }) => {
     await openFloor(page);
     await openTable(page, '3', 2);
-    await dish(page, 'Quesadilla').click();
-    await expect(page.locator('.toast')).toContainText(es.pos.ticket.added('1', 'Quesadilla'));
-    await toFloor(page);
-    // Its button would open a sheet of a screen that is gone.
+    // Dishes as fast as a hand goes: no message at all.
+    for (let tap = 0; tap < 4; tap += 1) await dish(page, 'Quesadilla').click();
+    await expect(dish(page, 'Quesadilla').locator('.pos-item-badge')).toContainText('4');
     await expect(page.locator('.toast')).toHaveCount(0);
-    await expect(table(page, '3')).toContainText(formatCentavos(4500));
+
+    // Three things that do say something, one after the other.
+    const bill = await ticket(page);
+    await bill.getByRole('button', { name: es.pos.ticket.sendCount(1) }).click();
+    await bill.getByRole('button', { name: es.pos.ticket.discountAction }).click();
+    await bill.getByRole('button', { name: es.pos.ticket.askBill }).click();
+    await expect(page.locator('.toast')).toHaveCount(1);
+    await expect(page.locator('.toast')).toContainText(es.pos.ticket.later.bill);
   });
 
   test('search finds a dish in any category, forgiving accents and capitals', async ({ page }) => {
@@ -363,7 +380,9 @@ test.describe('taking an order', () => {
     await search.fill('ASADA');
     // Two dishes, from two categories, in the order the menu has them.
     await expect(page.locator('.pos-item b')).toHaveText(['Taco de asada', 'Piña asada con crema']);
-    await expect(page.locator('.pos-menu [role="status"]')).toHaveText(es.pos.menu.results(2));
+    await expect(page.locator('.pos-menu-tools [role="status"]')).toHaveText(
+      es.pos.menu.results(2),
+    );
 
     await search.fill('zzz');
     await expect(page.getByText(es.pos.menu.noResultsTitle('zzz'))).toBeVisible();
@@ -728,6 +747,51 @@ test.describe('the order screen at every size', () => {
       await expectFits(page);
     });
   }
+
+  test('the smallest phone, text twice as large, a total in the millions: the bar still fits', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await withSnapshot(page, (snapshot) => {
+      const dear = snapshot.menu_items.find((item) => item.name === 'Quesadilla');
+      if (dear) dear.price = centavos(123456789);
+    });
+    await openFloor(page);
+    await openTable(page, '1', 2);
+    await dish(page, 'Quesadilla').click();
+    await dish(page, 'Quesadilla').click();
+    await category(page, 'Postres');
+    await dish(page, 'Flan napolitano').click();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+
+    const bar = page.locator('.pos-orderbar');
+    await expect(bar).toContainText(es.pos.unsent(2));
+    await expect(bar).toContainText('$2,469,183.78');
+    await expect(bar).toContainText(es.pos.ticket.sendCount(2));
+    expect(await stickingOut(page)).toEqual([]);
+    expect(await clippedText(page)).toEqual([]);
+    expect(await tooSmall(page)).toEqual([]);
+    // Both buttons whole on the screen, one under the other when they do not fit side by side.
+    for (const button of await bar.getByRole('button').all()) {
+      const box = await button.boundingBox();
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(320);
+      expect((box?.y ?? 0) + (box?.height ?? 999)).toBeLessThanOrEqual(568);
+    }
+    // The amount is whole, on one line: it went under the count instead of breaking.
+    const amount = bar.locator('.pos-orderbar-sum .num');
+    const lines = await amount.evaluate(
+      (element) =>
+        element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).fontSize),
+    );
+    expect(lines).toBeLessThan(1.6);
+    // And the menu still has room above the bar to be tapped.
+    const first = await page.locator('.pos-item').first().boundingBox();
+    const top = (await bar.boundingBox())?.y ?? 0;
+    expect((first?.y ?? 999) + 48).toBeLessThanOrEqual(top);
+  });
 
   test('the on-screen keyboard does not cover the note being typed', async ({ page }) => {
     await page.setViewportSize(SIZES.phone);

@@ -4,6 +4,7 @@ import type { Menu } from '../../../local/index';
 import { es, formatCentavos } from '../../../strings';
 import { Button, IconButton } from '../../../ui/Button';
 import { Icon } from '../../../ui/Icon';
+import { ToastSlot } from '../../../ui/ToastSlot';
 import { byCategory, indexMenu, isAvailable, search } from './menu';
 import { type GroupRule, needsChoice, rulesOf } from './modifiers';
 
@@ -188,6 +189,8 @@ export function MenuPane({ menu, stations, unsent, onTap }: MenuPaneProps) {
           ))}
         </ul>
       )}
+      {/* Messages: at the foot of the dishes, clear of the bar under them and of the ticket. */}
+      <ToastSlot />
     </section>
   );
 }

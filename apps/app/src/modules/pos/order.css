@@ -28,6 +28,12 @@
     'items' minmax(0, 1fr) / minmax(0, 1fr);
 }
 
+/* Where a message appears: over the foot of the dishes. */
+.pos-menu > .toast-slot {
+  grid-area: items;
+  align-self: end;
+}
+
 .pos-menu-tools {
   grid-area: tools;
   padding: 10px var(--pad-right) 8px var(--pad-left);
@@ -514,11 +520,24 @@
   line-height: 1.15;
 }
 
+/* The main action keeps its size beside the total, and takes the whole row under it. */
+.pos-orderbar > .btn-primary {
+  flex: 1 1 auto;
+}
+
 .pos-orderbar-sum {
-  flex: 1 1 150px;
+  flex: 3 1 150px;
   min-width: 0;
+  /* When the two do not fit side by side (large text, a long amount), the amount goes under
+     the count, whole, before it is ever broken in the middle. */
+  flex-wrap: wrap;
   justify-content: space-between;
-  padding: 0 12px;
+  gap: 2px 8px;
+  padding: 4px 12px;
+}
+
+.pos-orderbar-sum .num {
+  margin-left: auto;
 }
 
 .pos-orderbar-sum .num,
@@ -754,6 +773,8 @@
 @container app (min-width: 760px) {
   .pos-menu {
     --pad-right: 16px;
+    /* No bar under the dishes here: a message keeps clear of the home indicator itself. */
+    --toast-gap: var(--pad-end);
   }
 
   .pos-ticket {

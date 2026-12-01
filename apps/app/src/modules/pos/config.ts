@@ -20,9 +20,9 @@ export interface PosChoices {
    */
   unsentLines: 'grouped' | 'chronological';
   /**
-   * A dish whose option groups can all be skipped is added with one tap, and its options are
-   * one more tap away ("Extras y nota" on the message that confirms it). `false` opens the
-   * sheet of options for every dish that has any. A dish with a required choice always opens
+   * A dish whose option groups can all be skipped is added with one tap; its options and a
+   * note are then under "Editar" on its line of the ticket. `false` opens the sheet of
+   * options for every dish that has any. A dish with a required choice always opens
    * its sheet; a dish with no options is always one tap.
    */
   oneTapWhenOptional: boolean;

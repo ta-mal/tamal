@@ -91,9 +91,6 @@ const SHOTS: { name: string; go: (page: Page) => Promise<void> }[] = [
     name: '05-ticket',
     go: async (page) => {
       await busyOrder(page);
-      await page.locator('.toast').evaluate((toast) => {
-        toast.remove();
-      });
       await ticket(page);
     },
   },
@@ -103,6 +100,32 @@ const SHOTS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await busyOrder(page);
       await page.getByRole('searchbox', { name: es.pos.menu.searchLabel }).fill('ta');
       await expect(dish(page, 'Taco de asada')).toBeVisible();
+    },
+  },
+  {
+    // A message: at the foot of the dishes, clear of the title, the navigation and the bars.
+    name: '08-message',
+    go: async (page) => {
+      await busyOrder(page);
+      const bill = await ticket(page);
+      await line(bill, 'Flan napolitano')
+        .getByRole('button', { name: es.pos.ticket.remove('Flan napolitano') })
+        .click();
+      await expect(page.locator('.toast')).toContainText(es.pos.ticket.undo);
+      // On a phone the ticket was in its sheet: the message is there with it.
+    },
+  },
+  {
+    // A message over the menu itself, with the ticket's sheet closed.
+    name: '09-message-menu',
+    go: async (page) => {
+      await busyOrder(page);
+      await page
+        .getByRole('button', { name: es.pos.ticket.sendCount(3) })
+        .filter({ visible: true })
+        .first()
+        .click();
+      await expect(page.locator('.toast')).toContainText(es.pos.ticket.later.send);
     },
   },
   {

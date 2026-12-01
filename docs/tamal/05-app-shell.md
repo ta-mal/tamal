@@ -237,6 +237,11 @@ Today there is one implementation, **temporary**: `session/demoAuth.ts` with
   note, seat and quantity (`ItemSheet`, `modifiers.ts`), and the ticket with what was sent and
   what was not (`Ticket`, `lines.ts`). It reads `q.order(id)`, `q.menu()`, `q.stations()`,
   `q.settings()` and writes with `addLine`, `replaceLine`, `removeLine`. Things to know:
+  - A dish added puts no message on the screen: the number on its button, the bar under
+    the menu and the ticket say it, and a screen reader is told in a quiet region. Its note
+    and its extras are under "Editar" on its line. The other messages (a line taken off, with
+    "Deshacer"; a sold-out dish) appear at the foot of the dishes, or in the ticket's sheet
+    when that is where the person is.
   - Every change goes through `useOrderActions`: taps keep their order, each one sees the
     order as the one before left it, and the order a command returns is shown without waiting
     for the database to be read again.

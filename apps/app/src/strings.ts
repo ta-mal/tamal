@@ -431,9 +431,8 @@ const pos = {
     remove: (name: string) => `Quitar ${name}`,
     removed: (name: string) => `${name} quitado. No se había enviado.`,
     undo: 'Deshacer',
+    /** Said to a screen reader after a dish is added: how many of it the order has now. */
     added: (qty: string, name: string) => `${qty} × ${name} en la cuenta`,
-    addNote: 'Nota',
-    addExtras: 'Extras y nota',
     locked: 'Esta cuenta ya tiene pagos. No se le pueden agregar artículos.',
     total: 'Total',
     tax: 'IVA incluido',

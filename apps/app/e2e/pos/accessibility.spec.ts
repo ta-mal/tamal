@@ -80,8 +80,19 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await openTable(page, '3', 2);
     },
   },
-  // With the message that confirms a dish still on the screen.
   { name: 'an order being taken', go: busyOrder },
+  {
+    name: 'an order with a message on it',
+    go: async (page) => {
+      await busyOrder(page);
+      await page
+        .getByRole('button', { name: es.pos.ticket.sendCount(2) })
+        .filter({ visible: true })
+        .first()
+        .click();
+      await expect(page.locator('.toast')).toContainText(es.pos.ticket.later.send);
+    },
+  },
   {
     name: 'the ticket of an order',
     go: async (page) => {

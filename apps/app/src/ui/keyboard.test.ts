@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { keyboardInset } from './Sheet';
+import { keyboardInset } from './keyboard';
 
-describe('how much of a sheet the on-screen keyboard covers', () => {
+describe('how much of the page the on-screen keyboard covers', () => {
   it('is what the page is tall, less what is still visible', () => {
     // A phone 844 px tall with a keyboard of 336 px over its bottom.
     expect(keyboardInset(844, 508, 0)).toBe(336);
