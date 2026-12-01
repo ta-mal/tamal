@@ -1,9 +1,9 @@
 package mx.tamal.device;
 
-import android.app.Activity;
 import android.os.Build;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import com.getcapacitor.Bridge;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -18,13 +18,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class TamalHapticsPlugin extends Plugin {
 
     private void perform(PluginCall call, int feedback) {
-        Activity activity = getActivity();
-        if (activity != null) {
-            activity.runOnUiThread(() -> {
-                View view = getBridge() == null ? null : getBridge().getWebView();
-                if (view != null) view.performHapticFeedback(feedback);
-            });
-        }
+        Bridge bridge = getBridge();
+        View view = bridge == null ? null : bridge.getWebView();
+        // On the view's own thread: a view is only touched from there.
+        if (view != null) view.post(() -> view.performHapticFeedback(feedback));
         call.resolve();
     }
 
