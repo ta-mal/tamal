@@ -41,6 +41,11 @@ const PRINTER_PORT = Number(process.env.TAMAL_PRINTER_PORT ?? 9100);
 // Set when the app under test was signed (a build from Xcode with a team): then its Keychain
 // must work, and the run fails if it does not.
 const SIGNED = process.env.TAMAL_IOS_SIGNED === '1';
+// How long a launch may take to print its ticket. On a Mac it is a few seconds. On a hosted
+// machine the simulator has only just booted and the app's first request can come more than
+// two minutes after the launch, so the limit is what the slowest of those needs, not what a
+// healthy run takes. The job's own limit (app-builds.yml) is what stops a run that hangs.
+const TICKET_MS = 8 * 60_000;
 
 const app = process.argv[2];
 if (!app || !existsSync(app)) {
@@ -204,7 +209,7 @@ try {
 
   // ---- online: take the snapshot, save a test order, print ----
   simctl('launch', device.udid, APP_ID);
-  await nextJob(1, 180_000);
+  await nextJob(1, TICKET_MS);
   console.log(`ok  online: a ticket arrived: ${dishes(jobs[0])}`);
   await checkConversation(1, 'online');
   // The Keychain of the simulator, through the plugin's Swift. A build that was not signed
@@ -236,7 +241,7 @@ try {
   for (let i = 0; i < 20 && (await apiAnswers()); i++) await sleep(250);
   if (await apiAnswers()) throw new Error('The mock API is still answering.');
   simctl('launch', device.udid, APP_ID);
-  await nextJob(2, 180_000);
+  await nextJob(2, TICKET_MS);
   await checkConversation(2, 'offline');
   await checkSecureStore(2, 'offline', { kept: true, required: SIGNED });
   if (JSON.stringify(dishes(jobs[0])) !== JSON.stringify(dishes(jobs[1])))
