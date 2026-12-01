@@ -7,8 +7,8 @@ capability. The stack itself is `04-client-stack.md`; the JS conventions are its
 **What exists:** routing, a module registry gated by the contract's permissions, a frame with
 four layouts, the base components the frame needs, a session with a temporary demo sign-in, a
 connection bar, error boundaries and the stack proof kept as a diagnostics screen.
-**What does not:** any POS or ERP screen. Each module shows a placeholder that says what will
-be there.
+**What does not:** any ERP screen, and of the POS only the floor exists (#164, section 5). Each
+other module shows a placeholder that says what will be there.
 
 ## 1. Where things are
 
@@ -128,7 +128,13 @@ A screen is built from the frame's pieces:
   the width of the app. What a phone cannot show beside the rest goes in a route or a `Sheet`.
 - `Sheet` for anything modal: a sheet from the bottom on a phone, a dialog from a tablet up.
 - `EmptyState`, `ErrorState`, `LoadingState` for the three states every list has.
-- `toasts.show(...)` from `useServices()` to confirm that something happened.
+- `toasts.show(...)` from `useServices()` to confirm that something happened. A toast never
+  covers the navigation, a screen's title or a bar of main actions: it appears just above a
+  `ToastSlot` (`ui/ToastSlot.tsx`), a line of no height. The frame has one at the bottom of
+  the screen's area and every `Sheet` has one above its buttons, so most screens do nothing.
+  A screen with a bar of its own at the bottom, or with a pane beside its main one, puts a
+  `<ToastSlot />` where a message does no harm (above that bar, at the bottom of the main
+  pane). One message at a time; while the on-screen keyboard is up it is lifted above it.
 - `usePermissions()` with `canCall(permissions, 'createWaste')` to hide a button.
 - ERP data: `useQuery(apiQuery(api, 'listSuppliers', { query }))`. POS data: the local
   database, never the network: read with `useLocal(q.floor())`, write with
@@ -211,9 +217,21 @@ Today there is one implementation, **temporary**: `session/demoAuth.ts` with
   saved on the device while offline. `services.pairing` is **temporary** (`local/demoPairing.ts`):
   the device adopts the location of the first person who signs in with a POS role, until #141
   pairs it for real.
-- **#164 (floor):** replace the placeholder route of `pos`/`floor` in `modules/pos/index.tsx`.
-  The mock's "Para llevar" button in the navigation is not built: the navigation only holds
-  places today. Add it as an action slot of `Navigation` when the floor screen needs it.
+- **#164 (floor): built.** `/venta/mesas` is the floor (`modules/pos/floor/`): the tables by
+  area with their state (free, open, bill asked for, partly paid), who has each, for how long
+  and how much; the orders with no table; from 960 px the list of open orders beside it. It
+  reads `q.floor()` and `q.staff()` and writes with `usePos().openOrder(...)`, nothing else.
+  An order lives under it, at `/venta/mesas/pedido/<id>` (`modules/pos/paths.ts`), so "Mesas"
+  stays marked in the navigation; #165 builds that screen. Things to know:
+  - "Para llevar" and "Venta rápida" are buttons of the floor screen (in its top bar from a
+    tablet up, in a bar under a thumb on a phone), not of `Navigation`: the navigation still
+    only holds places.
+  - The floor and the order do not use `Panes`: their second pane appears at other widths
+    (the open orders from 960, the ticket from 760). They follow the same rules (container
+    queries on `app`, the `--pad-*` variables) in `modules/pos/floor.css`.
+  - What the founders have not decided is one line each in `modules/pos/config.ts`.
+  - `ui/components.css` gained `.chip`/`.chips` (a row of choices) and three pill colours;
+    `ui/Icon.tsx` seven icons.
 - **#167 (printers): built.** `/dispositivos/impresoras` is a real screen
   (`modules/devices/printers/`), behind `devices.manage`. Anything that prints calls
   `services.printing` (`printing/service.ts`), never the transport: a ticket becomes a job of
@@ -248,8 +266,15 @@ the browser (the menu after a restart with no network, a price and another devic
 arriving with a pull, the page's process killed while it writes); and axe-core (WCAG 2.2 AA
 and best practices) on every kind of screen at four sizes in light and dark.
 
+The POS screens have their own (`e2e/pos/`): the floor with the demo restaurant, opening a
+table (also with no network, with two fast taps, with the keyboard alone), an order pushed by
+another device arriving with the next pull, the layout from 320 to 1920 px and with text twice
+as large (nothing sticks out, nothing is cut, nothing is under 48 px), and axe-core on every
+state.
+
 CI runs them in the job "App in a browser (Playwright)" and keeps the screenshots of the
-shell (13 screens, four sizes, light and dark) as the artifact `app-shell-screenshots`.
+shell (13 screens, four sizes, light and dark) and of the POS (`pos/`) as the artifact
+`app-shell-screenshots`.
 
 **Not covered by a machine**, to do by hand before a release: VoiceOver on an iPhone and
 TalkBack on an Android tablet through sign-in, navigation and a sheet; the Android back

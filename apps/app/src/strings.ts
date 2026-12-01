@@ -257,6 +257,110 @@ const platforms: Readonly<Record<PlatformKind, string>> = {
   web: 'Navegador',
 };
 
+// ---- The POS screens: the floor (#164) ----------------------------------------------------
+// A block of its own, so other work on this file never meets it in a merge.
+
+/** "1 mesa", "3 mesas". */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const pos = {
+  /** What an order is called, by where it is served. */
+  orderTitle: {
+    table: (label: string) => `Mesa ${label}`,
+    noTable: 'Sin mesa',
+    takeout: 'Para llevar',
+    counter: 'Venta rápida',
+    delivery: 'A domicilio',
+  },
+  /** Time since an order was opened: "25 min", "2 h 05". */
+  elapsed: (minutes: number) =>
+    minutes < 60
+      ? `${minutes} min`
+      : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`,
+  /** The same, said whole for a screen reader. */
+  elapsedSpoken: (minutes: number) =>
+    minutes < 60
+      ? count(minutes, 'minuto', 'minutos')
+      : `${count(Math.floor(minutes / 60), 'hora', 'horas')} ${count(minutes % 60, 'minuto', 'minutos')}`,
+  guests: (n: number) => `${n} pers.`,
+  guestsSpoken: (n: number) => count(n, 'persona', 'personas'),
+  unsent: (n: number) => `${n} sin enviar`,
+  /** In place of the waiter's name, on the orders of the person at the screen. */
+  you: 'Tú',
+  stage: {
+    free: 'Libre',
+    open: 'Abierta',
+    bill: 'Cuenta pedida',
+    paying: 'Pago parcial',
+  },
+  /** What a command of the local store refused, in words for the person at the screen. */
+  errors: {
+    device_not_ready: 'Este dispositivo todavía no tiene el menú. Conéctalo una vez a internet.',
+    order_not_open: 'Esta cuenta ya está cerrada.',
+    not_found: 'Eso ya no está en este dispositivo.',
+    other: 'No se pudo guardar. Intenta de nuevo.',
+  },
+
+  floor: {
+    areas: 'Áreas',
+    allAreas: 'Todas',
+    /** Shows only the orders of the person at the screen. */
+    mine: 'Mis cuentas',
+    occupied: (occupied: number, tables: number) => ({
+      value: String(occupied),
+      rest: `de ${count(tables, 'mesa ocupada', 'mesas ocupadas')}`,
+    }),
+    due: 'por cobrar',
+    bills: (n: number) => ({ value: String(n), rest: 'con cuenta pedida' }),
+    free: (free: number, tables: number) => `${count(free, 'libre', 'libres')} de ${tables}`,
+    seats: (n: number) => count(n, 'lugar', 'lugares'),
+    orders: (n: number) => count(n, 'cuenta', 'cuentas'),
+    /** Read before a table's label by a screen reader: "Mesa 4". */
+    tableWord: 'Mesa',
+    noTables: 'Esta área no tiene mesas.',
+    noAreasTitle: 'Todavía no hay mesas',
+    noAreasBody:
+      'Las mesas se dan de alta en el menú del restaurante. Mientras, puedes vender para llevar o como venta rápida.',
+    noDataTitle: 'Aún no hay datos en este dispositivo',
+    noDataBody: 'Conéctalo una vez a internet para descargar el menú y las mesas.',
+    nothingMineTitle: 'No tienes cuentas abiertas',
+    nothingMineBody: 'Quita el filtro para ver todas las mesas.',
+    showAll: 'Ver todas',
+    elsewhere: 'Sin mesa',
+    elsewhereCount: (n: number) => count(n, 'pedido abierto', 'pedidos abiertos'),
+    elsewhereEmpty: 'No hay pedidos para llevar ni ventas rápidas abiertos.',
+    newOrder: 'Nuevo pedido',
+    takeout: 'Para llevar',
+    counter: 'Venta rápida',
+    openOrders: 'Cuentas abiertas',
+    allFreeTitle: 'Todo libre',
+    allFreeBody: 'Toca una mesa para abrir una cuenta.',
+    statDue: 'Por cobrar',
+    statTables: 'Mesas ocupadas',
+    statTablesValue: (occupied: number, tables: number) => `${occupied} / ${tables}`,
+    openTable: (label: string) => `Abrir mesa ${label}`,
+    howMany: '¿Cuántas personas?',
+    guestsLabel: 'Número de personas',
+    openWithoutGuests: 'Abrir sin indicar personas',
+    chooseOrder: (label: string) => `Cuentas de la mesa ${label}`,
+    chooseOrderHint: 'Esta mesa tiene más de una cuenta abierta. Elige cuál abrir.',
+    freed: (title: string) => `${title}: quedó libre, no tenía artículos.`,
+    discarded: (title: string) => `${title}: pedido descartado, no tenía artículos.`,
+  },
+
+  /** The order screen until #165 builds it: the order was opened and can be found again. */
+  orderStub: {
+    title: 'Cuenta abierta',
+    body: 'Aquí se agregan los platillos. Esa pantalla llega con el siguiente paso.',
+    backToFloor: 'Volver a mesas',
+    missingTitle: 'Esta cuenta no está en este dispositivo',
+    missingBody: 'Puede que se haya cerrado en otro dispositivo.',
+    closedTitle: 'Esta cuenta ya está cerrada',
+    closedBody: 'Se cobró o se canceló. Para verla, busca el pedido en Reportes.',
+    head: (parts: readonly string[]) => parts.join(' · '),
+  },
+};
+
 export const es = {
   appName: 'Tamal',
   modules,
@@ -264,6 +368,7 @@ export const es = {
   roles,
   groups,
   platforms,
+  pos,
 
   common: {
     close: 'Cerrar',
