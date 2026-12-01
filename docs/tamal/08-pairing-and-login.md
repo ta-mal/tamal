@@ -9,9 +9,9 @@ in hand can and cannot do, and what the next tickets need to know.
 each platform's protected store; the lock screen (who are you, and your PIN) checked on the
 device; the wait after wrong PINs; locking by itself; what a device does when it was un-paired;
 the back-office screen that makes a code and un-pairs a device.
-**What does not:** the account login (#140: the demo roles still stand in for it), the push of
-what a device sold (#143), a manager's PIN to authorise a void (#168, which uses `auth.pin.check`
-from here), encryption of the local database.
+**What does not:** the account login (#140: the demo roles still stand in for it), a manager's
+PIN to authorise a void (#168, which uses `auth.pin.check` from here), encryption of the local
+database. (The push of what a device sold, #143, is built: `06-local-data.md`, section 11.)
 
 ## 1. Where things are
 
@@ -226,13 +226,25 @@ that the device itself only lets a person act as themselves.
 
 ## 7. What the next tickets build on this
 
-**#143 (outbox).** `services.pairing.getState()` is the device (`deviceId`, `locationId`,
-`folioPrefix`); the push request's `device_id` and `location_id` are those. The API client
-already sends the device token to `pushPosChanges`. The pusher runs while the device is locked
-(the engine's `context` is the pairing's). A push answered `401 unauthenticated` reaches the
-sync engine as `problem: 'unauthenticated'`; the pairing store checks it and locks the device:
-keep the outbox as it is, never clear it on that answer. After a device is paired again the
-same outbox is sent with the new token. `q.outbox()` is what the un-paired screen counts.
+**#143 (outbox): built, and the two work together like this.**
+`services.pairing.getState()` is the device (`deviceId`, `locationId`, `folioPrefix`); the push
+request's `device_id` and `location_id` are those (the device id is the one of
+`local.device.identity()`, which the pairing was made with, and the location is the one of the
+snapshot on the device). The API client sends the device token to `pushPosChanges`. The pusher
+runs while the device is locked (the engine's `context` is the pairing's). When the server
+answers `401 unauthenticated` to a push, the push loop asks `auth.refresh()` once (a PIN
+session answers from the device; nobody signed in answers "ended") and stops with its outbox
+whole; the pull that follows in the same cycle gets the same answer, which reaches the sync
+engine as `problem: 'unauthenticated'`; the pairing store checks it and locks the device.
+Nothing clears the outbox on that answer. After a device is paired again the pairing tells the
+engine, which wakes the push loop, and the same outbox is sent with the new token.
+`q.outbox()` is what the un-paired screen counts.
+
+On the lock screen the connection bar carries the outbox's line (how much waits, or that
+something needs a look) without the "Ver" that opens the list, and a bar says how many tickets
+did not print, without the list either: both lists are in the frame, behind the PIN.
+Tests of the two together: `src/pairing/outbox.test.ts` (against the mock API) and
+`e2e/pairing/attention.spec.ts`.
 
 **#164, #165 (POS screens).** `useUser().id` is the staff id; `usePos()` already acts as it.
 `useUser().via === 'pin'` tells a PIN session. Do not use `page.goto` in a browser test of a

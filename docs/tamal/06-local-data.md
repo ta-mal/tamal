@@ -251,7 +251,11 @@ paired device, whoever is at the screen, and sets the folio prefix of `PairRespo
 In a PIN session `session.user.id` is the staff id, so `usePos()` acts as that person. When the
 engine reports `unauthenticated` the pairing store asks the server once more and, if it is so,
 marks the device un-paired: nothing on the device is deleted, and the outbox waits for the
-device to be paired again.
+device to be paired again. The push loop still only knows the session layer as
+`AuthProvider.refresh()`, asked once when a push answers `401`: a user means "carry on", null
+means "ended" (on a locked device nobody is signed in, so it is always this: the loop stops,
+keeps what waits, and goes on when the pairing changes or after its pause), a throw means "no
+server". How the two meet is in `08-pairing-and-login.md`, section 7.
 
 Two things #141 changed here. A paired device refuses a database that keeps nothing (in a
 browser, the in-memory one SQLite falls back to when another tab holds the file): it says so
