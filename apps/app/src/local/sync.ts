@@ -109,6 +109,8 @@ const PAGE_SIZE = 100;
 const PRUNE_EVERY_MS = 6 * 60 * 60 * 1000;
 /** A local change waits this long for the next one before a push is started. */
 const PUSH_SOON_MS = 250;
+/** ...but never longer than this after the first of them, however fast they keep coming. */
+const PUSH_LATEST_MS = 1000;
 const MAX_PAUSE_MS = 60_000;
 /**
  * A server that was away this long and answers again is news for the push loop. One that
@@ -315,6 +317,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       let awaySince = wasOnline ? null : now();
       let hadNoNetwork = false;
       let soon: ReturnType<typeof setTimeout> | undefined;
+      let soonSince: number | null = null;
       let retry: ReturnType<typeof setTimeout> | undefined;
       let unwatch: (() => void) | undefined;
       // The push loop says when it wants to try again; the engine is there at that moment.
@@ -379,9 +382,15 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         local.subscribe((changed) => {
           if (pusher === null || !changed.has(tags.outbox)) return;
           clearTimeout(soon);
-          soon = setTimeout(() => {
-            tick('push');
-          }, PUSH_SOON_MS);
+          soonSince ??= now();
+          const latest = soonSince + PUSH_LATEST_MS - now();
+          soon = setTimeout(
+            () => {
+              soonSince = null;
+              tick('push');
+            },
+            Math.max(0, Math.min(PUSH_SOON_MS, latest)),
+          );
         }),
         (options.lifecycle ?? pageLifecycle).onChange(onLifecycle),
       ];

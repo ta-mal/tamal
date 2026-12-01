@@ -387,7 +387,9 @@ export function createPusher(options: PusherOptions): Pusher {
         sent = true;
         // Back to full pushes as they pass; not while one is being narrowed down.
         if (!narrowing) most = Math.min(MOST_DOCUMENTS, most * 2);
-        set({ lastPushedAt: now() });
+        // The server answered: whatever was wrong before is over, and the pauses start small
+        // again if the next push fails.
+        set({ lastPushedAt: now(), problem: null, retryAt: null, failures: 0 });
         // The server answered and left documents out of its answer: not confirmed, not lost.
         if (report.unanswered > 0) {
           pause('failed');

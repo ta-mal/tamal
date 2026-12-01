@@ -28,7 +28,7 @@ import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { checkDatabase } from './check-database.mjs';
+import { checkDatabase, ordersOnServer } from './check-database.mjs';
 
 const APP_ID = 'mx.tamal.app';
 const API = 'http://127.0.0.1:8600';
@@ -180,7 +180,9 @@ async function main() {
   await sleep(1500 + Math.random() * 2500);
   await kill(app);
   await sleep(500);
-  checkDatabase(dbPath, snapshot);
+  // The push loop sends each change as it is saved (#143): every order made on the device is
+  // either still waiting in its outbox or already on the server. None is in neither.
+  checkDatabase(dbPath, snapshot, await ordersOnServer(API, me.locations[0].id, snapshot.cursor));
 
   // ---- offline: no server, same data, still prints ----
   await stop(api);

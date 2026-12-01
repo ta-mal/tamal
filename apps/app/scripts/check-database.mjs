@@ -5,7 +5,8 @@
 // - SQLite finds the file whole (`PRAGMA integrity_check`),
 // - the menu is the one the API serves and there is a sync cursor,
 // - every order is a whole document whose columns say what it says,
-// - every order made on the device waits in the outbox at the revision it is at,
+// - every order made on the device waits in the outbox at the revision it is at, or is on
+//   the server (the push loop sent it before the kill): none is in neither place,
 // - the test order has its three dishes, and the write test left orders behind (so the app
 //   really was writing when it died).
 //
@@ -13,10 +14,31 @@
 import { DatabaseSync } from 'node:sqlite';
 
 /**
+ * The ids of every order the server stored after `cursor`: what devices pushed since then.
+ *
+ * @param {string} api the API's address
+ * @param {string} locationId
+ * @param {string} cursor where to start, from a snapshot taken before the app ran
+ * @returns {Promise<Set<string>>}
+ */
+export async function ordersOnServer(api, locationId, cursor) {
+  const ids = new Set();
+  for (let from = cursor; ;) {
+    const page = await (
+      await fetch(`${api}/v1/pos/sync/pull?location_id=${locationId}&cursor=${from}&limit=500`)
+    ).json();
+    for (const order of page.changes.orders ?? []) ids.add(order.id);
+    if (!page.has_more) return ids;
+    from = page.cursor;
+  }
+}
+
+/**
  * @param {string} dbPath the app's database file
  * @param {{ menu_items: unknown[] }} snapshot what `GET /v1/pos/snapshot` serves
+ * @param {Set<string>} onServer the orders the server holds (`ordersOnServer`)
  */
-export function checkDatabase(dbPath, snapshot) {
+export function checkDatabase(dbPath, snapshot, onServer) {
   // Read and write: this connection is the one that recovers the file, as the app would.
   const database = new DatabaseSync(dbPath);
   try {
@@ -43,12 +65,22 @@ export function checkDatabase(dbPath, snapshot) {
         throw new Error(`Order ${row.id}: its columns do not say what its document says.`);
       if (row.local_rev > 0) local.push(order);
     }
-    // Every order made here waits in the outbox, at the revision it is at.
-    const lost = one(
-      `SELECT COUNT(*) FROM pos_order d WHERE d.local_rev > 0 AND NOT EXISTS
-         (SELECT 1 FROM outbox o WHERE o.entity = 'order' AND o.id = d.id AND o.rev = d.local_rev)`,
-    );
-    if (lost !== 0) throw new Error(`${lost} orders made on the device are not in the outbox.`);
+    // Every order made here waits in the outbox at the revision it is at, or the server has
+    // it. An order in neither place would be a sale lost.
+    const notWaiting = database
+      .prepare(
+        `SELECT d.id FROM pos_order d WHERE d.local_rev > 0 AND NOT EXISTS
+           (SELECT 1 FROM outbox o WHERE o.entity = 'order' AND o.id = d.id AND o.rev = d.local_rev)`,
+      )
+      .all();
+    const lost = notWaiting.filter((row) => !onServer.has(row.id));
+    if (lost.length !== 0)
+      throw new Error(
+        `${lost.length} orders made on the device are neither in the outbox nor on the server.`,
+      );
+    const waiting = local.length - notWaiting.length;
+    if (onServer.size === 0)
+      throw new Error('The app pushed nothing to the server before it was killed.');
     const orphans = one(
       `SELECT COUNT(*) FROM outbox o WHERE o.entity = 'order' AND NOT EXISTS
          (SELECT 1 FROM pos_order d WHERE d.id = o.id)`,
@@ -66,7 +98,9 @@ export function checkDatabase(dbPath, snapshot) {
     const journal = one('PRAGMA journal_mode');
     console.log(
       `ok  database after the kill: whole (${journal}); ${items} dishes, the test order with ` +
-        `${lines} lines, ${written} lines of the write test in ${burst.length} orders`,
+        `${lines} lines, ${written} lines of the write test in ${burst.length} orders; of the ` +
+        `${local.length} orders made here, ${notWaiting.length} are on the server and ` +
+        `${waiting} wait in the outbox`,
     );
   } finally {
     database.close();

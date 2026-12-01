@@ -413,6 +413,25 @@ describe('a document the server will not take', () => {
     expect(await self.local.read(q.outbox())).toMatchObject({ count: 0 });
   });
 
+  it('starts its pauses small again after a push that got through', async () => {
+    const self = await rig({ maxDocuments: 1 });
+    await self.sell(2);
+    self.answers.push(noAnswer(), noAnswer(), noAnswer());
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await self.pusher.run();
+      self.clock.now = self.pusher.getState().retryAt ?? 0;
+    }
+    expect(self.pusher.getState().failures).toBe(3);
+    // The first order goes through; the push of the second gets no answer.
+    self.answers.push(taken, noAnswer());
+    expect(await self.pusher.run()).toBe('waiting');
+    expect(self.pusher.getState()).toMatchObject({
+      failures: 1,
+      retryAt: self.clock.now + 2000,
+    });
+    expect(await self.waiting()).toBe(1);
+  });
+
   it('counts as not confirmed a document the answer leaves out', async () => {
     const self = await rig();
     const [one, two] = await self.sell(2);
