@@ -1,0 +1,448 @@
+"""How the server merges one pushed document into the one it has.
+
+The rules are docs/tamal/03-api-contract.md section 5. A document a device sends means "this
+is what I know", never "this is all there is": something missing from a push is unknown to
+that device, not deleted.
+
+An order is merged part by part, and every part has a rule that does not care who arrives
+first, so any number of devices end with the same order:
+
+- Lines, payments and events are a union by id. What they are never changes.
+- A fact with its own clock in `changed_at` (the table, the waiter, a discount, the check of
+  a line, the split) takes the value with the later clock. Each fact alone: a device that
+  changed the note does not bring back an old table.
+- A fact that is set once (`sent_at`, a void, a reversal, the instant of a close) keeps the
+  earliest one.
+- The status only moves forward, unless the order was reopened more times.
+- A check stays in the order while a line, a payment or an invoice points at it.
+- Amounts and check statuses are computed again with the money rules after merging.
+
+Two parts settle a tie between equal clocks by comparing the values as text. Which value wins
+means nothing; that every server picks the same one is the point.
+
+Nothing here touches a database or the network: every function takes the stored document (or
+None) and the pushed one, and returns what to store and what to answer.
+"""
+
+import datetime as dt
+import json
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Protocol
+from uuid import UUID
+
+from pydantic import BaseModel
+
+from tamal_contracts.money import compute_order
+from tamal_contracts.pos import (
+    CashMovement,
+    Check,
+    EqualPart,
+    FiscalStatus,
+    LineChangedAt,
+    Order,
+    OrderChangedAt,
+    OrderEvent,
+    OrderLine,
+    OrderStatus,
+    Payment,
+    Shift,
+    ShiftStatus,
+    SplitMode,
+    SyncFlag,
+)
+from tamal_contracts.sync import PushEntity, PushOutcome, PushResult
+from tamal_pos_core.context import PushContext
+from tamal_pos_core.flags import (
+    STICKY,
+    changes_money_facts,
+    clock_is_off,
+    flags_of_cash_movement,
+    in_contract_order,
+    paid_into_closed_shift,
+    state_flags_of_order,
+    state_flags_of_shift,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Merged[T]:
+    """The answer for one pushed document."""
+
+    document: T | None
+    """What the server holds for this id after the push; None when the push was rejected.
+    When `changed` is False there is nothing to write."""
+
+    result: PushResult
+
+    @property
+    def changed(self) -> bool:
+        return self.result.outcome in (PushOutcome.applied, PushOutcome.merged)
+
+
+_OTHER_LOCATION = "the document belongs to another location"
+_NEVER = dt.datetime.min.replace(tzinfo=dt.UTC)  # the clock of a fact nobody changed
+
+
+class _HasId(Protocol):
+    @property
+    def id(self) -> UUID: ...
+
+
+class _HasAt(Protocol):
+    @property
+    def at(self) -> dt.datetime: ...
+
+    def model_dump_json(self) -> str: ...
+
+
+# The pieces every rule is made of -------------------------------------------------------------
+
+
+def _first_by_id[T: _HasId](items: Iterable[T]) -> dict[UUID, T]:
+    found: dict[UUID, T] = {}
+    for item in items:
+        found.setdefault(item.id, item)
+    return found
+
+
+def _union[T: _HasId](old: Sequence[T], new: Sequence[T], both: Callable[[T, T], T]) -> list[T]:
+    """Everything either side has, once. `both` merges an item the two sides share."""
+    mine, theirs = _first_by_id(old), _first_by_id(new)
+    merged = [both(item, theirs[key]) if key in theirs else item for key, item in mine.items()]
+    merged += [item for key, item in theirs.items() if key not in mine]
+    return merged
+
+
+def _keep_first[T](old: T, new: T) -> T:
+    """What a fact is never changes: the version the server saw first stays."""
+    return old
+
+
+def _as_text(value: object) -> str:
+    return json.dumps(value, sort_keys=True, default=str)
+
+
+def _last_written[T](
+    old: T,
+    new: T,
+    clock_of: Callable[[T], dt.datetime | None],
+    value_of: Callable[[T], object],
+) -> T:
+    """The side that wrote a fact last. Equal clocks: the value that sorts last as text."""
+    old_clock, new_clock = clock_of(old) or _NEVER, clock_of(new) or _NEVER
+    if old_clock != new_clock:
+        return new if new_clock > old_clock else old
+    return new if _as_text(value_of(new)) > _as_text(value_of(old)) else old
+
+
+def _earliest(old: dt.datetime | None, new: dt.datetime | None) -> dt.datetime | None:
+    if old is None or new is None:
+        return old if new is None else new
+    return min(old, new)
+
+
+def _earliest_fact[T: _HasAt](old: T | None, new: T | None) -> T | None:
+    """A fact that is set once: the one that happened first stands. Same instant: the one that
+    sorts first as text."""
+    if old is None or new is None:
+        return old if new is None else new
+    return min(old, new, key=lambda fact: (fact.at, fact.model_dump_json()))
+
+
+def _fields(*names: str) -> Callable[[BaseModel], object]:
+    return lambda model: model.model_dump(mode="json", include=set(names))
+
+
+def _clock(name: str) -> Callable[[Order | OrderLine], dt.datetime | None]:
+    """Reads one clock of `changed_at`."""
+
+    def read(side: Order | OrderLine) -> dt.datetime | None:
+        at: dt.datetime | None = getattr(side.changed_at, name)
+        return at
+
+    return read
+
+
+# Orders ---------------------------------------------------------------------------------------
+
+# The facts with a clock: its name in `changed_at`, and the fields it covers.
+_ORDER_FACTS: Mapping[str, tuple[str, ...]] = {
+    "table": ("table_id", "table_label"),
+    "guests": ("guests",),
+    "assigned_to": ("assigned_to",),
+    "note": ("note",),
+    "channel": ("channel",),
+    "discount": ("discount",),
+}
+_LINE_FACTS: Mapping[str, tuple[str, ...]] = {"check": ("check_id",), "discount": ("discount",)}
+
+# "Open, then closed or cancelled." When one device closed (it was paid) and another cancelled
+# the same order, the sale wins.
+_STATUS_RANK = {OrderStatus.open: 0, OrderStatus.cancelled: 1, OrderStatus.closed: 2}
+_FISCAL_RANK = {
+    FiscalStatus.none: 0,
+    FiscalStatus.requested: 1,
+    FiscalStatus.in_global: 2,
+    FiscalStatus.stamped: 3,
+}
+
+
+def _merge_facts[T: (Order, OrderLine)](
+    old: T, new: T, facts: Mapping[str, tuple[str, ...]]
+) -> tuple[dict[str, object], dict[str, dt.datetime | None]]:
+    """Each fact from the side that wrote it last: the new field values, and their clocks."""
+    values: dict[str, object] = {}
+    clocks: dict[str, dt.datetime | None] = {}
+    for name, fields in facts.items():
+        clock = _clock(name)
+        writer = _last_written(old, new, clock, _fields(*fields))
+        clocks[name] = clock(writer)
+        values.update({field: getattr(writer, field) for field in fields})
+    return values, clocks
+
+
+def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
+    values, clocks = _merge_facts(old, new, _LINE_FACTS)
+    return old.model_copy(  # what is not named here is what the line is: fixed
+        update={
+            **values,
+            "changed_at": LineChangedAt(**clocks),
+            "sent_at": _earliest(old.sent_at, new.sent_at),
+            "void": _earliest_fact(old.void, new.void),
+        }
+    )
+
+
+def _merge_payment(old: Payment, new: Payment) -> Payment:
+    return old.model_copy(update={"reversal": _earliest_fact(old.reversal, new.reversal)})
+
+
+def _split_of(order: Order) -> object:
+    members = sorted((check.seq, str(check.id)) for check in order.checks if check.in_split)
+    return [order.split_mode.value, members]
+
+
+def _merge_checks(
+    old: Order, new: Order, split: Order, lines: Sequence[OrderLine], payments: Sequence[Payment]
+) -> list[Check]:
+    """The checks of the split that was written last, then every other check something still
+    points at. Nothing is moved to make a split fit: a line and a payment keep their check."""
+    known = _first_by_id([*old.checks, *new.checks])  # a check's label is fixed: first seen
+    fiscal = {key: check.fiscal_status for key, check in known.items()}
+    for check in (*old.checks, *new.checks):
+        fiscal[check.id] = max(fiscal[check.id], check.fiscal_status, key=_FISCAL_RANK.__getitem__)
+
+    members = sorted((check for check in split.checks if check.in_split), key=lambda c: c.seq)
+    member_ids = {check.id for check in members}
+    in_use = {line.check_id for line in lines} | {payment.check_id for payment in payments}
+    in_use |= {key for key, status in fiscal.items() if status is not FiscalStatus.none}
+    last_seq = members[-1].seq
+    numbered = [(check.id, check.seq, True) for check in members]
+    numbered += [(key, last_seq + n, False) for n, key in enumerate(sorted(in_use - member_ids), 1)]
+
+    equal = split.split_mode is SplitMode.equal
+    return [
+        known[key].model_copy(
+            update={
+                "seq": seq,
+                "in_split": in_split,
+                "fiscal_status": fiscal[key],
+                "equal_part": EqualPart(part=n, parts=len(numbered)) if equal else None,
+            }
+        )
+        for n, (key, seq, in_split) in enumerate(numbered, 1)
+    ]
+
+
+def _status(old: Order, new: Order) -> dict[str, object]:
+    old_step = (old.reopen_count, _STATUS_RANK[old.status])
+    new_step = (new.reopen_count, _STATUS_RANK[new.status])
+    ahead = new if new_step > old_step else old
+    closed_at, cancelled_at = ahead.closed_at, ahead.cancelled_at
+    if new_step == old_step:  # the same step on both sides: its instant is the earliest one
+        closed_at = _earliest(old.closed_at, new.closed_at)
+        cancelled_at = _earliest(old.cancelled_at, new.cancelled_at)
+    return {
+        "status": ahead.status,
+        "reopen_count": ahead.reopen_count,
+        "closed_at": closed_at,
+        "cancelled_at": cancelled_at,
+    }
+
+
+def _merged_into(old: Order, new: Order) -> UUID | None:
+    """Set once. It carries no instant, so two different answers are settled by the id."""
+    targets = [x for x in (old.merged_into_order_id, new.merged_into_order_id) if x is not None]
+    return min(targets, default=None)
+
+
+def _join(old: Order, new: Order) -> Order:
+    """Merge two versions of an order. For devices that follow the contract the result does
+    not depend on which one is `old`. Only when two versions of something that can never
+    change disagree (a broken client) does `old`, what the server saw first, decide.
+    Joining a document with itself gives its canonical form: one entry per id, in order,
+    amounts computed."""
+    lines = _union(old.lines, new.lines, _merge_line)
+    lines.sort(key=lambda line: (line.created_at, line.id))
+    payments = _union(old.payments, new.payments, _merge_payment)
+    payments.sort(key=lambda p: (p.created_at, p.id))
+    events: list[OrderEvent] = _union(old.events, new.events, _keep_first)
+    events.sort(key=lambda e: (e.at, e.id))
+
+    values, clocks = _merge_facts(old, new, _ORDER_FACTS)
+    split = _last_written(old, new, lambda order: order.changed_at.split, _split_of)
+    return compute_order(
+        old.model_copy(  # what is not named here is fixed at creation
+            update={
+                **values,
+                **_status(old, new),
+                "split_mode": split.split_mode,
+                "changed_at": OrderChangedAt(**clocks, split=split.changed_at.split),
+                "merged_into_order_id": _merged_into(old, new),
+                "lines": lines,
+                "checks": _merge_checks(old, new, split, lines, payments),
+                "payments": payments,
+                "events": events,
+                "updated_at": max(old.updated_at, new.updated_at),
+            }
+        )
+    )
+
+
+def _amounts_differ(device: Order, server: Order) -> bool:
+    """The amounts the device wrote are not the ones the money rules give for its document."""
+    lines = {line.id: line.amounts for line in device.lines}
+    checks = {check.id: check.totals for check in device.checks}
+    return (
+        device.totals != server.totals
+        or any(lines[line.id] != line.amounts for line in server.lines)
+        or any(checks[check.id] != check.totals for check in server.checks)
+    )
+
+
+def _rejected(entity: PushEntity, id: UUID, message: str) -> PushResult:
+    return PushResult(entity=entity, id=id, outcome=PushOutcome.rejected, message=message)
+
+
+def _same_id(stored: _HasId | None, pushed: _HasId) -> None:
+    """A mistake of the caller, not of a device: it loaded the wrong stored document."""
+    if stored is not None and stored.id != pushed.id:
+        raise ValueError(f"cannot merge {pushed.id} into {stored.id}: different documents")
+
+
+def _finish[T: (Order, Shift)](
+    entity: PushEntity,
+    stored: T | None,
+    merged: T,
+    flags: set[SyncFlag],
+    ctx: PushContext,
+    stamped: dt.datetime,
+) -> Merged[T]:
+    """`flags` are the ones this push or the merged document raise. The ones that record
+    something that happened (`STICKY`) are also kept from the stored document; the ones that
+    describe the document are not: they go away when the document is right again."""
+    if stored is not None:
+        flags = flags | (set(stored.flags) & STICKY)
+    merged = merged.model_copy(update={"flags": in_contract_order(flags)})
+    if stored is not None and merged == stored:
+        result = PushResult(
+            entity=entity, id=stored.id, outcome=PushOutcome.unchanged, flags=stored.flags
+        )
+        return Merged(document=stored, result=result)
+    # Only a document this push changed can be hurt by the device's clock.
+    if clock_is_off(ctx, stamped):
+        merged = merged.model_copy(
+            update={"flags": in_contract_order({*flags, SyncFlag.clock_skew})}
+        )
+    outcome = PushOutcome.applied if stored is None else PushOutcome.merged
+    result = PushResult(entity=entity, id=merged.id, outcome=outcome, flags=merged.flags)
+    return Merged(document=merged, result=result)
+
+
+def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged[Order]:
+    """Merge a pushed order into the stored one (None when the server never saw this id)."""
+    _same_id(stored, pushed)
+    if pushed.location_id != ctx.location_id or (
+        stored is not None and stored.location_id != ctx.location_id
+    ):
+        return Merged(None, _rejected(PushEntity.order, pushed.id, _OTHER_LOCATION))
+    try:
+        alone = _join(pushed, pushed)
+        merged = alone if stored is None else _join(stored, pushed)
+    except (ValueError, ArithmeticError):  # an amount beyond what the contract can carry
+        message = "the order's amounts cannot be computed"
+        return Merged(None, _rejected(PushEntity.order, pushed.id, message))
+
+    # `pushed.flags` is never read: flags are set by the server and ignored on push.
+    flags: set[SyncFlag] = set()
+    if _amounts_differ(pushed, alone) or (
+        stored is not None and changes_money_facts(stored, pushed)
+    ):
+        flags.add(SyncFlag.totals_mismatch)
+    if stored is None and ctx.business_date_of is not None:
+        # Fixed at creation, like the rest of the header: decided once, from `opened_at`.
+        right = ctx.business_date_of(merged.opened_at)
+        if merged.business_date != right:
+            flags.add(SyncFlag.business_date_adjusted)
+            merged = merged.model_copy(update={"business_date": right})
+    if paid_into_closed_shift(stored, pushed, ctx):
+        flags.add(SyncFlag.shift_closed)
+    flags |= state_flags_of_order(merged, ctx)
+    return _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
+
+
+# Shifts and cash ------------------------------------------------------------------------------
+
+
+def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged[Shift]:
+    """Merge a pushed shift. Its opening is fixed at creation; of two closes, the earliest
+    stands."""
+    _same_id(stored, pushed)
+    if pushed.location_id != ctx.location_id or (
+        stored is not None and stored.location_id != ctx.location_id
+    ):
+        return Merged(None, _rejected(PushEntity.shift, pushed.id, _OTHER_LOCATION))
+    flags: set[SyncFlag] = set()
+    if stored is None:
+        merged = pushed
+        if ctx.business_date_of is not None:
+            right = ctx.business_date_of(merged.opened_at)
+            if merged.business_date != right:
+                flags.add(SyncFlag.business_date_adjusted)
+                merged = merged.model_copy(update={"business_date": right})
+    else:
+        close = _earliest_fact(stored.close, pushed.close)
+        merged = stored.model_copy(
+            update={
+                "close": close,
+                "status": ShiftStatus.open if close is None else ShiftStatus.closed,
+                "updated_at": max(stored.updated_at, pushed.updated_at),
+            }
+        )
+    flags |= state_flags_of_shift(merged, ctx)
+    return _finish(PushEntity.shift, stored, merged, flags, ctx, pushed.updated_at)
+
+
+def merge_cash_movement(
+    stored: CashMovement | None,
+    pushed: CashMovement,
+    ctx: PushContext,
+    shift: Shift | None = None,
+) -> Merged[CashMovement]:
+    """Append-only: the first version of an id wins, and so do the flags it got when it
+    arrived. `shift` is the movement's shift when the server has it; it is how a movement of
+    another location is recognized."""
+    _same_id(stored, pushed)
+    entity = PushEntity.cash_movement
+    if shift is not None and shift.location_id != ctx.location_id:
+        return Merged(None, _rejected(entity, pushed.id, _OTHER_LOCATION))
+    if stored is not None:
+        result = PushResult(
+            entity=entity, id=stored.id, outcome=PushOutcome.unchanged, flags=stored.flags
+        )
+        return Merged(document=stored, result=result)
+    flags = in_contract_order(flags_of_cash_movement(pushed, ctx))
+    document = pushed.model_copy(update={"flags": flags})
+    result = PushResult(entity=entity, id=pushed.id, outcome=PushOutcome.applied, flags=flags)
+    return Merged(document=document, result=result)

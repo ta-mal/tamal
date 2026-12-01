@@ -384,7 +384,8 @@
         "dish",
         "drink",
         "modifier",
-        "combo"
+        "combo",
+        "other"
       ],
       "title": "MenuItemKind",
       "type": "string"
@@ -732,7 +733,8 @@
         "dine_in",
         "takeout",
         "delivery_app",
-        "delivery"
+        "delivery",
+        "counter"
       ],
       "title": "SaleChannel",
       "type": "string"

@@ -1,0 +1,293 @@
+"""Builds vectors/totals.json: orders whose amounts are right, for every implementation to pass.
+
+    uv run python packages/api-contracts/tests/build_vectors.py
+
+Each case is a complete Order document plus `expect`, a few numbers worked out by hand. An
+implementation of the money rules passes when, for every case, recomputing the order's amounts
+from its facts gives back exactly the document. To add a case: add it to CASES with its
+hand-computed `expect`, run this file, commit the JSON.
+"""
+
+import datetime as dt
+import json
+from decimal import Decimal as D
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from tamal_contracts import pos as p
+from tamal_contracts.money import compute_order
+
+TARGET = Path(__file__).resolve().parents[1] / "vectors" / "totals.json"
+T0 = dt.datetime(2026, 12, 1, 14, 0, tzinfo=dt.timezone(dt.timedelta(hours=-6)))
+STAFF, DEVICE, LOC, SHIFT = (UUID(int=n) for n in (1, 2, 3, 4))
+ZERO = p.Totals(subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
+NONE = p.LineAmounts(gross=0, discount=0, net=0, tax=0)
+
+
+def _id(kind: int, n: int) -> UUID:
+    return UUID(int=kind * 1000 + n)
+
+
+def check(n: int, part: tuple[int, int] | None = None) -> p.Check:
+    equal = p.EqualPart(part=part[0], parts=part[1]) if part else None
+    return p.Check(id=_id(1, n), seq=n, status=p.CheckStatus.open, totals=ZERO, equal_part=equal)
+
+
+def line(
+    n: int,
+    price: int,
+    qty: str = "1",
+    *,
+    check_n: int = 1,
+    rate: str = "0.16",
+    mods: tuple[int, ...] = (),
+    discount: p.Discount | None = None,
+    void: bool = False,
+) -> p.OrderLine:
+    return p.OrderLine(
+        id=_id(2, n),
+        menu_item_id=_id(3, n),
+        name=f"Item {n}",
+        qty=D(qty),
+        unit_price=price,
+        tax_rate=D(rate),
+        check_id=_id(1, check_n),
+        created_at=T0,
+        created_by=STAFF,
+        device_id=DEVICE,
+        modifiers=[
+            p.LineModifier(
+                group_id=_id(4, i), option_id=_id(5, i), name=f"Mod {i}", price_delta=delta
+            )
+            for i, delta in enumerate(mods)
+        ],
+        discount=discount,
+        void=p.LineVoid(at=T0, by=STAFF, reason_code="wrong_item", was_prepared=False)
+        if void
+        else None,
+        amounts=NONE,
+    )
+
+
+def disc(kind: str, *, percent: str | None = None, amount: int | None = None) -> p.Discount:
+    return p.Discount(
+        kind=p.DiscountKind(kind),
+        percent=D(percent) if percent else None,
+        amount=amount,
+        reason_code="promo",
+        at=T0,
+        by=STAFF,
+    )
+
+
+def pay(
+    n: int, check_n: int, method: str, amount: int, tip: int = 0, tendered: int | None = None
+) -> p.Payment:
+    change = tendered - amount - tip if tendered is not None else None
+    return p.Payment(
+        id=_id(6, n),
+        check_id=_id(1, check_n),
+        shift_id=SHIFT,
+        method=p.PaymentMethod(method),
+        amount=amount,
+        tip=tip,
+        tendered=tendered,
+        change=change,
+        created_at=T0,
+        created_by=STAFF,
+        device_id=DEVICE,
+    )
+
+
+def order(
+    lines: list[p.OrderLine],
+    *,
+    checks: list[p.Check] | None = None,
+    split: str = "none",
+    discount: p.Discount | None = None,
+    payments: list[p.Payment] | None = None,
+) -> p.Order:
+    return p.Order(
+        id=_id(9, 1),
+        location_id=LOC,
+        business_date=T0.date(),
+        folio="A-0001",
+        channel=p.OrderChannel.dine_in,
+        status=p.OrderStatus.open,
+        split_mode=p.SplitMode(split),
+        opened_at=T0,
+        opened_by=STAFF,
+        assigned_to=STAFF,
+        device_id=DEVICE,
+        updated_at=T0,
+        checks=checks or [check(1)],
+        lines=lines,
+        discount=discount,
+        payments=payments or [],
+        totals=ZERO,
+    )
+
+
+# name, why it exists, the order, numbers worked out by hand
+CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
+    (
+        "simple",
+        "2 x $28.00. IVA inside 56.00 is 56.00 - 48.28 = 7.72.",
+        order([line(1, 2800, "2")]),
+        {"total": 5600, "tax": 772, "subtotal": 4828},
+    ),
+    (
+        "modifiers",
+        "$35 + $5 + $15 = $55.00. IVA is 55.00 - 47.41 = 7.59.",
+        order([line(1, 3500, mods=(500, 1500))]),
+        {"total": 5500, "tax": 759},
+    ),
+    (
+        "by_weight",
+        "0.350 kg at $420.00 per kg = $147.00.",
+        order([line(1, 42000, "0.350")]),
+        {"total": 14700, "tax": 2028},
+    ),
+    (
+        "round_half_up",
+        "0.125 x $0.20 = 2.5 centavos, which rounds up to 3.",
+        order([line(1, 20, "0.125", rate="0")]),
+        {"total": 3, "tax": 0},
+    ),
+    (
+        "zero_rate",
+        "An item with no IVA: tax is 0 and subtotal equals total.",
+        order([line(1, 2500, "2", rate="0")]),
+        {"total": 5000, "tax": 0, "subtotal": 5000},
+    ),
+    (
+        "line_percent_discount",
+        "10 % of $33.33 is 333.3 centavos, rounded to 333. Net $30.00.",
+        order([line(1, 3333, discount=disc("percent", percent="10"))]),
+        {"total": 3000, "discount": 333, "tax": 414},
+    ),
+    (
+        "line_amount_discount_capped",
+        "A $50 discount on a $30 line takes off only $30.",
+        order([line(1, 3000, discount=disc("amount", amount=5000)), line(2, 1000)]),
+        {"total": 1000, "discount": 3000},
+    ),
+    (
+        "courtesy_line",
+        "A courtesy is free but stays on the order: it shows as a discount.",
+        order([line(1, 5500, discount=disc("courtesy")), line(2, 2800)]),
+        {"total": 2800, "discount": 5500},
+    ),
+    (
+        "voided_line",
+        "A voided line keeps its gross for the trail and adds nothing to the total.",
+        order([line(1, 2800, "2"), line(2, 5500, void=True)]),
+        {"total": 5600, "discount": 0},
+    ),
+    (
+        "order_discount_shared",
+        "$1.00 off three $10.00 lines: 34 + 33 + 33 centavos, first line first.",
+        order([line(1, 1000), line(2, 1000), line(3, 1000)], discount=disc("amount", amount=100)),
+        {"total": 2900, "discount": 100, "line_discounts": [34, 33, 33]},
+    ),
+    (
+        "order_percent_after_line_discount",
+        "Line 1: $100 - 50 % = $50. Order: 10 % of ($50 + $50) = $10, shared 5 + 5. Total $90.",
+        order(
+            [line(1, 10000, discount=disc("percent", percent="50")), line(2, 5000)],
+            discount=disc("percent", percent="10"),
+        ),
+        {"total": 9000, "discount": 6000, "line_discounts": [5500, 500]},
+    ),
+    (
+        "split_by_item",
+        "Two checks, each with its own lines: $56.00 and $55.00.",
+        order(
+            [line(1, 2800, "2", check_n=1), line(2, 5500, check_n=2)],
+            checks=[check(1), check(2)],
+            split="by_item",
+        ),
+        {"total": 11100, "check_totals": [5600, 5500]},
+    ),
+    (
+        "split_equal_remainder",
+        "$1,000.00 in 3: the first check takes the extra centavo.",
+        order(
+            [line(1, 100000)],
+            checks=[check(1, (1, 3)), check(2, (2, 3)), check(3, (3, 3))],
+            split="equal",
+        ),
+        {
+            "total": 100000,
+            "tax": 13793,
+            "check_totals": [33334, 33333, 33333],
+            "check_taxes": [4598, 4598, 4597],
+        },
+    ),
+    (
+        "split_equal_two_centavos",
+        "$0.02 in 3: two checks of 1 centavo and one of 0.",
+        order(
+            [line(1, 2, rate="0")],
+            checks=[check(1, (1, 3)), check(2, (2, 3)), check(3, (3, 3))],
+            split="equal",
+        ),
+        {"total": 2, "check_totals": [1, 1, 0]},
+    ),
+    (
+        "mixed_payment_with_tip",
+        "$580.00 paid $300 cash + $280 card with a $58 tip on the card. Nothing due; tip apart.",
+        order(
+            [line(1, 58000)],
+            payments=[pay(1, 1, "cash", 30000, tendered=30000), pay(2, 1, "card", 28000, tip=5800)],
+        ),
+        {"total": 58000, "paid": 58000, "due": 0, "tip": 5800},
+    ),
+    (
+        "cash_with_change",
+        "$430.00 paid with a $500 bill: $70.00 change, which is not part of `paid`.",
+        order([line(1, 43000)], payments=[pay(1, 1, "cash", 43000, tendered=50000)]),
+        {"total": 43000, "paid": 43000, "due": 0, "change": 7000},
+    ),
+    (
+        "partial_payment",
+        "$200 paid on a $580 check: $380.00 still due.",
+        order([line(1, 58000)], payments=[pay(1, 1, "card", 20000)]),
+        {"total": 58000, "paid": 20000, "due": 38000},
+    ),
+]
+
+
+def _check(name: str, result: p.Order, expect: dict[str, Any]) -> None:
+    got: dict[str, Any] = {
+        **result.totals.model_dump(),
+        "line_discounts": [x.amounts.discount for x in result.lines],
+        "check_totals": [c.totals.total for c in sorted(result.checks, key=lambda c: c.seq)],
+        "check_taxes": [c.totals.tax for c in sorted(result.checks, key=lambda c: c.seq)],
+        "change": sum(x.change or 0 for x in result.payments),
+    }
+    for key, value in expect.items():
+        assert got[key] == value, f"{name}: {key} is {got[key]}, expected {value} by hand"
+
+
+def build() -> str:
+    cases = []
+    for name, why, draft, expect in CASES:
+        result = compute_order(draft)
+        _check(name, result, expect)
+        cases.append(
+            {"name": name, "why": why, "expect": expect, "order": result.model_dump(mode="json")}
+        )
+    doc = {
+        "about": "Money rules of docs/tamal/03-api-contract.md section 4. For each case, recompute "
+        "every amount of `order` from its facts: the result must equal `order` exactly.",
+        "cases": cases,
+    }
+    return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
+
+
+if __name__ == "__main__":
+    TARGET.parent.mkdir(parents=True, exist_ok=True)
+    TARGET.write_text(build(), encoding="utf-8")
+    print(f"wrote {TARGET} ({len(CASES)} cases)")

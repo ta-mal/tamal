@@ -32,7 +32,7 @@ select is((
                     where a.attrelid = child.oid and a.attnum = any (k.conkey) and a.attname <> 'tenant_id') || ' -> ' || parent.relname as rel
     from pg_constraint k join cls child on child.oid = k.conrelid join cls parent on parent.oid = k.confrelid
     where k.contype = 'f' and child.k <> 'X' and parent.k = 'X') q),
-  'audit_log.actor_user_id -> app_user; import_batch.applied_by -> app_user; import_batch.raw_file_id -> raw_file; import_batch.rolled_back_by -> app_user; ingredient_alias.confirmed_by -> app_user; pending_change.proposed_by_user -> app_user; pending_change.resolved_by -> app_user; purchase_doc.raw_file_id -> raw_file',
+  'audit_log.actor_user_id -> app_user; import_batch.applied_by -> app_user; import_batch.raw_file_id -> raw_file; import_batch.rolled_back_by -> app_user; ingredient_alias.confirmed_by -> app_user; pending_change.proposed_by_user -> app_user; pending_change.resolved_by -> app_user; pos_device.paired_by -> app_user; purchase_doc.raw_file_id -> raw_file; staff.user_id -> app_user',
   'the foreign keys from readable tables into backend-only tables are exactly the reviewed ones');
 select is((select count(*) from (values ('app_user'), ('raw_file')) t(x)
            where has_any_column_privilege('authenticated', ('public.' || x)::regclass, 'select')), 0::bigint,
@@ -61,8 +61,24 @@ select is((select count(*) from pg_proc where pronamespace in ('api'::regnamespa
            and (prosrc ilike '%request.jwt%' or prosrc ilike '%set_config%')), 0::bigint, 'no RPC reads or sets request.jwt settings directly');
 select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid where c.relnamespace = 'public'::regnamespace and not t.tgisinternal
            and t.tgname not in ('touch_row', 'membership_locations', 'audit_log_no_row_mutation', 'audit_log_no_truncate',
-                              'recipe_line_structure', 'recipe_kind')), 0::bigint,
+                              'recipe_line_structure', 'recipe_kind',
+                              -- TM-121: PIN uniqueness among active staff, fixed facts, append-only trails
+                              'staff_location_mirror_active', 'staff_push_active', 'guard_fact_update',
+                              'no_row_delete', 'no_row_mutation', 'no_truncate',
+                              -- TM-246: an order's header and a check's label never change
+                              'guard_fixed_columns')), 0::bigint,
           'only the reviewed triggers exist');
+-- TM-121: which table carries which of the POS triggers
+select is((select string_agg(c.relname || ':' || t.tgname, ' ' order by c.relname, t.tgname)
+           from pg_trigger t join pg_class c on c.oid = t.tgrelid
+           where c.relnamespace = 'public'::regnamespace and not t.tgisinternal
+             and t.tgname in ('staff_location_mirror_active', 'staff_push_active', 'guard_fact_update', 'guard_fixed_columns', 'no_row_delete', 'no_row_mutation', 'no_truncate')),
+          'pos_cash_movement:no_row_mutation pos_cash_movement:no_truncate pos_check:guard_fixed_columns pos_order:guard_fixed_columns '
+          || 'pos_order_event:no_row_mutation pos_order_event:no_truncate '
+          || 'pos_order_line:guard_fact_update pos_order_line:no_row_delete pos_order_line:no_truncate '
+          || 'pos_payment:guard_fact_update pos_payment:no_row_delete pos_payment:no_truncate '
+          || 'pos_shift:guard_fact_update staff:staff_push_active staff_location:staff_location_mirror_active',
+          'the POS guards sit on the tables the merge rules name');
 
 -- membership scope: the explicit flag (A12, A19) -----------------------------------------------------------------
 select is((select pg_get_expr(adbin, adrelid) from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
