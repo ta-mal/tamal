@@ -1,0 +1,62 @@
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { es } from '../../src/strings';
+import { expect, SIZE_NAMES, SIZES, test } from '../fixtures';
+import { openFloor, openTable, settled, table } from './pos';
+
+/**
+ * Pictures of the POS screens at the four sizes, in light and dark, for people to look at: CI
+ * keeps them with each run ("app-shell-screenshots", under `pos/`). Not a comparison against
+ * saved images: the look is provisional until the design system exists.
+ */
+
+const OUT = path.join(import.meta.dirname, '..', '.screenshots', 'pos');
+mkdirSync(OUT, { recursive: true });
+
+/** A floor in the middle of a shift: tables of this waiter, a takeaway order, a quick sale. */
+async function busyFloor(page: Page): Promise<void> {
+  // The demo restaurant's afternoon, so its open table shows the time it has been there.
+  await page.clock.setFixedTime(new Date('2026-12-01T14:05:00-06:00'));
+  await openFloor(page);
+  await openTable(page, '2', 4);
+  await page.getByRole('navigation', { name: es.nav.label }).getByRole('link').first().click();
+  await openTable(page, 'T1', 2);
+  await page.getByRole('navigation', { name: es.nav.label }).getByRole('link').first().click();
+  await page.getByRole('button', { name: es.pos.floor.takeout }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Para llevar' })).toBeVisible();
+  await page.getByRole('navigation', { name: es.nav.label }).getByRole('link').first().click();
+  await expect(table(page, '2')).toContainText(es.pos.stage.open);
+}
+
+const SHOTS: { name: string; go: (page: Page) => Promise<void> }[] = [
+  { name: '01-floor', go: busyFloor },
+  {
+    name: '02-open-table',
+    go: async (page) => {
+      await busyFloor(page);
+      await table(page, '5').click();
+      await settled(page.getByRole('dialog'));
+    },
+  },
+];
+
+for (const size of SIZE_NAMES) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test.describe(`${size}, ${colorScheme}`, () => {
+      test.use({ viewport: SIZES[size], colorScheme, reducedMotion: 'reduce' });
+
+      for (const shot of SHOTS) {
+        test(shot.name, async ({ page }) => {
+          await shot.go(page);
+          await page.evaluate(() => document.fonts.ready);
+          // The pointer is wherever the last click left it: move it off the content.
+          await page.mouse.move(0, 0);
+          await page.screenshot({
+            path: path.join(OUT, `${size}-${colorScheme}-${shot.name}.png`),
+          });
+        });
+      }
+    });
+  }
+}

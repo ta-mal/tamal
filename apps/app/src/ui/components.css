@@ -119,6 +119,91 @@
   color: var(--pending-ink);
 }
 
+.pill-accent {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.pill-ok {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.pill-danger {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.pill .icon {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+
+/*
+ * A choice in a row of choices: an area of the floor, a category of the menu, a ready-made
+ * note. The chosen one has aria-pressed="true". A row of them scrolls sideways (.chips) or
+ * wraps (.chips-wrap); it never makes the screen wider.
+ */
+.chips {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  /* Room for the focus ring, which a scroll box would otherwise clip. */
+  padding: 5px;
+  margin: -5px;
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chips-wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  max-width: 100%;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.chip small {
+  font-size: var(--t-sm);
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.chip:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip:active {
+    transform: none;
+  }
+}
+
 .avatar {
   width: 36px;
   height: 36px;
@@ -601,7 +686,8 @@
     filter: brightness(1.08);
   }
 
-  .btn:not(.btn-primary, .btn-danger, .btn-quiet):hover:not(:disabled) {
+  .btn:not(.btn-primary, .btn-danger, .btn-quiet):hover:not(:disabled),
+  .chip:hover:not([aria-pressed='true']) {
     border-color: var(--ink-2);
   }
 
