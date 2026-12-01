@@ -16,6 +16,7 @@ story.
 | A server that answers every endpoint | `apps/mock-api` |
 | The TypeScript types and client, generated from the OpenAPI file | `packages/api-client` (`@tamal/api-client`) |
 | The money rules as code, and their test cases | `tamal_contracts/money.py`, `packages/api-contracts/vectors/totals.json` |
+| The same money rules for the client, compared with the server's on random orders | `packages/money` (`@tamal/money`) |
 | The sync merge rules as code (no database, no HTTP) | `packages/pos-core` (`tamal_pos_core`) |
 | Roles and permissions | `tamal_contracts/permissions.py` |
 
@@ -331,6 +332,8 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
 for each case, recomputing the order's amounts and check statuses from its facts gives back the
 document exactly.
 A property test checks 1,000 random orders: the checks always add up to the order.
+The client's implementation is `@tamal/money` (`packages/money`, TypeScript). It reads the same
+file, and CI computes thousands of random orders with both and compares every amount.
 
 ## 5. POS sync
 
