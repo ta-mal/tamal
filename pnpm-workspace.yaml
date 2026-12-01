@@ -1,0 +1,5 @@
+# JS/TS workspace. It shares apps/ and packages/ with the Python uv workspace:
+# a folder with a package.json is a JS package, a folder with a pyproject.toml is a Python one.
+packages:
+  - 'apps/*'
+  - 'packages/*'

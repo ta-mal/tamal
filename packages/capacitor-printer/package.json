@@ -1,0 +1,28 @@
+{
+  "name": "@tamal/capacitor-printer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sends raw bytes to a thermal printer from iOS and Android. Ours, on purpose: printing is the one native call the POS cannot lose to an abandoned plugin.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:ios": "xcodebuild test -scheme TamalCapacitorPrinter -destination 'platform=iOS Simulator,name=iPhone 17' -quiet"
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/core": "~8.6.3"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    },
+    "android": {
+      "src": "android"
+    }
+  }
+}

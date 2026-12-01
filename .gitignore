@@ -31,3 +31,11 @@ graphify-out/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# JS workspace (pnpm)
+node_modules/
+*.tsbuildinfo
+
+# Swift packages opened or tested with Xcode
+.swiftpm/
+packages/*/Package.resolved
