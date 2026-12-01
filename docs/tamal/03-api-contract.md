@@ -31,9 +31,13 @@ pnpm generate:api                                      # then rewrite the TypeSc
 
 1. JSON, `snake_case`. The base path is `/v1`.
 2. **Money is an integer number of centavos.** `2800` is $28.00. Never a float, never a string.
+   An amount is within ±(2^53 - 1), the integers a JSON number carries exactly in every client.
 3. **Quantities, unit prices, percentages and rates are decimal strings**: `"1.5"`, `"0.168"`,
-   `"34.1"` (percent points), `"0.16"` (a rate). A JSON number is refused, so no client ever
-   rounds them through a float. Unit prices are pesos per unit, without IVA.
+   `"34.1"` (percent points), `"0.16"` (a rate). A JSON number is refused, also a whole one
+   (`2`), so no client ever rounds them through a float. Unit prices are pesos per unit,
+   without IVA. Each kind has its digits: a quantity up to 12 before the point and 6 decimals,
+   a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
+   Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
    time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
@@ -42,6 +46,8 @@ pnpm generate:api                                      # then rewrite the TypeSc
 7. People read Spanish, developers read English: every error carries `message` and `message_es`.
 8. Text in a POS document is never blank: `null`, or at least one character that is not a
    space. The database refuses blank text, so the contract refuses it first.
+9. The counts the money rules read (how many times a modifier is taken, the number `seq` of a
+   check) are integers from 1 to 9,999: a JSON integer and nothing else, like money.
 
 ## 2. Cross-cutting behaviour
 
@@ -304,7 +310,9 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
 1. **Integer centavos.** No float appears in any implementation.
 2. **Prices include IVA.**
 3. **Line gross** = `qty x (unit_price + sum(modifier.price_delta x modifier.qty))`, rounded
-   half up, once. `qty` can be a decimal (items sold by weight).
+   half up, once, and never below 0 (modifiers can take off more than the price). `qty` can be
+   a decimal (items sold by weight). The unit price with its modifiers is itself an amount:
+   within ±(2^53 - 1) centavos.
 4. **Line discount** comes off the gross: a percent (rounded half up), an amount (capped at
    the gross), or a courtesy (all of it).
 5. **Order discount** comes off the sum of what is left of the lines, and is then shared out to
@@ -314,7 +322,8 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    then by `id` (section 5). A device must keep its lines in that order before it computes.
 6. **Line net** = gross - discounts. A voided line has net 0 and keeps its gross for the trail.
 7. **IVA of a line** = `net - round_half_up(net / (1 + tax_rate))`. Tax is computed per line
-   and summed, never recomputed on a total.
+   and summed, never recomputed on a total. A tax rate is never negative, so the tax is
+   between 0 and the net.
 8. **Totals**: `total` = sum of nets; `tax` = sum of line taxes; `subtotal` = `total - tax`.
 9. **Split by item**: each check sums its own lines.
 10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N; the
@@ -334,6 +343,22 @@ document exactly.
 A property test checks 1,000 random orders: the checks always add up to the order.
 The client's implementation is `@tamal/money` (`packages/money`, TypeScript). It reads the same
 file, and CI computes thousands of random orders with both and compares every amount.
+
+**Limits.** Both implementations refuse exactly the same facts, and neither rounds one to fit:
+
+| Fact | Allowed |
+|---|---|
+| Any amount, given or computed (a gross, a total, a tip, what is due) | Integer centavos within ±(2^53 - 1); most cannot be negative |
+| `unit_price` plus its modifiers | Within ±(2^53 - 1) centavos |
+| `qty` of a line | Above 0, up to `999999999999.999999` |
+| `percent` of a discount | Above 0, up to `100`, 4 decimals |
+| `tax_rate` | From `0` to `9.9999`, 4 decimals |
+| `qty` of a modifier, `seq` of a check | 1 to 9,999 |
+
+A fact outside its limit does not pass the models: the request answers `422`, and the device
+gets a `MoneyError` before it ever sends it. Facts inside their limits can still add up to an
+amount beyond 2^53 - 1; that order is `rejected` (section 5.2). CI checks both sides of every
+limit with both implementations.
 
 ## 5. POS sync
 
@@ -434,8 +459,11 @@ after the merge, so a repeat gets the same answer. The `flags` a device sends ar
 that is malformed or belongs to another location: its `location_id` is not the device's, its id
 already belongs to another location's document, the push itself names another location (then
 every document in it is rejected), a cash movement's shift is another location's, or its
-amounts are beyond what the contract can carry. A document that does not pass the models (a
-closed order without `closed_at`, blank text, two checks with one `seq`) never gets this far:
+amounts (or the number the merge would give one of its checks) are beyond what the contract
+can carry. The same answer is given when the stored document is outside the limits of
+section 4, which only a document stored before those limits can be. A document that does not
+pass the models (a closed order without `closed_at`, blank text, two checks with one `seq`, a
+fact outside its limit) never gets this far:
 the whole push answers `422`, which is a bug in the client, not a sale refused.
 Everything else is stored and flagged:
 

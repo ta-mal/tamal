@@ -16,12 +16,17 @@ Rules:
 7. Tips are not sales: they are summed apart and never taxed.
 8. A check is paid when it has a live payment and nothing is due. Its status is computed,
    like its amounts.
+
+The models refuse what these rules cannot compute: a negative tax rate, a unit price beyond
+the centavos the contract carries. A document that never went through the models gets the
+same `ValueError` here, not an arithmetic error.
 """
 
 from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
+from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.pos import (
     Check,
     CheckStatus,
@@ -67,11 +72,15 @@ def allocate(total: int, weights: Sequence[int]) -> list[int]:
 
 def tax_included(net: int, rate: Decimal) -> int:
     """The IVA inside an amount that already includes it."""
+    if rate < 0:
+        raise ValueError("a tax rate cannot be negative")
     return net - round_half_up(Decimal(net) / (1 + rate))
 
 
 def line_gross(line: OrderLine) -> int:
     unit = line.unit_price + sum(m.price_delta * m.qty for m in line.modifiers)
+    if abs(unit) > MAX_CENTS:
+        raise ValueError("unit_price plus the modifiers must stay within 2^53 - 1 centavos")
     return max(0, round_half_up(line.qty * unit))
 
 

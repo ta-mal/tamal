@@ -613,6 +613,46 @@ def test_an_order_whose_amounts_do_not_fit_the_contract_is_rejected() -> None:
     assert merged.result.outcome is PushOutcome.rejected and merged.document is None
 
 
+_ABSURD_MODIFIER = p.LineModifier.model_construct(
+    group_id=uid(4, 1), option_id=uid(5, 1), name="Mod", price_delta=-(2**53 - 1), qty=10**15
+)
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"tax_rate": D("-1")},  # would divide by zero
+        {"tax_rate": D("-0.1")},
+        {"modifiers": [_ABSURD_MODIFIER]},  # qty x unit has more digits than Decimal computes
+        {"qty": D("1e40")},
+        {"qty": D("NaN")},
+    ],
+    ids=["rate -1", "negative rate", "absurd modifier", "absurd qty", "qty NaN"],
+)
+def test_a_stored_order_outside_the_bounds_of_the_contract_does_not_crash_the_merge(
+    facts: dict[str, object],
+) -> None:
+    # A document stored before the bounds existed never went through today's models.
+    base = order([line(1)])
+    stored = base.model_copy(update={"lines": [base.lines[0].model_copy(update=facts)]})
+    merged = merge_order(stored, edit(base, 10, note="sin cebolla"), CTX)
+    assert merged.result.outcome is PushOutcome.rejected and merged.document is None
+    assert merged.result.message == "the order's amounts cannot be computed"
+
+
+def test_a_check_number_beyond_the_contract_is_rejected_not_stored() -> None:
+    # The split ends at check 9999 and a line still points at a check outside it: that check
+    # would be number 10000, which no document can carry.
+    last = [check(9999), check(1, in_split=False)]
+    pushed = order([line(1, check_n=1)], checks=last)
+    merged = merge_order(None, pushed, CTX)
+    assert merged.result.outcome is PushOutcome.rejected and merged.document is None
+    # and a stored check that is already beyond it
+    base = order([line(1)])
+    stored = base.model_copy(update={"checks": [base.checks[0].model_copy(update={"seq": 10**6})]})
+    assert merge_order(stored, edit(base, 10, note="x"), CTX).result.outcome is PushOutcome.rejected
+
+
 def test_who_did_what_stays_as_first_reported() -> None:
     base = order([line(1, by=WAITER)])
     changed = edit(base, 10, lines=with_line(base, L1, created_by=CASHIER))

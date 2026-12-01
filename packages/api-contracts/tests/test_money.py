@@ -13,6 +13,7 @@ from tamal_contracts.money import (
     allocate,
     compute_order,
     expected_cash,
+    line_gross,
     split_evenly,
     tax_included,
     totals_match,
@@ -62,6 +63,34 @@ def test_tax_inside_a_price() -> None:
     assert tax_included(11600, D("0.16")) == 1600
     assert tax_included(100, D("0")) == 0
     assert tax_included(1, D("0.16")) == 0
+    for negative in ("-0.0001", "-0.5", "-1"):  # -1 would divide by zero
+        with pytest.raises(ValueError, match="cannot be negative"):
+            tax_included(100, D(negative))
+
+
+def test_a_line_the_models_never_saw_is_refused_with_a_value_error() -> None:
+    """The models bound what a line can say. A document that skipped them (stored before the
+    bounds existed, or built by hand) is refused the same way, never with an arithmetic error
+    from deep inside `Decimal`."""
+    largest = 2**53 - 1
+    # -(2^53 - 1) centavos taken 1,110,223,024,626 times: the gross would be 0 by the rules,
+    # and qty x unit is just past the 28 digits Decimal multiplies with.
+    absurd = p.LineModifier.model_construct(
+        group_id=STAFF, option_id=STAFF, name="Mod", price_delta=-largest, qty=1_110_223_024_626
+    )
+    unseen = line(1, 0).model_copy(update={"modifiers": [absurd]})
+    with pytest.raises(ValueError, match="within 2\\^53 - 1 centavos"):
+        line_gross(unseen)
+    draft = order([line(1, 1000)])
+    with pytest.raises(ValueError, match="within 2\\^53 - 1 centavos"):
+        compute_order(draft.model_copy(update={"lines": [unseen]}))
+    negative_rate = line(1, 1000).model_copy(update={"tax_rate": D("-1")})
+    with pytest.raises(ValueError, match="cannot be negative"):
+        compute_order(draft.model_copy(update={"lines": [negative_rate]}))
+    # at the bound itself everything computes: qty x unit has 28 digits at most
+    widest = line(1, 0, "999999999999.999999", mods=(-largest,))
+    assert line_gross(widest) == 0
+    assert line_gross(line(1, largest, "0.000001")) == 9007199255  # 9007199254.74, rounded
 
 
 def test_a_check_is_paid_when_it_has_a_payment_and_nothing_is_due() -> None:

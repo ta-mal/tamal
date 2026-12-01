@@ -5,7 +5,7 @@ Rules (docs/tamal/03-api-contract.md section 1):
   response fields.
 - Money is an integer number of centavos. Never a float, never a string.
 - Quantities, unit prices, percentages and rates are decimals sent as strings ("1.5"), so no
-  client ever rounds them through a float.
+  client ever rounds them through a float. A JSON number is refused, also a whole one.
 - Instants carry a UTC offset. A business date is a plain date in the location's time zone.
 - Ids are UUIDs. Anything a POS device creates gets its id on the device (UUIDv7).
 """
@@ -35,12 +35,11 @@ class Model(BaseModel):
 
 
 def _to_decimal(value: Any) -> Any:
-    if isinstance(value, bool | float):
-        raise ValueError("send decimals as strings, for example '1.5'")
+    """Only a string comes off the wire. A `Decimal` is what Python code builds a model with."""
     if isinstance(value, Decimal):
         return value
-    if isinstance(value, int):
-        return Decimal(value)
+    if isinstance(value, bool | int | float):
+        raise ValueError("send decimals as strings, for example '1.5'")
     if isinstance(value, str) and _PLAIN_DECIMAL.fullmatch(value):
         return Decimal(value)
     raise ValueError("not a plain decimal string")
@@ -54,10 +53,17 @@ def _to_wire(value: Decimal) -> str:
     return "0" if text in ("", "-0") else text
 
 
-def _decimal(max_digits: int, decimal_places: int, description: str, example: str) -> Any:
+def _decimal(
+    max_digits: int,
+    decimal_places: int,
+    description: str,
+    example: str,
+    *,
+    least: int | None = None,
+) -> Any:
     return (
         BeforeValidator(_to_decimal),
-        Field(max_digits=max_digits, decimal_places=decimal_places),
+        Field(max_digits=max_digits, decimal_places=decimal_places, ge=least),
         PlainSerializer(_to_wire, return_type=str),
         WithJsonSchema(
             {
@@ -71,14 +77,20 @@ def _decimal(max_digits: int, decimal_places: int, description: str, example: st
 
 
 # JSON numbers are doubles in every JavaScript client: stay inside the exact integer range.
+MAX_CENTS = 2**53 - 1
 Cents = Annotated[
     int,
-    Field(strict=True, ge=-(2**53) + 1, le=2**53 - 1, description="Integer centavos (MXN)."),
+    Field(strict=True, ge=-MAX_CENTS, le=MAX_CENTS, description="Integer centavos (MXN)."),
 ]
-PositiveCents = Annotated[int, Field(strict=True, gt=0, le=2**53 - 1, description="Centavos, > 0.")]
+PositiveCents = Annotated[int, Field(strict=True, gt=0, le=MAX_CENTS, description="Centavos, > 0.")]
 NonNegativeCents = Annotated[
-    int, Field(strict=True, ge=0, le=2**53 - 1, description="Centavos, >= 0.")
+    int, Field(strict=True, ge=0, le=MAX_CENTS, description="Centavos, >= 0.")
 ]
+# The whole numbers the money rules read that are not money: how many times a modifier is
+# taken, the number of a check. An integer and nothing else, like centavos, and small: no
+# order comes near, and no client has to carry a number it cannot hold.
+MAX_COUNT = 9999
+Count = Annotated[int, Field(strict=True, ge=1, le=MAX_COUNT)]
 Qty = Annotated[Decimal, *_decimal(18, 6, "Quantity as a decimal string, up to 6 decimals.", "1.5")]
 UnitPrice = Annotated[
     Decimal,
@@ -87,8 +99,17 @@ UnitPrice = Annotated[
 Pct = Annotated[
     Decimal, *_decimal(7, 4, "Percent points as a decimal string: '34.1' means 34.1 %.", "34.1")
 ]
+# A tax rate. Never negative: the tax inside a price would be negative too, and a rate of -1
+# would divide by zero (money rule 7).
 Rate = Annotated[
-    Decimal, *_decimal(5, 4, "Fraction as a decimal string: '0.16' means 16 %.", "0.16")
+    Decimal,
+    *_decimal(
+        5,
+        4,
+        "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
+        "0.16",
+        least=0,
+    ),
 ]
 
 Name = Annotated[str, Field(min_length=1, max_length=120)]

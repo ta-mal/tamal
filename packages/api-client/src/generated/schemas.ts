@@ -264,7 +264,7 @@ export interface MenuItem {
   sort_order?: number;
   /** Where its ticket prints. None = nowhere. */
   station_id?: string | null;
-  /** Fraction as a decimal string: '0.16' means 16 %. */
+  /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
   tax_rate: DecimalString;
   version: number;
 }
@@ -462,6 +462,7 @@ export interface Check {
   /**
    * 1, 2, 3... as printed: 'Cuenta 2'. Unique in the order.
    * @minimum 1
+   * @maximum 9999
    */
   seq: number;
   /** Computed like the amounts: paid when it has a payment and nothing is due. */
@@ -1005,7 +1006,11 @@ export interface LineModifier {
   option_id: string;
   /** Integer centavos (MXN). */
   price_delta?: Centavos;
-  /** @minimum 1 */
+  /**
+   * How many times the option was taken.
+   * @minimum 1
+   * @maximum 9999
+   */
   qty?: number;
 }
 
@@ -1310,7 +1315,7 @@ export interface OrderLine {
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
   station_id?: string | null;
-  /** Fraction as a decimal string: '0.16' means 16 %. */
+  /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
   tax_rate: DecimalString;
   /** With IVA, without modifiers. */
   unit_price: Centavos;
@@ -1881,7 +1886,7 @@ export interface ReasonOption {
 export interface PosSettings {
   cash_movement_reasons: ReasonOption[];
   currency?: 'MXN';
-  /** Fraction as a decimal string: '0.16' means 16 %. */
+  /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
   default_tax_rate: DecimalString;
   discount_reasons: ReasonOption[];
   /** Below this the API answers 426 Upgrade Required. */
