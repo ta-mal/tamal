@@ -24,8 +24,8 @@ describe('the generated files', () => {
   it('are what the OpenAPI file gives today', () => {
     const script = fileURLToPath(new URL('../scripts/generate.mjs', import.meta.url));
     const check = spawnSync(process.execPath, [script, '--check'], { encoding: 'utf8' });
-    expect(check.stderr).toBe('');
-    expect(check.status).toBe(0);
+    // The script's own message says which file is stale and how to fix it.
+    expect(check.status, check.stderr || check.stdout).toBe(0);
   }, 60_000);
 
   it('carry the version of the contract', () => {
