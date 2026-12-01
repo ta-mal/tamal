@@ -32,9 +32,10 @@ that already exists; it is not SQL. Section and column conventions come from
 
 ## 3. POS tables (owner: Guillermo)
 
-Built by TM-121: `supabase/migrations/20261201090000_pos_enum_values.sql` and
-`20261201090100_pos_tables.sql`. This section describes what those files create. Where it
-differs from the first draft of this document, the reason is in 3.5.
+Built by TM-121 (`supabase/migrations/20261201090000_pos_enum_values.sql`,
+`20261201090100_pos_tables.sql`) and TM-246 (`20261201100000_pos_per_fact_clocks.sql`, for
+contract v0.2: `03-api-contract.md` section 5.1). This section describes what those files
+create. Where it differs from the first draft of this document, the reason is in 3.5.
 
 ### 3.1 Enum changes
 
@@ -97,13 +98,13 @@ order's by a composite foreign key.
 
 | Table | Columns |
 |---|---|
-| `pos_order` | `location_id`, `business_date`, `folio`, `channel`, `table_id`, `table_label`, `guests`, `status`, `split_mode`, `reopen_count`, `opened_at`, `opened_by`, `assigned_to`, `device_id`, `closed_at`, `cancelled_at`, `merged_into_order_id`, `note`, `discount jsonb`, `subtotal`, `discount_total`, `tax`, `total`, `tip`, `paid`, `due` (generated: `total - paid`), `flags text[]`, `client_updated_at`, `change_seq bigint`. Index `(tenant_id, location_id, business_date, folio)`, **not unique**. |
-| `pos_check` | `order_id`, `seq`, `label`, `equal_part int`, `equal_parts int`, `status app.check_status`, `fiscal_status`, the same seven total columns. Unique `(tenant_id, order_id, seq)`, deferrable so a merge can renumber. A check that a line or a payment points at cannot be deleted. |
-| `pos_order_line` | `order_id`, `check_id` (a check of the same order), `menu_item_id`, `name`, `qty`, `unit_price bigint` (centavos with IVA, as `sale_line.unit_price`), `tax_rate`, `modifiers jsonb`, `note`, `seat`, `station_id`, `created_at_device`, `created_by`, `device_id`, `sent_at`, `void_at`, `void_by`, `void_authorized_by`, `void_reason_code`, `void_note`, `void_was_prepared`, `discount jsonb`, `gross`, `discount_total`, `net`, `tax`. |
+| `pos_order` | `location_id`, `business_date`, `folio`, `channel`, `table_id`, `table_label`, `guests`, `status`, `split_mode`, `reopen_count`, `opened_at`, `opened_by`, `assigned_to`, `device_id`, `closed_at`, `cancelled_at`, `merged_into_order_id`, `note`, `discount jsonb`, `subtotal`, `discount_total`, `tax`, `total`, `tip`, `paid`, `due` (generated: `total - paid`), `flags text[]`, `client_updated_at`, `change_seq bigint`, and the seven clocks of `Order.changed_at`: `table_changed_at` (dates `table_id` and `table_label`), `guests_changed_at`, `assigned_to_changed_at`, `note_changed_at`, `channel_changed_at`, `discount_changed_at`, `split_changed_at` (dates `split_mode`, which checks are in the split and their numbers). Index `(tenant_id, location_id, business_date, folio)`, **not unique**. |
+| `pos_check` | `order_id`, `seq`, `label`, `equal_part int`, `equal_parts int`, `in_split boolean default true`, `status app.check_status`, `fiscal_status`, the same seven total columns. Unique `(tenant_id, order_id, seq)`, deferrable so a merge can renumber. A check that a line or a payment points at cannot be deleted; one that nothing points at can. `in_split` false: the last split leaves the check out, but something still points at it. `status`, `equal_part`, `in_split` and the amounts are written by the server. |
+| `pos_order_line` | `order_id`, `check_id` (a check of the same order), `menu_item_id`, `name`, `qty`, `unit_price bigint` (centavos with IVA, as `sale_line.unit_price`), `tax_rate`, `modifiers jsonb`, `note`, `seat`, `station_id`, `created_at_device`, `created_by`, `device_id`, `sent_at`, `void_at`, `void_by`, `void_authorized_by`, `void_reason_code`, `void_note`, `void_was_prepared`, `discount jsonb`, `gross`, `discount_total`, `net`, `tax`, and the two clocks of `OrderLine.changed_at`: `check_changed_at`, `discount_changed_at`. |
 | `pos_payment` | `order_id`, `check_id` (a check of the same order), `shift_id`, `method app.payment_method`, `amount`, `tip`, `tendered`, `change`, `reference`, `created_at_device`, `created_by`, `device_id`, `reversal_at`, `reversal_by`, `reversal_authorized_by`, `reversal_reason_code`, `reversal_note`. |
 | `pos_order_event` | `order_id`, `kind app.order_event_kind`, `at`, `by`, `authorized_by`, `device_id`, `reason_code`, `note`, `data jsonb`. **Append-only** (triggers and privileges as `audit_log`). |
 | `pos_shift` | `location_id`, `device_id`, `business_date`, `opened_at`, `opened_by`, `opening_float`, `status`, `closed_at`, `closed_by`, `counted jsonb`, `counted_cash`, `device_expected_cash`, `expected_cash` (server), `difference` (server), `close_note`, `flags text[]`, `client_updated_at`, `change_seq`. |
-| `pos_cash_movement` | `shift_id`, `location_id`, `kind`, `amount`, `reason_code`, `note`, `expense_category_id` (no foreign key until the ERP migration creates `expense_category`), `corrects_id`, `created_at_device`, `created_by`, `authorized_by`, `device_id`, `change_seq`. **Append-only.** |
+| `pos_cash_movement` | `shift_id`, `location_id`, `kind`, `amount`, `reason_code`, `note`, `expense_category_id` (no foreign key until the ERP migration creates `expense_category`), `corrects_id`, `created_at_device`, `created_by`, `authorized_by`, `device_id`, `change_seq`, `flags text[]` (written when the movement arrives). **Append-only.** |
 | `sync_counter` | `location_id` (unique), `last_seq bigint`. Backend-only. `app.next_sync_seq(tenant, location)` adds one and returns it, and holds the row until the caller commits. |
 | `sync_change` | `location_id`, `seq bigint` (unique per location, from `sync_counter`), `entity_type`, `entity_id`, `deleted boolean`, `at`. The pull reads this for catalog rows. Backend-only. `app.record_sync_change(tenant, location, entity_type, entity_id, deleted)` writes it; a null location writes one row per location of the tenant (a tenant-level row: a menu item, a modifier group, the settings). |
 
@@ -116,24 +117,36 @@ Rules the migration enforces:
   `shift_id`, `corrects_id`, `merged_into_order_id`. The contract requires most of them to be
   non-null, the other document may arrive later, and the server never refuses a sale that
   already happened: the merge raises `unknown_menu_item` or `unknown_staff` instead.
-- **Fixed facts.** A line changes only in `check_id`, `discount` and its four amounts (the server
-  recomputes them after each merge); `sent_at` is set once; the `void_*` columns are set once,
-  together. A payment changes only by its `reversal_*` columns, once. A shift's opening is fixed
-  and its close (`status`, `closed_*`, `counted*`, `device_expected_cash`, `close_note`) is set
-  once; `expected_cash`, `difference`, `business_date`, `flags`, `client_updated_at` and
-  `change_seq` stay writable. Any other update raises `42501`. Lines and payments cannot be deleted.
+- **What never changes** (triggers; any such update raises `42501`). An order's header:
+  `location_id`, `business_date` (decided when the order is first stored), `folio`, `opened_at`,
+  `opened_by`, `device_id`. A check's `label`, order and location. A line, except `check_id`,
+  `discount`, their two clocks, its four amounts (the server recomputes them after each merge)
+  and the two set-once facts below. A payment, except its reversal. A shift's opening
+  (`expected_cash`, `difference`, `business_date`, `flags`, `client_updated_at` and `change_seq`
+  stay writable). Lines and payments cannot be deleted. Writing the same value again is not a
+  change, so the merge can store a whole document without comparing column by column.
+- **Set once, and the earliest stands.** A line's `sent_at`; a line's void (the `void_*`
+  columns, dated by `void_at`); a payment's reversal (`reversal_*`, dated by `reversal_at`); a
+  shift's close (`status`, `closed_*`, `counted*`, `device_expected_cash`, `close_note`, dated
+  by `closed_at`). The first one is written freely. After that the group is replaced only by
+  one whose instant is **not later** than the stored one (the earliest can arrive last; at the
+  same instant the merge picks one and the table takes either), and it can **never be
+  cleared**. A later one, or a null, raises `42501`.
+- **Clocks.** The `*_changed_at` columns hold the device's time at the last change of that one
+  fact; null means "as created", older than any change. The database stores them and does not
+  compare them: which value wins is the merge's work (`tamal_pos_core`). `client_updated_at`
+  decides nothing.
+- **Flags.** `flags` on orders, shifts and cash movements takes only the values of
+  `tamal_contracts.pos.SyncFlag` (`app.is_sync_flags`; nine in contract v0.2, with
+  `duplicate_folio` and `sync_conflict`). A new flag in the contract needs a migration that
+  replaces that function; a test fails until it exists.
 - `pos_order.status`: `closed` needs `closed_at`; `cancelled` needs `cancelled_at`. A reopened
   order may keep the `closed_at` it had.
 - Every other check constraint repeats a rule the contract already validates (a void or a
   reversal is whole, `tendered = amount + tip + change`, a correction points at a movement and
-  is not zero), so a document that passed validation is not refused by the database. The push
-  has two things to do itself, because the contract does not check them today:
-  - **Text is never blank in the database** (every text column, as in the rest of the schema),
-    and the contract allows `""` or a lone space in `OrderLine.name`, `Order.folio`,
-    `Order.table_label`, `Check.label`, `Payment.reference` and the notes. Store blank optional
-    text as null; a blank name or folio needs a decision (refuse as malformed, or replace).
-  - A pushed order can say `closed` without `closed_at` (or `cancelled` without
-    `cancelled_at`). Take the time from its `closed` or `cancelled` event.
+  is not zero), so a document that passed validation is not refused by the database. Two rules
+  were the database's alone in contract v0, and v0.2 validates both: **no text column is
+  blank** (send null, not `""` or spaces), and a closed or cancelled order carries its time.
 - A row of another tenant or location is invisible (pgTAP isolation tests, as for every table).
 
 **Sync numbers.** `change_seq` on orders, shifts and cash movements and `seq` in `sync_change`
@@ -184,6 +197,10 @@ the service role.
 | `pos_order_line.menu_item_id` nullable when unknown | Not null, no foreign key (as every reference a device sends) | `OrderLine.menu_item_id` is required, so the id has to be kept to send the document back. |
 | Unique `(tenant_id, location_id, folio, business_date)` | An index, not unique | A device that lost its counter can repeat a folio, and that sale must still be stored. |
 | A line changes only in `sent_at`, `void_*`, `check_id`, `discount` | Also `gross`, `discount_total`, `net`, `tax` | The server recomputes amounts after each merge (an order discount is shared out to the lines). |
+| `sent_at`, a void, a reversal and a close are write-once | The earliest one stands: replaced by one that is not later, never cleared (TM-246) | Contract v0.2: with three or more devices the earliest fact can arrive last. |
+| One clock for the order (`client_updated_at`) | A `*_changed_at` column per fact that can change, on orders and lines (TM-246) | Contract v0.2: a device that changes the note must not undo a change of table it never saw. |
+| Checks replaced whole by the last writer | `pos_check.in_split`; the label, the order header and the check's order are fixed by trigger (TM-246) | Contract v0.2: nothing is moved to make a split fit, and "never changed" is enforced where the contract says the tables enforce it. |
+| `flags text[]`, any value | Only the contract's flags, on orders, shifts and cash movements (TM-246) | A typo in a flag would hide a document from `GET /v1/orders?flagged=true`. |
 | Six total columns on the order, "seven" on the check | Six stored plus `due` generated, on both | `Totals` has seven fields. |
 | No enum for a check's status or an event's kind | `app.check_status`, `app.order_event_kind` | They are closed lists in the contract. |
 | `staff_location` and the link tables keyed by their pair | `id` plus a unique pair | Every table has `id` and `(tenant_id, id)`. |
