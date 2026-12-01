@@ -68,6 +68,9 @@ export interface Platform {
    * page is a local file with no server behind it, so the route goes after a `#`.
    */
   readonly urlStyle: 'path' | 'hash';
-  /** Opens this shell's SQLite. `db/open.ts` calls it once and brings the schema up to date. */
+  /**
+   * Opens this shell's SQLite. Only the local store calls it (`local/core.ts`), once, and
+   * brings the schema up to date: nothing else in the app holds the database.
+   */
   openDatabase(): Promise<LocalDb>;
 }
