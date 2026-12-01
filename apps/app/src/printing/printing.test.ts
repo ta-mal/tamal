@@ -71,11 +71,11 @@ describe('uuidv7', () => {
   });
 
   it('starts with the time, so later ids sort after earlier ones', () => {
-    const early = uuidv7(Date.UTC(2026, 11, 1, 19, 0, 0));
-    const late = uuidv7(Date.UTC(2026, 11, 1, 19, 0, 1));
+    // An instant no real clock has reached: ids never go back in time, and the tests above
+    // made some at the real time.
+    const early = uuidv7(Date.UTC(2100, 0, 1, 19, 0, 0));
+    const late = uuidv7(Date.UTC(2100, 0, 1, 19, 0, 1));
     expect(early < late).toBe(true);
-    expect(parseInt(early.replace(/-/g, '').slice(0, 12), 16)).toBe(
-      Date.UTC(2026, 11, 1, 19, 0, 0),
-    );
+    expect(parseInt(early.replace(/-/g, '').slice(0, 12), 16)).toBe(Date.UTC(2100, 0, 1, 19, 0, 0));
   });
 });
