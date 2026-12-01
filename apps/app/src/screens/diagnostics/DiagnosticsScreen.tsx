@@ -1,20 +1,14 @@
+import type { MenuItem, ModifierGroup, Order } from '@tamal/api-client';
 import { drawerKickBytes, PAPER_58MM, PAPER_80MM, renderKitchenTicket } from '@tamal/escpos';
+import { isPosError } from '@tamal/pos-documents';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { paths } from '../../app/paths';
 import { useServices } from '../../app/services';
 import { getApiBaseUrl, SELFTEST_PRINTER, setApiBaseUrl } from '../../config';
-import { openLocalDb } from '../../db/open';
-import {
-  addDraftLine,
-  clearDraft,
-  listDraft,
-  loadLocalState,
-  type LocalMenuItem,
-  type LocalState,
-  saveSnapshot,
-} from '../../db/store';
-import type { LocalDb } from '../../db/types';
+import type { DraftLine } from '../../db/store';
+import { type DatabaseInfo, type PosCommands, q } from '../../local/index';
+import { useLocal, useSyncStatus } from '../../local/react';
 import { getPref, setPref } from '../../prefs';
 import { ticketFromDraft } from '../../printing/ticket';
 import {
@@ -22,43 +16,86 @@ import {
   PrintUnavailableError,
   sendToPrinter,
 } from '../../printing/transport';
+import { useSessionState } from '../../session/useSession';
 import { useDocumentTitle } from '../../shell/ScreenHeader';
 import { es, formatCentavos, formatTime } from '../../strings';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
+import { LocalDataPanel } from './LocalDataPanel';
 import './diagnostics.css';
 
-type SyncStatus = 'starting' | 'syncing' | 'upToDate' | 'offline';
+type Pill = keyof typeof es.status;
 interface Notice {
   kind: 'ok' | 'error';
   text: string;
 }
 
-/** Saves one dish to the test order and reports how long the tap took, write and read back. */
-async function addAndMeasure(db: LocalDb, item: LocalMenuItem) {
-  const started = performance.now();
-  await addDraftLine(db, item, new Date());
-  const lines = await listDraft(db);
-  return { lines, ms: Math.round(performance.now() - started) };
-}
-
 /** How many copies of the menu the "menú grande" switch shows, to try scrolling a long list. */
 const BIG_MENU_COPIES = 40;
 
+/** Why the test order is cancelled when it is emptied. A reason code of the contract's shape. */
+const TEST_REASON = 'prueba';
+
 /**
- * The device check: the stack proof of #138, kept as a screen. It downloads the menu, stores
- * it in the local database, saves a test order on the device and sends a ticket to a network
- * printer. The hardware checklist (docs/tamal/04-client-stack.md, section 9) is done here,
- * and the desktop builds run it by themselves in CI (`scripts/desktop-smoke.mjs`).
+ * A dish as it can be tapped here, with no questions asked: each group that requires a choice
+ * gets its first option. The real order screen (#165) asks the person.
+ */
+function firstChoices(item: MenuItem, groups: readonly ModifierGroup[]) {
+  const options: { optionId: string; qty: number }[] = [];
+  for (const id of item.modifier_group_ids ?? []) {
+    const group = groups.find((each) => each.id === id);
+    const first = group?.options.find((option) => option.is_active !== false);
+    const needed = group?.min_select ?? 0;
+    if (first !== undefined && needed > 0) options.push({ optionId: first.id, qty: needed });
+  }
+  return options;
+}
+
+/** The diagnostics screen's own order: an open one, made on this device, that says so. */
+function isTestOrder(order: Order, deviceId: string | null): boolean {
+  return order.note === es.order.title && order.device_id === deviceId;
+}
+
+/** How long `work` took, in whole milliseconds. */
+async function measured(work: () => Promise<void>): Promise<number> {
+  const started = performance.now();
+  await work();
+  return Math.round(performance.now() - started);
+}
+
+/** The lines still on an order, as the ticket of the proof reads them. */
+function draftOf(order: Order | null | undefined): DraftLine[] {
+  return (order?.lines ?? [])
+    .filter((line) => line.void == null)
+    .map((line) => ({
+      id: line.id,
+      menu_item_id: line.menu_item_id,
+      name: line.name,
+      unit_price: line.amounts.gross,
+      station_id: line.station_id ?? null,
+      created_at: line.created_at,
+    }));
+}
+
+/**
+ * The device check: the stack proof of #138, kept as a screen, now on the app's real local
+ * database (#142). It takes the snapshot, shows the menu from the device, saves a test order
+ * through the write layer and sends a ticket to a network printer. The hardware checklist
+ * (docs/tamal/04-client-stack.md, section 9) is done here, and the desktop builds run it by
+ * themselves in CI (`scripts/desktop-smoke.mjs`).
  *
  * It is outside the frame and needs no login: on a new device it is where the server's
  * address is set, before anyone can sign in. It is not a POS screen and no screen copies it.
+ *
+ * The test order is a real order of the device: it goes through the same commands as a sale
+ * and waits in the outbox like one. Emptying it cancels it.
  */
 export function DiagnosticsScreen() {
-  const { api } = useServices();
-  const [db, setDb] = useState<LocalDb | null>(null);
-  const [state, setState] = useState<LocalState | null>(null);
-  const [status, setStatus] = useState<SyncStatus>('starting');
+  const { api, local, sync, pairing } = useServices();
+  const session = useSessionState();
+  const syncStatus = useSyncStatus();
+  const [database, setDatabase] = useState<DatabaseInfo | null>(null);
+  const [connectFailed, setConnectFailed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [lastTapMs, setLastTapMs] = useState<number | null>(null);
@@ -69,36 +106,59 @@ export function DiagnosticsScreen() {
   const selfTestDone = useRef(false);
   useDocumentTitle(es.proofTag);
 
-  /** Downloads `/v1/me` and the snapshot, stores them, then shows what the database holds. */
-  const refresh = useCallback(
-    async (database: LocalDb) => {
-      setStatus('syncing');
-      try {
-        const me = await api.call('getMe');
-        const location = me.locations[0];
-        if (!location) throw new Error('The user has no location.');
-        const snapshot = await api.call('getPosSnapshot', { query: { location_id: location.id } });
-        await saveSnapshot(database, me, snapshot, new Date());
-        setState(await loadLocalState(database));
-        setStatus('upToDate');
-      } catch {
-        // No network, or no server: keep working with what the device already has.
-        setStatus('offline');
-      }
-    },
-    [api],
+  // Everything on screen comes from the device, and follows it: a pull that brings a new
+  // price changes the menu here without anyone asking.
+  const status = useLocal(q.status());
+  const menu = useLocal(q.menu());
+  const staff = useLocal(q.staff());
+  const stations = useLocal(q.stations());
+  // The test order is found on the device, not remembered by the screen: the open order of
+  // this device that says it is one. So it is there again after the app is closed, or killed.
+  const openOrders = useLocal(q.openOrders());
+  const deviceId = status.data?.device?.deviceId ?? null;
+  const order = useMemo(
+    () => openOrders.data?.find((each) => isTestOrder(each, deviceId)) ?? null,
+    [openOrders.data, deviceId],
   );
+  const draft = useMemo(() => draftOf(order), [order]);
+
+  // Who the test order is made by: the person signed in, or with nobody signed in (a new
+  // device, the unattended check) the first person of the snapshot.
+  const staffId = session.status === 'signedIn' ? session.user.id : (staff.data?.[0]?.id ?? null);
+  const pos: PosCommands | null = useMemo(
+    () => (staffId === null ? null : local.actingAs(staffId)),
+    [local, staffId],
+  );
+
+  /**
+   * TEMPORARY, until a device is paired (#141): the device adopts the first location of
+   * whoever the server says is asking. From then on the sync engine keeps it up to date.
+   */
+  const connect = useCallback(async (): Promise<boolean> => {
+    if (pairing.context() !== null) return true;
+    try {
+      // The device first: it knows its location from the snapshot it holds, network or not.
+      const held = (await local.read(q.status())).location;
+      const location = held ?? (await api.call('getMe')).locations[0];
+      if (!location) throw new Error('The user has no location.');
+      await pairing.connect(location.id);
+      setConnectFailed(false);
+      return true;
+    } catch {
+      // No network, or no server, and nothing on the device yet.
+      setConnectFailed(true);
+      return false;
+    }
+  }, [api, local, pairing]);
 
   useEffect(() => {
     const run = { cancelled: false };
     void (async () => {
       try {
-        const database = await openLocalDb();
+        const info = await local.ready();
         if (run.cancelled) return;
-        setDb(database);
-        // Local first: the screen is usable before the network answers, or if it never does.
-        setState(await loadLocalState(database));
-        await refresh(database);
+        setDatabase(info);
+        await connect();
       } catch (error) {
         setNotice({ kind: 'error', text: error instanceof Error ? error.message : String(error) });
       }
@@ -106,32 +166,81 @@ export function DiagnosticsScreen() {
     return () => {
       run.cancelled = true;
     };
-  }, [refresh]);
+  }, [local, connect]);
+
+  const refresh = async () => {
+    if (await connect()) await sync.refreshSnapshot();
+  };
+
+  const pill: Pill =
+    database === null
+      ? 'starting'
+      : syncStatus === 'off'
+        ? connectFailed
+          ? 'offline'
+          : 'starting'
+        : syncStatus === 'noData'
+          ? 'offline'
+          : syncStatus;
 
   const visibleItems = useMemo(() => {
-    const items = (state?.items ?? []).filter(
+    const items = (menu.data?.items ?? []).filter(
       (item) => category === null || item.category_id === category,
     );
     if (!bigMenu) return items.map((item) => ({ key: item.id, item }));
     return Array.from({ length: BIG_MENU_COPIES }, (_, copy) =>
       items.map((item) => ({ key: `${item.id}-${copy}`, item })),
     ).flat();
-  }, [state, category, bigMenu]);
+  }, [menu.data, category, bigMenu]);
 
-  const draft = state?.draft ?? [];
-  const total = draft.reduce((sum, line) => sum + line.unit_price, 0);
+  // The taps on the test order, one at a time and in order. The first tap opens the order and
+  // the second must add to that same order, however fast it comes: each waits for the one
+  // before it, and looks the test order up on the device only when its turn arrives.
+  const turn = useRef<Promise<unknown>>(Promise.resolve());
 
-  const addItem = async (item: LocalMenuItem) => {
-    if (!db) return;
-    const { lines, ms } = await addAndMeasure(db, item);
-    setState((current) => (current ? { ...current, draft: lines } : current));
-    setLastTapMs(ms);
+  /**
+   * Adds a dish to the test order (opening it when there is none). Gives the order back, and
+   * how long the dish took: saved through the write layer, then read back from the disk.
+   */
+  const addToOrder = useCallback(
+    (commands: PosCommands, item: MenuItem): Promise<{ order: Order; ms: number }> => {
+      const options = firstChoices(item, menu.data?.modifierGroups ?? []);
+      const work = async () => {
+        const device = await local.device.identity();
+        const open = await local.read(q.openOrders());
+        const mine =
+          open.find((each) => isTestOrder(each, device.deviceId)) ??
+          (await commands.openOrder({ channel: 'counter', note: es.order.title }));
+        let saved = mine;
+        const ms = await measured(async () => {
+          saved = await commands.addLine(mine.id, { menuItemId: item.id, options });
+          await local.read(q.order(mine.id));
+        });
+        return { order: saved, ms };
+      };
+      const mine = turn.current.then(work, work);
+      turn.current = mine.catch(() => undefined);
+      return mine;
+    },
+    [local, menu.data],
+  );
+
+  /** One tap. */
+  const addItem = async (item: MenuItem) => {
+    if (pos === null) return;
+    try {
+      setLastTapMs((await addToOrder(pos, item)).ms);
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: isPosError(error) || error instanceof Error ? error.message : String(error),
+      });
+    }
   };
 
   const emptyOrder = async () => {
-    if (!db) return;
-    await clearDraft(db);
-    setState((current) => (current ? { ...current, draft: [] } : current));
+    if (pos === null || order === null) return;
+    await pos.cancelOrder(order.id, { reasonCode: TEST_REASON });
     setNotice(null);
   };
 
@@ -156,19 +265,25 @@ export function DiagnosticsScreen() {
     [printer],
   );
 
+  const waiter =
+    session.status === 'signedIn'
+      ? session.user.name
+      : (staff.data?.find((person) => person.id === staffId)?.display_name ?? null);
+
   const printOrder = useCallback(
-    async (lines: LocalState['draft']) => {
+    async (lines: readonly DraftLine[]) => {
       if (lines.length === 0) {
         setNotice({ kind: 'error', text: es.print.emptyOrder });
         return;
       }
       const stationId = lines[0]?.station_id;
-      const station = state?.stations.find((s) => s.id === stationId)?.name ?? es.defaultStation;
+      const station =
+        stations.data?.find((each) => each.id === stationId)?.name ?? es.defaultStation;
       const ticket = ticketFromDraft(lines, {
         station,
         destination: es.table,
         firstNote: es.testNote,
-        waiter: state?.me?.user.name ?? null,
+        waiter,
         now: new Date(),
       });
       const profile = paper === '58' ? PAPER_58MM : PAPER_80MM;
@@ -176,37 +291,43 @@ export function DiagnosticsScreen() {
         es.print.sent(sent, target),
       );
     },
-    [state, paper, send],
+    [stations.data, waiter, paper, send],
   );
 
-  // Verification builds only: once there is a menu, save two dishes and print them.
+  // Verification builds only: once there is a menu, save three dishes and print them.
+  const settled = syncStatus === 'upToDate' || syncStatus === 'offline';
+  const items = menu.data?.items;
+  const [burstNow, setBurstNow] = useState(false);
   useEffect(() => {
-    if (!SELFTEST_PRINTER || selfTestDone.current || !db || !state || status === 'starting') return;
-    if (status === 'syncing' || state.items.length === 0) return;
+    if (!SELFTEST_PRINTER || selfTestDone.current || pos === null || !settled) return;
+    if (items === undefined || items.length === 0 || openOrders.isPending) return;
     selfTestDone.current = true;
     void (async () => {
-      const [first, second] = state.items;
-      if (state.draft.length === 0 && first) {
-        await addDraftLine(db, first, new Date());
-        await addDraftLine(db, first, new Date());
-        if (second) await addDraftLine(db, second, new Date());
+      const available = items.filter((item) => item.is_available !== false);
+      const [first, second] = available;
+      let current = order;
+      if (draftOf(current).length === 0 && first) {
+        await addToOrder(pos, first);
+        current = (await addToOrder(pos, first)).order;
+        if (second) current = (await addToOrder(pos, second)).order;
       }
-      const lines = await listDraft(db);
-      setState((current) => (current ? { ...current, draft: lines } : current));
-      await printOrder(lines);
+      await printOrder(draftOf(current));
+      // Then write without pause: the script that runs this build kills it in the middle.
+      setBurstNow(true);
     })();
-  }, [db, state, status, printOrder]);
+  }, [pos, settled, items, openOrders.isPending, order, addToOrder, printOrder]);
 
   const saveSettings = () => {
     setApiBaseUrl(apiUrl);
     setPref('printer', printer.trim());
     setPref('paper', paper);
     setPref('bigMenu', bigMenu ? '1' : '0');
-    if (db) void refresh(db);
+    void refresh();
   };
 
-  const me = state?.me;
-  const hasData = (state?.items.length ?? 0) > 0;
+  const location = status.data?.location ?? null;
+  const hasData = (items?.length ?? 0) > 0;
+  const waiting = pill === 'starting' || pill === 'syncing';
 
   return (
     <div className="diag">
@@ -218,37 +339,43 @@ export function DiagnosticsScreen() {
           <h1>{es.proofTag}</h1>
           <small>{es.diagnosticsLead}</small>
         </div>
-        <span className={`diag-status diag-status-${status}`} role="status">
-          {es.status[status]}
+        <span className={`diag-status diag-status-${pill}`} role="status">
+          {es.status[pill]}
         </span>
       </header>
 
       <main className="diag-menu">
-        {me && (
+        {location && (
           <p className="diag-who">
-            <strong>{me.tenant.name}</strong>
-            {state.location ? ` · ${state.location.name}` : ''}
-            <br />
-            {me.user.name} · {es.roles[me.role]}
+            <strong>
+              {session.status === 'signedIn' ? session.user.tenant.name : location.name}
+            </strong>
+            {session.status === 'signedIn' ? ` · ${location.name}` : ''}
+            {session.status === 'signedIn' && (
+              <>
+                <br />
+                {session.user.name} · {es.roles[session.user.role]}
+              </>
+            )}
           </p>
         )}
         <div className="diag-saved">
           <span>
-            {state?.fetchedAt
-              ? es.savedAt(formatTime(state.fetchedAt))
-              : status === 'starting' || status === 'syncing'
-                ? es.status[status]
+            {status.data?.snapshotAt
+              ? es.savedAt(formatTime(status.data.snapshotAt))
+              : waiting
+                ? es.status[pill]
                 : es.noLocalData}
           </span>
           <Button
             variant="quiet"
-            disabled={!db || status === 'syncing'}
-            onClick={() => db && void refresh(db)}
+            disabled={database === null || pill === 'syncing'}
+            onClick={() => void refresh()}
           >
             {es.refresh}
           </Button>
         </div>
-        {db && !db.persistent && <p className="diag-warning">{es.notPersistent}</p>}
+        {database && !database.persistent && <p className="diag-warning">{es.notPersistent}</p>}
 
         {hasData && (
           <>
@@ -263,7 +390,7 @@ export function DiagnosticsScreen() {
               >
                 {es.allCategories}
               </button>
-              {state?.categories.map((c) => (
+              {menu.data?.categories.map((c) => (
                 <button
                   type="button"
                   key={c.id}
@@ -284,12 +411,12 @@ export function DiagnosticsScreen() {
                   type="button"
                   key={key}
                   className="diag-item"
-                  disabled={!item.is_available}
+                  disabled={item.is_available === false || pos === null}
                   onClick={() => void addItem(item)}
                 >
                   <span className="diag-item-name">{item.name}</span>
                   <span className="diag-item-price">
-                    {item.is_available ? formatCentavos(item.price) : es.unavailable}
+                    {item.is_available === false ? es.unavailable : formatCentavos(item.price)}
                   </span>
                 </button>
               ))}
@@ -354,14 +481,20 @@ export function DiagnosticsScreen() {
           <Button variant="primary" onClick={saveSettings}>
             {es.settings.save}
           </Button>
-          {db && <small className="diag-engine">{db.engine}</small>}
         </details>
+
+        <LocalDataPanel
+          database={database}
+          pos={pos}
+          menu={menu.data ?? null}
+          startBurst={burstNow}
+        />
       </main>
 
       <aside className="diag-order" aria-label={es.order.title}>
         <div className="diag-order-head">
           <h2>{es.order.title}</h2>
-          <Button variant="quiet" disabled={draft.length === 0} onClick={() => void emptyOrder()}>
+          <Button variant="quiet" disabled={order === null} onClick={() => void emptyOrder()}>
             {es.order.clear}
           </Button>
         </div>
@@ -385,7 +518,8 @@ export function DiagnosticsScreen() {
         )}
         <div className="diag-order-total">
           <span>{es.order.total}</span>
-          <strong>{formatCentavos(total)}</strong>
+          {/* The total is the order's own, from the money rules: nothing is added up here. */}
+          <strong>{formatCentavos(order?.totals.total ?? 0)}</strong>
         </div>
         <div className="diag-order-actions">
           <Button

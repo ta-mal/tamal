@@ -38,6 +38,7 @@ export async function openWasmDb(): Promise<LocalDb> {
   return {
     engine: `SQLite ${opened.version ?? ''} (WebAssembly, ${persistent ? 'OPFS' : 'solo en memoria'})`,
     persistent,
+    durability: opened.durability ?? '?',
     async query(sql: string, params: readonly SqlValue[] = []): Promise<Row[]> {
       return (await call({ op: 'query', sql, params })).rows ?? [];
     },

@@ -57,6 +57,17 @@ Same names as `money.py`, in camelCase.
 | `expectedCash({ openingFloat, cashPayments, cashIn, cashOut, withdrawals, corrections })` | What should be in the drawer. |
 | `roundHalfUp(value)` | A decimal string to the nearest integer; a half goes away from zero. |
 
+For the client only (`cash.ts`; the server works these out again from the documents, so
+`money.py` has no twin of them). They are here because no amount is added or subtracted
+anywhere else, not even where a payment is saved or a shift is closed:
+
+| Function | What it gives |
+|---|---|
+| `sumCentavos(amounts)` | The sum of some amounts. Nothing gives 0. |
+| `changeDue({ tendered, amount, tip })` | The change of a cash payment: `tendered - amount - tip` (rule 13). |
+| `countedCash(counted)` | What the cashier counted: each denomination times how many of it. |
+| `cashDifference(counted, expected)` | `counted - expected`: below 0, cash is missing. |
+
 ## Exact by construction
 
 No float is ever involved. A decimal string is read as an integer at a fixed scale, every sum,

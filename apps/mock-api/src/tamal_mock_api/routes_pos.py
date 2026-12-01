@@ -7,9 +7,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 
 from tamal_contracts import pos as p
+from tamal_contracts.catalog import MenuItem
 from tamal_contracts.common import Page
 from tamal_contracts.permissions import Permission as P
-from tamal_contracts.sync import PosSnapshot, PullChanges, PullResponse, PushRequest, PushResponse
+from tamal_contracts.sync import (
+    Changes,
+    PosSnapshot,
+    PullChanges,
+    PullResponse,
+    PushRequest,
+    PushResponse,
+)
 from tamal_mock_api import demo
 from tamal_mock_api.kit import CursorParam, Limit, device_bearer, not_found, page, perm, user_bearer
 from tamal_mock_api.state import STATE
@@ -31,6 +39,7 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()]) -> PosSnapshot:
         update={
             "cursor": str(STATE.seq),
             "generated_at": _now(),
+            "menu_items": STATE.menu_items(),
             "open_orders": STATE.open_orders(),
             "open_shifts": STATE.open_shifts(),
         }
@@ -51,6 +60,7 @@ def pull_pos_changes(
         cursor=str(STATE.seq),
         has_more=False,
         changes=PullChanges(
+            menu_items=Changes[MenuItem](upserts=STATE.menu_items_after(seq)),
             orders=STATE.orders_after(seq),
             shifts=STATE.shifts_after(seq),
             cash_movements=STATE.cash_after(seq),

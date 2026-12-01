@@ -71,6 +71,12 @@ importers:
       '@tamal/escpos':
         specifier: workspace:*
         version: link:../../packages/escpos
+      '@tamal/money':
+        specifier: workspace:*
+        version: link:../../packages/money
+      '@tamal/pos-documents':
+        specifier: workspace:*
+        version: link:../../packages/pos-documents
       '@tanstack/react-query':
         specifier: ^5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
@@ -131,6 +137,19 @@ importers:
       '@tamal/api-client':
         specifier: workspace:*
         version: link:../api-client
+    devDependencies:
+      fast-check:
+        specifier: ^4.11.0
+        version: 4.11.0
+
+  packages/pos-documents:
+    dependencies:
+      '@tamal/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@tamal/money':
+        specifier: workspace:*
+        version: link:../money
     devDependencies:
       fast-check:
         specifier: ^4.11.0

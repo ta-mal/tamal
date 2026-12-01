@@ -6,7 +6,14 @@ import { getPlatform } from './platform';
  *
  * Every key is named here, so two screens never use the same one by accident.
  */
-export type PrefKey = 'theme' | 'apiBaseUrl' | 'printer' | 'paper' | 'bigMenu';
+export type PrefKey =
+  | 'theme'
+  | 'apiBaseUrl'
+  | 'printer'
+  | 'paper'
+  | 'bigMenu'
+  /** TEMPORARY (`local/demoPairing.ts`): the location this device sells at, until #141. */
+  | 'posLocation';
 
 export function getPref(key: PrefKey): string | null {
   return getPlatform().prefs.get(key);

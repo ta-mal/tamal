@@ -4,6 +4,7 @@
   "private": true,
   "description": "The money rules of Tamal for the client: the same centavos the server computes, offline.",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },

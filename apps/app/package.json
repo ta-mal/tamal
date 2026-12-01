@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "bench": "playwright test --config playwright.bench.config.ts",
     "cap": "cap",
     "tauri": "tauri"
   },
@@ -24,6 +25,8 @@
     "@tamal/api-client": "workspace:*",
     "@tamal/capacitor-printer": "workspace:*",
     "@tamal/escpos": "workspace:*",
+    "@tamal/money": "workspace:*",
+    "@tamal/pos-documents": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",

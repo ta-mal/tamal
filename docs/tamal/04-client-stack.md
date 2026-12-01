@@ -156,7 +156,9 @@ field of the printer profile, not a constant (H4, H5).
 ### 4.2 Local database
 
 `apps/app/src/db/types.ts` is the whole contract: `query(sql, params)` and `batch(statements)`,
-where a batch is one transaction. Above it, plain SQL with `?` placeholders.
+where a batch is one transaction. Above it, plain SQL with `?` placeholders. Since #142 the
+only code above it is the local store (`06-local-data.md`): the schema, what a screen reads and
+writes, and how each driver keeps a write are described there.
 
 | Target | Driver | Where the data lives |
 |---|---|---|
@@ -372,7 +374,7 @@ Later tickets inherit these. They are small on purpose.
 | Package manager | **pnpm 11.29.0**, pinned in `package.json` (`packageManager`). Run through corepack: `corepack enable` once, then `pnpm`. Not pnpm 12 yet: the corepack shipped with Node 24 cannot start it. |
 | Node | **24** (`.node-version`). |
 | Workspace | `pnpm-workspace.yaml`: `apps/*` and `packages/*`. The folders are shared with the Python workspace: a folder with a `package.json` is a JS package, one with a `pyproject.toml` is a Python package. |
-| Names | `@tamal/<name>`, private, version `0.0.0`. So far: `@tamal/app` (`apps/app`), `@tamal/api-client` (`packages/api-client`), `@tamal/escpos` (`packages/escpos`), `@tamal/capacitor-printer` (`packages/capacitor-printer`). |
+| Names | `@tamal/<name>`, private, version `0.0.0`. So far: `@tamal/app` (`apps/app`), `@tamal/api-client` (`packages/api-client`), `@tamal/money` (`packages/money`), `@tamal/pos-documents` (`packages/pos-documents`), `@tamal/escpos` (`packages/escpos`), `@tamal/capacitor-printer` (`packages/capacitor-printer`). |
 | API | `@tamal/api-client`: the contract's models as types, and one `fetch` client for every operation (`createApiClient`). Its `src/generated/` is written by `pnpm generate:api` from the OpenAPI file (orval); a test fails when it is stale. Never type a model or a call by hand. |
 | Internal packages | No build step: `exports` points at `src/index.ts` and the app's bundler compiles it. Depend on them with `"workspace:*"`. |
 | TypeScript | **6.0, strict**, plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`. One `tsconfig.base.json`; each package extends it. Imports have no file extension. Not TypeScript 7 yet: `typescript-eslint` does not support it. |
@@ -402,9 +404,10 @@ dispositivo" on the first screen, then "Ajustes de la prueba".
 
 How the app is organised, and the rules for adding a module or a screen: `05-app-shell.md`.
 
-`pnpm check` needs uv: the tests of `@tamal/api-client` start the mock API on a free port and
-call it, and the tests of `@tamal/money` ask the Python money rules for the same orders
-(without uv they are skipped on a developer's machine, and fail in CI).
+`pnpm check` needs uv: the tests of `@tamal/api-client` and of the app's local store start
+the mock API on a free port and call it, and the tests of `@tamal/money` and
+`@tamal/pos-documents` ask the Python money rules and the Python merge engine for the same
+orders (without uv they are skipped on a developer's machine, and fail in CI).
 
 CI: the `JS` job in `ci.yml` runs lint, format check, typecheck, tests and the web build on
 every pull request, and the `App in a browser` job runs the built app in Chromium and WebKit.
@@ -457,6 +460,7 @@ done there; no login is needed), open "Ajustes de la prueba", paste the HTTPS ad
 | H6 | Any printer | Open the cover or remove the paper, print. Then turn the printer off, print. | Note exactly what the app says in each case. Expected today: "Enviado" with the cover open (the socket cannot know), and an error after 5 seconds with the printer off. This decides how much status work #167 needs. |
 | H7 | Receipt printer with a cash drawer | Press "Abrir cajón". | The drawer opens. If not, note the printer model (some use pin 5). |
 | H8 | iPad | Settings, Accessibility, Guided Access: lock the iPad to the app, print a ticket, leave with the passcode. | Printing works while locked. Five minutes of setup, written down for the onboarding guide. |
+| H9 | **The Android tablet of H2**, then the iPad | In "Diagnóstico", open "Base de datos local" and note the lines "Motor" and "Guardado en disco". Press "Prueba de escritura (10 s)" and let it finish. Press it again and, while it counts, close the app from the app switcher (or hold the power button and turn the tablet off). Open the app, "Base de datos local", "Revisar base de datos". | The first run says how many changes it saved and how long each took: note both (the target is 20 ms or less each on the tablet). After the cut the check says "Base de datos íntegra". If it lists problems instead, copy them: that is a bug to fix before any pilot. This is the one target where the local database (#142) was never run. |
 
 Write what hurt next to each line. Then set T3 to `accepted` or reopen it.
 

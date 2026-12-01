@@ -33,6 +33,15 @@ pub fn open(path: &Path) -> Result<Connection, String> {
     connection
         .pragma_update(None, "synchronous", "FULL")
         .map_err(|e| e.to_string())?;
+    // On a Mac an ordinary flush only hands the data to the drive, which may keep it in its
+    // own cache for a moment. These ask for the flush that waits for the drive itself, so a
+    // power cut cannot take a sale the app already confirmed. They do nothing on Windows.
+    connection
+        .pragma_update(None, "fullfsync", "ON")
+        .map_err(|e| e.to_string())?;
+    connection
+        .pragma_update(None, "checkpoint_fullfsync", "ON")
+        .map_err(|e| e.to_string())?;
     Ok(connection)
 }
 
@@ -192,6 +201,92 @@ mod tests {
         assert!(result.is_err());
     }
 
+    /// The statements the local store of the app sends (`apps/app/src/local/rows.ts`), on this
+    /// engine: a guard that undoes the whole batch when a document changed since it was read,
+    /// and "mark as waiting unless it already is".
+    #[test]
+    fn the_shapes_the_local_store_uses() {
+        let mut connection = Connection::open_in_memory().expect("open");
+        batch(
+            &mut connection,
+            &[
+                statement(
+                    "CREATE TABLE pos_order (id TEXT PRIMARY KEY, local_rev INTEGER NOT NULL, doc TEXT NOT NULL) STRICT",
+                    json!([]),
+                ),
+                statement(
+                    "CREATE TABLE outbox (entity TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, since_ms INTEGER NOT NULL, PRIMARY KEY (entity, id)) STRICT, WITHOUT ROWID",
+                    json!([]),
+                ),
+                statement(
+                    "CREATE TABLE write_guard (holds INTEGER NOT NULL CHECK (holds = 1)) STRICT",
+                    json!([]),
+                ),
+                statement("INSERT INTO write_guard (holds) VALUES (1)", json!([])),
+                statement(
+                    "INSERT INTO pos_order (id, local_rev, doc) VALUES (?, ?, ?)",
+                    json!(["o1", 1, "one line"]),
+                ),
+            ],
+        )
+        .expect("schema");
+
+        let guard = "UPDATE write_guard SET holds = (SELECT COUNT(*) FROM pos_order WHERE id = ? AND local_rev = ?)";
+        let save = "UPDATE pos_order SET local_rev = ?, doc = ? WHERE id = ?";
+        let wait = "INSERT OR IGNORE INTO outbox (entity, id, rev, since_ms) VALUES (?, ?, ?, ?)";
+        let again = "UPDATE outbox SET rev = ? WHERE entity = ? AND id = ?";
+        let first_ms: i64 = 1_796_083_200_000;
+        let later_ms: i64 = 1_796_083_299_999;
+
+        // The order is at the revision the app read: the change is saved, and waits.
+        batch(
+            &mut connection,
+            &[
+                statement(guard, json!(["o1", 1])),
+                statement(save, json!([2, "two lines", "o1"])),
+                statement(again, json!([2, "order", "o1"])),
+                statement(wait, json!(["order", "o1", 2, first_ms])),
+            ],
+        )
+        .expect("a change on the revision that was read");
+
+        // Someone else changed it meanwhile (the app read revision 1): nothing is saved.
+        let stale = batch(
+            &mut connection,
+            &[
+                statement(guard, json!(["o1", 1])),
+                statement(save, json!([9, "nine lines", "o1"])),
+                statement(again, json!([9, "order", "o1"])),
+            ],
+        );
+        assert!(stale.is_err());
+
+        // A second change keeps the moment the first one started waiting.
+        batch(
+            &mut connection,
+            &[
+                statement(guard, json!(["o1", 2])),
+                statement(save, json!([3, "three lines", "o1"])),
+                statement(again, json!([3, "order", "o1"])),
+                statement(wait, json!(["order", "o1", 3, later_ms])),
+            ],
+        )
+        .expect("a second change");
+
+        let rows = query(
+            &connection,
+            "SELECT d.local_rev, d.doc, o.rev, o.since_ms, (SELECT holds FROM write_guard) AS holds FROM pos_order d JOIN outbox o ON o.id = d.id",
+            &[],
+        )
+        .expect("query");
+        assert_eq!(
+            Value::from(rows),
+            json!([{
+                "local_rev": 3, "doc": "three lines", "rev": 3, "since_ms": first_ms, "holds": 1
+            }])
+        );
+    }
+
     #[test]
     fn the_file_survives_reopening() {
         let dir = std::env::temp_dir().join(format!("tamal-db-test-{}", std::process::id()));
@@ -225,6 +320,11 @@ mod tests {
         )
         .expect("query");
         assert_eq!(Value::from(rows), json!([{ "value": "7" }]));
+        // How a saved change is kept: a write-ahead log, and every commit flushed to the disk.
+        let journal = query(&connection, "PRAGMA journal_mode", &[]).expect("journal_mode");
+        assert_eq!(Value::from(journal), json!([{ "journal_mode": "wal" }]));
+        let synchronous = query(&connection, "PRAGMA synchronous", &[]).expect("synchronous");
+        assert_eq!(Value::from(synchronous), json!([{ "synchronous": 2 }]));
         assert!(version(&connection).expect("version").starts_with("3."));
 
         drop(connection);

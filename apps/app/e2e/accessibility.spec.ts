@@ -86,6 +86,9 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await expect(page.getByText(es.status.upToDate)).toBeVisible();
       await page.locator('.diag-item').first().click();
       await page.getByText(es.settings.title).click();
+      await page.getByText(es.local.title).click();
+      await page.getByRole('button', { name: es.local.check }).click();
+      await expect(page.getByText(/Base de datos íntegra/)).toBeVisible();
     },
   },
 ];

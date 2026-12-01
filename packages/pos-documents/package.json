@@ -1,0 +1,23 @@
+{
+  "name": "@tamal/pos-documents",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The client's half of the POS sync contract: how a device changes an order, a shift or a cash movement, and how it merges what the server sends.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/sim.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tamal/api-client": "workspace:*",
+    "@tamal/money": "workspace:*"
+  },
+  "devDependencies": {
+    "fast-check": "^4.11.0"
+  }
+}

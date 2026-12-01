@@ -3,14 +3,18 @@
 //   node apps/app/scripts/desktop-smoke.mjs <path to the app binary>
 //
 // The binary must be a "self-test" build (VITE_SELFTEST_PRINTER=127.0.0.1:9100), which saves a
-// test order and prints it by itself on start. The script plays the server and the printer:
+// test order and prints it by itself on start, and then keeps writing orders without pause.
+// The script plays the server and the printer:
 //
 //   1. starts the mock API and a fake printer (a TCP listener on port 9100),
-//   2. runs the app and waits for a ticket to arrive: the app fetched the snapshot, stored it
-//      in SQLite and printed through the native socket,
-//   3. opens the app's database file and compares it with what the API serves,
-//   4. stops the API, runs the app again and waits for a second ticket: with no server, the
-//      app still starts from its local database and still prints.
+//   2. runs the app and waits for a ticket to arrive: the app took the snapshot, stored it in
+//      SQLite, saved a test order through the write layer and printed through the native
+//      socket,
+//   3. kills the app, with no warning, while it is writing,
+//   4. opens the app's database file: SQLite must find it whole, every order must be a whole
+//      document with its row in the outbox, and the menu must be what the API serves,
+//   5. stops the API, runs the app again and waits for a second ticket: with no server, the
+//      app still starts from the database the kill left and prints the same order.
 //
 // Run from the repo root after `uv sync --all-packages`.
 import { spawn } from 'node:child_process';
@@ -18,8 +22,8 @@ import { existsSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { checkDatabase } from './check-database.mjs';
 
 const APP_ID = 'mx.tamal.app';
 const API = 'http://127.0.0.1:8600';
@@ -48,9 +52,23 @@ function run(command, args) {
   return child;
 }
 async function stop(child) {
-  if (child.exitCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise((resolve) => child.once('exit', resolve));
   child.kill();
+  await Promise.race([exited, sleep(5000)]);
+  // Asked nicely and still there (a server waiting for an open connection to close): now.
+  if (child.exitCode === null && child.signalCode === null) {
+    child.kill('SIGKILL');
+    await Promise.race([exited, sleep(5000)]);
+  }
+}
+/** No chance to finish what it was doing: SIGKILL, or TerminateProcess on Windows. */
+async function kill(child) {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    throw new Error('The app had already stopped by itself.');
+  }
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  child.kill('SIGKILL');
   await Promise.race([exited, sleep(5000)]);
 }
 
@@ -109,25 +127,16 @@ async function main() {
   const snapshot = await (
     await fetch(`${API}/v1/pos/snapshot?location_id=${me.locations[0].id}`)
   ).json();
-  const expectedItems = snapshot.menu_items.filter((item) => item.is_active).length;
-
-  // ---- online: fetch, store, print ----
+  // ---- online: take the snapshot, save a test order, print ----
   let app = run(binary, []);
   checkTicket(await nextJob(1, 120_000), 'online');
-  await sleep(1000);
-  await stop(app);
 
-  const database = new DatabaseSync(dbPath, { readOnly: true });
-  const count = (sql) => database.prepare(sql).get().n;
-  const items = count('SELECT COUNT(*) AS n FROM menu_item');
-  const draft = count('SELECT COUNT(*) AS n FROM draft_line');
-  const fetched = database.prepare(`SELECT value FROM meta WHERE key = 'fetched_at'`).get();
-  database.close();
-  if (items !== expectedItems)
-    throw new Error(`The database has ${items} dishes, the API serves ${expectedItems}.`);
-  if (draft !== 3) throw new Error(`The test order has ${draft} lines, expected 3.`);
-  if (!fetched) throw new Error('The database has no fetched_at.');
-  console.log(`ok  database: ${items} dishes and ${draft} order lines in ${dbPath}`);
+  // ---- killed while writing ----
+  // After the ticket the app saves orders without pause for ten seconds. Somewhere in there:
+  await sleep(1500 + Math.random() * 2500);
+  await kill(app);
+  await sleep(500);
+  checkDatabase(dbPath, snapshot);
 
   // ---- offline: no server, same data, still prints ----
   await stop(api);

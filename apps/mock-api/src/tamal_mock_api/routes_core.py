@@ -23,6 +23,7 @@ from tamal_mock_api.kit import (
     perm,
     user_bearer,
 )
+from tamal_mock_api.state import STATE
 
 
 def _now() -> dt.datetime:
@@ -214,7 +215,7 @@ def list_menu_items(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[c.MenuItem]:
-    rows = [m for m in demo.MENU_ITEMS if category_id is None or m.category_id == category_id]
+    rows = [m for m in STATE.menu_items() if category_id is None or m.category_id == category_id]
     if q:
         rows = [m for m in rows if q.lower() in m.name.lower()]
     return page(rows, limit, cursor)
@@ -236,7 +237,7 @@ def create_menu_item(body: c.MenuItemCreate) -> c.MenuItem:
 
 @router.get("/menu/items/{id}", tags=[MENU], summary="Read a menu item", **perm(P.catalog_read))
 def get_menu_item(id: UUID, location_id: Annotated[UUID | None, Query()] = None) -> c.MenuItem:
-    return find(demo.MENU_ITEMS, id, "menu item")
+    return find(STATE.menu_items(), id, "menu item")
 
 
 @router.patch(
@@ -247,7 +248,10 @@ def get_menu_item(id: UUID, location_id: Annotated[UUID | None, Query()] = None)
     **perm(P.catalog_write),
 )
 def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
-    return patched(find(demo.MENU_ITEMS, id, "menu item"), body)
+    """The one update the mock remembers: POS devices get the new row in their next pull."""
+    item = patched(find(STATE.menu_items(), id, "menu item"), body)
+    STATE.change_menu_item(item)
+    return item
 
 
 @router.delete(
@@ -258,7 +262,7 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
     **perm(P.catalog_write),
 )
 def archive_menu_item(id: UUID) -> Response:
-    find(demo.MENU_ITEMS, id, "menu item")
+    find(STATE.menu_items(), id, "menu item")
     return Response(status_code=204)
 
 
