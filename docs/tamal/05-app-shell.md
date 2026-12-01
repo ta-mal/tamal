@@ -22,13 +22,16 @@ apps/app/src/
   shell/                   AppFrame, Navigation (bar and rail), AccountMenu, ConnectionBanner,
                            ScreenHeader, Panes, shell.css
   ui/                      tokens.css (PROVISIONAL), base.css, components.css, Button, Sheet,
-                           Toaster, States (empty, error, loading), ErrorBoundary, Icon, theme.ts
+                           Toaster, States (empty, error, loading), ErrorBoundary, Icon, theme.ts,
+                           Field (text and select fields, forms.css)
   session/                 types.ts (AuthProvider, SessionUser), session.ts, demoAuth.ts (TEMPORARY)
   connectivity/            connectivity.ts (network and "does the API answer")
   data/                    queries.ts (TanStack Query over the API client)
   platform/                types.ts (the interface), index.ts, shells/{capacitor,tauri,web}.ts
   screens/                 SignInScreen (TEMPORARY), StatusScreens, diagnostics/
-  db/, printing/           from the spike (#138), now reached through platform/
+  db/                      from the spike (#138), reached through platform/
+  printing/                the print queue, the printers of the device, the ticket preview
+                           and the jobs a person sees (#167, docs/tamal/07-printing.md)
 apps/app/e2e/              browser tests (Playwright): roles, frame, resilience, accessibility
 ```
 
@@ -206,9 +209,12 @@ Today there is one implementation, **temporary**: `session/demoAuth.ts` with
 - **#164 (floor):** replace the placeholder route of `pos`/`floor` in `modules/pos/index.tsx`.
   The mock's "Para llevar" button in the navigation is not built: the navigation only holds
   places today. Add it as an action slot of `Navigation` when the floor screen needs it.
-- **#167 (printers):** the section `devices`/`printers` (`/dispositivos/impresoras`) is its
-  place, behind `devices.manage`. Printing goes through `platform.printer`
-  (`printing/transport.ts`); `platform.printer.isAvailable` is false in a browser.
+- **#167 (printers): built.** `/dispositivos/impresoras` is a real screen
+  (`modules/devices/printers/`), behind `devices.manage`. Anything that prints calls
+  `services.printing` (`printing/service.ts`), never the transport: a ticket becomes a job of
+  the print queue, and `PrintAttention` in the frame says, above every screen, when one did
+  not print. `platform.printer.connect()` is a conversation with a printer (write and read);
+  `platform.printer.isAvailable` is false in a browser. See `07-printing.md`.
 
 ## 6. The diagnostics screen
 

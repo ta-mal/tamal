@@ -27,12 +27,14 @@ function areaOf(permission: Permission): string {
   return permission.slice(0, permission.indexOf('.'));
 }
 
-function usePlace(): string {
+/** Whose data the screen shows: "Taquería · Centro". The subtitle of a screen's header. */
+export function usePlace(): string {
   const user = useUser();
   return [user.tenant.name, user.location?.name].filter(Boolean).join(' · ');
 }
 
-function SectionList({ module, sections }: PlaceholderParts) {
+/** The sections of a module as a list to choose from: the list pane of every screen of it. */
+export function SectionList({ module, sections }: PlaceholderParts) {
   return (
     <ul className="row-list">
       {sections.map((section) => {

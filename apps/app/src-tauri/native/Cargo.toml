@@ -3,7 +3,7 @@ name = "tamal-native"
 version = "0.1.0"
 description = "What the desktop shell does that a web page cannot: raw printing and a SQLite file. No Tauri in here, so it is tested with plain `cargo test` on every system."
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.83"
 publish = false
 
 [dependencies]

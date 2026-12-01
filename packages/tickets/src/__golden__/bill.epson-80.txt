@@ -1,0 +1,29 @@
+            Taquería El Güero
+      Taquería El Güero S.A. de C.V.
+             RFC TEG200101AAA
+Av. Juárez 123, Centro, Guadalajara, Jal.
+            Tel. 33 0000 0000
+------------------------------------------
+                PRECUENTA
+Folio B-0042              01/12/2026 13:58
+Mesa 4 · 3 pers.               Atendió Ana
+------------------------------------------
+3 Taco al pastor                   $114.00
+   + Queso extra
+2 Gringa                           $130.00
+2 Agua de piña                      $60.00
+0.75 Carnitas por kilo             $240.00
+1 Quesadilla de champiñones con     $85.00
+  epazote y queso Oaxaca
+2 Cerveza                          $110.00
+1 Flan napolitano                   $45.00
+   Cortesía                        -$45.00
+------------------------------------------
+Descuento                          -$45.00
+TOTAL                              $739.00
+Subtotal sin IVA                   $637.08
+IVA 16% incluido                   $101.92
+------------------------------------------
+         ¡Gracias por su visita!
+ Este ticket no es un comprobante fiscal.
+

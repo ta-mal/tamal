@@ -1,0 +1,150 @@
+/*
+ * A ticket on the screen (TicketPreview.tsx): a strip of thermal paper with the lines the
+ * printer gets, in a fixed-width font, one character per column.
+ *
+ * The paper is as wide as its columns and never wider than the place it is shown in: the
+ * type shrinks to fit, so 48 columns are still 48 columns on a small phone.
+ */
+
+.ticket-wrap {
+  container: ticket / inline-size;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.ticket {
+  /* How many columns the paper has, and the room around them. */
+  --cols: 48;
+  --ticket-pad: 14px;
+  /* A fixed-width character is about 0.6 of its size wide; 0.62 leaves a hair to spare. */
+  --ticket-size: min(
+    0.8125rem,
+    calc((100cqi - 2 * var(--ticket-pad) - 2px) / (var(--cols) * 0.62))
+  );
+  /*
+   * The torn edge at the bottom: the paper itself is cut in a zigzag, whatever is behind it.
+   * The two gradients are a mask, not colours: black keeps the paper, transparent removes it.
+   */
+  --ticket-tear:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 6px
+      repeat-x;
+  box-sizing: content-box;
+  width: calc(var(--cols) * 1ch);
+  padding: 18px var(--ticket-pad) 22px;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--paper-ink);
+  border: 1px solid var(--paper-edge);
+  border-bottom: 0;
+  font-family: var(--font-mono);
+  font-size: var(--ticket-size);
+  line-height: 1.45;
+  font-variant-ligatures: none;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-mask: var(--ticket-tear);
+  mask: var(--ticket-tear);
+}
+
+.ticket-30 {
+  --cols: 30;
+}
+
+.ticket-32 {
+  --cols: 32;
+}
+
+.ticket-42 {
+  --cols: 42;
+}
+
+.ticket-48 {
+  --cols: 48;
+}
+
+.ticket-line {
+  white-space: pre;
+  height: 1.45em;
+}
+
+.ticket-run {
+  display: inline-block;
+  transform-origin: 0 0;
+}
+
+.ticket-bold {
+  font-weight: 700;
+}
+
+/* Double height, double width and both, as the printer stretches its own characters. */
+.ticket-tall,
+.ticket-big {
+  height: 2.9em;
+}
+
+.ticket-tall .ticket-run {
+  transform: scaleY(2);
+}
+
+.ticket-wide .ticket-run {
+  transform: scaleX(2);
+}
+
+.ticket-big .ticket-run {
+  transform: scale(2);
+}
+
+.ticket-invert {
+  background: var(--paper-ink);
+  color: var(--paper);
+}
+
+/* ---- the system's print dialog (systemPrint.tsx) ---- */
+
+.print-root {
+  display: none;
+}
+
+@media print {
+  /* Only the ticket is printed: the app, with every open sheet inside it, is left out. */
+  #root {
+    display: none !important;
+  }
+
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: none;
+  }
+
+  .print-root {
+    display: block;
+  }
+
+  .print-root .ticket-wrap {
+    justify-content: flex-start;
+  }
+
+  /* Ink on whatever paper the printer has: no background, no border, no torn edge. */
+  .print-root .ticket {
+    /* 48 columns in the 72 mm a receipt printer prints on 80 mm paper; 32 in 48 mm. */
+    --ticket-size: 7pt;
+    padding: 0;
+    border: 0;
+    background: none;
+    -webkit-mask: none;
+    mask: none;
+  }
+
+  .print-root .ticket-invert {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  @page {
+    margin: 4mm;
+  }
+}

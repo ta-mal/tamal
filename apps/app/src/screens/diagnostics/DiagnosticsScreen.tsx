@@ -16,6 +16,7 @@ import {
 } from '../../db/store';
 import type { LocalDb } from '../../db/types';
 import { getPref, setPref } from '../../prefs';
+import { selfTestConversation } from '../../printing/selfTest';
 import { ticketFromDraft } from '../../printing/ticket';
 import {
   parsePrinterAddress,
@@ -55,7 +56,7 @@ const BIG_MENU_COPIES = 40;
  * address is set, before anyone can sign in. It is not a POS screen and no screen copies it.
  */
 export function DiagnosticsScreen() {
-  const { api } = useServices();
+  const { api, platform } = useServices();
   const [db, setDb] = useState<LocalDb | null>(null);
   const [state, setState] = useState<LocalState | null>(null);
   const [status, setStatus] = useState<SyncStatus>('starting');
@@ -194,8 +195,11 @@ export function DiagnosticsScreen() {
       const lines = await listDraft(db);
       setState((current) => (current ? { ...current, draft: lines } : current));
       await printOrder(lines);
+      // Then the way back: a page through the real driver, which listens to the printer.
+      const address = parsePrinterAddress(SELFTEST_PRINTER);
+      if (address) await selfTestConversation(platform.printer, address).catch(() => undefined);
     })();
-  }, [db, state, status, printOrder]);
+  }, [db, state, status, printOrder, platform]);
 
   const saveSettings = () => {
     setApiBaseUrl(apiUrl);

@@ -24,6 +24,7 @@
     "@tamal/api-client": "workspace:*",
     "@tamal/capacitor-printer": "workspace:*",
     "@tamal/escpos": "workspace:*",
+    "@tamal/tickets": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
