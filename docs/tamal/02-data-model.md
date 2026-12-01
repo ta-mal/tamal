@@ -154,8 +154,16 @@ Rules the migration enforces:
 - Every other check constraint repeats a rule the contract already validates (a void or a
   reversal is whole, `tendered = amount + tip + change`, a correction points at a movement and
   is not zero), so a document that passed validation is not refused by the database. Two rules
-  were the database's alone in contract v0, and v0.2 validates both: **no text column is
-  blank** (send null, not `""` or spaces), and a closed or cancelled order carries its time.
+  were the database's alone in contract v0. Since v0.2 the POS documents validate both: a
+  closed or cancelled order carries its time, and no text in an order, a shift or a cash
+  movement is blank (null, not `""` or spaces).
+- **Blank text outside the documents is still the API's to refuse.** Every text column of the
+  database refuses a blank, and the contract's other models do not (checked against v0.3): a
+  name of only spaces passes `PairRequest`, `StaffCreate`, `StationCreate`, `AreaCreate`,
+  `TableCreate` and the menu and modifier models (`Name` asks for one character, any
+  character), and `""` passes the optional texts (`short_name`, `sku`, `address`,
+  `app_version`). An endpoint that stores those must answer `422` itself, or store a blank
+  optional text as null; otherwise the insert fails with `23514`.
 - A row of another tenant or location is invisible (pgTAP isolation tests, as for every table).
 
 **Sync numbers** (`03-api-contract.md` section 5.5: one sequence per location, a cursor is a
