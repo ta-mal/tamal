@@ -1,0 +1,13 @@
+[package]
+name = "tamal-native"
+version = "0.1.0"
+description = "What the desktop shell does that a web page cannot: raw printing and a SQLite file. No Tauri in here, so it is tested with plain `cargo test` on every system."
+edition = "2021"
+rust-version = "1.82"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# "bundled" compiles SQLite into the app: the same version on every Windows and macOS machine.
+rusqlite = { version = "0.43", features = ["bundled"] }

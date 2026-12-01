@@ -9,7 +9,7 @@ disagree about the product, this file wins.
 |---|---|---|
 | T1 | Keep this repo and its history; rename it to `tamal` | proposed |
 | T2 | One app with role-based modules, not a POS app and an ERP app | proposed |
-| T3 | Client: one React + TypeScript codebase, wrapped for each platform | proposed, decided by a spike |
+| T3 | Client: one React + TypeScript codebase, wrapped with Capacitor (phones, tablets) and Tauri (desktop) | spike done (#138): kept; hardware checks pending, then both devs accept |
 | T4 | Backend: keep FastAPI + Supabase Postgres with row-level security | proposed |
 | T5 | The contract is code: Pydantic models, exported as OpenAPI, served by a mock | proposed |
 | T6 | The POS is offline-first and syncs whole documents that merge by id | proposed |
@@ -59,18 +59,36 @@ already separate.
 Requirement: installable on iOS, Android, macOS and Windows, usable in a browser, and "if the
 main device fails, any phone continues and syncs later".
 
-**Proposed:** one React + TypeScript web app (Vite), packaged with **Capacitor** for iOS and
-Android and with **Tauri** for macOS and Windows, and also deployed as a web app.
+**Decision:** one React + TypeScript web app (Vite), packaged with **Capacitor** for iOS and
+Android and with **Tauri** for macOS and Windows, and also deployed as a web app. The spike
+(#138) kept the proposal. The full reasoning, the evidence, the install plan and the JS
+conventions are in `04-client-stack.md`.
 
 | Option | For | Against |
 |---|---|---|
-| React web app + Capacitor + Tauri (proposed) | One UI codebase for five targets, including the browser the meeting asked for. Data-heavy ERP screens (tables, charts) are easiest in web tech. Types generated from the contract. | Two thin native shells to maintain. Bluetooth and USB printers need native plugins; network printers are simple. |
-| Flutter | One codebase with first-class desktop and mobile. Strong for a touch POS. | A new language for the team; the web build is the weakest target; no TypeScript types from the contract. |
-| React Native (+ desktop ports) | Native feel on phones. | Windows and macOS ports lag; the browser needs a second renderer. |
+| React web app + Capacitor + Tauri (chosen) | One UI codebase for five targets, including the browser the meeting asked for. Data-heavy ERP screens (tables, charts) are easiest in web tech. Types generated from the contract. Printing and offline SQLite proven on every target with little native code. | Two thin native shells from two mid-sized projects. The UI runs in a webview: how it feels on a cheap Android tablet is not measured yet. |
+| Flutter (runner-up) | One framework from Google for every target, its own renderer, sockets built in. Strong for a touch POS. | A new language for the team; the browser is its weakest target, which hurts the ERP. |
+| React Native with Expo | Native feel on phones. | No supported macOS or Windows target in the current Expo SDK; the browser needs a second renderer. |
+| Capacitor + Electron | Electron is better backed than Tauri and needs no Rust. | The Capacitor Electron platform is abandoned; Electron as a plain desktop shell is the fallback if Tauri disappoints. |
 
-The spike ticket must prove three things on a real iPad or iPhone, an Android tablet and a
-Windows laptop before this is accepted: a menu grid that feels instant, an order saved to
-local SQLite in airplane mode, and a ticket printed on a network ESC/POS printer.
+What the spike proved (2026-12-01): the proof app in `apps/app` fetches the snapshot, stores
+it in SQLite, shows it again with the API off and sends ESC/POS bytes to TCP port 9100. This
+ran end to end on Windows and macOS (hosted CI runners) and in the iOS simulator; the web
+build was checked in a browser (it cannot print, by design of the web); Android builds and its
+socket code is unit-tested, but the app was not run on Android.
+
+What it changed inside the proposal:
+
+- Printing is our own native code (`packages/capacitor-printer`, `src-tauri/native`), not a
+  community plugin.
+- The local database is one interface (`LocalDb`) with a driver per shell: native SQLite on
+  phones and desktop, SQLite WebAssembly in the browser.
+- The MVP prints on **network** printers only. USB and Bluetooth are per-platform work, later.
+
+**Still open: real hardware.** No physical tablet or printer was used. The original bar of this
+decision (an iPad, an Android tablet and a Windows laptop printing on a real printer, and a
+menu that feels instant) is the checklist in `04-client-stack.md` section 9. If the mid-range
+Android tablet check (H2) fails, this decision is reopened before the app shell grows.
 
 Nothing in the contract depends on this choice.
 

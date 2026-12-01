@@ -1,0 +1,24 @@
+[package]
+name = "tamal-app"
+version = "0.1.0"
+description = "Tamal desktop shell (macOS and Windows)"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+
+# `native/` holds the printing and database code without Tauri, so it can be tested alone:
+#   cargo test -p tamal-native
+[workspace]
+members = ["native"]
+
+[lib]
+name = "tamal_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"
+tamal-native = { path = "native" }

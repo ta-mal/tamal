@@ -1,0 +1,9 @@
+# Prettier only formats the JS/TS source named in the root `format` script.
+# Generated and native folders stay out; Python is formatted by ruff.
+pnpm-lock.yaml
+.claude/
+.venv/
+**/dist/
+**/ios/
+**/android/
+**/src-tauri/
