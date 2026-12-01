@@ -1,0 +1,125 @@
+"""The money rules: hand-checked cases, and properties that must hold for any order."""
+
+import json
+import random
+from decimal import Decimal as D
+from typing import Any
+
+import pytest
+from build_vectors import CASES, TARGET, build, check, disc, line, order
+
+from tamal_contracts.money import (
+    allocate,
+    compute_order,
+    expected_cash,
+    split_evenly,
+    tax_included,
+    totals_match,
+)
+from tamal_contracts.pos import Order
+
+VECTORS: list[dict[str, Any]] = json.loads(TARGET.read_text(encoding="utf-8"))["cases"]
+
+
+def test_the_vectors_file_is_current() -> None:
+    assert TARGET.read_text(encoding="utf-8") == build(), "run tests/build_vectors.py"
+
+
+@pytest.mark.parametrize("case", VECTORS, ids=[c["name"] for c in VECTORS])
+def test_every_vector_recomputes_to_itself(case: dict[str, Any]) -> None:
+    document = Order.model_validate(case["order"])
+    assert totals_match(document)
+    assert compute_order(document).model_dump(mode="json") == case["order"]
+
+
+def test_there_is_a_vector_for_every_case() -> None:
+    assert [c["name"] for c in VECTORS] == [name for name, *_ in CASES]
+
+
+def test_a_wrong_amount_is_noticed() -> None:
+    good = Order.model_validate(VECTORS[0]["order"])
+    bad = good.model_copy(update={"totals": good.totals.model_copy(update={"total": 1})})
+    assert not totals_match(bad)
+
+
+def test_split_evenly_gives_the_first_parts_the_leftover() -> None:
+    assert split_evenly(100000, 3) == [33334, 33333, 33333]
+    assert split_evenly(0, 4) == [0, 0, 0, 0]
+    assert split_evenly(7, 1) == [7]
+
+
+def test_allocate_is_proportional_and_exact() -> None:
+    assert allocate(100, [1, 1, 1]) == [34, 33, 33]
+    assert allocate(100, [3, 1]) == [75, 25]
+    assert allocate(0, [5, 5]) == [0, 0]
+    assert allocate(0, []) == []
+    with pytest.raises(ValueError):
+        allocate(10, [0, 0])
+
+
+def test_tax_inside_a_price() -> None:
+    assert tax_included(11600, D("0.16")) == 1600
+    assert tax_included(100, D("0")) == 0
+    assert tax_included(1, D("0.16")) == 0
+
+
+def test_expected_cash() -> None:
+    # float 1,500 + cash sales 583.34 + cash in 0 - cash out 3,500 + the 3,150 correction
+    assert expected_cash(150000, 58334, 0, 350000, 0, corrections=315000) == 173334
+
+
+def test_properties_hold_for_random_orders() -> None:
+    rng = random.Random(20261201)
+    for _ in range(1000):
+        n_checks = rng.randint(1, 5)
+        equal = n_checks > 1 and rng.random() < 0.5
+        checks = [check(n, (n, n_checks) if equal else None) for n in range(1, n_checks + 1)]
+        lines = []
+        for i in range(1, rng.randint(1, 8) + 1):
+            kind = rng.choice(["none", "none", "percent", "amount", "courtesy"])
+            line_discount = (
+                None
+                if kind == "none"
+                else disc("percent", percent=str(rng.randint(1, 100)))
+                if kind == "percent"
+                else disc("amount", amount=rng.randint(1, 9000))
+                if kind == "amount"
+                else disc("courtesy")
+            )
+            lines.append(
+                line(
+                    i,
+                    rng.randint(0, 50000),
+                    rng.choice(["1", "2", "3", "0.5", "0.333", "1.275"]),
+                    check_n=rng.randint(1, n_checks),
+                    rate=rng.choice(["0.16", "0.16", "0.08", "0"]),
+                    mods=tuple(rng.randint(0, 2500) for _ in range(rng.randint(0, 2))),
+                    discount=line_discount,
+                    void=rng.random() < 0.1,
+                )
+            )
+        whole = rng.choice(
+            [
+                None,
+                None,
+                disc("percent", percent=str(rng.randint(1, 100))),
+                disc("amount", amount=rng.randint(1, 20000)),
+            ]
+        )
+        mode = "equal" if equal else "by_item" if n_checks > 1 else "none"
+        result = compute_order(order(lines, checks=checks, split=mode, discount=whole))
+
+        live = [x.amounts for x in result.lines if x.void is None]
+        assert result.totals.total == sum(a.net for a in live)
+        assert result.totals.tax == sum(a.tax for a in live)
+        assert result.totals.discount == sum(a.discount for a in live)
+        assert all(a.net == a.gross - a.discount for a in live)
+        # the checks always add up to the order: the property owners said their POS breaks
+        assert sum(c.totals.total for c in result.checks) == result.totals.total
+        assert sum(c.totals.tax for c in result.checks) == result.totals.tax
+        assert sum(c.totals.discount for c in result.checks) == result.totals.discount
+        assert all(c.totals.subtotal == c.totals.total - c.totals.tax for c in result.checks)
+        assert compute_order(result) == result  # computing twice changes nothing
+        if equal:
+            parts = [c.totals.total for c in sorted(result.checks, key=lambda c: c.seq)]
+            assert max(parts) - min(parts) <= 1 and parts == sorted(parts, reverse=True)

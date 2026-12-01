@@ -1,0 +1,723 @@
+"""The ERP half: inventory, purchasing, costing, finance, reports and alerts."""
+
+import datetime as dt
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+
+from tamal_contracts import finance as f
+from tamal_contracts import inventory as inv
+from tamal_contracts import purchasing as pu
+from tamal_contracts.common import Page
+from tamal_contracts.permissions import Permission as P
+from tamal_mock_api import demo
+from tamal_mock_api.kit import (
+    CursorParam,
+    IdempotencyKey,
+    Limit,
+    crud,
+    find,
+    not_found,
+    page,
+    perm,
+    user_bearer,
+)
+
+router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer)])
+LocationId = Annotated[UUID, Query(description="The location to answer for.")]
+OptionalLocation = Annotated[UUID | None, Query(description="None = every location you can see.")]
+Start = Annotated[dt.date, Query(description="First business date, inclusive.")]
+End = Annotated[dt.date, Query(description="Last business date, inclusive.")]
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+# Ingredients and recipes ---------------------------------------------------------------------
+
+INVENTORY = "Inventory"
+
+crud(
+    router,
+    "/storage-areas",
+    "storage_area",
+    "storage_areas",
+    tag=INVENTORY,
+    resource=inv.StorageArea,
+    create=inv.StorageAreaCreate,
+    update=inv.StorageAreaUpdate,
+    items=lambda: demo.STORAGE_AREAS,
+    read=P.inventory_read,
+    write=P.inventory_write,
+    what_es="storage area",
+    build=lambda b: inv.StorageArea(id=uuid4(), version=1, **b.model_dump()),
+)
+crud(
+    router,
+    "/ingredients",
+    "ingredient",
+    "ingredients",
+    tag=INVENTORY,
+    resource=inv.Ingredient,
+    create=inv.IngredientCreate,
+    update=inv.IngredientUpdate,
+    items=lambda: demo.INGREDIENTS,
+    read=P.inventory_read,
+    write=P.inventory_write,
+    what_es="ingredient",
+    build=lambda b: inv.Ingredient(
+        id=uuid4(), version=1, **{**b.model_dump(), "yield_pct": b.yield_pct or "100"}
+    ),
+)
+
+
+@router.get(
+    "/ingredients/{id}/price-history",
+    tags=["Costing"],
+    summary="Price history of an ingredient",
+    **perm(P.costing_read),
+)
+def get_ingredient_price_history(
+    id: UUID, limit: Limit = 100, cursor: CursorParam = None
+) -> Page[f.IngredientPricePoint]:
+    find(demo.INGREDIENTS, id, "ingredient")
+    return page(demo.PRICE_HISTORY, limit, cursor)
+
+
+@router.get("/recipes", tags=[INVENTORY], summary="List recipes", **perm(P.inventory_read))
+def list_recipes(
+    target_kind: Annotated[inv.RecipeTargetKind | None, Query()] = None,
+    target_id: Annotated[UUID | None, Query()] = None,
+    as_of: Annotated[
+        dt.date | None, Query(description="The version in effect that day. None = today.")
+    ] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[inv.Recipe]:
+    rows = [r for r in demo.RECIPES if target_kind is None or r.target_kind is target_kind]
+    return page([r for r in rows if target_id is None or r.target_id == target_id], limit, cursor)
+
+
+@router.get("/recipes/{id}", tags=[INVENTORY], summary="Read a recipe", **perm(P.inventory_read))
+def get_recipe(id: UUID) -> inv.Recipe:
+    return find(demo.RECIPES, id, "recipe")
+
+
+@router.post(
+    "/recipes",
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Create a recipe or a new version of one",
+    description="Past sales keep the version they were sold with. A recipe that contains itself "
+    "is refused (422).",
+    **perm(P.inventory_write),
+)
+def upsert_recipe(body: inv.RecipeUpsert, idempotency_key: IdempotencyKey = None) -> inv.Recipe:
+    return inv.Recipe(
+        id=uuid4(),
+        target_kind=body.target_kind,
+        target_id=body.target_id,
+        target_name="(nuevo)",
+        recipe_version=1,
+        effective_from=body.effective_from or demo.TODAY,
+        yield_qty=body.yield_qty,
+        status=body.status,
+        version=1,
+        lines=[
+            inv.RecipeLine(
+                id=uuid4(),
+                ingredient_id=x.ingredient_id,
+                qty=x.qty,
+                unit=x.unit,
+                qty_base=x.qty,
+                yield_override_pct=x.yield_override_pct,
+            )
+            for x in body.lines
+        ],
+    )
+
+
+# Stock ---------------------------------------------------------------------------------------
+
+
+@router.get(
+    "/inventory/stock",
+    tags=[INVENTORY],
+    summary="What should be on the shelf",
+    description="Theoretical stock: the sum of the ledger, valued at today's cost.",
+    **perm(P.inventory_read),
+)
+def list_stock(
+    location_id: LocationId,
+    storage_area_id: Annotated[UUID | None, Query()] = None,
+    status: Annotated[inv.StockStatus | None, Query()] = None,
+    limit: Limit = 200,
+    cursor: CursorParam = None,
+) -> Page[inv.StockItem]:
+    rows = [s for s in demo.STOCK if status is None or s.status is status]
+    return page(
+        [s for s in rows if storage_area_id is None or s.storage_area_id == storage_area_id],
+        limit,
+        cursor,
+    )
+
+
+@router.get(
+    "/inventory/movements", tags=[INVENTORY], summary="The stock ledger", **perm(P.inventory_read)
+)
+def list_stock_movements(
+    location_id: LocationId,
+    ingredient_id: Annotated[UUID | None, Query()] = None,
+    kind: Annotated[inv.MovementKind | None, Query()] = None,
+    start: Annotated[dt.date | None, Query()] = None,
+    end: Annotated[dt.date | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[inv.StockMovement]:
+    rows = [m for m in demo.MOVEMENTS if ingredient_id is None or m.ingredient_id == ingredient_id]
+    return page(rows, limit, cursor)
+
+
+@router.post(
+    "/inventory/adjustments",
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Opening balance or a manual adjustment",
+    **perm(P.inventory_write),
+)
+def create_stock_adjustment(
+    body: inv.AdjustmentCreate, idempotency_key: IdempotencyKey = None
+) -> inv.AdjustmentResult:
+    return inv.AdjustmentResult(movements=demo.MOVEMENTS[:1])
+
+
+@router.get(
+    "/inventory/production",
+    tags=[INVENTORY],
+    summary="List production batches",
+    **perm(P.inventory_read),
+)
+def list_production_batches(
+    location_id: LocationId, limit: Limit = 50, cursor: CursorParam = None
+) -> Page[inv.ProductionBatch]:
+    return page([demo.PRODUCTION], limit, cursor)
+
+
+@router.post(
+    "/inventory/production",
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Record a production batch",
+    description="Consumes the sub-recipe's ingredients and adds the prepared ingredient to stock.",
+    **perm(P.inventory_write),
+)
+def create_production_batch(
+    body: inv.ProductionCreate, idempotency_key: IdempotencyKey = None
+) -> inv.ProductionBatch:
+    return demo.PRODUCTION
+
+
+@router.get("/inventory/waste", tags=[INVENTORY], summary="List waste", **perm(P.inventory_read))
+def list_waste(
+    location_id: LocationId,
+    start: Annotated[dt.date | None, Query()] = None,
+    end: Annotated[dt.date | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[inv.WasteEntry]:
+    return page(demo.WASTE, limit, cursor)
+
+
+@router.post(
+    "/inventory/waste",
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Record waste",
+    description="Of an ingredient or of a finished dish. Valued at today's cost.",
+    **perm(P.inventory_waste),
+)
+def create_waste(body: inv.WasteCreate, idempotency_key: IdempotencyKey = None) -> inv.WasteEntry:
+    return demo.WASTE[1].model_copy(update={"id": body.id or uuid4()})
+
+
+# Counts --------------------------------------------------------------------------------------
+
+
+def _count_summary(count: inv.Count) -> inv.CountSummary:
+    return inv.CountSummary(
+        id=count.id,
+        location_id=count.location_id,
+        storage_area_ids=count.storage_area_ids,
+        status=count.status,
+        started_at=count.started_at,
+        closed_at=count.closed_at,
+        progress=count.progress,
+        difference_value=demo.variance().difference_value,
+    )
+
+
+def _count(id: UUID) -> inv.Count:
+    if id != demo.COUNT_ID:
+        raise not_found("count")
+    return demo.count()
+
+
+@router.get(
+    "/inventory/counts", tags=[INVENTORY], summary="List physical counts", **perm(P.inventory_count)
+)
+def list_counts(
+    location_id: LocationId,
+    status: Annotated[inv.CountStatus | None, Query()] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[inv.CountSummary]:
+    return page([_count_summary(demo.count())], limit, cursor)
+
+
+@router.post(
+    "/inventory/counts",
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Start a physical count",
+    description="Freezes the expected quantity of every ingredient in the chosen storage areas.",
+    **perm(P.inventory_count),
+)
+def start_count(body: inv.CountCreate, idempotency_key: IdempotencyKey = None) -> inv.Count:
+    done = demo.count()
+    lines = [
+        x.model_copy(
+            update={"counted_qty": None, "entries": [], "counted_by": None, "counted_at": None}
+        )
+        for x in done.lines
+    ]
+    return done.model_copy(
+        update={
+            "id": uuid4(),
+            "status": inv.CountStatus.open,
+            "closed_at": None,
+            "closed_by": None,
+            "storage_area_ids": body.storage_area_ids,
+            "lines": lines,
+            "version": 1,
+            "progress": inv.CountProgress(total=len(lines), counted=0),
+        }
+    )
+
+
+@router.get(
+    "/inventory/counts/{id}",
+    tags=[INVENTORY],
+    summary="Read a count",
+    description="Never includes the expected quantity: the person counting must not see it.",
+    **perm(P.inventory_count),
+)
+def get_count(id: UUID) -> inv.Count:
+    return _count(id)
+
+
+@router.put(
+    "/inventory/counts/{id}/lines",
+    tags=[INVENTORY],
+    summary="Save counted quantities",
+    description="Send lines as they are typed. Sending a line again replaces it.",
+    **perm(P.inventory_count),
+)
+def save_count_lines(id: UUID, body: inv.CountLinesSave) -> inv.Count:
+    return _count(id)
+
+
+@router.post(
+    "/inventory/counts/{id}/close",
+    tags=[INVENTORY],
+    summary="Close a count",
+    description="Writes adjustment movements so stock equals what was counted, and returns "
+    "the variance. Lines that were not counted are left alone.",
+    **perm(P.inventory_write),
+)
+def close_count(id: UUID) -> inv.Variance:
+    _count(id)
+    return demo.variance()
+
+
+@router.get(
+    "/inventory/counts/{id}/variance",
+    tags=[INVENTORY],
+    summary="Theoretical versus real",
+    **perm(P.inventory_read),
+)
+def get_count_variance(id: UUID) -> inv.Variance:
+    _count(id)
+    return demo.variance()
+
+
+# Purchasing ----------------------------------------------------------------------------------
+
+PURCHASING = "Purchasing"
+
+crud(
+    router,
+    "/suppliers",
+    "supplier",
+    "suppliers",
+    tag=PURCHASING,
+    resource=pu.Supplier,
+    create=pu.SupplierCreate,
+    update=pu.SupplierUpdate,
+    items=lambda: demo.SUPPLIERS,
+    read=P.purchasing_read,
+    write=P.purchasing_write,
+    what_es="supplier",
+    build=lambda b: pu.Supplier(id=uuid4(), version=1, **b.model_dump()),
+)
+
+
+@router.get("/purchases", tags=[PURCHASING], summary="List purchases", **perm(P.purchasing_read))
+def list_purchases(
+    location_id: OptionalLocation = None,
+    status: Annotated[pu.PurchaseStatus | None, Query()] = None,
+    supplier_id: Annotated[UUID | None, Query()] = None,
+    start: Annotated[dt.date | None, Query()] = None,
+    end: Annotated[dt.date | None, Query()] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[pu.PurchaseSummary]:
+    rows = [x for x in demo.PURCHASES if status is None or x.status is status]
+    return page([demo.purchase_summary(x) for x in rows], limit, cursor)
+
+
+@router.post(
+    "/purchases",
+    tags=[PURCHASING],
+    status_code=201,
+    summary="Create a draft purchase",
+    **perm(P.purchasing_write),
+)
+def create_purchase(body: pu.PurchaseCreate, idempotency_key: IdempotencyKey = None) -> pu.Purchase:
+    return demo.PURCHASES[1].model_copy(update={"id": uuid4(), "capture": pu.CaptureMethod.manual})
+
+
+@router.get(
+    "/purchases/{id}", tags=[PURCHASING], summary="Read a purchase", **perm(P.purchasing_read)
+)
+def get_purchase(id: UUID) -> pu.Purchase:
+    return find(demo.PURCHASES, id, "purchase")
+
+
+@router.patch(
+    "/purchases/{id}",
+    tags=[PURCHASING],
+    summary="Edit a draft purchase",
+    description="Drafts only (409 otherwise). This is where a person matches lines to ingredients.",
+    **perm(P.purchasing_write),
+)
+def update_purchase(id: UUID, body: pu.PurchaseUpdate) -> pu.Purchase:
+    purchase = find(demo.PURCHASES, id, "purchase")
+    return purchase.model_copy(update={"version": purchase.version + 1})
+
+
+@router.post(
+    "/purchases/{id}/confirm",
+    tags=[PURCHASING],
+    summary="Confirm a purchase",
+    description="Adds stock, records the new ingredient prices and recosts the affected dishes. "
+    "Every line must be matched (409 otherwise). Confirming twice does nothing.",
+    **perm(P.purchasing_write),
+)
+def confirm_purchase(id: UUID) -> pu.Purchase:
+    purchase = find(demo.PURCHASES, id, "purchase")
+    return purchase.model_copy(
+        update={
+            "status": pu.PurchaseStatus.confirmed,
+            "confirmed_by": demo.MARISOL,
+            "confirmed_at": _now(),
+            "received_at": _now(),
+        }
+    )
+
+
+@router.post(
+    "/purchases/{id}/reverse",
+    tags=[PURCHASING],
+    summary="Reverse a confirmed purchase",
+    description="Creates a reversing document that takes the stock back out. The original stays.",
+    **perm(P.purchasing_write),
+)
+def reverse_purchase(id: UUID) -> pu.Purchase:
+    purchase = find(demo.PURCHASES, id, "purchase")
+    return purchase.model_copy(
+        update={
+            "id": uuid4(),
+            "status": pu.PurchaseStatus.reversed,
+            "reverses_purchase_id": purchase.id,
+        }
+    )
+
+
+@router.post(
+    "/purchases/import/cfdi",
+    tags=[PURCHASING],
+    status_code=201,
+    summary="Turn a supplier's CFDI XML into a draft purchase",
+    description="Lines are matched with the aliases learned so far. A CFDI that was already "
+    "imported is refused (409).",
+    **perm(P.purchasing_write),
+)
+def import_purchase_cfdi(
+    location_id: Annotated[UUID, Form()],
+    file: Annotated[UploadFile, File(description="CFDI 4.0 XML")],
+) -> pu.PurchaseImportResult:
+    return pu.PurchaseImportResult(
+        purchase=demo.PURCHASES[1],
+        warnings=["No reconocimos 'HIELO BOLSA 5KG'. Elige a qué insumo corresponde."],
+    )
+
+
+@router.post(
+    "/purchases/import/photo",
+    tags=[PURCHASING],
+    status_code=201,
+    summary="Turn a photo of a supplier note into a draft purchase",
+    description="Counts against the plan's monthly cap (`plan_limit_reached` when it is used up).",
+    **perm(P.purchasing_write),
+)
+def import_purchase_photo(
+    location_id: Annotated[UUID, Form()],
+    file: Annotated[UploadFile, File(description="JPEG, PNG or PDF")],
+    supplier_id: Annotated[UUID | None, Form()] = None,
+) -> pu.PurchaseImportResult:
+    draft = demo.PURCHASES[1].model_copy(
+        update={"id": uuid4(), "capture": pu.CaptureMethod.photo, "cfdi_uuid": None}
+    )
+    usage = demo.CAPTURE_USAGE.model_copy(update={"used": demo.CAPTURE_USAGE.used + 1})
+    return pu.PurchaseImportResult(purchase=draft, usage=usage, warnings=[])
+
+
+@router.get(
+    "/purchasing/capture-usage",
+    tags=[PURCHASING],
+    summary="Photo captures used this month",
+    **perm(P.purchasing_read),
+)
+def get_capture_usage() -> pu.CaptureUsage:
+    return demo.CAPTURE_USAGE
+
+
+@router.get(
+    "/purchasing/reorder-suggestions",
+    tags=[PURCHASING],
+    summary="What to order, grouped by supplier",
+    description="Every ingredient under its minimum, with the quantity that takes it to its "
+    "maximum.",
+    **perm(P.purchasing_read),
+)
+def get_reorder_suggestions(location_id: LocationId) -> pu.ReorderSuggestions:
+    return demo.reorder()
+
+
+# Costing -------------------------------------------------------------------------------------
+
+
+@router.get(
+    "/costing/dishes",
+    tags=["Costing"],
+    summary="Cost, food cost % and margin of every dish",
+    **perm(P.costing_read),
+)
+def list_dish_costs(
+    location_id: LocationId,
+    category_id: Annotated[UUID | None, Query()] = None,
+    over_target: Annotated[
+        bool | None, Query(description="Only dishes above the target food cost.")
+    ] = None,
+    limit: Limit = 200,
+    cursor: CursorParam = None,
+) -> Page[f.DishCost]:
+    rows = [
+        demo.dish_cost(m)
+        for m in demo.MENU_ITEMS
+        if category_id is None or m.category_id == category_id
+    ]
+    return page(
+        [r for r in rows if over_target is None or r.over_target is over_target], limit, cursor
+    )
+
+
+@router.get(
+    "/costing/dishes/{menu_item_id}",
+    tags=["Costing"],
+    summary="Where a dish's cost comes from",
+    **perm(P.costing_read),
+)
+def get_dish_cost(
+    menu_item_id: UUID,
+    location_id: LocationId,
+    as_of: Annotated[dt.date | None, Query(description="None = today.")] = None,
+) -> f.DishCostDetail:
+    return demo.dish_cost_detail(find(demo.MENU_ITEMS, menu_item_id, "menu item"))
+
+
+# Finance -------------------------------------------------------------------------------------
+
+FINANCE = "Finance"
+
+crud(
+    router,
+    "/finance/expense-categories",
+    "expense_category",
+    "expense_categories",
+    tag=FINANCE,
+    resource=f.ExpenseCategory,
+    create=f.ExpenseCategoryCreate,
+    update=f.ExpenseCategoryUpdate,
+    items=lambda: demo.EXPENSE_CATEGORIES,
+    read=P.finance_read,
+    write=P.finance_write,
+    what_es="expense category",
+    build=lambda b: f.ExpenseCategory(id=uuid4(), version=1, **b.model_dump()),
+)
+crud(
+    router,
+    "/finance/expenses",
+    "expense",
+    "expenses",
+    tag=FINANCE,
+    resource=f.Expense,
+    create=f.ExpenseCreate,
+    update=f.ExpenseUpdate,
+    items=lambda: demo.EXPENSES,
+    read=P.finance_read,
+    write=P.finance_write,
+    what_es="expense",
+    build=lambda b: f.Expense(
+        id=uuid4(),
+        version=1,
+        created_by=demo.MARISOL,
+        created_at=_now(),
+        **{**b.model_dump(), "business_date": b.business_date or demo.TODAY},
+    ),
+)
+crud(
+    router,
+    "/finance/recurring-expenses",
+    "recurring_expense",
+    "recurring_expenses",
+    tag=FINANCE,
+    resource=f.RecurringExpense,
+    create=f.RecurringExpenseCreate,
+    update=f.RecurringExpenseUpdate,
+    items=lambda: demo.RECURRING,
+    read=P.finance_read,
+    write=P.finance_write,
+    what_es="recurring expense",
+    build=lambda b: f.RecurringExpense(id=uuid4(), version=1, **b.model_dump()),
+)
+crud(
+    router,
+    "/finance/payroll",
+    "payroll_entry",
+    "payroll_entries",
+    tag=FINANCE,
+    resource=f.PayrollEntry,
+    create=f.PayrollEntryCreate,
+    update=f.PayrollEntryUpdate,
+    items=lambda: demo.PAYROLL,
+    read=P.finance_read,
+    write=P.finance_write,
+    what_es="payroll entry",
+    build=lambda b: f.PayrollEntry(id=uuid4(), version=1, **b.model_dump()),
+)
+
+
+@router.get(
+    "/finance/income-statement",
+    tags=[FINANCE],
+    summary="Real profit for a period",
+    description="Sales - cost of goods - expenses - payroll - card fees. Every period says how "
+    "much to trust it (`quality`).",
+    **perm(P.finance_read),
+)
+def get_income_statement(
+    start: Start,
+    end: End,
+    location_id: OptionalLocation = None,
+    granularity: Annotated[f.Granularity, Query()] = f.Granularity.total,
+) -> f.IncomeStatement:
+    return demo.income_statement(granularity)
+
+
+# Reports and alerts --------------------------------------------------------------------------
+
+
+@router.get(
+    "/reports/dashboard",
+    tags=["Reports"],
+    summary="The owner's home screen in one call",
+    description="Needs `finance.read`: it shows profit.",
+    **perm(P.finance_read),
+)
+def get_dashboard(start: Start, end: End, location_id: OptionalLocation = None) -> f.Dashboard:
+    return demo.dashboard()
+
+
+@router.get(
+    "/reports/sales", tags=["Reports"], summary="Sales grouped one way", **perm(P.reports_read)
+)
+def get_sales_report(
+    start: Start,
+    end: End,
+    group_by: Annotated[f.SalesGroupBy, Query()],
+    location_id: OptionalLocation = None,
+) -> f.SalesReport:
+    return demo.sales_report(group_by)
+
+
+@router.get("/alerts", tags=["Alerts"], summary="List alerts", **perm(P.alerts_read))
+def list_alerts(
+    location_id: OptionalLocation = None,
+    status: Annotated[f.AlertStatus | None, Query()] = None,
+    kind: Annotated[f.AlertKind | None, Query()] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[f.Alert]:
+    rows = [a for a in demo.ALERTS if kind is None or a.kind is kind]
+    return page([a for a in rows if status is None or a.status is status], limit, cursor)
+
+
+@router.post(
+    "/alerts/{id}/ack", tags=["Alerts"], summary="Mark an alert as seen", **perm(P.alerts_read)
+)
+def acknowledge_alert(id: UUID, body: f.AlertAck) -> f.Alert:
+    alert = find(demo.ALERTS, id, "alert")
+    return alert.model_copy(
+        update={
+            "status": f.AlertStatus.acknowledged,
+            "acknowledged_by": demo.MARISOL,
+            "acknowledged_at": _now(),
+        }
+    )
+
+
+@router.post(
+    "/files",
+    tags=["Files"],
+    status_code=201,
+    summary="Upload a photo or a document",
+    description="Returns an id to attach to an expense or a waste entry.",
+)
+def upload_file(
+    purpose: Annotated[f.FilePurpose, Form()], file: Annotated[UploadFile, File()]
+) -> f.StoredFile:
+    return demo.FILE.model_copy(
+        update={
+            "id": uuid4(),
+            "purpose": purpose,
+            "mime": file.content_type or "application/octet-stream",
+        }
+    )
+
+
+@router.get("/files/{id}", tags=["Files"], summary="Get a short-lived link to a file")
+def get_file(id: UUID) -> f.StoredFile:
+    return demo.FILE.model_copy(update={"id": id, "url": "https://files.example.invalid/signed"})

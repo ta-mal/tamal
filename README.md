@@ -1,7 +1,9 @@
-# MermIA
+# Tamal (formerly MermIA)
 
-Restaurant intelligence for Mexico. See `CLAUDE.md` for the product, the stack and the
-conventions, and `docs/kickoff/` for the research and plan.
+A point of sale and an ERP for restaurants in Mexico: two modules of one app over one database.
+The product pivoted on 2026-11-30; start with `docs/tamal/00-roadmap.md`. `CLAUDE.md` has the
+stack and the conventions. `docs/kickoff/` is the research and plan of the earlier MermIA phase
+(a WhatsApp agent on top of another POS); its schema, costing engine and CFDI parser are reused.
 
 ## Layout
 
@@ -10,6 +12,9 @@ apps/api/                 The one FastAPI service (uv workspace member)
 apps/mock-rpc/            Mock server for the 11 read RPCs, answered from the fixtures
 supabase/                 Supabase CLI project: migrations (append-only), pgTAP tests
 packages/contracts/       Python package: generated DB row models and the NormalizedBatch contract
+packages/api-contracts/   Tamal API contract: models, OpenAPI file, money rules and their test cases
+apps/mock-api/            Every endpoint of the Tamal contract, answered with the demo restaurant
+docs/tamal/               Tamal roadmap, architecture decisions, data model and API contract
 docs/kickoff/             Research, architecture (09) and the 4-week plan (08)
 docs/superpowers/         Design specs and implementation plans
 .github/workflows/ci.yml  CI: ruff, mypy, pytest, pgTAP
@@ -31,6 +36,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pytest
 uv run uvicorn mermia_api.main:app --reload   # local API at http://127.0.0.1:8000/health
+uv run uvicorn tamal_mock_api.app:app --port 8600   # Tamal mock API, docs at http://127.0.0.1:8600/docs
 ```
 
 Or run all checks at once: `.claude/skills/check/check.sh` (`/check` in Claude Code).
