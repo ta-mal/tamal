@@ -12,6 +12,7 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,css,html}\"",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
+    "test:e2e": "pnpm --filter @tamal/app test:e2e",
     "generate:api": "pnpm --filter @tamal/api-client generate",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test"
   },

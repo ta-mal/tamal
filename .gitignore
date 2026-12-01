@@ -36,6 +36,10 @@ graphify-out/
 node_modules/
 *.tsbuildinfo
 
+# Browser tests of the app (Playwright): traces of failed runs, and the screenshots they take
+apps/app/e2e/.results/
+apps/app/e2e/.screenshots/
+
 # Swift packages opened or tested with Xcode
 .swiftpm/
 packages/*/Package.resolved

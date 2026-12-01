@@ -1,9 +1,8 @@
 import { Capacitor } from '@capacitor/core';
+import type { PlatformKind } from './types';
 
-/** The shell the web app is running in. Everything platform-specific branches on this. */
-export type Platform = 'ios' | 'android' | 'desktop' | 'web';
-
-export function getPlatform(): Platform {
+/** Which shell this is. Everything platform-specific branches on it, in `platform/index.ts`. */
+export function detectPlatformKind(): PlatformKind {
   // Tauri injects this object into its webview before any page script runs.
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) return 'desktop';
   const capacitor = Capacitor.getPlatform();

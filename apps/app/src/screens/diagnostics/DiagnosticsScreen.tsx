@@ -1,8 +1,10 @@
 import { drawerKickBytes, PAPER_58MM, PAPER_80MM, renderKitchenTicket } from '@tamal/escpos';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api } from './api';
-import { getApiBaseUrl, SELFTEST_PRINTER, setApiBaseUrl } from './config';
-import { openLocalDb } from './db/open';
+import { Link } from 'react-router';
+import { paths } from '../../app/paths';
+import { useServices } from '../../app/services';
+import { getApiBaseUrl, SELFTEST_PRINTER, setApiBaseUrl } from '../../config';
+import { openLocalDb } from '../../db/open';
 import {
   addDraftLine,
   clearDraft,
@@ -11,12 +13,20 @@ import {
   type LocalMenuItem,
   type LocalState,
   saveSnapshot,
-} from './db/store';
-import type { LocalDb } from './db/types';
-import { getPref, setPref } from './prefs';
-import { ticketFromDraft } from './printing/ticket';
-import { parsePrinterAddress, PrintUnavailableError, sendToPrinter } from './printing/transport';
-import { es, formatCentavos, formatTime } from './strings';
+} from '../../db/store';
+import type { LocalDb } from '../../db/types';
+import { getPref, setPref } from '../../prefs';
+import { ticketFromDraft } from '../../printing/ticket';
+import {
+  parsePrinterAddress,
+  PrintUnavailableError,
+  sendToPrinter,
+} from '../../printing/transport';
+import { useDocumentTitle } from '../../shell/ScreenHeader';
+import { es, formatCentavos, formatTime } from '../../strings';
+import { Button } from '../../ui/Button';
+import { Icon } from '../../ui/Icon';
+import './diagnostics.css';
 
 type SyncStatus = 'starting' | 'syncing' | 'upToDate' | 'offline';
 interface Notice {
@@ -36,13 +46,16 @@ async function addAndMeasure(db: LocalDb, item: LocalMenuItem) {
 const BIG_MENU_COPIES = 40;
 
 /**
- * The one screen of the stack proof: the menu from the local database, a test order saved on
- * the device, and a ticket sent to a network printer.
+ * The device check: the stack proof of #138, kept as a screen. It downloads the menu, stores
+ * it in the local database, saves a test order on the device and sends a ticket to a network
+ * printer. The hardware checklist (docs/tamal/04-client-stack.md, section 9) is done here,
+ * and the desktop builds run it by themselves in CI (`scripts/desktop-smoke.mjs`).
  *
- * It sets the layout pattern for the real shell (#139): one column on a phone with the order
- * pinned at the bottom, two columns when there is room (tablet in landscape, desktop).
+ * It is outside the frame and needs no login: on a new device it is where the server's
+ * address is set, before anyone can sign in. It is not a POS screen and no screen copies it.
  */
-export function App() {
+export function DiagnosticsScreen() {
+  const { api } = useServices();
   const [db, setDb] = useState<LocalDb | null>(null);
   const [state, setState] = useState<LocalState | null>(null);
   const [status, setStatus] = useState<SyncStatus>('starting');
@@ -54,23 +67,27 @@ export function App() {
   const [bigMenu, setBigMenu] = useState(() => getPref('bigMenu') === '1');
   const [apiUrl, setApiUrl] = useState(getApiBaseUrl);
   const selfTestDone = useRef(false);
+  useDocumentTitle(es.proofTag);
 
   /** Downloads `/v1/me` and the snapshot, stores them, then shows what the database holds. */
-  const refresh = useCallback(async (database: LocalDb) => {
-    setStatus('syncing');
-    try {
-      const me = await api.call('getMe');
-      const location = me.locations[0];
-      if (!location) throw new Error('The user has no location.');
-      const snapshot = await api.call('getPosSnapshot', { query: { location_id: location.id } });
-      await saveSnapshot(database, me, snapshot, new Date());
-      setState(await loadLocalState(database));
-      setStatus('upToDate');
-    } catch {
-      // No network, or no server: keep working with what the device already has.
-      setStatus('offline');
-    }
-  }, []);
+  const refresh = useCallback(
+    async (database: LocalDb) => {
+      setStatus('syncing');
+      try {
+        const me = await api.call('getMe');
+        const location = me.locations[0];
+        if (!location) throw new Error('The user has no location.');
+        const snapshot = await api.call('getPosSnapshot', { query: { location_id: location.id } });
+        await saveSnapshot(database, me, snapshot, new Date());
+        setState(await loadLocalState(database));
+        setStatus('upToDate');
+      } catch {
+        // No network, or no server: keep working with what the device already has.
+        setStatus('offline');
+      }
+    },
+    [api],
+  );
 
   useEffect(() => {
     const run = { cancelled: false };
@@ -192,27 +209,30 @@ export function App() {
   const hasData = (state?.items.length ?? 0) > 0;
 
   return (
-    <div className="app">
-      <header className="top">
-        <div className="brand">
-          <strong>{es.appName}</strong>
-          <span className="tag">{es.proofTag}</span>
+    <div className="diag">
+      <header className="diag-top">
+        <Link to={paths.home} className="icon-btn" aria-label={es.common.back}>
+          <Icon name="back" />
+        </Link>
+        <div className="diag-brand">
+          <h1>{es.proofTag}</h1>
+          <small>{es.diagnosticsLead}</small>
         </div>
-        <span className={`status status-${status}`} role="status">
+        <span className={`diag-status diag-status-${status}`} role="status">
           {es.status[status]}
         </span>
       </header>
 
-      <main className="menu-pane">
+      <main className="diag-menu">
         {me && (
-          <p className="who">
+          <p className="diag-who">
             <strong>{me.tenant.name}</strong>
             {state.location ? ` · ${state.location.name}` : ''}
             <br />
-            {me.user.name} · {es.roles[me.role] ?? me.role}
+            {me.user.name} · {es.roles[me.role]}
           </p>
         )}
-        <div className="saved">
+        <div className="diag-saved">
           <span>
             {state?.fetchedAt
               ? es.savedAt(formatTime(state.fetchedAt))
@@ -220,23 +240,23 @@ export function App() {
                 ? es.status[status]
                 : es.noLocalData}
           </span>
-          <button
-            type="button"
-            className="ghost"
+          <Button
+            variant="quiet"
             disabled={!db || status === 'syncing'}
             onClick={() => db && void refresh(db)}
           >
             {es.refresh}
-          </button>
+          </Button>
         </div>
-        {db && !db.persistent && <p className="warning">{es.notPersistent}</p>}
+        {db && !db.persistent && <p className="diag-warning">{es.notPersistent}</p>}
 
         {hasData && (
           <>
-            <nav className="chips" aria-label="Categorías">
+            <nav className="diag-chips" aria-label={es.categories}>
               <button
                 type="button"
-                className={category === null ? 'chip on' : 'chip'}
+                className="diag-chip"
+                aria-pressed={category === null}
                 onClick={() => {
                   setCategory(null);
                 }}
@@ -247,7 +267,8 @@ export function App() {
                 <button
                   type="button"
                   key={c.id}
-                  className={category === c.id ? 'chip on' : 'chip'}
+                  className="diag-chip"
+                  aria-pressed={category === c.id}
                   onClick={() => {
                     setCategory(c.id);
                   }}
@@ -257,17 +278,17 @@ export function App() {
               ))}
             </nav>
 
-            <div className="items">
+            <div className="diag-items">
               {visibleItems.map(({ key, item }) => (
                 <button
                   type="button"
                   key={key}
-                  className="item"
+                  className="diag-item"
                   disabled={!item.is_available}
                   onClick={() => void addItem(item)}
                 >
-                  <span className="item-name">{item.name}</span>
-                  <span className="item-price">
+                  <span className="diag-item-name">{item.name}</span>
+                  <span className="diag-item-price">
                     {item.is_available ? formatCentavos(item.price) : es.unavailable}
                   </span>
                 </button>
@@ -276,7 +297,7 @@ export function App() {
           </>
         )}
 
-        <details className="settings">
+        <details className="diag-settings">
           <summary>{es.settings.title}</summary>
           <label>
             {es.settings.apiUrl}
@@ -320,7 +341,7 @@ export function App() {
               <option value="58">{es.settings.paper58}</option>
             </select>
           </label>
-          <label className="check">
+          <label className="diag-check">
             <input
               type="checkbox"
               checked={bigMenu}
@@ -330,29 +351,24 @@ export function App() {
             />
             {es.settings.bigMenu}
           </label>
-          <button type="button" className="primary" onClick={saveSettings}>
+          <Button variant="primary" onClick={saveSettings}>
             {es.settings.save}
-          </button>
-          {db && <small className="engine">{db.engine}</small>}
+          </Button>
+          {db && <small className="diag-engine">{db.engine}</small>}
         </details>
       </main>
 
-      <aside className="order-pane" aria-label={es.order.title}>
-        <div className="order-head">
+      <aside className="diag-order" aria-label={es.order.title}>
+        <div className="diag-order-head">
           <h2>{es.order.title}</h2>
-          <button
-            type="button"
-            className="ghost"
-            disabled={draft.length === 0}
-            onClick={() => void emptyOrder()}
-          >
+          <Button variant="quiet" disabled={draft.length === 0} onClick={() => void emptyOrder()}>
             {es.order.clear}
-          </button>
+          </Button>
         </div>
         {draft.length === 0 ? (
-          <p className="order-empty">{es.order.empty}</p>
+          <p className="diag-order-empty">{es.order.empty}</p>
         ) : (
-          <ol className="order-lines">
+          <ol className="diag-order-lines">
             {draft.map((line) => (
               <li key={line.id}>
                 <span>{line.name}</span>
@@ -361,27 +377,26 @@ export function App() {
             ))}
           </ol>
         )}
-        {lastTapMs !== null && <p className="tap">{es.order.lastTap(lastTapMs)}</p>}
+        {lastTapMs !== null && <p className="diag-tap">{es.order.lastTap(lastTapMs)}</p>}
         {notice && (
-          <p className={`notice notice-${notice.kind}`} role="alert">
+          <p className={notice.kind === 'ok' ? 'note note-ok' : 'note note-danger'} role="alert">
             {notice.text}
           </p>
         )}
-        <div className="order-total">
+        <div className="diag-order-total">
           <span>{es.order.total}</span>
           <strong>{formatCentavos(total)}</strong>
         </div>
-        <div className="order-actions">
-          <button
-            type="button"
-            className="secondary"
+        <div className="diag-order-actions">
+          <Button
+            size="lg"
             onClick={() => void send(drawerKickBytes(), (target) => es.print.drawerSent(target))}
           >
             {es.order.openDrawer}
-          </button>
-          <button type="button" className="primary" onClick={() => void printOrder(draft)}>
+          </Button>
+          <Button variant="primary" size="lg" onClick={() => void printOrder(draft)}>
             {es.order.print}
-          </button>
+          </Button>
         </div>
       </aside>
     </div>

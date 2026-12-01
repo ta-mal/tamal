@@ -76,6 +76,60 @@ jobs:
       - name: Build the web app
         run: pnpm --filter @tamal/app build
 
+  browser:
+    name: App in a browser (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The tests sign in as each demo role against the real mock API.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install the mock API
+        run: uv sync --locked --package tamal-mock-api
+
+      # Chromium is the engine of Android, Windows and Chrome; WebKit of iPhone, iPad and Mac.
+      - name: Install the browsers
+        run: pnpm --filter @tamal/app exec playwright install --with-deps chromium webkit
+
+      # The tests run against the production build, with its content security policy.
+      - name: Build the web app
+        run: pnpm --filter @tamal/app build
+
+      - name: Roles, layouts at four sizes, keyboard and accessibility
+        run: pnpm --filter @tamal/app test:e2e
+
+      # The shell at four sizes, light and dark: for people to look at, kept with each run.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: app-shell-screenshots
+          path: apps/app/e2e/.screenshots
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: app-browser-test-traces
+          path: apps/app/e2e/.results
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   db:
     name: Database (pgTAP)
     runs-on: ubuntu-latest

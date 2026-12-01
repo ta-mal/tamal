@@ -1,0 +1,182 @@
+/*
+ * The base every screen stands on: the reset, the app container and what makes a web page
+ * behave like an app. Mobile first: these rules are the phone; wider layouts are added with
+ * container queries on `app` (see tokens.css for the four widths).
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  background: var(--bar);
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-md);
+  line-height: 1.35;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  /* An app, not a document: no rubber-band on the page. Panes scroll, the page does not. */
+  overscroll-behavior: none;
+}
+
+/*
+ * The app container. Every layout rule asks for ITS size, not the screen's, so the same code
+ * is right in a phone, in half of a split-screen tablet and in a desktop window being resized.
+ */
+.app {
+  position: fixed;
+  inset: 0;
+  container: app / size;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-align: inherit;
+  /* A tap is a tap: no double-tap-to-zoom wait. */
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+/* 16 px or more, or iOS zooms the page when a field gets focus. */
+input,
+select,
+textarea {
+  font: inherit;
+  font-size: 1rem;
+  color: inherit;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A heading that receives focus after a navigation, so a screen reader announces the screen. */
+[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* For a screen reader only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The first stop of the keyboard: jumps over the navigation. Visible only when focused. */
+.skip-link {
+  position: absolute;
+  left: var(--gutter-left);
+  top: calc(var(--safe-top) + 8px);
+  z-index: 100;
+  min-height: var(--tap);
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-md);
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+  /* Off the top of the screen, however tall the status bar above it is. */
+  transform: translateY(calc(-100% - var(--safe-top) - 16px));
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(32px);
+    opacity: 0.6;
+  }
+}
+
+/* A person who asked the system for less motion gets none: no slides, no scaling, no spinning. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .btn:active:not(:disabled),
+  .nav-item:active,
+  .row-link:active {
+    transform: none;
+  }
+}

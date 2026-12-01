@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { DraftLine } from '../db/store';
 import { uuidv7 } from '../uuid';
 import { ticketFromDraft } from './ticket';
-import { parsePrinterAddress, toBase64 } from './transport';
+import { toBase64 } from '../platform/shells/capacitor';
+import { parsePrinterAddress } from './transport';
 
 describe('parsePrinterAddress', () => {
   it('uses port 9100 when none is given', () => {

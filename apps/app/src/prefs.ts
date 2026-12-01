@@ -1,22 +1,21 @@
-/**
- * Small per-device preferences (the printer's address, the paper width). Not business data:
- * that lives in the local database. localStorage is fine here because losing it costs nothing.
- */
+import { getPlatform } from './platform';
 
-export type PrefKey = 'printer' | 'paper' | 'bigMenu';
+/**
+ * Small per-device preferences (the theme, the printer's address, the paper width). Not
+ * business data: that lives in the local database. Losing a preference costs nothing.
+ *
+ * Every key is named here, so two screens never use the same one by accident.
+ */
+export type PrefKey = 'theme' | 'apiBaseUrl' | 'printer' | 'paper' | 'bigMenu';
 
 export function getPref(key: PrefKey): string | null {
-  try {
-    return window.localStorage.getItem(`tamal.${key}`);
-  } catch {
-    return null;
-  }
+  return getPlatform().prefs.get(key);
 }
 
 export function setPref(key: PrefKey, value: string): void {
-  try {
-    window.localStorage.setItem(`tamal.${key}`, value);
-  } catch {
-    // Storage blocked: the preference lasts until the app closes.
-  }
+  getPlatform().prefs.set(key, value);
+}
+
+export function removePref(key: PrefKey): void {
+  getPlatform().prefs.remove(key);
 }
