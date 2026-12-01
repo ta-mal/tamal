@@ -6,7 +6,12 @@ import { createUnprotectedSecretStore, createWebKeyValueStore } from './storage'
 import type { Platform, PlatformKind } from './types';
 
 export type * from './types';
-export { PrintUnavailableError } from './shells/web';
+export {
+  PrinterError,
+  type PrinterErrorCode,
+  PrintUnavailableError,
+  toPrinterError,
+} from './printerError';
 
 /** Every key the app keeps on the device starts with this. */
 const STORAGE_PREFIX = 'tamal.';

@@ -14,6 +14,7 @@ import { createLocalStore, type LocalStore } from '../local/index';
 import { connectLocalQueries } from '../local/react';
 import { createSyncEngine, type SyncEngine } from '../local/sync';
 import { getPlatform, type Platform } from '../platform';
+import { createPrinting, type Printing } from '../printing/service';
 import { createDemoAuth, type DemoAuthProvider } from '../session/demoAuth';
 import { createSession, type Session } from '../session/session';
 import { es } from '../strings';
@@ -40,6 +41,8 @@ export interface Services {
   sync: SyncEngine;
   /** TEMPORARY: which location this device sells at. #141 puts the real pairing here. */
   pairing: DevicePairing;
+  /** Every ticket goes through here: the printers of this device and the print queue (#167). */
+  printing: Printing;
 }
 
 export function createServices(): Services {
@@ -118,13 +121,28 @@ export function createServices(): Services {
     void pairing.connect(state.user.location.id).catch(() => undefined);
   });
 
-  return { platform, api, auth, session, connectivity, queryClient, toasts, local, sync, pairing };
+  const printing = createPrinting({ platform, toasts });
+
+  return {
+    platform,
+    api,
+    auth,
+    session,
+    connectivity,
+    queryClient,
+    toasts,
+    local,
+    sync,
+    pairing,
+    printing,
+  };
 }
 
 /** Starts what runs for the life of the app. Called once, before the first render. */
 export function startServices(services: Services): void {
   services.connectivity.start();
   services.sync.start();
+  services.printing.start();
   void services.session.start().then(async () => {
     // What the device remembered opened the app; now check it with the server, quietly.
     if ((await services.session.refresh()) === 'ended') {

@@ -12,6 +12,7 @@ on:
       - packages/money/**
       - packages/pos-documents/**
       - packages/escpos/**
+      - packages/tickets/**
       - packages/capacitor-printer/**
       - package.json
       - pnpm-lock.yaml

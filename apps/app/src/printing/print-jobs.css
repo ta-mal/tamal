@@ -1,0 +1,211 @@
+/*
+ * The print queue as a person sees it (PrintJobs.tsx): the bar above the screen while a
+ * ticket did not print, and the list of jobs inside the "Impresiones" sheet.
+ */
+
+/* ---- the bar: same place and shape as the connection bar, louder ---- */
+
+.print-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  padding: 6px var(--pad-right, var(--gutter-right)) 6px var(--pad-left, var(--gutter-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: var(--t-sm);
+}
+
+.print-bar .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.print-bar b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.print-bar-action {
+  min-height: var(--tap);
+  /* The words are small; the place to tap is not. */
+  margin-block: -6px;
+  padding: 0 4px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+/* ---- a state, as a small label ---- */
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-pill-neutral {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.status-pill-ok {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.status-pill-pending {
+  background: var(--pending-soft);
+  color: var(--pending-text);
+}
+
+.status-pill-danger {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+/* ---- the list of jobs ---- */
+
+.job-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.job-group h3 {
+  font-size: var(--t-sm);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.job-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.job {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.job[data-state='failed'],
+.job[data-state='uncertain'] {
+  border-color: var(--danger);
+}
+
+.job-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.job-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.job-icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.job-icon-ok {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.job-icon-danger {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.job-icon-pending {
+  background: var(--pending-soft);
+  color: var(--pending-text);
+}
+
+.job-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.job-text b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.job-text small {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.job-detail {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.job[data-state='failed'] .job-detail,
+.job[data-state='uncertain'] .job-detail {
+  color: var(--danger-text);
+  font-weight: 500;
+}
+
+.job-actions,
+.job-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.job-ask {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.job-ask b {
+  flex: 1 1 100%;
+}
+
+.job-reroute {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.job-reroute .form-select-box {
+  max-width: 190px;
+}
+
+.job-preview {
+  padding: 12px 0 4px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}

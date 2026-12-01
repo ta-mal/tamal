@@ -193,7 +193,7 @@ journal undoes a transaction that was cut. What was done to check it:
 |---|---|---|
 | Desktop (macOS, Windows) | write-ahead log, FULL; on a Mac also the flush that waits for the drive (`fullfsync`) | CI, both systems: `desktop-smoke.mjs` kills the app while it writes, then checks the file and starts it again offline |
 | iOS | write-ahead log, FULL (SQLCipher's SQLite) | CI, in a simulator: `scripts/ios-smoke.mjs` does the same with `SIGKILL`. Not on a physical iPad |
-| Android | the journal its SQLite opens with, FULL | **not run** (no device, no emulator). Same driver code and the same statements as iOS. Hardware check H9 |
+| Android | the journal its SQLite opens with, FULL | **not run** (no device, no emulator). Same driver code and the same statements as iOS. Hardware check H13 |
 | Browser | rollback journal, FULL, in the browser's private file system | CI, Chromium: the page's process is crashed in the middle of the write test (`e2e/local-data.spec.ts`) |
 | The engine itself | both journals | CI: `kill.test.ts`, ten `SIGKILL`s of a process writing to a real file; nothing confirmed is lost, at most the one change in flight is |
 
@@ -226,7 +226,7 @@ The slowdown is the one of Chromium's developer tools: it holds back the page's 
 (React, the money rules, JSON), not the SQLite worker. In the iOS simulator on the same machine
 the write test saved about 400 changes a second through the native bridge. What none of this
 measures is a mid-range Android tablet: its bridge, its flash and its processor. That is H2
-and H9, done with the write test on the device; `pnpm --filter @tamal/app bench` repeats the
+and H13, done with the write test on the device; `pnpm --filter @tamal/app bench` repeats the
 browser numbers.
 
 ## 9. What the next tickets build on this

@@ -552,6 +552,11 @@
   pointer-events: none;
 }
 
+/* The two live regions around a toast: a long message wraps instead of leaving the screen. */
+.toasts > * {
+  max-width: 100%;
+}
+
 .toast {
   pointer-events: auto;
   width: max-content;
@@ -576,6 +581,7 @@
 
 .toast button {
   min-height: var(--tap);
+  min-width: var(--tap);
   padding: 0 12px;
   border-radius: var(--r-sm);
   background: rgba(128, 128, 128, 0.3);

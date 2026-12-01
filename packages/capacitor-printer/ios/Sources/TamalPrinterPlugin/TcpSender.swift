@@ -3,8 +3,14 @@ import Network
 
 public enum TcpSendError: Error, Equatable {
     case invalidPort
+    /// Something answered at that address and said no: it is on, and it is not a printer port.
     case refused
+    /// Nothing answered in time.
     case timedOut(String)
+    /// There is no way to that address from here: no Wi-Fi, another network, a wrong address.
+    case unreachable(String)
+    /// The connection was open and the other side ended it.
+    case closed
     case failed(String)
 
     /// A stable code the app can branch on, and a message for the log.
@@ -13,6 +19,8 @@ public enum TcpSendError: Error, Equatable {
         case .invalidPort: return "INVALID_PORT"
         case .refused: return "REFUSED"
         case .timedOut: return "TIMEOUT"
+        case .unreachable: return "UNREACHABLE"
+        case .closed: return "CLOSED"
         case .failed: return "FAILED"
         }
     }
@@ -22,6 +30,8 @@ public enum TcpSendError: Error, Equatable {
         case .invalidPort: return "The port must be between 1 and 65535."
         case .refused: return "The printer refused the connection."
         case .timedOut(let detail): return "No answer from the printer in time. \(detail)"
+        case .unreachable(let detail): return "The printer cannot be reached. \(detail)"
+        case .closed: return "The printer closed the connection."
         case .failed(let detail): return detail
         }
     }

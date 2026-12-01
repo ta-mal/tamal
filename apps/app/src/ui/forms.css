@@ -1,0 +1,96 @@
+/*
+ * Form fields (Field.tsx). Colours, sizes and type come from tokens.css and nowhere else.
+ */
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.form-field > label {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.form-field > small {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.form-field > .form-error {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.form-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  /* 16 px or more, or iOS zooms the page when the field gets focus. */
+  font-size: 1rem;
+}
+
+.form-input::placeholder {
+  color: var(--ink-3);
+}
+
+.form-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/*
+ * A select: drawn like the other fields (WebKit gives its own control a height of its own),
+ * with the app's arrow. The list it opens is the system's, the right one on every platform.
+ */
+.form-select-box {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.form-select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 40px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.form-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.form-select-box > .icon {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
+  color: var(--ink-2);
+  transform: rotate(90deg);
+  pointer-events: none;
+}
+
+/* Fields side by side where there is room, one under the other on a phone. */
+.form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@container app (min-width: 600px) {
+  .form-row {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}

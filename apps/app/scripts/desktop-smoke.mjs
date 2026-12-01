@@ -16,6 +16,11 @@
 //   5. stops the API, runs the app again and waits for a second ticket: with no server, the
 //      app still starts from the database the kill left and prints the same order.
 //
+// After each ticket the app also holds a conversation with the printer (printing/selfTest.ts):
+// it asks for its state, prints a page and waits for the printer to confirm it. The fake
+// printer here answers like a real one, and the app then prints what it concluded. The run
+// only passes when that says "printed": the app heard the printer through its native code.
+//
 // Run from the repo root after `uv sync --all-packages`.
 import { spawn } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
@@ -73,18 +78,55 @@ async function kill(child) {
 }
 
 // ---- the fake printer -------------------------------------------------------------------
+// It answers the two questions the app asks, like an ESC/POS printer: DLE EOT n (how are you:
+// one byte, 0x12 = ready) and GS r 1 after a job (are you done: one byte, 0x00).
 const jobs = [];
+const verdicts = [];
 const waiting = [];
 const printer = createServer((socket) => {
-  const chunks = [];
-  socket.on('data', (chunk) => chunks.push(chunk));
+  const printed = [];
+  socket.on('data', (chunk) => {
+    for (let i = 0; i < chunk.length; i++) {
+      if (chunk[i] === 0x10 && chunk[i + 1] === 0x04 && i + 2 < chunk.length) {
+        socket.write(Buffer.from([0x12]));
+        i += 2;
+      } else if (chunk[i] === 0x1d && chunk[i + 1] === 0x72 && chunk[i + 2] === 0x01) {
+        socket.write(Buffer.from([0x00]));
+        i += 2;
+      } else {
+        printed.push(chunk[i]);
+      }
+    }
+  });
   // A client that hangs up early is not this script's problem; the missing ticket will be.
   socket.on('error', () => undefined);
-  socket.on('end', () => {
-    jobs.push(Buffer.concat(chunks));
+  socket.on('close', () => {
+    const job = Buffer.from(printed);
+    const text = job.toString('latin1');
+    // The ticket of the test order, the verdict of the conversation, or the page in between.
+    if (text.includes('Folio PRUEBA')) jobs.push(job);
+    else if (text.includes('CONVERSACION')) verdicts.push(text);
     for (const resolve of waiting.splice(0)) resolve();
   });
 });
+async function nextVerdict(count, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (verdicts.length < count) {
+    const left = deadline - Date.now();
+    if (left <= 0) throw new Error(`No verdict number ${count} after ${timeoutMs / 1000} s.`);
+    await Promise.race([new Promise((resolve) => waiting.push(resolve)), sleep(left)]);
+  }
+  return verdicts[count - 1];
+}
+async function checkConversation(count, label) {
+  const verdict = await nextVerdict(count, 60_000);
+  if (!verdict.includes('CONVERSACION: printed')) {
+    throw new Error(
+      `${label}: the app did not hear the printer confirm the job: ${verdict.trim()}`,
+    );
+  }
+  console.log(`ok  ${label}: asked the printer for its state and heard it confirm the job`);
+}
 async function nextJob(count, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (jobs.length < count) {
@@ -130,9 +172,11 @@ async function main() {
   // ---- online: take the snapshot, save a test order, print ----
   let app = run(binary, []);
   checkTicket(await nextJob(1, 120_000), 'online');
+  await checkConversation(1, 'online');
 
   // ---- killed while writing ----
-  // After the ticket the app saves orders without pause for ten seconds. Somewhere in there:
+  // After the ticket and the conversation the app saves orders without pause for ten seconds.
+  // Somewhere in there:
   await sleep(1500 + Math.random() * 2500);
   await kill(app);
   await sleep(500);
@@ -144,6 +188,7 @@ async function main() {
   if (await apiAnswers()) throw new Error('The mock API is still answering.');
   app = run(binary, []);
   checkTicket(await nextJob(2, 120_000), 'offline');
+  await checkConversation(2, 'offline');
   const dishes = (job) => job.toString('latin1').match(/\d+ x [^\n]+/g);
   if (JSON.stringify(dishes(jobs[0])) !== JSON.stringify(dishes(jobs[1])))
     throw new Error('The offline ticket does not list the dishes saved while online.');

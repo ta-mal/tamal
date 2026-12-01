@@ -9,9 +9,14 @@ import { getPlatform } from './platform';
 export type PrefKey =
   | 'theme'
   | 'apiBaseUrl'
+  // The diagnostics screen's own test printer (#138).
   | 'printer'
   | 'paper'
   | 'bigMenu'
+  // The printers of this device and its print queue (#167): written by `printing/config.ts`
+  // and `printing/queue.ts` through `platform.prefs`, named here so nothing else takes them.
+  | 'printers'
+  | 'printQueue'
   /** TEMPORARY (`local/demoPairing.ts`): the location this device sells at, until #141. */
   | 'posLocation';
 

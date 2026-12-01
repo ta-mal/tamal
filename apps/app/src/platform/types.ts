@@ -49,12 +49,48 @@ export interface PrinterAddress {
   port: number;
 }
 
-/** Sends the bytes of a print job to a network printer (raw TCP, usually port 9100). */
+/**
+ * Where a printer is and how it is reached. Today only a network printer (raw TCP, usually
+ * port 9100). USB and Bluetooth will be more members of this union, each with its own
+ * address, and nothing above the transport changes: a job is still a conversation of bytes.
+ */
+export interface TcpPrinterTarget extends PrinterAddress {
+  transport: 'tcp';
+}
+export type PrinterTarget = TcpPrinterTarget;
+export type PrinterTransportKind = PrinterTarget['transport'];
+
+/**
+ * An open conversation with one printer: the job goes out with `write`, and what the printer
+ * answers (its status, the confirmation that it finished) comes back with `read`.
+ * Every failure is a `PrinterError`.
+ */
+export interface PrinterConnection {
+  /** Resolves once the system has taken every byte. */
+  write(bytes: Uint8Array, timeoutMs: number): Promise<void>;
+  /**
+   * What the printer has sent, up to `maxBytes`. Waits up to `timeoutMs` for the first byte
+   * and gives an empty array when none came: a printer that stays silent is not an error.
+   * Rejects with the code `closed` when the printer hung up.
+   */
+  read(maxBytes: number, timeoutMs: number): Promise<Uint8Array>;
+  /** Never rejects. Safe to call twice. */
+  close(): Promise<void>;
+}
+
+/** How this shell talks to printers. */
 export interface PrinterTransport {
   /** False where no connection to a printer can be opened at all: a browser. */
   readonly isAvailable: boolean;
-  /** Gives back how many bytes were sent. Rejects when the printer did not take them. */
+  /** The kinds of printer this shell can reach. Empty in a browser. */
+  readonly kinds: readonly PrinterTransportKind[];
+  /**
+   * Writes the bytes and closes, without listening for an answer: the spike's one-way call,
+   * which the diagnostics screen still uses. Gives back how many bytes were sent.
+   */
   send(address: PrinterAddress, bytes: Uint8Array, timeoutMs: number): Promise<number>;
+  /** Opens a conversation. Rejects with a `PrinterError` that says why it could not. */
+  connect(target: PrinterTarget, timeoutMs: number): Promise<PrinterConnection>;
 }
 
 export interface Platform {

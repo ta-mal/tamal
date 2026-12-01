@@ -10,6 +10,7 @@ import type { DraftLine } from '../../db/store';
 import { type DatabaseInfo, type PosCommands, q } from '../../local/index';
 import { useLocal, useSyncStatus } from '../../local/react';
 import { getPref, setPref } from '../../prefs';
+import { selfTestConversation } from '../../printing/selfTest';
 import { ticketFromDraft } from '../../printing/ticket';
 import {
   parsePrinterAddress,
@@ -91,7 +92,7 @@ function draftOf(order: Order | null | undefined): DraftLine[] {
  * and waits in the outbox like one. Emptying it cancels it.
  */
 export function DiagnosticsScreen() {
-  const { api, local, sync, pairing } = useServices();
+  const { api, local, sync, pairing, platform } = useServices();
   const session = useSessionState();
   const syncStatus = useSyncStatus();
   const [database, setDatabase] = useState<DatabaseInfo | null>(null);
@@ -312,10 +313,13 @@ export function DiagnosticsScreen() {
         if (second) current = (await addToOrder(pos, second)).order;
       }
       await printOrder(draftOf(current));
+      // Then the way back: a page through the real driver, which listens to the printer.
+      const address = parsePrinterAddress(SELFTEST_PRINTER);
+      if (address) await selfTestConversation(platform.printer, address).catch(() => undefined);
       // Then write without pause: the script that runs this build kills it in the middle.
       setBurstNow(true);
     })();
-  }, [pos, settled, items, openOrders.isPending, order, addToOrder, printOrder]);
+  }, [pos, settled, items, openOrders.isPending, order, addToOrder, printOrder, platform]);
 
   const saveSettings = () => {
     setApiBaseUrl(apiUrl);
