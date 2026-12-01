@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { es } from '../../src/strings';
 import { expect, SIZE_NAMES, SIZES, test } from '../fixtures';
-import { openFloor, openTable, settled, table } from './pos';
+import { openFloor, openTable, painted, settled, table } from './pos';
 
 /**
  * Pictures of the POS screens at the four sizes, in light and dark, for people to look at: CI
@@ -50,6 +50,7 @@ for (const size of SIZE_NAMES) {
         test(shot.name, async ({ page }) => {
           await shot.go(page);
           await page.evaluate(() => document.fonts.ready);
+          await painted(page);
           // The pointer is wherever the last click left it: move it off the content.
           await page.mouse.move(0, 0);
           await page.screenshot({

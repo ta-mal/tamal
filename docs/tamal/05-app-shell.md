@@ -47,15 +47,15 @@ the route goes after `#`, because there the page is a local file with no server 
 
 Checked on the npm registry on 2026-12-01. Few on purpose.
 
-| Need              | Choice                                                           | Why                                                                                                                                                                                                                                                                                                             | Not chosen                                                                                                                                 |
-| ----------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Routing           | **React Router 8.5** (`react-router`, data mode)                 | The most used router for React, kept by a team inside Shopify; version 8 is from June 2026 and its last release from 2026-11-24. Nested routes, an error boundary per route, hash and path addresses from the same route table, `NavLink` marks the current place for screen readers.                           | TanStack Router 1.170: typed addresses, but no release since 2026-10-22 and an independent project. wouter: too small (no nested layouts). |
-| Server data (ERP) | **TanStack Query 5.108**                                         | The standard for "ask the API, cache, retry, refetch". One place sets the rules for every screen: retry only when the server did not answer, pause while it cannot be reached.                                                                                                                                  | SWR: fewer tools for mutations. Hand-written `useEffect`: every screen would redo it.                                                      |
-| App state         | **None**                                                         | The session, connectivity, the sync engine and toasts are small stores read with React's own `useSyncExternalStore`. The POS keeps its state in SQLite and reads it with `useLocal`, which is TanStack Query over the local database (`06-local-data.md`). Add a state library only with a reason written here. | Zustand, Redux.                                                                                                                            |
-| Fonts             | **Fontsource** (Inter, Bricolage Grotesque; Latin subset, 90 kB) | The mock's two typefaces, packaged in the app: a POS cannot fetch fonts from the internet.                                                                                                                                                                                                                      | A CDN (needs a network). The system font (zero bytes; see section 9).                                                                      |
-| Browser tests     | **Playwright 1.65** with **axe-core 4.14**                       | From Microsoft and Deque. Runs the built app in Chromium (Android, Windows, Chrome) and WebKit (iPhone, iPad, Mac).                                                                                                                                                                                             | Component tests in a simulated DOM: they cannot see layout, focus or contrast.                                                             |
-| Icons             | **None**                                                         | 35 line icons drawn in `ui/Icon.tsx`.                                                                                                                                                                                                                                                                           | An icon package: the design system (#134) decides.                                                                                         |
-| Modal             | **None**                                                         | The browser's `<dialog>`: focus trap, Escape, inert background for free.                                                                                                                                                                                                                                        | A dialog library.                                                                                                                          |
+| Need | Choice | Why | Not chosen |
+|---|---|---|---|
+| Routing | **React Router 8.5** (`react-router`, data mode) | The most used router for React, kept by a team inside Shopify; version 8 is from June 2026 and its last release from 2026-11-24. Nested routes, an error boundary per route, hash and path addresses from the same route table, `NavLink` marks the current place for screen readers. | TanStack Router 1.170: typed addresses, but no release since 2026-10-22 and an independent project. wouter: too small (no nested layouts). |
+| Server data (ERP) | **TanStack Query 5.108** | The standard for "ask the API, cache, retry, refetch". One place sets the rules for every screen: retry only when the server did not answer, pause while it cannot be reached. | SWR: fewer tools for mutations. Hand-written `useEffect`: every screen would redo it. |
+| App state | **None** | The session, connectivity, the sync engine and toasts are small stores read with React's own `useSyncExternalStore`. The POS keeps its state in SQLite and reads it with `useLocal`, which is TanStack Query over the local database (`06-local-data.md`). Add a state library only with a reason written here. | Zustand, Redux. |
+| Fonts | **Fontsource** (Inter, Bricolage Grotesque; Latin subset, 90 kB) | The mock's two typefaces, packaged in the app: a POS cannot fetch fonts from the internet. | A CDN (needs a network). The system font (zero bytes; see section 9). |
+| Browser tests | **Playwright 1.65** with **axe-core 4.14** | From Microsoft and Deque. Runs the built app in Chromium (Android, Windows, Chrome) and WebKit (iPhone, iPad, Mac). | Component tests in a simulated DOM: they cannot see layout, focus or contrast. |
+| Icons | **None** | 35 line icons drawn in `ui/Icon.tsx`. | An icon package: the design system (#134) decides. |
+| Modal | **None** | The browser's `<dialog>`: focus trap, Escape, inert background for free. | A dialog library. |
 
 No UI component library: the UI kit is #134.
 
@@ -78,14 +78,14 @@ day: the POS has "Mesas" and "Caja").
 What each role of the contract sees today (`modules/access.test.ts` and `e2e/roles.spec.ts`
 check it against the contract's role table and against the mock API):
 
-| Role         | Navigation                                                                                                   |
-| ------------ | ------------------------------------------------------------------------------------------------------------ |
+| Role | Navigation |
+|---|---|
 | owner, admin | Mesas, Caja, Reportes, Inventario, Compras, Costos, Finanzas, Alertas, Menú, Personal, Dispositivos, Ajustes |
-| manager      | the same without Finanzas and Ajustes                                                                        |
-| cashier      | Mesas, Caja                                                                                                  |
-| waiter       | Mesas                                                                                                        |
-| kitchen      | Inventario                                                                                                   |
-| support      | Reportes, Inventario (without Conteos), Compras, Costos, Alertas                                             |
+| manager | the same without Finanzas and Ajustes |
+| cashier | Mesas, Caja |
+| waiter | Mesas |
+| kitchen | Inventario |
+| support | Reportes, Inventario (without Conteos), Compras, Costos, Alertas |
 
 Two choices inside that table (section 9 asks the founders about the first):
 
@@ -113,8 +113,8 @@ A module owns everything under its address. Its `index.tsx` is where its routes 
 export default function InventoryModule() {
   return (
     <Routes>
-      <Route path="conteos" element={<CountsScreen />} /> {/* a real screen */}
-      <Route path="conteos/:id" element={<CountScreen />} /> {/* a screen that is not a section */}
+      <Route path="conteos" element={<CountsScreen />} />      {/* a real screen */}
+      <Route path="conteos/:id" element={<CountScreen />} />   {/* a screen that is not a section */}
       <Route path="*" element={<ModulePlaceholder module={moduleById('inventory')} />} />
     </Routes>
   );
@@ -160,12 +160,12 @@ shell in `platform/shells/`. Replacing Tauri with Electron means writing
 
 ## 4. The frame
 
-| Width of the app | Layout           | Navigation                                                               | Panes    | Modal                 |
-| ---------------- | ---------------- | ------------------------------------------------------------------------ | -------- | --------------------- |
-| under 600        | phone            | bar at the bottom: up to 4 places, or 3 and "Más", then the account      | 1        | sheet from the bottom |
-| 600 and up       | tablet portrait  | icon rail (84 px): up to 7 places, or 6 and "Más"; account at the bottom | 2        | dialog                |
-| 960 and up       | tablet landscape | icon rail                                                                | 3        | dialog                |
-| 1280 and up      | desktop          | labelled rail (232 px) with every place, grouped                         | 3, wider | dialog                |
+| Width of the app | Layout | Navigation | Panes | Modal |
+|---|---|---|---|---|
+| under 600 | phone | bar at the bottom: up to 4 places, or 3 and "Más", then the account | 1 | sheet from the bottom |
+| 600 and up | tablet portrait | icon rail (84 px): up to 7 places, or 6 and "Más"; account at the bottom | 2 | dialog |
+| 960 and up | tablet landscape | icon rail | 3 | dialog |
+| 1280 and up | desktop | labelled rail (232 px) with every place, grouped | 3, wider | dialog |
 
 A short window (a phone on its side) keeps the rail and drops its labels.
 
@@ -245,10 +245,10 @@ checklist (`04-client-stack.md`, section 9) and the desktop end-to-end run in CI
 
 ## 7. Tests
 
-| Command         | What                                                                                                                                                                                                                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`    | lint, format, types and unit tests (Vitest): who sees what for every role, the session, the demo sign-in, connectivity, the query rules, the bar's "Más", and the local database (migrations, snapshot and pull, the read and write layers, conflicts, the mock API, a process killed while writing). |
-| `pnpm test:e2e` | the built app in Chromium and WebKit against the mock API (needs uv; once: `pnpm --filter @tamal/app exec playwright install chromium webkit`).                                                                                                                                                       |
+| Command | What |
+|---|---|
+| `pnpm check` | lint, format, types and unit tests (Vitest): who sees what for every role, the session, the demo sign-in, connectivity, the query rules, the bar's "Más", and the local database (migrations, snapshot and pull, the read and write layers, conflicts, the mock API, a process killed while writing). |
+| `pnpm test:e2e` | the built app in Chromium and WebKit against the mock API (needs uv; once: `pnpm --filter @tamal/app exec playwright install chromium webkit`). |
 
 The browser tests check: each role's navigation and home, on a desktop and on a phone;
 addresses that are not yours; the four layouts (which navigation, how many panes, where a

@@ -120,11 +120,12 @@ test.describe('the floor', () => {
     ).toBeVisible();
     await floorLink(page).click();
 
+    // Its own two: another test may push an order with no table to the same server.
     const elsewhere = page.getByRole('region', { name: es.pos.floor.elsewhere });
-    await expect(elsewhere.locator('.pos-card')).toHaveCount(2);
-    await expect(elsewhere).toContainText(es.pos.floor.elsewhereCount(2));
-    // No table was taken by them.
-    await elsewhere.locator('.pos-card', { hasText: es.pos.orderTitle.takeout }).click();
+    const mine = elsewhere.locator('.pos-card', { hasText: es.pos.you });
+    await expect(mine).toHaveCount(2);
+    await expect(elsewhere).toContainText(/\d+ pedidos abiertos/);
+    await mine.filter({ hasText: es.pos.orderTitle.takeout }).click();
     await expect(
       page.getByRole('heading', { level: 1, name: es.pos.orderTitle.takeout }),
     ).toBeVisible();

@@ -162,7 +162,9 @@
 }
 
 .pos-table-amount {
+  min-width: 0;
   margin-left: auto;
+  overflow-wrap: anywhere;
   font-weight: 700;
   font-size: var(--t-lg);
 }
@@ -279,7 +281,9 @@
 }
 
 .pos-card-end {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -392,6 +396,7 @@
 }
 
 .pos-side-stats dd {
+  min-width: 0;
   margin: 0;
   font: 700 var(--t-xl) / 1.2 var(--font-display);
   overflow-wrap: anywhere;

@@ -1,8 +1,7 @@
 import type { Order, OrderChannel, Table } from '@tamal/api-client';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import type { Floor, FloorTable } from '../../../local/index';
-import { q } from '../../../local/index';
+import { type Floor, type FloorTable, q } from '../../../local/index';
 import { useLocal, usePos, useSyncStatus } from '../../../local/react';
 import { usePlace } from '../../ModulePlaceholder';
 import { useUser } from '../../../session/useSession';

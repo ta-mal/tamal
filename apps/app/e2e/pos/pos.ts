@@ -138,12 +138,37 @@ export async function clippedText(page: Page, within = '.screen, dialog[open]'):
 
 const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
+/**
+ * Waits until what just changed has been painted in its final colours. With "reduce motion"
+ * on, every change of style takes one very short transition (base.css): a picture or a
+ * measure of contrast taken in that instant would see a chip half way between two states.
+ */
+export async function painted(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        // A spinner turns for ever: it is not waited for.
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished),
+    );
+    await frame();
+  });
+}
+
 /** axe-core on the page as it is: WCAG 2.2 AA and best practices. */
 export async function expectNoViolations(page: Page, where: string): Promise<void> {
+  await painted(page);
   const { violations } = await new AxeBuilder({ page }).withTags(RULES).analyze();
+  // With what axe measured (the two colours of a contrast that is too low), so a failure in
+  // CI can be understood without running it again.
   const summary = violations.map(
     ({ id, help, nodes }) =>
-      `${id}: ${help}\n  ${nodes.map((node) => node.target.join(' ')).join('\n  ')}`,
+      `${id}: ${help}\n  ${nodes
+        .map((node) => `${node.target.join(' ')}\n    ${node.failureSummary ?? ''}`)
+        .join('\n  ')}`,
   );
   expect(summary, where).toEqual([]);
 }
