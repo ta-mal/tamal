@@ -243,7 +243,7 @@ and the on-screen keyboard are in H1 and H2.
 | Database bridge, iOS and Android | `@capacitor-community/sqlite` | a community organisation; recent commits are by one person (Robin Genz) | 8.1.1 from August 2026, fixes merged 2026-11-27 |
 | Database bridge, desktop | `rusqlite` 0.43 and our two commands | community project; the usual SQLite binding in Rust | released 2026-11-15 |
 | Database, browser | `@sqlite.org/sqlite-wasm` | the SQLite project itself | 3.54.1 |
-| Secure storage (device token) | our code over the Keychain (Swift) and the Android Keystore (Java), in `packages/capacitor-device`; on desktop the `keyring` crate 3.6 over the login Keychain and the Windows Credential Manager | Tamal; the stores are Apple's, Google's and Microsoft's; `keyring` is the usual Rust crate for this (open-source-cooperative) | built in #141 (`08-pairing-and-login.md`, section 3). Proven on macOS and Windows in CI and in the iOS simulator; never run on Android (H15), nor on a real iPhone (H14) |
+| Secure storage (device token) | our code over the Keychain (Swift) and the Android Keystore (Java), in `packages/capacitor-device`; on desktop the `keyring` crate 3.6 over the login Keychain and the Windows Credential Manager | Tamal; the stores are Apple's, Google's and Microsoft's; `keyring` is the usual Rust crate for this (open-source-cooperative) | built in #141 (`08-pairing-and-login.md`, section 3). Proven on macOS and Windows in CI, and in the iOS simulator on a Mac (not in CI); never run on Android (H15), nor on a real iPhone (H14) |
 | Updates | the stores | Apple, Google, Microsoft | section 6 |
 
 Where this is thinner than Flutter: two shells from two mid-sized organisations instead of one

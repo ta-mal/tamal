@@ -301,7 +301,7 @@ around, for the contract ticket.
 | Pictures: a phone, a small phone, a phone on its side, tablets, desktops, light and dark | `e2e/pairing/screenshots.spec.ts` |
 | The desktop credential store, on macOS and Windows | `cargo test -p tamal-native` with `TAMAL_TEST_CREDENTIAL_STORE=1` (CI), and the real app in `scripts/desktop-smoke.mjs`: it saves a value, is killed, and finds it on the next run |
 | Sealing a secret on Android (the envelope, with an ordinary key) | `packages/capacitor-device` JVM tests |
-| The iOS Keychain, in a simulator | The real app in `scripts/ios-smoke.mjs`, signed to run locally: it saves a value through the plugin's Swift, is killed, and finds it on the next run (CI, and run on a Mac on 2026-12-01). The plugin's own test bundle has no Keychain, so there only what needs none is run |
+| The iOS Keychain, in a simulator | The real app in `scripts/ios-smoke.mjs`, signed to run locally: it saves a value through the plugin's Swift, is killed, and finds it on the next run. **Run on a Mac on 2026-12-01, not in CI:** CI builds the app unsigned, which has no Keychain, and only reports what it said (signed, the simulator's Keychain made the hosted machines too slow to finish). The plugin's own test bundle has no Keychain either, so there only what needs none is run |
 
 **Not run anywhere:** the Keychain on a real iPhone or iPad, with its passcode and its
 restart (H14), the Android Keystore at all (H15: it builds, and the app has never run on
