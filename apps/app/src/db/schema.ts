@@ -138,6 +138,30 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE TABLE write_guard (holds INTEGER NOT NULL CHECK (holds = 1)) STRICT`,
     `INSERT INTO write_guard (holds) VALUES (1)`,
   ],
+
+  // 3: the push loop (#143).
+  [
+    // The push that is on its way, written before its first byte leaves: at most one row.
+    // `key` is its `Idempotency-Key`, `docs` which documents at which revision (JSON), and
+    // `digest` a fingerprint of their content. An app that dies between sending and hearing
+    // the answer finds the row and sends that very push again, with that very key.
+    `CREATE TABLE outbox_batch (
+       slot INTEGER PRIMARY KEY CHECK (slot = 1),
+       key TEXT NOT NULL,
+       digest TEXT NOT NULL,
+       docs TEXT NOT NULL,
+       created_ms INTEGER NOT NULL,
+       attempts INTEGER NOT NULL) STRICT`,
+
+    // What the server said about a document this device sent: the flags of the stored
+    // document after the merge (contract section 5.2). For a manager, never for the waiter.
+    `CREATE TABLE outbox_flag (
+       entity TEXT NOT NULL,
+       id TEXT NOT NULL,
+       flags TEXT NOT NULL,
+       at_ms INTEGER NOT NULL,
+       PRIMARY KEY (entity, id)) STRICT, WITHOUT ROWID`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */

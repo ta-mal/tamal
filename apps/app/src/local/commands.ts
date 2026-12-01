@@ -30,6 +30,7 @@ import {
   PosError,
   type Reason,
   recordPrint,
+  recordTicket,
   reopenOrder,
   reversePayment,
   sendLines,
@@ -39,6 +40,7 @@ import {
   setOrderDiscount,
   setOrderNote,
   splitEqually,
+  type TicketEvent,
   unsplit,
   type VoidLine,
   voidLine,
@@ -105,6 +107,16 @@ export interface PosCommands {
     orderId: string,
     kind: 'precheck_printed' | 'receipt_printed',
     checkId?: string,
+  ): Promise<Order>;
+  /**
+   * What happened to a ticket on its way to paper: it did not come out, it came out of
+   * another printer, or a copy was printed (contract section 5.6). On an order in any status.
+   * The printing service calls it (`printing/trail.ts`); a screen has no reason to.
+   */
+  recordTicket(
+    orderId: string,
+    kind: 'print_failed' | 'print_rerouted' | 'reprinted',
+    what: TicketEvent,
   ): Promise<Order>;
 
   // Cash
@@ -387,6 +399,9 @@ export function createCommands(core: Core, staffId: string, memo: DeviceMemo): P
 
     recordPrint: (orderId, kind, checkId) =>
       onOrder(orderId, (order, actor) => recordPrint(order, kind, actor, checkId)),
+
+    recordTicket: (orderId, kind, what) =>
+      onOrder(orderId, (order, actor) => recordTicket(order, kind, what, actor)),
 
     openShift: (input) =>
       change(async (tx, actor) => {

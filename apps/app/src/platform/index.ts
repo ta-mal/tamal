@@ -1,4 +1,5 @@
 import { detectPlatformKind } from './detect';
+import { createLifecycle } from './lifecycle';
 import { capacitorPrinter, openCapacitorDatabase } from './shells/capacitor';
 import { openTauriDatabase, tauriPrinter } from './shells/tauri';
 import { openWebDatabase, webPrinter } from './shells/web';
@@ -26,6 +27,7 @@ export function createPlatform(kind: PlatformKind): Platform {
   }[kind];
   return {
     kind,
+    lifecycle: createLifecycle(kind),
     app: { name: 'Tamal', version: __APP_VERSION__ },
     prefs,
     secrets: createUnprotectedSecretStore(prefs),

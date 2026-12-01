@@ -1,16 +1,22 @@
 import { type ApiClient, isApiError } from '@tamal/api-client';
 import { isPosError } from '@tamal/pos-documents';
 import { type Connectivity, connectionStatus } from '../connectivity/connectivity';
+import type { AppLifecycle } from '../platform/types';
 import { type LocalStore, q, tags } from './index';
+import type { PushOutcome, PushState, WakeReason } from './push';
 
 /**
  * Keeps the local database in step with the server: the snapshot the first time, then the
  * pull, page after page, for as long as the app is open (contract section 5).
  *
  * One cycle at a time, and inside a cycle one thing at a time: push what waits (the loop of
- * #143 plugs in with `setPusher`), then pull until the server has nothing more. Never both at
- * once: a pull that was asked before a push was confirmed would bring the order back as it was
- * before the device's own changes.
+ * `push.ts` plugs in with `setPusher`), then pull until the server has nothing more, from the
+ * cursor the device already holds (a push gives none). Never both at once: a pull that was
+ * asked before a push was confirmed would bring the order back as it was before the device's
+ * own changes.
+ *
+ * A push that could not get through does not stop the pull: the device still learns what the
+ * others did, and what it holds unsent is merged with what arrives, never replaced by it.
  *
  * It can be stopped anywhere. Each page is saved with its cursor in one transaction
  * (`apply.ts`), so a cycle that was cut, by a dead network or a killed app, costs nothing but
@@ -61,10 +67,22 @@ export interface SyncEngine {
   /** Takes a new snapshot in the next cycle, whatever the cursor says. */
   refreshSnapshot: () => Promise<void>;
   /**
-   * How to send what waits in the outbox (#143). Called at the start of every cycle and before
-   * a snapshot the server asked for. It throws what the API client throws when it cannot.
+   * How to send what waits in the outbox (`push.ts`). Run at the start of every cycle and
+   * before a snapshot the server asked for.
    */
-  setPusher: (push: (() => Promise<void>) | null) => void;
+  setPusher: (pusher: SyncPusher | null) => void;
+}
+
+/**
+ * What the engine needs of the push loop. Only `run` is required, and it must not throw:
+ * when the loop also says when it will try again (`getState`, `subscribe`) the engine comes
+ * back at that moment, and it tells the loop (`wake`) when there is a reason to try now.
+ */
+export interface SyncPusher {
+  run: () => Promise<PushOutcome | undefined>;
+  wake?: (reason: WakeReason) => void;
+  getState?: () => Pick<PushState, 'retryAt'>;
+  subscribe?: (listener: () => void) => () => void;
 }
 
 export interface SyncOptions {
@@ -77,6 +95,11 @@ export interface SyncOptions {
   onContextChange?: (listener: () => void) => () => void;
   /** How often to ask the server while the app is in front. Default: 5 seconds. */
   pollMs?: number;
+  /**
+   * When the app leaves the front and comes back (`platform.lifecycle`). Left out: the page's
+   * own visibility.
+   */
+  lifecycle?: Pick<AppLifecycle, 'onChange'>;
   now?: () => number;
 }
 
@@ -112,7 +135,10 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   };
   let running: Promise<void> | null = null;
   let again = false;
-  let push: (() => Promise<void>) | null = null;
+  let pusher: SyncPusher | null = null;
+  /** Set by `start`: looks at when the push loop wants to try again. */
+  let watchPusher: () => void = () => undefined;
+  let inFront = typeof document === 'undefined' || document.visibilityState !== 'hidden';
   let wantSnapshot = false;
   let failures = 0;
   let notBefore = 0;
@@ -157,9 +183,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       noteClock(page.server_time);
       if (page.reset_required === true) {
         // The cursor is too old. "Push your outbox, then take a snapshot" (contract 5).
+        // Or one this server never gave out (contract 5.5). Whether or not the push gets
+        // through, the snapshot loses nothing: what waits here is merged with it, not replaced.
         if (snapshots > 0) throw new Error('The server asks for a snapshot right after one.');
         snapshots += 1;
-        if (push !== null) await push();
+        await pushWhatWaits();
         await takeSnapshot(context);
         continue;
       }
@@ -172,6 +200,14 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         throw new Error('The server says there is more and gives the same cursor back.');
       }
     }
+  }
+
+  /** Runs the push loop. It reports its own trouble; the cycle goes on to the pull. */
+  async function pushWhatWaits(): Promise<void> {
+    if (pusher === null) return;
+    set({ phase: 'pushing' });
+    // More waits than one run sends: pull now, and come straight back.
+    if ((await pusher.run()) === 'more') again = true;
   }
 
   async function cycle(): Promise<void> {
@@ -191,10 +227,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         return;
       }
       if (!held || wantSnapshot) await takeSnapshot(context);
-      if (push !== null) {
-        set({ phase: 'pushing' });
-        await push();
-      }
+      await pushWhatWaits();
       await pullEverything(context);
       failures = 0;
       notBefore = 0;
@@ -233,9 +266,13 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     return running;
   }
 
-  /** A cycle, if this is a good moment for one. */
-  function tick(): void {
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  /**
+   * A cycle, if this is a good moment for one. The regular question "anything new?" is only
+   * asked while the app is in front. A change that waits to be sent does not care: it goes
+   * as long as the system lets the app run (docs/tamal/06-local-data.md section 11).
+   */
+  function tick(why: 'poll' | 'push' = 'poll'): void {
+    if (why === 'poll' && !inFront) return;
     if (now() < notBefore) return;
     // While the server does not answer, connectivity retries by itself and wakes this up.
     if (state.hasSnapshot !== null && connectionStatus(connectivity.getState()) !== 'online') {
@@ -263,12 +300,45 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     },
 
     setPusher(next) {
-      push = next;
+      pusher = next;
+      watchPusher();
     },
 
     start() {
       let wasOnline = connectionStatus(connectivity.getState()) === 'online';
       let soon: ReturnType<typeof setTimeout> | undefined;
+      let retry: ReturnType<typeof setTimeout> | undefined;
+      let unwatch: (() => void) | undefined;
+      // The push loop says when it wants to try again; the engine is there at that moment.
+      const planRetry = () => {
+        clearTimeout(retry);
+        const at = pusher?.getState?.().retryAt ?? null;
+        if (at === null) return;
+        retry = setTimeout(
+          () => {
+            tick('push');
+          },
+          Math.max(0, at - now()) + 20,
+        );
+      };
+      watchPusher = () => {
+        unwatch?.();
+        unwatch = pusher?.subscribe?.(planRetry);
+        planRetry();
+      };
+      watchPusher();
+      const onLifecycle = (where: 'foreground' | 'background') => {
+        inFront = where === 'foreground';
+        if (inFront) {
+          // Back in front: whatever pause the push loop was in, this is a moment to try.
+          pusher?.wake?.('foreground');
+          tick();
+        } else if (pusher !== null) {
+          // Leaving the front: the system may stop the app in a few seconds. Send now.
+          clearTimeout(soon);
+          tick('push');
+        }
+      };
       const stops = [
         connectivity.subscribe(() => {
           const online = connectionStatus(connectivity.getState()) === 'online';
@@ -279,36 +349,55 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
           }
           if (online && !wasOnline) {
             notBefore = 0;
-            tick();
+            pusher?.wake?.('online');
+            tick('push');
           }
           wasOnline = online;
         }),
         options.onContextChange?.(() => {
           notBefore = 0;
+          pusher?.wake?.('session');
           void syncNow();
         }),
         // A change was saved: when there is a way to push, do not wait for the next tick.
         local.subscribe((changed) => {
-          if (push === null || !changed.has(tags.outbox)) return;
+          if (pusher === null || !changed.has(tags.outbox)) return;
           clearTimeout(soon);
-          soon = setTimeout(tick, PUSH_SOON_MS);
+          soon = setTimeout(() => {
+            tick('push');
+          }, PUSH_SOON_MS);
         }),
+        (options.lifecycle ?? pageLifecycle).onChange(onLifecycle),
       ];
-      const onVisible = () => {
-        if (document.visibilityState === 'visible') tick();
-      };
-      document.addEventListener('visibilitychange', onVisible);
-      const timer = setInterval(tick, options.pollMs ?? POLL_MS);
+      const timer = setInterval(() => {
+        tick();
+      }, options.pollMs ?? POLL_MS);
       void syncNow();
       return () => {
         clearInterval(timer);
         clearTimeout(soon);
-        document.removeEventListener('visibilitychange', onVisible);
+        clearTimeout(retry);
+        unwatch?.();
+        watchPusher = () => undefined;
         for (const stop of stops) stop?.();
       };
     },
   };
 }
+
+/** The page's own visibility, for a caller that gives no `lifecycle`. */
+const pageLifecycle: Pick<AppLifecycle, 'onChange'> = {
+  onChange(listener) {
+    if (typeof document === 'undefined') return () => undefined;
+    const onVisibility = () => {
+      listener(document.visibilityState === 'hidden' ? 'background' : 'foreground');
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  },
+};
 
 /** The one word a screen needs about the data on the device. */
 export type SyncStatus =

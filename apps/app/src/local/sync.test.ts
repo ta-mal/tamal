@@ -262,9 +262,11 @@ describe('a refresh', () => {
     const stale = serverOrder('A-0001');
     await local.incoming.pull(pullOf('10', { orders: [stale] }));
     const pushed: string[] = [];
-    sync.setPusher(() => {
-      pushed.push(`push after ${server.calls.at(-1) ?? 'nothing'}`);
-      return Promise.resolve();
+    sync.setPusher({
+      run() {
+        pushed.push(`push after ${server.calls.at(-1) ?? 'nothing'}`);
+        return Promise.resolve(undefined);
+      },
     });
     server.pulls.push({ ...pullOf('0'), reset_required: true }, pullOf('90'));
     server.snapshots.push(snapshotOf({ cursor: '90', open_orders: [serverOrder('A-0009')] }));
@@ -280,10 +282,13 @@ describe('a refresh', () => {
   it('pushes before it pulls, and never both at once', async () => {
     const { sync, server } = await loaded();
     const order: string[] = [];
-    sync.setPusher(async () => {
-      order.push('push starts');
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      order.push('push ends');
+    sync.setPusher({
+      async run() {
+        order.push('push starts');
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        order.push('push ends');
+        return undefined;
+      },
     });
     server.pulls.push(() => {
       order.push('pull');
@@ -374,6 +379,7 @@ describe('the timer', () => {
 
     // In the background (the tablet's screen is off): it waits.
     Object.assign(document, { visibilityState: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(20_000);
     expect(self.server.calls).toHaveLength(4);
     // Back in front: it asks at once.
@@ -437,8 +443,8 @@ describe('the timer', () => {
     const self = rig();
     self.server.snapshots.push(snapshotOf({ cursor: '10' }));
     self.server.quiet('10');
-    const pushes = vi.fn(() => Promise.resolve());
-    self.sync.setPusher(pushes);
+    const pushes = vi.fn(() => Promise.resolve(undefined));
+    self.sync.setPusher({ run: pushes });
     const stop = self.sync.start();
     await vi.advanceTimersByTimeAsync(100);
     await self.local.device.pair('B');

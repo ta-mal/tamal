@@ -7,7 +7,7 @@ import { totalsMatch } from '@tamal/money';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createConnectivity, observeApi } from '../connectivity/connectivity';
 import { openTestDb, type TestDb } from '../db/drivers/node.testing';
-import { theOrder } from './fixtures.testing';
+import { theOrder, waitingBatch } from './fixtures.testing';
 import { createLocalStore, type LocalStore, q } from './index';
 import { createSyncEngine, type SyncEngine, syncStatus } from './sync';
 
@@ -104,7 +104,7 @@ function device(db: TestDb = openTestDb(), url: () => string = () => baseUrl): D
     sync,
     api,
     async push() {
-      const batch = await local.outbox.next();
+      const batch = await waitingBatch(local);
       const identity = await local.device.identity();
       const answer = await api.call('pushPosChanges', {
         body: {
@@ -114,7 +114,7 @@ function device(db: TestDb = openTestDb(), url: () => string = () => baseUrl): D
           ...batch.request,
         },
       });
-      await local.outbox.settle(batch.sent, answer.results);
+      await local.outbox.settle(batch, answer.results);
       return answer;
     },
   };

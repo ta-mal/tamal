@@ -41,7 +41,24 @@ interface ApiErrorInit {
   messageEs: string;
   details?: readonly ErrorDetail[];
   requestId?: string | null;
+  retryAfterMs?: number | null;
   cause?: unknown;
+}
+
+/** A server may ask for an hour; nothing here waits longer on a header's word. */
+const LONGEST_RETRY_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * How long a `Retry-After` header asks to wait, in milliseconds: it carries a number of
+ * seconds or a date. Null when there is none or it cannot be read.
+ */
+export function readRetryAfter(header: string | null, nowMs: number): number | null {
+  if (header === null) return null;
+  const text = header.trim();
+  if (text === '') return null;
+  const wait = /^\d+$/.test(text) ? Number(text) * 1000 : Date.parse(text) - nowMs;
+  if (!Number.isFinite(wait)) return null;
+  return Math.min(LONGEST_RETRY_AFTER_MS, Math.max(0, wait));
 }
 
 /**
@@ -60,6 +77,11 @@ export class ApiError extends Error {
   readonly messageEs: string;
   readonly details: readonly ErrorDetail[];
   readonly requestId: string | null;
+  /**
+   * How long the server asked to wait before trying again (`Retry-After`, on a `429` or a
+   * `503`), in milliseconds. Null when it did not say.
+   */
+  readonly retryAfterMs: number | null;
 
   constructor(init: ApiErrorInit) {
     super(init.message, init.cause === undefined ? undefined : { cause: init.cause });
@@ -70,6 +92,7 @@ export class ApiError extends Error {
     this.messageEs = init.messageEs;
     this.details = init.details ?? [];
     this.requestId = init.requestId ?? null;
+    this.retryAfterMs = init.retryAfterMs ?? null;
   }
 
   /**
@@ -89,7 +112,7 @@ export function isApiError(value: unknown): value is ApiError {
 export function clientError(
   operation: OperationName,
   code: ClientErrorCode,
-  options: { status?: number; cause?: unknown } = {},
+  options: { status?: number; cause?: unknown; retryAfterMs?: number | null } = {},
 ): ApiError {
   return new ApiError({
     operation,
@@ -97,6 +120,7 @@ export function clientError(
     status: options.status ?? 0,
     ...CLIENT_MESSAGES[code],
     cause: options.cause,
+    retryAfterMs: options.retryAfterMs ?? null,
   });
 }
 

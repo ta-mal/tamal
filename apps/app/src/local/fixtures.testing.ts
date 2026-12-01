@@ -8,6 +8,8 @@ import {
   type PosStaff,
   type PullChanges,
   type PullResponse,
+  type PushResult,
+  type SyncFlag,
   type Station,
   type Table,
 } from '@tamal/api-client';
@@ -22,7 +24,7 @@ import {
   TABLES,
 } from '@tamal/pos-documents/testing';
 import { openTestDb, type TestDb } from '../db/drivers/node.testing';
-import { createLocalStore, type LocalStore, q } from './index';
+import { type BatchLimits, createLocalStore, type LocalStore, type PushBatch, q } from './index';
 
 /**
  * For the tests of the local store: a small restaurant as a snapshot (the menu of
@@ -140,6 +142,35 @@ export async function readyStore(snapshot: PosSnapshot = snapshotOf()): Promise<
   await store.local.incoming.snapshot(snapshot);
   await store.local.device.pair('B');
   return store;
+}
+
+/** The batch that waits. A test that expects one fails here, clearly, when there is none. */
+export async function waitingBatch(
+  local: LocalStore,
+  limits?: Partial<BatchLimits>,
+): Promise<PushBatch> {
+  const batch = await local.outbox.next(limits);
+  if (batch === null) throw new Error('Nothing waits in the outbox.');
+  return batch;
+}
+
+/** What a server that takes every document of a batch answers. */
+export function answerOf(
+  batch: PushBatch,
+  outcome: PushResult['outcome'] = 'applied',
+  flags: SyncFlag[] = [],
+): PushResult[] {
+  return batch.sent.map((each) => ({ entity: each.entity, id: each.id, outcome, flags }));
+}
+
+/** The server confirmed the batch that waits. */
+export async function confirmWaiting(
+  local: LocalStore,
+  outcome: PushResult['outcome'] = 'applied',
+): Promise<PushBatch> {
+  const batch = await waitingBatch(local);
+  await local.outbox.settle(batch, answerOf(batch, outcome));
+  return batch;
 }
 
 /** The order as the device holds it now. Fails the test when it does not. */

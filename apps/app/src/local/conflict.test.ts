@@ -12,6 +12,8 @@ import {
 import { DEVICES, GROUPS } from '@tamal/pos-documents/testing';
 import { describe, expect, it } from 'vitest';
 import {
+  answerOf,
+  confirmWaiting,
   fromServer,
   id,
   ITEMS,
@@ -23,6 +25,7 @@ import {
   T0,
   TABLES,
   theOrder,
+  waitingBatch,
 } from './fixtures.testing';
 import { q } from './index';
 
@@ -47,11 +50,7 @@ async function sharedOrder() {
   const opened = await pos.openOrder({ channel: 'dine_in', tableId: TABLES[0].id, guests: 2 });
   const withLine = await pos.addLine(opened.id, { menuItemId: GRINGA });
   // The server confirmed it, and its copy came back: nothing is waiting.
-  const batch = await store.local.outbox.next();
-  await store.local.outbox.settle(
-    batch.sent,
-    batch.sent.map((sent) => ({ ...sent, outcome: 'applied' as const })),
-  );
+  await confirmWaiting(store.local);
   const onServer = fromServer(withLine);
   await store.local.incoming.pull(pullOf('11', { orders: [onServer] }));
   expect((await store.local.read(q.outbox())).count).toBe(0);
@@ -85,7 +84,7 @@ describe('a pulled order with local changes that were not pushed', () => {
     expect(order).toEqual(mergeOrder(theirs, mine as Order));
 
     // Still waiting, at the revision that was waiting: the push sends the merged document.
-    const batch = await local.outbox.next();
+    const batch = await waitingBatch(local);
     expect(batch.sent).toEqual([{ entity: 'order', id: orderId, rev: 3 }]);
     expect(batch.request.orders[0]?.lines).toHaveLength(3);
     expect((await local.check()).problems).toEqual([]);
@@ -168,11 +167,7 @@ describe('a pulled order with local changes that were not pushed', () => {
     await local.incoming.pull(pullOf('12', { orders: [theirs] }));
 
     // #143 pushes; the server merges; the pull brings the server's own copy, with its flags.
-    const batch = await local.outbox.next();
-    await local.outbox.settle(
-      batch.sent,
-      batch.sent.map((sent) => ({ ...sent, outcome: 'merged' as const })),
-    );
+    await confirmWaiting(local, 'merged');
     const merged = await theOrder(local, orderId);
     const fromTheServer: Order = fromServer({ ...merged, flags: ['unknown_staff'] });
     await local.incoming.pull(pullOf('13', { orders: [fromTheServer] }));
@@ -183,14 +178,13 @@ describe('a pulled order with local changes that were not pushed', () => {
   it('a change made while a push was on its way stays pending when the push is confirmed', async () => {
     const { local, pos, orderId } = await sharedOrder();
     await pos.addLine(orderId, { menuItemId: AGUA });
-    const batch = await local.outbox.next(); // the push leaves with revision 3
+    const batch = await waitingBatch(local); // the push leaves with revision 3
     await pos.addLine(orderId, { menuItemId: GRINGA }); // and the waiter taps again
-    await local.outbox.settle(
-      batch.sent,
-      batch.sent.map((sent) => ({ ...sent, outcome: 'merged' as const })),
-    );
-    // The answer was about revision 3. Revision 4 still waits.
-    expect((await local.outbox.next()).sent).toEqual([{ entity: 'order', id: orderId, rev: 4 }]);
+    await local.outbox.settle(batch, answerOf(batch, 'merged'));
+    // The answer was about revision 3. Revision 4 still waits, and goes as a new push.
+    const next = await waitingBatch(local);
+    expect(next.sent).toEqual([{ entity: 'order', id: orderId, rev: 4 }]);
+    expect(next.key).not.toBe(batch.key);
     // And a pull that brings the server's copy (without the last tap) loses nothing.
     const now = await theOrder(local, orderId);
     const server: Order = fromServer({ ...now, lines: (now.lines ?? []).slice(0, 2) });

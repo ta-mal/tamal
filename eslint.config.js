@@ -106,7 +106,13 @@ export default tseslint.config(
                 'Only the local store (src/local) talks to the database. Read with useLocal(q...) and write with usePos() (src/local/react.ts).',
             },
             {
-              group: ['**/local/*', '!**/local/index', '!**/local/react', '!**/local/sync'],
+              group: [
+                '**/local/*',
+                '!**/local/index',
+                '!**/local/react',
+                '!**/local/sync',
+                '!**/local/push',
+              ],
               message:
                 'Import the local store from src/local/index (q, types) and src/local/react (useLocal, usePos): its inside is not for screens.',
             },
