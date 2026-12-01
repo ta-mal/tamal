@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from tamal_contracts import pos as p
 from tamal_contracts.common import ErrorResponse
 from tamal_contracts.money import compute_order
-from tamal_contracts.permissions import Permission
+from tamal_contracts.permissions import Permission, Role, permissions_of
 from tamal_contracts.sync import PosSnapshot, PullResponse, PushOutcome, PushRequest, PushResponse
 from tamal_mock_api import demo, export_openapi
 from tamal_mock_api.app import app
@@ -135,6 +135,14 @@ def test_every_operation_says_who_may_call_it() -> None:
         assert op["security"] == [{scheme: []}], path
         if scheme == "userAuth" and op["operationId"] not in open_to_any_login:
             assert op["x-permission"] in allowed, path
+
+
+def test_the_role_table_travels_with_the_contract() -> None:
+    # The TypeScript client is generated from the file alone (packages/api-client).
+    table = SPEC["x-role-permissions"]
+    assert set(table) == {role.value for role in Role}
+    for role in Role:
+        assert table[role.value] == [p.value for p in permissions_of(role)]
 
 
 def test_money_is_never_a_float_in_the_contract() -> None:

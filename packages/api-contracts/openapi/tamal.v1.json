@@ -11794,7 +11794,7 @@
     }
   },
   "info": {
-    "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs\n  (`tamal_contracts.permissions`).\n- `userAuth` is a person's session; `deviceAuth` is a paired POS device.\n",
+    "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session; `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
     "version": "0.2.0"
   },
@@ -27398,5 +27398,105 @@
       "description": "Photos and documents.",
       "name": "Files"
     }
-  ]
+  ],
+  "x-role-permissions": {
+    "admin": [
+      "alerts.read",
+      "catalog.read",
+      "catalog.write",
+      "costing.read",
+      "devices.manage",
+      "finance.read",
+      "finance.write",
+      "inventory.count",
+      "inventory.read",
+      "inventory.waste",
+      "inventory.write",
+      "pos.cash_movement",
+      "pos.discount",
+      "pos.pay",
+      "pos.reopen",
+      "pos.sell",
+      "pos.shift",
+      "pos.void",
+      "purchasing.read",
+      "purchasing.write",
+      "reports.read",
+      "settings.manage",
+      "staff.manage"
+    ],
+    "cashier": [
+      "catalog.read",
+      "inventory.waste",
+      "pos.cash_movement",
+      "pos.pay",
+      "pos.sell",
+      "pos.shift"
+    ],
+    "kitchen": [
+      "catalog.read",
+      "inventory.count",
+      "inventory.read",
+      "inventory.waste"
+    ],
+    "manager": [
+      "alerts.read",
+      "catalog.read",
+      "catalog.write",
+      "costing.read",
+      "devices.manage",
+      "inventory.count",
+      "inventory.read",
+      "inventory.waste",
+      "inventory.write",
+      "pos.cash_movement",
+      "pos.discount",
+      "pos.pay",
+      "pos.reopen",
+      "pos.sell",
+      "pos.shift",
+      "pos.void",
+      "purchasing.read",
+      "purchasing.write",
+      "reports.read",
+      "staff.manage"
+    ],
+    "owner": [
+      "alerts.read",
+      "catalog.read",
+      "catalog.write",
+      "costing.read",
+      "devices.manage",
+      "finance.read",
+      "finance.write",
+      "inventory.count",
+      "inventory.read",
+      "inventory.waste",
+      "inventory.write",
+      "pos.cash_movement",
+      "pos.discount",
+      "pos.pay",
+      "pos.reopen",
+      "pos.sell",
+      "pos.shift",
+      "pos.void",
+      "purchasing.read",
+      "purchasing.write",
+      "reports.read",
+      "settings.manage",
+      "staff.manage"
+    ],
+    "support": [
+      "alerts.read",
+      "catalog.read",
+      "costing.read",
+      "inventory.read",
+      "purchasing.read",
+      "reports.read"
+    ],
+    "waiter": [
+      "catalog.read",
+      "pos.sell"
+    ]
+  }
 }

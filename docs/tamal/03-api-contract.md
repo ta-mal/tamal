@@ -14,6 +14,7 @@ story.
 | The models | `packages/api-contracts/src/tamal_contracts/` |
 | The contract of record (OpenAPI 3.1) | `packages/api-contracts/openapi/tamal.v1.json` |
 | A server that answers every endpoint | `apps/mock-api` |
+| The TypeScript types and client, generated from the OpenAPI file | `packages/api-client` (`@tamal/api-client`) |
 | The money rules as code, and their test cases | `tamal_contracts/money.py`, `packages/api-contracts/vectors/totals.json` |
 | The sync merge rules as code (no database, no HTTP) | `packages/pos-core` (`tamal_pos_core`) |
 | Roles and permissions | `tamal_contracts/permissions.py` |
@@ -22,6 +23,7 @@ story.
 uv run uvicorn tamal_mock_api.app:app --port 8600     # then open http://127.0.0.1:8600/docs
 uv run python -m tamal_mock_api.export_openapi         # rewrite the OpenAPI file
 uv run python -m tamal_mock_api.export_openapi --check # fail if it is stale (CI runs this as a test)
+pnpm generate:api                                      # then rewrite the TypeScript types (a test fails if they are stale)
 ```
 
 ## 1. Wire rules
@@ -51,8 +53,9 @@ uv run python -m tamal_mock_api.export_openapi --check # fail if it is stale (CI
   cannot be authenticated when it happens.
 
 **Permissions.** Each operation names the permission it needs in `x-permission`. The role to
-permission table is `tamal_contracts.permissions`; `GET /v1/me` returns the caller's list and
-the app shows or hides modules from it. Without the permission: `403`.
+permission table is `tamal_contracts.permissions`, and the OpenAPI file carries it as
+`x-role-permissions`; `GET /v1/me` returns the caller's list and the app shows or hides modules
+from it. Without the permission: `403`.
 
 **Tenancy.** The tenant comes from the token, never from the request. Asking for another
 tenant's row answers `404`, not `403`.
@@ -555,7 +558,8 @@ that line follows the void that stands.
 ## 7. Changing the contract
 
 1. Change the models in `tamal_contracts` and the route or the demo data in `apps/mock-api`.
-2. Run `uv run python -m tamal_mock_api.export_openapi` and commit the file.
+2. Run `uv run python -m tamal_mock_api.export_openapi`, then `pnpm generate:api`, and commit
+   the OpenAPI file and `packages/api-client/src/generated/`.
 3. If money rules changed: add a case to `tests/build_vectors.py`, run it, commit the JSON.
 4. Open a pull request. **Both devs approve** (CODEOWNERS).
 5. Adding an optional field or a new endpoint is safe. Renaming, removing or changing the
