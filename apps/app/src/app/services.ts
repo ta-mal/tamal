@@ -10,6 +10,7 @@ import {
 } from '../connectivity/connectivity';
 import { createQueryClient, followConnectivity } from '../data/queries';
 import { getPlatform, type Platform } from '../platform';
+import { createPrinting, type Printing } from '../printing/service';
 import { createDemoAuth, type DemoAuthProvider } from '../session/demoAuth';
 import { createSession, type Session } from '../session/session';
 import { es } from '../strings';
@@ -30,6 +31,8 @@ export interface Services {
   connectivity: Connectivity;
   queryClient: QueryClient;
   toasts: Toasts;
+  /** Every ticket goes through here: the printers of this device and the print queue (#167). */
+  printing: Printing;
 }
 
 export function createServices(): Services {
@@ -84,12 +87,15 @@ export function createServices(): Services {
     }
   }
 
-  return { platform, api, auth, session, connectivity, queryClient, toasts };
+  const printing = createPrinting({ platform, toasts });
+
+  return { platform, api, auth, session, connectivity, queryClient, toasts, printing };
 }
 
 /** Starts what runs for the life of the app. Called once, before the first render. */
 export function startServices(services: Services): void {
   services.connectivity.start();
+  services.printing.start();
   void services.session.start().then(async () => {
     // What the device remembered opened the app; now check it with the server, quietly.
     if ((await services.session.refresh()) === 'ended') {

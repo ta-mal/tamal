@@ -71,6 +71,9 @@ importers:
       '@tamal/escpos':
         specifier: workspace:*
         version: link:../../packages/escpos
+      '@tamal/tickets':
+        specifier: workspace:*
+        version: link:../../packages/tickets
       '@tanstack/react-query':
         specifier: ^5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)

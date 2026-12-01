@@ -127,6 +127,12 @@ export function toPrintable(text: string, page: CodePage): string {
   // NFC first: "n" followed by a combining tilde must become the single character "ñ".
   for (const ch of text.normalize('NFC')) {
     if (ch === '\r') continue;
+    // A space that does not break on a screen is a plain space on paper, where the app
+    // decides every line break itself.
+    if (ch === '\u00A0') {
+      out += ' ';
+      continue;
+    }
     if (has(ch, table)) {
       out += ch;
       continue;

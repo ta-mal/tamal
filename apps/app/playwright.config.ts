@@ -12,8 +12,10 @@ import { defineConfig } from '@playwright/test';
  * `pnpm --filter @tamal/app exec playwright install chromium webkit`.
  */
 
-const API_PORT = 8639;
-const WEB_PORT = 4139;
+// Two checkouts of the repo can run these tests at once on one machine by giving each its
+// own pair of ports; otherwise the second would test the first one's build.
+const API_PORT = Number(process.env.TAMAL_E2E_API_PORT ?? 8639);
+const WEB_PORT = Number(process.env.TAMAL_E2E_WEB_PORT ?? 4139);
 export const API_URL = `http://127.0.0.1:${API_PORT}`;
 
 const CI = Boolean(process.env.CI);

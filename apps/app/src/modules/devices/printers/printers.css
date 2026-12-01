@@ -1,0 +1,366 @@
+/*
+ * The printers screen (PrintersScreen.tsx). Mobile first: these rules are the phone; wider
+ * layouts are added with container queries on `app`. Colours, sizes and type come from
+ * tokens.css and nowhere else.
+ */
+
+.printers {
+  gap: 16px;
+  /* Lines of text stay readable on a wide window. */
+  max-width: 880px;
+}
+
+/* ---- a panel: one thing on the screen, with its own border ---- */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.panel-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.panel-text h2 {
+  font: 700 var(--t-lg) / 1.2 var(--font-display);
+}
+
+.panel-text h3 {
+  font: 700 var(--t-lg) / 1.2 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.panel-text p {
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.panel-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.panel-note {
+  flex-direction: row;
+  align-items: flex-start;
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+.panel-note .panel-icon {
+  background: var(--surface);
+  color: var(--accent-text);
+}
+
+.panel-note .panel-text {
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.panel-note .panel-text p {
+  color: var(--ink);
+}
+
+/* ---- the list of printers ---- */
+
+.printers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.printers-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* A box that opens: its arrow points down when it is open. */
+.printers summary,
+.printer-advanced summary {
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+}
+
+.printers summary::-webkit-details-marker,
+.printer-advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+.printers summary .icon,
+.printer-advanced summary .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+  transition: transform var(--dur) var(--ease);
+}
+
+.printers details[open] > summary .icon,
+.printer-advanced[open] > summary .icon {
+  transform: rotate(90deg);
+}
+
+.printers-head .panel-text p {
+  color: var(--ink-2);
+}
+
+.printers-empty {
+  align-items: center;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.printers-empty h3 {
+  font: 700 var(--t-xl) / 1.2 var(--font-display);
+}
+
+.printers-empty p {
+  max-width: 46ch;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.printer-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.printer-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.printer-meta {
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.printer-job {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.printer-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* The one a person came for takes the whole row on a phone. */
+.printer-actions > .btn:first-child {
+  grid-column: 1 / -1;
+}
+
+.printer-actions .btn {
+  padding: 0 10px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+}
+
+/* ---- what prints where ---- */
+
+.routes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.route {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* The icon sits beside the control, not beside its label. */
+.route .row-icon {
+  margin-top: 26px;
+  width: var(--tap);
+  height: var(--tap);
+}
+
+.route .form-field {
+  flex: 1;
+}
+
+/* ---- the samples ---- */
+
+.samples {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.samples-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.samples-paper {
+  padding: 16px 0 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+/* ---- what works where ---- */
+
+.where-panel summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  margin: -14px;
+  padding: 0 14px;
+  border-radius: var(--r-lg);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.where-panel[open] summary {
+  margin-bottom: 0;
+}
+
+.where {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+  text-align: left;
+}
+
+/* The summary above already says it. */
+.where caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.where th,
+.where td {
+  padding: 10px 8px 10px 0;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+  font-weight: 400;
+}
+
+.where thead th {
+  border-top: 0;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.where tbody th {
+  font-weight: 600;
+}
+
+.where tbody th .status-pill {
+  margin-left: 6px;
+}
+
+/* ---- the form ---- */
+
+.printer-form,
+.printer-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.printer-form > .btn {
+  align-self: flex-start;
+  color: var(--danger-text);
+}
+
+.printer-advanced {
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+}
+
+.printer-advanced summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.printer-advanced-body {
+  padding: 4px 14px 16px;
+}
+
+/* ---- from a tablet up ---- */
+
+@container app (min-width: 600px) {
+  /* The button beside the words where both fit, under them where they do not. */
+  .printers-head {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+
+  .printers-head .panel-text {
+    flex: 1 1 300px;
+  }
+
+  .printer-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .samples-pick {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The samples have their own pane beside the screen from here on. */
+@container app (min-width: 960px) {
+  .samples-open {
+    display: none;
+  }
+
+  .pane-aside .samples-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container app (min-width: 1280px) {
+  .panel {
+    padding: 18px;
+  }
+
+  .where-panel summary {
+    margin: -18px;
+    padding: 0 18px;
+  }
+
+  .where-panel[open] summary {
+    margin-bottom: 0;
+  }
+}
