@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { es } from '../strings';
 import { IconButton } from './Button';
+import { ToastSlot } from './ToastSlot';
 
 /**
  * How much of the bottom of the page the on-screen keyboard covers, in CSS pixels: what the
@@ -117,6 +118,8 @@ export function Sheet({ open, onClose, title, subtitle, footer, children }: Shee
             <IconButton icon="x" label={es.common.close} onClick={onClose} />
           </header>
           <div className="sheet-body">{children}</div>
+          {/* What is said about something done in the sheet is said in the sheet. */}
+          <ToastSlot of="sheet" />
           {footer !== undefined && <footer className="sheet-foot">{footer}</footer>}
         </div>
       )}

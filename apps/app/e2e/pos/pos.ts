@@ -217,6 +217,53 @@ export async function clippedText(page: Page, within = '.screen, dialog[open]'):
   }, within);
 }
 
+/**
+ * What a toast must never sit on: the navigation, the bar at the top of a screen, and the
+ * bars with a screen's or a sheet's main actions.
+ */
+const NEVER_UNDER_A_TOAST = [
+  '.rail',
+  '.tabbar',
+  '.topbar',
+  '.pos-floor-actions',
+  '.pos-orderbar',
+  '.pos-ticket-foot',
+  '.sheet-head',
+  '.sheet-foot',
+];
+
+/**
+ * The toast on screen, checked: it is whole inside the app, and it covers none of the things
+ * above. Gives back what it covers (nothing, when all is well).
+ */
+export async function coveredByToast(page: Page): Promise<string[]> {
+  const toast = page.locator('.toast');
+  await expect(toast).toBeVisible();
+  await painted(page);
+  return page.evaluate((selectors) => {
+    const box = document.querySelector('.toast')?.getBoundingClientRect();
+    if (!box) return ['no toast'];
+    const covered: string[] = [];
+    const { clientWidth, clientHeight } = document.documentElement;
+    if (box.left < 0 || box.top < 0 || box.right > clientWidth || box.bottom > clientHeight) {
+      covered.push('the edge of the app');
+    }
+    for (const selector of selectors) {
+      for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+        if (!element.checkVisibility({ visibilityProperty: true })) continue;
+        const other = element.getBoundingClientRect();
+        const apart =
+          box.right <= other.left ||
+          box.left >= other.right ||
+          box.bottom <= other.top ||
+          box.top >= other.bottom;
+        if (!apart) covered.push(selector);
+      }
+    }
+    return covered;
+  }, NEVER_UNDER_A_TOAST);
+}
+
 const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 /**

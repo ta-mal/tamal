@@ -9,6 +9,7 @@ import { ScreenHeader } from '../../../shell/ScreenHeader';
 import { es, formatCentavos } from '../../../strings';
 import { Button } from '../../../ui/Button';
 import { EmptyState, ErrorState, LoadingState } from '../../../ui/States';
+import { ToastSlot } from '../../../ui/ToastSlot';
 import { useNow, useSayError, useWho } from '../hooks';
 import { orderPath } from '../paths';
 import { byAttention, filterAreas, filterOrders, openOrdersOf, summarize } from './floor';
@@ -192,126 +193,131 @@ function FloorBody({ floor }: { floor: Floor }) {
         }
       />
       <div className="pos-floor">
-        <div className="pos-floor-main">
-          <div className="pos-floor-filters">
-            <div className="chips" role="group" aria-label={es.pos.floor.areas}>
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={filter.areaId === null}
-                onClick={() => {
-                  setAreaId(null);
-                }}
-              >
-                {es.pos.floor.allAreas} <small className="num">{summary.tables}</small>
-              </button>
-              {floor.areas.map(({ area, tables }) => (
+        <div className="pos-floor-col">
+          <div className="pos-floor-main">
+            <div className="pos-floor-filters">
+              <div className="chips" role="group" aria-label={es.pos.floor.areas}>
                 <button
-                  key={area.id}
                   type="button"
                   className="chip"
-                  aria-pressed={filter.areaId === area.id}
+                  aria-pressed={filter.areaId === null}
                   onClick={() => {
-                    setAreaId(area.id);
+                    setAreaId(null);
                   }}
                 >
-                  {area.name} <small className="num">{tables.length}</small>
+                  {es.pos.floor.allAreas} <small className="num">{summary.tables}</small>
                 </button>
-              ))}
-              <span className="pos-chip-gap" aria-hidden="true" />
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={onlyMine}
-                onClick={() => {
-                  setOnlyMine((before) => !before);
-                }}
-              >
-                {es.pos.floor.mine} <small className="num">{mine}</small>
-              </button>
+                {floor.areas.map(({ area, tables }) => (
+                  <button
+                    key={area.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={filter.areaId === area.id}
+                    onClick={() => {
+                      setAreaId(area.id);
+                    }}
+                  >
+                    {area.name} <small className="num">{tables.length}</small>
+                  </button>
+                ))}
+                <span className="pos-chip-gap" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="chip"
+                  aria-pressed={onlyMine}
+                  onClick={() => {
+                    setOnlyMine((before) => !before);
+                  }}
+                >
+                  {es.pos.floor.mine} <small className="num">{mine}</small>
+                </button>
+              </div>
             </div>
+
+            <p className="pos-floor-summary">
+              <Figure {...occupied} />
+              <span>
+                <b className="num">{formatCentavos(summary.due)}</b> {es.pos.floor.due}
+              </span>
+              {summary.bills > 0 && <Figure {...es.pos.floor.bills(summary.bills)} />}
+            </p>
+
+            {onlyMine && shownTables === 0 && elsewhere.length === 0 ? (
+              <div className="pos-empty">
+                <b>{es.pos.floor.nothingMineTitle}</b>
+                <span>{es.pos.floor.nothingMineBody}</span>
+                <Button
+                  onClick={() => {
+                    setOnlyMine(false);
+                  }}
+                >
+                  {es.pos.floor.showAll}
+                </Button>
+              </div>
+            ) : (
+              <>
+                {floor.areas.length === 0 && (
+                  <div className="pos-empty">
+                    <b>{es.pos.floor.noAreasTitle}</b>
+                    <span>{es.pos.floor.noAreasBody}</span>
+                  </div>
+                )}
+                {areas.map(({ area, tables }) => {
+                  // Counted on the whole area, not on what the filter leaves.
+                  const all = floor.areas.find((each) => each.area.id === area.id)?.tables ?? [];
+                  const free = all.filter((table) => table.orders.length === 0).length;
+                  if (onlyMine && tables.length === 0) return null;
+                  return (
+                    <section key={area.id} className="pos-area" aria-labelledby={`area-${area.id}`}>
+                      <div className="pos-area-head">
+                        <h2 id={`area-${area.id}`}>{area.name}</h2>
+                        <span>{es.pos.floor.free(free, all.length)}</span>
+                      </div>
+                      {tables.length === 0 ? (
+                        <p className="pos-empty">{es.pos.floor.noTables}</p>
+                      ) : (
+                        <ul className="pos-tables">
+                          {tables.map((floorTable) => (
+                            <li key={floorTable.table.id}>
+                              <TableTile
+                                floorTable={floorTable}
+                                now={now}
+                                who={who}
+                                onOpen={openTable}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  );
+                })}
+
+                <section className="pos-area" aria-labelledby="area-elsewhere">
+                  <div className="pos-area-head">
+                    <h2 id="area-elsewhere">{es.pos.floor.elsewhere}</h2>
+                    {elsewhere.length > 0 && (
+                      <span>{es.pos.floor.elsewhereCount(elsewhere.length)}</span>
+                    )}
+                  </div>
+                  {elsewhere.length === 0 ? (
+                    <p className="pos-empty">{es.pos.floor.elsewhereEmpty}</p>
+                  ) : (
+                    <ul className="pos-cards">
+                      {elsewhere.map((order) => (
+                        <li key={order.id}>
+                          <OrderCard order={order} now={now} who={who} onOpen={goToOrder} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </>
+            )}
           </div>
 
-          <p className="pos-floor-summary">
-            <Figure {...occupied} />
-            <span>
-              <b className="num">{formatCentavos(summary.due)}</b> {es.pos.floor.due}
-            </span>
-            {summary.bills > 0 && <Figure {...es.pos.floor.bills(summary.bills)} />}
-          </p>
-
-          {onlyMine && shownTables === 0 && elsewhere.length === 0 ? (
-            <div className="pos-empty">
-              <b>{es.pos.floor.nothingMineTitle}</b>
-              <span>{es.pos.floor.nothingMineBody}</span>
-              <Button
-                onClick={() => {
-                  setOnlyMine(false);
-                }}
-              >
-                {es.pos.floor.showAll}
-              </Button>
-            </div>
-          ) : (
-            <>
-              {floor.areas.length === 0 && (
-                <div className="pos-empty">
-                  <b>{es.pos.floor.noAreasTitle}</b>
-                  <span>{es.pos.floor.noAreasBody}</span>
-                </div>
-              )}
-              {areas.map(({ area, tables }) => {
-                // Counted on the whole area, not on what the filter leaves.
-                const all = floor.areas.find((each) => each.area.id === area.id)?.tables ?? [];
-                const free = all.filter((table) => table.orders.length === 0).length;
-                if (onlyMine && tables.length === 0) return null;
-                return (
-                  <section key={area.id} className="pos-area" aria-labelledby={`area-${area.id}`}>
-                    <div className="pos-area-head">
-                      <h2 id={`area-${area.id}`}>{area.name}</h2>
-                      <span>{es.pos.floor.free(free, all.length)}</span>
-                    </div>
-                    {tables.length === 0 ? (
-                      <p className="pos-empty">{es.pos.floor.noTables}</p>
-                    ) : (
-                      <ul className="pos-tables">
-                        {tables.map((floorTable) => (
-                          <li key={floorTable.table.id}>
-                            <TableTile
-                              floorTable={floorTable}
-                              now={now}
-                              who={who}
-                              onOpen={openTable}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                );
-              })}
-
-              <section className="pos-area" aria-labelledby="area-elsewhere">
-                <div className="pos-area-head">
-                  <h2 id="area-elsewhere">{es.pos.floor.elsewhere}</h2>
-                  {elsewhere.length > 0 && (
-                    <span>{es.pos.floor.elsewhereCount(elsewhere.length)}</span>
-                  )}
-                </div>
-                {elsewhere.length === 0 ? (
-                  <p className="pos-empty">{es.pos.floor.elsewhereEmpty}</p>
-                ) : (
-                  <ul className="pos-cards">
-                    {elsewhere.map((order) => (
-                      <li key={order.id}>
-                        <OrderCard order={order} now={now} who={who} onOpen={goToOrder} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </>
-          )}
+          {/* Messages: over the tables, clear of the two buttons under them and of the list beside. */}
+          <ToastSlot />
         </div>
 
         <aside className="pos-floor-side" aria-labelledby="floor-open-orders">
