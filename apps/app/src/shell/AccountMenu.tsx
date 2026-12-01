@@ -1,8 +1,9 @@
 import { API_VERSION } from '@tamal/api-client';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { paths } from '../app/paths';
 import { useServices } from '../app/services';
+import { usePairing } from '../pairing/usePairing';
 import type { SessionUser } from '../session/types';
 import { es } from '../strings';
 import { Icon, type IconName } from '../ui/Icon';
@@ -25,12 +26,23 @@ interface AccountMenuProps {
 export function AccountMenu({ open, onClose, user }: AccountMenuProps) {
   const { session, platform } = useServices();
   const navigate = useNavigate();
+  const location = useLocation();
   const [theme, setTheme] = useState(getThemeChoice);
+
+  // #141: a person who entered with a PIN does not "sign out": they lock the device, and the
+  // next person (or they themselves) enters with a PIN. It is the first thing in the menu.
+  const withPin = user.via === 'pin';
+  const pairing = usePairing();
+  const deviceName = pairing.status === 'paired' ? pairing.device.name : user.tenant.name;
 
   const signOut = async () => {
     onClose();
     await session.signOut();
-    await navigate(paths.signIn, { replace: true });
+    await navigate(paths.signIn, {
+      replace: true,
+      // After a lock, the same person goes back to the screen they left (`LockScreen`).
+      ...(withPin ? { state: { from: location.pathname } } : {}),
+    });
   };
 
   return (
@@ -38,12 +50,31 @@ export function AccountMenu({ open, onClose, user }: AccountMenuProps) {
       open={open}
       onClose={onClose}
       title={user.name}
-      subtitle={es.account.subtitle(es.roles[user.role], user.tenant.name)}
+      subtitle={
+        withPin
+          ? es.lock.accountSubtitle(es.roles[user.role], deviceName)
+          : es.account.subtitle(es.roles[user.role], user.tenant.name)
+      }
     >
       <p className="note">
         <Icon name="info" />
-        <span>{es.account.roleNote}</span>
+        <span>{withPin ? es.lock.pinRoleNote : es.account.roleNote}</span>
       </p>
+
+      {withPin && (
+        <ul className="row-list">
+          <li>
+            <button type="button" className="row-link" onClick={() => void signOut()}>
+              <span className="row-icon">
+                <Icon name="lock" />
+              </span>
+              <span className="row-text">
+                <b>{es.lock.lockNow}</b>
+              </span>
+            </button>
+          </li>
+        </ul>
+      )}
 
       <fieldset className="field">
         <legend>{es.account.theme}</legend>
@@ -77,16 +108,18 @@ export function AccountMenu({ open, onClose, user }: AccountMenuProps) {
             <Icon name="chevron" className="row-chevron" />
           </Link>
         </li>
-        <li>
-          <button type="button" className="row-link" onClick={() => void signOut()}>
-            <span className="row-icon">
-              <Icon name="signOut" />
-            </span>
-            <span className="row-text">
-              <b>{es.account.signOut}</b>
-            </span>
-          </button>
-        </li>
+        {!withPin && (
+          <li>
+            <button type="button" className="row-link" onClick={() => void signOut()}>
+              <span className="row-icon">
+                <Icon name="signOut" />
+              </span>
+              <span className="row-text">
+                <b>{es.account.signOut}</b>
+              </span>
+            </button>
+          </li>
+        )}
       </ul>
 
       <p className="fine-print">

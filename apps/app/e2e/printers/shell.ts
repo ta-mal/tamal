@@ -118,6 +118,18 @@ export async function fakeDesktopShell(page: Page, printers: FakePrinterSeed[]):
           fakes[connection.address]?.jobs.push(connection.job);
         return Promise.resolve(null);
       },
+      // The system's credential store (#141), played by the page's own storage: the demo
+      // sign-in keeps its role there, and it must survive a reload like the real one.
+      secret_get: ({ key }) =>
+        Promise.resolve(localStorage.getItem(`fake-credential-store.${String(key)}`)),
+      secret_set({ key, value }) {
+        localStorage.setItem(`fake-credential-store.${String(key)}`, String(value));
+        return Promise.resolve(null);
+      },
+      secret_remove({ key }) {
+        localStorage.removeItem(`fake-credential-store.${String(key)}`);
+        return Promise.resolve(null);
+      },
     };
 
     Object.defineProperty(window, '__TAURI_INTERNALS__', {

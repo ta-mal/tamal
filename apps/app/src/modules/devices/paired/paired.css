@@ -1,0 +1,39 @@
+/*
+ * The paired devices of the restaurant (PairedDevicesScreen.tsx, #141). The panels and the
+ * pills are the printers screen's (`printers.css`, `print-jobs.css`); this file only adds
+ * the code a manager reads to whoever holds the new device.
+ */
+
+.paired-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.pair-code-show {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Large, in two groups of three, so it is read aloud across a counter without a mistake. */
+.pair-code-digits {
+  display: flex;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 18px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 700 2.5rem / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+/* "Yes, un-pair it": plainly the dangerous choice, and readable in both themes. */
+.btn.btn-unpair {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}

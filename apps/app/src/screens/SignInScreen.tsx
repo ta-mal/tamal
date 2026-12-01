@@ -1,15 +1,16 @@
-import { isApiError, type Permission, type Role, ROLE_PERMISSIONS } from '@tamal/api-client';
+import { isApiError, type Role, ROLE_PERMISSIONS } from '@tamal/api-client';
 import { useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { paths } from '../app/paths';
 import { useServices } from '../app/services';
-import { destinationsFor, homePath } from '../modules/access';
+import { destinationsFor } from '../modules/access';
 import { useSessionState } from '../session/useSession';
 import { ConnectionBanner } from '../shell/ConnectionBanner';
 import { destinationLabel } from '../shell/labels';
 import { useDocumentTitle } from '../shell/ScreenHeader';
 import { es } from '../strings';
 import { Icon } from '../ui/Icon';
+import { useLanding } from './landing';
 
 /** A card lists the role's places while they are few; beyond this it names their families. */
 const PLACES_LISTED = 5;
@@ -26,23 +27,9 @@ function whatRoleSees(role: Role): string {
 }
 
 /**
- * Where to go after signing in: where they were headed when the frame sent them here, if
- * the role that came in may see it; otherwise the role's own first screen.
- */
-function useLanding(): (permissions: readonly Permission[]) => string {
-  const { state } = useLocation() as { state: { from?: unknown } | null };
-  const from = typeof state?.from === 'string' ? state.from : null;
-  return (permissions) => {
-    const allowed = destinationsFor(permissions).some(
-      ({ path }) => from === path || from?.startsWith(`${path}/`),
-    );
-    return allowed && from !== null ? from : (homePath(permissions) ?? paths.home);
-  };
-}
-
-/**
  * TEMPORARY sign-in: choose a demo role of the mock API. It belongs to `session/demoAuth.ts`
- * and goes away with it: #140 puts the account login here and #141 the PIN pad.
+ * and goes away with it: #140 puts the account login here. It is what `/entrar` shows on a
+ * device that is not paired; a paired device shows the PIN pad instead (`screens/lock`).
  */
 export function SignInScreen() {
   const { auth, session } = useServices();
@@ -114,6 +101,11 @@ export function SignInScreen() {
         </div>
 
         <footer className="sign-in-foot">
+          {/* #141: the way from here to a point of sale. */}
+          <Link to={paths.pair} className="btn btn-quiet">
+            <Icon name="tablet" />
+            {es.signIn.pairThisDevice}
+          </Link>
           <Link to={paths.diagnostics} className="btn btn-quiet">
             <Icon name="pulse" />
             {es.account.diagnostics}

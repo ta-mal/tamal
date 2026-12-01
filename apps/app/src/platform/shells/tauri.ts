@@ -1,11 +1,40 @@
 import type { LocalDb } from '../../db/types';
 import { toPrinterError } from '../printerError';
-import type { PrinterConnection, PrinterTransport } from '../types';
+import type { Haptics, PrinterConnection, PrinterTransport, SecretStore } from '../types';
 
 /**
  * macOS and Windows: the Tauri shell. With `db/drivers/tauri.ts`, the only code that talks to
  * Tauri. Its package is imported when first used, so no other shell downloads it.
  */
+
+/**
+ * The system's own credential store (#141): the login Keychain on a Mac, the Credential
+ * Manager on Windows (`src-tauri/native/src/secrets.rs`). `secret_get` answers null for a
+ * value that is not there and fails when the store could not be read.
+ */
+export const tauriSecrets: SecretStore = {
+  isProtected: true,
+  storage: 'credentialStore',
+  async get(key) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<string | null>('secret_get', { key });
+  },
+  async set(key, value) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('secret_set', { key, value });
+  },
+  async remove(key) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('secret_remove', { key });
+  },
+};
+
+/** A computer does not vibrate. The screen says everything in words anyway. */
+export const tauriHaptics: Haptics = {
+  isAvailable: false,
+  error: () => undefined,
+  success: () => undefined,
+};
 
 export const tauriPrinter: PrinterTransport = {
   isAvailable: true,

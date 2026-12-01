@@ -9,6 +9,7 @@ import {
   q,
 } from '../../local/index';
 import { useLocal, useSync } from '../../local/react';
+import { usePairing } from '../../pairing/usePairing';
 import { es, formatTime } from '../../strings';
 import { Button } from '../../ui/Button';
 
@@ -82,7 +83,8 @@ interface Props {
  * database afterwards is the test of a power cut.
  */
 export function LocalDataPanel({ database, pos, menu, startBurst }: Props) {
-  const { local } = useServices();
+  const { local, platform } = useServices();
+  const pairing = usePairing();
   const sync = useSync();
   const status = useLocal(q.status());
   const counts = useLocal(q.counts());
@@ -148,6 +150,20 @@ export function LocalDataPanel({ database, pos, menu, startBurst }: Props) {
       device === null
         ? es.local.never
         : es.local.deviceValue(device.deviceId.slice(0, 8), device.folioPrefix),
+    ],
+    // #141: is the device paired, and where its credential is kept on this system.
+    [
+      es.local.pairing,
+      es.local.pairingValue(
+        pairing.status === 'paired'
+          ? pairing.revoked
+            ? 'revoked'
+            : 'paired'
+          : pairing.status === 'unavailable'
+            ? 'unavailable'
+            : 'unpaired',
+        es.local.secretStores[platform.secrets.storage],
+      ),
     ],
     [
       es.local.catalog,

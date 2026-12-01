@@ -14,6 +14,7 @@ on:
       - packages/escpos/**
       - packages/tickets/**
       - packages/capacitor-printer/**
+      - packages/capacitor-device/**
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -67,13 +68,19 @@ jobs:
           pnpm install --frozen-lockfile
           uv sync --locked --all-packages --all-groups
 
-      # Printing to a local TCP listener and the SQLite transactions, on this operating system.
+      # Printing to a local TCP listener, the SQLite transactions, and the system's credential
+      # store (the login Keychain, the Credential Manager), on this operating system.
       - name: Rust tests
         run: cargo test --locked --manifest-path apps/app/src-tauri/Cargo.toml -p tamal-native
+        env:
+          # The test of the real credential store only runs where it is asked for.
+          TAMAL_TEST_CREDENTIAL_STORE: '1'
 
       # A build that saves a test order and prints it by itself on start, then writes without
       # pause. Run against the mock API and a fake printer: snapshot, SQLite, print; the app
       # is killed while it writes and its database checked; then again with the API stopped.
+      # Each run also saves a value in the system's credential store, and the second must
+      # find the one the first left there.
       - name: Build the self-test app
         run: pnpm --filter @tamal/app tauri build --no-bundle
         env:
@@ -132,6 +139,11 @@ jobs:
         run: ./gradlew :tamal-capacitor-printer:testDebugUnitTest
         working-directory: apps/app/android
 
+      # How a secret is sealed before it is stored (the Keystore itself needs a device: H15).
+      - name: Device plugin tests
+        run: ./gradlew :tamal-capacitor-device:testDebugUnitTest
+        working-directory: apps/app/android
+
       - name: Build the debug APK
         run: ./gradlew assembleDebug
         working-directory: apps/app/android
@@ -173,6 +185,10 @@ jobs:
         env:
           VITE_SELFTEST_PRINTER: 127.0.0.1:9100
 
+      # Not signed: an app that is not signed has no Keychain of its own in a simulator, so
+      # this run reports what the Keychain said and does not depend on it. Signed "to run
+      # locally" the Keychain works (scripts/ios-smoke.mjs says how), but on these machines the
+      # simulator's Keychain made the run too slow to pass (#141).
       - name: Build for the simulator
         run: >
           xcodebuild build
@@ -196,3 +212,12 @@ jobs:
           device=$(xcrun simctl list devices available | grep -m 1 -E "^ +iPhone" | grep -oE "[0-9A-F-]{36}")
           echo "Simulator: $device"
           xcodebuild test -scheme TamalCapacitorPrinter -destination "platform=iOS Simulator,id=$device"
+
+      # The Keychain code compiles and its tests run. A test bundle has no Keychain of its
+      # own, so the reads and writes themselves are skipped here: hardware check H14.
+      - name: Device plugin tests
+        working-directory: packages/capacitor-device
+        run: |
+          device=$(xcrun simctl list devices available | grep -m 1 -E "^ +iPhone" | grep -oE "[0-9A-F-]{36}")
+          echo "Simulator: $device"
+          xcodebuild test -scheme TamalCapacitorDevice -destination "platform=iOS Simulator,id=$device"

@@ -8,7 +8,8 @@ the app is killed, and what the next tickets build on it.
 **What exists:** the schema with migrations; snapshot and pull with cursors; a read layer that
 stays live; a write layer for orders, shifts and cash movements; the pending queue; the rule
 for conflicts; a sync engine; the diagnostics screen and the connection bar using all of it.
-**What does not:** the push loop (#143), pairing and PIN login (#141), any POS screen.
+**What does not:** the push loop (#143), any POS screen. Pairing and PIN login are built
+(#141, `08-pairing-and-login.md`).
 
 ## 1. Where things are
 
@@ -244,12 +245,19 @@ Still to decide there: retry and backoff; a closed shift when more than 200 orde
 payments are waiting (contract 5.3, rule 11); the day-old badge; showing flags to a manager.
 **Do not use the cursor a push answers with** (section 10).
 
-**#141 (pairing and PIN).** `q.staff()` gives `PosStaff` with the PIN verifiers, offline.
-Replace `local/demoPairing.ts`: the sync engine needs `{ locationId }` of the paired device
-(`SyncOptions.context`), whoever is at the screen, and `services.local.device.pair(prefix)`
-with the folio prefix of `PairResponse.device`. `services.local.device.identity()` is the
-`device_id` to send when pairing. `usePos()` acts as `session.user.id`, which must then be the
-staff id. The engine reports `unauthenticated` when the server no longer knows the device.
+**#141 (pairing and PIN): built** (`08-pairing-and-login.md`). `local/demoPairing.ts` is gone:
+`services.pairing` (`pairing/pairing.ts`) gives the sync engine the `{ locationId }` of the
+paired device, whoever is at the screen, and sets the folio prefix of `PairResponse.device`.
+In a PIN session `session.user.id` is the staff id, so `usePos()` acts as that person. When the
+engine reports `unauthenticated` the pairing store asks the server once more and, if it is so,
+marks the device un-paired: nothing on the device is deleted, and the outbox waits for the
+device to be paired again.
+
+Two things #141 changed here. A paired device refuses a database that keeps nothing (in a
+browser, the in-memory one SQLite falls back to when another tab holds the file): it says so
+instead of opening empty. And the browser driver (`db/drivers/wasm.worker.ts`) waits a moment
+for a file that a reloaded page has not let go of, and tells SQLite never to delete the
+database when the file is busy, which was its default.
 
 **#164 (floor).** `useLocal(q.floor())` and `usePos().openOrder(...)`. A table is occupied when
 it has orders; the amount is `order.totals.total`, "waiting to pay" is what the screen decides

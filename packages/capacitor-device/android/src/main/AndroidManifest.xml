@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No permission: the Keystore is the app's own, and a haptic of the system needs none. -->
+</manifest>

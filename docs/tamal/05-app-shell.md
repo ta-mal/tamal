@@ -24,13 +24,17 @@ apps/app/src/
   ui/                      tokens.css (PROVISIONAL), base.css, components.css, Button, Sheet,
                            Toaster, States (empty, error, loading), ErrorBoundary, Icon, theme.ts,
                            Field (text and select fields, forms.css)
-  session/                 types.ts (AuthProvider, SessionUser), session.ts, demoAuth.ts (TEMPORARY)
+  session/                 types.ts (AuthProvider, SessionUser), session.ts, appAuth.ts (the two
+                           ways in), demoAuth.ts (TEMPORARY)
+  pairing/                 is this device paired, to what, and its credential (#141)
+  pin/                     the PIN check, the waits, the PIN session, locking by itself (#141)
   connectivity/            connectivity.ts (network and "does the API answer")
   data/                    queries.ts (TanStack Query over the API client)
   local/                   the POS database on the device (#142): index.ts and react.ts are what
                            a screen imports; the rest is its inside (06-local-data.md)
   platform/                types.ts (the interface), index.ts, shells/{capacitor,tauri,web}.ts
-  screens/                 SignInScreen (TEMPORARY), StatusScreens, diagnostics/
+  screens/                 EntryScreen (what /entrar shows), pairing/ and lock/ (#141),
+                           SignInScreen (TEMPORARY), StatusScreens, diagnostics/
   db/                      the door to SQLite (types.ts), one driver per shell, the migrations
   printing/                the print queue, the printers of the device, the ticket preview
                            and the jobs a person sees (#167, docs/tamal/07-printing.md)
@@ -38,7 +42,9 @@ apps/app/e2e/              browser tests (Playwright): roles, frame, resilience,
 ```
 
 The map of addresses is in `app/router.tsx`: `/` (to the person's first screen), `/entrar`
-(sign-in), `/diagnostico` (device check, open to anyone) and one address per module
+(on a paired device the lock screen: who are you, and your PIN; on any other the sign-in),
+`/vincular` (pairing a device and its first download), `/diagnostico` (device check: open to
+anyone on a device that is not paired, behind a PIN on one that is) and one address per module
 (`/venta`, `/inventario`, ...), inside the frame. A browser shows real paths; inside a shell
 the route goes after `#`, because there the page is a local file with no server behind it
 (`Platform.urlStyle`).
@@ -190,9 +196,16 @@ remembers; must work with no network), `refresh()` (ask the server again), `getT
 (handed to `createApiClient`, asked on every call) and `signOut()`. The shell only knows this
 interface and `SessionUser` (name, role, permissions, tenant, locations, current location).
 
-Today there is one implementation, **temporary**: `session/demoAuth.ts` with
-`screens/SignInScreen.tsx`. It sends `Bearer mock-<role>` and keeps the last answer of
-`/v1/me` so the app opens offline. It is not a login.
+`services.auth` is `session/appAuth.ts`, which puts two ways in behind that interface:
+
+- **A PIN on a paired device** (`pin/pinAuth.ts`, #141): built. `08-pairing-and-login.md`.
+- **An account**, which is still **temporary**: `session/demoAuth.ts` with
+  `screens/SignInScreen.tsx`. It sends `Bearer mock-<role>` and keeps the last answer of
+  `/v1/me` so the app opens offline. It is not a login, and it is what the tests and
+  `VITE_DEMO_ROLE` use.
+
+`getToken('deviceAuth')` is the pairing's token, whoever is at the screen; `getToken('userAuth')`
+is the account's, and a person who entered with a PIN has none.
 
 - **#140 (accounts):** write an `AuthProvider` over Supabase Auth, replace `SignInScreen`, put
   both in `app/services.ts`. Tokens go in `platform.secrets`, whose current implementation is
@@ -200,17 +213,18 @@ Today there is one implementation, **temporary**: `session/demoAuth.ts` with
   desktop versions. `SessionUser.locations` and `.location` are there for the location picker.
   When `refresh()` answers null the shell signs the person out and says so; an expired session
   in the middle of a call (a `401`) is not handled yet.
-- **#141 (PIN on a paired device):** a second `AuthProvider` whose `restore()` reads the staff
-  list of the local database and whose `getToken('deviceAuth')` gives the device token.
-  `userFromMe` has no twin for `PosStaff` yet: add `userFromStaff`. Which provider is active
-  (account or PIN) is a decision of that ticket; `services.auth` is one field today.
+- **#141 (PIN on a paired device): built.** `services.pairing` says whether this device is
+  paired and holds its credential; `services.auth.pin` checks a PIN against the staff list on
+  the device; `SessionUser.via === 'pin'` marks such a session, which locks by itself and is
+  never restored. A paired device opens on its lock screen; any other on the account sign-in.
+  See `08-pairing-and-login.md`: section 7 is what a screen author needs.
 - **#142 (local database), built:** `services.local` is the POS database on the device and
   `services.sync` keeps it in step with the server, following `connectivity`. A screen reads
   with `useLocal` and writes with `usePos` (`06-local-data.md`); nothing else holds the
   database. `ConnectionBanner` says "Sincronizando…" when a sync lasts and how many changes are
-  saved on the device while offline. `services.pairing` is **temporary** (`local/demoPairing.ts`):
-  the device adopts the location of the first person who signs in with a POS role, until #141
-  pairs it for real.
+  saved on the device while offline. A device that is not paired still adopts the location of
+  the first demo person who signs in with a POS role (`pairing.connect`, temporary with the demo
+  sign-in), so the app can be seen with data and no code.
 - **#164 (floor):** replace the placeholder route of `pos`/`floor` in `modules/pos/index.tsx`.
   The mock's "Para llevar" button in the navigation is not built: the navigation only holds
   places today. Add it as an action slot of `Navigation` when the floor screen needs it.
@@ -227,8 +241,10 @@ Today there is one implementation, **temporary**: `session/demoAuth.ts` with
 app's real local database: it takes the snapshot, shows the menu from the device, saves a test
 order through the write layer and sends a ticket to a printer. "Base de datos local" shows what
 the device holds and has the two checks of `06-local-data.md`, section 7. It is outside the
-frame and needs no login, because on a new device it is where the server's address is typed
-before anyone can sign in. It is reached from the sign-in screen and from the account menu. The hardware
+frame and needs no login on a device that is not paired, because on a new device it is where
+the server's address is typed before anyone can sign in. It is reached from the sign-in screen,
+from the pairing screen and from the account menu. On a paired device it is behind a PIN, and
+the server's address is read-only there (#141). The hardware
 checklist (`04-client-stack.md`, section 9) and the desktop end-to-end run in CI use it.
 
 ## 7. Tests
