@@ -140,9 +140,10 @@ Rules the migration enforces:
   compare them: which value wins is the merge's work (`tamal_pos_core`). `client_updated_at`
   decides nothing.
 - **Flags.** `flags` on orders, shifts and cash movements takes only the values of
-  `tamal_contracts.pos.SyncFlag` (`app.is_sync_flags`; nine in contract v0.2, with
-  `duplicate_folio` and `sync_conflict`). A new flag in the contract needs a migration that
-  replaces that function; a test fails until it exists.
+  `tamal_contracts.pos.SyncFlag`: nine since contract v0.2, with `duplicate_folio` and
+  `sync_conflict`. The list is `app.sync_flags()`, and `app.is_sync_flags` checks against it. A
+  new flag in the contract needs a migration that replaces `app.sync_flags`; a test compares
+  the two lists and fails until they are equal.
 - **Bounds** (contract v0.3, `03-api-contract.md` section 4). Every whole number of a POS
   document that is not money stops at 9,999: `guests`, `seat`, a check's `seq` and `equal_part`
   from 1, `equal_parts` from 2, `reopen_count` from 0. A line's `tax_rate` is not negative.

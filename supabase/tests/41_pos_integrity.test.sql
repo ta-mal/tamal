@@ -489,6 +489,12 @@ select is(pg_temp.attempt('postgres', 'delete from public.pos_cash_movement'), '
 select is(pg_temp.attempt('postgres', 'truncate public.pos_cash_movement'), 'ERR 42501 pos_cash_movement is append-only', 'nor truncate them');
 
 -- TM-246: app.is_sync_flags holds the values of tamal_contracts.pos.SyncFlag
+select is(app.sync_flags(), array['totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing', 'business_date_adjusted',
+                                 'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict'], 'the list of flags can be read (a pytest compares it with the contract)');
+select is(app.is_sync_flags(app.sync_flags()), true, 'and it is the list the check uses');
+select ok(has_function_privilege('service_role', 'app.sync_flags()', 'execute')
+          and not has_function_privilege('authenticated', 'app.sync_flags()', 'execute'),
+          'the backend reads the list (the check runs as the writer); a session does not');
 select is(app.is_sync_flags('{}'), true, 'no flag is fine');
 select is(app.is_sync_flags(array['totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing', 'business_date_adjusted',
                                   'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict']), true, 'the nine flags of contract v0.2');

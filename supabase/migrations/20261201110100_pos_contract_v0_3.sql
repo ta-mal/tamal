@@ -222,3 +222,22 @@ $$;
 create trigger sync_settings_changed after update on public.tenant
   for each row when (old.settings is distinct from new.settings)
   execute function app.sync_settings_changed();
+
+-- Flags ----------------------------------------------------------------------------------------
+-- The list app.is_sync_flags checks, as a value, so a test can compare it with the contract's
+-- SyncFlag in both directions (until now only "the database accepts every flag of the contract"
+-- could be asked). A new flag is still a migration: it replaces this function.
+create function app.sync_flags() returns text[]
+language sql immutable set search_path = ''
+as $$
+  select array[
+    'totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing',
+    'business_date_adjusted', 'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict']
+$$;
+grant execute on function app.sync_flags() to service_role;
+
+create or replace function app.is_sync_flags(flags text[]) returns boolean
+language sql immutable set search_path = ''
+as $$
+  select coalesce(flags <@ app.sync_flags(), false)
+$$;
