@@ -53,7 +53,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Only for the mock API: packages/api-client tests its client against it (Vitest step).
+      # For the Vitest step: packages/api-client tests its client against the mock API, and
+      # packages/money compares its amounts with the Python money rules (same environment).
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true

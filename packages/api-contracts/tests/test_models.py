@@ -10,11 +10,12 @@ from build_vectors import DEVICE, SHIFT, STAFF, T0, check, disc, line, order, pa
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from tamal_contracts import pos as p
-from tamal_contracts.common import Cents, Page, Pct, Qty
+from tamal_contracts.common import Cents, Page, Pct, Qty, Rate
 from tamal_contracts.inventory import CountLineInput, QtyInUnit
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role, permissions_of
 
 QTY = TypeAdapter(Qty)
+RATE = TypeAdapter(Rate)
 
 
 def test_decimals_travel_as_strings() -> None:
@@ -73,6 +74,69 @@ def test_discount_shape_follows_its_kind() -> None:
 def test_a_line_cannot_have_zero_quantity() -> None:
     with pytest.raises(ValidationError):
         line(1, 1000, "0")
+
+
+@pytest.mark.parametrize("whole", ["2", "0", "100", "-1"])
+def test_a_whole_json_number_is_not_a_decimal_either(whole: str) -> None:
+    with pytest.raises(ValidationError, match="send decimals as strings"):
+        QTY.validate_json(whole)
+
+
+@pytest.mark.parametrize(
+    ("field", "number"), [("qty", 2), ("qty", 1.5), ("tax_rate", 0), ("tax_rate", 0.16)]
+)
+def test_a_decimal_in_a_document_is_a_string(field: str, number: float) -> None:
+    document = order([line(1, 1000)]).model_dump(mode="json")
+    p.Order.model_validate(document)
+    document["lines"][0][field] = number
+    with pytest.raises(ValidationError, match="send decimals as strings"):
+        p.Order.model_validate(document)
+    discount = disc("percent", percent="10").model_dump(mode="json") | {"percent": 10}
+    with pytest.raises(ValidationError, match="send decimals as strings"):
+        p.Discount.model_validate(discount)
+
+
+def test_a_tax_rate_is_from_0_to_9_9999() -> None:
+    for good in ["0", "-0", "0.16", "0.1600", "9.9999"]:
+        assert RATE.validate_python(good) >= 0
+    for bad in ["-0.0001", "-0.5", "-1", "-9.9999", "10", "0.00001"]:
+        with pytest.raises(ValidationError):
+            RATE.validate_python(bad)
+    with pytest.raises(ValidationError):
+        line(1, 1000, rate="-1")
+
+
+@pytest.mark.parametrize("place", ["modifier qty", "check seq"])
+def test_a_count_is_a_whole_number_from_1_to_9999(place: str) -> None:
+    def with_count(count: Any) -> dict[str, Any]:
+        document = order([line(1, 1000, mods=(0,))]).model_dump(mode="json")
+        if place == "modifier qty":
+            document["lines"][0]["modifiers"][0]["qty"] = count
+        else:
+            document["checks"][0]["seq"] = count
+        return document
+
+    for good in (1, 2, 9999):
+        p.Order.model_validate(with_count(good))
+    for bad in (0, -1, 10000, 2**53, 2.0, 1.5, "2", True, None):
+        with pytest.raises(ValidationError):
+            p.Order.model_validate(with_count(bad))
+
+
+def test_the_unit_price_with_its_modifiers_is_an_amount_too() -> None:
+    largest = 2**53 - 1
+    line(1, largest)
+    line(1, 0, mods=(-largest,))
+    line(1, largest, mods=(-largest, -largest))
+    for price, mods in [(largest, (1,)), (0, (-largest, -1)), (1, (largest,))]:
+        with pytest.raises(ValidationError, match="within 2\\^53 - 1 centavos"):
+            line(1, price, mods=mods)
+    # more than once: 5,000 x 2 x 10^12 centavos is beyond it
+    many = p.LineModifier(group_id=STAFF, option_id=STAFF, name="Mod", price_delta=2 * 10**12)
+    document = order([line(1, 0)]).model_dump(mode="json")
+    document["lines"][0]["modifiers"] = [many.model_dump(mode="json") | {"qty": 5000}]
+    with pytest.raises(ValidationError, match="within 2\\^53 - 1 centavos"):
+        p.Order.model_validate(document)
 
 
 def test_cash_payment_must_add_up() -> None:

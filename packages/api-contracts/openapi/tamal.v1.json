@@ -876,6 +876,7 @@
           },
           "seq": {
             "description": "1, 2, 3... as printed: 'Cuenta 2'. Unique in the order.",
+            "maximum": 9999.0,
             "minimum": 1.0,
             "title": "Seq",
             "type": "integer"
@@ -3269,6 +3270,8 @@
           },
           "qty": {
             "default": 1,
+            "description": "How many times the option was taken.",
+            "maximum": 9999.0,
             "minimum": 1.0,
             "title": "Qty",
             "type": "integer"
@@ -3885,7 +3888,7 @@
             "title": "Station Id"
           },
           "tax_rate": {
-            "description": "Fraction as a decimal string: '0.16' means 16 %.",
+            "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
             "examples": [
               "0.16"
             ],
@@ -4000,7 +4003,7 @@
           "tax_rate": {
             "anyOf": [
               {
-                "description": "Fraction as a decimal string: '0.16' means 16 %.",
+                "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
                 "examples": [
                   "0.16"
                 ],
@@ -4184,7 +4187,7 @@
           "tax_rate": {
             "anyOf": [
               {
-                "description": "Fraction as a decimal string: '0.16' means 16 %.",
+                "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
                 "examples": [
                   "0.16"
                 ],
@@ -5171,7 +5174,7 @@
             "title": "Station Id"
           },
           "tax_rate": {
-            "description": "Fraction as a decimal string: '0.16' means 16 %.",
+            "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
             "examples": [
               "0.16"
             ],
@@ -6761,7 +6764,7 @@
             "type": "string"
           },
           "default_tax_rate": {
-            "description": "Fraction as a decimal string: '0.16' means 16 %.",
+            "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
             "examples": [
               "0.16"
             ],
@@ -11076,7 +11079,7 @@
           "default_tax_rate": {
             "anyOf": [
               {
-                "description": "Fraction as a decimal string: '0.16' means 16 %.",
+                "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
                 "examples": [
                   "0.16"
                 ],

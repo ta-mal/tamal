@@ -379,7 +379,7 @@ Later tickets inherit these. They are small on purpose.
 | Tests | **Vitest**, files named `*.test.ts` next to the code. Tests that need a database use real SQLite (`node:sqlite`), not a mock. |
 | Lint and format | **ESLint 10** (flat config at the root, `typescript-eslint` strict and type-checked, React hooks rules) and **Prettier** (100 columns, single quotes). Prettier only touches JS, TS, CSS and HTML. |
 | Text for people | Mexican Spanish, in `apps/app/src/strings.ts`. No Spanish inside components. |
-| Money | Integer centavos in code and in SQLite (`INTEGER` in `STRICT` tables). Formatting divides by 100 for display only. The type is `Centavos`, made with `centavos(2800)`; a quantity, a unit price, a percentage or a rate is a `DecimalString`, made with `decimal('1.5')`. A plain `number` or `string` does not fit either. |
+| Money | Integer centavos in code and in SQLite (`INTEGER` in `STRICT` tables). Formatting divides by 100 for display only. The type is `Centavos`, made with `centavos(2800)`; a quantity, a unit price, a percentage or a rate is a `DecimalString`, made with `decimal('1.5')`. A plain `number` or `string` does not fit either. Every amount of an order comes from `@tamal/money` (`packages/money`): `computeOrder`, once per change of the order. A screen never does arithmetic on money. |
 | Native projects | `apps/app/ios`, `apps/app/android` (Capacitor, committed) and `apps/app/src-tauri` (Tauri). Run `pnpm --filter @tamal/app exec cap sync` after changing a plugin or the web build. |
 | App id | `mx.tamal.app`, a **placeholder** (section 10). |
 
@@ -403,7 +403,8 @@ dispositivo" on the first screen, then "Ajustes de la prueba".
 How the app is organised, and the rules for adding a module or a screen: `05-app-shell.md`.
 
 `pnpm check` needs uv: the tests of `@tamal/api-client` start the mock API on a free port and
-call it (without uv they are skipped on a developer's machine, and fail in CI).
+call it, and the tests of `@tamal/money` ask the Python money rules for the same orders
+(without uv they are skipped on a developer's machine, and fail in CI).
 
 CI: the `JS` job in `ci.yml` runs lint, format check, typecheck, tests and the web build on
 every pull request, and the `App in a browser` job runs the built app in Chromium and WebKit.

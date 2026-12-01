@@ -22,9 +22,11 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, JsonValue, model_validator
 
 from tamal_contracts.common import (
+    MAX_CENTS,
     NOT_BLANK,
     Cents,
     Code,
+    Count,
     Model,
     NonNegativeCents,
     Pct,
@@ -117,7 +119,7 @@ class LineModifier(Model):
     option_id: UUID
     name: Text
     price_delta: Cents = 0
-    qty: int = Field(default=1, ge=1)
+    qty: Count = Field(default=1, description="How many times the option was taken.")
 
 
 class LineVoid(Model):
@@ -180,6 +182,15 @@ class OrderLine(Model):
             raise ValueError("qty must be above 0; to remove a line, void it")
         return self
 
+    @model_validator(mode="after")
+    def _unit_is_an_amount(self) -> Self:
+        # What one unit costs is centavos too. Bounded, qty x unit stays far inside the digits
+        # the money rules compute with, whatever the quantity.
+        unit = self.unit_price + sum(m.price_delta * m.qty for m in self.modifiers)
+        if abs(unit) > MAX_CENTS:
+            raise ValueError("unit_price plus the modifiers must stay within 2^53 - 1 centavos")
+        return self
+
 
 class Totals(Model):
     subtotal: NonNegativeCents = Field(description="total - tax: the amount without IVA.")
@@ -207,7 +218,7 @@ class Check(Model):
     one fact, the split: it changes whole, with the clock `Order.changed_at.split`."""
 
     id: UUID
-    seq: int = Field(ge=1, description="1, 2, 3... as printed: 'Cuenta 2'. Unique in the order.")
+    seq: Count = Field(description="1, 2, 3... as printed: 'Cuenta 2'. Unique in the order.")
     label: Text | None = Field(default=None, description="Fixed when the check is created.")
     equal_part: EqualPart | None = Field(
         default=None,
