@@ -79,7 +79,7 @@ pub fn query(connection: &Connection, sql: &str, params: &[Value]) -> Result<Vec
     let mut statement = connection.prepare(sql).map_err(|e| e.to_string())?;
     let names: Vec<String> = statement
         .column_names()
-        .iter()
+        .into_iter()
         .map(|name| name.to_string())
         .collect();
     let mut rows = statement
