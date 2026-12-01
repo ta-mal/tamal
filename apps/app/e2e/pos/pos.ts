@@ -3,14 +3,15 @@ import type { Order, PosSnapshot, Role } from '@tamal/api-client';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { API_URL } from '../../playwright.config';
 import { es } from '../../src/strings';
-import { expect, signInAs } from '../fixtures';
+import { expect, navigation, signInAs } from '../fixtures';
 
 /**
  * Helpers for the browser tests of the POS screens (the floor of #164, the order of #165).
  *
  * The mock API is one server for every test, and some tests push orders to it (a copy of the
  * demo's order at table 4, an order at T3). So a test here only relies on what is its own:
- * the tables it opens itself, which live in its own browser and are never pushed.
+ * the tables it opens itself, which live in its own browser and are never pushed, and what it
+ * puts in its own snapshot (`withSnapshot`). Only the test of the pull itself pushes.
  */
 
 /** Signs in and waits for the floor with its tables: the snapshot is on the device. */
@@ -40,6 +41,61 @@ export async function openTable(page: Page, label: string, guests: number | null
   await expect(page.getByRole('heading', { level: 1, name: `Mesa ${label}` })).toBeVisible();
 }
 
+/**
+ * From an order back to the floor, leaving the order as it is: "Mesas" in the navigation, or,
+ * on a phone, where an order hides the navigation, the system's back. (The arrow at the top
+ * of an order is another thing: it frees a table that was opened and left empty.)
+ */
+export async function toFloor(page: Page): Promise<void> {
+  const link = navigation(page).getByRole('link', { name: 'Mesas' });
+  if (await link.isVisible()) await link.click();
+  else await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'Mesas' })).toBeVisible();
+}
+
+// ---- the order screen (#165) -----------------------------------------------------------------
+
+/** The button of a dish in the menu, by its exact name. */
+export function dish(page: Page, name: string): Locator {
+  return page.locator('.pos-item').filter({ has: page.getByText(name, { exact: true }) });
+}
+
+/** Chooses a category of the menu (a chip on a phone, a row of the list on a wide screen). */
+export async function category(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole('group', { name: es.pos.menu.categories })
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .click();
+}
+
+/**
+ * The ticket, wherever it is: beside the menu on a wide screen, or in the sheet that the bar
+ * under the menu opens. Opens that sheet when it has to.
+ */
+export async function ticket(page: Page): Promise<Locator> {
+  // The order's screen first: on the way there the floor is still what is on the page.
+  await expect(page.locator('.pos-order')).toBeVisible();
+  const beside = page.getByRole('complementary', { name: es.pos.ticket.title, exact: true });
+  if (await beside.isVisible()) return beside;
+  const sheet = page.getByRole('dialog', { name: new RegExp(`^${es.pos.ticket.title}`) });
+  if (!(await sheet.isVisible())) {
+    await page.locator('.pos-orderbar-sum').click();
+    await settled(sheet);
+  }
+  return sheet;
+}
+
+/** The row of a line of the ticket, by the dish's name. */
+export function line(within: Locator, name: string): Locator {
+  return within.locator('.pos-line').filter({ hasText: name });
+}
+
+/** The sheet of a dish, by the dish's name. */
+export function itemSheet(page: Page, name: string): Locator {
+  return page.getByRole('dialog', { name: new RegExp(`^${name}`) });
+}
+
+/** What the server hands a new device: the demo restaurant's menu, floor and open orders. */
 export async function snapshotOf(request: APIRequestContext): Promise<PosSnapshot> {
   const me = (await (await request.get(`${API_URL}/v1/me`)).json()) as {
     locations: { id: string }[];
@@ -48,6 +104,23 @@ export async function snapshotOf(request: APIRequestContext): Promise<PosSnapsho
     `${API_URL}/v1/pos/snapshot?location_id=${me.locations[0]?.id ?? ''}`,
   );
   return (await answer.json()) as PosSnapshot;
+}
+
+/**
+ * Changes the snapshot on its way to the device: a dish that is sold out, a name that does
+ * not fit. Only this page sees it; the server and the other tests are untouched. Call before
+ * signing in.
+ */
+export async function withSnapshot(
+  page: Page,
+  change: (snapshot: PosSnapshot) => void,
+): Promise<void> {
+  await page.route(/\/v1\/pos\/snapshot/, async (route) => {
+    const response = await route.fetch();
+    const snapshot = (await response.json()) as PosSnapshot;
+    change(snapshot);
+    await route.fulfill({ response, json: snapshot });
+  });
 }
 
 /** Another device pushes an order to the server: this device gets it with its next pull. */
@@ -88,17 +161,25 @@ export async function tooSmall(page: Page): Promise<string[]> {
 
 /**
  * Anything on screen that sticks out of the app to the right or to the left. What is inside a
- * row made to scroll sideways (the chips of a filter) is where it should be.
+ * row made to scroll sideways (the chips of a filter, the categories of the menu while they
+ * are a row) is where it should be.
  */
 export async function stickingOut(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const width = document.documentElement.clientWidth;
+    const inSidewaysRow = (element: HTMLElement) => {
+      if (element.closest('.chips:not(.chips-wrap)') !== null) return true;
+      const categories = element.closest('.pos-cats');
+      return categories !== null && getComputedStyle(categories).flexDirection === 'row';
+    };
+    const named = (element: Element | null) =>
+      element === null ? '' : `${element.tagName.toLowerCase()}.${element.className}`;
     return [...document.querySelectorAll<HTMLElement>('.app *, dialog[open] *')]
       .filter((element) => element.checkVisibility({ visibilityProperty: true }))
-      .filter((element) => !element.closest('.skip-link, .sr-only, .chips:not(.chips-wrap)'))
+      .filter((element) => !element.closest('.skip-link, .sr-only') && !inSidewaysRow(element))
       .map((element) => ({ element, box: element.getBoundingClientRect() }))
       .filter(({ box }) => box.width > 0 && (box.right > width + 0.5 || box.left < -0.5))
-      .map(({ element }) => `${element.tagName.toLowerCase()}.${element.className}`);
+      .map(({ element }) => `${named(element)} in ${named(element.parentElement)}`);
   });
 }
 
@@ -203,6 +284,15 @@ export async function painted(page: Page): Promise<void> {
     );
     await frame();
   });
+}
+
+/**
+ * Taps something that says it is unavailable (`aria-disabled`) and still answers a tap. The
+ * test runner refuses to; a finger does not. It is tapped where it is once it stops moving.
+ */
+export async function tapAnyway(target: Locator): Promise<void> {
+  await target.hover();
+  await target.click({ force: true });
 }
 
 /** axe-core on the page as it is: WCAG 2.2 AA and best practices. */

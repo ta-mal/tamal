@@ -27,6 +27,7 @@ export type PosErrorCode =
   | 'modifiers_too_many'
   | 'modifier_unavailable'
   /** Set-once facts: a line that was already sent or voided, a payment already reversed. */
+  | 'line_sent'
   | 'line_voided'
   | 'payment_reversed'
   /** A payment above what the check still owes, or cash handed over that does not cover it. */

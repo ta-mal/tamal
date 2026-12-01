@@ -1,6 +1,7 @@
-import { type MouseEvent, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { es } from '../strings';
 import { IconButton } from './Button';
+import { followKeyboard } from './keyboard';
 import { ToastSlot } from './ToastSlot';
 
 interface SheetProps {
@@ -42,6 +43,25 @@ export function Sheet({ open, onClose, title, subtitle, footer, children }: Shee
       dialog?.close();
     };
   }, []);
+
+  // While the sheet is open it is told how much of the page the on-screen keyboard covers
+  // (keyboard.ts), so it stays above the keyboard and the field being typed in is never
+  // under it.
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!open || !dialog) return;
+    const stop = followKeyboard((covered) => {
+      dialog.style.setProperty('--keyboard-inset', `${covered}px`);
+      const field = document.activeElement;
+      if (covered > 0 && field instanceof HTMLElement && dialog.contains(field)) {
+        field.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    return () => {
+      stop();
+      dialog.style.removeProperty('--keyboard-inset');
+    };
+  }, [open]);
 
   // The dialog element is the dimmed area; its content is the box inside. A tap that lands on
   // the dialog itself landed outside the box.

@@ -23,8 +23,9 @@ export function liveLines(order: Order): OrderLine[] {
 }
 
 /**
- * The guests asked for the bill: a pre-check was printed and nothing was added since. A dish
- * added afterwards puts the table back to "open", because that bill is no longer the bill.
+ * The guests asked for the bill: a pre-check was printed and the order did not change since.
+ * A dish added, taken off or cancelled afterwards puts the table back to "open", because that
+ * bill is no longer the bill.
  */
 export function billRequested(order: Order): boolean {
   let printed = Number.NEGATIVE_INFINITY;
@@ -32,7 +33,11 @@ export function billRequested(order: Order): boolean {
     if (event.kind === 'precheck_printed') printed = Math.max(printed, Date.parse(event.at));
   }
   if (printed === Number.NEGATIVE_INFINITY) return false;
-  return liveLines(order).every((line) => Date.parse(line.created_at) <= printed);
+  return (order.lines ?? []).every(
+    (line) =>
+      Date.parse(line.created_at) <= printed &&
+      (line.void == null || Date.parse(line.void.at) <= printed),
+  );
 }
 
 export function stageOf(order: Order): Stage {

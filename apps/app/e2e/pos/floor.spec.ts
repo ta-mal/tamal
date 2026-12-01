@@ -1,6 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { es, formatCentavos } from '../../src/strings';
-import { expect, navigation, SIZE_NAMES, SIZES, test } from '../fixtures';
+import { expect, SIZE_NAMES, SIZES, test } from '../fixtures';
 import {
   clippedText,
   openFloor,
@@ -10,6 +10,7 @@ import {
   snapshotOf,
   stickingOut,
   table,
+  toFloor,
   tooSmall,
 } from './pos';
 
@@ -18,9 +19,6 @@ import {
  * state, opening a table, the orders with no table, an order from another device, no network,
  * the keyboard, and the layout at every size.
  */
-
-const floorLink = (page: Parameters<typeof navigation>[0]) =>
-  navigation(page).getByRole('link', { name: 'Mesas' });
 
 test.describe('the floor', () => {
   test.use({ viewport: SIZES.tabletLandscape });
@@ -64,7 +62,7 @@ test.describe('the floor', () => {
     await expect(page.locator('.topbar-title small')).toContainText(es.pos.guests(4));
 
     // Back through the navigation: the order stays open, and the floor says whose it is.
-    await floorLink(page).click();
+    await toFloor(page);
     const one = table(page, '1');
     await expect(one).toContainText(es.pos.stage.open);
     await expect(one).toContainText(es.pos.you);
@@ -80,7 +78,7 @@ test.describe('the floor', () => {
   test('the number of guests can be skipped', async ({ page }) => {
     await openFloor(page);
     await openTable(page, '6', null);
-    await floorLink(page).click();
+    await toFloor(page);
     await expect(table(page, '6')).toContainText(es.pos.stage.open);
     await expect(table(page, '6')).not.toContainText('pers.');
   });
@@ -93,7 +91,7 @@ test.describe('the floor', () => {
       .getByRole('button', { name: '2', exact: true })
       .dblclick({ delay: 5 });
     await expect(page.getByRole('heading', { level: 1, name: 'Mesa 5' })).toBeVisible();
-    await floorLink(page).click();
+    await toFloor(page);
     await expect(table(page, '5')).toContainText(es.pos.guests(2));
     // One order: a table with two would say "2 cuentas".
     await expect(table(page, '5')).not.toContainText(es.pos.floor.orders(2));
@@ -102,7 +100,7 @@ test.describe('the floor', () => {
   test('a table opened by mistake is free again after going back', async ({ page }) => {
     await openFloor(page);
     await openTable(page, '3', 2);
-    await page.getByRole('button', { name: es.pos.orderStub.backToFloor }).first().click();
+    await page.getByRole('button', { name: es.pos.orderState.backToFloor }).first().click();
     await expect(page.locator('.toast')).toContainText(es.pos.floor.freed('Mesa 3'));
     await expect(table(page, '3')).toContainText(es.pos.stage.free);
   });
@@ -113,14 +111,14 @@ test.describe('the floor', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: es.pos.orderTitle.takeout }),
     ).toBeVisible();
-    await floorLink(page).click();
+    await toFloor(page);
     await page.getByRole('button', { name: es.pos.floor.counter }).click();
     await expect(
       page.getByRole('heading', { level: 1, name: es.pos.orderTitle.counter }),
     ).toBeVisible();
-    await floorLink(page).click();
+    await toFloor(page);
 
-    // Its own two: another test may push an order with no table to the same server.
+    // Its own two: other tests push orders with no table to the same server.
     const elsewhere = page.getByRole('region', { name: es.pos.floor.elsewhere });
     const mine = elsewhere.locator('.pos-card', { hasText: es.pos.you });
     await expect(mine).toHaveCount(2);
@@ -134,7 +132,7 @@ test.describe('the floor', () => {
   test('the filters: one area, and only my orders', async ({ page }) => {
     await openFloor(page);
     await openTable(page, 'T2', 2);
-    await floorLink(page).click();
+    await toFloor(page);
 
     const areas = page.getByRole('group', { name: es.pos.floor.areas });
     await areas.getByRole('button', { name: /^Terraza/ }).click();
@@ -187,7 +185,7 @@ test.describe('the floor', () => {
     await expect(page.locator('.conn')).toContainText(es.connection.offline);
 
     await openTable(page, '2', 3);
-    await floorLink(page).click();
+    await toFloor(page);
     await expect(table(page, '2')).toContainText(es.pos.stage.open);
     await expect(table(page, '2')).toContainText(es.pos.guests(3));
     // Saved on the device, waiting for the network.
@@ -198,9 +196,9 @@ test.describe('the floor', () => {
     await openFloor(page);
     await page.goto(`/venta/mesas/pedido/${crypto.randomUUID()}`);
     await expect(
-      page.getByRole('heading', { level: 2, name: es.pos.orderStub.missingTitle }),
+      page.getByRole('heading', { level: 2, name: es.pos.orderState.missingTitle }),
     ).toBeVisible();
-    await page.getByRole('button', { name: es.pos.orderStub.backToFloor }).last().click();
+    await page.getByRole('button', { name: es.pos.orderState.backToFloor }).last().click();
     await expect(page).toHaveURL('/venta/mesas');
   });
 });
@@ -251,7 +249,7 @@ test.describe('the floor with a keyboard', () => {
     // The first stop of the new screen is the way back.
     await page.keyboard.press(tab);
     await expect(
-      page.getByRole('button', { name: es.pos.orderStub.backToFloor }).first(),
+      page.getByRole('button', { name: es.pos.orderState.backToFloor }).first(),
     ).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(table(page, '3')).toContainText(es.pos.stage.free);
@@ -275,7 +273,7 @@ test.describe('the floor at every size', () => {
       await page.setViewportSize(SIZES[size]);
       await openFloor(page);
       await openTable(page, '2', 12);
-      await floorLink(page).click();
+      await toFloor(page);
       await expect(table(page, '2')).toContainText(es.pos.stage.open);
       expect(await stickingOut(page)).toEqual([]);
       expect(await tooSmall(page)).toEqual([]);
@@ -310,7 +308,7 @@ test.describe('the floor at every size', () => {
       await page.setViewportSize(viewport);
       await openFloor(page);
       await openTable(page, 'T1', 2);
-      await floorLink(page).click();
+      await toFloor(page);
       await expect(table(page, 'T1')).toContainText(es.pos.stage.open);
       expect(await stickingOut(page)).toEqual([]);
       expect(await tooSmall(page)).toEqual([]);
@@ -328,7 +326,7 @@ test.describe('the floor at every size', () => {
     await page.setViewportSize(SIZES.phone);
     await openFloor(page);
     await openTable(page, '2', 4);
-    await floorLink(page).click();
+    await toFloor(page);
     await expect(table(page, '2')).toContainText(es.pos.stage.open);
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '200%';

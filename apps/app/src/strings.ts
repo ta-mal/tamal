@@ -257,11 +257,18 @@ const platforms: Readonly<Record<PlatformKind, string>> = {
   web: 'Navegador',
 };
 
-// ---- The POS screens: the floor (#164) ----------------------------------------------------
+// ---- The POS screens: the floor (#164) and the order (#165) --------------------------------
 // A block of its own, so other work on this file never meets it in a merge.
 
 /** "1 mesa", "3 mesas". */
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const listEs = new Intl.ListFormat('es-MX', { style: 'long', type: 'conjunction' });
+const clockEs = new Intl.DateTimeFormat('es-MX', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 
 const pos = {
   /** What an order is called, by where it is served. */
@@ -293,11 +300,27 @@ const pos = {
     bill: 'Cuenta pedida',
     paying: 'Pago parcial',
   },
+  /** Facts side by side: "Ana · 3 pers. · 25 min". */
+  dots: (parts: readonly string[]) => parts.join(' · '),
+  /** Between how many and what: "2 × Taco al pastor". */
+  times: '×',
+  /** A note as the waiter wrote it. */
+  quoted: (text: string) => `“${text}”`,
+  /** An amount that is taken off: "−$25.00". */
+  minus: (amount: string) => `−${amount}`,
+  /** The time of day something happened: "13:42". */
+  clock: (iso: string) => clockEs.format(new Date(iso)),
   /** What a command of the local store refused, in words for the person at the screen. */
   errors: {
     device_not_ready: 'Este dispositivo todavía no tiene el menú. Conéctalo una vez a internet.',
     order_not_open: 'Esta cuenta ya está cerrada.',
     not_found: 'Eso ya no está en este dispositivo.',
+    item_unavailable: 'Ese platillo está agotado.',
+    modifiers_required: 'Falta elegir una opción obligatoria.',
+    modifiers_too_many: 'Elegiste más opciones de las que se permiten.',
+    modifier_unavailable: 'Una de las opciones ya no se ofrece. Revisa el platillo.',
+    line_sent: 'Ese artículo ya se envió. Para quitarlo hay que cancelarlo.',
+    line_voided: 'Ese artículo ya no está en la cuenta.',
     other: 'No se pudo guardar. Intenta de nuevo.',
   },
 
@@ -348,16 +371,133 @@ const pos = {
     discarded: (title: string) => `${title}: pedido descartado, no tenía artículos.`,
   },
 
-  /** The order screen until #165 builds it: the order was opened and can be found again. */
-  orderStub: {
-    title: 'Cuenta abierta',
-    body: 'Aquí se agregan los platillos. Esa pantalla llega con el siguiente paso.',
+  /** An order that cannot be worked on, and the way back. */
+  orderState: {
+    title: 'Cuenta',
     backToFloor: 'Volver a mesas',
     missingTitle: 'Esta cuenta no está en este dispositivo',
     missingBody: 'Puede que se haya cerrado en otro dispositivo.',
     closedTitle: 'Esta cuenta ya está cerrada',
     closedBody: 'Se cobró o se canceló. Para verla, busca el pedido en Reportes.',
-    head: (parts: readonly string[]) => parts.join(' · '),
+  },
+
+  // ---- The order screen (#165): the menu ----
+  menu: {
+    label: 'Menú',
+    search: 'Buscar platillo o bebida',
+    searchLabel: 'Buscar en el menú',
+    clearSearch: 'Borrar búsqueda',
+    categories: 'Categorías',
+    /** Read out after typing: how many dishes the search left. */
+    results: (n: number) => count(n, 'resultado', 'resultados'),
+    noResultsTitle: (query: string) => `Sin resultados para “${query}”`,
+    noResultsBody: 'Revisa cómo está escrito o busca por categoría.',
+    emptyTitle: 'El menú está vacío',
+    emptyBody: 'Los platillos se dan de alta en "Menú". Aparecen aquí en cuanto se sincronizan.',
+    soldOut: 'Agotado',
+    soldOutToast: (name: string) => `${name} está agotado.`,
+    /** Under a dish that asks for a choice: "Elige tortilla y tamaño". */
+    choose: (groups: readonly string[]) =>
+      `Elige ${listEs.format(groups.map((group) => group.toLowerCase()))}`,
+    /** Under a dish whose choices can all be skipped. */
+    optional: 'Con opciones',
+    /** On a dish's button: how many of it are on the order and not sent. */
+    unsentSpoken: (n: number) => `${n} sin enviar`,
+  },
+
+  // ---- The order screen: the ticket ----
+  ticket: {
+    title: 'Cuenta',
+    /** The button of the bar under the menu on a phone, which opens the ticket. */
+    see: 'Ver cuenta',
+    pieces: (n: number) => count(n, 'artículo', 'artículos'),
+    emptyTitle: 'La cuenta está vacía',
+    emptyBody: 'Toca un platillo del menú para agregarlo.',
+    sent: 'Enviado',
+    toSend: 'Por enviar',
+    /** "2 cocina": how many lines wait for a station. */
+    forStation: (lines: number, station: string) => `${lines} ${station.toLowerCase()}`,
+    sentTo: (station: string | null, time: string) =>
+      station === null ? `Enviado ${time}` : `${station} ${time}`,
+    cancelled: (time: string) => `Cancelado ${time}`,
+    authorizedBy: (name: string) => `autorizó ${name}`,
+    wasPrepared: 'ya preparado (merma)',
+    seat: (n: number) => `Lugar ${n}`,
+    quantity: 'Cantidad',
+    oneLess: (name: string) => `Quitar uno de ${name}`,
+    oneMore: (name: string) => `Agregar uno de ${name}`,
+    edit: 'Editar',
+    editSpoken: (name: string) => `Editar ${name}`,
+    remove: (name: string) => `Quitar ${name}`,
+    removed: (name: string) => `${name} quitado. No se había enviado.`,
+    undo: 'Deshacer',
+    /** Said to a screen reader after a dish is added: how many of it the order has now. */
+    added: (qty: string, name: string) => `${qty} × ${name} en la cuenta`,
+    locked: 'Esta cuenta ya tiene pagos. No se le pueden agregar artículos.',
+    total: 'Total',
+    tax: 'IVA incluido',
+    discount: 'Descuento',
+    paid: 'Pagado',
+    due: 'Por cobrar',
+    send: 'Enviar',
+    sendCount: (n: number) => `Enviar · ${n}`,
+    pay: 'Cobrar',
+    askBill: 'Pedir cuenta',
+    discountAction: 'Descuento',
+    /** The sheet of a line a station already has. */
+    lineTitle: (qty: string, name: string) => `${qty} × ${name}`,
+    lineSubtitle: (sent: string, amount: string) => `${sent} · ${amount}`,
+    /** In a line's options: several of one modifier. */
+    modifierTimes: (qty: number, name: string) => `${qty} × ${name}`,
+    lineOptions: (name: string) => `Opciones de ${name}`,
+    repeat: 'Repetir: agregar 1 más',
+    repeatHint: 'sin enviar',
+    repeated: (name: string) => `1 × ${name} agregado, sin enviar.`,
+    lineDiscount: 'Descuento o cortesía',
+    voidLine: 'Cancelar artículo',
+    /**
+     * What each step after this screen says until it is built (`POS_CHOICES.laterSteps`): the
+     * button is where it will be, and tapping it never does nothing.
+     */
+    later: {
+      send: 'Enviar a cocina todavía no está en esta versión. Lo que agregaste ya está guardado en la cuenta.',
+      pay: 'Cobrar todavía no está en esta versión.',
+      bill: 'Pedir la cuenta todavía no está en esta versión.',
+      discount: 'Los descuentos y cortesías todavía no están en esta versión.',
+      void: 'Cancelar un artículo ya enviado todavía no está en esta versión.',
+    },
+  },
+
+  // ---- The order screen: the sheet of a dish (its options, a note, how many) ----
+  item: {
+    /** Beside a group's name: what must or may be chosen. */
+    rule: (min: number, max: number) =>
+      min === 0
+        ? `Opcional · hasta ${max}`
+        : min === max
+          ? `Obligatorio · elige ${min}`
+          : `Obligatorio · elige de ${min} a ${max}`,
+    included: 'Incluido',
+    extra: (amount: string) => `+${amount}`,
+    noteFor: (station: string | null) =>
+      station === null ? 'Nota' : `Nota para ${station.toLowerCase()}`,
+    optional: 'Opcional',
+    notePlaceholder: 'Otra indicación',
+    noteLabel: 'Nota',
+    /** Notes one tap away. Tapping one adds it to the note, tapping it again takes it off. */
+    quickNotes: ['Sin cebolla', 'Sin cilantro', 'Sin salsa', 'Bien dorado'],
+    seat: 'Lugar en la mesa',
+    seatNone: 'Sin lugar',
+    seatN: (n: number) => String(n),
+    seatSpoken: (n: number) => `Lugar ${n}`,
+    quantity: 'Cantidad',
+    less: 'Menos',
+    more: 'Más',
+    add: 'Agregar',
+    save: 'Guardar',
+    remove: 'Quitar',
+    subtitle: (price: string, station: string | null) =>
+      station === null ? price : `${price} · ${station}`,
   },
 };
 
