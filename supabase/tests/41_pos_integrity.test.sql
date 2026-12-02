@@ -315,7 +315,7 @@ select lives_ok($$update public.pos_check set label = 'Niños', fiscal_status = 
 select lives_ok($$delete from public.pos_check where id = 'c4ec0000-0000-7000-8000-000000000003'$$, 'a check nothing points at leaves the order');
 
 -- lines
-insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, unit_price, tax_rate, modifiers, created_at_device, created_by, device_id, gross, discount_total, net, tax)
+insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, price, tax_rate, modifiers, created_at_device, created_by, device_id, gross, discount_total, net, tax)
   values (:L1, :TA, :A1, :O1, :C1, gen_random_uuid(), 'Taco al pastor', 2, 2800, 0.16,
           '[{"group_id":"60d00000-0000-7000-8000-000000000001","option_id":"0b710000-0000-7000-8000-000000000001","name":"Sin cebolla","price_delta":0,"qty":1}]',
           now(), gen_random_uuid(), gen_random_uuid(), 5600, 0, 5600, 772);
@@ -336,7 +336,7 @@ end $$;
 select is(pg_temp.line('{}'), 'OK', 'a second line like the first');
 select is(pg_temp.line('{"qty": 0}'), 'ERR 23514', 'a line has a quantity above 0');
 select is(pg_temp.line('{"qty": 0.125}'), 'OK', 'a line can be a fraction (sold by weight)');
-select is(pg_temp.line('{"unit_price": -1}'), 'ERR 23514', 'a unit price is not negative');
+select is(pg_temp.line('{"price": -1}'), 'ERR 23514', 'a unit price is not negative');
 select is(pg_temp.line('{"seat": 0}'), 'ERR 23514', 'seats are numbered from 1');
 select is(pg_temp.line('{"name": " "}'), 'ERR 23514', 'a line needs a name with a visible character');
 select is(pg_temp.line('{"modifiers": {}}'), 'ERR 23514', 'modifiers is a list');
@@ -353,7 +353,7 @@ select is(pg_temp.line('{"void_at": "2026-12-01T20:00:00Z", "void_by": "57aff000
 
 -- what may change on a line (merge rules)
 select throws_ok($$update public.pos_order_line set qty = 3 where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.qty cannot change once written', 'the quantity of a line is fixed');
-select throws_ok($$update public.pos_order_line set unit_price = 1 where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.unit_price cannot change once written', 'its price is fixed');
+select throws_ok($$update public.pos_order_line set price = 1 where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.price cannot change once written', 'its price is fixed');
 select throws_ok($$update public.pos_order_line set menu_item_id = gen_random_uuid() where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', null, 'its item is fixed');
 select throws_ok($$update public.pos_order_line set modifiers = '[]' where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', null, 'its modifiers are fixed');
 select throws_ok($$update public.pos_order_line set name = 'Otro', note = 'x' where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.name cannot change once written', 'its name and note are fixed');
@@ -798,7 +798,7 @@ select is(pg_temp.moved($$insert into public.pos_check (id, tenant_id, location_
   'new checks give each of their orders one new number, however many checks the statement wrote');
 select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003') or pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000004'), 'the orders carry those numbers');
 select is(pg_temp.moved($$update public.pos_check set total = 100 where id = 'c4ec0000-0000-7000-8000-000000000007'$$), 1::bigint, 'a changed check gives its order a new number');
-select is(pg_temp.moved($$insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, unit_price, tax_rate, created_at_device, created_by, device_id, gross, discount_total, net, tax)
+select is(pg_temp.moved($$insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, price, tax_rate, created_at_device, created_by, device_id, gross, discount_total, net, tax)
   values ('11ae0000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'c4ec0000-0000-7000-8000-000000000007', gen_random_uuid(), 'Taco', 1, 2800, 0.16, now(), gen_random_uuid(), gen_random_uuid(), 2800, 0, 2800, 386)$$), 1::bigint, 'a new line gives its order a new number');
 select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003'), 'the order carries it');
 select is(pg_temp.moved($$update public.pos_order_line set sent_at = now() where id = '11ae0000-0000-7000-8000-000000000007'$$), 1::bigint, 'so does a line sent to its station');

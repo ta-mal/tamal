@@ -111,7 +111,7 @@ begin
   insert into public.pos_order (id, tenant_id, location_id, business_date, folio, channel, status, opened_at, opened_by, assigned_to, device_id, client_updated_at, change_seq)
     values (o, tenant, loc, '2026-12-01', tag, 'dine_in', 'open', now(), who, who, dev, now(), 1);
   insert into public.pos_check (id, tenant_id, location_id, order_id, seq, label) values (c, tenant, loc, o, 1, tag);
-  insert into public.pos_order_line (tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, unit_price, tax_rate, created_at_device, created_by, device_id, gross, discount_total, net, tax)
+  insert into public.pos_order_line (tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, price, tax_rate, created_at_device, created_by, device_id, gross, discount_total, net, tax)
     values (tenant, loc, o, c, app.uuid_v7(), tag, 1, 2800, 0.16, now(), who, dev, 2800, 0, 2800, 386);
   insert into public.pos_payment (tenant_id, location_id, order_id, check_id, shift_id, method, amount, reference, created_at_device, created_by, device_id)
     values (tenant, loc, o, c, s, 'cash', 2800, tag, now(), who, dev);
