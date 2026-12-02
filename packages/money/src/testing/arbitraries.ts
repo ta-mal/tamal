@@ -60,6 +60,8 @@ interface LineSeed {
   modifiers: { delta: number | undefined; qty: number | undefined }[];
   discount: DiscountSeed | null;
   voided: boolean;
+  /** Another line replaced it and counts in its place (`superseded_by`). */
+  superseded: boolean;
   checkPick: number;
   secondsLater: number;
 }
@@ -172,6 +174,7 @@ function aLine(large: boolean): fc.Arbitrary<LineSeed> {
     ),
     discount: aDiscount(large),
     voided: oneIn(10),
+    superseded: oneIn(12),
     checkPick: fc.nat(1000),
     secondsLater: fc.integer({ min: 0, max: 2 }),
   });
@@ -297,6 +300,17 @@ function build(seed: OrderSeed): Order {
       amounts: noAmounts(),
     };
   });
+  // A superseded line comes with the line that replaced it, as the server works it out: the
+  // next line, when neither was voided and the first is not itself a replacement (a family
+  // of two, of which the later one counts).
+  for (let n = 0; n + 1 < lines.length; n += 1) {
+    const old = lines[n];
+    const next = lines[n + 1];
+    if (old === undefined || next === undefined || seed.lines[n]?.superseded !== true) continue;
+    if (old.void != null || next.void != null || old.replaces_line_id != null) continue;
+    lines[n] = { ...old, superseded_by: next.id };
+    lines[n + 1] = { ...next, replaces_line_id: old.id };
+  }
 
   const payments: Payment[] = seed.payments.map((payment, n) => {
     const tip = payment.tip ?? 0;

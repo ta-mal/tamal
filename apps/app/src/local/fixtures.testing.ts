@@ -59,7 +59,13 @@ export const PEOPLE: PosStaff[] = [
     role: 'waiter',
     permissions: ['pos.sell', 'pos.pay'],
     is_active: true,
-    pin: { algo: 'pbkdf2-sha256', iterations: 100_000, salt_b64: 'c2FsdA==', hash_b64: 'aGFzaA==' },
+    pin: {
+      algo: 'pbkdf2-sha256+device-key',
+      digits: 4,
+      iterations: 100_000,
+      salt_b64: 'c2FsdHNhbHRzYWx0c2FsdA==',
+      hash_b64: 'aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g=',
+    },
   },
   {
     id: STAFF[1],
@@ -93,6 +99,7 @@ export function snapshotOf(more: Partial<PosSnapshot> = {}): PosSnapshot {
   return {
     cursor: '10',
     generated_at: new Date(T0).toISOString(),
+    tenant: { id: id(1, 9), name: 'Taquería de prueba' },
     location: { ...LOCATION, receipt: { legal_name: 'Taquería de prueba SA de CV' } },
     settings: SETTINGS,
     menu_categories: CATEGORIES,

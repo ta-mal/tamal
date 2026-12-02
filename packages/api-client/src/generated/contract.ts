@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.3.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.4.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.3.0';
+export const API_VERSION = '0.4.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -67,6 +67,7 @@ export const OPERATION_ACCESS = {
   getExpense: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getExpenseCategory: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getFile: { auth: 'userAuth', permission: null, idempotencyKey: false },
+  getHealth: { auth: null, permission: null, idempotencyKey: false },
   getIncomeStatement: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getIngredient: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   getIngredientPriceHistory: {
@@ -81,6 +82,7 @@ export const OPERATION_ACCESS = {
   getModifierGroup: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   getOrder: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   getPayrollEntry: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
+  getPosShiftReport: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPosSnapshot: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPurchase: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
   getRecipe: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
@@ -123,14 +125,16 @@ export const OPERATION_ACCESS = {
   listSuppliers: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
   listTables: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   listWaste: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
+  lookUpPairingCode: { auth: null, permission: null, idempotencyKey: false },
   pairDevice: { auth: null, permission: null, idempotencyKey: false },
   pullPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
-  pushPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
+  pushPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
   reversePurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   revokeDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   saveCountLines: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
   setStaffPin: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
   startCount: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: true },
+  startPinSession: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   updateArea: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
   updateExpense: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },
   updateExpenseCategory: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },

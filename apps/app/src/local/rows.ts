@@ -167,8 +167,14 @@ export function putState(key: StateKey, value: string): SqlStatement {
 
 // The working documents ------------------------------------------------------------------------
 
+/**
+ * The kinds of document this store keeps and pushes. A push can also carry PIN sessions
+ * (contract 0.4), which the device does not write yet.
+ */
+export type DocumentEntity = Exclude<PushEntity, 'pin_session'>;
+
 /** The table of each kind of document a device pushes. */
-export const DOCUMENT_TABLE: Readonly<Record<PushEntity, string>> = {
+export const DOCUMENT_TABLE: Readonly<Record<DocumentEntity, string>> = {
   order: 'pos_order',
   shift: 'pos_shift',
   cash_movement: 'pos_cash_movement',
@@ -179,7 +185,7 @@ export const DOCUMENT_TABLE: Readonly<Record<PushEntity, string>> = {
  * Everything that writes holds the store's write lock, so this never fires; it is there for
  * the day something writes without it, which must fail loudly instead of losing a change.
  */
-export function expectRev(entity: PushEntity, id: string, rev: number): SqlStatement {
+export function expectRev(entity: DocumentEntity, id: string, rev: number): SqlStatement {
   return {
     sql: `UPDATE write_guard SET holds =
             (SELECT COUNT(*) FROM ${DOCUMENT_TABLE[entity]} WHERE id = ? AND local_rev = ?)`,
@@ -320,7 +326,7 @@ export function updateCashMovement(movement: CashMovement, rev: number): SqlStat
  * that is still waiting was made. A change also clears an earlier refusal: the document is
  * not the one the server refused any more.
  */
-export function markPending(entity: PushEntity, id: string, rev: number, nowMs: number) {
+export function markPending(entity: DocumentEntity, id: string, rev: number, nowMs: number) {
   return [
     {
       sql: `UPDATE outbox SET rev = ?, changed_ms = ?, attempts = 0, error = NULL

@@ -1,6 +1,8 @@
+import type { DecimalString, Order } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { isPosError } from './errors';
-import { addLine, recordTicket, reopenOrder, setGuests } from './orders';
+import { mergeOrder } from './merge';
+import { addLine, recordTicket, reopenOrder, sendLines, setGuests } from './orders';
 import { device, GROUPS, id, ITEMS, open, play } from './testing/sim';
 
 /**
@@ -46,6 +48,57 @@ describe('a line', () => {
     expect(
       refusal(() => addLine(order, { item: long, groups: GROUPS, options: [] }, on.actor)),
     ).toBe('invalid');
+  });
+});
+
+describe('a line nobody sent yet is changed by replacing it (contract 0.4)', () => {
+  const taco = { item: dish(0), groups: GROUPS, options: TORTILLA };
+  const counting = (order: Order) =>
+    (order.lines ?? []).filter((line) => line.void == null && line.superseded_by == null);
+
+  it('leaves one line that counts, also when two devices changed the same one', () => {
+    const mine = device(0);
+    const base = addLine(open(mine), taco, mine.actor);
+    const old = base.lines?.[0];
+    if (old === undefined) throw new Error('the order has a line');
+
+    mine.actor.now += 1000;
+    const two = addLine(
+      base,
+      { ...taco, qty: '2' as DecimalString, replacesLineId: old.id },
+      mine.actor,
+    );
+    const [first, second] = two.lines ?? [];
+    expect(first?.void ?? null).toBeNull(); // replaced, not voided
+    expect([first?.superseded_by, second?.replaces_line_id]).toEqual([second?.id, old.id]);
+    expect(two.totals.total).toBe(second?.amounts.net);
+    expect(first?.amounts.net).toBe(0);
+
+    // another device changed the same line a moment later, from the same starting point
+    const theirs = device(1, mine.actor.now + 1000);
+    const three = addLine(
+      base,
+      { ...taco, qty: '3' as DecimalString, replacesLineId: old.id },
+      theirs.actor,
+    );
+    const both = mergeOrder(two, three);
+    expect(mergeOrder(three, two)).toEqual(both);
+    expect(both.lines).toHaveLength(3);
+    expect(counting(both).map((line) => line.id)).toEqual([three.lines?.[1]?.id]);
+    expect(both.totals.total).toBe(three.totals.total);
+
+    // only the line that counts goes to the kitchen
+    const sent = sendLines(both, undefined, mine.actor);
+    expect(
+      (sent.lines ?? []).filter((line) => line.sent_at != null).map((line) => line.id),
+    ).toEqual(counting(both).map((line) => line.id));
+  });
+
+  it('refuses to replace a line the order does not have', () => {
+    const on = device(0);
+    expect(
+      refusal(() => addLine(open(on), { ...taco, replacesLineId: id(2, 999) }, on.actor)),
+    ).not.toBeNull();
   });
 });
 

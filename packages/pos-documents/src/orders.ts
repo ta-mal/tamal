@@ -167,6 +167,9 @@ function eventOf(stamp: Stamp, kind: OrderEventKind, extra: EventExtra = {}): Or
     at: stamp.at,
     by: stamp.by,
     authorized_by: extra.authorizedBy ?? null,
+    // The proof that the PIN of `authorized_by` was typed (contract section 5.7). The
+    // caller that asks for the PIN writes it; until it does, the server flags the act.
+    authorization_proof: null,
     device_id: stamp.deviceId,
     reason_code: extra.reasonCode == null ? null : reasonCode(extra.reasonCode),
     note: textOrNull(extra.note, 500, 'the note'),
@@ -284,6 +287,11 @@ export interface LineInput {
   seat?: number | null;
   /** The check it goes on. Left out: the first check of the split. */
   checkId?: string;
+  /**
+   * The line this one is made to replace: how a line nobody sent yet is changed (another
+   * quantity, other options). The old line is left as it is; it stops counting by itself.
+   */
+  replacesLineId?: string | null;
 }
 
 function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
@@ -362,6 +370,10 @@ export function addLine(order: Order, input: LineInput, actor: Actor): Order {
     device_id: stamp.deviceId,
     sent_at: null,
     void: null,
+    // To change a line nobody sent yet: a new line that names it. The old one is not voided;
+    // of the two, the merge lets one count (contract section 5.1, rule 10).
+    replaces_line_id: input.replacesLineId == null ? null : lineOf(order, input.replacesLineId).id,
+    superseded_by: null,
     discount: null,
     changed_at: { check: null, discount: null },
     amounts: { gross: ZERO, discount: ZERO, net: ZERO, tax: ZERO },
@@ -386,6 +398,9 @@ export function voidLine(order: Order, lineId: string, input: VoidLine, actor: A
       at: stamp.at,
       by: stamp.by,
       authorized_by: input.authorizedBy ?? null,
+      // The proof that the PIN of `authorized_by` was typed (contract section 5.7). The
+      // caller that asks for the PIN writes it; until it does, the server flags the act.
+      authorization_proof: null,
       reason_code: reasonCode(input.reasonCode),
       note: textOrNull(input.note, 500, 'the note'),
       was_prepared: input.wasPrepared,
@@ -399,7 +414,8 @@ export function voidLine(order: Order, lineId: string, input: VoidLine, actor: A
 /**
  * Marks lines as sent to their station (the kitchen, the bar). Set once: a line that was
  * already sent keeps its first instant. Left out, `lineIds` means every line not yet sent.
- * Nothing to send: the order comes back unchanged.
+ * A line that another replaced (`superseded_by`) is never sent: the kitchen makes the line
+ * that counts. Nothing to send: the order comes back unchanged.
  */
 export function sendLines(
   order: Order,
@@ -411,7 +427,7 @@ export function sendLines(
   const wanted = lineIds === undefined ? null : new Set(lineIds.map((id) => lineOf(order, id).id));
   const sent: string[] = [];
   const lines = (order.lines ?? []).map((line) => {
-    if (line.sent_at != null || line.void != null) return line;
+    if (line.sent_at != null || line.void != null || line.superseded_by != null) return line;
     if (wanted !== null && !wanted.has(line.id)) return line;
     sent.push(line.id);
     return { ...line, sent_at: stamp.at };
@@ -441,6 +457,9 @@ function discountOf(input: DiscountInput, stamp: Stamp): Discount {
     at: stamp.at,
     by: stamp.by,
     authorized_by: input.authorizedBy ?? null,
+    // The proof that the PIN of `authorized_by` was typed (contract section 5.7). The
+    // caller that asks for the PIN writes it; until it does, the server flags the act.
+    authorization_proof: null,
   };
 }
 
@@ -763,6 +782,9 @@ export function reversePayment(
       at: stamp.at,
       by: stamp.by,
       authorized_by: reason.authorizedBy ?? null,
+      // The proof that the PIN of `authorized_by` was typed (contract section 5.7). The
+      // caller that asks for the PIN writes it; until it does, the server flags the act.
+      authorization_proof: null,
       reason_code: reasonCode(reason.reasonCode),
       note: textOrNull(reason.note, 500, 'the note'),
     },

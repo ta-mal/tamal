@@ -21,6 +21,8 @@
  * 9. The gross of a check or an order is its total plus its discount: what it would cost with
  *    no discount.
  * 10. A suggested tip is a percent of the total (with IVA, after discounts), rounded half up.
+ * 11. A line counts unless it was voided or superseded (`superseded_by`). One that does not
+ *     count keeps its gross for the trail and adds nothing.
  *
  * What Python gets from its models, this file checks by hand (the `read...` functions): a
  * fact the server would refuse throws a `MoneyError` here, so a wrong amount is never computed
@@ -305,6 +307,11 @@ export function discountAmount(base: Centavos, discount: Discount | null | undef
   return carried(amount, 'discount') as Centavos;
 }
 
+/** A line counts unless it was voided, or superseded by a line that replaced it. */
+export function counts(line: OrderLine): boolean {
+  return line.void == null && line.superseded_by == null;
+}
+
 /** Paid: it has a live payment and nothing is due. A reversal makes it open again. */
 export function checkStatus(totals: Totals): CheckStatus {
   return totals.paid > 0 && totals.due <= 0 ? 'paid' : 'open';
@@ -350,7 +357,7 @@ export function computeOrder(order: Order): Order {
     return { line, facts, gross: grossExact(facts) };
   });
   const live = rows
-    .filter((row) => row.line.void == null)
+    .filter((row) => counts(row.line))
     .map((row) => {
       const ownDiscount = discountExact(row.gross, row.facts.discount);
       return { row, ownDiscount, afterOwn: row.gross - ownDiscount };
@@ -377,7 +384,8 @@ export function computeOrder(order: Order): Order {
   });
   const lines: OrderLine[] = rows.map(({ line, gross }) => ({
     ...line,
-    // A voided line has no entry: it keeps its gross for the trail and adds nothing.
+    // A line that does not count (voided, or superseded) has no entry: it keeps its gross
+    // for the trail and adds nothing.
     amounts: lineAmounts(amountsOf.get(line) ?? { gross, discount: 0n, net: 0n, tax: 0n }),
   }));
   const whole = sumOf([...amountsOf.values()]);

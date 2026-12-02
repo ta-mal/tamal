@@ -165,7 +165,9 @@ describe('a call', () => {
     expectTypeOf<'createMenuCategory'>().toExtend<IdempotentOperation>();
     expectTypeOf<'createExpense'>().toExtend<IdempotentOperation>();
     expectTypeOf<'getMe'>().not.toExtend<IdempotentOperation>();
-    expectTypeOf<'pushPosChanges'>().not.toExtend<IdempotentOperation>();
+    // A push takes one too since contract 0.4: the key stands for its documents.
+    expectTypeOf<'pushPosChanges'>().toExtend<IdempotentOperation>();
+    expectTypeOf<'pullPosChanges'>().not.toExtend<IdempotentOperation>();
 
     void api.call('createMenuCategory', { body: { name: 'Postres' }, idempotencyKey: 'k' });
     // @ts-expect-error a read is not retried with a key

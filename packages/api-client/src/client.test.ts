@@ -179,14 +179,26 @@ describe('Idempotency-Key', () => {
     const { api, sent } = setup([]);
     await api.call('getMe');
     await api.call('updateMenuCategory', { path: { id: 'c1' }, body: { name: 'Postres' } });
-    // Safe to repeat by design (contract section 5), so the contract gives it no key.
-    await api.call('pushPosChanges', {
-      body: { device_id: 'd1', location_id: 'loc1', sent_at: '2026-12-01T12:00:00Z' },
-    });
+    await api.call('pullPosChanges', { query: { location_id: 'loc1', cursor: '0' } });
     expect(sent.map((request) => request.headers.has('Idempotency-Key'))).toEqual([
       false,
       false,
       false,
+    ]);
+  });
+
+  it('goes with a push: one key for one set of documents (contract 0.4)', async () => {
+    const { api, sent } = setup([]);
+    const body = { device_id: 'd1', location_id: 'loc1', sent_at: '2026-12-01T12:00:00Z' };
+    // The outbox names its own key and repeats it for the same documents.
+    await api.call('pushPosChanges', { body, idempotencyKey: 'batch-7' });
+    await api.call('pushPosChanges', {
+      body: { ...body, sent_at: '2026-12-01T12:00:05Z' },
+      idempotencyKey: 'batch-7',
+    });
+    expect(sent.map((request) => request.headers.get('Idempotency-Key'))).toEqual([
+      'batch-7',
+      'batch-7',
     ]);
   });
 

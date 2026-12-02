@@ -172,7 +172,7 @@ describe.skipIf(!canStart)('against the mock API', () => {
     );
     expect(menu.modifierGroups).toHaveLength(served.modifier_groups.length);
     const staff = await local.read(q.staff());
-    expect(staff.some((person) => person.pin?.algo === 'pbkdf2-sha256')).toBe(true);
+    expect(staff.some((person) => person.pin?.algo === 'pbkdf2-sha256+device-key')).toBe(true);
     const floor = await local.read(q.floor());
     expect(floor.areas.flatMap((area) => area.tables)).toHaveLength(served.tables.length);
     expect((await local.read(q.location()))?.timezone).toBe('America/Mexico_City');
@@ -240,7 +240,7 @@ describe.skipIf(!canStart)('against the mock API', () => {
 
     const answer = await one.push();
     expect(answer.results).toEqual([
-      { entity: 'order', id: opened.id, outcome: 'applied', flags: [], message: null },
+      { entity: 'order', id: opened.id, outcome: 'applied', flags: [], code: null, message: null },
     ]);
     expect((await one.local.read(q.outbox())).count).toBe(0);
 

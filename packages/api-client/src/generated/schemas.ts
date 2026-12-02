@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.3.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.4.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -179,7 +179,8 @@ export type SyncFlag =
   | 'shift_closed'
   | 'clock_skew'
   | 'duplicate_folio'
-  | 'sync_conflict';
+  | 'sync_conflict'
+  | 'identity_unverified';
 export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correction';
 /**
  * Cash that enters or leaves the drawer outside a sale. Append-only.
@@ -187,6 +188,7 @@ export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correcti
 export interface CashMovement {
   /** Always positive, except a correction: its signed effect on the drawer. */
   amount: Centavos;
+  authorization_proof?: string | null;
   authorized_by?: string | null;
   corrects_id?: string | null;
   created_at: string;
@@ -346,13 +348,37 @@ export type Permission =
   | 'reports.read'
   | 'alerts.read';
 /**
- * Lets a paired device check a PIN with no network. The PIN itself never leaves the server.
+ * Lets one paired device check a PIN with no network. Made for that device: it needs the
+ * verifier key the device got when it was paired (`PairResponse.verifier_key_b64`), so a
+ * copy of the device's database alone tests no guess. `tamal_contracts.pin` has the sums.
+ * The PIN itself never leaves the server.
  */
 export interface PinVerifier {
-  algo?: 'pbkdf2-sha256';
+  algo?: 'pbkdf2-sha256+device-key';
+  /**
+   * How many digits the PIN has.
+   * @minimum 4
+   * @maximum 6
+   */
+  digits: number;
+  /**
+   * HMAC-SHA-256(verifier key, 'tamal/pin-verifier/v1' + PBKDF2(PIN)): 32 bytes.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]+={0,2}$
+   */
   hash_b64: string;
-  /** @minimum 100000 */
+  /**
+   * PBKDF2 rounds. Outside these bounds: refuse it.
+   * @minimum 100000
+   * @maximum 5000000
+   */
   iterations: number;
+  /**
+   * 16 bytes or more.
+   * @minLength 24
+   * @pattern ^[A-Za-z0-9+/]+={0,2}$
+   */
   salt_b64: string;
 }
 
@@ -657,7 +683,10 @@ export interface DenominationCount {
 export type DevicePlatform = 'ios' | 'android' | 'macos' | 'windows' | 'web';
 export interface Device {
   app_version: string;
-  /** Short code unique in the location; starts every folio this device issues. */
+  /**
+   * 1 to 6 capitals or digits, unique in the location and never reused; starts every folio this device issues.
+   * @pattern ^[A-Z0-9]{1,6}$
+   */
   folio_prefix: string;
   id: string;
   last_seen_at?: string | null;
@@ -681,6 +710,7 @@ export interface Discount {
   /** Only for kind = amount. */
   amount?: Centavos | null;
   at: string;
+  authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
   kind: DiscountKind;
@@ -746,6 +776,8 @@ export interface DishCostDetail {
 
 export type ErrorCode =
   | 'unauthenticated'
+  | 'device_revoked'
+  | 'session_expired'
   | 'forbidden'
   | 'not_found'
   | 'validation_error'
@@ -755,6 +787,11 @@ export type ErrorCode =
   | 'plan_limit_reached'
   | 'upgrade_required'
   | 'rate_limited'
+  | 'payload_too_large'
+  | 'pairing_code_invalid'
+  | 'pairing_code_expired'
+  | 'pairing_code_used'
+  | 'unavailable'
   | 'internal';
 export interface ErrorDetail {
   field?: string | null;
@@ -851,6 +888,16 @@ export interface ExpenseUpdate {
 }
 
 export type Granularity = 'day' | 'week' | 'month' | 'total';
+/**
+ * The answer of the one operation that needs no token: the server is there.
+ */
+export interface Health {
+  api_version: string;
+  min_app_version: string;
+  server_time: string;
+  status?: 'ok';
+}
+
 export interface StatementLines {
   /** Centavos, >= 0. */
   card_fees: Centavos;
@@ -1027,6 +1074,7 @@ export interface LineModifier {
 
 export interface LineVoid {
   at: string;
+  authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
   note?: string | null;
@@ -1048,8 +1096,10 @@ export interface ReceiptHeader {
   footer?: string | null;
   legal_name?: string | null;
   phone?: string | null;
+  /** The postal code the sale is issued from ('lugar de expedición'), as an invoice needs it. */
+  place_of_issue?: string | null;
   rfc?: string | null;
-  /** The tax regime as it is printed under the RFC: the SAT code and its name. */
+  /** The tax regime: its code in the SAT's catalog (c_RegimenFiscal), the same one an invoice carries. */
   tax_regime?: string | null;
   /** The name people know the place by ('nombre comercial'): the first line of a receipt. None: the location's name is printed. */
   trade_name?: string | null;
@@ -1112,6 +1162,7 @@ export interface LocationUpdate {
   version?: number | null;
 }
 
+export type SessionKind = 'account' | 'pin';
 export interface TenantRef {
   id: string;
   /**
@@ -1136,12 +1187,17 @@ export interface UserRef {
  */
 export interface Me {
   all_locations: boolean;
+  /** For a PIN session: the device it was opened on. */
+  device_id?: string | null;
   locations: LocationRef[];
+  /** What this session may call. A PIN session has its role's permissions less the ones that need an account (`PIN_SESSION_EXCLUDED_PERMISSIONS`). */
   permissions: Permission[];
   role: Role;
+  session?: SessionKind;
   /** Set when this login is also a POS person. */
   staff_id?: string | null;
   tenant: TenantRef;
+  /** For a PIN session: the staff member (their staff id and first name). */
   user: UserRef;
 }
 
@@ -1296,6 +1352,7 @@ export type OrderEventData = { [key: string]: JsonValue };
  */
 export interface OrderEvent {
   at: string;
+  authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
   data?: OrderEventData;
@@ -1308,7 +1365,8 @@ export interface OrderEvent {
 
 /**
  * One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
- * after creation: to change it, void the line and add another.
+ * after creation. To change a line nobody sent yet, add another that names it
+ * (`replaces_line_id`); to change one a station received, void it and add another.
  */
 export interface OrderLine {
   amounts: LineAmounts;
@@ -1329,12 +1387,16 @@ export interface OrderLine {
   note?: string | null;
   /** Above 0. Decimal for items sold by weight. */
   qty: DecimalString;
+  /** The line this one was made to replace (another quantity, other options): how a line that was not sent yet is changed. Part of what the line is: fixed. */
+  replaces_line_id?: string | null;
   seat?: number | null;
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
   /** The item's short name when it was sold (`MenuItem.short_name`): what a kitchen ticket prints. None: the ticket prints `name`. */
   short_name?: string | null;
   station_id?: string | null;
+  /** Computed, like the amounts: the line that counts in this one's place, when lines replaced one another. A superseded line counts for nothing, like a voided one, and is not sent to a station. */
+  superseded_by?: string | null;
   /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
   tax_rate: DecimalString;
   /** With IVA, without modifiers. */
@@ -1345,6 +1407,7 @@ export interface OrderLine {
 
 export interface PaymentReversal {
   at: string;
+  authorization_proof?: string | null;
   authorized_by?: string | null;
   by: string;
   note?: string | null;
@@ -1836,7 +1899,7 @@ export interface PairRequest {
   app_version: string;
   /** @pattern ^[0-9]{6}$ */
   code: string;
-  /** Generated once by the device and kept forever. */
+  /** Generated once by the device and kept forever. The same code from the same `device_id` gets the same answer again until the code expires, so a lost answer does not spend the code. */
   device_id: string;
   /**
    * @minLength 1
@@ -1848,8 +1911,17 @@ export interface PairRequest {
 
 export interface PairResponse {
   device: Device;
-  /** Bearer token for /v1/pos/*. Shown once; store it safely. */
+  /** Bearer token for /v1/pos/*. It does not expire: it stops working when the device is un-paired or paired again. Keep it in the device's protected store. */
   device_token: string;
+  location: LocationRef;
+  tenant: TenantRef;
+  /**
+   * 32 random bytes, for this device only. PIN verifiers and PIN proofs need it. Keep it in the protected store beside the token: never in the database, a preference, a log or a backup.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]+={0,2}$
+   */
+  verifier_key_b64: string;
 }
 
 export interface PairingCode {
@@ -1861,6 +1933,20 @@ export interface PairingCode {
 
 export interface PairingCodeCreate {
   location_id: string;
+}
+
+/**
+ * What a pairing code is for, so the device can show it before the code is spent.
+ */
+export interface PairingCodeInfo {
+  expires_at: string;
+  location: LocationRef;
+  tenant: TenantRef;
+}
+
+export interface PairingCodeLookup {
+  /** @pattern ^[0-9]{6}$ */
+  code: string;
 }
 
 export interface PayrollEntryCreate {
@@ -1880,6 +1966,28 @@ export interface PayrollEntryUpdate {
   period_end?: string | null;
   period_start?: string | null;
   version?: number | null;
+}
+
+/**
+ * A person entered with their PIN on a device. The device writes one each time, also
+ * with no network, and pushes it like any document: it is how the server can tell, when the
+ * work arrives, that the person in `by` was really at that device. Append-only.
+ */
+export interface PinSession {
+  device_id: string;
+  /** Set by the server; ignored on push. */
+  flags?: SyncFlag[];
+  id: string;
+  /**
+   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]{43}=$
+   */
+  proof: string;
+  staff_id: string;
+  /** When the PIN was typed, by the device's clock. */
+  started_at: string;
 }
 
 export interface PinSet {
@@ -1943,6 +2051,7 @@ export interface PosSnapshot {
   staff: PosStaff[];
   stations: Station[];
   tables: Table[];
+  tenant: TenantRef;
 }
 
 export interface ProductionCreate {
@@ -2081,8 +2190,13 @@ export interface PurchaseUpdate {
   version?: number | null;
 }
 
-export type PushEntity = 'order' | 'shift' | 'cash_movement';
+export type PushEntity = 'pin_session' | 'order' | 'shift' | 'cash_movement';
 export type PushOutcome = 'applied' | 'merged' | 'unchanged' | 'rejected';
+/**
+ * Why a pushed document was not stored. Each one is a bug in the client or a device in
+ * the wrong place, never a sale the server did not like.
+ */
+export type PushRejection = 'wrong_location' | 'wrong_device' | 'out_of_range';
 export interface PushRequest {
   /** @maxItems 200 */
   cash_movements?: CashMovement[];
@@ -2090,15 +2204,23 @@ export interface PushRequest {
   location_id: string;
   /** @maxItems 200 */
   orders?: Order[];
+  /**
+   * The PIN sessions the documents of this push were written in, when the server does not have them yet. They are taken first.
+   * @maxItems 200
+   */
+  pin_sessions?: PinSession[];
   sent_at: string;
   /** @maxItems 50 */
   shifts?: Shift[];
 }
 
 export interface PushResult {
+  /** Why it was rejected. Null for any other outcome. */
+  code?: PushRejection | null;
   entity: PushEntity;
   flags?: SyncFlag[];
   id: string;
+  /** The same in words, for a developer. Not for a screen. */
   message?: string | null;
   outcome: PushOutcome;
 }
@@ -2275,6 +2397,19 @@ export interface StaffCreate {
   location_ids: string[];
   pin?: string | null;
   role: Role;
+}
+
+/**
+ * What the server gives for a PIN session it verified: a short-lived token for the
+ * operations outside `/v1/pos/*` that this person may call.
+ */
+export interface StaffSession {
+  expires_at: string;
+  permissions: Permission[];
+  session_id: string;
+  staff_id: string;
+  /** Bearer token, used where `userAuth` is asked for. */
+  token: string;
 }
 
 export interface StaffUpdate {
@@ -2865,6 +3000,11 @@ export type PullPosChangesParams = {
    * @maximum 500
    */
   limit?: number;
+};
+
+export type PushPosChangesHeaders = {
+  /** One key for one set of documents: send the same key every time you try to push the same documents. It stands for the documents, not for the bytes: `sent_at` changes on every try and is not compared. */
+  'idempotency-key'?: string | null;
 };
 
 export type ListPurchasesParams = {

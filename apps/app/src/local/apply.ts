@@ -1,11 +1,4 @@
-import type {
-  CashMovement,
-  Order,
-  PosSnapshot,
-  PullResponse,
-  PushEntity,
-  Shift,
-} from '@tamal/api-client';
+import type { CashMovement, Order, PosSnapshot, PullResponse, Shift } from '@tamal/api-client';
 import { mergeOrder, mergeShift, PosError } from '@tamal/pos-documents';
 import type { SqlStatement } from '../db/types';
 import { type Core, tags, type Tx } from './core';
@@ -18,6 +11,7 @@ import {
   clearCatalog,
   deleteCatalog,
   deleteOrder,
+  type DocumentEntity,
   DOCUMENT_TABLE,
   expectRev,
   insertCashMovement,
@@ -70,7 +64,7 @@ interface Held {
 /** What the device holds for these ids, in one read per kind of document. */
 async function held(
   tx: Tx,
-  entity: PushEntity,
+  entity: DocumentEntity,
   ids: readonly string[],
 ): Promise<Map<string, Held>> {
   const found = new Map<string, Held>();

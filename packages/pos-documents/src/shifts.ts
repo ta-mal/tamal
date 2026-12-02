@@ -178,6 +178,9 @@ export function cashMovement(input: CashMovementInput, actor: Actor): CashMoveme
     created_at: instantOf(ms),
     created_by: actor.by,
     authorized_by: input.authorizedBy ?? null,
+    // The proof that the PIN of `authorized_by` was typed (contract section 5.7). The
+    // caller that asks for the PIN writes it; until it does, the server flags the act.
+    authorization_proof: null,
     device_id: actor.deviceId,
     flags: [],
   };
@@ -212,6 +215,9 @@ export function cashCorrection(
     created_at: instantOf(ms),
     created_by: actor.by,
     authorized_by: input.authorizedBy ?? null,
+    // The proof that the PIN of `authorized_by` was typed (contract section 5.7). The
+    // caller that asks for the PIN writes it; until it does, the server flags the act.
+    authorization_proof: null,
     device_id: actor.deviceId,
     flags: [],
   };

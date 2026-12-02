@@ -82,7 +82,18 @@ describe('permissions', () => {
     const device = Object.entries(OPERATION_ACCESS)
       .filter(([, access]) => access.auth === 'deviceAuth')
       .map(([name]) => name);
-    expect(device.sort()).toEqual(['getPosSnapshot', 'pullPosChanges', 'pushPosChanges']);
+    expect(device.sort()).toEqual([
+      'getPosShiftReport',
+      'getPosSnapshot',
+      'pullPosChanges',
+      'pushPosChanges',
+      'startPinSession',
+    ]);
+    // Needs no token at all: pairing (the code is the credential) and "is the server there".
+    const open = Object.entries(OPERATION_ACCESS)
+      .filter(([, access]) => access.auth === null)
+      .map(([name]) => name);
+    expect(open.sort()).toEqual(['getHealth', 'lookUpPairingCode', 'pairDevice']);
   });
 
   it('decides what to show from the list the API gave', () => {

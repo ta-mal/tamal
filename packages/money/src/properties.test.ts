@@ -1,7 +1,7 @@
 import type { Centavos, Order } from '@tamal/api-client';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { allocate, computeOrder, splitEvenly, totalsMatch } from './index';
+import { allocate, computeOrder, counts, splitEvenly, totalsMatch } from './index';
 import { anOrder } from './testing/arbitraries';
 
 /**
@@ -17,7 +17,7 @@ const add = (values: readonly number[]): bigint =>
 
 function holds(order: Order): void {
   const result = computeOrder(order);
-  const live = (result.lines ?? []).filter((each) => each.void == null).map((each) => each.amounts);
+  const live = (result.lines ?? []).filter(counts).map((each) => each.amounts);
   const checks = [...result.checks].sort((a, b) => a.seq - b.seq).map((each) => each.totals);
   const { totals } = result;
 

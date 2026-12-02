@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.3.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.4.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -53,6 +53,7 @@ import type {
   GetPosSnapshotParams,
   GetReorderSuggestionsParams,
   GetSalesReportParams,
+  Health,
   IncomeStatement,
   Ingredient,
   IngredientCreate,
@@ -130,9 +131,12 @@ import type {
   PairResponse,
   PairingCode,
   PairingCodeCreate,
+  PairingCodeInfo,
+  PairingCodeLookup,
   PayrollEntry,
   PayrollEntryCreate,
   PayrollEntryUpdate,
+  PinSession,
   PinSet,
   PosSnapshot,
   ProductionBatch,
@@ -143,6 +147,7 @@ import type {
   PurchaseCreate,
   PurchaseImportResult,
   PurchaseUpdate,
+  PushPosChangesHeaders,
   PushRequest,
   PushResponse,
   Recipe,
@@ -155,6 +160,7 @@ import type {
   ShiftReport,
   Staff,
   StaffCreate,
+  StaffSession,
   StaffUpdate,
   StartCountHeaders,
   Station,
@@ -1328,6 +1334,27 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  getHealth: {
+    operationId: 'get_health',
+    operationName: 'getHealth',
+    method: 'GET',
+    path: '/v1/health',
+    url: '/v1/health',
+    route: 'GET /v1/health',
+    tag: 'session',
+    tags: ['Session'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   getIncomeStatement: {
     operationId: 'get_income_statement',
     operationName: 'getIncomeStatement',
@@ -1561,6 +1588,32 @@ export const operations = {
     route: 'GET /v1/finance/payroll/:id',
     tag: 'finance',
     tags: ['Finance'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getPosShiftReport: {
+    operationId: 'get_pos_shift_report',
+    operationName: 'getPosShiftReport',
+    method: 'GET',
+    path: '/v1/pos/shifts/{id}/report',
+    url: '/v1/pos/shifts/{id}/report',
+    route: 'GET /v1/pos/shifts/:id/report',
+    tag: 'pos-sync',
+    tags: ['POS sync'],
     pathParams: [
       {
         name: 'id',
@@ -2520,6 +2573,30 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  lookUpPairingCode: {
+    operationId: 'look_up_pairing_code',
+    operationName: 'lookUpPairingCode',
+    method: 'POST',
+    path: '/v1/devices/pairing-codes/lookup',
+    url: '/v1/devices/pairing-codes/lookup',
+    route: 'POST /v1/devices/pairing-codes/lookup',
+    tag: 'staff-and-devices',
+    tags: ['Staff and devices'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   pairDevice: {
     operationId: 'pair_device',
     operationName: 'pairDevice',
@@ -2708,6 +2785,30 @@ export const operations = {
     route: 'POST /v1/inventory/counts',
     tag: 'inventory',
     tags: ['Inventory'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  startPinSession: {
+    operationId: 'start_pin_session',
+    operationName: 'startPinSession',
+    method: 'POST',
+    path: '/v1/pos/sessions',
+    url: '/v1/pos/sessions',
+    route: 'POST /v1/pos/sessions',
+    tag: 'pos-sync',
+    tags: ['POS sync'],
     pathParams: [],
     queryParams: [],
     serialization: {
@@ -3633,6 +3734,14 @@ export type OperationTypes = {
     response: StoredFile;
     error: ErrorResponse;
   };
+  getHealth: {
+    pathParams: never;
+    query: never;
+    body: never;
+    headers: never;
+    response: Health;
+    error: ErrorResponse;
+  };
   getIncomeStatement: {
     pathParams: never;
     query: GetIncomeStatementParams;
@@ -3711,6 +3820,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: PayrollEntry;
+    error: ErrorResponse;
+  };
+  getPosShiftReport: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: ShiftReport;
     error: ErrorResponse;
   };
   getPosSnapshot: {
@@ -4049,6 +4166,14 @@ export type OperationTypes = {
     response: PageWasteEntry;
     error: ErrorResponse;
   };
+  lookUpPairingCode: {
+    pathParams: never;
+    query: never;
+    body: PairingCodeLookup;
+    headers: never;
+    response: PairingCodeInfo;
+    error: ErrorResponse;
+  };
   pairDevice: {
     pathParams: never;
     query: never;
@@ -4069,7 +4194,7 @@ export type OperationTypes = {
     pathParams: never;
     query: never;
     body: PushRequest;
-    headers: never;
+    headers: PushPosChangesHeaders;
     response: PushResponse;
     error: ErrorResponse;
   };
@@ -4111,6 +4236,14 @@ export type OperationTypes = {
     body: CountCreate;
     headers: StartCountHeaders;
     response: Count;
+    error: ErrorResponse;
+  };
+  startPinSession: {
+    pathParams: never;
+    query: never;
+    body: PinSession;
+    headers: never;
+    response: StaffSession;
     error: ErrorResponse;
   };
   updateArea: {

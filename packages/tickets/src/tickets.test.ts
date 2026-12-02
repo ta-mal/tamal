@@ -398,9 +398,7 @@ describe('what contract v0.3 lets a bill print', () => {
     const out = bill({ ...SAMPLE_CONTEXT, location: { ...SAMPLE_CONTEXT.location, receipt } });
     const lines = out.split('\n').map((line) => line.trim());
     expect(lines[0]).toBe('El Güero Centro');
-    expect(lines.indexOf('Régimen fiscal: 601 General de Ley Personas')).toBe(
-      lines.indexOf('RFC TEG200101AAA') + 1,
-    );
+    expect(lines.indexOf('Régimen fiscal: 601')).toBe(lines.indexOf('RFC TEG200101AAA') + 1);
   });
 
   it('falls back to the name of the business when the header has no trade name', () => {

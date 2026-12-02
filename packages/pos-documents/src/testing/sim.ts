@@ -141,6 +141,7 @@ const WHAT = [
   ...[19, 19, 19, 21, 21], // pay, reverse
   ...[22, 23], // close or cancel, reopen
   ...[24, 24], // a ticket failed, went to another printer or was printed again
+  ...[25, 25, 25], // another quantity for a line nobody sent: a new line that replaces it
 ];
 
 export const aMove: fc.Arbitrary<Move> = fc.record({
@@ -314,6 +315,25 @@ function oneMove(order: Order, move: Move, actor: Actor): Order {
           printer: pick(['Cocina', 'Barra ñ', null], move.c) ?? null,
           fromPrinter: kind === 'print_rerouted' ? 'Cocina' : null,
           reason: kind === 'print_failed' ? (pick(['paper_out', 'offline'], move.b) ?? null) : null,
+        },
+        actor,
+      );
+    }
+    case 25: {
+      // Like the app: only a line that was not sent and not voided is changed this way.
+      if (line === undefined || line.sent_at != null || line.void != null) return order;
+      const dish = ITEMS.find((each) => each.id === line.menu_item_id) ?? ITEMS[0];
+      if (dish === undefined) return order;
+      const wantsGroups = dish.modifier_group_ids ?? [];
+      return addLine(
+        order,
+        {
+          item: dish,
+          groups: GROUPS,
+          options: wantsGroups.includes(id(4, 1)) ? [{ optionId: id(5, 1 + (move.b % 2)) }] : [],
+          qty: decimal(pick(QTYS, move.b) ?? '1'),
+          checkId: line.check_id,
+          replacesLineId: line.id,
         },
         actor,
       );

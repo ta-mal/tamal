@@ -55,7 +55,7 @@ export const SAMPLE_CONTEXT: TicketContext = {
       trade_name: 'Taquería El Güero',
       legal_name: 'Taquería El Güero S.A. de C.V.',
       rfc: 'TEG200101AAA',
-      tax_regime: '601 General de Ley Personas Morales',
+      tax_regime: '601',
       address: 'Av. Juárez 123, Centro, Guadalajara, Jal.',
       phone: '33 0000 0000',
       footer: '¡Gracias por su visita!',

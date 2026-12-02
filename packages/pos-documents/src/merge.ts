@@ -113,6 +113,8 @@ export const LINE_FIELDS = {
   changed_at: 'clock',
   sent_at: 'once',
   void: 'once',
+  replaces_line_id: 'fixed',
+  superseded_by: 'computed',
   amounts: 'computed',
 } as const satisfies Record<keyof OrderLine, Rule>;
 
@@ -266,6 +268,7 @@ function discountText(discount: Discount | null | undefined): JsonText {
     at: wireInstant(discount.at),
     by: lower(discount.by),
     authorized_by: discount.authorized_by == null ? null : lower(discount.authorized_by),
+    authorization_proof: discount.authorization_proof ?? null,
   };
 }
 
@@ -275,6 +278,7 @@ function voidText(fact: LineVoid): string {
     at: wireInstant(fact.at),
     by: lower(fact.by),
     authorized_by: fact.authorized_by == null ? null : lower(fact.authorized_by),
+    authorization_proof: fact.authorization_proof ?? null,
     reason_code: fact.reason_code,
     note: fact.note ?? null,
     was_prepared: fact.was_prepared,
@@ -286,6 +290,7 @@ function reversalText(fact: PaymentReversal): string {
     at: wireInstant(fact.at),
     by: lower(fact.by),
     authorized_by: fact.authorized_by == null ? null : lower(fact.authorized_by),
+    authorization_proof: fact.authorization_proof ?? null,
     reason_code: fact.reason_code,
     note: fact.note ?? null,
   });
@@ -456,8 +461,71 @@ function mergedInto(old: Order, next: Order): string | null {
   return targets[0] ?? null;
 }
 
+// Lines that replace one another (`tamal_pos_core.replaced`) -------------------------------
+
+/**
+ * The original line of a family: follow `replaces_line_id` back as far as it goes. A line
+ * that names one the order does not have, or a loop a broken client made, is its own original.
+ */
+function rootOf(line: OrderLine, byId: ReadonlyMap<string, OrderLine>): string {
+  const seen = new Set([lower(line.id)]);
+  let current = line;
+  while (current.replaces_line_id != null) {
+    const before = byId.get(lower(current.replaces_line_id));
+    if (before === undefined || seen.has(lower(before.id))) break;
+    seen.add(lower(before.id));
+    current = before;
+  }
+  return lower(current.id);
+}
+
+/**
+ * The lines of a family that count: the ones a station received, or else the one created
+ * last. None when every one was voided.
+ */
+function standing(family: readonly OrderLine[]): OrderLine[] {
+  const candidates = family.filter((line) => line.void == null);
+  const sent = candidates.filter((line) => line.sent_at != null);
+  if (sent.length > 0 || candidates.length === 0) return sent;
+  return [candidates.reduce((last, line) => (byCreation(line, last) > 0 ? line : last))];
+}
+
+/**
+ * The lines with `superseded_by` set where another line of their family counts in their place,
+ * and cleared everywhere else. Worked out again on every merge, like an amount. `lines` are in
+ * the order of every merged document (`byCreation`).
+ */
+function withSuperseded(lines: readonly OrderLine[]): OrderLine[] {
+  const byId = new Map(lines.map((line) => [lower(line.id), line]));
+  const families = new Map<string, OrderLine[]>();
+  for (const line of lines) {
+    const root = rootOf(line, byId);
+    const family = families.get(root);
+    if (family) family.push(line);
+    else families.set(root, [line]);
+  }
+  const answer = new Map<string, string | null>();
+  for (const family of families.values()) {
+    const stand = standing(family);
+    const keeps = new Set(stand.map((line) => lower(line.id)));
+    // When several were sent, the last of them is the one the others point at.
+    const last = stand.reduce<OrderLine | null>(
+      (latest, line) => (latest === null || byCreation(line, latest) > 0 ? line : latest),
+      null,
+    );
+    for (const line of family) {
+      const superseded = line.void == null && !keeps.has(lower(line.id));
+      answer.set(lower(line.id), superseded && last !== null ? last.id : null);
+    }
+  }
+  return lines.map((line) => ({ ...line, superseded_by: answer.get(lower(line.id)) ?? null }));
+}
+
 function join(old: Order, next: Order): Order {
-  const lines = union(old.lines ?? [], next.lines ?? [], mergeLine).sort(byCreation);
+  // Of the lines that replaced one another, one counts.
+  const lines = withSuperseded(
+    union(old.lines ?? [], next.lines ?? [], mergeLine).sort(byCreation),
+  );
   const payments = union(old.payments ?? [], next.payments ?? [], mergePayment).sort(byCreation);
   const events = union(old.events ?? [], next.events ?? [], keepFirst).sort(
     (a, b) => compareInstants(a.at, b.at) || compareCodePoints(lower(a.id), lower(b.id)),

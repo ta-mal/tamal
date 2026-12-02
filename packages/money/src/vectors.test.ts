@@ -36,6 +36,7 @@ function byHand(order: Order): Record<string, number | number[]> {
   return {
     ...order.totals,
     line_discounts: (order.lines ?? []).map((line) => line.amounts.discount),
+    line_nets: (order.lines ?? []).map((line) => line.amounts.net),
     check_totals: bySeq.map((check) => check.totals.total),
     check_taxes: bySeq.map((check) => check.totals.tax),
     change: (order.payments ?? []).reduce((sum, payment) => sum + (payment.change ?? 0), 0),
@@ -44,7 +45,8 @@ function byHand(order: Order): Record<string, number | number[]> {
 
 describe('the shared vectors (vectors/totals.json)', () => {
   it('has every case the contract names', () => {
-    expect(cases.length).toBeGreaterThanOrEqual(17);
+    expect(cases.length).toBeGreaterThanOrEqual(18);
+    expect(cases.map((each) => each.name)).toContain('superseded_line');
     expect(new Set(cases.map((each) => each.name)).size).toBe(cases.length);
   });
 

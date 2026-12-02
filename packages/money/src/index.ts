@@ -9,6 +9,7 @@ export {
   allocate,
   checkStatus,
   computeOrder,
+  counts,
   discountAmount,
   type ExpectedCash,
   expectedCash,

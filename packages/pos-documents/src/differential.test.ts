@@ -36,6 +36,7 @@ const runs = (divisor = 1): fc.Parameters<unknown> => ({
 });
 
 const someMoves = (max: number): fc.Arbitrary<Move[]> => fc.array(aMove, { maxLength: max });
+const PROOFS = [`${'A'.repeat(43)}=`, `${'B'.repeat(43)}=`] as const;
 
 /** A document without what only the server writes. */
 function facts<T extends { flags?: unknown }>(document: T): Omit<T, 'flags'> {
@@ -103,6 +104,10 @@ describe.skipIf(!canAskPython)('against the merge engine in Python', () => {
       shortNames: 0,
       ticketEvents: 0,
       grossAboveTotal: 0,
+      // what contract v0.4 added: both devices replaced the same line, and a line that is
+      // superseded in the merged order
+      sameLineReplaced: 0,
+      superseded: 0,
     };
     const tickets = new Set(['print_failed', 'print_rerouted', 'reprinted']);
     const clocks = [
@@ -133,6 +138,20 @@ describe.skipIf(!canAskPython)('against the merge engine in Python', () => {
       const wrote = (side: Order) => (side.events ?? []).some((event) => tickets.has(event.kind));
       if (wrote(a) && wrote(b)) reached.ticketEvents += 1;
       if (merged.totals.gross > merged.totals.total) reached.grossAboveTotal += 1;
+      const replaced = (side: Order) =>
+        new Set(
+          (side.lines ?? [])
+            .filter((line) => !had.has(line.id) && line.replaces_line_id != null)
+            .map((line) => line.replaces_line_id),
+        );
+      if ([...replaced(a)].some((lineId) => replaced(b).has(lineId))) reached.sameLineReplaced += 1;
+      if ((merged.lines ?? []).some((line) => line.superseded_by != null)) reached.superseded += 1;
+      // a superseded line counts for nothing, and the line it points at is in the order
+      for (const line of merged.lines ?? []) {
+        if (line.superseded_by == null) continue;
+        expect(line.amounts.net).toBe(0);
+        expect((merged.lines ?? []).some((each) => each.id === line.superseded_by)).toBe(true);
+      }
       // every line of both devices kept the short name it was sold with
       for (const side of [a, b]) {
         for (const line of side.lines ?? []) {
@@ -239,6 +258,12 @@ describe.skipIf(!canAskPython)('against the merge engine in Python', () => {
                 {
                   ...firstLine,
                   name: t.rename ? `${firstLine.name} (${t.newNote})` : firstLine.name,
+                  // what it replaces rewritten, and a made-up `superseded_by`: one is fixed,
+                  // the other is worked out again
+                  replaces_line_id: t.rename
+                    ? (otherLines[0]?.id ?? null)
+                    : (firstLine.replaces_line_id ?? null),
+                  superseded_by: t.reopen === 1 ? (otherLines[0]?.id ?? null) : null,
                   // a short name rewritten, or taken away: like the name, the first one stays
                   short_name: t.rename
                     ? t.reopen === 0
@@ -253,6 +278,9 @@ describe.skipIf(!canAskPython)('against the merge engine in Python', () => {
                       : {
                           at: t.voidAt,
                           by,
+                          // a proof is part of the text two voids at one instant are told by
+                          authorized_by: t.reopen === 2 ? by : null,
+                          authorization_proof: t.reopen === 2 ? PROOFS[t.rename ? 0 : 1] : null,
                           reason_code: 'x',
                           note: t.newNote,
                           was_prepared: t.rename,

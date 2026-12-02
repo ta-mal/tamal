@@ -1,6 +1,6 @@
-import type { PushEntity, PushRequest, PushResult } from '@tamal/api-client';
+import type { PushRequest, PushResult } from '@tamal/api-client';
 import { type Core, tags } from './core';
-import { DOCUMENT_TABLE, stored, type Stored } from './rows';
+import { DOCUMENT_TABLE, type DocumentEntity, stored, type Stored } from './rows';
 
 /**
  * The pending queue, for the push loop of #143.
@@ -23,7 +23,7 @@ import { DOCUMENT_TABLE, stored, type Stored } from './rows';
 
 /** One document that was sent: enough to match the server's answer to what is waiting. */
 export interface SentDocument {
-  entity: PushEntity;
+  entity: DocumentEntity;
   id: string;
   /** The revision that was sent. */
   rev: number;
@@ -38,7 +38,11 @@ export interface PushBatch {
 }
 
 /** The most one push may carry (`PushRequest`). */
-const LIMITS: Readonly<Record<PushEntity, number>> = { shift: 50, order: 200, cash_movement: 200 };
+const LIMITS: Readonly<Record<DocumentEntity, number>> = {
+  shift: 50,
+  order: 200,
+  cash_movement: 200,
+};
 
 export interface Outbox {
   /**
@@ -64,7 +68,7 @@ export interface Outbox {
 }
 
 export function createOutbox(core: Core): Outbox {
-  async function waiting<E extends PushEntity>(
+  async function waiting<E extends DocumentEntity>(
     entity: E,
   ): Promise<{ sent: SentDocument[]; docs: Stored[E][]; more: boolean }> {
     const limit = LIMITS[entity];

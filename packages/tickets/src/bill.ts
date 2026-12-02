@@ -47,7 +47,8 @@ export interface BillInput {
   tipSuggestions?: readonly { percent: DecimalString; amount: Centavos }[];
 }
 
-const live = (line: OrderLine): boolean => line.void === undefined || line.void === null;
+// A line that counts: not voided, and not replaced by another (`superseded_by`, contract 0.4).
+const live = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
 const stands = (payment: Payment): boolean =>
   payment.reversal === undefined || payment.reversal === null;
 const bySeq = (a: Check, b: Check): number => a.seq - b.seq;
