@@ -115,3 +115,9 @@ membership with `all_locations = true`, means all. Ten tables are backend-only. 
 but does not make them trustworthy: see sections 7.5 and 7.6 of
 `docs/superpowers/specs/2026-10-18-mr-10-contracts-schema-design.md` for who may issue them and
 what production needs before real data is loaded.
+
+## Visibility
+
+This repository is **private** (decided 2026-12-02, TM-126). It holds customer interviews,
+pricing and business plans. It lives at `mermia-tech/tamal` until the final name and domain
+are chosen (TM-130); then it moves to a GitHub organization.
