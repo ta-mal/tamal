@@ -1,6 +1,18 @@
 # Workspace root (virtual: not a package itself). Members live in apps/ and packages/.
+# The Python members are listed one by one because apps/ and packages/ also hold the JS
+# workspace (pnpm-workspace.yaml), and uv refuses a member folder without a pyproject.toml.
+# Add a line here, and one in mypy_path below, for every new Python package.
 [tool.uv.workspace]
-members = ["apps/*", "packages/*"]
+members = [
+    "apps/api",
+    "apps/eval",
+    "apps/mock-api",
+    "apps/mock-rpc",
+    "packages/api-contracts",
+    "packages/contracts",
+    "packages/fixtures",
+    "packages/pos-core",
+]
 
 [dependency-groups]
 dev = [
@@ -18,11 +30,17 @@ src = ["apps/*/src", "packages/*/src"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
+[tool.ruff.lint.per-file-ignores]
+# Pydantic copies a mutable default for every instance. Ruff only knows that for direct
+# subclasses of BaseModel, and the Tamal contract models inherit from their own base class.
+"packages/api-contracts/src/**" = ["RUF012"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
 files = ["apps", "packages"]
-exclude = ['/\.venv/']
+# node_modules: the JS packages that share apps/ and packages/ bring Python files of their own.
+exclude = ['/\.venv/', '/node_modules/']
 # Name modules by path so same-named test files in different members do not clash.
 # List each member's src/ folder in mypy_path as members are added.
 explicit_package_bases = true
@@ -30,16 +48,23 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/apps/api/src",
     "$MYPY_CONFIG_FILE_DIR/apps/api/tests/ingestion",
     "$MYPY_CONFIG_FILE_DIR/apps/eval/src",
+    "$MYPY_CONFIG_FILE_DIR/apps/mock-api/src",
     "$MYPY_CONFIG_FILE_DIR/apps/mock-rpc/src",
+    "$MYPY_CONFIG_FILE_DIR/packages/api-contracts/src",
+    "$MYPY_CONFIG_FILE_DIR/packages/api-contracts/tests",
     "$MYPY_CONFIG_FILE_DIR/packages/contracts/src",
+    "$MYPY_CONFIG_FILE_DIR/packages/pos-core/src",
+    "$MYPY_CONFIG_FILE_DIR/packages/pos-core/tests",
     "$MYPY_CONFIG_FILE_DIR/packages/fixtures/src",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["apps", "packages"]
 addopts = ["--import-mode=importlib"]
-# Lets the CFDI tests share apps/api/tests/ingestion/_cfdi_builder.py (importlib mode adds no paths).
-pythonpath = ["apps/api/tests/ingestion"]
+# Lets the CFDI tests share apps/api/tests/ingestion/_cfdi_builder.py, and the Tamal contract tests
+# share packages/api-contracts/tests/build_vectors.py, and the merge tests share
+# packages/pos-core/tests/pos_documents.py (importlib mode adds no paths).
+pythonpath = ["apps/api/tests/ingestion", "packages/api-contracts/tests", "packages/pos-core/tests"]
 markers = [
   "db: needs the local Supabase database (MERMIA_DB_URL)",
   "rest: needs the local Supabase API (MERMIA_API_URL, MERMIA_JWT_SECRET, MERMIA_API_KEY)",

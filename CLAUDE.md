@@ -1,4 +1,16 @@
-# MermIA
+# Tamal (formerly MermIA)
+
+**Pivot, 2026-11-30.** The product is now Tamal: a POS and an ERP for restaurants, two modules of one app over one database, with AI as a helper. Read `docs/tamal/` first: `00-roadmap.md` (milestones M0, M1, M2, then v1.1+), `01-architecture.md` (decisions T1 to T10, proposed until both devs accept them), `02-data-model.md`, `03-api-contract.md`. Where they disagree with the MermIA text below about the product or the plan, `docs/tamal/` wins. The database conventions, the money rules and the code conventions below still apply.
+
+- **Tamal contract:** `packages/api-contracts` (`tamal_contracts`: models, roles and permissions, the money rules) and `apps/mock-api` (every endpoint, answered with the demo restaurant). The OpenAPI file `packages/api-contracts/openapi/tamal.v1.json` is generated: `uv run python -m tamal_mock_api.export_openapi` (a test fails when it is stale). Mock: `uv run uvicorn tamal_mock_api.app:app --port 8600`. Both devs approve contract changes.
+- **Tamal POS rules without a database:** `packages/pos-core` (`tamal_pos_core`): how the server merges what devices push (`merge_push`; contract section 5). Pure functions; the mock calls it and the real `/v1/pos/sync/push` will.
+- **Tamal sync rules:** an order merges fact by fact, so any number of devices in any order of arrival end the same: lines, payments and events are added by id and never rewritten; a set-once fact keeps the earliest; a fact that can change has its own clock in `changed_at` (contract section 5, with the list of what the client must do).
+- **Tamal wire rules:** money in integer centavos; quantities, unit prices, percentages and rates as decimal strings; ids generated on the device for anything a POS creates; the server never refuses a sale that already happened (it stores it and flags it).
+- **Tickets:** `TM-<issue number>` (branch `TM-<n>-slug`, commit `TM-<n>: <what changed>`). Epics are issues labelled `epic` with their stories as sub-issues. `MR-` tickets belong to the earlier plan and are closed.
+- **Owners:** Guillermo: app platform and POS (including `/v1/pos/*`). Arturo: design, API platform and ERP.
+- **Public repo:** never name an interviewed restaurant or person in code, docs, commits or tickets.
+
+## MermIA phase 1 (earlier plan; the schema, costing engine and parsers are reused)
 
 Restaurant intelligence for Mexico. Phase 1: WhatsApp agent fed by Soft Restaurant (SR) report exports. Phase 2: mobile-first dashboard. Phase 3: own cloud POS that keeps working offline (a decision gate at ~month 9, not a commitment). Each phase reuses the one before. Sell cost-side value (margin alerts, price suggestions, CFDI/receipt price capture), not sales Q&A that SR already gives free. MVP ingestion = WhatsApp upload + email inbox; target = SR ERP/PMS JSON push.
 
@@ -24,7 +36,7 @@ Python 3.12, `uv` workspace (`apps/*`, `packages/*`), FastAPI (one always-on ser
 - `apps/api`: the one FastAPI service (ingestion today; the agent, WhatsApp channel and confirmation service go here).
 - `apps/mock-rpc`: one fixed answer per RPC from `packages/contracts/tests/examples/rpc/`; it ignores the args.
 - `apps/eval`: Agno eval harness (tool / args / numbers scores, Langfuse traces).
-- `supabase/`: migrations (append-only, never edit once merged) and pgTAP tests. A new table calls `app.finish_table(...)` and tags unit columns with `app.tag(...)` in the same migration.
+- `supabase/`: migrations (append-only, never edit once merged) and pgTAP tests. A new table calls `app.finish_table(...)` and tags unit columns with `app.tag(...)` in the same migration; a table only some roles may read also calls `app.require_permission(...)` (`docs/tamal/02-data-model.md` §3.4).
 - `fixtures/`, `packages/fixtures`: the "Taquería El Güero" seed and synthetic SR exports.
 
 ## Agent rules (`09` §4-5)

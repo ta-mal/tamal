@@ -1,0 +1,431 @@
+"""Session, settings, people, devices, menu and floor: what the back office sets up."""
+
+import datetime as dt
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+
+from tamal_contracts import API_VERSION
+from tamal_contracts import catalog as c
+from tamal_contracts import identity as i
+from tamal_contracts.common import ErrorResponse, Page
+from tamal_contracts.permissions import Permission as P
+from tamal_contracts.permissions import Role
+from tamal_mock_api import demo
+from tamal_mock_api.devices import DEVICES
+from tamal_mock_api.kit import (
+    CursorParam,
+    IdempotencyKey,
+    Limit,
+    UserAuth,
+    crud,
+    find,
+    page,
+    patched,
+    perm,
+    user_bearer,
+)
+from tamal_mock_api.state import STATE
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer)])
+public = APIRouter(prefix="/v1")
+
+
+@public.get(
+    "/health",
+    tags=["Session"],
+    summary="Is the server there",
+    description="Needs no token: for the app's own check that it reaches the server, also "
+    "before a device is paired and while it is locked.",
+)
+def get_health() -> i.Health:
+    return i.Health(
+        api_version=API_VERSION,
+        min_app_version=demo.POS_SETTINGS.min_app_version,
+        server_time=_now(),
+    )
+
+
+# Session -------------------------------------------------------------------------------------
+
+
+@router.get("/me", tags=["Session"], summary="Who am I and what may I see")
+def get_me(auth: UserAuth) -> i.Me:
+    """The app builds its navigation from `permissions`. Mock: send `Authorization: Bearer
+    mock-waiter` (or any other role) to see the app as that role; the default is the owner."""
+    token = auth.credentials if auth else ""
+    pin_session = DEVICES.me(token)
+    if pin_session is not None:
+        return pin_session
+    role = Role.owner
+    if token.startswith("mock-") and token[5:] in Role.__members__:
+        role = Role(token[5:])
+    return demo.me(role)
+
+
+@router.get(
+    "/settings", tags=["Settings"], summary="Read the restaurant's settings", **perm(P.catalog_read)
+)
+def get_settings() -> i.TenantSettings:
+    return STATE.settings[1]
+
+
+@router.patch(
+    "/settings",
+    tags=["Settings"],
+    summary="Change the restaurant's settings",
+    **perm(P.settings_manage),
+)
+def update_settings(body: i.TenantSettingsUpdate) -> i.TenantSettings:
+    """The mock remembers it: POS devices get the new settings in their next pull."""
+    settings = patched(STATE.settings[1], body)
+    STATE.change_settings(settings)
+    return settings
+
+
+crud(
+    router,
+    "/locations",
+    "location",
+    "locations",
+    tag="Settings",
+    resource=i.Location,
+    create=i.LocationCreate,
+    update=i.LocationUpdate,
+    # The mock remembers a changed location: POS devices get it in their next pull.
+    items=lambda: [STATE.location[1]],
+    changed=STATE.change_location,
+    read=P.catalog_read,
+    write=P.settings_manage,
+    what_es="location",
+    can_delete=False,
+    build=lambda b: i.Location(id=uuid4(), version=1, **b.model_dump()),
+)
+
+# Staff and devices ---------------------------------------------------------------------------
+
+crud(
+    router,
+    "/staff",
+    "staff_member",
+    "staff",
+    tag="Staff and devices",
+    resource=i.Staff,
+    create=i.StaffCreate,
+    update=i.StaffUpdate,
+    items=lambda: demo.STAFF,
+    read=P.staff_manage,
+    write=P.staff_manage,
+    what_es="staff member",
+    build=lambda b: i.Staff(
+        id=uuid4(),
+        display_name=b.display_name,
+        role=b.role,
+        location_ids=b.location_ids,
+        is_active=True,
+        has_pin=b.pin is not None,
+        version=1,
+    ),
+)
+
+
+@router.put(
+    "/staff/{id}/pin",
+    tags=["Staff and devices"],
+    status_code=204,
+    summary="Set a person's PIN",
+    description="Write-only. Two active people in one location cannot share a PIN (409).",
+    **perm(P.staff_manage),
+)
+def set_staff_pin(id: UUID, body: i.PinSet) -> Response:
+    find(demo.STAFF, id, "staff member")
+    return Response(status_code=204)
+
+
+@router.get(
+    "/devices", tags=["Staff and devices"], summary="List paired devices", **perm(P.devices_manage)
+)
+def list_devices(
+    location_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[i.Device]:
+    return page(DEVICES.devices(), limit, cursor)
+
+
+@router.post(
+    "/devices/pairing-codes",
+    tags=["Staff and devices"],
+    status_code=201,
+    summary="Create a code to pair a new device",
+    **perm(P.devices_manage),
+)
+def create_pairing_code(body: i.PairingCodeCreate) -> i.PairingCode:
+    """Six digits, good for 10 minutes and for one device."""
+    return DEVICES.new_code(body.location_id)
+
+
+def _caller_address(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+_PAIRING_ERRORS: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "`pairing_code_invalid`: no such code."},
+    409: {"model": ErrorResponse, "description": "`pairing_code_used`: another device used it."},
+    410: {"model": ErrorResponse, "description": "`pairing_code_expired`: ask for a new one."},
+}
+
+
+@public.post(
+    "/devices/pairing-codes/lookup",
+    tags=["Staff and devices"],
+    summary="See what a pairing code is for, without spending it",
+    description="No login. Answers the restaurant and the location the code pairs a device "
+    "to, so the device can show them (and refuse the wrong location) before it pairs. Counts "
+    "towards the same limit of wrong codes as pairing.",
+    responses=_PAIRING_ERRORS,
+)
+def look_up_pairing_code(body: i.PairingCodeLookup, request: Request) -> i.PairingCodeInfo:
+    return DEVICES.look_up(body.code, _caller_address(request))
+
+
+@public.post(
+    "/devices/pair",
+    tags=["Staff and devices"],
+    status_code=201,
+    summary="Trade a pairing code for a device token",
+    description="No login: the code is the credential. It pairs one device and expires in "
+    "minutes. Safe to repeat: the same code from the same `device_id` gets the same answer "
+    "until the code expires, so a lost answer does not spend the code. After 5 wrong codes in "
+    "10 minutes the caller gets `429` with `Retry-After`.",
+    responses=_PAIRING_ERRORS,
+)
+def pair_device(body: i.PairRequest, request: Request) -> i.PairResponse:
+    return DEVICES.pair(body, _caller_address(request))
+
+
+@router.delete(
+    "/devices/{id}",
+    tags=["Staff and devices"],
+    status_code=204,
+    summary="Un-pair a device",
+    description="Its token answers `401 device_revoked` from the next request on. Nothing "
+    "on the device is deleted; what it had not sent arrives when it is paired again.",
+    **perm(P.devices_manage),
+)
+def revoke_device(id: UUID) -> Response:
+    DEVICES.revoke(id)
+    return Response(status_code=204)
+
+
+# Menu ----------------------------------------------------------------------------------------
+
+MENU = "Menu"
+
+crud(
+    router,
+    "/menu/categories",
+    "menu_category",
+    "menu_categories",
+    tag=MENU,
+    resource=c.MenuCategory,
+    create=c.MenuCategoryCreate,
+    update=c.MenuCategoryUpdate,
+    items=lambda: demo.CATEGORIES,
+    read=P.catalog_read,
+    write=P.catalog_write,
+    what_es="category",
+    build=lambda b: c.MenuCategory(id=uuid4(), version=1, **b.model_dump()),
+)
+
+
+@router.get(
+    "/menu/items",
+    tags=[MENU],
+    summary="List menu items",
+    description="`price` is the one in effect at `location_id` today.",
+    **perm(P.catalog_read),
+)
+def list_menu_items(
+    location_id: Annotated[UUID | None, Query()] = None,
+    category_id: Annotated[UUID | None, Query()] = None,
+    q: Annotated[str | None, Query(description="Search by name.")] = None,
+    include_inactive: bool = False,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[c.MenuItem]:
+    rows = [m for m in STATE.menu_items() if category_id is None or m.category_id == category_id]
+    if q:
+        rows = [m for m in rows if q.lower() in m.name.lower()]
+    return page(rows, limit, cursor)
+
+
+@router.post(
+    "/menu/items",
+    tags=[MENU],
+    status_code=201,
+    summary="Create a menu item",
+    description="Only name, category and price are needed.",
+    **perm(P.catalog_write),
+)
+def create_menu_item(body: c.MenuItemCreate, idempotency_key: IdempotencyKey = None) -> c.MenuItem:
+    data = body.model_dump(exclude={"location_id"})
+    data["tax_rate"] = data["tax_rate"] or demo.SETTINGS.default_tax_rate
+    return c.MenuItem(id=uuid4(), version=1, **data)
+
+
+@router.get("/menu/items/{id}", tags=[MENU], summary="Read a menu item", **perm(P.catalog_read))
+def get_menu_item(id: UUID, location_id: Annotated[UUID | None, Query()] = None) -> c.MenuItem:
+    return find(STATE.menu_items(), id, "menu item")
+
+
+@router.patch(
+    "/menu/items/{id}",
+    tags=[MENU],
+    summary="Update a menu item",
+    description="A new `price` starts today and never changes past sales.",
+    **perm(P.catalog_write),
+)
+def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
+    """The one update the mock remembers: POS devices get the new row in their next pull."""
+    item = patched(find(STATE.menu_items(), id, "menu item"), body)
+    STATE.change_menu_item(item)
+    return item
+
+
+@router.delete(
+    "/menu/items/{id}",
+    tags=[MENU],
+    status_code=204,
+    summary="Archive a menu item",
+    **perm(P.catalog_write),
+)
+def archive_menu_item(id: UUID) -> Response:
+    find(STATE.menu_items(), id, "menu item")
+    return Response(status_code=204)
+
+
+def _options(inputs: list[c.ModifierOptionInput]) -> list[c.ModifierOption]:
+    return [c.ModifierOption(**{**o.model_dump(), "id": o.id or uuid4()}) for o in inputs]
+
+
+@router.get(
+    "/menu/modifier-groups", tags=[MENU], summary="List modifier groups", **perm(P.catalog_read)
+)
+def list_modifier_groups(
+    include_inactive: bool = False, limit: Limit = 100, cursor: CursorParam = None
+) -> Page[c.ModifierGroup]:
+    return page(demo.MODIFIER_GROUPS, limit, cursor)
+
+
+@router.post(
+    "/menu/modifier-groups",
+    tags=[MENU],
+    status_code=201,
+    summary="Create a modifier group",
+    **perm(P.catalog_write),
+)
+def create_modifier_group(
+    body: c.ModifierGroupCreate, idempotency_key: IdempotencyKey = None
+) -> c.ModifierGroup:
+    return c.ModifierGroup(
+        id=uuid4(),
+        name=body.name,
+        min_select=body.min_select,
+        max_select=body.max_select,
+        options=_options(body.options),
+        version=1,
+    )
+
+
+@router.get(
+    "/menu/modifier-groups/{id}",
+    tags=[MENU],
+    summary="Read a modifier group",
+    **perm(P.catalog_read),
+)
+def get_modifier_group(id: UUID) -> c.ModifierGroup:
+    return find(demo.MODIFIER_GROUPS, id, "modifier group")
+
+
+@router.patch(
+    "/menu/modifier-groups/{id}",
+    tags=[MENU],
+    summary="Update a modifier group",
+    **perm(P.catalog_write),
+)
+def update_modifier_group(id: UUID, body: c.ModifierGroupUpdate) -> c.ModifierGroup:
+    group = find(demo.MODIFIER_GROUPS, id, "modifier group")
+    changes = body.model_dump(exclude_unset=True, exclude={"options", "version"})
+    merged = group.model_copy(update={**changes, "version": group.version + 1})
+    if body.options is not None:
+        merged = merged.model_copy(update={"options": _options(body.options)})
+    return merged
+
+
+@router.delete(
+    "/menu/modifier-groups/{id}",
+    tags=[MENU],
+    status_code=204,
+    summary="Archive a modifier group",
+    **perm(P.catalog_write),
+)
+def archive_modifier_group(id: UUID) -> Response:
+    find(demo.MODIFIER_GROUPS, id, "modifier group")
+    return Response(status_code=204)
+
+
+# Floor and stations --------------------------------------------------------------------------
+
+FLOOR = "Floor and stations"
+crud(
+    router,
+    "/floor/areas",
+    "area",
+    "areas",
+    tag=FLOOR,
+    resource=c.Area,
+    create=c.AreaCreate,
+    update=c.AreaUpdate,
+    items=lambda: demo.AREAS,
+    read=P.catalog_read,
+    write=P.catalog_write,
+    what_es="area",
+    build=lambda b: c.Area(id=uuid4(), version=1, **b.model_dump()),
+)
+crud(
+    router,
+    "/floor/tables",
+    "table",
+    "tables",
+    tag=FLOOR,
+    resource=c.Table,
+    create=c.TableCreate,
+    update=c.TableUpdate,
+    items=lambda: demo.TABLES,
+    read=P.catalog_read,
+    write=P.catalog_write,
+    what_es="table",
+    build=lambda b: c.Table(id=uuid4(), version=1, **b.model_dump()),
+)
+crud(
+    router,
+    "/stations",
+    "station",
+    "stations",
+    tag=FLOOR,
+    resource=c.Station,
+    create=c.StationCreate,
+    update=c.StationUpdate,
+    items=lambda: demo.STATIONS,
+    read=P.catalog_read,
+    write=P.catalog_write,
+    what_es="station",
+    build=lambda b: c.Station(id=uuid4(), version=1, **b.model_dump()),
+)

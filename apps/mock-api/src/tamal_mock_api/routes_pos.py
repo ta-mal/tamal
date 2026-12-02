@@ -1,0 +1,250 @@
+"""The POS device's three calls, and the back office's read-only view of what was sold."""
+
+import datetime as dt
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request
+
+from tamal_contracts import pos as p
+from tamal_contracts.common import ErrorCode, ErrorResponse, Page
+from tamal_contracts.identity import StaffSession
+from tamal_contracts.permissions import Permission as P
+from tamal_contracts.sync import (
+    MAX_PUSH_BYTES,
+    PosSnapshot,
+    PullResponse,
+    PushRequest,
+    PushResponse,
+)
+from tamal_mock_api import demo
+from tamal_mock_api.devices import DEVICES, Caller, pos_staff, proof_keys
+from tamal_mock_api.kit import (
+    ApiError,
+    CursorParam,
+    DeviceAuth,
+    Limit,
+    PushKey,
+    device_bearer,
+    not_found,
+    page,
+    perm,
+    user_bearer,
+)
+from tamal_mock_api.state import STATE
+
+device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(device_bearer)])
+office = APIRouter(prefix="/v1", tags=["Orders and shifts"], dependencies=[Depends(user_bearer)])
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def _caller(auth: DeviceAuth) -> Caller:
+    """The device behind the request: the one the token names, or the demo device."""
+    return DEVICES.caller(auth.credentials if auth else None)
+
+
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split(".") if part.isdigit())
+
+
+def _current_app(request: Request) -> None:
+    """Below the minimum the app must update. A push is never answered this: what an old app
+    sold must still arrive (the push route does not ask). The app says its version in
+    `X-Tamal-App-Version`, on every request."""
+    version = request.headers.get("x-tamal-app-version")
+    least = demo.POS_SETTINGS.min_app_version
+    if version is not None and _numbers(version) < _numbers(least):
+        raise ApiError(
+            426,
+            ErrorCode.upgrade_required,
+            f"app version {version} is below {least}",
+            "Hay que actualizar la app para seguir sincronizando.",
+        )
+
+
+ThisDevice = Annotated[Caller, Depends(_caller)]
+CurrentApp = Depends(_current_app)
+
+# What the mock answered to a push, by device and key: a repeat gets the same answer.
+_PUSHED: dict[tuple[UUID, str], tuple[str, PushResponse]] = {}
+
+
+@device.get(
+    "/snapshot",
+    summary="Everything a device needs to sell at one location",
+    dependencies=[CurrentApp],
+)
+def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) -> PosSnapshot:
+    """Call it once after pairing, and again whenever a pull answers `reset_required`.
+    Then keep up to date with the pull, starting from `cursor`. A device that starts in the
+    middle of a shift gets what the open shifts are made of: their cash movements and the
+    orders already paid in them. The PIN verifiers are made for the device that asks."""
+    snap = demo.snapshot()
+    return snap.model_copy(
+        update={
+            "cursor": str(STATE.seq),
+            "generated_at": _now(),
+            "location": STATE.location[1],
+            "settings": STATE.pos_settings(),
+            "menu_items": STATE.menu_items(),
+            "staff": pos_staff(caller.verifier_key),
+            "open_orders": STATE.open_orders(),
+            "open_shifts": STATE.open_shifts(),
+            "shift_orders": STATE.shift_orders(),
+            "cash_movements": STATE.cash_of_open_shifts(),
+        }
+    )
+
+
+@device.get("/sync/pull", summary="What changed after a cursor", dependencies=[CurrentApp])
+def pull_pos_changes(
+    location_id: Annotated[UUID, Query()],
+    cursor: Annotated[str, Query(description="From the snapshot or from the last pull.")],
+    caller: ThisDevice,
+    limit: Annotated[
+        int, Query(ge=1, le=500, description="The most changes one page may carry.")
+    ] = 200,
+) -> PullResponse:
+    """Menu, floor, staff, location and settings changes, plus every order, shift and cash
+    movement that changed, as whole merged documents, oldest change first. Includes what this
+    same device pushed, so the device ends up with exactly what the server has. The answer's
+    `cursor` is where the page ends: nothing after it was sent, nothing before it is sent
+    again."""
+    page = STATE.pull(cursor, limit)
+    return PullResponse(
+        cursor=page.cursor,
+        has_more=page.has_more,
+        reset_required=page.reset_required,
+        changes=page.changes,
+        server_time=_now(),
+    )
+
+
+@device.post(
+    "/sync/push",
+    summary="Send what the device created or changed",
+    responses={
+        409: {
+            "model": ErrorResponse,
+            "description": "`idempotency_conflict`: this key was used for other documents.",
+        },
+        413: {
+            "model": ErrorResponse,
+            "description": "`payload_too_large`: the body is over 1 MiB. Send fewer documents.",
+        },
+    },
+)
+def push_pos_changes(
+    body: PushRequest, request: Request, caller: ThisDevice, idempotency_key: PushKey = None
+) -> PushResponse:
+    """Whole documents, merged by id on the server. Safe to send twice, with or without a
+    key. A sale that already happened is never refused: when something looks wrong the
+    document is stored and comes back with flags for a manager. A push gives no cursor: pull
+    next, from the cursor you already hold, to get the merged documents back. An app below
+    the minimum version may still push: this operation never answers `426`."""
+    if int(request.headers.get("content-length", "0")) > MAX_PUSH_BYTES:
+        raise ApiError(
+            413,
+            ErrorCode.payload_too_large,
+            f"a push is at most {MAX_PUSH_BYTES} bytes",
+            "El envío es demasiado grande.",
+        )
+    # The key stands for the documents: the time of the attempt is not part of them.
+    documents = body.model_dump_json(exclude={"sent_at"})
+    if idempotency_key is not None:
+        before = _PUSHED.get((caller.device.id, idempotency_key))
+        if before is not None and before[0] != documents:
+            raise ApiError(
+                409,
+                ErrorCode.idempotency_conflict,
+                "this Idempotency-Key was used for other documents",
+                "No se pudo enviar. Se intentará de nuevo.",
+            )
+        if before is not None:
+            return before[1]
+    now = _now()
+    # Who did what is checked for a device the mock paired; the demo device is taken at its
+    # word, so an app that has no pairing yet can still be developed against the mock.
+    results = STATE.push(
+        body,
+        received_at=now,
+        device_id=caller.device.id if caller.paired else None,
+        proof_keys=proof_keys(caller.verifier_key) if caller.paired else None,
+    )
+    answer = PushResponse(results=results, server_time=now)
+    if idempotency_key is not None:
+        _PUSHED[(caller.device.id, idempotency_key)] = (documents, answer)
+    return answer
+
+
+@device.post(
+    "/sessions",
+    status_code=201,
+    summary="Get a token for a PIN session",
+    description="For the calls outside `/v1/pos/*` that a person who entered with a PIN may "
+    "make (`GET /v1/me` says which). The body is the PIN session the device wrote when the "
+    "PIN was typed; its proof is what is checked. Ask within minutes of the PIN; ask again "
+    "with the same session when the token runs out. Needs the network: a PIN session works "
+    "without it for everything the POS does.",
+)
+def start_pin_session(body: p.PinSession, caller: ThisDevice) -> StaffSession:
+    session = DEVICES.staff_session(body, caller)
+    STATE.pin_sessions.setdefault(body.id, body.model_copy(update={"flags": []}))
+    return session
+
+
+@device.get(
+    "/shifts/{id}/report",
+    summary="Read a shift report from a device",
+    description="The same report as `GET /v1/shifts/{id}`, for a shift of the device's "
+    "location: the server's count to print at the end of a shift.",
+)
+def get_pos_shift_report(id: UUID, caller: ThisDevice) -> p.ShiftReport:
+    if id not in STATE.shifts:
+        raise not_found("shift")
+    return STATE.shift_report(id)
+
+
+@office.get("/orders", summary="List orders", **perm(P.reports_read))
+def list_orders(
+    location_id: Annotated[UUID | None, Query()] = None,
+    start: Annotated[dt.date | None, Query(description="First business date.")] = None,
+    end: Annotated[dt.date | None, Query(description="Last business date.")] = None,
+    status: Annotated[p.OrderStatus | None, Query()] = None,
+    staff_id: Annotated[UUID | None, Query()] = None,
+    flagged: Annotated[bool | None, Query(description="Only orders with sync flags.")] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[p.OrderSummary]:
+    orders = [o for _, o in STATE.orders.values() if status is None or o.status is status]
+    return page([demo.order_summary(o) for o in orders], limit, cursor)
+
+
+@office.get("/orders/{id}", summary="Read an order with its full trail", **perm(P.reports_read))
+def get_order(id: UUID) -> p.Order:
+    if id not in STATE.orders:
+        raise not_found("order")
+    return STATE.orders[id][1]
+
+
+@office.get("/shifts", summary="List cash shifts", **perm(P.reports_read))
+def list_shifts(
+    location_id: Annotated[UUID | None, Query()] = None,
+    start: Annotated[dt.date | None, Query()] = None,
+    end: Annotated[dt.date | None, Query()] = None,
+    status: Annotated[p.ShiftStatus | None, Query()] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[p.Shift]:
+    return page([s for _, s in STATE.shifts.values()], limit, cursor)
+
+
+@office.get("/shifts/{id}", summary="Read a shift report", **perm(P.reports_read))
+def get_shift_report(id: UUID) -> p.ShiftReport:
+    """The same numbers the device prints at the end of a shift, computed by the server."""
+    if id not in STATE.shifts:
+        raise not_found("shift")
+    return STATE.shift_report(id)

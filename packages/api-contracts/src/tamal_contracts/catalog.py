@@ -1,0 +1,228 @@
+"""What the restaurant sells and where people sit: menu, modifiers, floor and prep stations.
+
+The back office writes these; a POS device reads them from the snapshot and the pull.
+Prices include IVA and are per location. A price change never rewrites past sales.
+"""
+
+from enum import StrEnum
+from uuid import UUID
+
+from pydantic import Field
+
+from tamal_contracts.common import Cents, Model, Name, NonNegativeCents, Qty, Rate
+
+
+class MenuItemKind(StrEnum):
+    dish = "dish"
+    drink = "drink"
+    combo = "combo"
+    other = "other"
+
+
+class MenuCategory(Model):
+    id: UUID
+    name: Name
+    parent_id: UUID | None = None
+    sort_order: int = 0
+    is_active: bool = True
+    version: int
+
+
+class MenuCategoryCreate(Model):
+    name: Name
+    parent_id: UUID | None = None
+    sort_order: int = 0
+
+
+class MenuCategoryUpdate(Model):
+    name: Name | None = None
+    parent_id: UUID | None = None
+    sort_order: int | None = None
+    is_active: bool | None = None
+    version: int | None = None
+
+
+class MenuItem(Model):
+    id: UUID
+    name: Name
+    short_name: str | None = Field(default=None, max_length=24, description="For kitchen tickets.")
+    category_id: UUID
+    kind: MenuItemKind
+    price: NonNegativeCents = Field(description="With IVA, for the location asked for.")
+    tax_rate: Rate
+    station_id: UUID | None = Field(
+        default=None, description="Where its ticket prints. None = nowhere."
+    )
+    modifier_group_ids: list[UUID] = Field(default=[], description="In the order they are asked.")
+    sku: str | None = None
+    sort_order: int = 0
+    is_active: bool = Field(default=True, description="False = archived: hidden, kept for reports.")
+    is_available: bool = Field(default=True, description="False = sold out today ('86').")
+    has_recipe: bool = Field(
+        default=False, description="Without a recipe a sale cannot discount stock."
+    )
+    version: int
+
+
+class MenuItemCreate(Model):
+    name: Name
+    short_name: str | None = Field(default=None, max_length=24)
+    category_id: UUID
+    kind: MenuItemKind = MenuItemKind.dish
+    price: NonNegativeCents
+    location_id: UUID | None = Field(default=None, description="None = the same price everywhere.")
+    tax_rate: Rate | None = Field(default=None, description="None = the tenant's default.")
+    station_id: UUID | None = None
+    modifier_group_ids: list[UUID] = []
+    sku: str | None = None
+    sort_order: int = 0
+
+
+class MenuItemUpdate(Model):
+    name: Name | None = None
+    short_name: str | None = Field(default=None, max_length=24)
+    category_id: UUID | None = None
+    kind: MenuItemKind | None = None
+    price: NonNegativeCents | None = None
+    location_id: UUID | None = Field(
+        default=None, description="Which location the new price is for."
+    )
+    tax_rate: Rate | None = None
+    station_id: UUID | None = None
+    modifier_group_ids: list[UUID] | None = None
+    sku: str | None = None
+    sort_order: int | None = None
+    is_active: bool | None = None
+    is_available: bool | None = None
+    version: int | None = None
+
+
+class IngredientEffect(Model):
+    """What choosing a modifier does to the recipe: '+30 ml of oat milk', '-1 tortilla'."""
+
+    ingredient_id: UUID
+    qty_delta: Qty = Field(description="In the ingredient's base unit; negative removes.")
+
+
+class ModifierOption(Model):
+    id: UUID
+    name: Name
+    price_delta: Cents = 0
+    sort_order: int = 0
+    is_active: bool = True
+    ingredient_effects: list[IngredientEffect] = []
+
+
+class ModifierOptionInput(Model):
+    id: UUID | None = Field(default=None, description="Omit to create a new option.")
+    name: Name
+    price_delta: Cents = 0
+    sort_order: int = 0
+    is_active: bool = True
+    ingredient_effects: list[IngredientEffect] = []
+
+
+class ModifierGroup(Model):
+    id: UUID
+    name: Name
+    min_select: int = Field(default=0, ge=0, description="1 or more makes the group required.")
+    max_select: int = Field(default=1, ge=1)
+    options: list[ModifierOption]
+    is_active: bool = True
+    version: int
+
+
+class ModifierGroupCreate(Model):
+    name: Name
+    min_select: int = Field(default=0, ge=0)
+    max_select: int = Field(default=1, ge=1)
+    options: list[ModifierOptionInput] = Field(min_length=1)
+
+
+class ModifierGroupUpdate(Model):
+    name: Name | None = None
+    min_select: int | None = Field(default=None, ge=0)
+    max_select: int | None = Field(default=None, ge=1)
+    options: list[ModifierOptionInput] | None = Field(
+        default=None, description="The full list. An existing option left out is deactivated."
+    )
+    is_active: bool | None = None
+    version: int | None = None
+
+
+class Area(Model):
+    id: UUID
+    location_id: UUID
+    name: Name
+    sort_order: int = 0
+    is_active: bool = True
+    version: int
+
+
+class AreaCreate(Model):
+    location_id: UUID
+    name: Name
+    sort_order: int = 0
+
+
+class AreaUpdate(Model):
+    name: Name | None = None
+    sort_order: int | None = None
+    is_active: bool | None = None
+    version: int | None = None
+
+
+class Table(Model):
+    id: UUID
+    area_id: UUID
+    label: str = Field(min_length=1, max_length=20, examples=["12"])
+    seats: int | None = Field(default=None, ge=1)
+    sort_order: int = 0
+    is_active: bool = True
+    version: int
+
+
+class TableCreate(Model):
+    area_id: UUID
+    label: str = Field(min_length=1, max_length=20)
+    seats: int | None = Field(default=None, ge=1)
+    sort_order: int = 0
+
+
+class TableUpdate(Model):
+    area_id: UUID | None = None
+    label: str | None = Field(default=None, min_length=1, max_length=20)
+    seats: int | None = Field(default=None, ge=1)
+    sort_order: int | None = None
+    is_active: bool | None = None
+    version: int | None = None
+
+
+class StationKind(StrEnum):
+    kitchen = "kitchen"
+    bar = "bar"
+    other = "other"
+
+
+class Station(Model):
+    """Where tickets are prepared. The printer behind it is configured on each device."""
+
+    id: UUID
+    location_id: UUID
+    name: Name
+    kind: StationKind
+    is_active: bool = True
+    version: int
+
+
+class StationCreate(Model):
+    location_id: UUID
+    name: Name
+    kind: StationKind = StationKind.kitchen
+
+
+class StationUpdate(Model):
+    name: Name | None = None
+    kind: StationKind | None = None
+    is_active: bool | None = None
+    version: int | None = None

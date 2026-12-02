@@ -1,0 +1,630 @@
+"""The documents a POS device writes: orders, checks, payments, cash shifts.
+
+A device owns nothing exclusively: two devices can touch the same order, and a device can be
+offline for hours. So these documents are built to be merged (docs/tamal/03-api-contract.md
+section 5), and the merge gives the same order whatever the order of arrival:
+- Lines, payments, events and cash movements are added by id and never removed. What they
+  are never changes.
+- A void, a reversal or a correction is a new fact attached to the old one, not a deletion.
+  When two devices attach one to the same thing, the earlier one stands.
+- Every fact that can change after creation (the table, a discount, the check of a line, the
+  split) has its own clock in `changed_at`: the last change of that fact wins, alone.
+- Every fact says who did it (`by`), who authorized it (`authorized_by`) and when.
+Amounts and check statuses are computed by the rules in `tamal_contracts.money`, on the device
+and again on the server.
+"""
+
+import datetime as dt
+from enum import StrEnum
+from typing import Annotated, Self
+from uuid import UUID
+
+from pydantic import AwareDatetime, Field, JsonValue, model_validator
+
+from tamal_contracts.common import (
+    MAX_CENTS,
+    MAX_COUNT,
+    NOT_BLANK,
+    Cents,
+    Code,
+    Count,
+    CountOrZero,
+    Model,
+    Name,
+    NonNegativeCents,
+    Pct,
+    PositiveCents,
+    Qty,
+    Rate,
+    Text,
+)
+from tamal_contracts.common import NoteText as Note
+
+# What shows that the person in `authorized_by` typed their PIN for this one thing, on the
+# device that wrote it (`tamal_contracts.pin.authorization_message`): an HMAC-SHA-256, in
+# base64. The server checks it when the document arrives. Never blank; null when there is no
+# authorizer.
+Proof = Annotated[
+    str,
+    Field(
+        min_length=44,
+        max_length=44,
+        pattern=r"^[A-Za-z0-9+/]{43}=$",
+        description="HMAC-SHA-256 in base64: proof that a PIN was typed.",
+    ),
+]
+
+
+class OrderChannel(StrEnum):
+    dine_in = "dine_in"
+    takeout = "takeout"
+    counter = "counter"  # quick sale with no table (bakery, bar)
+    delivery = "delivery"
+
+
+class OrderStatus(StrEnum):
+    open = "open"
+    closed = "closed"  # fully paid
+    cancelled = "cancelled"
+
+
+class SplitMode(StrEnum):
+    none = "none"  # one check
+    by_item = "by_item"  # each line belongs to a check
+    equal = "equal"  # the order total is divided in N equal checks
+
+
+class DiscountKind(StrEnum):
+    percent = "percent"
+    amount = "amount"
+    courtesy = "courtesy"  # free: a 100 % discount with a mandatory reason
+
+
+class PaymentMethod(StrEnum):
+    cash = "cash"
+    card = "card"  # charged on the bank's terminal; we record it
+    transfer = "transfer"
+    voucher = "voucher"
+    other = "other"
+
+
+class CheckStatus(StrEnum):
+    open = "open"
+    paid = "paid"
+
+
+class FiscalStatus(StrEnum):
+    none = "none"
+    requested = "requested"
+    stamped = "stamped"
+    in_global = "in_global"
+
+
+class Discount(Model):
+    """On one line or on the whole order. Per-check discounts are line discounts on its lines."""
+
+    kind: DiscountKind
+    percent: Pct | None = Field(
+        default=None, description="Only for kind = percent. 0 < percent <= 100."
+    )
+    amount: PositiveCents | None = Field(default=None, description="Only for kind = amount.")
+    reason_code: Code
+    note: Note | None = None
+    at: AwareDatetime
+    by: UUID
+    authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
+
+    @model_validator(mode="after")
+    def _value_matches_kind(self) -> Self:
+        if self.kind is DiscountKind.percent:
+            if self.percent is None or self.amount is not None:
+                raise ValueError("a percent discount needs `percent` and no `amount`")
+            if not 0 < self.percent <= 100:
+                raise ValueError("percent must be above 0 and at most 100")
+        elif self.kind is DiscountKind.amount:
+            if self.amount is None or self.percent is not None:
+                raise ValueError("an amount discount needs `amount` and no `percent`")
+        elif self.percent is not None or self.amount is not None:
+            raise ValueError("a courtesy carries neither `percent` nor `amount`")
+        return self
+
+
+class LineModifier(Model):
+    """A chosen option, copied onto the line so the sale survives later menu edits."""
+
+    group_id: UUID
+    option_id: UUID
+    name: Text
+    price_delta: Cents = 0
+    qty: Count = Field(default=1, description="How many times the option was taken.")
+
+
+class LineVoid(Model):
+    at: AwareDatetime
+    by: UUID
+    authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
+    reason_code: Code
+    note: Note | None = None
+    was_prepared: bool = Field(
+        description="True: the kitchen already made it, so inventory counts it as waste."
+    )
+
+
+class LineAmounts(Model):
+    gross: NonNegativeCents = Field(description="qty x (unit price + modifiers), with IVA.")
+    discount: NonNegativeCents = Field(description="Line discount + its share of the order's.")
+    net: NonNegativeCents = Field(description="gross - discount, with IVA. 0 when voided.")
+    tax: NonNegativeCents = Field(description="The IVA inside `net`.")
+
+
+class LineChangedAt(Model):
+    """The clocks of a line: when each fact that can change was last changed, by the clock of
+    the device that changed it. Empty means "as created". The later change wins, fact by fact."""
+
+    check: AwareDatetime | None = Field(default=None, description="Clock of `check_id`.")
+    discount: AwareDatetime | None = Field(
+        default=None, description="Clock of `discount`. Set it too when removing the discount."
+    )
+
+
+class OrderLine(Model):
+    """One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
+    after creation. To change a line nobody sent yet, add another that names it
+    (`replaces_line_id`); to change one a station received, void it and add another."""
+
+    id: UUID
+    menu_item_id: UUID
+    name: Text = Field(description="The item's name when it was sold.")
+    short_name: str | None = Field(
+        default=None,
+        max_length=24,
+        pattern=NOT_BLANK,
+        description="The item's short name when it was sold (`MenuItem.short_name`): what a "
+        "kitchen ticket prints. None: the ticket prints `name`.",
+    )
+    qty: Qty = Field(description="Above 0. Decimal for items sold by weight.")
+    unit_price: NonNegativeCents = Field(description="With IVA, without modifiers.")
+    tax_rate: Rate
+    modifiers: list[LineModifier] = []
+    note: Note | None = None
+    seat: Count | None = None
+    check_id: UUID
+    station_id: UUID | None = None
+    created_at: AwareDatetime
+    created_by: UUID
+    device_id: UUID
+    sent_at: AwareDatetime | None = Field(
+        default=None, description="When it was sent to its station. The earliest one stands."
+    )
+    void: LineVoid | None = Field(default=None, description="The earliest one stands.")
+    replaces_line_id: UUID | None = Field(
+        default=None,
+        description="The line this one was made to replace (another quantity, other options): "
+        "how a line that was not sent yet is changed. Part of what the line is: fixed.",
+    )
+    superseded_by: UUID | None = Field(
+        default=None,
+        description="Computed, like the amounts: the line that counts in this one's place, "
+        "when lines replaced one another. A superseded line counts for nothing, like a "
+        "voided one, and is not sent to a station.",
+    )
+    discount: Discount | None = None
+    changed_at: LineChangedAt = LineChangedAt()
+    amounts: LineAmounts
+
+    @model_validator(mode="after")
+    def _positive_qty(self) -> Self:
+        if self.qty <= 0:
+            raise ValueError("qty must be above 0; to remove a line, void it")
+        return self
+
+    @model_validator(mode="after")
+    def _unit_is_an_amount(self) -> Self:
+        # What one unit costs is centavos too. Bounded, qty x unit stays far inside the digits
+        # the money rules compute with, whatever the quantity.
+        unit = self.unit_price + sum(m.price_delta * m.qty for m in self.modifiers)
+        if abs(unit) > MAX_CENTS:
+            raise ValueError("unit_price plus the modifiers must stay within 2^53 - 1 centavos")
+        return self
+
+
+class Totals(Model):
+    gross: NonNegativeCents = Field(
+        description="total + discount: what it would cost with no discount, with IVA. The "
+        "sum of the gross of its lines that are not voided."
+    )
+    subtotal: NonNegativeCents = Field(description="total - tax: the amount without IVA.")
+    discount: NonNegativeCents
+    tax: NonNegativeCents
+    total: NonNegativeCents = Field(description="What the customer owes, with IVA, without tip.")
+    tip: NonNegativeCents = Field(description="Sum of the tips of its payments. Not a sale.")
+    paid: NonNegativeCents = Field(description="Sum of its payments, without tips.")
+    due: Cents = Field(description="total - paid.")
+
+
+class EqualPart(Model):
+    part: Count
+    parts: int = Field(strict=True, ge=2, le=MAX_COUNT)
+
+    @model_validator(mode="after")
+    def _part_in_range(self) -> Self:
+        if self.part > self.parts:
+            raise ValueError("part cannot be above parts")
+        return self
+
+
+class Check(Model):
+    """One bill. Every order has at least one. The checks of an order and their numbers are
+    one fact, the split: it changes whole, with the clock `Order.changed_at.split`."""
+
+    id: UUID
+    seq: Count = Field(description="1, 2, 3... as printed: 'Cuenta 2'. Unique in the order.")
+    label: Text | None = Field(default=None, description="Fixed when the check is created.")
+    equal_part: EqualPart | None = Field(
+        default=None,
+        description="Only when the order is split equal: its position by `seq`, and how many "
+        "checks the order has.",
+    )
+    in_split: bool = Field(
+        default=True,
+        description="False: the split of the order no longer includes this check, but a line, "
+        "a payment or an invoice still points at it, so it stays until nothing does. Set by "
+        "the server; send it back as it came.",
+    )
+    status: CheckStatus = Field(
+        description="Computed like the amounts: paid when it has a payment and nothing is due."
+    )
+    fiscal_status: FiscalStatus = Field(
+        default=FiscalStatus.none,
+        description="Only moves forward: none, requested, in_global, stamped.",
+    )
+    totals: Totals
+
+
+class PaymentReversal(Model):
+    at: AwareDatetime
+    by: UUID
+    authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
+    reason_code: Code
+    note: Note | None = None
+
+
+class Payment(Model):
+    """Money received for one check. Never edited: a mistake is fixed with a reversal."""
+
+    id: UUID
+    check_id: UUID
+    shift_id: UUID
+    method: PaymentMethod
+    amount: PositiveCents = Field(description="Applied to the check. Does not include the tip.")
+    tip: NonNegativeCents = 0
+    tendered: PositiveCents | None = Field(
+        default=None, description="Cash handed over (amount + tip + change)."
+    )
+    change: NonNegativeCents | None = None
+    reference: str | None = Field(
+        default=None,
+        max_length=40,
+        pattern=NOT_BLANK,
+        description="Card last digits, transfer ref.",
+    )
+    created_at: AwareDatetime
+    created_by: UUID
+    device_id: UUID
+    reversal: PaymentReversal | None = Field(default=None, description="The earliest one stands.")
+
+    @model_validator(mode="after")
+    def _cash_adds_up(self) -> Self:
+        if self.tendered is not None:
+            change = self.change or 0
+            if self.tendered != self.amount + self.tip + change:
+                raise ValueError("tendered must equal amount + tip + change")
+        return self
+
+
+class OrderEventKind(StrEnum):
+    opened = "opened"
+    sent = "sent"
+    table_changed = "table_changed"
+    waiter_changed = "waiter_changed"
+    split_changed = "split_changed"
+    merged_in = "merged_in"  # another order was merged into this one
+    merged_out = "merged_out"  # this order was merged into another and is now empty
+    precheck_printed = "precheck_printed"
+    closed = "closed"
+    receipt_printed = "receipt_printed"
+    # What happened to a ticket on its way to paper. `data` says which one (section 5.6).
+    print_failed = "print_failed"  # a ticket did not come out
+    print_rerouted = "print_rerouted"  # it was printed on another printer than its own
+    reprinted = "reprinted"  # a copy was printed on request
+    reopened = "reopened"
+    cancelled = "cancelled"
+
+
+class OrderEvent(Model):
+    """The trail of an order. Append-only."""
+
+    id: UUID
+    kind: OrderEventKind
+    at: AwareDatetime
+    by: UUID
+    authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
+    device_id: UUID
+    reason_code: Code | None = None
+    note: Note | None = None
+    data: dict[str, JsonValue] = {}
+
+
+class SyncFlag(StrEnum):
+    """Something a manager should look at. A flag never blocks a sale that already happened."""
+
+    totals_mismatch = "totals_mismatch"  # device and server computed different amounts
+    unknown_menu_item = "unknown_menu_item"
+    unknown_staff = "unknown_staff"
+    permission_missing = "permission_missing"  # done without the permission or an authorizer
+    business_date_adjusted = "business_date_adjusted"
+    shift_closed = "shift_closed"  # cash a closed shift's count could not have had
+    clock_skew = "clock_skew"  # the device clock is far from the server's
+    duplicate_folio = "duplicate_folio"  # another order of the location has this folio that day
+    sync_conflict = "sync_conflict"  # devices disagreed and the merged order needs a person
+    identity_unverified = "identity_unverified"  # no proof that the person typed their PIN
+
+
+class OrderChangedAt(Model):
+    """The clocks of an order: when each fact that can change was last changed, by the clock
+    of the device that changed it. Empty means "as created". The later change wins, fact by
+    fact, so a device that never saw a change of table cannot undo it by changing the note."""
+
+    table: AwareDatetime | None = Field(
+        default=None, description="Clock of `table_id` and `table_label`."
+    )
+    guests: AwareDatetime | None = Field(default=None, description="Clock of `guests`.")
+    assigned_to: AwareDatetime | None = Field(default=None, description="Clock of `assigned_to`.")
+    note: AwareDatetime | None = Field(default=None, description="Clock of `note`.")
+    channel: AwareDatetime | None = Field(default=None, description="Clock of `channel`.")
+    discount: AwareDatetime | None = Field(
+        default=None, description="Clock of `discount`. Set it too when removing the discount."
+    )
+    split: AwareDatetime | None = Field(
+        default=None,
+        description="Clock of the split: `split_mode`, which checks are `in_split` and their "
+        "`seq`.",
+    )
+
+
+class Order(Model):
+    id: UUID
+    location_id: UUID
+    business_date: dt.date
+    folio: str = Field(
+        min_length=1,
+        max_length=20,
+        pattern=NOT_BLANK,
+        description="Human number, issued by the device: its prefix + a counter ('A-0042').",
+    )
+    channel: OrderChannel
+    table_id: UUID | None = None
+    table_label: Text | None = None
+    guests: Count | None = None
+    status: OrderStatus
+    split_mode: SplitMode = SplitMode.none
+    reopen_count: CountOrZero = 0
+    opened_at: AwareDatetime
+    opened_by: UUID
+    assigned_to: UUID = Field(description="The waiter the order belongs to now.")
+    device_id: UUID = Field(description="The device that opened it.")
+    closed_at: AwareDatetime | None = Field(
+        default=None, description="Required when closed. A reopened order may keep it."
+    )
+    cancelled_at: AwareDatetime | None = Field(default=None, description="Required when cancelled.")
+    merged_into_order_id: UUID | None = None
+    note: Note | None = None
+    discount: Discount | None = None
+    changed_at: OrderChangedAt = OrderChangedAt()
+    lines: list[OrderLine] = []
+    checks: list[Check] = Field(min_length=1)
+    payments: list[Payment] = []
+    events: list[OrderEvent] = []
+    totals: Totals
+    updated_at: AwareDatetime = Field(
+        description="Device clock at the last local change of anything in the order. It decides "
+        "nothing in a merge: the clocks in `changed_at` do."
+    )
+    flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
+
+    @model_validator(mode="after")
+    def _status_has_its_instant(self) -> Self:
+        if self.status is OrderStatus.closed and self.closed_at is None:
+            raise ValueError("a closed order needs `closed_at`")
+        if self.status is OrderStatus.cancelled and self.cancelled_at is None:
+            raise ValueError("a cancelled order needs `cancelled_at`")
+        return self
+
+    @model_validator(mode="after")
+    def _references_are_local(self) -> Self:
+        check_ids = {c.id for c in self.checks}
+        if len(check_ids) != len(self.checks):
+            raise ValueError("duplicate check id")
+        if len({c.seq for c in self.checks}) != len(self.checks):
+            raise ValueError("duplicate check seq")
+        in_split = sum(1 for c in self.checks if c.in_split)
+        if in_split == 0:
+            raise ValueError("at least one check must be `in_split`")
+        if self.split_mode is SplitMode.equal and in_split < 2:
+            raise ValueError("an equal split needs at least two checks")
+        for line in self.lines:
+            if line.check_id not in check_ids:
+                raise ValueError(f"line {line.id} points at a check that is not in the order")
+        for payment in self.payments:
+            if payment.check_id not in check_ids:
+                raise ValueError(f"payment {payment.id} points at a check that is not in the order")
+        if self.split_mode is SplitMode.equal:
+            if any(c.equal_part is None for c in self.checks):
+                raise ValueError("every check of an equal split needs `equal_part`")
+        elif any(c.equal_part is not None for c in self.checks):
+            raise ValueError("`equal_part` is only for split_mode = equal")
+        return self
+
+
+class OrderSummary(Model):
+    """One row of the back-office order list."""
+
+    id: UUID
+    location_id: UUID
+    business_date: dt.date
+    folio: str
+    channel: OrderChannel
+    table_label: str | None = None
+    status: OrderStatus
+    assigned_to: UUID
+    opened_at: AwareDatetime
+    closed_at: AwareDatetime | None = None
+    total: NonNegativeCents
+    tip: NonNegativeCents
+    voided_lines: int
+    has_discount: bool
+    reopen_count: int
+    flags: list[SyncFlag] = []
+
+
+# Cash shifts ---------------------------------------------------------------------------------
+
+
+class ShiftStatus(StrEnum):
+    open = "open"
+    closed = "closed"
+
+
+class PinSession(Model):
+    """A person entered with their PIN on a device. The device writes one each time, also
+    with no network, and pushes it like any document: it is how the server can tell, when the
+    work arrives, that the person in `by` was really at that device. Append-only."""
+
+    id: UUID
+    staff_id: UUID
+    device_id: UUID
+    started_at: AwareDatetime = Field(description="When the PIN was typed, by the device's clock.")
+    proof: Proof = Field(
+        description="Made at the moment the PIN is typed "
+        "(`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor "
+        "anything it could make another proof with."
+    )
+    flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
+
+
+class DenominationCount(Model):
+    denomination: PositiveCents = Field(description="50000 = a $500 bill.", examples=[50000])
+    count: CountOrZero
+
+
+class ShiftClose(Model):
+    at: AwareDatetime
+    by: UUID
+    counted: list[DenominationCount] = []
+    counted_cash: NonNegativeCents
+    expected_cash: Cents = Field(description="As the device computed it; the server recomputes.")
+    difference: Cents = Field(description="counted_cash - expected_cash.")
+    note: Note | None = None
+
+
+class Shift(Model):
+    """One cashier's drawer from opening to count ('corte de caja')."""
+
+    id: UUID
+    location_id: UUID
+    device_id: UUID
+    business_date: dt.date
+    opened_at: AwareDatetime
+    opened_by: UUID
+    opening_float: NonNegativeCents
+    status: ShiftStatus
+    close: ShiftClose | None = None
+    updated_at: AwareDatetime
+    flags: list[SyncFlag] = []
+
+    @model_validator(mode="after")
+    def _closed_has_close(self) -> Self:
+        if (self.status is ShiftStatus.closed) != (self.close is not None):
+            raise ValueError("a closed shift carries `close`, an open one does not")
+        return self
+
+
+class CashMovementKind(StrEnum):
+    cash_in = "cash_in"
+    cash_out = "cash_out"  # paying something from the drawer
+    withdrawal = "withdrawal"  # moving cash to the safe or the bank
+    correction = "correction"  # fixes an earlier movement; points at it
+
+
+class CashMovement(Model):
+    """Cash that enters or leaves the drawer outside a sale. Append-only."""
+
+    id: UUID
+    shift_id: UUID
+    kind: CashMovementKind
+    amount: Cents = Field(
+        description="Always positive, except a correction: its signed effect on the drawer."
+    )
+    reason_code: Code
+    note: Note | None = None
+    expense_category_id: UUID | None = Field(
+        default=None, description="Makes a cash-out an expense."
+    )
+    corrects_id: UUID | None = None
+    created_at: AwareDatetime
+    created_by: UUID
+    authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
+    device_id: UUID
+    flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
+
+    @model_validator(mode="after")
+    def _shape_by_kind(self) -> Self:
+        if self.kind is CashMovementKind.correction:
+            if self.corrects_id is None or self.amount == 0:
+                raise ValueError("a correction needs `corrects_id` and a non-zero amount")
+        elif self.corrects_id is not None or self.amount <= 0:
+            raise ValueError("amount must be above 0 and `corrects_id` is only for corrections")
+        return self
+
+
+class MethodTotal(Model):
+    method: PaymentMethod
+    count: int
+    amount: NonNegativeCents
+    tips: NonNegativeCents
+
+
+class ShiftReport(Model):
+    """What prints at the end of a shift, computed by the server from what was synced."""
+
+    shift: Shift
+    location_name: Name = Field(description="The location of the shift, as printed.")
+    cashier_name: str
+    staff_names: dict[UUID, Name] = Field(
+        description="The name of every staff id in this report: who opened and who closed "
+        "the shift, who recorded and who authorized each cash movement. An id the server "
+        "does not know is left out."
+    )
+    orders_closed: int
+    orders_cancelled: int
+    orders_reopened: int
+    net_sales: NonNegativeCents = Field(description="With IVA, after discounts, without tips.")
+    tax: NonNegativeCents
+    tips: NonNegativeCents
+    discounts: NonNegativeCents
+    courtesies: NonNegativeCents
+    voids_count: int
+    voids_amount: NonNegativeCents
+    by_method: list[MethodTotal]
+    cash_movements: list[CashMovement]
+    expected_cash: Cents = Field(
+        description="opening float + cash payments (amount + tip) + cash in - cash out "
+        "- withdrawals + corrections."
+    )
+    counted_cash: NonNegativeCents | None = None
+    difference: Cents | None = None
