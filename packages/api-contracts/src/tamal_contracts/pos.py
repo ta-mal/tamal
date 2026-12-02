@@ -185,7 +185,7 @@ class OrderLine(Model):
         "kitchen ticket prints. None: the ticket prints `name`.",
     )
     qty: Qty = Field(description="Above 0. Decimal for items sold by weight.")
-    unit_price: NonNegativeCents = Field(description="With IVA, without modifiers.")
+    price: NonNegativeCents = Field(description="With IVA, without modifiers.")
     tax_rate: Rate
     modifiers: list[LineModifier] = []
     note: Note | None = None
@@ -224,9 +224,9 @@ class OrderLine(Model):
     def _unit_is_an_amount(self) -> Self:
         # What one unit costs is centavos too. Bounded, qty x unit stays far inside the digits
         # the money rules compute with, whatever the quantity.
-        unit = self.unit_price + sum(m.price_delta * m.qty for m in self.modifiers)
+        unit = self.price + sum(m.price_delta * m.qty for m in self.modifiers)
         if abs(unit) > MAX_CENTS:
-            raise ValueError("unit_price plus the modifiers must stay within 2^53 - 1 centavos")
+            raise ValueError("price plus the modifiers must stay within 2^53 - 1 centavos")
         return self
 
 

@@ -396,7 +396,7 @@ describe('what is refused instead of rounded', () => {
   it('a quantity with more than 6 decimals, or more than 12 digits before the point', () => {
     expect(withLine({ qty: '0.0000001' })).toThrow(/at most 12 digits .* 6 decimals/);
     expect(withLine({ qty: '1000000000000' })).toThrow(MoneyError);
-    expect(withLine({ qty: '999999999999.999999', unit_price: 1 })).not.toThrow();
+    expect(withLine({ qty: '999999999999.999999', price: 1 })).not.toThrow();
     // zeros that change nothing are not counted, as on the server
     expect(withLine({ qty: '0001.5000000000' })).not.toThrow();
   });
@@ -415,11 +415,11 @@ describe('what is refused instead of rounded', () => {
   });
 
   it('centavos that are not a whole number a JavaScript number carries exactly', () => {
-    expect(withLine({ unit_price: 28.5 })).toThrow(/not a whole number/);
-    expect(withLine({ unit_price: MAX + 1 })).toThrow(MoneyError);
-    expect(withLine({ unit_price: Number.NaN })).toThrow(MoneyError);
-    expect(withLine({ unit_price: '2800' })).toThrow(MoneyError);
-    expect(withLine({ unit_price: -1 })).toThrow(MoneyError);
+    expect(withLine({ price: 28.5 })).toThrow(/not a whole number/);
+    expect(withLine({ price: MAX + 1 })).toThrow(MoneyError);
+    expect(withLine({ price: Number.NaN })).toThrow(MoneyError);
+    expect(withLine({ price: '2800' })).toThrow(MoneyError);
+    expect(withLine({ price: -1 })).toThrow(MoneyError);
     expect(() => splitEvenly(0.5 as Centavos, 2)).toThrow(MoneyError);
     expect(() => splitEvenly(centavos(10), 2.5)).toThrow(MoneyError);
   });
@@ -448,7 +448,7 @@ describe('what is refused instead of rounded', () => {
   it('a negative tax rate, however small the line', () => {
     for (const rate of ['-0.0001', '-0.1', '-1', '-9.9999']) {
       expect(withLine({ tax_rate: rate }), rate).toThrow(/tax_rate cannot be negative/);
-      expect(withLine({ tax_rate: rate, unit_price: 4 }), rate).toThrow(MoneyError);
+      expect(withLine({ tax_rate: rate, price: 4 }), rate).toThrow(MoneyError);
       expect(() => taxIncluded(centavos(100), decimal(rate))).toThrow(/rate cannot be negative/);
     }
     expect(withLine({ tax_rate: '0' })).not.toThrow();
@@ -472,7 +472,7 @@ describe('what is refused instead of rounded', () => {
 
   it('a unit price that, with its modifiers, is beyond 2^53 - 1 centavos either way', () => {
     const priced = (price: number, ...mods: ReturnType<typeof modifier>[]) =>
-      withLine({ unit_price: price, modifiers: mods });
+      withLine({ price, modifiers: mods });
     expect(priced(MAX, modifier(1, 1))).toThrow(/must stay within 2\^53 - 1/);
     expect(priced(0, modifier(1, -MAX, 2))).toThrow(MoneyError);
     expect(priced(0, modifier(1, -MAX), modifier(2, -1))).toThrow(MoneyError);
@@ -482,7 +482,7 @@ describe('what is refused instead of rounded', () => {
     // an amount (not as a unit price) when it is above zero
     const widest = line(1, 0, '999999999999.999999');
     expect(lineGross({ ...widest, modifiers: [modifier(1, -MAX)] })).toBe(0);
-    expect(() => lineGross({ ...widest, unit_price: centavos(MAX) })).toThrow(/gross would be/);
+    expect(() => lineGross({ ...widest, price: centavos(MAX) })).toThrow(/gross would be/);
     expect(lineGross({ ...line(1, MAX, '0.000001') })).toBe(9007199255); // 9007199254.74
   });
 

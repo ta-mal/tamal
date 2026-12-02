@@ -241,12 +241,12 @@ def test_the_same_id_twice_in_one_document_counts_once() -> None:
 def test_what_a_line_is_never_changes() -> None:
     base = order([line(1, 1000, "1")])
     changed = edit(
-        base, 10, lines=with_line(base, L1, qty=D("3"), unit_price=9900, name="Otro", seat=2)
+        base, 10, lines=with_line(base, L1, qty=D("3"), price=9900, name="Otro", seat=2)
     )
     merged = merge_order(base, changed, CTX)
     assert merged.document is not None
     kept = merged.document.lines[0]
-    assert (kept.qty, kept.unit_price, kept.name, kept.seat) == (D("1"), 1000, "Item 0", None)
+    assert (kept.qty, kept.price, kept.name, kept.seat) == (D("1"), 1000, "Item 0", None)
     assert merged.document.totals.total == 1000
     # the device believes in an amount the server does not hold: a manager should look
     assert merged.result.flags == [SyncFlag.totals_mismatch]

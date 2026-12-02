@@ -83,7 +83,7 @@ export function line(n: number, price: number, qty = '1', options: LineOptions =
     menu_item_id: id(3, n),
     name: `Item ${n}`,
     qty: decimal(qty),
-    unit_price: centavos(price),
+    price: centavos(price),
     tax_rate: decimal(options.rate ?? '0.16'),
     check_id: id(1, options.check ?? 1),
     created_at: T0,

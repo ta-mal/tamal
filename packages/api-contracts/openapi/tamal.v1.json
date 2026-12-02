@@ -5254,6 +5254,13 @@
             ],
             "title": "Note"
           },
+          "price": {
+            "description": "With IVA, without modifiers.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Price",
+            "type": "integer"
+          },
           "qty": {
             "description": "Above 0. Decimal for items sold by weight.",
             "examples": [
@@ -5350,13 +5357,6 @@
             "title": "Tax Rate",
             "type": "string"
           },
-          "unit_price": {
-            "description": "With IVA, without modifiers.",
-            "maximum": 9007199254740991.0,
-            "minimum": 0.0,
-            "title": "Unit Price",
-            "type": "integer"
-          },
           "void": {
             "anyOf": [
               {
@@ -5374,7 +5374,7 @@
           "menu_item_id",
           "name",
           "qty",
-          "unit_price",
+          "price",
           "tax_rate",
           "check_id",
           "created_at",

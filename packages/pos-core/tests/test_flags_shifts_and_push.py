@@ -487,7 +487,7 @@ def test_two_devices_push_the_same_order() -> None:
     server = store(server, push(a))
     second = merge_push(push(b), server, CTX)
     assert [r.outcome for r in first.results + second.results] == [PushOutcome.merged] * 2
-    assert [x.unit_price for x in second.orders[0].lines] == [1000, 2800, 5500]
+    assert [x.price for x in second.orders[0].lines] == [1000, 2800, 5500]
     assert second.orders[0].totals.total == 9300
 
 

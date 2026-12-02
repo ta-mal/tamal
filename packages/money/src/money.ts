@@ -144,7 +144,7 @@ function readLine(line: OrderLine): LineFacts {
   const where = `line ${line.id}`;
   const qty = scaled(line.qty, MONEY_LIMITS.qty, `${where}: qty`);
   if (qty <= 0n) throw new MoneyError(`${where}: qty must be above 0; to remove a line, void it`);
-  let unit = integer(line.unit_price, `${where}: unit_price`, 0n);
+  let unit = integer(line.price, `${where}: price`, 0n);
   for (const modifier of listOf(line.modifiers, `${where}: modifiers`)) {
     const delta = integer(orDefault(modifier.price_delta, 0), `${where}: modifier price_delta`);
     const times = integer(orDefault(modifier.qty, 1), `${where}: modifier qty`, 1n, MAX_COUNT);
@@ -153,7 +153,7 @@ function readLine(line: OrderLine): LineFacts {
   // What one unit costs is centavos too. Bounded, qty x unit stays far inside the 28 digits
   // the server multiplies with (Python's Decimal), whatever the quantity.
   if (abs(unit) > MAX_CENTAVOS) {
-    throw new MoneyError(`${where}: unit_price plus the modifiers must stay within 2^53 - 1`);
+    throw new MoneyError(`${where}: price plus the modifiers must stay within 2^53 - 1`);
   }
   return {
     qty,

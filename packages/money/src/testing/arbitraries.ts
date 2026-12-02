@@ -286,7 +286,7 @@ function build(seed: OrderSeed): Order {
       menu_item_id: id(3, n),
       name: `Item ${n}`,
       qty: line.qty as DecimalString,
-      unit_price: line.price as Centavos,
+      price: line.price as Centavos,
       tax_rate: line.rate as DecimalString,
       check_id: id(1, pick(line.checkPick)),
       created_at: at(seconds),

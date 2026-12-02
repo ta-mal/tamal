@@ -9,7 +9,7 @@ import pytest
 from build_vectors import DEVICE, SHIFT, STAFF, T0, check, disc, line, order, pay
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from tamal_contracts import pin
+from tamal_contracts import catalog, finance, identity, inventory, pin, pos, purchasing, sync
 from tamal_contracts import pos as p
 from tamal_contracts.common import Cents, ErrorCode, Page, Pct, Qty, Rate
 from tamal_contracts.identity import Device, PairResponse, PinVerifier, ReceiptHeader
@@ -140,7 +140,7 @@ def test_a_count_is_a_whole_number_from_1_to_9999(place: str) -> None:
             p.Order.model_validate(with_count(bad))
 
 
-def test_the_unit_price_with_its_modifiers_is_an_amount_too() -> None:
+def test_the_price_with_its_modifiers_is_an_amount_too() -> None:
     largest = 2**53 - 1
     line(1, largest)
     line(1, 0, mods=(-largest,))
@@ -171,6 +171,16 @@ def test_cash_payment_must_add_up() -> None:
             created_by=STAFF,
             device_id=DEVICE,
         )
+
+
+def test_unit_price_always_means_pesos_without_iva() -> None:
+    # Wire rule 3. A price with IVA in centavos is `price`, as on the menu item.
+    assert p.OrderLine.model_fields["price"].description == "With IVA, without modifiers."
+    for module in (catalog, finance, identity, inventory, pos, purchasing, sync):
+        for model in vars(module).values():
+            if isinstance(model, type) and issubclass(model, BaseModel):
+                field = model.model_fields.get("unit_price")
+                assert field is None or field.annotation in (D, D | None), model
 
 
 def test_order_references_must_be_inside_the_order() -> None:

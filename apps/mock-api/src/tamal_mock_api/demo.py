@@ -444,7 +444,7 @@ def _line(
         name=item.name,
         short_name=item.short_name,
         qty=D(qty),
-        unit_price=item.price,
+        price=item.price,
         tax_rate=item.tax_rate,
         check_id=check,
         station_id=item.station_id,

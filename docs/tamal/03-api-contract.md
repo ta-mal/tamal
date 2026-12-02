@@ -384,9 +384,9 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
 
 1. **Integer centavos.** No float appears in any implementation.
 2. **Prices include IVA.**
-3. **Line gross** = `qty x (unit_price + sum(modifier.price_delta x modifier.qty))`, rounded
+3. **Line gross** = `qty x (price + sum(modifier.price_delta x modifier.qty))`, rounded
    half up, once, and never below 0 (modifiers can take off more than the price). `qty` can be
-   a decimal (items sold by weight). The unit price with its modifiers is itself an amount:
+   a decimal (items sold by weight). The price with its modifiers is itself an amount:
    within ±(2^53 - 1) centavos.
 4. **Line discount** comes off the gross: a percent (rounded half up), an amount (capped at
    the gross), or a courtesy (all of it).
@@ -434,7 +434,7 @@ file, and CI computes thousands of random orders with both and compares every am
 | Fact | Allowed |
 |---|---|
 | Any amount, given or computed (a gross, a total, a tip, what is due) | Integer centavos within ±(2^53 - 1); most cannot be negative |
-| `unit_price` plus its modifiers | Within ±(2^53 - 1) centavos |
+| A line's `price` plus its modifiers | Within ±(2^53 - 1) centavos |
 | `qty` of a line | Above 0, up to `999999999999.999999` |
 | `percent` of a discount | Above 0, up to `100`, 4 decimals |
 | `tax_rate` | From `0` to `9.9999`, 4 decimals |
@@ -498,7 +498,7 @@ holds because every part of an order has a rule that does not look at who arrive
 
 | Kind of fact | Which | When two versions meet |
 |---|---|---|
-| **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `unit_price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
+| **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
 | **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |

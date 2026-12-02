@@ -142,20 +142,20 @@ function aBreak(): fc.Arbitrary<Mutation> {
   return fc.oneof(
     // a line: its quantity, its price, its rate
     onSomeLine(from(...BROKEN_QTY, ...NOT_A_DECIMAL).map((qty) => ({ qty }))),
-    onSomeLine(from(...NOT_CENTAVOS, -1).map((price) => ({ unit_price: price }))),
+    onSomeLine(from(...NOT_CENTAVOS, -1).map((price) => ({ price }))),
     onSomeLine(from(...BROKEN_RATE, ...NOT_A_DECIMAL).map((rate) => ({ tax_rate: rate }))),
     // its modifiers: each field, and the unit price they add up to
     onSomeLine(from(...NOT_A_COUNT).map((qty) => ({ modifiers: [modifier(100, qty)] }))),
     onSomeLine(from(...NOT_CENTAVOS).map((delta) => ({ modifiers: [modifier(delta)] }))),
     onSomeLine(
       from<object>(
-        { unit_price: MAX, modifiers: [modifier(1)] },
-        { unit_price: 1, modifiers: [modifier(MAX)] },
-        { unit_price: 0, modifiers: [modifier(-MAX, 2)] },
-        { unit_price: 0, modifiers: [modifier(-MAX), modifier(-1)] },
-        { unit_price: 0, modifiers: [modifier(10 ** 12, 9999)] },
+        { price: MAX, modifiers: [modifier(1)] },
+        { price: 1, modifiers: [modifier(MAX)] },
+        { price: 0, modifiers: [modifier(-MAX, 2)] },
+        { price: 0, modifiers: [modifier(-MAX), modifier(-1)] },
+        { price: 0, modifiers: [modifier(10 ** 12, 9999)] },
         // the line that used to overflow the 28 digits of the server's arithmetic
-        { unit_price: 0, modifiers: [modifier(-MAX, 1_110_223_024_626)] },
+        { price: 0, modifiers: [modifier(-MAX, 1_110_223_024_626)] },
         { modifiers: null },
       ),
     ),
@@ -209,15 +209,15 @@ function aStretch(): fc.Arbitrary<Mutation> {
   // What a line costs is set whole (quantity, price and modifiers), so that two stretches of
   // one line cannot add up to something beyond a limit.
   const pricing = from<object>(
-    { qty: LARGEST_QTY, unit_price: 1, modifiers: [] },
-    { qty: '123456789012', unit_price: 1, modifiers: [] },
-    { qty: '000000000001.5000000', unit_price: 1000, modifiers: [] },
-    { qty: '0.000001', unit_price: MAX, modifiers: [] },
-    { qty: '0.000001', unit_price: 0, modifiers: [modifier(MAX)] },
-    { qty: '1', unit_price: 0, modifiers: [modifier(-MAX)] },
-    { qty: LARGEST_QTY, unit_price: MAX, modifiers: [modifier(-MAX), modifier(-MAX, 1)] },
-    { qty: '2', unit_price: 100, modifiers: [modifier(5, 9999)] },
-    { qty: '1', unit_price: 100, modifiers: [modifier(0, 9999), modifier(-100)] },
+    { qty: LARGEST_QTY, price: 1, modifiers: [] },
+    { qty: '123456789012', price: 1, modifiers: [] },
+    { qty: '000000000001.5000000', price: 1000, modifiers: [] },
+    { qty: '0.000001', price: MAX, modifiers: [] },
+    { qty: '0.000001', price: 0, modifiers: [modifier(MAX)] },
+    { qty: '1', price: 0, modifiers: [modifier(-MAX)] },
+    { qty: LARGEST_QTY, price: MAX, modifiers: [modifier(-MAX), modifier(-MAX, 1)] },
+    { qty: '2', price: 100, modifiers: [modifier(5, 9999)] },
+    { qty: '1', price: 100, modifiers: [modifier(0, 9999), modifier(-100)] },
   );
   const rates = ['0', '-0', '-0.0000', '9.9999', '0.16000', '00.16', `0.16${'0'.repeat(40)}`];
   return fc.oneof(
@@ -254,11 +254,11 @@ function aSwell(): fc.Arbitrary<Mutation> {
   return fc.oneof(
     fc
       .tuple(pick, anyQty, fc.maxSafeNat())
-      .map(([n, qty, price]) => onLine(n, { qty, unit_price: price, modifiers: [] })),
+      .map(([n, qty, price]) => onLine(n, { qty, price, modifiers: [] })),
     fc
       .tuple(pick, fc.maxSafeNat(), fc.integer({ min: 1, max: 9999 }))
       .map(([n, price, times]) =>
-        onLine(n, { unit_price: price, modifiers: [modifier(-1, times)] }),
+        onLine(n, { price, modifiers: [modifier(-1, times)] }),
       ),
     fc
       .tuple(pick, amount, fc.maxSafeNat())

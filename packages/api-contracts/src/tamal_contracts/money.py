@@ -83,9 +83,9 @@ def tax_included(net: int, rate: Decimal) -> int:
 
 
 def line_gross(line: OrderLine) -> int:
-    unit = line.unit_price + sum(m.price_delta * m.qty for m in line.modifiers)
+    unit = line.price + sum(m.price_delta * m.qty for m in line.modifiers)
     if abs(unit) > MAX_CENTS:
-        raise ValueError("unit_price plus the modifiers must stay within 2^53 - 1 centavos")
+        raise ValueError("price plus the modifiers must stay within 2^53 - 1 centavos")
     return max(0, round_half_up(line.qty * unit))
 
 

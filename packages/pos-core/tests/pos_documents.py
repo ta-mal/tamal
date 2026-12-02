@@ -73,7 +73,7 @@ def line(
         menu_item_id=ITEMS[item],
         name=f"Item {item}",
         qty=D(qty),
-        unit_price=price,
+        price=price,
         tax_rate=D("0.16"),
         check_id=uid(1, check_n),
         created_at=at(t),
@@ -438,7 +438,7 @@ def act(document: p.Order, device: int, ops: Sequence[Op], *, start: float) -> p
         elif name == "replace" and some_line is not None:
             # Another quantity for a line nobody sent or voided: a new line that names it.
             if some_line.sent_at is None and some_line.void is None:
-                new = line(n, some_line.unit_price, _QTYS[b % 6], t=t, device=device)
+                new = line(n, some_line.price, _QTYS[b % 6], t=t, device=device)
                 new = new.model_copy(
                     update={
                         "check_id": some_line.check_id,

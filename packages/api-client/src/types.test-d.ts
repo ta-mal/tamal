@@ -45,7 +45,7 @@ declare const newItem: MenuItemCreate;
 describe('money and decimals', () => {
   it('types every amount as centavos', () => {
     expectTypeOf<MenuItem['price']>().toEqualTypeOf<Centavos>();
-    expectTypeOf<OrderLine['unit_price']>().toEqualTypeOf<Centavos>();
+    expectTypeOf<OrderLine['price']>().toEqualTypeOf<Centavos>();
     expectTypeOf<Totals['total']>().toEqualTypeOf<Centavos>();
     expectTypeOf<Totals['due']>().toEqualTypeOf<Centavos>();
     expectTypeOf<CashMovement['amount']>().toEqualTypeOf<Centavos>();

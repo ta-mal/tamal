@@ -260,7 +260,7 @@ def _line(item_key: str, qty: str, check_id: UUID, when: dt.datetime) -> p.Order
         menu_item_id=item.id,
         name=item.name,
         qty=D(qty),
-        unit_price=item.price,
+        price=item.price,
         tax_rate=item.tax_rate,
         check_id=check_id,
         created_at=when,
@@ -429,7 +429,7 @@ def test_two_devices_push_the_same_order() -> None:
     # B did not undo the table it never saw, and A did not undo B's note
     assert (stored.table_label, stored.note) == ("4", "Sin prisa")
     assert stored.changed_at == p.OrderChangedAt(table=later(30), note=later(60))
-    assert stored.totals.total == beer.unit_price * 2 + horchata.unit_price
+    assert stored.totals.total == beer.price * 2 + horchata.price
     assert stored.totals == compute_order(stored).totals
     assert stored.flags == [p.SyncFlag.permission_missing]
     # A pushing its old copy again teaches the server nothing and takes nothing back.
@@ -1029,7 +1029,7 @@ def test_two_devices_change_the_same_unsent_line_and_one_line_counts() -> None:
         (two.id, five.id),
         (five.id, None),
     ]
-    assert stored.totals.total == five.unit_price * 5
+    assert stored.totals.total == five.price * 5
     # nothing was voided, so the back office counts no void
     listed = client.get("/v1/orders").json()["items"]
     assert next(o for o in listed if o["id"] == str(base.id))["voided_lines"] == 0
