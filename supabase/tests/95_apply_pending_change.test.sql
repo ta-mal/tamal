@@ -61,6 +61,10 @@ from public.import_batch b where b.id = :SEEDED_POLANCO;
 create temp table pc (name text primary key, id uuid not null);
 create temp table tap (name text primary key, res jsonb not null);
 
+-- the C5 ChangeProposal propose_change stores: the kind's values under "values"
+create function pg_temp.proposal(kind text, target uuid, vals jsonb) returns jsonb language sql immutable as $$
+  select jsonb_build_object('kind', kind, 'target_id', target, 'values', vals)
+$$;
 create function pg_temp.propose(name text, kind text, target_type text, target uuid, payload jsonb,
                                 required app.member_role default null,
                                 expires timestamptz default now() + interval '1 day') returns uuid
@@ -69,7 +73,8 @@ language sql as $$
     insert into public.pending_change (tenant_id, kind, target_type, target_id, base_version, payload,
                                        proposed_by_user, proposed_via, required_role, expires_at)
     values ('03299e41-28bd-5779-bcc6-0e5e76580fad', kind, target_type, target,
-            app.pending_base_version(kind, target, payload), payload,
+            app.pending_base_version(kind, target, pg_temp.proposal(kind, target, payload)),
+            pg_temp.proposal(kind, target, payload),
             'eb52f6ad-4d75-5b06-9881-9f68f4fb05a0', 'agent', required, expires)
     returning id)
   insert into pc select name, id from x
@@ -246,8 +251,10 @@ select is(pg_temp.audits('stale menu', 'pending_change.conflict'), 1::bigint, 'w
 -- a menu price whose location_id is not a uuid: the version lookup raises, so it fails
 insert into public.pending_change (tenant_id, kind, target_type, target_id, base_version, payload, proposed_by_user, proposed_via, expires_at)
 values (:TENANT, 'menu_item_price.set', 'menu_item', :PASTOR, 1,
-        '{"price_gross": 9000, "location_id": "Centro", "effective_from": "2026-10-12"}', :OWNER, 'agent', now() + interval '1 day');
-insert into pc select 'bad location', id from public.pending_change where payload ->> 'location_id' = 'Centro';
+        pg_temp.proposal('menu_item_price.set', :PASTOR,
+                         '{"price_gross": 9000, "location_id": "Centro", "effective_from": "2026-10-12"}'),
+        :OWNER, 'agent', now() + interval '1 day');
+insert into pc select 'bad location', id from public.pending_change where payload -> 'values' ->> 'location_id' = 'Centro';
 select is(pg_temp.tap('bad location', 'bad location', :OWNER) ->> 'code', 'failed', 'a malformed location_id fails');
 select is(pg_temp.status('bad location'), 'failed', 'its status is failed');
 select is(pg_temp.audits('bad location', 'pending_change.fail'), 1::bigint, 'with a fail audit row');
