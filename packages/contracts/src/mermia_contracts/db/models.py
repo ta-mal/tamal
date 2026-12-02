@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 7815bacecdb8e48fb05e4babb5aa5213768750b845d9d1873e0a6e9726acadf3
+migrations_sha256: 8074cdc53337798b4e2d3a57f8903f2a0152446da59c5dadcc23cdfdba0c8d43
 """
 
 import datetime as dt
@@ -203,10 +203,20 @@ class AlertRow(RowModel):
     subject: str | None = None
     value: Decimal | None = None
     threshold: Decimal | None = None
-    status: str | None = None
+    status: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    menu_item_id: UUID | None = None
+    ingredient_id: UUID | None = None
+    as_of: dt.date | None = None
+    urgent: bool
+    awaits_confirmation: bool
+    old_unit_price: UnitPricePesosPerBaseUnit | None = None
+    new_unit_price: UnitPricePesosPerBaseUnit | None = None
+    avg_unit_price: UnitPricePesosPerBaseUnit | None = None
+    confidence: CostConfidence | None = None
+    evaluated_on: dt.date | None = None
 
 
 class AppUserRow(RowModel):
