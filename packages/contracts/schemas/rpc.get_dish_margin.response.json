@@ -18,7 +18,7 @@
           "type": "string"
         },
         "share": {
-          "$ref": "#/$defs/Pct"
+          "$ref": "#/$defs/PartPct"
         }
       },
       "required": [
@@ -298,6 +298,35 @@
         "text"
       ],
       "title": "Money",
+      "type": "object"
+    },
+    "PartPct": {
+      "additionalProperties": false,
+      "description": "A part of a whole in percent points, 0 to 100 (a share, coverage).",
+      "properties": {
+        "raw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "unit=percent_points (calculated, 4 decimals)",
+          "title": "Raw"
+        },
+        "text": {
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "raw",
+        "text"
+      ],
+      "title": "PartPct",
       "type": "object"
     },
     "Pct": {

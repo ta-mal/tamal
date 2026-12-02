@@ -24,7 +24,7 @@ corporate language.
 - Concise: an owner reads it on a phone between orders; no filler, no repeated figures.
 - No anglicisms where common Spanish exists.
 - At most one emoji.
-Do not judge whether the figures are right; another check does that.
+Judge only the tone: leave the figures aside.
 Answer only with JSON: {"score": <1-5>, "reason": "<one line in English>"}"""
 
 

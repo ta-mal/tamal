@@ -73,6 +73,27 @@ def is_number(value: object) -> bool:
     return isinstance(value, int | float | Decimal) and not isinstance(value, bool)
 
 
+TOTAL_LABELS = frozenset({"total", "totales", "total general"})
+
+
+def is_total_label(value: Any) -> bool:
+    """Whether a cell names the closing row: "Total", "Totales", "Total general", "Total:"."""
+    return norm(value).rstrip(" :") in TOTAL_LABELS
+
+
+def find_table(
+    wb: Workbook, header_at: Callable[[list[Row]], int | None], *titles: str
+) -> tuple[str, int] | None:
+    """The first sheet with one of `titles` above its header in the top rows, and the header's
+    index (only those top rows are read)."""
+    for name in wb.sheetnames:
+        top = rows(wb, name, max_row=SEARCH_ROWS)
+        h = header_at(top)
+        if h is not None and has_title(top, h, *titles):
+            return name, h
+    return None
+
+
 def has_title(top: list[Row], header_at: int, *titles: str) -> bool:
     """Whether a cell above the header is exactly one of the report names (a longer name such as
     "Ventas por día por mesero" is another report)."""

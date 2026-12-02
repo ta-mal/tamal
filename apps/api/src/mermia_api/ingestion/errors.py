@@ -7,6 +7,9 @@ input, so a wrong file never surfaces as a crash.
 
 from __future__ import annotations
 
+from mermia_contracts.batch import IssueIn
+from mermia_contracts.db.models import IssueSeverity
+
 
 class ReportError(Exception):
     code = "report_error"
@@ -33,3 +36,13 @@ class MalformedReport(ReportError):
     """The right report, but its rows do not add up or a value is not what the format says."""
 
     code = "malformed_report"
+
+
+def row_warning(code: str, message_es: str, n: int) -> IssueIn:
+    """A warning about row `n` of the file: the batch still loads."""
+    return IssueIn(severity=IssueSeverity.warning, code=code, message_es=message_es, row_ref=str(n))
+
+
+def joined(items: list[str]) -> str:
+    """'a', 'a y b', 'a, b y c': a list as a Spanish sentence says it."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} y {items[-1]}"

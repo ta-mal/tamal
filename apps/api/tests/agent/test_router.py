@@ -492,3 +492,15 @@ def test_en_total_falls_through(text: str, el_guero: dict[UUID, str]) -> None:
 def test_ventas_totales_still_matches(el_guero: dict[UUID, str]) -> None:
     match = route("dame las ventas totales del mes pasado", el_guero)
     assert match is not None and match.args == {"period": "last_month"}
+
+
+def test_a_write_verb_is_never_a_question_even_once_the_vocabulary_has_it(
+    el_guero: dict[UUID, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """WRITE_VERBS is defense in depth: no verb is in the vocabulary today, so put one there and
+    the guard alone must keep "súbele" from being read as a sales question."""
+    from mermia_api.agent import router
+
+    assert route("cuánto vendí ayer", el_guero) is not None
+    monkeypatch.setattr(router, "FILLER", router.FILLER | {"subele"})
+    assert route("súbele cuánto vendí ayer", el_guero) is None

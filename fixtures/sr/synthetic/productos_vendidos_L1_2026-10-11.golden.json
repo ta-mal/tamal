@@ -19,329 +19,247 @@
    "external_id": "P001",
    "name": "Tacos al pastor (orden de 3)",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P002",
    "name": "Tacos de bistec (orden de 3)",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P003",
    "name": "Tacos de suadero (orden de 3)",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P004",
    "name": "Tacos campechanos (orden de 3)",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P005",
    "name": "Tacos de longaniza (orden de 3)",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P006",
    "name": "Tacos de lengua (orden de 3)",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P007",
    "name": "Tacos de tripa (orden de 3)",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P008",
    "name": "Tacos de cabeza (orden de 3)",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P009",
    "name": "Gringa de pastor",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P010",
    "name": "Volcán de pastor",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P011",
    "name": "Taco de costilla",
    "category": "Tacos",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P020",
    "name": "Quesadilla de queso",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P021",
    "name": "Quesadilla de flor de calabaza",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P022",
    "name": "Quesadilla de champiñón",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P023",
    "name": "Alambre de res",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P024",
    "name": "Alambre de pollo",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P025",
    "name": "Torta de pastor",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P026",
    "name": "Huarache de bistec",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P027",
    "name": "Sopes de chicharrón (orden de 2)",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P028",
    "name": "Nopales asados",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P029",
    "name": "Frijoles charros",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P030",
    "name": "Guacamole con totopos",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P031",
    "name": "Papa asada con chorizo",
    "category": "Especialidades",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P040",
    "name": "Agua de horchata",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P041",
    "name": "Agua de jamaica",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P042",
    "name": "Agua de tamarindo",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P043",
    "name": "Coca-Cola",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P044",
    "name": "Coca-Cola Light",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P045",
    "name": "Sprite",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P046",
    "name": "Agua mineral",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P047",
    "name": "Agua natural",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P048",
    "name": "Cerveza Corona",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P049",
    "name": "Cerveza Victoria",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P050",
    "name": "Michelada",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P051",
    "name": "Café de olla",
    "category": "Bebidas",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P060",
    "name": "Flan napolitano",
    "category": "Postres",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P061",
    "name": "Arroz con leche",
    "category": "Postres",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P062",
    "name": "Churros (orden de 3)",
    "category": "Postres",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P070",
    "name": "Extra queso",
    "category": "Extras",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P071",
    "name": "Extra aguacate",
    "category": "Extras",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   },
   {
    "external_id": "P072",
    "name": "Orden de tortillas",
    "category": "Extras",
-   "kind": "dish",
-   "price_gross": null,
-   "tax_rate": null
+   "kind": "dish"
   }
  ],
  "item_sales": [

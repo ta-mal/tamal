@@ -87,10 +87,6 @@ def format_row(r: Mapping[str, Any]) -> str:
     )
 
 
-def format_table(rows: Sequence[Mapping[str, Any]]) -> str:
-    return "\n".join([format_header(), *(format_row(r) for r in rows)])
-
-
 _SECRET_NAMES = ("KEY", "SECRET", "TOKEN", "PASSWORD", "AUTH", "CREDENTIAL")
 
 
