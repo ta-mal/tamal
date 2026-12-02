@@ -8,13 +8,31 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.common import ErrorResponse
+from tamal_contracts.identity import (
+    Health,
+    PairingCodeInfo,
+    PairResponse,
+    PinVerifier,
+    StaffSession,
+)
 from tamal_contracts.money import compute_order
 from tamal_contracts.permissions import Permission, Role, permissions_of
-from tamal_contracts.sync import PosSnapshot, PullResponse, PushOutcome, PushRequest, PushResponse
+from tamal_contracts.sync import (
+    MAX_PUSH_BYTES,
+    PosSnapshot,
+    PullResponse,
+    PushOutcome,
+    PushRejection,
+    PushRequest,
+    PushResponse,
+)
 from tamal_mock_api import demo, export_openapi
+from tamal_mock_api import devices as mock_devices
 from tamal_mock_api.app import app
+from tamal_mock_api.devices import DEVICES
 from tamal_pos_core import expected_cash_of
 
 client = TestClient(app)
@@ -25,6 +43,7 @@ OPERATIONS = [
     for method, op in item.items()
 ]
 LOC = str(demo.LOC)
+JSON = {"content-type": "application/json"}
 WEEK = {"start": "2026-11-23", "end": "2026-11-29"}
 
 # One working call for every GET of the contract: (path, query).
@@ -48,7 +67,9 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/floor/tables/{demo.TABLES[0].id}", {}),
     ("/v1/stations", {}),
     (f"/v1/stations/{demo.KITCHEN}", {}),
+    ("/v1/health", {}),
     ("/v1/pos/snapshot", {"location_id": LOC}),
+    (f"/v1/pos/shifts/{demo.SHIFT}/report", {}),
     ("/v1/pos/sync/pull", {"location_id": LOC, "cursor": "0"}),
     ("/v1/orders", {}),
     (f"/v1/orders/{demo.OPEN_ORDER.id}", {}),
@@ -129,7 +150,8 @@ def test_every_operation_says_who_may_call_it() -> None:
     allowed = {p.value for p in Permission}
     open_to_any_login = {"get_me", "upload_file", "get_file"}
     for _, path, op in OPERATIONS:
-        if op["operationId"] == "pair_device":
+        # No login: the code is the credential, and "is the server there" needs none.
+        if op["operationId"] in ("pair_device", "look_up_pairing_code", "get_health"):
             assert "security" not in op
             continue
         scheme = "deviceAuth" if path.startswith("/v1/pos/") else "userAuth"
@@ -596,7 +618,8 @@ def test_a_shift_report_names_the_place_and_the_people() -> None:
 def test_the_demo_prints_without_looking_anything_up() -> None:
     snap = _snapshot()
     assert snap.location.receipt.trade_name == "Taquería El Güero"
-    assert snap.location.receipt.tax_regime == "601 General de Ley Personas Morales"
+    assert snap.location.receipt.tax_regime == "601"
+    assert snap.location.receipt.place_of_issue == "44100"
     short = {m.id: m.short_name for m in snap.menu_items}
     demo_ids = {o.id for o in demo.ORDERS}
     for order in [*snap.open_orders, *snap.shift_orders]:
@@ -628,3 +651,385 @@ def test_creating_a_menu_item_or_a_modifier_group_takes_an_idempotency_key() -> 
         headers={"Idempotency-Key": "k-1"},
     )
     assert answer.status_code == 201, answer.text
+
+
+# Contract v0.4: pairing, identity on a shared device, a push that can be repeated ----------------
+
+
+@pytest.fixture(autouse=True)
+def _nobody_is_waiting() -> None:
+    """Each test starts with no wrong pairing codes counted against it."""
+    DEVICES.failures.clear()
+
+
+def _error(response: Any) -> tuple[int, str]:
+    return response.status_code, ErrorResponse.model_validate(response.json()).error.code.value
+
+
+def _new_code() -> str:
+    made = client.post("/v1/devices/pairing-codes", json={"location_id": LOC})
+    assert made.status_code == 201, made.text
+    code: str = made.json()["code"]
+    return code
+
+
+def _pair(code: str, device_id: UUID, name: str = "Caja 2") -> Any:
+    request = {
+        "code": code,
+        "device_id": str(device_id),
+        "name": name,
+        "platform": "android",
+        "app_version": "0.1.0",
+    }
+    return client.post("/v1/devices/pair", json=request)
+
+
+def _paired() -> PairResponse:
+    answer = _pair(_new_code(), uuid4())
+    assert answer.status_code == 201, answer.text
+    return PairResponse.model_validate(answer.json())
+
+
+def _as(pairing: PairResponse) -> dict[str, str]:
+    return {"Authorization": f"Bearer {pairing.device_token}"}
+
+
+def test_a_device_sees_what_a_code_is_for_before_it_spends_it() -> None:
+    code = _new_code()
+    for _ in range(2):  # looking spends nothing
+        seen = client.post("/v1/devices/pairing-codes/lookup", json={"code": code})
+        assert seen.status_code == 200, seen.text
+        info = PairingCodeInfo.model_validate(seen.json())
+        assert (info.tenant.name, info.location.id) == ("Taquería El Güero", demo.LOC)
+    assert _pair(code, uuid4()).status_code == 201
+
+
+def test_pairing_survives_a_lost_answer_and_a_code_pairs_one_device() -> None:
+    code, device_id = _new_code(), uuid4()
+    first = _pair(code, device_id)
+    assert first.status_code == 201, first.text
+    paired = PairResponse.model_validate(first.json())
+    assert paired.device.id == device_id and paired.tenant.id == demo.TENANT.id
+    assert paired.location.id == demo.LOC == paired.device.location_id
+    assert len(pin.unb64(paired.verifier_key_b64)) == 32
+    # the answer was lost: the device asks again, and gets the very same one
+    assert _pair(code, device_id).json() == first.json()
+    # the code is spent for everyone else
+    assert _error(_pair(code, uuid4())) == (409, "pairing_code_used")
+    assert _error(client.post("/v1/devices/pairing-codes/lookup", json={"code": code})) == (
+        409,
+        "pairing_code_used",
+    )
+    # every device gets its own prefix for its folios, in the contract's form
+    other = _paired()
+    assert other.device.folio_prefix != paired.device.folio_prefix
+    assert str(device_id) in {d["id"] for d in client.get("/v1/devices").json()["items"]}
+
+
+def test_a_wrong_an_expired_and_a_used_code_each_say_so() -> None:
+    assert _error(_pair("123456", uuid4())) == (404, "pairing_code_invalid")
+    assert _error(_pair(mock_devices.ALWAYS_EXPIRED, uuid4())) == (410, "pairing_code_expired")
+    assert _error(_pair(mock_devices.ALWAYS_USED, uuid4())) == (409, "pairing_code_used")
+    assert _pair(mock_devices.ALWAYS_PAIRS, uuid4()).status_code == 201
+    assert _pair("12345", uuid4()).status_code == 422  # not six digits: not a code at all
+
+
+def test_wrong_codes_are_slowed_down() -> None:
+    """Six digits and no login: the server is what stops someone from trying them all."""
+    for _ in range(mock_devices.PAIRING_ATTEMPTS):
+        assert _error(_pair("111111", uuid4())) == (404, "pairing_code_invalid")
+    good = _new_code()
+    limited = _pair(good, uuid4())
+    assert _error(limited) == (429, "rate_limited")  # also the right code has to wait
+    assert 0 < int(limited.headers["Retry-After"]) <= 600
+    looked = client.post("/v1/devices/pairing-codes/lookup", json={"code": good})
+    assert looked.status_code == 429
+    # a browser shows the app that header only if the server says it may
+    seen = client.get("/v1/health", headers={"Origin": "http://localhost:5173"})
+    assert "retry-after" in seen.headers["access-control-expose-headers"].lower()
+    DEVICES.failures.clear()
+    assert _pair(good, uuid4()).status_code == 201
+
+
+def test_an_un_paired_device_is_told_so() -> None:
+    pairing = _paired()
+    query = {"location_id": LOC, "cursor": "0"}
+    assert client.get("/v1/pos/sync/pull", params=query, headers=_as(pairing)).status_code == 200
+    gone = client.delete(f"/v1/devices/{pairing.device.id}")
+    assert gone.status_code == 204
+    for call in (
+        client.get("/v1/pos/sync/pull", params=query, headers=_as(pairing)),
+        client.get("/v1/pos/snapshot", params={"location_id": LOC}, headers=_as(pairing)),
+    ):
+        assert _error(call) == (401, "device_revoked")  # not just "unauthenticated"
+    listed = {d["id"]: d for d in client.get("/v1/devices").json()["items"]}
+    assert listed[str(pairing.device.id)]["revoked_at"] is not None
+    assert client.delete(f"/v1/devices/{uuid4()}").status_code == 404
+    # paired again with a new code, the same device works again
+    again = _pair(_new_code(), pairing.device.id)
+    assert again.status_code == 201
+    assert client.get("/v1/pos/sync/pull", params=query, headers=_as(pairing)).status_code == 200
+
+
+def test_the_server_answers_with_no_token_at_all() -> None:
+    health = Health.model_validate(client.get("/v1/health").json())
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.4.0"
+    assert health.min_app_version == "0.1.0"
+
+
+def _typed(pairing: PairResponse, who: UUID, digits: str) -> bytes | None:
+    """What the device does when a person types a PIN: check it against the snapshot's
+    verifier with the key it got at pairing. The proof key, when the PIN is right."""
+    snap = PosSnapshot.model_validate(
+        client.get("/v1/pos/snapshot", params={"location_id": LOC}, headers=_as(pairing)).json()
+    )
+    assert snap.tenant.id == demo.TENANT.id
+    verifier = next(s.pin for s in snap.staff if s.id == who)
+    assert verifier is not None
+    return pin.check_pin(verifier, pin.unb64(pairing.verifier_key_b64), digits)
+
+
+def _session(pairing: PairResponse, who: UUID, key: bytes, when: dt.datetime) -> p.PinSession:
+    session_id = uuid4()
+    message = pin.session_message(session_id, who, pairing.device.id, when)
+    return p.PinSession(
+        id=session_id,
+        staff_id=who,
+        device_id=pairing.device.id,
+        started_at=when,
+        proof=pin.prove(key, message),
+    )
+
+
+def test_a_pin_is_checked_on_the_device_with_the_key_only_that_device_has() -> None:
+    pairing, other = _paired(), _paired()
+    assert _typed(pairing, demo.ANA, "3333") is not None
+    assert _typed(pairing, demo.ANA, "3334") is None
+    snap = client.get("/v1/pos/snapshot", params={"location_id": LOC}, headers=_as(pairing))
+    verifier = next(s["pin"] for s in snap.json()["staff"] if s["id"] == str(demo.ANA))
+    assert (verifier["algo"], verifier["digits"]) == ("pbkdf2-sha256+device-key", 4)
+    # the verifier of one device is no use with the key of another, or with none
+    theirs = PinVerifier.model_validate(verifier)
+    assert pin.check_pin(theirs, pin.unb64(other.verifier_key_b64), "3333") is None
+    assert _typed(other, demo.ANA, "3333") is not None
+
+
+def test_a_pin_session_can_call_what_its_role_allows() -> None:
+    """Marisol, a manager, enters with her PIN. The device shows the server the proof of that
+    and gets a token for the calls outside the POS that a PIN session may make."""
+    pairing = _paired()
+    key = _typed(pairing, demo.MARISOL, "1111")
+    assert key is not None
+    session = _session(pairing, demo.MARISOL, key, dt.datetime.now(dt.UTC))
+    started = client.post(
+        "/v1/pos/sessions", content=session.model_dump_json(), headers=_as(pairing) | JSON
+    )
+    assert started.status_code == 201, started.text
+    staff = StaffSession.model_validate(started.json())
+    assert staff.staff_id == demo.MARISOL and staff.session_id == session.id
+    assert staff.expires_at > dt.datetime.now(dt.UTC)
+
+    me = client.get("/v1/me", headers={"Authorization": f"Bearer {staff.token}"}).json()
+    assert (me["session"], me["role"], me["staff_id"]) == ("pin", "manager", str(demo.MARISOL))
+    assert me["device_id"] == str(pairing.device.id) and me["user"]["name"] == "Marisol"
+    assert me["permissions"] == staff.model_dump(mode="json")["permissions"]
+    assert "reports.read" in me["permissions"] and "pos.void" in me["permissions"]
+    # what changes who can do what, and the money of the business, need her own account
+    assert not {"staff.manage", "devices.manage", "finance.read"} & set(me["permissions"])
+    assert not set(SPEC["x-pin-session-excluded-permissions"]) & set(me["permissions"])
+    # un-pairing the device ends the tokens given through it too (checked at the end)
+    # asking again with the same session is fine: that is how the token is renewed
+    again = client.post(
+        "/v1/pos/sessions", content=session.model_dump_json(), headers=_as(pairing) | JSON
+    )
+    assert again.status_code == 201
+    # an account session says so too
+    assert client.get("/v1/me").json()["session"] == "account"
+    assert client.delete(f"/v1/devices/{pairing.device.id}").status_code == 204
+    assert _error(client.get("/v1/me", headers={"Authorization": f"Bearer {staff.token}"})) == (
+        401,
+        "device_revoked",
+    )
+
+
+def test_a_pin_session_nobody_typed_a_pin_for_gets_no_token() -> None:
+    pairing, other = _paired(), _paired()
+    now = dt.datetime.now(dt.UTC)
+    key = _typed(pairing, demo.ANA, "3333")
+    assert key is not None
+
+    def refused(session: p.PinSession, device: PairResponse = pairing) -> tuple[int, str]:
+        return _error(
+            client.post(
+                "/v1/pos/sessions", content=session.model_dump_json(), headers=_as(device) | JSON
+            )
+        )
+
+    good = _session(pairing, demo.ANA, key, now)
+    as_manager = good.model_copy(update={"staff_id": demo.MARISOL})
+    assert refused(as_manager) == (401, "unauthenticated")  # the proof is Ana's
+    assert refused(good, other) == (401, "unauthenticated")  # and of this device
+    old = _session(pairing, demo.ANA, key, now - dt.timedelta(hours=1))
+    assert refused(old) == (401, "session_expired")  # a first token comes with the PIN
+    token = "mock-staff." + str(uuid4())
+    assert _error(client.get("/v1/me", headers={"Authorization": f"Bearer {token}"})) == (
+        401,
+        "session_expired",
+    )
+
+
+def test_who_did_it_is_checked_for_a_paired_device_when_its_work_arrives() -> None:
+    pairing = _paired()
+    key = _typed(pairing, demo.ANA, "3333")
+    assert key is not None
+    now = dt.datetime.now(dt.UTC)
+
+    def push(sessions: list[p.PinSession], order: p.Order, **more: str) -> Any:
+        body = PushRequest(
+            device_id=pairing.device.id,
+            location_id=demo.LOC,
+            sent_at=dt.datetime.now(dt.UTC),
+            pin_sessions=sessions,
+            orders=[order],
+        )
+        return client.post(
+            "/v1/pos/sync/push", content=body.model_dump_json(), headers=_as(pairing) | JSON | more
+        )
+
+    # Ana typed her PIN a moment before she opened the order: the session goes with the push
+    session = _session(pairing, demo.ANA, key, now - dt.timedelta(seconds=30))
+    proven = PushResponse.model_validate(push([session], _new_order()).json())
+    assert [(r.entity.value, r.outcome, r.flags) for r in proven.results] == [
+        ("pin_session", PushOutcome.applied, []),
+        ("order", PushOutcome.applied, []),
+    ]
+    # the same work with nothing behind the name on it is stored, and flagged for a manager
+    bare = PushResponse.model_validate(
+        push([], _new_order().model_copy(update={"opened_by": demo.MARISOL})).json()
+    )
+    assert [(r.outcome, r.flags) for r in bare.results] == [
+        (PushOutcome.applied, [p.SyncFlag.identity_unverified])
+    ]
+    # the demo device (no token) is taken at its word
+    assert _push(_new_order()).results[0].flags == []
+
+
+def test_a_push_can_be_repeated_under_one_key() -> None:
+    """The key stands for the documents. `sent_at` is new on every try and does not count."""
+    order = _new_order()
+
+    def push(key: str, *orders: p.Order) -> Any:
+        body = PushRequest(
+            device_id=demo.DEVICE_2,
+            location_id=demo.LOC,
+            sent_at=dt.datetime.now(dt.UTC),
+            orders=list(orders),
+        )
+        return client.post(
+            "/v1/pos/sync/push",
+            content=body.model_dump_json(),
+            headers=JSON | {"Idempotency-Key": key},
+        )
+
+    first = push("k-1", order)
+    assert first.status_code == 200, first.text
+    assert first.json()["results"][0]["outcome"] == "applied"
+    again = push("k-1", order)  # a moment later: other bytes, the same documents
+    assert again.json() == first.json()  # the first answer, not "unchanged"
+    assert _error(push("k-1", _new_order())) == (409, "idempotency_conflict")
+    # with another key, or with none, the merge itself makes the repeat harmless
+    assert push("k-2", order).json()["results"][0]["outcome"] == "unchanged"
+    assert _push(order).results[0].outcome is PushOutcome.unchanged
+
+
+def test_a_push_over_the_byte_limit_is_refused_whole() -> None:
+    padded = _new_order().model_copy(update={"note": "x" * 500})
+    events = [
+        p.OrderEvent(
+            id=uuid4(),
+            kind=p.OrderEventKind.precheck_printed,
+            at=padded.updated_at,
+            by=demo.ANA,
+            device_id=demo.DEVICE_2,
+            note="x" * 500,
+        )
+        for _ in range(1800)
+    ]
+    body = PushRequest(
+        device_id=demo.DEVICE_2,
+        location_id=demo.LOC,
+        sent_at=dt.datetime.now(dt.UTC),
+        orders=[padded.model_copy(update={"events": events})],
+    ).model_dump_json()
+    assert len(body.encode()) > MAX_PUSH_BYTES == 1_048_576
+    answer = client.post("/v1/pos/sync/push", content=body, headers=JSON)
+    assert _error(answer) == (413, "payload_too_large")
+    assert client.get(f"/v1/orders/{padded.id}").status_code == 404  # nothing was stored
+
+
+def test_an_app_too_old_must_update_and_may_still_push_what_it_sold() -> None:
+    old = {"X-Tamal-App-Version": "0.0.9"}
+    query = {"location_id": LOC, "cursor": "0"}
+    assert _error(client.get("/v1/pos/sync/pull", params=query, headers=old)) == (
+        426,
+        "upgrade_required",
+    )
+    assert (
+        client.get("/v1/pos/snapshot", params={"location_id": LOC}, headers=old).status_code == 426
+    )
+    body = PushRequest(
+        device_id=demo.DEVICE_2,
+        location_id=demo.LOC,
+        sent_at=dt.datetime.now(dt.UTC),
+        orders=[_new_order()],
+    )
+    pushed = client.post("/v1/pos/sync/push", content=body.model_dump_json(), headers=JSON | old)
+    assert pushed.status_code == 200 and pushed.json()["results"][0]["outcome"] == "applied"
+    current = {"X-Tamal-App-Version": "0.1.0"}
+    assert client.get("/v1/pos/sync/pull", params=query, headers=current).status_code == 200
+
+
+def test_a_rejected_document_carries_a_code() -> None:
+    elsewhere = _new_order().model_copy(update={"location_id": uuid4()})
+    result = _push(elsewhere).results[0]
+    assert (result.outcome, result.code) == (PushOutcome.rejected, PushRejection.wrong_location)
+    assert result.message
+    assert _push(_new_order()).results[0].code is None
+
+
+def test_a_device_reads_the_report_of_its_shift() -> None:
+    from_the_office = client.get(f"/v1/shifts/{demo.SHIFT}").json()
+    on_the_device = client.get(f"/v1/pos/shifts/{demo.SHIFT}/report")
+    assert on_the_device.status_code == 200 and on_the_device.json() == from_the_office
+    assert client.get(f"/v1/pos/shifts/{uuid4()}/report").status_code == 404
+    operation = next(op for _, _, op in OPERATIONS if op["operationId"] == "get_pos_shift_report")
+    assert operation["security"] == [{"deviceAuth": []}]
+
+
+def test_two_devices_change_the_same_unsent_line_and_one_line_counts() -> None:
+    base = _new_order()
+    tacos, check_id = base.lines[0], base.checks[0].id
+    _push(base)
+
+    def changed(qty: str, seconds: int) -> tuple[p.Order, p.OrderLine]:
+        when = base.updated_at + dt.timedelta(seconds=seconds)
+        new = _line("pastor", qty, check_id, when).model_copy(update={"replaces_line_id": tacos.id})
+        # what each device holds: its new line counts, the one it replaced does not
+        old = tacos.model_copy(update={"superseded_by": new.id})
+        order = compute_order(base.model_copy(update={"lines": [old, new], "updated_at": when}))
+        return order, new
+
+    a, two = changed("2", 30)
+    b, five = changed("5", 60)
+    assert [r.flags for r in _push(a).results] == [[]]
+    assert [(r.outcome, r.flags) for r in _push(b).results] == [(PushOutcome.merged, [])]
+    stored = p.Order.model_validate(client.get(f"/v1/orders/{base.id}").json())
+    assert [(x.id, x.superseded_by) for x in stored.lines] == [
+        (tacos.id, five.id),
+        (two.id, five.id),
+        (five.id, None),
+    ]
+    assert stored.totals.total == five.unit_price * 5
+    # nothing was voided, so the back office counts no void
+    listed = client.get("/v1/orders").json()["items"]
+    assert next(o for o in listed if o["id"] == str(base.id))["voided_lines"] == 0

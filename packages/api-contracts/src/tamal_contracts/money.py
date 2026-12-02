@@ -19,6 +19,8 @@ Rules:
 9. The gross of a check or an order is its total plus its discount: what it would cost with
    no discount.
 10. A suggested tip is a percent of the total (with IVA, after discounts), rounded half up.
+11. A line counts unless it was voided or superseded (`superseded_by`). One that does not
+    count keeps its gross for the trail and adds nothing.
 
 The models refuse what these rules cannot compute: a negative tax rate, a unit price beyond
 the centavos the contract carries. A document that never went through the models gets the
@@ -121,6 +123,11 @@ def _totals(total: int, tax: int, discount: int, paid: int, tip: int) -> Totals:
     )
 
 
+def counts(line: OrderLine) -> bool:
+    """A line counts unless it was voided, or superseded by a line that replaced it."""
+    return line.void is None and line.superseded_by is None
+
+
 def check_status(totals: Totals) -> CheckStatus:
     """Paid: it has a live payment and nothing is due. A reversal makes it open again."""
     return CheckStatus.paid if totals.paid > 0 and totals.due <= 0 else CheckStatus.open
@@ -129,7 +136,7 @@ def check_status(totals: Totals) -> CheckStatus:
 def compute_order(order: Order) -> Order:
     """Return a copy of the order with every amount, and the status of each check, recomputed
     from its facts."""
-    live = [line for line in order.lines if line.void is None]
+    live = [line for line in order.lines if counts(line)]
     gross = {line.id: line_gross(line) for line in order.lines}
     own_discount = {line.id: discount_amount(gross[line.id], line.discount) for line in live}
     after_own = [gross[line.id] - own_discount[line.id] for line in live]
@@ -138,7 +145,7 @@ def compute_order(order: Order) -> Order:
 
     lines: list[OrderLine] = []
     for line in order.lines:
-        if line.void is not None:
+        if not counts(line):
             amounts = LineAmounts(gross=gross[line.id], discount=0, net=0, tax=0)
         else:
             discount = own_discount[line.id] + shared[line.id]
@@ -151,7 +158,7 @@ def compute_order(order: Order) -> Order:
             )
         lines.append(line.model_copy(update={"amounts": amounts}))
 
-    live_amounts = [line.amounts for line in lines if line.void is None]
+    live_amounts = [line.amounts for line in lines if counts(line)]
     total = sum(a.net for a in live_amounts)
     tax = sum(a.tax for a in live_amounts)
     discount_total = sum(a.discount for a in live_amounts)
@@ -172,9 +179,7 @@ def compute_order(order: Order) -> Order:
             by_check[check.id] = _totals(part_total, part_tax, part_discount, paid, tip)
     else:
         for check in ordered:
-            mine = [
-                line.amounts for line in lines if line.void is None and line.check_id == check.id
-            ]
+            mine = [line.amounts for line in lines if counts(line) and line.check_id == check.id]
             paid, tip = _paid_and_tip(order, check.id)
             by_check[check.id] = _totals(
                 sum(a.net for a in mine),

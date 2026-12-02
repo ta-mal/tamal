@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.money import compute_order
 
@@ -186,6 +187,18 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         {"total": 5600, "discount": 0, "gross": 5600},
     ),
     (
+        "superseded_line",
+        "Line 2 was made to replace line 1 (2 tacos instead of 1). Line 1 was not voided: it is "
+        "superseded, keeps its gross for the trail and adds nothing. Total $56.00.",
+        order(
+            [
+                line(1, 2800).model_copy(update={"superseded_by": _id(2, 2)}),
+                line(2, 2800, "2").model_copy(update={"replaces_line_id": _id(2, 1)}),
+            ]
+        ),
+        {"total": 5600, "gross": 5600, "discount": 0, "line_nets": [0, 5600]},
+    ),
+    (
         "order_discount_shared",
         "$1.00 off three $10.00 lines: 34 + 33 + 33 centavos, first line first.",
         order([line(1, 1000), line(2, 1000), line(3, 1000)], discount=disc("amount", amount=100)),
@@ -263,6 +276,7 @@ def _check(name: str, result: p.Order, expect: dict[str, Any]) -> None:
     got: dict[str, Any] = {
         **result.totals.model_dump(),
         "line_discounts": [x.amounts.discount for x in result.lines],
+        "line_nets": [x.amounts.net for x in result.lines],
         "check_totals": [c.totals.total for c in sorted(result.checks, key=lambda c: c.seq)],
         "check_taxes": [c.totals.tax for c in sorted(result.checks, key=lambda c: c.seq)],
         "change": sum(x.change or 0 for x in result.payments),
@@ -287,7 +301,73 @@ def build() -> str:
     return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
 
 
+# PINs ---------------------------------------------------------------------------------------
+
+PIN_TARGET = TARGET.with_name("pin.json")
+# (the PIN, PBKDF2 rounds): one of each length a PIN can have.
+PIN_CASES = [("4821", 100_000), ("90210", 150_000), ("000000", 100_000)]
+
+
+def build_pin() -> str:
+    """Worked cases of `tamal_contracts.pin`, for the client's implementation: from a PIN and
+    a device's verifier key to the verifier in the snapshot and to the two kinds of proof."""
+    cases = []
+    for n, (digits, iterations) in enumerate(PIN_CASES, 1):
+        salt = bytes(range(n, n + pin.SALT_BYTES))
+        verifier_key = bytes((7 * n + i) % 256 for i in range(pin.KEY_BYTES))
+        key = pin.pin_key(digits, salt, iterations)
+        proofs = pin.proof_key(verifier_key, key)
+        staff, device, session = _id(7, n), _id(8, n), _id(4, n)
+        started = T0 + dt.timedelta(minutes=n, milliseconds=123 * n)
+        session_message = pin.session_message(session, staff, device, started)
+        voided_line = _id(2, n)
+        allowed = pin.authorization_message(staff, device, "void", voided_line, started)
+        cases.append(
+            {
+                "pin": digits,
+                "salt_b64": pin.b64(salt),
+                "iterations": iterations,
+                "verifier_key_b64": pin.b64(verifier_key),
+                "pin_key_b64": pin.b64(key),
+                "verifier": pin.make_verifier(digits, salt, iterations, verifier_key).model_dump(
+                    mode="json"
+                ),
+                "proof_key_b64": pin.b64(proofs),
+                "session": {
+                    "id": str(session),
+                    "staff_id": str(staff),
+                    "device_id": str(device),
+                    "started_at": started.isoformat(),
+                    "started_at_ms": pin.instant_ms(started),
+                    "message": session_message.decode("ascii"),
+                    "proof": pin.prove(proofs, session_message),
+                },
+                "authorization": {
+                    "staff_id": str(staff),
+                    "device_id": str(device),
+                    "subject": "void",
+                    "subject_id": str(voided_line),
+                    "at": started.isoformat(),
+                    "message": allowed.decode("ascii"),
+                    "proof": pin.prove(proofs, allowed),
+                },
+            }
+        )
+    doc = {
+        "about": "PINs on a shared device (docs/tamal/03-api-contract.md section 5.7). "
+        "pin_key = PBKDF2-HMAC-SHA-256(pin, salt, iterations, 32 bytes). "
+        "verifier.hash = HMAC-SHA-256(verifier_key, 'tamal/pin-verifier/v1' + pin_key). "
+        "proof_key = HMAC-SHA-256(verifier_key, 'tamal/pin-proof/v1' + pin_key). "
+        "proof = HMAC-SHA-256(proof_key, message). A message is its parts joined by a line "
+        "feed; an instant is whole milliseconds since 1970, rounded down. Bytes are base64.",
+        "cases": cases,
+    }
+    return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
+
+
 if __name__ == "__main__":
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     TARGET.write_text(build(), encoding="utf-8")
     print(f"wrote {TARGET} ({len(CASES)} cases)")
+    PIN_TARGET.write_text(build_pin(), encoding="utf-8")
+    print(f"wrote {PIN_TARGET} ({len(PIN_CASES)} cases)")

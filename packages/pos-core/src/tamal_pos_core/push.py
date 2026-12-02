@@ -4,10 +4,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from uuid import UUID
 
-from tamal_contracts.pos import CashMovement, Order, Shift
-from tamal_contracts.sync import PushEntity, PushOutcome, PushRequest, PushResult
+from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
+from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushRequest, PushResult
 from tamal_pos_core.context import PushContext
-from tamal_pos_core.merge import merge_cash_movement, merge_order, merge_shift
+from tamal_pos_core.identity import proven_sessions
+from tamal_pos_core.merge import (
+    merge_cash_movement,
+    merge_order,
+    merge_pin_session,
+    merge_shift,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,47 +27,69 @@ class StoredDocuments:
     orders: Mapping[UUID, Order] = field(default_factory=dict)
     shifts: Mapping[UUID, Shift] = field(default_factory=dict)
     cash_movements: Mapping[UUID, CashMovement] = field(default_factory=dict)
+    pin_sessions: Mapping[UUID, PinSession] = field(default_factory=dict)
+    """The PIN sessions of the pushing device: the ones the push names, and the ones that can
+    stand behind what it brings (those that started within `pin_session_max` before the
+    earliest instant in the push)."""
 
 
 @dataclass(frozen=True, slots=True)
 class PushMerge:
     results: list[PushResult]
-    """One per pushed document: the shifts, then the orders, then the cash movements."""
+    """One per pushed document: the PIN sessions, the shifts, the orders, the cash movements."""
 
     orders: list[Order]
     """The orders to write: new or changed, in their merged form. Same for the next two."""
 
     shifts: list[Shift]
     cash_movements: list[CashMovement]
+    pin_sessions: list[PinSession] = field(default_factory=list)
 
 
 def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) -> PushMerge:
     """Merge every document of a push. Nothing is written: the caller stores what comes back.
 
-    Shifts go first, so a cash movement pushed together with its shift finds it. A shift that
-    this same push closes does not make the push's own payments late: `shift_closed` looks at
-    what was closed before the push arrived.
+    PIN sessions go first: they are what stands behind the people the documents name. Then
+    shifts, so a cash movement pushed together with its shift finds it. A shift that this
+    same push closes does not make the push's own payments late: `shift_closed` looks at what
+    was closed before the push arrived.
     """
+    wrong: tuple[PushRejection, str] | None = None
     if request.location_id != ctx.location_id:
-        message = "the push names a location that is not the device's"
+        wrong = (PushRejection.wrong_location, "the push names a location that is not the device's")
+    elif ctx.device_id is not None and request.device_id != ctx.device_id:
+        wrong = (PushRejection.wrong_device, "the push names a device that is not the token's")
+    if wrong is not None:
         documents = (
-            [(PushEntity.shift, shift.id) for shift in request.shifts]
+            [(PushEntity.pin_session, session.id) for session in request.pin_sessions]
+            + [(PushEntity.shift, shift.id) for shift in request.shifts]
             + [(PushEntity.order, order.id) for order in request.orders]
             + [(PushEntity.cash_movement, movement.id) for movement in request.cash_movements]
         )
         rejected = [
-            PushResult(entity=entity, id=id, outcome=PushOutcome.rejected, message=message)
+            PushResult(
+                entity=entity, id=id, outcome=PushOutcome.rejected, code=wrong[0], message=wrong[1]
+            )
             for entity, id in documents
         ]
         return PushMerge(results=rejected, orders=[], shifts=[], cash_movements=[])
 
-    closed_before = {shift.id for shift in stored.shifts.values() if shift.close is not None}
+    closed_before = {shift.id: shift for shift in stored.shifts.values() if shift.close is not None}
     ctx = replace(
         ctx,
         sent_at=request.sent_at,
-        closed_shift_ids=frozenset(ctx.closed_shift_ids) | closed_before,
+        device_id=ctx.device_id or request.device_id,
+        closed_shifts={**ctx.closed_shifts, **closed_before},
     )
     results: list[PushResult] = []
+    sessions = dict(stored.pin_sessions)
+    changed_sessions: dict[UUID, PinSession] = {}
+    for session in request.pin_sessions:
+        merged_session = merge_pin_session(sessions.get(session.id), session, ctx)
+        results.append(merged_session.result)
+        if merged_session.changed and merged_session.document is not None:
+            sessions[session.id] = changed_sessions[session.id] = merged_session.document
+    ctx = replace(ctx, pin_sessions=[*ctx.pin_sessions, *proven_sessions(sessions.values())])
     # A request that names an id twice merges the second copy into the result of the first.
     shifts, orders, cash = dict(stored.shifts), dict(stored.orders), dict(stored.cash_movements)
     changed_shifts: dict[UUID, Shift] = {}
@@ -91,4 +119,5 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         orders=list(changed_orders.values()),
         shifts=list(changed_shifts.values()),
         cash_movements=list(changed_cash.values()),
+        pin_sessions=list(changed_sessions.values()),
     )

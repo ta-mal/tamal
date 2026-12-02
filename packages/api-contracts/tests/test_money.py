@@ -144,6 +144,21 @@ def test_the_gross_is_what_it_would_cost_with_no_discount() -> None:
     assert not totals_match(wrong)
 
 
+def test_a_superseded_line_counts_for_nothing_like_a_voided_one() -> None:
+    old = line(1, 1000).model_copy(update={"superseded_by": line(2, 1).id})
+    new = line(2, 1000, "3").model_copy(update={"replaces_line_id": old.id})
+    result = compute_order(order([old, new], discount=disc("percent", percent="10")))
+    assert [x.amounts.net for x in result.lines] == [0, 2700]
+    assert result.lines[0].amounts.gross == 1000  # kept for the trail
+    assert (result.totals.gross, result.totals.total) == (3000, 2700)
+    # by check too
+    two = [check(1), check(2)]
+    apart = order(
+        [old, new.model_copy(update={"check_id": two[1].id})], checks=two, split="by_item"
+    )
+    assert [c.totals.total for c in compute_order(apart).checks] == [0, 3000]
+
+
 def test_tip_suggestions() -> None:
     assert tip_suggestions(58000, [D("10"), D("15"), D("20")]) == [5800, 8700, 11600]
     assert tip_suggestions(3333, [D("10"), D("12.5")]) == [333, 417]  # 333.3 and 416.625

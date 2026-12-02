@@ -47,12 +47,13 @@ from tamal_contracts.pos import (
     OrderLine,
     OrderStatus,
     Payment,
+    PinSession,
     Shift,
     ShiftStatus,
     SplitMode,
     SyncFlag,
 )
-from tamal_contracts.sync import PushEntity, PushOutcome, PushResult
+from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushResult
 from tamal_pos_core.context import PushContext
 from tamal_pos_core.flags import (
     STICKY,
@@ -64,6 +65,15 @@ from tamal_pos_core.flags import (
     state_flags_of_order,
     state_flags_of_shift,
 )
+from tamal_pos_core.identity import (
+    Act,
+    acts_of_cash_movement,
+    all_proven,
+    new_acts_of_order,
+    new_acts_of_shift,
+    session_is_proven,
+)
+from tamal_pos_core.replaced import with_superseded
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +92,7 @@ class Merged[T]:
 
 
 _OTHER_LOCATION = "the document belongs to another location"
+_WRONG = PushRejection.wrong_location
 _NEVER = dt.datetime.min.replace(tzinfo=dt.UTC)  # the clock of a fact nobody changed
 
 
@@ -288,6 +299,7 @@ def _join(old: Order, new: Order) -> Order:
     amounts computed."""
     lines = _union(old.lines, new.lines, _merge_line)
     lines.sort(key=lambda line: (line.created_at, line.id))
+    lines = with_superseded(lines)  # of the lines that replaced one another, one counts
     payments = _union(old.payments, new.payments, _merge_payment)
     payments.sort(key=lambda p: (p.created_at, p.id))
     events: list[OrderEvent] = _union(old.events, new.events, _keep_first)
@@ -324,8 +336,24 @@ def _amounts_differ(device: Order, server: Order) -> bool:
     )
 
 
-def _rejected(entity: PushEntity, id: UUID, message: str) -> PushResult:
-    return PushResult(entity=entity, id=id, outcome=PushOutcome.rejected, message=message)
+def _rejected(entity: PushEntity, id: UUID, code: PushRejection, message: str) -> PushResult:
+    return PushResult(
+        entity=entity, id=id, outcome=PushOutcome.rejected, code=code, message=message
+    )
+
+
+def _unproven(acts: list[Act], ctx: PushContext) -> bool:
+    """Someone the pushed document names has no PIN session or no authorization proof behind
+    them on the device that is pushing. Not asked when the server was not given the keys."""
+    if ctx.proof_keys is None or ctx.device_id is None:
+        return False
+    return not all_proven(
+        acts,
+        device_id=ctx.device_id,
+        sessions=ctx.pin_sessions,
+        proof_keys=ctx.proof_keys,
+        session_max=ctx.pin_session_max,
+    )
 
 
 def _same_id(stored: _HasId | None, pushed: _HasId) -> None:
@@ -369,13 +397,14 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
     if pushed.location_id != ctx.location_id or (
         stored is not None and stored.location_id != ctx.location_id
     ):
-        return Merged(None, _rejected(PushEntity.order, pushed.id, _OTHER_LOCATION))
+        return Merged(None, _rejected(PushEntity.order, pushed.id, _WRONG, _OTHER_LOCATION))
     try:
         alone = _join(pushed, pushed)
         merged = alone if stored is None else _join(stored, pushed)
     except (ValueError, ArithmeticError):  # an amount beyond what the contract can carry
         message = "the order's amounts cannot be computed"
-        return Merged(None, _rejected(PushEntity.order, pushed.id, message))
+        code = PushRejection.out_of_range
+        return Merged(None, _rejected(PushEntity.order, pushed.id, code, message))
 
     # `pushed.flags` is never read: flags are set by the server and ignored on push.
     flags: set[SyncFlag] = set()
@@ -391,6 +420,8 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
             merged = merged.model_copy(update={"business_date": right})
     if paid_into_closed_shift(stored, pushed, ctx):
         flags.add(SyncFlag.shift_closed)
+    if _unproven(new_acts_of_order(stored, pushed), ctx):
+        flags.add(SyncFlag.identity_unverified)
     flags |= state_flags_of_order(merged, ctx)
     return _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
 
@@ -405,8 +436,10 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     if pushed.location_id != ctx.location_id or (
         stored is not None and stored.location_id != ctx.location_id
     ):
-        return Merged(None, _rejected(PushEntity.shift, pushed.id, _OTHER_LOCATION))
+        return Merged(None, _rejected(PushEntity.shift, pushed.id, _WRONG, _OTHER_LOCATION))
     flags: set[SyncFlag] = set()
+    if _unproven(new_acts_of_shift(stored, pushed), ctx):
+        flags.add(SyncFlag.identity_unverified)
     if stored is None:
         merged = pushed
         if ctx.business_date_of is not None:
@@ -439,13 +472,39 @@ def merge_cash_movement(
     _same_id(stored, pushed)
     entity = PushEntity.cash_movement
     if shift is not None and shift.location_id != ctx.location_id:
-        return Merged(None, _rejected(entity, pushed.id, _OTHER_LOCATION))
+        return Merged(None, _rejected(entity, pushed.id, _WRONG, _OTHER_LOCATION))
     if stored is not None:
         result = PushResult(
             entity=entity, id=stored.id, outcome=PushOutcome.unchanged, flags=stored.flags
         )
         return Merged(document=stored, result=result)
-    flags = in_contract_order(flags_of_cash_movement(pushed, ctx))
+    raised = flags_of_cash_movement(pushed, ctx)
+    if _unproven(acts_of_cash_movement(pushed), ctx):
+        raised.add(SyncFlag.identity_unverified)
+    flags = in_contract_order(raised)
+    document = pushed.model_copy(update={"flags": flags})
+    result = PushResult(entity=entity, id=pushed.id, outcome=PushOutcome.applied, flags=flags)
+    return Merged(document=document, result=result)
+
+
+def merge_pin_session(
+    stored: PinSession | None, pushed: PinSession, ctx: PushContext
+) -> Merged[PinSession]:
+    """Take a PIN session a device wrote. Append-only: the first version of an id is the one.
+    Its proof is checked once, when it arrives: one that fails is kept, flagged, and stands
+    behind nothing."""
+    _same_id(stored, pushed)
+    entity = PushEntity.pin_session
+    if ctx.device_id is not None and pushed.device_id != ctx.device_id:
+        message = "the PIN session is of another device than the one pushing it"
+        return Merged(None, _rejected(entity, pushed.id, PushRejection.wrong_device, message))
+    if stored is not None:
+        result = PushResult(
+            entity=entity, id=stored.id, outcome=PushOutcome.unchanged, flags=stored.flags
+        )
+        return Merged(document=stored, result=result)
+    proven = ctx.proof_keys is None or session_is_proven(pushed, ctx.proof_keys)
+    flags = [] if proven else [SyncFlag.identity_unverified]
     document = pushed.model_copy(update={"flags": flags})
     result = PushResult(entity=entity, id=pushed.id, outcome=PushOutcome.applied, flags=flags)
     return Merged(document=document, result=result)

@@ -106,6 +106,89 @@ def test_the_check_of_a_line_does_not_depend_on_the_order_of_arrival() -> None:
     assert merged.flags == [SyncFlag.sync_conflict]  # someone has to tidy the checks
 
 
+def test_two_devices_that_change_the_same_unsent_line_end_with_one_line() -> None:
+    """Contract v0.3 had no way to say that a line replaced another, so two waiters who each
+    made "1 taco" into 2 on two devices ended with two lines of 2. Now the new line names the
+    one it replaces, and of the lines that come from one original only one counts."""
+    base = order([line(1, 1000, "1")])
+    two = line(1, 1000, "2", t=10, device=1).model_copy(update={"replaces_line_id": L1})
+    three = line(1, 1000, "3", t=20, device=2).model_copy(update={"replaces_line_id": L1})
+    a = edit(base, 10, lines=[*base.lines, two])
+    b = edit(base, 20, lines=[*base.lines, three])
+    assert a.totals.total == 2000 and b.totals.total == 3000  # each device, alone, is right
+    merged = any_order(base, a, b)
+    assert [(x.id, x.superseded_by) for x in merged.lines] == [
+        (L1, three.id),
+        (two.id, three.id),
+        (three.id, None),  # written last: it is the one that counts
+    ]
+    assert all(x.void is None for x in merged.lines)  # nobody voided anything
+    assert merged.totals.total == 3000 and merged.flags == []
+    # a third device that changes it again, later, takes its place in every order of arrival
+    four = line(1, 1000, "4", t=30, device=3).model_copy(update={"replaces_line_id": two.id})
+    c = edit(a, 30, lines=[*a.lines, four])
+    again = any_order(base, a, b, c)
+    assert [x.superseded_by for x in again.lines] == [four.id, four.id, four.id, None]
+    assert again.totals.total == 4000
+
+
+def test_a_line_a_station_received_beats_a_replacement_nobody_sent() -> None:
+    """One device sent the line while another was changing it: the kitchen is cooking it, so
+    it stands, and the change that never reached a station counts for nothing."""
+    base = order([line(1, 1000, "1")])
+    sent = edit(base, 10, lines=with_line(base, L1, sent_at=at(10)))
+    changed = line(1, 1000, "3", t=20, device=2).model_copy(update={"replaces_line_id": L1})
+    b = edit(base, 20, lines=[*base.lines, changed])
+    merged = any_order(base, sent, b)
+    assert [(x.id, x.superseded_by) for x in merged.lines] == [(L1, None), (changed.id, L1)]
+    assert merged.totals.total == 1000 and merged.flags == []
+    # so a device cannot get around a void by "replacing" a line that was sent
+    assert line_of(merged, L1).void is None
+
+
+def test_two_replacements_that_were_both_sent_both_count_and_someone_must_look() -> None:
+    base = order([line(1, 1000, "1")])
+    two = line(1, 1000, "2", t=10, device=1).model_copy(
+        update={"replaces_line_id": L1, "sent_at": at(11)}
+    )
+    three = line(1, 1000, "3", t=20, device=2).model_copy(
+        update={"replaces_line_id": L1, "sent_at": at(21)}
+    )
+    a = edit(base, 11, lines=[*base.lines, two])
+    b = edit(base, 21, lines=[*base.lines, three])
+    merged = any_order(base, a, b)
+    assert [x.superseded_by for x in merged.lines] == [three.id, None, None]
+    assert merged.totals.total == 5000  # the kitchen is making both
+    assert merged.flags == [SyncFlag.sync_conflict]
+
+
+def test_a_voided_line_is_never_the_one_that_counts() -> None:
+    base = order([line(1, 1000, "1")])
+    two = line(1, 1000, "2", t=10, device=1).model_copy(update={"replaces_line_id": L1})
+    a = edit(base, 10, lines=[*base.lines, two])
+    gone = edit(a, 20, lines=with_line(a, two.id, void=void(20)))
+    merged = any_order(base, a, gone)
+    # the replacement was taken back: the original, which nobody voided, counts again
+    assert [(x.superseded_by, x.void is None) for x in merged.lines] == [
+        (None, True),
+        (None, False),
+    ]
+    assert merged.totals.total == 1000
+
+
+def test_what_a_line_replaces_is_part_of_what_it_is() -> None:
+    base = order([line(1), line(2, t=1)])
+    new = line(1, 1000, "2", t=10, device=1).model_copy(update={"replaces_line_id": L1})
+    a = edit(base, 10, lines=[*base.lines, new])
+    moved = edit(a, 20, lines=with_line(a, new.id, replaces_line_id=L2, superseded_by=L2))
+    merged = server(base, a, moved)
+    kept = line_of(merged, new.id)
+    assert (kept.replaces_line_id, kept.superseded_by) == (L1, None)  # fixed, and worked out
+    # a line that names one the order does not have simply stands by itself
+    orphan = line(2, 500, t=30, device=1).model_copy(update={"replaces_line_id": uid(2, 999)})
+    assert server(base, edit(base, 30, lines=[*base.lines, orphan])).totals.total == 2500
+
+
 # Union by id --------------------------------------------------------------------------------
 
 

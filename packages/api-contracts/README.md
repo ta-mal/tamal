@@ -20,6 +20,9 @@ Read `docs/tamal/03-api-contract.md` first.
   do not edit it by hand. `packages/api-client` is generated from it in turn.
 - `vectors/totals.json`: orders with correct amounts. Any implementation of the money rules
   (the server's, the client's) must reproduce them. Built by `tests/build_vectors.py`.
+- `vectors/pin.json`: PINs with their keys, verifiers, messages and proofs (`pin.py`,
+  contract section 5.7). The client's PIN check and proofs must reproduce them. Built by the
+  same script.
 
 ```bash
 uv run pytest packages/api-contracts apps/mock-api      # the contract's tests

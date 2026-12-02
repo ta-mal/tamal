@@ -12,9 +12,20 @@ a device that starts in the middle of a shift has to add up to.
 """
 
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext, business_date
-from tamal_pos_core.merge import Merged, merge_cash_movement, merge_order, merge_shift
+from tamal_pos_core.merge import (
+    Merged,
+    merge_cash_movement,
+    merge_order,
+    merge_pin_session,
+    merge_shift,
+)
 from tamal_pos_core.push import PushMerge, StoredDocuments, merge_push
-from tamal_pos_core.shifts import expected_cash_of, live_payments_of, orders_of_open_shifts
+from tamal_pos_core.shifts import (
+    expected_cash_of,
+    kitchen_voids,
+    live_payments_of,
+    orders_of_open_shifts,
+)
 
 __all__ = [
     "DEFAULT_CLOCK_SKEW_TOLERANCE",
@@ -24,9 +35,11 @@ __all__ = [
     "StoredDocuments",
     "business_date",
     "expected_cash_of",
+    "kitchen_voids",
     "live_payments_of",
     "merge_cash_movement",
     "merge_order",
+    "merge_pin_session",
     "merge_push",
     "merge_shift",
     "orders_of_open_shifts",

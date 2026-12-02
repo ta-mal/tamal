@@ -27,6 +27,14 @@ device_bearer = HTTPBearer(
 UserAuth = Annotated[HTTPAuthorizationCredentials | None, Depends(user_bearer)]
 DeviceAuth = Annotated[HTTPAuthorizationCredentials | None, Depends(device_bearer)]
 
+PushKey = Annotated[
+    str | None,
+    Header(
+        description="One key for one set of documents: send the same key every time you try "
+        "to push the same documents. It stands for the documents, not for the bytes: "
+        "`sent_at` changes on every try and is not compared.",
+    ),
+]
 IdempotencyKey = Annotated[
     str | None,
     Header(description="Send the same key when you retry a create; the first answer is replayed."),
@@ -36,8 +44,16 @@ CursorParam = Annotated[str | None, Query(description="`next_cursor` of the prev
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: ErrorCode, message: str, message_es: str) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: ErrorCode,
+        message: str,
+        message_es: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.status = status
+        self.headers = headers
         self.body = ErrorResponse(
             error=ErrorBody(code=code, message=message, message_es=message_es)
         )

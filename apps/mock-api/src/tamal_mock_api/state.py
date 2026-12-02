@@ -26,6 +26,7 @@ from tamal_contracts.pos import (
     Order,
     OrderStatus,
     PaymentMethod,
+    PinSession,
     Shift,
     ShiftReport,
     ShiftStatus,
@@ -36,6 +37,7 @@ from tamal_pos_core import (
     PushContext,
     StoredDocuments,
     expected_cash_of,
+    kitchen_voids,
     live_payments_of,
     merge_push,
     orders_of_open_shifts,
@@ -66,6 +68,7 @@ class PosState:
         self.shifts: dict[UUID, tuple[int, Shift]] = {}
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
         self.menu: dict[UUID, tuple[int, MenuItem]] = {}
+        self.pin_sessions: dict[UUID, PinSession] = {}
         self.location: tuple[int, Location] = (0, demo.LOCATION)
         self.settings: tuple[int, TenantSettings] = (0, demo.SETTINGS)
         # The demo documents go through the same merge, so what a device pulls is already in
@@ -91,16 +94,30 @@ class PosState:
 
     # What devices push ------------------------------------------------------------------------
 
-    def push(self, request: PushRequest, received_at: dt.datetime | None) -> list[PushResult]:
+    def push(
+        self,
+        request: PushRequest,
+        received_at: dt.datetime | None,
+        *,
+        device_id: UUID | None = None,
+        proof_keys: dict[UUID, bytes] | None = None,
+    ) -> list[PushResult]:
         """Merge a push into what the mock holds. Each changed document gets the next number
         of the sequence: that is what puts it in every device's next pull, also the pull of
-        the device that pushed it."""
+        the device that pushed it. With `proof_keys` (a paired device), who did what is
+        checked against its PIN sessions."""
         stored = StoredDocuments(
             orders={key: order for key, (_, order) in self.orders.items()},
             shifts={key: shift for key, (_, shift) in self.shifts.items()},
             cash_movements={key: movement for key, (_, movement) in self.cash.items()},
+            pin_sessions=self.pin_sessions,
         )
-        merged = merge_push(request, stored, replace(_CONTEXT, received_at=received_at))
+        context = replace(
+            _CONTEXT, received_at=received_at, device_id=device_id, proof_keys=proof_keys
+        )
+        merged = merge_push(request, stored, context)
+        for session in merged.pin_sessions:
+            self.pin_sessions[session.id] = session
         for shift in merged.shifts:
             self.shifts[shift.id] = (self._next(), shift)
         for order in merged.orders:
@@ -207,7 +224,7 @@ class PosState:
         # The sales of a shift are the orders it was paid for. The mock counts nothing else.
         sold = [o for o in orders if any(pay.shift_id == shift_id for pay in o.payments)]
         closed = [o for o in sold if o.status is OrderStatus.closed]
-        voided = [line for o in sold for line in o.lines if line.void is not None]
+        voids_count, voids_amount = kitchen_voids(sold)
         courtesies = sum(
             line.amounts.discount
             for o in closed
@@ -244,8 +261,8 @@ class PosState:
             tips=sum(pay.tip for pay in payments),
             discounts=sum(o.totals.discount for o in closed),
             courtesies=courtesies,
-            voids_count=len(voided),
-            voids_amount=sum(line.amounts.gross for line in voided),
+            voids_count=voids_count,
+            voids_amount=voids_amount,
             by_method=by_method,
             cash_movements=movements,
             expected_cash=expected,

@@ -1,17 +1,19 @@
 """Session, settings, people, devices, menu and floor: what the back office sets up."""
 
 import datetime as dt
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
+from tamal_contracts import API_VERSION
 from tamal_contracts import catalog as c
 from tamal_contracts import identity as i
-from tamal_contracts.common import Page
+from tamal_contracts.common import ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
+from tamal_mock_api.devices import DEVICES
 from tamal_mock_api.kit import (
     CursorParam,
     IdempotencyKey,
@@ -34,6 +36,22 @@ def _now() -> dt.datetime:
 router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer)])
 public = APIRouter(prefix="/v1")
 
+
+@public.get(
+    "/health",
+    tags=["Session"],
+    summary="Is the server there",
+    description="Needs no token: for the app's own check that it reaches the server, also "
+    "before a device is paired and while it is locked.",
+)
+def get_health() -> i.Health:
+    return i.Health(
+        api_version=API_VERSION,
+        min_app_version=demo.POS_SETTINGS.min_app_version,
+        server_time=_now(),
+    )
+
+
 # Session -------------------------------------------------------------------------------------
 
 
@@ -42,6 +60,9 @@ def get_me(auth: UserAuth) -> i.Me:
     """The app builds its navigation from `permissions`. Mock: send `Authorization: Bearer
     mock-waiter` (or any other role) to see the app as that role; the default is the owner."""
     token = auth.credentials if auth else ""
+    pin_session = DEVICES.me(token)
+    if pin_session is not None:
+        return pin_session
     role = Role.owner
     if token.startswith("mock-") and token[5:] in Role.__members__:
         role = Role(token[5:])
@@ -135,7 +156,7 @@ def list_devices(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[i.Device]:
-    return page(demo.DEVICES, limit, cursor)
+    return page(DEVICES.devices(), limit, cursor)
 
 
 @router.post(
@@ -146,9 +167,32 @@ def list_devices(
     **perm(P.devices_manage),
 )
 def create_pairing_code(body: i.PairingCodeCreate) -> i.PairingCode:
-    return i.PairingCode(
-        code="482913", location_id=body.location_id, expires_at=_now() + dt.timedelta(minutes=10)
-    )
+    """Six digits, good for 10 minutes and for one device."""
+    return DEVICES.new_code(body.location_id)
+
+
+def _caller_address(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+_PAIRING_ERRORS: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "`pairing_code_invalid`: no such code."},
+    409: {"model": ErrorResponse, "description": "`pairing_code_used`: another device used it."},
+    410: {"model": ErrorResponse, "description": "`pairing_code_expired`: ask for a new one."},
+}
+
+
+@public.post(
+    "/devices/pairing-codes/lookup",
+    tags=["Staff and devices"],
+    summary="See what a pairing code is for, without spending it",
+    description="No login. Answers the restaurant and the location the code pairs a device "
+    "to, so the device can show them (and refuse the wrong location) before it pairs. Counts "
+    "towards the same limit of wrong codes as pairing.",
+    responses=_PAIRING_ERRORS,
+)
+def look_up_pairing_code(body: i.PairingCodeLookup, request: Request) -> i.PairingCodeInfo:
+    return DEVICES.look_up(body.code, _caller_address(request))
 
 
 @public.post(
@@ -156,20 +200,14 @@ def create_pairing_code(body: i.PairingCodeCreate) -> i.PairingCode:
     tags=["Staff and devices"],
     status_code=201,
     summary="Trade a pairing code for a device token",
-    description="No login: the code is the credential. It works once and expires in minutes.",
+    description="No login: the code is the credential. It pairs one device and expires in "
+    "minutes. Safe to repeat: the same code from the same `device_id` gets the same answer "
+    "until the code expires, so a lost answer does not spend the code. After 5 wrong codes in "
+    "10 minutes the caller gets `429` with `Retry-After`.",
+    responses=_PAIRING_ERRORS,
 )
-def pair_device(body: i.PairRequest) -> i.PairResponse:
-    device = i.Device(
-        id=body.device_id,
-        name=body.name,
-        location_id=demo.LOC,
-        platform=body.platform,
-        app_version=body.app_version,
-        folio_prefix="C",
-        paired_at=_now(),
-        paired_by=demo.MARISOL,
-    )
-    return i.PairResponse(device=device, device_token="mock-device-token")
+def pair_device(body: i.PairRequest, request: Request) -> i.PairResponse:
+    return DEVICES.pair(body, _caller_address(request))
 
 
 @router.delete(
@@ -177,11 +215,12 @@ def pair_device(body: i.PairRequest) -> i.PairResponse:
     tags=["Staff and devices"],
     status_code=204,
     summary="Un-pair a device",
-    description="Its token stops working on the next request.",
+    description="Its token answers `401 device_revoked` from the next request on. Nothing "
+    "on the device is deleted; what it had not sent arrives when it is paired again.",
     **perm(P.devices_manage),
 )
 def revoke_device(id: UUID) -> Response:
-    find(demo.DEVICES, id, "device")
+    DEVICES.revoke(id)
     return Response(status_code=204)
 
 

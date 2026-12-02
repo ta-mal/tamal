@@ -1,6 +1,6 @@
-# 03 - Tamal API contract (v0.3)
+# 03 - Tamal API contract (v0.4)
 
-Date: 2026-12-02. Status: **proposed, v0.3**. The POS half was drafted for Guillermo to build
+Date: 2026-12-02. Status: **proposed, v0.4**. The POS half was drafted for Guillermo to build
 against now; the ERP half is a first draft that Arturo owns and will reshape as he implements it.
 
 v0.2 (TM-246) changed the POS documents only: every fact of an order that can change has its
@@ -16,6 +16,18 @@ have a `gross`, a line keeps the short name it was sold with, three order events
 happened to a ticket, and a shift report names its place and its people (section 5.6). Every
 whole number of a POS document stops at 9,999 (section 4), and the money rules suggest tips.
 
+v0.4 (TM-265) closed what pairing, the outbox and the order screen found. **Who did it**: a
+PIN typed on a shared device leaves a proof the server checks when the work arrives, a PIN
+session can call the back office, and a copied device database no longer gives up a PIN
+(section 5.7). **Pairing**: named errors, a code that can be looked at before it is spent and
+repeated after a lost answer, a limit on wrong codes, an answer of its own for an un-paired
+device, and a call that needs no token (section 5.8). **Push**: a key that stands for the
+documents, a size limit, a code on a rejected document, `429` and `503`, and a shift closed
+offline whose payments arrive later (sections 2 and 5.2). **Orders**: a line that replaces
+another names it, and of the two one counts, whatever several devices did (section 5.1,
+rule 10); cancelling an order nothing came of needs no permission; void counts leave out what
+no station ever received.
+
 | What | Where |
 |---|---|
 | The models | `packages/api-contracts/src/tamal_contracts/` |
@@ -26,6 +38,7 @@ whole number of a POS document stops at 9,999 (section 4), and the money rules s
 | The same money rules for the client, compared with the server's on random orders | `packages/money` (`@tamal/money`) |
 | The sync merge rules as code (no database, no HTTP) | `packages/pos-core` (`tamal_pos_core`) |
 | Roles and permissions | `tamal_contracts/permissions.py` |
+| The PIN sums as code, and their test cases | `tamal_contracts/pin.py`, `packages/api-contracts/vectors/pin.json` |
 
 ```bash
 uv run uvicorn tamal_mock_api.app:app --port 8600     # then open http://127.0.0.1:8600/docs
@@ -58,18 +71,38 @@ pnpm generate:api                                      # then rewrite the TypeSc
 
 ## 2. Cross-cutting behaviour
 
-**Authentication.** Two bearer tokens:
+**Authentication.** Two bearer tokens, and three ways to hold one:
 
-- `userAuth`: a person's session (Supabase Auth). Used by everything except `/v1/pos/*`.
 - `deviceAuth`: the token a device received when a manager paired it. Used by `/v1/pos/*`. It
-  only works for the device's location. Each fact inside a pushed document says which staff
-  member did it (`by`) and who authorized it (`authorized_by`), because an offline action
-  cannot be authenticated when it happens.
+  only works for the device's location. **It does not expire**: a tablet that was offline for
+  a week must still be able to send what it sold, and there is nothing to renew it with.
+  Un-pairing the device is what ends it (section 5.8).
+- `userAuth`, as an **account session**: a person who signed in with their own account
+  (Supabase Auth). Used by everything except `/v1/pos/*`.
+- `userAuth`, as a **PIN session token**: a person who typed their PIN on a paired device.
+  The device trades the proof of that PIN for a short-lived token (`POST /v1/pos/sessions`,
+  section 5.7) and sends it where `userAuth` is asked. It carries the person's role without
+  the permissions that need an account. `GET /v1/me` says which kind the caller is
+  (`session`: `account` or `pin`).
+
+Each fact inside a pushed document says which staff member did it (`by`) and who authorized
+it (`authorized_by`), because an offline action cannot be authenticated when it happens. The
+server checks both when the push arrives (section 5.7).
+
+`401` has three codes, and the app does something different for each:
+
+| `code` | What happened | What the app does |
+|---|---|---|
+| `device_revoked` | The device was un-paired. | Stops syncing, keeps what it has not sent, and offers to pair again. |
+| `session_expired` | A PIN session token ran out, or its PIN session is over. | Asks for a new token with the same session; if that fails, asks for the PIN. |
+| `unauthenticated` | Anything else: no token, a token the server does not know, a PIN proof that does not check. | An account session signs in again. |
 
 **Permissions.** Each operation names the permission it needs in `x-permission`. The role to
 permission table is `tamal_contracts.permissions`, and the OpenAPI file carries it as
 `x-role-permissions`; `GET /v1/me` returns the caller's list and the app shows or hides modules
-from it. Without the permission: `403`.
+from it. Without the permission: `403`. A PIN session has its role's permissions minus
+`PIN_SESSION_EXCLUDED_PERMISSIONS` (section 5.7); `x-pin-session-excluded-permissions` in the
+OpenAPI file carries that list.
 
 **Tenancy.** The tenant comes from the token, never from the request. Asking for another
 tenant's row answers `404`, not `403`.
@@ -83,15 +116,30 @@ tenant's row answers `404`, not `403`.
 
 | Status | `code` | When |
 |---|---|---|
-| 401 | `unauthenticated` | No token, expired token, un-paired device |
+| 401 | `unauthenticated` | No token, or one the server does not know |
+| 401 | `device_revoked` | The device was un-paired |
+| 401 | `session_expired` | The PIN session token ran out, or the PIN session is over |
 | 403 | `forbidden` | Missing permission |
 | 404 | `not_found` | Not there, or not yours |
+| 404 | `pairing_code_invalid` | No such pairing code |
 | 409 | `version_conflict` | You sent a `version` that is no longer current |
 | 409 | `conflict` | A rule was broken (confirming a purchase with unmatched lines) |
-| 409 | `idempotency_conflict` | Same `Idempotency-Key`, different body |
+| 409 | `idempotency_conflict` | Same `Idempotency-Key`, different body (for a push: different documents) |
+| 409 | `pairing_code_used` | Another device already paired with this code |
+| 410 | `pairing_code_expired` | The pairing code is too old |
 | 402 | `plan_limit_reached` | The plan's photo captures for the month are used up |
+| 413 | `payload_too_large` | A push over 1 MiB (section 5.2) |
 | 422 | `validation_error` | The body does not match the contract |
-| 426 | `upgrade_required` | The app version is below `min_app_version` |
+| 426 | `upgrade_required` | The app version is below `min_app_version`. Never the answer to a push |
+| 429 | `rate_limited` | Too many requests. Wait as long as `Retry-After` says |
+| 503 | `unavailable` | The server cannot answer now. Wait as long as `Retry-After` says |
+
+**`429`, `503` and `Retry-After`.** Any operation may answer them. `Retry-After` is a whole
+number of seconds. A client waits that long and then sends the same request again; without
+the header it backs off by itself. Nothing was stored. For the web build the API lists
+`Retry-After` in `Access-Control-Expose-Headers`, or a browser hides it from the app; the mock
+does. The error body is the usual one when the API itself answers; what stands in front of
+the API may answer `503` or `413` with a body of its own, so a client reads the status first.
 
 **Lists.** `{"items": [...], "next_cursor": "..."}`. Send `next_cursor` back as `cursor`.
 `limit` defaults to 50 or 100 and is at most 200.
@@ -102,27 +150,44 @@ send it back to get a `409` instead of overwriting someone else's change.
 **Deletes.** `DELETE` archives. History that points at the row is kept, and reports still show it.
 
 **Retries.** Creates accept an `Idempotency-Key` header: the same key replays the first answer.
-Every `create...` operation takes it, also a menu item and a modifier group since v0.3; pairing
-codes do not (a code is single-use by itself).
-The POS push needs none, because it is idempotent by design (section 5).
+Every `create...` operation takes it, also a menu item and a modifier group since v0.3.
+
+- **The POS push takes one too** (v0.4), and for a push the key stands for the **documents**,
+  not the bytes: `sent_at` is new on every attempt and is left out of the comparison. The
+  same key with the same documents replays the first answer; with other documents it answers
+  `409 idempotency_conflict`. The key is optional: a push with no key, or one whose key the
+  server has forgotten, is merged again, and merging the same documents twice changes nothing
+  (section 5). What the key adds is the very same answer, without the work.
+- **Pairing needs none.** Creating a pairing code takes no key (a second code does no harm,
+  and each lasts minutes). `POST /v1/devices/pair` is repeatable by itself: the same code from
+  the same `device_id` pairs again until the code expires (section 5.8).
+- **Not settled:** `import_purchase_cfdi`, `import_purchase_photo` and `upload_file` create
+  something and take no key. They belong to the ERP half and are left as they are; see
+  section 8.
 
 **App version.** The app sends `X-Tamal-App-Version` on every request. Below the minimum, the
-API answers `426` and the app must update, after pushing its outbox.
+API answers `426` and the app must update. **A push is never answered `426`**: a device that
+was offline over a forced update must still deliver what it sold, so the app pushes its
+outbox first and updates after. The snapshot and the pull do answer it. `GET /v1/health`
+needs no token and says the minimum, so an app can know before it tries.
 
 ## 3. Endpoint map
 
-Generated from the OpenAPI file on 2026-11-30. If this table and the file disagree, the file wins.
+Generated from the OpenAPI file on 2026-12-02. If this table and the file disagree, the file wins.
 
 **Session**
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
+| GET | `/v1/health` | Is the server there | `nothing` |
 | GET | `/v1/me` | Who am I and what may I see | `any login` |
 
 **POS sync**
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
+| POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
+| GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
 | GET | `/v1/pos/snapshot` | Everything a device needs to sell at one location | `device token` |
 | GET | `/v1/pos/sync/pull` | What changed after a cursor | `device token` |
 | POST | `/v1/pos/sync/push` | Send what the device created or changed | `device token` |
@@ -183,6 +248,7 @@ Generated from the OpenAPI file on 2026-11-30. If this table and the file disagr
 | GET | `/v1/devices` | List paired devices | `devices.manage` |
 | POST | `/v1/devices/pair` | Trade a pairing code for a device token | `pairing code` |
 | POST | `/v1/devices/pairing-codes` | Create a code to pair a new device | `devices.manage` |
+| POST | `/v1/devices/pairing-codes/lookup` | See what a pairing code is for, without spending it | `pairing code` |
 | DELETE | `/v1/devices/{id}` | Un-pair a device | `devices.manage` |
 | GET | `/v1/staff` | List staff | `staff.manage` |
 | POST | `/v1/staff` | Create a staff member | `staff.manage` |
@@ -329,14 +395,16 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    the lines still add up to the order. A discount for one check of a split is simply a line
    discount on its lines. "Earlier" is the order every merged document has: by `created_at`,
    then by `id` (section 5). A device must keep its lines in that order before it computes.
-6. **Line net** = gross - discounts. A voided line has net 0 and keeps its gross for the trail.
+6. **Line net** = gross - discounts. A line that does not count has net 0, no discount and
+   no tax, and keeps its gross for the trail. A line counts unless it was voided (`void`) or
+   another line replaced it (`superseded_by`, section 5.1 rule 10). Wherever these rules say
+   "the lines", they mean the lines that count.
 7. **IVA of a line** = `net - round_half_up(net / (1 + tax_rate))`. Tax is computed per line
    and summed, never recomputed on a total. A tax rate is never negative, so the tax is
    between 0 and the net.
 8. **Totals**: `total` = sum of nets; `tax` = sum of line taxes; `subtotal` = `total - tax`;
    `gross` = `total + discount`, what it would cost with no discount (the sum of the gross of
-   the lines that are not voided). It holds for the order and for every check, also in an
-   equal split.
+   the lines that count). It holds for the order and for every check, also in an equal split.
 9. **Split by item**: each check sums its own lines.
 10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N; the
     leftover centavos go to the first checks. $1,000.00 in 3 is $333.34, $333.33, $333.33.
@@ -354,7 +422,7 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
     `@tamal/money`. A suggestion is printed or shown; it becomes a tip only when a payment
     carries it.
 
-`vectors/totals.json` has 17 cases with hand-computed results. Any implementation passes when,
+`vectors/totals.json` has 18 cases with hand-computed results. Any implementation passes when,
 for each case, recomputing the order's amounts and check statuses from its facts gives back the
 document exactly.
 A property test checks 1,000 random orders: the checks always add up to the order.
@@ -386,15 +454,17 @@ limit with both implementations.
 
 ## 5. POS sync
 
-A device makes three calls.
+A device syncs with three calls. Pairing comes before them (section 5.8), and who did what
+travels inside the push (section 5.7).
 
 ```
 pair once ──► GET /v1/pos/snapshot ──► loop:  POST /v1/pos/sync/push   (when the outbox has something)
                                               GET  /v1/pos/sync/pull   (every few seconds, and after a push)
 ```
 
-**Snapshot.** Everything for one location: settings, menu, modifier groups, areas, tables,
-stations, staff with PIN verifiers, open orders, open shifts, what those shifts are made of
+**Snapshot.** Everything for one location: the restaurant (`tenant`), settings, menu,
+modifier groups, areas, tables, stations, staff with the PIN verifiers made for the device
+that asks (section 5.7), open orders, open shifts, what those shifts are made of
 (section 5.5), and a `cursor`.
 
 **Pull.** Everything that changed after a cursor: catalog rows as `upserts` and `deleted_ids`;
@@ -404,9 +474,13 @@ exactly what the server has. `has_more` means call again now. `reset_required` m
 cursor cannot be trusted (too old, or not one this server gave out): push the outbox, then
 take a snapshot.
 
-**Push.** Up to 200 orders, 50 shifts and 200 cash movements, as whole documents. The answer
-has one result per document (`applied`, `merged`, `unchanged`, `rejected`). It has no cursor
-(section 5.5).
+**Push.** Up to 200 PIN sessions, 50 shifts, 200 orders and 200 cash movements, as whole
+documents, in a body of at most 1 MiB (`MAX_PUSH_BYTES`, 1,048,576 bytes; beyond it the whole
+push answers `413` and nothing is stored). The answer has one result per document (`applied`,
+`merged`, `unchanged`, `rejected`). It has no cursor (section 5.5). The counts are the most
+the models take; the size is what a device plans for. Two hundred orders of a long service
+can pass a megabyte, so a device fills a push by size, keeps well under the limit, and sends
+the rest in the next one.
 
 ### 5.1 How documents merge
 
@@ -424,11 +498,11 @@ holds because every part of an order has a rule that does not look at who arrive
 
 | Kind of fact | Which | When two versions meet |
 |---|---|---|
-| **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `unit_price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
+| **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `unit_price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
 | **Set once** | A line's `sent_at` and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
 | **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
 | **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
-| **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
+| **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
 
 The details:
 
@@ -468,8 +542,38 @@ The details:
    it got when it arrived. A mistake is a new `correction` that points at it.
 8. **Things that are not here yet.** A payment or a cash movement may point at a shift the
    server has not received. It is stored anyway.
-9. **A push is processed** shifts first, then orders, then cash movements, and the results
-   come in that order. The same id twice in one push merges in turn.
+9. **A push is processed** PIN sessions first, then shifts, then orders, then cash
+   movements, and the results come in that order. The same id twice in one push merges in
+   turn. A PIN session is append-only, like a cash movement: the first version of an id is
+   the one.
+10. **A line that replaces another.** A line never changes (rule 2 of section 5.3), so a
+    waiter who changes the quantity of a line nobody sent yet makes a new line. Until v0.3
+    the app voided the old one, and two devices that changed the same line each added their
+    own: the table ended with two lines where everyone meant one. Now the new line names the
+    one it replaces (`replaces_line_id`, fixed like the rest of what a line is) and the old
+    line is **not** voided. Lines joined by `replaces_line_id` are one **family**: the same
+    dish on the same order, as it was changed. In a family:
+
+    - a voided line never counts;
+    - a line a station received (`sent_at`) counts: the kitchen made it, so it is charged;
+    - when no line of the family was sent, the one created last counts (by `created_at`,
+      then `id`);
+    - every other line is **superseded**: `superseded_by` names the line that counts in its
+      place (the last one, when several do), and the line counts for nothing in the money
+      rules.
+
+    `superseded_by` is worked out again on every merge from what the lines are, like an
+    amount. It is never written by a device and never sticks, so the answer cannot depend on
+    who arrived first. Two devices that changed the same unsent line end with one line: the
+    later change. When the order is sent, that line goes to the kitchen and the others stay
+    superseded for good. A superseded line is no void: nothing was taken back, no permission
+    is needed, and it is not counted as one. If two lines of one family were both sent (two
+    devices each changed the line and sent it before they heard of each other), both count,
+    because both were made, and the order gets `sync_conflict`: a person voids one. If one
+    device sent the line while another replaced it, the line that was sent counts and the
+    replacement is superseded: the kitchen has the first version, and after the next pull
+    the waiter sees that and adds what is missing. A replacement of a line the order does
+    not have is an ordinary line.
 
 **What "never changed" means for a broken client.** The contract forbids sending a second,
 different version of a line, a payment, an event, an order header or a check label. If a
@@ -483,10 +587,21 @@ place where the order of arrival decides, and only a bug reaches it.
 it did not (a repeat, or an old copy). A result's `flags` are the flags of the stored document
 after the merge, so a repeat gets the same answer. The `flags` a device sends are ignored.
 
+A `rejected` result says why twice: `code` for the app, `message` for a developer.
+
+| `code` | Why | What the app does |
+|---|---|---|
+| `wrong_location` | The document, the push itself, or the shift a cash movement points at belongs to another location; or the id is already another location's document. | Nothing to retry. The device is paired to another place than its data says: report it. |
+| `wrong_device` | The push names another device than the one whose token sent it, or a PIN session says it is another device's. | Nothing to retry: a bug, or a copied database. Report it. |
+| `out_of_range` | An amount, or a number the merge would give a check, is beyond what the contract can carry (section 4). | Nothing to retry: show the document to a person. |
+
+`code` is `null` on every result that is not `rejected`.
+
 **The server never refuses a sale that already happened.** `rejected` is only for a document
 that is malformed or belongs to another location: its `location_id` is not the device's, its id
-already belongs to another location's document, the push itself names another location (then
-every document in it is rejected), a cash movement's shift is another location's, or its
+already belongs to another location's document, the push itself names another location or
+another device than the token's (then every document in it is rejected), a cash movement's
+shift is another location's, or its
 amounts (or the number the merge would give one of its checks) are beyond what the contract
 can carry. The same answer is given when the stored document is outside the limits of
 section 4, which only a document stored before those limits can be. A document that does not
@@ -500,8 +615,9 @@ Everything else is stored and flagged:
 | `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
 | `permission_missing` | describes | A void, discount or reopening without the permission or an authorizer. |
+| `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it, or an authorization has no valid proof (section 5.7). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
-| `shift_closed` | happened | A payment arrived for a shift that was already closed. |
+| `shift_closed` | happened | Cash arrived that the count of an already closed shift could not have had. |
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything, and a person has to make it fit. |
@@ -518,17 +634,31 @@ is right again, and it never depends on who arrived first. Exactly when each one
 - `sync_conflict`, when the merged order has any of: a check that was paid more than it owes
   (two devices charged it, or a line was voided or discounted after it was paid); status
   closed with something still due; status cancelled with a live payment; a check with
-  `in_split: false`. Each device may have been right about what it knew, and the money rules
-  have nothing to report: this flag is for that.
+  `in_split: false`; two lines of one family that were both sent (section 5.1, rule 10).
+  Each device may have been right about what it knew, and the money rules have nothing to
+  report: this flag is for that.
 - `unknown_menu_item`, `unknown_staff`, `permission_missing` look at the merged document.
   `permission_missing` covers what the permission table gives to `pos.void` (the void of a
   line that was sent, a payment reversal, a `cancelled` event), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
+  **Cancelling an order nothing came of needs no permission**: when no line of the order was
+  ever sent to a station and it has no payment at all (live or reversed), its `cancelled`
+  event asks for nothing, like taking back a line nobody sent. An order opened by mistake is
+  closed by the waiter who opened it. The rule looks at the merged order, so if another
+  device sent a line meanwhile, the flag appears.
+- `identity_unverified`: section 5.7. Raised once, when the unproven thing arrives; it stays.
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
   time zone and its cutoff. The server's date is stored.
-- `shift_closed`: a payment the server did not have, for a shift that was closed before this
-  push arrived. A cash movement for such a shift raises it too. A shift closed by the same
-  push does not count.
+- `shift_closed`: a payment or a cash movement the server did not have, for a shift that
+  was closed before this push arrived, **and** that the cashier's count could not have
+  included: it was created after the close (`created_at` later than `close.at`), or on
+  another device than the shift's own (`Shift.device_id`). What the shift's own device took
+  before it closed the shift was in the drawer when it was counted, so it raises nothing,
+  whenever it arrives. This is what lets a drawer be opened and closed with no network: the
+  device may push the closed shift in one push and its payments in the pushes that follow,
+  in either order. A payment or a cash movement may also point at a shift the server has not
+  received yet: it is stored, and nothing is raised. A shift closed by the same push does
+  not count as closed before it.
 - `clock_skew`: the push's `sent_at` is more than 5 minutes from the server's clock, either
   way, or a document's `updated_at` (a cash movement's `created_at`) is more than 5 minutes
   ahead of it. Only documents the push changed are marked.
@@ -538,15 +668,31 @@ is right again, and it never depends on who arrived first. Exactly when each one
 
 Flags show up for managers (`GET /v1/orders?flagged=true`), never for the waiter.
 
+**What counts as a void.** A void is something taken back after a station received it. The
+numbers a manager reads say exactly that: `OrderSummary.voided_lines` and a shift report's
+`voids_count` count the voided lines that have `sent_at`, and `voids_amount` is their gross. A line
+voided before anyone sent it (a waiter's correction) and a superseded line are in the order's
+trail and in no count. `tamal_pos_core.kitchen_voids` is the sum.
+
 ### 5.3 What the client must do
 
 For the outbox (#143) and the local database (#142). Each line is a rule the merge relies on.
 
-1. **Ids come from the device** (UUIDv7) for every order, line, check, payment, event, shift
-   and cash movement. An id is never reused.
+1. **Ids come from the device** (UUIDv7) for every order, line, check, payment, event, shift,
+   cash movement and PIN session. An id is never reused.
 2. **Never rewrite a fact.** Once created, a line, a payment and an event do not change, and
-   neither do the order's folio and opening or a check's label. To change a quantity, a
-   price, a note on a line or a seat: void the line and add another.
+   neither do the order's folio and opening or a check's label. To change a quantity, the
+   options, a note on a line or a seat:
+   - **of a line nobody sent yet**: add a new line with `replaces_line_id` set to the old
+     one, and leave the old one alone. Do not void it. Work `superseded_by` out locally with
+     rule 10 of section 5.1, so the amounts are right before the push (`addLine` with
+     `replacesLineId` in `@tamal/pos-documents` does both). Replace the line the person is
+     looking at, which is the one of its family that counts. A superseded line is shown as
+     gone, is never sent to a station and is never printed on a bill.
+   - **of a line a station received**: void it, which needs the permission, and add another
+     without `replaces_line_id`.
+   - To take back a line nobody sent, with nothing in its place: void it. That needs no
+     permission and is not counted as a void.
 3. **Move the clock of what you change.** When the app changes the table, the guests, the
    waiter, the note, the channel, the order's discount or the split, it sets that fact's
    entry in `changed_at`; when it moves a line to another check or changes its discount, the
@@ -571,13 +717,19 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
 8. **No blank text.** Send `null`, not `""` or spaces, in a name, a label, a reference or a
    note. A blank is a `422` for the whole push.
 9. **Push whole documents, and repeat freely.** A push is safe to send twice. A `422` or a
-   `rejected` is a bug to report, not something to retry.
+   `rejected` is a bug to report, not something to retry; a `rejected` result's `code` says
+   which. Send an `Idempotency-Key` that is the same for every attempt at the same documents
+   and new when the documents change. Keep each push under the size limit (section 5). Obey
+   `Retry-After`. An app below the minimum version still pushes; a `426` only ever comes from
+   the snapshot and the pull.
 10. **After a push, pull from the cursor you hold**, and replace the local copy of each order
     with the server's. If the order changed locally in the meantime, push again first: the
     server merges. Move the cursor only with a pull or a snapshot, in the same local
     transaction as what came with it. A push answers no cursor (section 5.5).
-11. **Push a shift before, or together with, the payments and cash movements that point at
-    it**, and the payments of a shift no later than the push that closes it.
+11. **Push a shift as early as you can, and its cash whenever you can.** A shift, its
+    payments and its cash movements may arrive in any order and over any number of pushes
+    (section 5.2, `shift_closed`). Pushing the shift first is still the better order: until
+    the server has the shift, the back office shows cash that belongs to nothing.
 12. **Keep the device clock right.** Clocks decide who changed a fact last. The server flags
     a device that is more than 5 minutes off.
 13. **Flags are for managers.** Show `sync_conflict`, `totals_mismatch` and the rest in the
@@ -586,6 +738,10 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     menu item as it is at that moment; like the rest of what a line is, they never change.
 15. **Write what happens to a ticket.** A ticket that did not print, went to another printer
     or was printed again is an event of its order (section 5.6), pushed like any other.
+16. **Write a PIN session when a PIN is typed, and push it before or with the work done under
+    it.** Give every authorization its proof (`authorization_proof`). Keep the verifier key in
+    the device's protected store, never in the local database, and forget a person's proof
+    key as soon as the proof is made. Section 5.7 has each step.
 
 ### 5.4 After a push
 
@@ -653,6 +809,38 @@ side. What a snapshot does not carry: an order closed with no payment at all (a 
 anything of a shift that is already closed; the back office has those. From the snapshot's
 cursor on, pulls keep all of it up to date.
 
+**A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
+device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
+location. It is what a cashier prints at the end of a shift when there is a network; without
+one the device prints its own sum, which the two fields above make the same.
+
+**What the endpoints do with the database.** The tables and their functions are in
+`02-data-model.md` section 3; this is the part a contract reader needs, and the two documents
+say the same thing.
+
+- **Push: lock first.** One transaction per push. Its first statement is `select
+  app.lock_sync(tenant, location)`, so two pushes of one location run one after the other,
+  with their read, merge and write of the same order. Then PIN sessions, shifts, orders and
+  cash movements are read, merged with `tamal_pos_core` and written.
+- **The database assigns the sequence.** The endpoint sends nothing for `change_seq`: a
+  trigger takes the next number of the location in the statement that writes the row, and
+  ignores a number a writer brings. The endpoint does not write a document the merge left
+  `unchanged`: every write takes a number, and every device would pull the document again.
+- **Pull and snapshot: read the head first.** `app.sync_head(tenant, location)` is the last
+  committed number. A pull answers only what has a number above the cursor and up to that
+  head, oldest first, and its cursor is the number of the last thing it sent. A snapshot
+  reads the head, then the data, and answers the head as its cursor; or it does both in one
+  read-only `repeatable read` transaction. Either way a change that commits in the middle
+  waits for the next pull instead of being skipped.
+- **Catalog changes** (menu, modifiers, floor, stations, staff) are recorded by the API with
+  `app.record_sync_change` in the transaction that writes the row. A change of the location
+  or of the settings is recorded by a trigger.
+- **Blank text.** The POS documents refuse it in the models. The other models (staff, floor,
+  menu, modifiers, pairing) still accept a name of spaces, which the database refuses: an
+  endpoint answers that as `422`, never `500`.
+- **A PIN session** is stored once, with the flags it got when it arrived, and takes no
+  sequence number: no device ever pulls one.
+
 ### 5.6 What a printed ticket needs
 
 Everything a ticket prints is on the document, or in the snapshot: no template looks
@@ -661,7 +849,7 @@ something up or works something out.
 | Ticket | Where it comes from |
 |---|---|
 | The first line of a bill or a receipt | `Location.receipt.trade_name`; the location's name when there is none |
-| Legal name, RFC, tax regime, address, phone, footer | `Location.receipt` (`tax_regime` is printed as it is written: the SAT code and its name) |
+| Legal name, RFC, tax regime, address, phone, footer | `Location.receipt` (`tax_regime` is the SAT code, see below) |
 | The amount before discounts | `Totals.gross`, of the order or of the check |
 | The dish on a kitchen ticket | `OrderLine.short_name`, copied from `MenuItem.short_name` (up to 24 characters) when the line was sold; `name` when there is none |
 | Suggested tips on a bill | Money rule 16, with `PosSettings.tip_presets_pct` |
@@ -692,6 +880,250 @@ Their `data` says which ticket:
 A printer's name is the device's own (printers are configured on each device), so it is text,
 not an id. `data` is a free dictionary in the models; these keys are the convention.
 
+**The tax regime is a code, and the place of issue is a postal code.**
+
+| `ReceiptHeader` field | Form | Example |
+|---|---|---|
+| `tax_regime` | The three digits of the SAT catalogue `c_RegimenFiscal` | `"601"` |
+| `place_of_issue` | The five digits of the postal code the business invoices from | `"44100"` |
+
+v0.3 took the regime as free text ("601 General de Ley Personas Morales"). An invoice needs
+the code exactly, and a code cannot be recovered reliably from text someone typed; the name
+can always be had from the code, because the catalogue is public and has about twenty
+entries. So the contract carries the code and nothing else. A ticket prints the code
+(`Régimen fiscal: 601`); printing the name beside it is a table in the template, not a field
+of the contract. `place_of_issue` is what a CFDI calls `LugarExpedicion`; it is stored now so
+that invoicing finds it there, and no ticket prints it. Both are optional.
+
+### 5.7 Identity on a shared device
+
+**The problem.** One tablet, several people. The tablet has a token of its own; each person
+has a PIN of 4 to 6 digits. The POS must keep selling with no network, so the server is not
+there when a PIN is typed. Until v0.3 this left two holes:
+
+- The server believed whatever a device wrote in `by` and `authorized_by`. Nothing showed
+  that a PIN had been typed.
+- The verifier a device kept to check PINs offline was made from the PIN alone. Anyone with
+  a copy of the device's database could try all 10,000 four-digit PINs in seconds.
+
+**The idea.** A PIN is too short to be a secret: whoever can test guesses finds it. So every
+sum mixes the PIN with a second secret that is long and random, the **verifier key**: 32
+bytes the server makes for a device when it is paired (`PairResponse.verifier_key_b64`). The
+device keeps it in the protected store of its system (the Keychain, the Android Keystore, the
+desktop credential store), never in its database. With the key and a typed PIN, the device
+can do two things with no network: check the PIN, and make a short **proof** that the PIN was
+typed. The server knows the same two ingredients, so it can check the proof whenever the work
+arrives, also days later.
+
+```
+pin key        = PBKDF2-HMAC-SHA-256(the PIN's digits, salt, iterations)      32 bytes, slow
+verifier hash  = HMAC-SHA-256(verifier key, "tamal/pin-verifier/v1" + pin key)
+proof key      = HMAC-SHA-256(verifier key, "tamal/pin-proof/v1"    + pin key)
+proof          = HMAC-SHA-256(proof key, message)                               32 bytes, base64
+```
+
+`tamal_contracts.pin` is these sums as code, and `vectors/pin.json` has worked cases for the
+client's implementation (the PIN, the keys, the messages as text, the proofs).
+
+| Who | Keeps | Never has |
+|---|---|---|
+| The server | Per person: the salt, the iterations and the **pin key**. Per device: its **verifier key**. | The PIN itself, after it was set. |
+| The device, in its protected store | Its verifier key, its token. | |
+| The device, in its database | Per person, a `PinVerifier`: `digits`, `iterations`, `salt_b64`, `hash_b64` (the verifier hash). It comes in the snapshot, made for the device that asks. | The PIN, the pin key, the proof key: each lives for the moment a PIN is checked and is then forgotten. |
+
+**Checking a PIN with no network.** The device computes the pin key from what was typed,
+then the verifier hash, and compares it with `hash_b64`. `digits` lets the pad enter at the
+last digit. `iterations` is from 100,000 to 5,000,000 (`DEFAULT_ITERATIONS` is 200,000; the
+mock uses the least, to stay fast); a device refuses a verifier outside those bounds instead
+of freezing on it.
+
+**What a PIN session is.** To the server, a PIN session is a small document a device wrote
+that says "this person typed their PIN on me at this instant", with a proof only that
+person's PIN on that device could have made:
+
+| Field | What |
+|---|---|
+| `id` | A UUIDv7 from the device. |
+| `staff_id`, `device_id` | Who, and where. |
+| `started_at` | When the PIN was typed, by the device's clock. |
+| `proof` | The proof of the message `tamal/pin-session/v1`, `id`, `staff_id`, `device_id` and `started_at` as whole milliseconds since 1970, joined by new lines. |
+
+The device writes one **every time a PIN is accepted**, also with no network, makes the proof
+at that moment, and forgets the proof key. The session lasts until the app locks or another
+person enters, and never longer than `pin_session_max` (12 hours): after that the app asks
+for the PIN again. A PIN session is pushed like any document (`PushRequest.pin_sessions`),
+before or together with the work done under it. It never changes.
+
+**How the server checks `by`.** When a push arrives the server looks at what is **new to
+it** in each document, and for each such thing asks whether the person named was in at the
+pushing device then:
+
+| New to the server | Person checked | Instant |
+|---|---|---|
+| An order | `opened_by` | `opened_at` |
+| A line | `created_by` | `created_at` |
+| A void of a line, a discount (of a line or of the order), a reversal of a payment | its `by` | its `at` |
+| A payment | `created_by` | `created_at` |
+| An event | `by` | `at` |
+| A shift; its close | `opened_by`; `close.by` | `opened_at`; `close.at` |
+| A cash movement | `created_by` | `created_at` |
+
+The answer is yes when the server holds a PIN session of that person, on the device whose
+token pushed, whose proof checks, with `started_at <= instant <= started_at + pin_session_max`.
+Sessions of other devices do not count: what a device learned from a pull was answered for
+by the device that pushed it first, and is not new to the server.
+
+**How the server checks `authorized_by`.** A waiter voids a sent line and a manager types
+their PIN to allow it. The manager does not start a session: the device makes one proof for
+that one thing and stores it beside the name, in `authorization_proof`. The message is
+`tamal/pin-authorization/v1`, the manager's staff id, the device id, a word for the kind of
+thing, the id of the thing, and the instant in milliseconds, joined by new lines:
+
+| What was authorized | Word | Id | Instant |
+|---|---|---|---|
+| A line's void | `void` | The line's | `void.at` |
+| A line's discount | `line_discount` | The line's | `discount.at` |
+| The order's discount | `order_discount` | The order's | `discount.at` |
+| A payment's reversal | `reversal` | The payment's | `reversal.at` |
+| An event (a cancellation, a reopening) | `event` | The event's | `at` |
+| A cash movement | `cash_movement` | The movement's | `created_at` |
+
+A proof made for one line does not allow another, and one made at one instant does not
+allow a later change. Ids in a message are lower case with hyphens; a proof is standard
+base64 with padding (44 characters).
+
+**What happens when a check fails.** The document is stored, like every sale that already
+happened, and gets the flag `identity_unverified`. A manager sees it in the back office with
+the other flags. The server never refuses the work: a refused sale would be lost on a device
+that may be honest and only out of date. The flag says "this is what the device claims, and
+nothing proves it"; `permission_missing` still says separately whether the person named was
+allowed to do it. A PIN session whose own proof fails is stored and flagged too, and covers
+nothing.
+
+**A PIN session that calls the back office.** A manager who entered with a PIN sees
+"Reportes" by their permissions, and those calls take a person's token, not the device's.
+With the network, the device sends the PIN session to `POST /v1/pos/sessions` (with its
+device token) and gets a `StaffSession`: a token that lasts minutes and the permissions it
+carries. The token goes where `userAuth` is asked. When it runs out (`401 session_expired`)
+the device asks again with the same PIN session, without the person noticing, until the
+session itself is over. A first token is only given close to the instant the PIN was typed
+(5 minutes); for an older session the app asks for the PIN again. Without the network there
+is no token and nothing to call: everything the POS does works without one.
+
+What a PIN session may call is its role's permissions **minus**
+`PIN_SESSION_EXCLUDED_PERMISSIONS`: `staff.manage`, `devices.manage`, `settings.manage`,
+`finance.read`, `finance.write`. A PIN is typed where others can watch, so it does not open
+what changes who can do what (people, PINs, devices, settings) nor the money of the business.
+Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
+"pin"`, the device, the device's location alone, and that shorter list.
+
+**What this defends, and what it does not.**
+
+| Someone has | Before v0.4 | Now |
+|---|---|---|
+| A copy of the device's database (a backup, a file taken off a lost tablet, a browser profile) but not its protected store | Every PIN in seconds. | Nothing. A verifier cannot be tested without the verifier key, and the key is not in the database. |
+| The device in their hands, locked, with the app as we ship it | Could write any name in `by` by editing the database. | The same edit arrives with no proof and is flagged. Guessing PINs on the pad is slowed down by the app's waits. |
+| A waiter's own PIN | Could put a manager's name in `authorized_by`. | Cannot make the manager's proof; the void arrives flagged. |
+| An un-paired device | Its token still worked in the mock. | `401 device_revoked`; its PIN session tokens stop too. |
+
+**Not defended, and said plainly:**
+
+- **A device whose software was replaced or taken over.** Whatever runs as the app sees every
+  PIN that is typed on it, can use the verifier key, and can then try every PIN against a
+  verifier: a four-digit PIN falls in minutes, a six-digit one in hours. It can also keep a
+  proof key instead of forgetting it and sign whatever it likes in that person's name until
+  the PIN is changed or the device is un-paired. No sum fixes this; a device with a hardware
+  key that never leaves it (and a server that checks the app is ours) would, and neither is
+  in v0.
+- **A weak protected store.** The Keychain and the Keystore are strong. A desktop credential
+  store opens for any program of the same user, and a browser has no such store at all (at
+  best the web build holds the key as one the page can use and cannot read back). On those,
+  a copy of the whole user profile is a copy of the key. The POS in a browser on a shared
+  computer is the weakest place to type a PIN.
+- **A leak of the server's database.** It holds the pin keys and the verifier keys: PINs can
+  be guessed from it at the speed of PBKDF2. They are PINs for one restaurant's tablets, not
+  passwords, and are changed in a minute; an account password is never derived from one.
+- **A PIN someone watched, and a session someone left open.** The proof shows the PIN was
+  typed, not who typed it. The app's lock after a time without use is the defence.
+- **Clocks.** `started_at` and every `at` are the device's. A device with a wrong clock can
+  date work inside a session it was not done in; `clock_skew` marks the documents of a device
+  that is far off.
+- **A PIN changed while work is on its way.** The server checks a proof with the PIN the
+  person has now. Work done under the old PIN and pushed after the change arrives flagged.
+  The same holds for work a device did before it was un-paired and pushes after it is paired
+  again: on the real server a new pairing has a new verifier key (the mock makes the key
+  from the device id, so there it stays). Both err towards showing a manager too much.
+- **How many digits a PIN has.** `digits` tells whoever reads the device's database.
+
+**The settings that are a founder's choice.** Each is one named value, with the safer
+default:
+
+| Setting | Default | Trade |
+|---|---|---|
+| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The five above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
+| `DEFAULT_PIN_SESSION_MAX` (`tamal_pos_core.context`) | 12 hours | Shorter: work done long after a PIN is flagged sooner, and people type it more often. |
+| How long a PIN session token lasts (the mock: `STAFF_TOKEN_MINUTES`) | 10 minutes | Shorter: an un-paired device or an archived person loses the back office sooner. |
+| How fresh a PIN must be for a first token (the mock: `PIN_FRESH`) | 5 minutes | Longer: a PIN typed offline still opens reports when the network returns. |
+| PIN length (`Pin`, `PinVerifier.digits`) | 4 to 6 digits, the restaurant chooses | Six digits make every attack above 100 times slower and every entry two taps longer. |
+| Verifier `iterations` | 200,000 (bounds 100,000 to 5,000,000) | More: slower guessing and a slower pad on a cheap tablet. |
+| A device token's life | Never expires; un-pairing ends it | A token that expired would strand the sales of a tablet that was offline. |
+
+### 5.8 Pairing a device
+
+A manager creates a code in the back office (`POST /v1/devices/pairing-codes`): six digits,
+good for 10 minutes and for one device. The person holding the new device types it.
+
+1. **Look.** `POST /v1/devices/pairing-codes/lookup` with the code answers the restaurant
+   (`tenant`), the `location` and when the code expires, and spends nothing. The app shows
+   "Taquería El Güero, Centro" and the person confirms, or stops because it is the wrong
+   place.
+2. **Pair.** `POST /v1/devices/pair` with the code, the id the device made for itself, its
+   name, platform and app version. The answer (`PairResponse`) has the `device` (with its
+   `folio_prefix`), the `tenant`, the `location`, the `device_token` and the
+   `verifier_key_b64`. The token and the key go into the protected store.
+3. **Snapshot.** `GET /v1/pos/snapshot`, which also names the `tenant`.
+
+Neither call takes a login: the code is the credential.
+
+**A lost answer.** If the device never receives the answer, it sends the same request again.
+The same code from the same `device_id` pairs again until the code expires, and the device
+keeps the last answer it received. The mock returns the very same token; a server that only
+keeps a hash of the token gives a new one and forgets the first, which nobody received.
+Another `device_id` with that code gets `409 pairing_code_used`. This is why pairing takes no
+`Idempotency-Key`.
+
+**The errors have names:**
+
+| Status | `code` | The app says |
+|---|---|---|
+| 404 | `pairing_code_invalid` | That code is not valid. |
+| 410 | `pairing_code_expired` | That code is too old: ask for another. |
+| 409 | `pairing_code_used` | That code was already used: ask for another. |
+| 429 | `rate_limited` | Too many tries: wait (the answer's `Retry-After` says how long). |
+| 422 | `validation_error` | Not six digits, or the request is malformed: a bug in the app. |
+
+**A limit on wrong codes.** Six digits and no login would let anyone try them all. After 5
+wrong codes in 10 minutes from one network address, both calls answer `429` with
+`Retry-After` until the oldest of those failures is 10 minutes old, also for a right code.
+The real server adds a ceiling on wrong codes for all addresses together, so that many
+addresses cannot share the work. Five and ten minutes are the mock's `PAIRING_ATTEMPTS` and
+`PAIRING_WINDOW`.
+
+**The folio prefix** is 1 to 6 capital letters or digits (`^[A-Z0-9]{1,6}$`), unique in the
+location and never reused. The model enforces the form, so an app never has to refuse a
+pairing after the code is spent.
+
+**Un-pairing.** `DELETE /v1/devices/{id}` (with `devices.manage`) ends the device's token.
+From then on every call with it answers `401 device_revoked`, which no other situation
+answers, and so do the PIN session tokens that were given through it. The device stops
+syncing and keeps what it has not sent. Paired again with a new code under the same device
+id, it pushes it (the real server flags that work `identity_unverified`, section 5.7). The
+device stays in `GET /v1/devices` with `revoked_at` until then.
+
+**Is the server there.** `GET /v1/health` needs no token. It answers `status`,
+`api_version`, `min_app_version` and `server_time`: enough for "does the server answer", for
+"must I update", and to notice a clock that is far off before selling with it.
+
 ## 6. Alert data
 
 `Alert.data` carries the figures behind the Spanish text, by kind:
@@ -708,7 +1140,8 @@ not an id. `data` is a free dictionary in the models; these keys are the convent
 1. Change the models in `tamal_contracts` and the route or the demo data in `apps/mock-api`.
 2. Run `uv run python -m tamal_mock_api.export_openapi`, then `pnpm generate:api`, and commit
    the OpenAPI file and `packages/api-client/src/generated/`.
-3. If money rules changed: add a case to `tests/build_vectors.py`, run it, commit the JSON.
+3. If the money rules or the PIN sums changed: add a case to `tests/build_vectors.py`, run
+   it, commit the JSON.
 4. Open a pull request. **Both devs approve** (CODEOWNERS).
 5. Adding an optional field or a new endpoint is safe. Renaming, removing or changing the
    meaning of a field is a breaking change: add the new one, migrate the app, then remove the
@@ -718,14 +1151,22 @@ not an id. `data` is a free dictionary in the models; these keys are the convent
 
 - The mock stores what POS devices push and a changed menu item, location or settings; other
   ERP creates and updates echo and are forgotten.
-- The POS tables follow this contract (`02-data-model.md` section 3; the receipt header's new
-  keys need no column). The push, pull and snapshot endpoints on top of them are not built;
-  what they must do with the sync numbers is written there.
-- A device cannot read a shift report from the server: `GET /v1/shifts/{id}` takes a person's
-  token. It builds its own from the snapshot and the pulls (section 5.5).
+- The POS tables follow contract v0.3 (`02-data-model.md` section 3). What v0.4 adds to
+  them is listed in the pull request of TM-265 and waits for its migration; until then the
+  database test that holds the flag list equal to the contract's fails on
+  `identity_unverified`, on purpose. The push, pull and snapshot endpoints are not built;
+  section 5.5 says what they do with the sync numbers.
+- **`Idempotency-Key` on three ERP operations: a question for their owner.**
+  `import_purchase_cfdi`, `import_purchase_photo` and `upload_file` each create something and
+  take no key, so a retry after a lost answer makes a second draft purchase, spends a second
+  photo capture of the plan, or stores a file twice. They are left as they are.
+- The mock checks who did what only for a device it paired. The demo device (a call with no
+  token) is taken at its word, so an app without pairing can still be built against it.
+- What section 5.7 lists as not defended.
+- The server keeps one pin key per person: a proof made under a PIN that was changed since
+  cannot be checked (section 5.7).
 - No copy of a device's printers on the server: a replaced tablet is set up by hand again.
-- `ReceiptHeader` has no place of issue (the postal code a CFDI needs); it comes with
-  customer invoicing.
+- A ticket prints the tax regime's code, not its name (section 5.6).
 - `Alert.data` is a free dictionary; type it per kind when the alert rules are implemented.
 - `Recipe` shows a sub-recipe as its prepared ingredient; the database stores a `sub_recipe_id`.
 - No endpoint yet to mark an item sold out from a POS device (it is a `PATCH` on the menu item

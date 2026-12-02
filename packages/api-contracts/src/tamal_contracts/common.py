@@ -143,7 +143,9 @@ class Page[T](Model):
 
 
 class ErrorCode(StrEnum):
-    unauthenticated = "unauthenticated"
+    unauthenticated = "unauthenticated"  # no token, or one the server does not know
+    device_revoked = "device_revoked"  # the token of a device that was un-paired
+    session_expired = "session_expired"  # the token of a PIN session that ended
     forbidden = "forbidden"
     not_found = "not_found"
     validation_error = "validation_error"
@@ -153,6 +155,11 @@ class ErrorCode(StrEnum):
     plan_limit_reached = "plan_limit_reached"
     upgrade_required = "upgrade_required"
     rate_limited = "rate_limited"
+    payload_too_large = "payload_too_large"
+    pairing_code_invalid = "pairing_code_invalid"
+    pairing_code_expired = "pairing_code_expired"
+    pairing_code_used = "pairing_code_used"
+    unavailable = "unavailable"
     internal = "internal"
 
 

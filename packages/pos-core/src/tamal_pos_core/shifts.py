@@ -66,3 +66,16 @@ def orders_of_open_shifts(orders: Iterable[Order], shifts: Iterable[Shift]) -> l
         if order.status is not OrderStatus.open
         and any(payment.shift_id in open_ids for payment in order.payments)
     ]
+
+
+def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:
+    """The voids a report counts, and the gross they took off: lines that were voided after
+    a station received them. A line taken back before it was sent, and a line another line
+    replaced, are corrections of a ticket nobody cooked, not voids."""
+    voided = [
+        line
+        for order in orders
+        for line in order.lines
+        if line.void is not None and line.sent_at is not None
+    ]
+    return len(voided), sum(line.amounts.gross for line in voided)

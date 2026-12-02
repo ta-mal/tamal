@@ -8,9 +8,7 @@ Demo PINs (mock only): Marisol 1111 (manager), Beto 2222 (cashier), Ana 3333 (wa
 Chuy 4444 (kitchen).
 """
 
-import base64
 import datetime as dt
-import hashlib
 from decimal import Decimal
 from uuid import UUID, uuid5
 
@@ -100,7 +98,8 @@ LOCATION = i.Location(
         trade_name="Taquería El Güero",
         legal_name="Taquería El Güero S.A. de C.V.",
         rfc="TEG200101AAA",
-        tax_regime="601 General de Ley Personas Morales",
+        tax_regime="601",
+        place_of_issue="44100",
         address="Av. Juárez 123, Centro, Guadalajara, Jal.",
         footer="¡Gracias por su visita!",
     ),
@@ -128,13 +127,8 @@ _PEOPLE = [
 MARISOL, BETO, ANA, CHUY = (uid(f"staff:{key}") for key, *_ in _PEOPLE)
 
 
-def pin_verifier(pin: str, salt: bytes, iterations: int = 100_000) -> i.PinVerifier:
-    digest = hashlib.pbkdf2_hmac("sha256", pin.encode(), salt, iterations)
-    return i.PinVerifier(
-        iterations=iterations,
-        salt_b64=base64.b64encode(salt).decode(),
-        hash_b64=base64.b64encode(digest).decode(),
-    )
+STAFF_KEYS = {key: uid(f"staff:{key}") for key, *_ in _PEOPLE}
+PINS = {uid(f"staff:{key}"): pin for key, _, _, pin in _PEOPLE}
 
 
 STAFF = [
@@ -156,9 +150,10 @@ POS_STAFF = [
         role=role,
         permissions=permissions_of(role),
         is_active=True,
-        pin=pin_verifier(pin, uid(f"salt:{key}").bytes),
+        # A verifier is made for one device, with its key: `devices.pos_staff` fills it in.
+        pin=None,
     )
-    for key, name, role, pin in _PEOPLE
+    for key, name, role, _ in _PEOPLE
 ]
 
 DEVICES = [
@@ -675,7 +670,10 @@ def order_summary(order: p.Order) -> p.OrderSummary:
         closed_at=order.closed_at,
         total=order.totals.total,
         tip=order.totals.tip,
-        voided_lines=sum(1 for line in order.lines if line.void is not None),
+        # a void is of something a station received; a line taken back before is not one
+        voided_lines=sum(
+            1 for line in order.lines if line.void is not None and line.sent_at is not None
+        ),
         has_discount=order.totals.discount > 0,
         reopen_count=order.reopen_count,
         flags=order.flags,
@@ -727,6 +725,7 @@ def snapshot() -> PosSnapshot:
     return PosSnapshot(
         cursor="0",
         generated_at=at(14, 0),
+        tenant=TENANT,
         location=LOCATION,
         settings=POS_SETTINGS,
         menu_categories=CATEGORIES,

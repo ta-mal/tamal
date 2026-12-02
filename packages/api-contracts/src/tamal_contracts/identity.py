@@ -32,9 +32,17 @@ class ReceiptHeader(Model):
     rfc: str | None = None
     tax_regime: str | None = Field(
         default=None,
-        max_length=120,
-        description="The tax regime as it is printed under the RFC: the SAT code and its name.",
-        examples=["612 Personas Físicas con Actividades Empresariales y Profesionales"],
+        pattern=r"^[0-9]{3}$",
+        description="The tax regime: its code in the SAT's catalog (c_RegimenFiscal), the "
+        "same one an invoice carries.",
+        examples=["601", "612", "626"],
+    )
+    place_of_issue: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{5}$",
+        description="The postal code the sale is issued from ('lugar de expedición'), as an "
+        "invoice needs it.",
+        examples=["44100"],
     )
     address: str | None = None
     phone: str | None = None
@@ -122,17 +130,31 @@ class TenantRef(Model):
     name: Name
 
 
+class SessionKind(StrEnum):
+    account = "account"  # a person's own login
+    pin = "pin"  # a PIN typed on a paired device
+
+
 class Me(Model):
     """The answer to 'who am I and what may I see'. The app builds its navigation from this."""
 
-    user: UserRef
+    session: SessionKind = SessionKind.account
+    user: UserRef = Field(
+        description="For a PIN session: the staff member (their staff id and first name)."
+    )
     tenant: TenantRef
     role: Role
-    permissions: list[Permission]
+    permissions: list[Permission] = Field(
+        description="What this session may call. A PIN session has its role's permissions "
+        "less the ones that need an account (`PIN_SESSION_EXCLUDED_PERMISSIONS`)."
+    )
     all_locations: bool
     locations: list[LocationRef]
     staff_id: UUID | None = Field(
         default=None, description="Set when this login is also a POS person."
+    )
+    device_id: UUID | None = Field(
+        default=None, description="For a PIN session: the device it was opened on."
     )
 
 
@@ -168,13 +190,27 @@ class PinSet(Model):
     pin: Pin
 
 
-class PinVerifier(Model):
-    """Lets a paired device check a PIN with no network. The PIN itself never leaves the server."""
+_BASE64 = r"^[A-Za-z0-9+/]+={0,2}$"
 
-    algo: Literal["pbkdf2-sha256"] = "pbkdf2-sha256"
-    iterations: int = Field(ge=100_000)
-    salt_b64: str
-    hash_b64: str
+
+class PinVerifier(Model):
+    """Lets one paired device check a PIN with no network. Made for that device: it needs the
+    verifier key the device got when it was paired (`PairResponse.verifier_key_b64`), so a
+    copy of the device's database alone tests no guess. `tamal_contracts.pin` has the sums.
+    The PIN itself never leaves the server."""
+
+    algo: Literal["pbkdf2-sha256+device-key"] = "pbkdf2-sha256+device-key"
+    digits: int = Field(ge=4, le=6, description="How many digits the PIN has.")
+    iterations: int = Field(
+        ge=100_000, le=5_000_000, description="PBKDF2 rounds. Outside these bounds: refuse it."
+    )
+    salt_b64: str = Field(min_length=24, pattern=_BASE64, description="16 bytes or more.")
+    hash_b64: str = Field(
+        min_length=44,
+        max_length=44,
+        pattern=_BASE64,
+        description="HMAC-SHA-256(verifier key, 'tamal/pin-verifier/v1' + PBKDF2(PIN)): 32 bytes.",
+    )
 
 
 class PosStaff(Model):
@@ -203,7 +239,9 @@ class Device(Model):
     platform: DevicePlatform
     app_version: str
     folio_prefix: str = Field(
-        description="Short code unique in the location; starts every folio this device issues.",
+        pattern=r"^[A-Z0-9]{1,6}$",
+        description="1 to 6 capitals or digits, unique in the location and never reused; "
+        "starts every folio this device issues.",
         examples=["A"],
     )
     paired_at: AwareDatetime
@@ -222,9 +260,25 @@ class PairingCode(Model):
     expires_at: AwareDatetime
 
 
+class PairingCodeLookup(Model):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class PairingCodeInfo(Model):
+    """What a pairing code is for, so the device can show it before the code is spent."""
+
+    tenant: TenantRef
+    location: LocationRef
+    expires_at: AwareDatetime
+
+
 class PairRequest(Model):
     code: str = Field(pattern=r"^[0-9]{6}$")
-    device_id: UUID = Field(description="Generated once by the device and kept forever.")
+    device_id: UUID = Field(
+        description="Generated once by the device and kept forever. The same code from the "
+        "same `device_id` gets the same answer again until the code expires, so a lost "
+        "answer does not spend the code."
+    )
     name: Name
     platform: DevicePlatform
     app_version: str
@@ -232,6 +286,37 @@ class PairRequest(Model):
 
 class PairResponse(Model):
     device: Device
+    tenant: TenantRef
+    location: LocationRef
     device_token: str = Field(
-        description="Bearer token for /v1/pos/*. Shown once; store it safely."
+        description="Bearer token for /v1/pos/*. It does not expire: it stops working when "
+        "the device is un-paired or paired again. Keep it in the device's protected store."
     )
+    verifier_key_b64: str = Field(
+        min_length=44,
+        max_length=44,
+        pattern=_BASE64,
+        description="32 random bytes, for this device only. PIN verifiers and PIN proofs "
+        "need it. Keep it in the protected store beside the token: never in the database, a "
+        "preference, a log or a backup.",
+    )
+
+
+class Health(Model):
+    """The answer of the one operation that needs no token: the server is there."""
+
+    status: Literal["ok"] = "ok"
+    api_version: str
+    min_app_version: str
+    server_time: AwareDatetime
+
+
+class StaffSession(Model):
+    """What the server gives for a PIN session it verified: a short-lived token for the
+    operations outside `/v1/pos/*` that this person may call."""
+
+    session_id: UUID
+    staff_id: UUID
+    token: str = Field(description="Bearer token, used where `userAuth` is asked for.")
+    expires_at: AwareDatetime
+    permissions: list[Permission]

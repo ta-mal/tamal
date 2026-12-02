@@ -2,6 +2,7 @@
 (docs/tamal/03-api-contract.md section 5)."""
 
 import datetime as dt
+from collections.abc import Callable
 from dataclasses import replace
 from itertools import permutations
 from typing import Any
@@ -10,16 +11,19 @@ from uuid import UUID
 from pos_documents import (
     CASHIER,
     CTX,
+    DEVICE0,
     ITEMS,
     LOC,
     MANAGER,
     OTHER_LOC,
+    PROOF_KEYS,
     SHIFT,
     STAFF,
     STRANGER,
     T0,
     WAITER,
     at,
+    authorization,
     cash,
     check,
     discount,
@@ -28,6 +32,7 @@ from pos_documents import (
     line,
     order,
     payment,
+    pin_session,
     reversal,
     shift,
     shift_close,
@@ -39,12 +44,13 @@ from pos_documents import (
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
-from tamal_contracts.sync import PushEntity, PushOutcome, PushRequest
+from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushRequest
 from tamal_pos_core import (
     PushContext,
     StoredDocuments,
     business_date,
     expected_cash_of,
+    kitchen_voids,
     live_payments_of,
     merge_cash_movement,
     merge_order,
@@ -241,20 +247,43 @@ def test_the_business_date_of_an_instant() -> None:
 
 
 def test_shift_closed_for_a_payment_that_arrives_late() -> None:
-    closed = replace(CTX, closed_shift_ids={SHIFT})
+    """The cashier counted the drawer at second 100. Cash the count could not have had is
+    late: taken on another device, or taken after the close."""
+    counted = shift(t=100, close=shift_close(100), id=SHIFT)  # the shift of device 0
+    closed = replace(CTX, closed_shifts={SHIFT: counted})
     base = order([line(1)])
-    paid = edit(base, 10, payments=[payment(1, 1000, t=10)])
-    assert flags_of(paid, closed) == [SyncFlag.shift_closed]
-    assert flags_of(paid, closed, stored=base) == [SyncFlag.shift_closed]
+    elsewhere = edit(base, 10, payments=[payment(1, 1000, t=10, device=2)])
+    assert flags_of(elsewhere, closed) == [SyncFlag.shift_closed]
+    assert flags_of(elsewhere, closed, stored=base) == [SyncFlag.shift_closed]
+    afterwards = edit(base, 150, payments=[payment(1, 1000, t=150)])
+    assert flags_of(afterwards, closed) == [SyncFlag.shift_closed]
     # it happened: the flag stays on the order through later pushes
-    late = merge_order(base, paid, closed).document
-    assert flags_of(edit(paid, 20, note="Listo"), CTX, stored=late) == [SyncFlag.shift_closed]
+    late = merge_order(base, elsewhere, closed).document
+    assert flags_of(edit(elsewhere, 20, note="Listo"), CTX, stored=late) == [SyncFlag.shift_closed]
     # a payment the server already had when the shift closed is not late
-    stored = merge_order(base, paid, CTX).document
-    assert flags_of(edit(paid, 20, note="Listo"), closed, stored=stored) == []
+    stored = merge_order(base, elsewhere, CTX).document
+    assert flags_of(edit(elsewhere, 20, note="Listo"), closed, stored=stored) == []
     # a payment of another shift is not late either
-    other = edit(base, 10, payments=[payment(1, 1000, t=10, shift_id=uid(8, 9))])
+    other = edit(base, 10, payments=[payment(1, 1000, t=10, device=2, shift_id=uid(8, 9))])
     assert flags_of(other, closed) == []
+
+
+def test_a_shift_closed_offline_can_arrive_before_its_own_payments() -> None:
+    """A drawer opened and closed with no network, with more payments than one push carries.
+    Whatever order the pushes come in, what the shift's own device took before it closed was
+    in the drawer it counted: none of it is late."""
+    counted = shift(t=100, close=shift_close(100), id=SHIFT)
+    closed = replace(CTX, closed_shifts={SHIFT: counted})
+    own = order([line(1)], payments=[payment(1, 600, t=10), payment(2, 400, t=100)])
+    assert flags_of(own, closed) == []
+    assert merge_cash_movement(None, cash(1, shift_id=SHIFT, t=99), closed).result.flags == []
+    # through a whole push: the closed shift first, the orders paid in it in later pushes
+    server = store(StoredDocuments(), push(counted))
+    later = merge_push(push(own, cash(1, shift_id=SHIFT, t=50)), server, CTX)
+    assert [r.flags for r in later.results] == [[], []]
+    # and a payment for a shift the server has never seen is taken without a word
+    unknown = order([line(1)], payments=[payment(1, 1000, t=10, shift_id=uid(8, 77))])
+    assert merge_push(push(unknown), StoredDocuments(), CTX).results[0].flags == []
 
 
 def test_clock_skew() -> None:
@@ -373,8 +402,9 @@ def test_flags_of_a_cash_movement() -> None:
     assert merge_cash_movement(None, cash(1, authorized_by=STRANGER), KNOWS).result.flags == [
         SyncFlag.unknown_staff
     ]
-    closed = replace(KNOWS, closed_shift_ids={uid(8, 1)})
-    late_one = merge_cash_movement(None, cash(1), closed)
+    counted = shift(t=5, close=shift_close(5))
+    closed = replace(KNOWS, closed_shifts={counted.id: counted})
+    late_one = merge_cash_movement(None, cash(1, t=9), closed)  # after the count
     assert late_one.result.flags == [SyncFlag.shift_closed]
     # the flags are stored on the movement, so a repeat gets the same answer
     assert late_one.document is not None and late_one.document.flags == [SyncFlag.shift_closed]
@@ -418,6 +448,7 @@ def store(stored: StoredDocuments, request: PushRequest, ctx: PushContext = CTX)
         orders={**stored.orders, **{x.id: x for x in merged.orders}},
         shifts={**stored.shifts, **{x.id: x for x in merged.shifts}},
         cash_movements={**stored.cash_movements, **{x.id: x for x in merged.cash_movements}},
+        pin_sessions={**stored.pin_sessions, **{x.id: x for x in merged.pin_sessions}},
     )
 
 
@@ -478,12 +509,14 @@ def test_a_push_for_another_location_is_rejected_whole() -> None:
 
 def test_a_shift_closed_by_the_same_push_does_not_make_its_payments_late() -> None:
     closing = shift(t=20, close=shift_close(20))
-    paid = order([line(1)], payments=[payment(1, 1000, t=10, shift_id=closing.id)])
-    together = merge_push(push(closing, paid, cash(1)), StoredDocuments(), CTX)
+    other_device = payment(1, 1000, t=10, device=2, shift_id=closing.id)
+    paid = order([line(1)], payments=[other_device])
+    together = merge_push(push(closing, paid, cash(1, t=30)), StoredDocuments(), CTX)
     assert [r.flags for r in together.results] == [[], [], []]
-    # but once the server holds the shift as closed, a payment or a movement for it is late
+    # but once the server holds the shift as closed, a payment of another device and a
+    # movement written after the count are late
     server = store(StoredDocuments(), push(closing))
-    late = merge_push(push(paid, cash(1)), server, CTX)
+    late = merge_push(push(paid, cash(1, t=30)), server, CTX)
     assert [r.flags for r in late.results] == [[SyncFlag.shift_closed]] * 2
 
 
@@ -572,3 +605,255 @@ def test_the_orders_a_snapshot_sends_for_its_open_shifts() -> None:
     sent = orders_of_open_shifts(everything, [mine, done])
     # not the open one (it travels in `open_orders`), not the one of a closed shift
     assert [x.id for x in sent] == [closed.id, cancelled.id]
+
+
+# What contract v0.4 added ---------------------------------------------------------------------
+
+
+def test_cancelling_an_order_nothing_came_of_needs_no_permission() -> None:
+    gone = [event(1, "cancelled", by=WAITER)]
+    cancelled: dict[str, Any] = {
+        "status": p.OrderStatus.cancelled,
+        "cancelled_at": T0,
+        "events": gone,
+    }
+    empty = order([], **cancelled)
+    assert flags_of(empty) == []
+    unsent = order([line(1), line(2, t=1)], **cancelled)
+    assert flags_of(unsent) == []  # nothing reached a station, nobody paid
+    one = order([line(1)])
+    sent = edit(one, 1, lines=with_line(one, L1, sent_at=at(1)), **cancelled)
+    assert flags_of(sent) == [SyncFlag.permission_missing]
+    paid = edit(
+        one, 1, payments=[payment(1, 100).model_copy(update={"reversal": reversal(by=MANAGER)})]
+    )
+    assert flags_of(edit(paid, 2, **cancelled)) == [SyncFlag.permission_missing]
+    by_manager = [event(1, "cancelled", by=WAITER, authorized_by=MANAGER)]
+    assert flags_of(edit(sent, 3, events=by_manager)) == []
+
+
+def test_the_voids_a_report_counts_are_the_ones_a_station_received() -> None:
+    base = order([line(1, 1000), line(2, 700, t=1), line(3, 300, t=2)])
+    lines = with_line(base, L1, sent_at=at(5), void=void(9, by=MANAGER))  # cooked, then voided
+    half = edit(base, 9, lines=lines)
+    lines = with_line(half, uid(2, 2), void=void(9))  # taken back before it was sent
+    taken_back = edit(half, 9, lines=lines)
+    new = line(1, 300, "2", t=10, device=1).model_copy(update={"replaces_line_id": uid(2, 3)})
+    replaced = edit(taken_back, 10, lines=[*taken_back.lines, new])  # line 3 was replaced
+    assert kitchen_voids([replaced]) == (1, 1000)
+    assert kitchen_voids([base]) == (0, 0)
+
+
+def test_a_rejected_document_says_why_in_a_code() -> None:
+    foreign = merge_order(None, order([line(1)], location_id=OTHER_LOC), CTX).result
+    assert (foreign.outcome, foreign.code) == (PushOutcome.rejected, PushRejection.wrong_location)
+    absurd = order([line(1)]).model_copy(
+        update={"lines": [line(1, 2**53 - 1, "999999999999")], "updated_at": at(1)}
+    )
+    too_much = merge_order(None, absurd, CTX).result
+    assert (too_much.outcome, too_much.code) == (PushOutcome.rejected, PushRejection.out_of_range)
+    assert foreign.message and too_much.message
+    taken = merge_order(None, order([line(1)]), CTX).result
+    assert taken.code is None and taken.message is None
+    whole = merge_push(
+        push(order([line(1)]), shift(), location_id=OTHER_LOC), StoredDocuments(), CTX
+    )
+    assert {r.code for r in whole.results} == {PushRejection.wrong_location}
+    elsewhere = merge_cash_movement(None, cash(1), CTX, shift(location_id=OTHER_LOC)).result
+    assert elsewhere.code is PushRejection.wrong_location
+
+
+# Who did it -----------------------------------------------------------------------------------
+
+CHECKED = replace(CTX, device_id=DEVICE0, proof_keys=PROOF_KEYS)
+"""A server that knows the device that pushes and can check PIN proofs made on it."""
+
+
+def checked(*documents: Any, stored: StoredDocuments | None = None) -> list[list[SyncFlag]]:
+    """The flags of each result of one push from device 0."""
+    merged = merge_push(push(*documents), stored or StoredDocuments(), CHECKED)
+    assert all(r.outcome is not PushOutcome.rejected for r in merged.results)
+    return [r.flags for r in merged.results]
+
+
+def push_with(sessions: list[p.PinSession], *documents: Any) -> PushRequest:
+    return push(*documents).model_copy(update={"device_id": DEVICE0, "pin_sessions": sessions})
+
+
+def test_work_is_verified_by_the_pin_session_it_was_done_in() -> None:
+    """Ana typed her PIN on device 0 at second 0 and opened an order. The device could only
+    make the proof of that session when the PIN was typed; the server checks it when the
+    push arrives, however much later."""
+    ana = pin_session(1, WAITER, t=0)
+    mine = order([line(1, by=WAITER)], events=[event(1, "opened", by=WAITER)])
+    merged = merge_push(push_with([ana], mine), StoredDocuments(), CHECKED)
+    assert [(r.entity, r.outcome, r.flags) for r in merged.results] == [
+        (PushEntity.pin_session, PushOutcome.applied, []),
+        (PushEntity.order, PushOutcome.applied, []),
+    ]
+    assert merged.pin_sessions == [ana]
+    # the same order with no session behind it is stored all the same, and flagged
+    alone = merge_push(push_with([], mine), StoredDocuments(), CHECKED)
+    assert [(r.outcome, r.flags) for r in alone.results] == [
+        (PushOutcome.applied, [SyncFlag.identity_unverified])
+    ]
+    assert alone.orders[0].flags == [SyncFlag.identity_unverified]
+    # a session the server already holds stands behind work pushed later
+    server = StoredDocuments(pin_sessions={ana.id: ana})
+    assert merge_push(push_with([], mine), server, CHECKED).results[0].flags == []
+    # a server that was given no keys checks nobody
+    assert merge_push(push_with([], mine), StoredDocuments(), CTX).results[0].flags == []
+
+
+def test_a_pin_session_covers_its_person_its_device_and_its_hours() -> None:
+    ana = pin_session(1, WAITER, t=0)
+    held = StoredDocuments(pin_sessions={ana.id: ana})
+
+    def flags(document: p.Order, ctx: PushContext = CHECKED) -> list[SyncFlag]:
+        return merge_push(push_with([], document), held, ctx).results[0].flags
+
+    assert flags(order([line(1)])) == []
+    # someone else's name on the work
+    assert flags(order([line(1, by=MANAGER)])) == [SyncFlag.identity_unverified]
+    # before she typed her PIN, and long after
+    assert flags(order([line(1, t=-1)])) == [SyncFlag.identity_unverified]
+    twelve_hours = 12 * 3600
+    assert flags(order([line(1, t=twelve_hours)])) == []
+    assert flags(order([line(1, t=twelve_hours + 1)])) == [SyncFlag.identity_unverified]
+    short = replace(CHECKED, pin_session_max=dt.timedelta(minutes=5))
+    assert flags(order([line(1, t=301)]), short) == [SyncFlag.identity_unverified]
+    # the same session does not count on another device
+    other = replace(CHECKED, device_id=uid(0, 21))
+    pushed = push_with([], order([line(1)])).model_copy(update={"device_id": uid(0, 21)})
+    assert merge_push(pushed, held, other).results[0].flags == [SyncFlag.identity_unverified]
+
+
+def test_a_pin_session_with_a_wrong_proof_stands_behind_nothing() -> None:
+    real = pin_session(1, WAITER, t=0)
+    as_manager = real.model_copy(update={"staff_id": MANAGER})  # the proof was made for Ana
+    moved = real.model_copy(update={"started_at": at(500)})  # and for second 0
+    made_up = real.model_copy(update={"proof": "A" * 43 + "="})
+    for forged in (as_manager, moved, made_up):
+        who = forged.staff_id
+        mine = order([line(1, by=who, t=600)], opened_by=who, opened_at=at(600))
+        merged = merge_push(push_with([forged], mine), StoredDocuments(), CHECKED)
+        assert [(r.outcome, r.flags) for r in merged.results] == [
+            (PushOutcome.applied, [SyncFlag.identity_unverified]),
+            (PushOutcome.applied, [SyncFlag.identity_unverified]),
+        ], forged
+        assert merged.pin_sessions[0].flags == [SyncFlag.identity_unverified]
+    # a session of another device than the one pushing is not taken at all
+    elsewhere = pin_session(2, WAITER, t=0, device_id=uid(0, 21))
+    refused = merge_push(push_with([elsewhere]), StoredDocuments(), CHECKED).results[0]
+    assert (refused.outcome, refused.code) == (PushOutcome.rejected, PushRejection.wrong_device)
+    # pushed twice, a session is there once and answers the same
+    held = store(StoredDocuments(), push_with([real]), CHECKED)
+    again = merge_push(push_with([real]), held, CHECKED)
+    assert again.results[0].outcome is PushOutcome.unchanged and again.pin_sessions == []
+
+
+def test_an_authorization_is_proven_for_the_one_thing_it_allowed() -> None:
+    """Ana is in. A manager types their PIN to allow one void. The proof is for that line, at
+    that instant, on that device: it cannot be reused for anything else."""
+    ana = pin_session(1, WAITER, t=0)
+    held = StoredDocuments(pin_sessions={ana.id: ana})
+    base = order([line(1), line(2, t=1)])
+    sent = edit(base, 5, lines=[x.model_copy(update={"sent_at": at(5)}) for x in base.lines])
+    held = store(held, push_with([], sent), CHECKED)
+
+    def voided(line_id: UUID, proof: str | None, by: UUID = MANAGER) -> list[SyncFlag]:
+        allowed = void(9, by=WAITER, authorized_by=by).model_copy(
+            update={"authorization_proof": proof}
+        )
+        pushed = edit(sent, 9, lines=with_line(sent, line_id, void=allowed))
+        return merge_push(push_with([], pushed), held, CHECKED).results[0].flags
+
+    good = authorization(MANAGER, "void", L1, t=9)
+    assert voided(L1, good) == []
+    assert voided(L1, None) == [SyncFlag.identity_unverified]  # a name with nothing behind it
+    assert voided(uid(2, 2), good) == [SyncFlag.identity_unverified]  # another line
+    assert voided(L1, authorization(MANAGER, "void", L1, t=8)) == [SyncFlag.identity_unverified]
+    assert voided(L1, authorization(MANAGER, "line_discount", L1, t=9)) == [
+        SyncFlag.identity_unverified
+    ]
+    assert voided(L1, authorization(CASHIER, "void", L1, t=9)) == [SyncFlag.identity_unverified]
+    other_device = authorization(MANAGER, "void", L1, t=9, device_id=uid(0, 21))
+    assert voided(L1, other_device) == [SyncFlag.identity_unverified]
+
+
+def test_every_kind_of_authorization_has_its_own_subject() -> None:
+    ana, beto = pin_session(1, WAITER, t=0), pin_session(2, CASHIER, t=0)
+    held = StoredDocuments(pin_sessions={ana.id: ana, beto.id: beto})
+    base = order([line(1)], payments=[payment(1, 100)])
+    held = store(held, push_with([], base), CHECKED)
+
+    def allowed(subject: str, subject_id: UUID) -> dict[str, Any]:
+        proof = authorization(MANAGER, subject, subject_id, t=9)
+        return {"authorized_by": MANAGER, "authorization_proof": proof}
+
+    off = discount(t=9, by=WAITER)
+    back = reversal(9, by=WAITER)
+    reopened = event(5, "reopened", t=9, by=WAITER)
+    Change = Callable[[dict[str, Any]], dict[str, Any]]
+    cases: list[tuple[str, UUID, Change]] = [
+        ("order_discount", base.id, lambda more: {"discount": off.model_copy(update=more)}),
+        (
+            "line_discount",
+            L1,
+            lambda more: {"lines": with_line(base, L1, t=9, discount=off.model_copy(update=more))},
+        ),
+        (
+            "reversal",
+            P1,
+            lambda more: {
+                "payments": with_payment(base, P1, reversal=back.model_copy(update=more))
+            },
+        ),
+        ("event", reopened.id, lambda more: {"events": [reopened.model_copy(update=more)]}),
+    ]
+    for subject, subject_id, change in cases:
+        good = edit(base, 9, **change(allowed(subject, subject_id)))
+        assert merge_push(push_with([], good), held, CHECKED).results[0].flags == [], subject
+        bare = edit(base, 9, **change({"authorized_by": MANAGER}))
+        assert merge_push(push_with([], bare), held, CHECKED).results[0].flags == [
+            SyncFlag.identity_unverified
+        ], subject
+    movement = cash(1, t=9, authorized_by=MANAGER)
+    proven = movement.model_copy(
+        update={"authorization_proof": authorization(MANAGER, "cash_movement", movement.id, t=9)}
+    )
+    assert merge_cash_movement(
+        None, movement, replace(CHECKED, pin_sessions=[beto])
+    ).result.flags == [SyncFlag.identity_unverified]
+    assert (
+        merge_cash_movement(None, proven, replace(CHECKED, pin_sessions=[beto])).result.flags == []
+    )
+
+
+def test_only_what_is_new_to_the_server_is_asked_for() -> None:
+    """A device pushes whole documents, with what other devices wrote in them. Those answered
+    for it when they pushed: it is not asked again, and not of this device."""
+    ana = pin_session(1, WAITER, t=0)
+    held = StoredDocuments(pin_sessions={ana.id: ana})
+    theirs = order([line(1, by=MANAGER)], opened_by=MANAGER)  # written on another device
+    held = replace(held, orders={theirs.id: theirs})
+    mine = edit(theirs, 10, lines=[*theirs.lines, line(2, t=10, by=WAITER)])
+    assert merge_push(push_with([], mine), held, CHECKED).results[0].flags == []
+    # and the flag, once raised, stays: it says what the server knew when the work arrived
+    unproven = merge_push(push_with([], theirs), StoredDocuments(), CHECKED).orders[0]
+    assert unproven.flags == [SyncFlag.identity_unverified]
+    later = merge_order(unproven, edit(unproven, 20, note="Listo"), CTX)
+    assert later.result.flags == [SyncFlag.identity_unverified]
+
+
+def test_a_shift_and_a_cash_movement_are_asked_for_their_people_too() -> None:
+    beto = pin_session(1, CASHIER, t=0)
+    opened = shift(t=1, opened_at=at(1))
+    assert checked(opened) == [[SyncFlag.identity_unverified]]
+    held = StoredDocuments(pin_sessions={beto.id: beto})
+    assert checked(opened, cash(1, t=2), stored=held) == [[], []]
+    held = store(held, push_with([], opened), CHECKED)
+    by_stranger = shift(t=50, opened_at=at(1), close=shift_close(50, by=MANAGER))
+    assert checked(by_stranger, stored=held) == [[SyncFlag.identity_unverified]]
+    by_beto = shift(t=50, opened_at=at(1), close=shift_close(50))
+    assert checked(by_beto, stored=held) == [[]]

@@ -25,6 +25,7 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_pos_core.context import PushContext
+from tamal_pos_core.replaced import families_with_two_standing
 
 Staff = Mapping[UUID, Collection[Permission]]
 
@@ -34,6 +35,7 @@ STICKY = frozenset(
         SyncFlag.business_date_adjusted,
         SyncFlag.shift_closed,
         SyncFlag.clock_skew,
+        SyncFlag.identity_unverified,
         # Raised by whoever stores the documents, which can see the other orders of the day.
         SyncFlag.duplicate_folio,
     }
@@ -88,9 +90,13 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
         if payment.reversal is not None:
             reversal = payment.reversal
             needs.append((Permission.pos_void, reversal.by, reversal.authorized_by))
+    # Cancelling an order nothing came of takes nothing back: no station received a line of
+    # it and nobody paid. Like taking back an unsent line, it needs nobody's permission.
+    came_to_nothing = not order.payments and all(line.sent_at is None for line in order.lines)
     for event in order.events:
         if event.kind is OrderEventKind.cancelled:
-            needs.append((Permission.pos_void, event.by, event.authorized_by))
+            if not came_to_nothing:
+                needs.append((Permission.pos_void, event.by, event.authorized_by))
         elif event.kind is OrderEventKind.reopened:
             needs.append((Permission.pos_reopen, event.by, event.authorized_by))
     return all(_allowed(staff, permission, by, auth) for permission, by, auth in needs)
@@ -109,6 +115,8 @@ def needs_a_person(order: Order) -> bool:
         or (order.status is OrderStatus.cancelled and order.totals.paid > 0)
         # a line or a payment sits on a check that the split no longer has
         or any(not check.in_split for check in order.checks)
+        # two devices each replaced the same line and each sent theirs: the kitchen has both
+        or families_with_two_standing(order.lines)
     )
 
 
@@ -153,11 +161,25 @@ def changes_money_facts(stored: Order, pushed: Order) -> bool:
     return False
 
 
+def late_for_its_shift(
+    shift_id: UUID, device_id: UUID, created_at: dt.datetime, ctx: PushContext
+) -> bool:
+    """Cash the count of a closed shift could not have had: it comes from another device than
+    the shift's own, or it was taken after the shift was closed. What the shift's own device
+    took before it closed was in the drawer it counted, whenever it reaches the server: a
+    device that was offline may push the closed shift first and its payments after."""
+    shift = ctx.closed_shifts.get(shift_id)
+    if shift is None or shift.close is None:
+        return False
+    return device_id != shift.device_id or created_at > shift.close.at
+
+
 def paid_into_closed_shift(stored: Order | None, pushed: Order, ctx: PushContext) -> bool:
-    """A payment the server had not seen, for a shift that was already closed."""
+    """A payment the server had not seen that is late for its shift."""
     seen = {payment.id for payment in stored.payments} if stored is not None else set()
     return any(
-        payment.id not in seen and payment.shift_id in ctx.closed_shift_ids
+        payment.id not in seen
+        and late_for_its_shift(payment.shift_id, payment.device_id, payment.created_at, ctx)
         for payment in pushed.payments
     )
 
@@ -186,7 +208,7 @@ def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[Sync
         [movement.created_by, movement.authorized_by], ctx.staff
     ):
         flags.add(SyncFlag.unknown_staff)
-    if movement.shift_id in ctx.closed_shift_ids:
+    if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):
         flags.add(SyncFlag.shift_closed)
     if clock_is_off(ctx, movement.created_at):
         flags.add(SyncFlag.clock_skew)

@@ -16,7 +16,7 @@ and again on the server.
 
 import datetime as dt
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field, JsonValue, model_validator
@@ -39,6 +39,20 @@ from tamal_contracts.common import (
     Text,
 )
 from tamal_contracts.common import NoteText as Note
+
+# What shows that the person in `authorized_by` typed their PIN for this one thing, on the
+# device that wrote it (`tamal_contracts.pin.authorization_message`): an HMAC-SHA-256, in
+# base64. The server checks it when the document arrives. Never blank; null when there is no
+# authorizer.
+Proof = Annotated[
+    str,
+    Field(
+        min_length=44,
+        max_length=44,
+        pattern=r"^[A-Za-z0-9+/]{43}=$",
+        description="HMAC-SHA-256 in base64: proof that a PIN was typed.",
+    ),
+]
 
 
 class OrderChannel(StrEnum):
@@ -99,6 +113,7 @@ class Discount(Model):
     at: AwareDatetime
     by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
 
     @model_validator(mode="after")
     def _value_matches_kind(self) -> Self:
@@ -129,6 +144,7 @@ class LineVoid(Model):
     at: AwareDatetime
     by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
     reason_code: Code
     note: Note | None = None
     was_prepared: bool = Field(
@@ -155,7 +171,8 @@ class LineChangedAt(Model):
 
 class OrderLine(Model):
     """One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
-    after creation: to change it, void the line and add another."""
+    after creation. To change a line nobody sent yet, add another that names it
+    (`replaces_line_id`); to change one a station received, void it and add another."""
 
     id: UUID
     menu_item_id: UUID
@@ -182,6 +199,17 @@ class OrderLine(Model):
         default=None, description="When it was sent to its station. The earliest one stands."
     )
     void: LineVoid | None = Field(default=None, description="The earliest one stands.")
+    replaces_line_id: UUID | None = Field(
+        default=None,
+        description="The line this one was made to replace (another quantity, other options): "
+        "how a line that was not sent yet is changed. Part of what the line is: fixed.",
+    )
+    superseded_by: UUID | None = Field(
+        default=None,
+        description="Computed, like the amounts: the line that counts in this one's place, "
+        "when lines replaced one another. A superseded line counts for nothing, like a "
+        "voided one, and is not sent to a station.",
+    )
     discount: Discount | None = None
     changed_at: LineChangedAt = LineChangedAt()
     amounts: LineAmounts
@@ -259,6 +287,7 @@ class PaymentReversal(Model):
     at: AwareDatetime
     by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
     reason_code: Code
     note: Note | None = None
 
@@ -323,6 +352,7 @@ class OrderEvent(Model):
     at: AwareDatetime
     by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
     device_id: UUID
     reason_code: Code | None = None
     note: Note | None = None
@@ -337,10 +367,11 @@ class SyncFlag(StrEnum):
     unknown_staff = "unknown_staff"
     permission_missing = "permission_missing"  # done without the permission or an authorizer
     business_date_adjusted = "business_date_adjusted"
-    shift_closed = "shift_closed"  # a payment arrived for a shift that was already closed
+    shift_closed = "shift_closed"  # cash a closed shift's count could not have had
     clock_skew = "clock_skew"  # the device clock is far from the server's
     duplicate_folio = "duplicate_folio"  # another order of the location has this folio that day
     sync_conflict = "sync_conflict"  # devices disagreed and the merged order needs a person
+    identity_unverified = "identity_unverified"  # no proof that the person typed their PIN
 
 
 class OrderChangedAt(Model):
@@ -468,6 +499,23 @@ class ShiftStatus(StrEnum):
     closed = "closed"
 
 
+class PinSession(Model):
+    """A person entered with their PIN on a device. The device writes one each time, also
+    with no network, and pushes it like any document: it is how the server can tell, when the
+    work arrives, that the person in `by` was really at that device. Append-only."""
+
+    id: UUID
+    staff_id: UUID
+    device_id: UUID
+    started_at: AwareDatetime = Field(description="When the PIN was typed, by the device's clock.")
+    proof: Proof = Field(
+        description="Made at the moment the PIN is typed "
+        "(`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor "
+        "anything it could make another proof with."
+    )
+    flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
+
+
 class DenominationCount(Model):
     denomination: PositiveCents = Field(description="50000 = a $500 bill.", examples=[50000])
     count: CountOrZero
@@ -530,6 +578,7 @@ class CashMovement(Model):
     created_at: AwareDatetime
     created_by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
     device_id: UUID
     flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
 

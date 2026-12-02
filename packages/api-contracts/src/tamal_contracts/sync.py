@@ -13,10 +13,14 @@ from pydantic import AwareDatetime, Field
 
 from tamal_contracts.catalog import Area, MenuCategory, MenuItem, ModifierGroup, Station, Table
 from tamal_contracts.common import Model, Pct, Rate
-from tamal_contracts.identity import Location, PosStaff, ReasonOption
-from tamal_contracts.pos import CashMovement, Order, Shift, SyncFlag
+from tamal_contracts.identity import Location, PosStaff, ReasonOption, TenantRef
+from tamal_contracts.pos import CashMovement, Order, PinSession, Shift, SyncFlag
 
 Cursor = str  # opaque: only ever echo back what the server gave you
+
+# The largest body a push may have: 1 MiB. Beyond it the answer is `413`, whatever the
+# number of documents. A device keeps well below it and sends the rest in the next push.
+MAX_PUSH_BYTES = 1_048_576
 
 
 class PosSettings(Model):
@@ -42,6 +46,7 @@ class PosSnapshot(Model):
         "first pull starts here and misses nothing."
     )
     generated_at: AwareDatetime
+    tenant: TenantRef
     location: Location
     settings: PosSettings
     menu_categories: list[MenuCategory]
@@ -103,6 +108,12 @@ class PushRequest(Model):
     device_id: UUID
     location_id: UUID
     sent_at: AwareDatetime
+    pin_sessions: list[PinSession] = Field(
+        default=[],
+        max_length=200,
+        description="The PIN sessions the documents of this push were written in, when the "
+        "server does not have them yet. They are taken first.",
+    )
     orders: list[Order] = Field(default=[], max_length=200)
     shifts: list[Shift] = Field(default=[], max_length=50)
     cash_movements: list[CashMovement] = Field(default=[], max_length=200)
@@ -116,9 +127,19 @@ class PushOutcome(StrEnum):
 
 
 class PushEntity(StrEnum):
+    pin_session = "pin_session"
     order = "order"
     shift = "shift"
     cash_movement = "cash_movement"
+
+
+class PushRejection(StrEnum):
+    """Why a pushed document was not stored. Each one is a bug in the client or a device in
+    the wrong place, never a sale the server did not like."""
+
+    wrong_location = "wrong_location"  # the document, or the push, is of another location
+    wrong_device = "wrong_device"  # a PIN session of another device than the one pushing
+    out_of_range = "out_of_range"  # an amount or a number beyond what the contract carries
 
 
 class PushResult(Model):
@@ -126,7 +147,12 @@ class PushResult(Model):
     id: UUID
     outcome: PushOutcome
     flags: list[SyncFlag] = []
-    message: str | None = None
+    code: PushRejection | None = Field(
+        default=None, description="Why it was rejected. Null for any other outcome."
+    )
+    message: str | None = Field(
+        default=None, description="The same in words, for a developer. Not for a screen."
+    )
 
 
 class PushResponse(Model):

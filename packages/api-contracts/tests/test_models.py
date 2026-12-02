@@ -9,12 +9,27 @@ import pytest
 from build_vectors import DEVICE, SHIFT, STAFF, T0, check, disc, line, order, pay
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from tamal_contracts import pin
 from tamal_contracts import pos as p
-from tamal_contracts.common import Cents, Page, Pct, Qty, Rate
-from tamal_contracts.identity import ReceiptHeader
+from tamal_contracts.common import Cents, ErrorCode, Page, Pct, Qty, Rate
+from tamal_contracts.identity import Device, PairResponse, PinVerifier, ReceiptHeader
 from tamal_contracts.inventory import CountLineInput, QtyInUnit
-from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role, permissions_of
-from tamal_contracts.sync import PosSnapshot, PullChanges, PullResponse, PushResponse
+from tamal_contracts.permissions import (
+    PIN_SESSION_EXCLUDED_PERMISSIONS,
+    ROLE_PERMISSIONS,
+    Permission,
+    Role,
+    permissions_of,
+    pin_session_permissions,
+)
+from tamal_contracts.sync import (
+    PosSnapshot,
+    PullChanges,
+    PullResponse,
+    PushRequest,
+    PushResponse,
+    PushResult,
+)
 
 QTY = TypeAdapter(Qty)
 RATE = TypeAdapter(Rate)
@@ -320,12 +335,105 @@ def test_a_push_answers_no_cursor() -> None:
     assert PullChanges().location is None
 
 
-def test_a_receipt_header_has_a_trade_name_and_a_tax_regime() -> None:
-    header = ReceiptHeader(trade_name="El Güero", tax_regime="601 General de Ley")
+def test_a_receipt_header_has_a_trade_name_a_tax_regime_and_a_place_of_issue() -> None:
+    header = ReceiptHeader(trade_name="El Güero", tax_regime="601", place_of_issue="44100")
     assert header.model_dump()["trade_name"] == "El Güero"
     assert ReceiptHeader().trade_name is None and ReceiptHeader().tax_regime is None
     with pytest.raises(ValidationError):
         ReceiptHeader(trade_name="x" * 121)
+    # the regime is the SAT's code, the place a postal code: what an invoice will carry
+    for bad in ("601 General de Ley", "60", "6011", "abc"):
+        with pytest.raises(ValidationError):
+            ReceiptHeader(tax_regime=bad)
+    for bad in ("4410", "441000", "CP 44100"):
+        with pytest.raises(ValidationError):
+            ReceiptHeader(place_of_issue=bad)
+
+
+def test_a_pin_verifier_says_its_digits_and_bounds_its_rounds() -> None:
+    good = pin.make_verifier("4821", bytes(16), 100_000, bytes(32)).model_dump()
+    assert good["algo"] == "pbkdf2-sha256+device-key" and good["digits"] == 4
+    PinVerifier.model_validate(good | {"iterations": 5_000_000, "digits": 6})
+    for bad in (
+        {"iterations": 99_999},
+        {"iterations": 5_000_001},
+        {"digits": 3},
+        {"digits": 7},
+        {"hash_b64": "AAAA"},
+        {"salt_b64": "AAAA"},
+        {"algo": "pbkdf2-sha256"},
+    ):
+        with pytest.raises(ValidationError):
+            PinVerifier.model_validate(good | bad)
+
+
+def test_a_folio_prefix_is_capitals_and_digits() -> None:
+    device: dict[str, Any] = dict(
+        id=UUID(int=1),
+        name="Caja",
+        location_id=UUID(int=3),
+        platform="android",
+        app_version="0.1.0",
+        paired_at=T0,
+        paired_by=STAFF,
+    )
+    for good in ("A", "B2", "CAJA01"):
+        assert Device.model_validate(device | {"folio_prefix": good}).folio_prefix == good
+    for bad in ("", "a", "CAJA001", "A-1", "Ñ"):
+        with pytest.raises(ValidationError):
+            Device.model_validate(device | {"folio_prefix": bad})
+
+
+def test_a_pin_session_may_not_change_who_can_do_what_or_see_the_money() -> None:
+    manager = set(pin_session_permissions(Role.manager))
+    assert manager == set(permissions_of(Role.manager)) - {
+        Permission.staff_manage,
+        Permission.devices_manage,
+    }
+    owner = set(pin_session_permissions(Role.owner))
+    assert owner == set(Permission) - PIN_SESSION_EXCLUDED_PERMISSIONS
+    assert Permission.finance_read not in owner and Permission.settings_manage not in owner
+    assert pin_session_permissions(Role.waiter) == permissions_of(Role.waiter)
+
+
+def test_what_v0_4_added_to_the_documents() -> None:
+    document = order([line(1, 1000)]).model_dump()
+    assert document["lines"][0]["replaces_line_id"] is None
+    assert document["lines"][0]["superseded_by"] is None
+    proof = "A" * 43 + "="
+    void = p.LineVoid(
+        at=T0,
+        by=STAFF,
+        authorized_by=STAFF,
+        authorization_proof=proof,
+        reason_code="x",
+        was_prepared=False,
+    )
+    assert void.authorization_proof == proof
+    for bad in ("", "A" * 44, "A" * 42 + "=", "not base64 at all, but forty-four chars long!!!!"):
+        with pytest.raises(ValidationError):
+            p.PinSession(id=UUID(int=1), staff_id=STAFF, device_id=DEVICE, started_at=T0, proof=bad)
+    session = p.PinSession(
+        id=UUID(int=1), staff_id=STAFF, device_id=DEVICE, started_at=T0, proof=proof
+    )
+    request = PushRequest(
+        device_id=DEVICE, location_id=UUID(int=3), sent_at=T0, pin_sessions=[session]
+    )
+    assert request.pin_sessions == [session] and PushRequest.model_fields["pin_sessions"]
+    assert {"identity_unverified", "sync_conflict"} <= {flag.value for flag in p.SyncFlag}
+    assert {"code", "message"} <= set(PushResult.model_fields)
+    assert "tenant" in PosSnapshot.model_fields
+    assert {"tenant", "location", "verifier_key_b64"} <= set(PairResponse.model_fields)
+    assert {
+        "device_revoked",
+        "session_expired",
+        "pairing_code_invalid",
+        "pairing_code_expired",
+        "pairing_code_used",
+        "payload_too_large",
+        "rate_limited",
+        "unavailable",
+    } <= {code.value for code in ErrorCode}
 
 
 def test_a_correction_points_at_what_it_fixes() -> None:

@@ -12,10 +12,12 @@ from decimal import Decimal as D
 from typing import Any
 from uuid import UUID
 
+from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.money import compute_order
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
 from tamal_pos_core import PushContext
+from tamal_pos_core.replaced import with_superseded
 
 T0 = dt.datetime(2026, 12, 1, 14, 0, tzinfo=dt.timezone(dt.timedelta(hours=-6)))
 LOC, OTHER_LOC, SHIFT, TABLE, OTHER_TABLE = (UUID(int=n) for n in (1, 2, 3, 4, 5))
@@ -173,7 +175,7 @@ def priced(order: p.Order) -> p.Order:
         )
         for n, c in enumerate(checks, 1)
     ]
-    lines = sorted(order.lines, key=lambda x: (x.created_at, x.id))
+    lines = with_superseded(sorted(order.lines, key=lambda x: (x.created_at, x.id)))
     return compute_order(order.model_copy(update={"lines": lines, "checks": checks}))
 
 
@@ -295,6 +297,43 @@ def cash(
     return p.CashMovement(**(base | fields))
 
 
+# People with PINs, and the device they type them on ---------------------------------------
+
+DEVICE0 = UUID(int=20)
+"""The device of every builder above (`device=0`)."""
+VERIFIER_KEY = bytes(range(32))
+"""What device 0 got when it was paired, and keeps in its protected store."""
+PINS = {WAITER: "1234", CASHIER: "654321", MANAGER: "4321"}
+_PIN_KEYS = {
+    who: pin.pin_key(digits, who.bytes, pin.MIN_ITERATIONS) for who, digits in PINS.items()
+}
+PROOF_KEYS = {who: pin.proof_key(VERIFIER_KEY, key) for who, key in _PIN_KEYS.items()}
+"""What the server works out for device 0 from each person's PIN and the device's key."""
+
+
+def pin_session(
+    n: int, who: UUID = WAITER, *, t: float = 0, device_id: UUID = DEVICE0
+) -> p.PinSession:
+    """What a device writes when `who` types their PIN on it at second `t`."""
+    session_id = uid(4, n)
+    message = pin.session_message(session_id, who, device_id, at(t))
+    return p.PinSession(
+        id=session_id,
+        staff_id=who,
+        device_id=device_id,
+        started_at=at(t),
+        proof=pin.prove(PROOF_KEYS[who], message),
+    )
+
+
+def authorization(
+    who: UUID, subject: str, subject_id: UUID, *, t: float = 0, device_id: UUID = DEVICE0
+) -> str:
+    """The proof that `who` typed their PIN to allow this one thing at second `t`."""
+    message = pin.authorization_message(who, device_id, subject, subject_id, at(t))
+    return pin.prove(PROOF_KEYS[who], message)
+
+
 # A pretend device ----------------------------------------------------------------------------
 
 Op = tuple[str, int, int]
@@ -303,6 +342,8 @@ Op = tuple[str, int, int]
 OPS = (
     "line",
     "line",
+    "replace",
+    "replace",
     "send",
     "void",
     "line_discount",
@@ -394,6 +435,19 @@ def act(document: p.Order, device: int, ops: Sequence[Op], *, start: float) -> p
             new = line(n, 100 + a * 37 % 20000, _QTYS[b % 6], t=t, device=device, item=a % 10)
             new = new.model_copy(update={"check_id": some_check, "tax_rate": D(_RATES[a % 4])})
             changes = {"lines": [*doc.lines, new]}
+        elif name == "replace" and some_line is not None:
+            # Another quantity for a line nobody sent or voided: a new line that names it.
+            if some_line.sent_at is None and some_line.void is None:
+                new = line(n, some_line.unit_price, _QTYS[b % 6], t=t, device=device)
+                new = new.model_copy(
+                    update={
+                        "check_id": some_line.check_id,
+                        "tax_rate": some_line.tax_rate,
+                        "menu_item_id": some_line.menu_item_id,
+                        "replaces_line_id": some_line.id,
+                    }
+                )
+                changes = {"lines": [*doc.lines, new]}
         elif name == "send" and some_line is not None and some_line.sent_at is None:
             changes = {"lines": with_line(doc, some_line.id, sent_at=at(t))}
         elif name == "void" and some_line is not None and some_line.void is None:

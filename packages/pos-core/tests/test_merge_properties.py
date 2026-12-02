@@ -39,7 +39,7 @@ KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
 _RANK = {OrderStatus.open: 0, OrderStatus.cancelled: 1, OrderStatus.closed: 2}
 
 # A line or a payment is the same sale whatever happened to it later.
-_LINE_LATER = {"sent_at", "void", "check_id", "discount", "changed_at", "amounts"}
+_LINE_LATER = {"sent_at", "void", "check_id", "discount", "changed_at", "amounts", "superseded_by"}
 _PAYMENT_LATER = {"reversal"}
 
 

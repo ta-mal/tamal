@@ -80,6 +80,25 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
 }
 
 
+# What a person who entered with a PIN on a shared device may NOT do, whatever their role:
+# change who can do what (people, PINs, devices, settings) or see the money of the business.
+# Those need the person's own account. A PIN is 4 to 6 digits typed where others can watch.
+PIN_SESSION_EXCLUDED_PERMISSIONS = frozenset(
+    {
+        _P.staff_manage,
+        _P.devices_manage,
+        _P.settings_manage,
+        _P.finance_read,
+        _P.finance_write,
+    }
+)
+
+
+def pin_session_permissions(role: Role) -> list[Permission]:
+    """What a PIN session of this role may call: the role's permissions, less the excluded."""
+    return sorted(ROLE_PERMISSIONS[role] - PIN_SESSION_EXCLUDED_PERMISSIONS)
+
+
 def permissions_of(role: Role) -> list[Permission]:
     """Sorted, so answers and tests are stable."""
     return sorted(ROLE_PERMISSIONS[role])
