@@ -32,11 +32,11 @@ that already exists; it is not SQL. Section and column conventions come from
 
 ## 3. POS tables (owner: Guillermo)
 
-Built by TM-121 (`supabase/migrations/20261201090000_pos_enum_values.sql`,
-`20261201090100_pos_tables.sql`), TM-246 (`20261201100000_pos_per_fact_clocks.sql`, for
-contract v0.2: `03-api-contract.md` section 5.1) and TM-257 (`20261201110000_pos_event_kinds.sql`,
-`20261201110100_pos_contract_v0_3.sql`, for contract v0.3: sections 4, 5.5 and 5.6) and TM-265
-(`20261201120000_pos_contract_v0_4.sql`, for contract v0.4: sections 5.1 rule 10, 5.7 and 5.8).
+Built by TM-121 (`supabase/migrations/20261202100000_pos_enum_values.sql`,
+`20261202100100_pos_tables.sql`), TM-246 (`20261202100200_pos_per_fact_clocks.sql`, for
+contract v0.2: `03-api-contract.md` section 5.1) and TM-257 (`20261202100300_pos_event_kinds.sql`,
+`20261202100400_pos_contract_v0_3.sql`, for contract v0.3: sections 4, 5.5 and 5.6) and TM-265
+(`20261202100500_pos_contract_v0_4.sql`, for contract v0.4: sections 5.1 rule 10, 5.7 and 5.8).
 This section describes what those files create. **To read the whole POS schema in one page, go
 to 3.7.** Where it differs from the first draft of this document, the reason is in 3.5; how
 secrets are kept is in 3.6.

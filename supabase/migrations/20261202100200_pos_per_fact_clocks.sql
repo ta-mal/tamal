@@ -14,7 +14,7 @@
 --    columns only take values of tamal_contracts.pos.SyncFlag.
 
 -- Guards ---------------------------------------------------------------------------------------
--- Same trigger arguments as before (20261201090100):
+-- Same trigger arguments as before (20261202100100):
 --   1      columns that may change at any time, comma-separated ('' for none)
 --   2..n   'instant:col,col,...': a group that is set once and whose earliest version stands.
 --          `instant` is the timestamptz column that dates it. Its columns may change while the
