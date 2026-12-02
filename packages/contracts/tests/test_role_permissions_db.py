@@ -8,7 +8,13 @@ Change the contract and this fails until a migration follows.
 import psycopg
 import pytest
 
-from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
+from tamal_contracts.permissions import (
+    PIN_SESSION_EXCLUDED_PERMISSIONS,
+    ROLE_PERMISSIONS,
+    Permission,
+    Role,
+    pin_session_permissions,
+)
 from tamal_contracts.pos import SyncFlag
 
 pytestmark = pytest.mark.db
@@ -62,3 +68,25 @@ def test_the_database_has_exactly_the_sync_flags_of_the_contract(db_url: str) ->
     assert sorted(row[0]) == sorted(flag.value for flag in SyncFlag)
     assert len(set(row[0])) == len(row[0])
     assert accepted == (True, False)
+
+
+def test_a_pin_session_holds_what_the_contract_says(db_url: str) -> None:
+    """The five permissions a PIN never opens are the contract's. For every role the policies'
+    answer is `pin_session_permissions` for a PIN session, the whole role for an account, and
+    for a session that does not say how it came in the same as for a PIN."""
+    claims = "select set_config('request.jwt.claims', %s, true)"
+    asked = "select p from unnest(%s::text[]) p where app.has_permission(p)"
+    every = [p.value for p in Permission]
+    with psycopg.connect(db_url) as conn:
+        row = conn.execute("select app.pin_session_excluded_permissions()").fetchone()
+        assert row is not None
+        assert sorted(row[0]) == sorted(p.value for p in PIN_SESSION_EXCLUDED_PERMISSIONS)
+        for role in Role:
+            by_pin = sorted(p.value for p in pin_session_permissions(role))
+            by_account = sorted(p.value for p in ROLE_PERMISSIONS[role])
+            for session, want in (("pin", by_pin), ("account", by_account), (None, by_pin)):
+                said = "" if session is None else f', "session": "{session}"'
+                conn.execute(claims, (f'{{"app_role": "{role.value}"{said}}}',))
+                held = sorted(p for (p,) in conn.execute(asked, (every,)))
+                assert held == want, (role, session)
+        conn.rollback()

@@ -16,7 +16,9 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- MR-98: the open days of each location and the missing ones
                     'open_location_days', 'missing_business_days',
                     -- TM-121: the role check of the policies that carry a permission
-                    'has_permission', 'role_permissions'],
+                    'has_permission', 'role_permissions',
+                    -- TM-265: what a PIN session never holds
+                    'pin_session_excluded_permissions'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 select ok(has_schema_privilege('authenticated', 'app', 'usage'), 'authenticated has usage on app');
@@ -78,7 +80,7 @@ select is((
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
   0::bigint, 'enums in app match spec 5.3 and the Tamal data model (32 types, ordered labels)');
 
--- the 61 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
+-- the 65 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
   ('tenant','rls_class=T'),('supplier','rls_class=T'),('ingredient','rls_class=T'),('ingredient_alias','rls_class=T'),
@@ -110,13 +112,16 @@ insert into expected_class values
   ('pos_order_line','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_payment','rls_class=L;loc_col=location_id;perm=reports.read'),
   ('pos_order_event','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_shift','rls_class=L;loc_col=location_id;perm=reports.read'),
   ('pos_cash_movement','rls_class=L;loc_col=location_id;perm=reports.read'),
-  ('device_pairing_code','rls_class=X'),('sync_counter','rls_class=X'),('sync_change','rls_class=X');
+  ('device_pairing_code','rls_class=X'),('sync_counter','rls_class=X'),('sync_change','rls_class=X'),
+  -- TM-265: PIN sessions and the three stores of the endpoints, all the backend's
+  ('pos_pin_session','rls_class=X'),('pos_session_token','rls_class=X'),('pos_push_key','rls_class=X'),
+  ('device_pairing_failure','rls_class=X');
 
-select is((select count(*) from expected_class), 61::bigint, 'the expected list has 61 tables');
+select is((select count(*) from expected_class), 65::bigint, 'the expected list has 65 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 61 domain tables');
+          0::bigint, 'public holds exactly the 65 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');
@@ -175,14 +180,15 @@ select is((select string_agg(c.relname || '.' || a.attname, ', ' order by c.reln
            from pg_attribute a join pg_class c on c.oid = a.attrelid join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and a.attnum > 0 and not a.attisdropped and e.cls <> 'rls_class=X'
              and not has_column_privilege('authenticated', c.oid, a.attnum, 'select')),
-          'pos_device.token_hash, source.config, source.api_key_hash, staff.pin_salt, staff.pin_hash, staff.pin_iterations, staff_location.pin_lookup',
+          'pos_device.token_hash, pos_device.verifier_key_salt, pos_device.verifier_key_version, source.config, source.api_key_hash, '
+          || 'staff.pin_salt, staff.pin_key_sealed, staff.pin_iterations, staff.pin_digits, staff_location.pin_lookup',
           'the hidden columns are exactly the secrets (a new column on those tables must be granted or listed here)');
 -- has_table_privilege with a list means "any of them", so each privilege is asked on its own
 select set_eq($$select e.tbl from expected_class e cross join unnest(array['select', 'insert', 'update', 'delete']) p
                 where not has_table_privilege('service_role', ('public.' || e.tbl)::regclass, p)$$,
-              array['audit_log', 'pos_order_event', 'pos_cash_movement'],
+              array['audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_pin_session'],
               'service_role keeps full access to every table except the append-only ones');
-select is((select count(*) from (values ('audit_log'), ('pos_order_event'), ('pos_cash_movement')) t(x)
+select is((select count(*) from (values ('audit_log'), ('pos_order_event'), ('pos_cash_movement'), ('pos_pin_session')) t(x)
            where not has_table_privilege('service_role', ('public.' || x)::regclass, 'select')
               or not has_table_privilege('service_role', ('public.' || x)::regclass, 'insert')
               or has_table_privilege('service_role', ('public.' || x)::regclass, 'update')

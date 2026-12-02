@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 6d8dcf6fbb4e4278a952ecb7d928f0d539bc807b68e469f077d09c19ab33a495
+migrations_sha256: cc68d7a1ba0d8b634fcbbb327f807ef9dd56fcd3480c8ca4cb0e8e3a96ebd3da
 """
 
 import datetime as dt
@@ -405,6 +405,15 @@ class DevicePairingCodeRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    device_id: UUID | None = None
+
+
+class DevicePairingFailureRow(RowModel):
+    """Row of public.device_pairing_failure. rls_class=X."""
+
+    id: UUID
+    address: str
+    failed_at: AwareDatetime
 
 
 class DiningAreaRow(RowModel):
@@ -884,6 +893,7 @@ class PosCashMovementRow(RowModel):
     change_seq: int
     created_at: AwareDatetime
     flags: list[str]
+    authorization_proof: str | None = None
 
 
 class PosCheckRow(RowModel):
@@ -931,6 +941,8 @@ class PosDeviceRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    verifier_key_salt: bytes
+    verifier_key_version: int
 
 
 class PosOrderRow(RowModel):
@@ -996,6 +1008,7 @@ class PosOrderEventRow(RowModel):
     note: str | None = None
     data: JsonValue
     created_at: AwareDatetime
+    authorization_proof: str | None = None
 
 
 class PosOrderLineRow(RowModel):
@@ -1036,6 +1049,9 @@ class PosOrderLineRow(RowModel):
     check_changed_at: AwareDatetime | None = None
     discount_changed_at: AwareDatetime | None = None
     short_name: str | None = None
+    replaces_line_id: UUID | None = None
+    superseded_by: UUID | None = None
+    void_authorization_proof: str | None = None
 
 
 class PosPaymentRow(RowModel):
@@ -1061,6 +1077,53 @@ class PosPaymentRow(RowModel):
     reversal_authorized_by: UUID | None = None
     reversal_reason_code: str | None = None
     reversal_note: str | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    reversal_authorization_proof: str | None = None
+
+
+class PosPinSessionRow(RowModel):
+    """Row of public.pos_pin_session. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    staff_id: UUID
+    device_id: UUID
+    started_at: AwareDatetime
+    proof: str
+    flags: list[str]
+    created_at: AwareDatetime
+
+
+class PosPushKeyRow(RowModel):
+    """Row of public.pos_push_key. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    device_id: UUID
+    key_hash: str
+    fingerprint: str
+    response: JsonValue
+    expires_at: AwareDatetime
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSessionTokenRow(RowModel):
+    """Row of public.pos_session_token. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    pin_session_id: UUID
+    device_id: UUID
+    staff_id: UUID
+    token_hash: str
+    expires_at: AwareDatetime
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
@@ -1319,8 +1382,9 @@ class StaffRow(RowModel):
     is_active: bool
     user_id: UUID | None = None
     pin_salt: bytes | None = None
-    pin_hash: bytes | None = None
+    pin_key_sealed: bytes | None = None
     pin_iterations: int | None = None
+    pin_digits: int | None = None
 
 
 class StaffLocationRow(RowModel):

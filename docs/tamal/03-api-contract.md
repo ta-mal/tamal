@@ -927,7 +927,7 @@ client's implementation (the PIN, the keys, the messages as text, the proofs).
 
 | Who | Keeps | Never has |
 |---|---|---|
-| The server | Per person: the salt, the iterations and the **pin key**. Per device: its **verifier key**. | The PIN itself, after it was set. |
+| The server | Per person: the salt, the iterations and the **pin key**, sealed. Per device: what its **verifier key** is derived from. Both need a server secret that is not in the database (`02-data-model.md` section 3.6). | The PIN itself, after it was set. |
 | The device, in its protected store | Its verifier key, its token. | |
 | The device, in its database | Per person, a `PinVerifier`: `digits`, `iterations`, `salt_b64`, `hash_b64` (the verifier hash). It comes in the snapshot, made for the device that asks. | The PIN, the pin key, the proof key: each lives for the moment a PIN is checked and is then forgotten. |
 
@@ -1040,9 +1040,11 @@ Those need the person's own account. `GET /v1/me` answers for a PIN session with
   best the web build holds the key as one the page can use and cannot read back). On those,
   a copy of the whole user profile is a copy of the key. The POS in a browser on a shared
   computer is the weakest place to type a PIN.
-- **A leak of the server's database.** It holds the pin keys and the verifier keys: PINs can
-  be guessed from it at the speed of PBKDF2. They are PINs for one restaurant's tablets, not
-  passwords, and are changed in a minute; an account password is never derived from one.
+- **A leak of the server's database together with the server secret.** The database alone
+  gives nothing to guess against: pin keys are sealed and verifier keys are derived, both with
+  a secret kept outside it (`02-data-model.md` section 3.6). With the secret too, PINs can be
+  guessed at the speed of PBKDF2. They are PINs for one restaurant's tablets, not passwords,
+  and are changed in a minute; an account password is never derived from one.
 - **A PIN someone watched, and a session someone left open.** The proof shows the PIN was
   typed, not who typed it. The app's lock after a time without use is the defence.
 - **Clocks.** `started_at` and every `at` are the device's. A device with a wrong clock can
@@ -1151,11 +1153,10 @@ device stays in `GET /v1/devices` with `revoked_at` until then.
 
 - The mock stores what POS devices push and a changed menu item, location or settings; other
   ERP creates and updates echo and are forgotten.
-- The POS tables follow contract v0.3 (`02-data-model.md` section 3). What v0.4 adds to
-  them is listed in the pull request of TM-265 and waits for its migration; until then the
-  database test that holds the flag list equal to the contract's fails on
-  `identity_unverified`, on purpose. The push, pull and snapshot endpoints are not built;
-  section 5.5 says what they do with the sync numbers.
+- The POS tables follow this contract (`02-data-model.md` section 3; the whole schema on one
+  page in 3.7, how secrets are kept in 3.6). They include the stores of pairing tries, PIN
+  session tokens and push keys. The pairing, session, push, pull and snapshot endpoints are
+  not built; section 5.5 says what they do with the sync numbers.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**
   `import_purchase_cfdi`, `import_purchase_photo` and `upload_file` each create something and
   take no key, so a retry after a lost answer makes a second draft purchase, spends a second

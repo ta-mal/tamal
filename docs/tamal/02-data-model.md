@@ -35,9 +35,11 @@ that already exists; it is not SQL. Section and column conventions come from
 Built by TM-121 (`supabase/migrations/20261201090000_pos_enum_values.sql`,
 `20261201090100_pos_tables.sql`), TM-246 (`20261201100000_pos_per_fact_clocks.sql`, for
 contract v0.2: `03-api-contract.md` section 5.1) and TM-257 (`20261201110000_pos_event_kinds.sql`,
-`20261201110100_pos_contract_v0_3.sql`, for contract v0.3: sections 4, 5.5 and 5.6). This
-section describes what those files create. Where it differs from the first draft of this
-document, the reason is in 3.5.
+`20261201110100_pos_contract_v0_3.sql`, for contract v0.3: sections 4, 5.5 and 5.6) and TM-265
+(`20261201120000_pos_contract_v0_4.sql`, for contract v0.4: sections 5.1 rule 10, 5.7 and 5.8).
+This section describes what those files create. **To read the whole POS schema in one page, go
+to 3.7.** Where it differs from the first draft of this document, the reason is in 3.5; how
+secrets are kept is in 3.6.
 
 ### 3.1 Enum changes
 
@@ -62,14 +64,14 @@ closed)`, `app.cash_movement_kind (cash_in, cash_out, withdrawal, correction)`,
 | `tenant` | Settings stay in `settings jsonb`; the keys are `TenantSettings` in the contract | One typed shape instead of free keys. |
 | `menu_category` | `sort_order int default 0`, `is_active boolean default true` | The contract's `MenuCategory` has both. |
 | `menu_item` | `short_name text` (24 characters at most), `sort_order int default 0`, `sku text` | Kitchen tickets, order on the screen. Station and "86" are per location: `menu_item_location`. |
-| `staff` | `pos_role app.member_role`, `is_active boolean default true`, `user_id` (nullable, to `app_user`, one staff row per login in a tenant), `pin_salt bytea`, `pin_hash bytea`, `pin_iterations int` (all three or none; at least 100,000 iterations) | POS people. The free-text `role` stays for imported staff ("mesero"); `Staff.role` in the contract is `pos_role`. The PIN columns are not selectable by `authenticated`. |
+| `staff` | `pos_role app.member_role`, `is_active boolean default true`, `user_id` (nullable, to `app_user`, one staff row per login in a tenant), `pin_salt bytea` (16 bytes or more), `pin_key_sealed bytea`, `pin_iterations int` (100,000 to 5,000,000), `pin_digits` (4 to 6): all four or none | POS people. The free-text `role` stays for imported staff ("mesero"); `Staff.role` in the contract is `pos_role`. The PIN columns are not selectable by `authenticated`. Since contract v0.4 the server keeps no verifier: it keeps the pin key (PBKDF2 of the PIN), **sealed** (3.6), and makes a verifier for each device when the device asks. |
 
 `staff.location_id` stays for imported staff. POS staff use a link table:
 
 | `staff_location` | |
 |---|---|
 | `staff_id`, `location_id` | Unique together. |
-| `pin_lookup bytea` | Answers "does someone here already use this PIN". The backend derives it from the PIN with a secret that is the same for everyone at the location, so equal PINs give equal values. Backend-only: never sent to a device, not selectable by `authenticated`. |
+| `pin_lookup bytea` | Answers "does someone here already use this PIN". The backend derives it from the PIN with a key that is the same for everyone at the location, so equal PINs give equal values; the key comes from the server secret and is never stored (3.6). Backend-only: never sent to a device, not selectable by `authenticated`. |
 | `staff_is_active` | A copy of `staff.is_active`, kept by two triggers, so the unique index `(tenant_id, location_id, pin_lookup) where staff_is_active` enforces "a PIN is unique among the active staff of a location". Re-activating someone whose PIN was taken meanwhile fails with a unique violation: set a new PIN first. |
 
 ### 3.3 New tables
@@ -89,8 +91,9 @@ Every table has `id`, `tenant_id`, `created_at`, `updated_at`, `version` and a u
 | `modifier_option` | T | `group_id`, `name`, `price_delta bigint`, `sort_order`, `is_active` |
 | `modifier_option_effect` | T | `option_id`, `ingredient_id`, `qty_delta numeric(18,6)` (base unit, signed, not zero). Unique `(tenant_id, option_id, ingredient_id)`. |
 | `menu_item_modifier_group` | T | `menu_item_id`, `group_id`, `sort_order`. Unique `(tenant_id, menu_item_id, group_id)`. |
-| `pos_device` | L + `devices.manage` | `location_id`, `name`, `platform`, `app_version`, `folio_prefix` (1 to 6 capitals or digits; unique per location and never reused, not even after the device is un-paired), `token_hash` (SHA-256 of the bearer token, hex; unique across tenants because the backend finds the device by it), `paired_by` (to `app_user`), `paired_at`, `last_seen_at`, `revoked_at`. `id` is the id the device generated. `token_hash` is not selectable by `authenticated`. |
-| `device_pairing_code` | X | `location_id`, `code_hash` (SHA-256, hex), `expires_at`, `used_at`, `created_by` (to `app_user`). A code that was not used yet is unique across tenants (pairing has only the code, no tenant): the backend picks another code when the insert collides, and deletes codes that expired unused. |
+| `pos_device` | L + `devices.manage` | `location_id`, `name`, `platform`, `app_version`, `folio_prefix` (1 to 6 capitals or digits; unique per location and never reused, not even after the device is un-paired), `token_hash` (SHA-256 of the bearer token, hex; unique across tenants because the backend finds the device by it), `paired_by` (to `app_user`), `paired_at`, `last_seen_at`, `revoked_at`, `verifier_key_salt` (32 bytes, new at each pairing with a new code) and `verifier_key_version`: what the device's verifier key is derived from; the key itself is not stored (3.6). `id` is the id the device generated. `token_hash` and the two `verifier_key_*` columns are not selectable by `authenticated`. |
+| `device_pairing_code` | X | `location_id`, `code_hash` (a keyed hash, hex: 3.6), `expires_at`, `used_at`, `device_id` (the device that used it, set with `used_at`), `created_by` (to `app_user`). Until it expires, the device that used a code can pair with it again (a lost answer) and no other can. So a used code stays alive, and every stored code is unique across tenants (pairing has only the code, no tenant): the backend deletes expired codes when it makes a new one, and picks another code when the insert still collides. |
+| `device_pairing_failure` | X | `address` (a keyed hash of the caller's network address), `failed_at`. One row per wrong pairing code; no tenant, because a wrong code belongs to none. `app.pairing_wait(address)` answers how many seconds the address must wait (0: go) and locks the address until commit; `app.pairing_failed` and `app.pairing_succeeded` record the outcome. Five wrong codes in ten minutes per address, and 200 for all addresses together; each is an argument with that default. |
 
 The existing `modifier_link` (an item used as a modifier of another item) stays for imported
 data. The POS uses modifier groups.
@@ -103,11 +106,14 @@ order's by a composite foreign key.
 |---|---|
 | `pos_order` | `location_id`, `business_date`, `folio`, `channel`, `table_id`, `table_label`, `guests`, `status`, `split_mode`, `reopen_count`, `opened_at`, `opened_by`, `assigned_to`, `device_id`, `closed_at`, `cancelled_at`, `merged_into_order_id`, `note`, `discount jsonb`, `subtotal`, `discount_total`, `tax`, `total`, `tip`, `paid`, `due` (generated: `total - paid`), `gross` (generated: `total + discount_total`), `flags text[]`, `client_updated_at`, `change_seq bigint` (written by the database), and the seven clocks of `Order.changed_at`: `table_changed_at` (dates `table_id` and `table_label`), `guests_changed_at`, `assigned_to_changed_at`, `note_changed_at`, `channel_changed_at`, `discount_changed_at`, `split_changed_at` (dates `split_mode`, which checks are in the split and their numbers). Index `(tenant_id, location_id, business_date, folio)`, **not unique**. |
 | `pos_check` | `order_id`, `seq`, `label`, `equal_part int`, `equal_parts int`, `in_split boolean default true`, `status app.check_status`, `fiscal_status`, the same eight total columns (six stored, `due` and `gross` generated). Unique `(tenant_id, order_id, seq)`, deferrable so a merge can renumber. A check that a line or a payment points at cannot be deleted; one that nothing points at can. `in_split` false: the last split leaves the check out, but something still points at it. `status`, `equal_part`, `in_split` and the amounts are written by the server. |
-| `pos_order_line` | `order_id`, `check_id` (a check of the same order), `menu_item_id`, `name`, `short_name` (the item's short name when it was sold, 24 characters at most), `qty`, `unit_price bigint` (centavos with IVA, as `sale_line.unit_price`), `tax_rate`, `modifiers jsonb`, `note`, `seat`, `station_id`, `created_at_device`, `created_by`, `device_id`, `sent_at`, `void_at`, `void_by`, `void_authorized_by`, `void_reason_code`, `void_note`, `void_was_prepared`, `discount jsonb`, `gross`, `discount_total`, `net`, `tax`, and the two clocks of `OrderLine.changed_at`: `check_changed_at`, `discount_changed_at`. |
-| `pos_payment` | `order_id`, `check_id` (a check of the same order), `shift_id`, `method app.payment_method`, `amount`, `tip`, `tendered`, `change`, `reference`, `created_at_device`, `created_by`, `device_id`, `reversal_at`, `reversal_by`, `reversal_authorized_by`, `reversal_reason_code`, `reversal_note`. |
-| `pos_order_event` | `order_id`, `kind app.order_event_kind`, `at`, `by`, `authorized_by`, `device_id`, `reason_code`, `note`, `data jsonb`. **Append-only** (triggers and privileges as `audit_log`). |
+| `pos_order_line` | `order_id`, `check_id` (a check of the same order), `menu_item_id`, `name`, `short_name` (the item's short name when it was sold, 24 characters at most), `qty`, `unit_price bigint` (centavos with IVA, as `sale_line.unit_price`), `tax_rate`, `modifiers jsonb`, `note`, `seat`, `station_id`, `created_at_device`, `created_by`, `device_id`, `sent_at`, `void_at`, `void_by`, `void_authorized_by`, `void_authorization_proof`, `void_reason_code`, `void_note`, `void_was_prepared`, `replaces_line_id` (the line this one replaces, as sent), `superseded_by` (the line that counts in its place: computed by the server, a line of the same order, checked at commit), `discount jsonb`, `gross`, `discount_total`, `net`, `tax`, and the two clocks of `OrderLine.changed_at`: `check_changed_at`, `discount_changed_at`. |
+| `pos_payment` | `order_id`, `check_id` (a check of the same order), `shift_id`, `method app.payment_method`, `amount`, `tip`, `tendered`, `change`, `reference`, `created_at_device`, `created_by`, `device_id`, `reversal_at`, `reversal_by`, `reversal_authorized_by`, `reversal_authorization_proof`, `reversal_reason_code`, `reversal_note`. |
+| `pos_order_event` | `order_id`, `kind app.order_event_kind`, `at`, `by`, `authorized_by`, `authorization_proof`, `device_id`, `reason_code`, `note`, `data jsonb`. **Append-only** (triggers and privileges as `audit_log`). |
 | `pos_shift` | `location_id`, `device_id`, `business_date`, `opened_at`, `opened_by`, `opening_float`, `status`, `closed_at`, `closed_by`, `counted jsonb`, `counted_cash`, `device_expected_cash`, `expected_cash` (server), `difference` (server), `close_note`, `flags text[]`, `client_updated_at`, `change_seq`. |
-| `pos_cash_movement` | `shift_id`, `location_id`, `kind`, `amount`, `reason_code`, `note`, `expense_category_id` (no foreign key until the ERP migration creates `expense_category`), `corrects_id`, `created_at_device`, `created_by`, `authorized_by`, `device_id`, `change_seq`, `flags text[]` (written when the movement arrives). **Append-only.** |
+| `pos_cash_movement` | `shift_id`, `location_id`, `kind`, `amount`, `reason_code`, `note`, `expense_category_id` (no foreign key until the ERP migration creates `expense_category`), `corrects_id`, `created_at_device`, `created_by`, `authorized_by`, `authorization_proof`, `device_id`, `change_seq`, `flags text[]` (written when the movement arrives). **Append-only.** |
+| `pos_pin_session` | `location_id`, `staff_id` (as sent), `device_id` (a paired device: a session of another device than the one that pushes is rejected), `started_at`, `proof`, `flags text[]`. "This person typed their PIN on this device at this instant" (`PinSession`), as the device pushed it. **Append-only**, backend-only, and no `change_seq`: no device pulls one. Indexed to find the sessions of a person on a device that cover an instant. |
+| `pos_session_token` | `location_id`, `pin_session_id`, `device_id`, `staff_id`, `token_hash` (SHA-256 of the token, unique), `expires_at`. The short-lived token a verified PIN session gets for the back office (`StaffSession`). Backend-only. Un-pairing the device ends its tokens because every call also checks the device and the person; expired rows are deleted. |
+| `pos_push_key` | `location_id`, `device_id`, `key_hash` (SHA-256 of the `Idempotency-Key`), `fingerprint` (SHA-256 of the pushed documents without `sent_at`), `response jsonb` (the `PushResponse` to replay), `expires_at` (72 hours after it arrived). Unique per device and key; what a key stood for and its answer never change. Backend-only. |
 | `sync_counter` | `location_id` (unique), `last_seq bigint`. Backend-only. One row per location: the number of its last change. It only goes up and is never deleted (triggers). `app.next_sync_seq(tenant, location)` adds one and returns it, and holds the row until the caller commits; `app.lock_sync` takes the same lock without a number; `app.sync_head` reads the last committed number. |
 | `sync_change` | `location_id`, `seq bigint` (unique per location; written by the database from `sync_counter`), `entity_type`, `entity_id`, `deleted boolean`, `at`. The pull reads this for everything that is not an order, a shift or a cash movement. Backend-only. A row never changes; old rows can be deleted. `app.record_sync_change(tenant, location, entity_type, entity_id, deleted)` writes it; a null location writes one row per location of the tenant (a tenant-level row: a menu item, a modifier group). **Two kinds of rows are written by triggers**, whoever makes the change: `location` (entity = the location) when its `name`, `timezone`, `address`, `business_day_cutoff`, `closed_weekdays` or `receipt` changes, and `settings` (entity = the tenant, one row per location) when `tenant.settings` changes. |
 
@@ -124,12 +130,14 @@ Rules the migration enforces:
   `location_id`, `business_date` (decided when the order is first stored), `folio`, `opened_at`,
   `opened_by`, `device_id`. A check's `label`, order and location. A line, except `check_id`,
   `discount`, their two clocks, its four amounts (the server recomputes them after each merge)
-  and the two set-once facts below; its `short_name` is fixed too, also when it has none. A payment, except its reversal. A shift's opening
+  and the two set-once facts below; its `short_name` and its `replaces_line_id` are fixed too,
+  also when it has none; its `superseded_by` is the server's and changes like an amount. A payment, except its reversal. A shift's opening
   (`expected_cash`, `difference`, `business_date`, `flags`, `client_updated_at` and `change_seq`
   stay writable). Lines and payments cannot be deleted. Writing the same value again is not a
   change, so the merge can store a whole document without comparing column by column.
 - **Set once, and the earliest stands.** A line's `sent_at`; a line's void (the `void_*`
-  columns, dated by `void_at`); a payment's reversal (`reversal_*`, dated by `reversal_at`); a
+  columns with its authorization proof, dated by `void_at`); a payment's reversal (`reversal_*`
+  with its proof, dated by `reversal_at`); a
   shift's close (`status`, `closed_*`, `counted*`, `device_expected_cash`, `close_note`, dated
   by `closed_at`). The first one is written freely. After that the group is replaced only by
   one whose instant is **not later** than the stored one (the earliest can arrive last; at the
@@ -140,10 +148,16 @@ Rules the migration enforces:
   compare them: which value wins is the merge's work (`tamal_pos_core`). `client_updated_at`
   decides nothing.
 - **Flags.** `flags` on orders, shifts and cash movements takes only the values of
-  `tamal_contracts.pos.SyncFlag`: nine since contract v0.2, with `duplicate_folio` and
-  `sync_conflict`. The list is `app.sync_flags()`, and `app.is_sync_flags` checks against it. A
+  `tamal_contracts.pos.SyncFlag`: ten since contract v0.4 (`duplicate_folio` and `sync_conflict`
+  came with v0.2, `identity_unverified` with v0.4). PIN sessions carry flags too. The list is `app.sync_flags()`, and `app.is_sync_flags` checks against it. A
   new flag in the contract needs a migration that replaces `app.sync_flags`; a test compares
   the two lists and fails until they are equal.
+- **Proofs** (contract v0.4, `03-api-contract.md` section 5.7). Beside every `authorized_by`
+  there is an `authorization_proof`: 32 bytes in base64 (`^[A-Za-z0-9+/]{43}=$`), null when
+  nobody authorized. A void's and a reversal's proof belongs to its group: written with it,
+  replaced only with it, absent without it. A discount's proof is a key inside the `discount`
+  object. The database stores proofs; checking them is the merge's work, which needs the keys
+  of 3.6.
 - **Bounds** (contract v0.3, `03-api-contract.md` section 4). Every whole number of a POS
   document that is not money stops at 9,999: `guests`, `seat`, a check's `seq` and `equal_part`
   from 1, `equal_parts` from 2, `reopen_count` from 0. A line's `tax_rate` is not negative.
@@ -236,6 +250,16 @@ projected as it is, and an unknown waiter projects as null.
 | `reports.read` | `pos_order`, `pos_check`, `pos_order_line`, `pos_payment`, `pos_order_event`, `pos_shift`, `pos_cash_movement` |
 | `devices.manage` | `pos_device` |
 
+**A PIN session reads less** (contract v0.4, section 5.7). A token of `pos_session_token` lets
+a person who came in by PIN call the back office. When the backend reads for them as
+`authenticated`, it adds the claim `session: "pin"`; a person's own login carries `session:
+"account"`. `app.has_permission` gives the five permissions of
+`PIN_SESSION_EXCLUDED_PERMISSIONS` (`staff.manage`, `devices.manage`, `settings.manage`,
+`finance.read`, `finance.write`) only when the claim says `account`: a PIN session, a claim that
+does not say, and any other value do not hold them, whatever the role. So no PIN session reads
+`pos_device`, nor will one read the finance tables that use `require_permission`. A test holds
+the list equal to the contract's.
+
 A migration adds the check with `select app.require_permission('public.<table>',
 '<permission>')` after `app.finish_table(...)`; the table comment then reads
 `rls_class=L;loc_col=location_id;perm=reports.read`. The ERP tables that are "only for roles
@@ -260,6 +284,14 @@ the service role.
 | `change_seq` and `sync_change.seq` written by the backend with `app.next_sync_seq` | Written by triggers, whatever the writer sends; a part of an order that changes moves the order; the counter never goes back (TM-257) | The lock only closed the commit-order hole for a writer that took its number in the writing transaction. Now no writer can do otherwise. |
 | The backend records a change of the location or the settings | Triggers on `location` and `tenant` (TM-257) | They are written by code that knows nothing of the POS (the back office, approved changes, admin scripts). |
 | A change of `name`, `timezone`, `business_day_cutoff` or `receipt` reaches the devices (the list of TM-257) | Also `address` and `closed_weekdays` | The contract's `Location` carries them, and a device keeps the location whole. |
+| `pos_device.verifier_key`, 32 bytes, backend-only (the list of TM-265) | `verifier_key_salt` and `verifier_key_version`; the key is derived from a server secret and not stored | A reader of the database gets nothing to work with (3.6). |
+| `staff.pin_hash` holds the pin key (the list of TM-265) | Renamed `pin_key_sealed`; holds the pin key encrypted by the backend, and the column refuses a bare 32 bytes | A pin key finds a 4-digit PIN in seconds. Nothing used the old name yet. |
+| `device_pairing_code.code_hash` and the PIN lookup as plain hashes | Keyed hashes (HMAC with a key from the server secret) | Six digits under a plain hash are found by trying a million values. |
+| "A used code now stays alive" with the unique index on unused codes (the list of TM-265) | Every stored code is unique; expired codes are deleted | The device that lost its answer must find exactly one row for its code. |
+| `pos_pin_session.device_id` stored as sent (the list of TM-265) | A foreign key to `pos_device` | The contract rejects a session of another device than the one that pushes (`wrong_device`), so the device always exists. |
+| `superseded_by` as a plain `uuid` (the list of TM-265) | Also a key to a line of the same order, checked at commit | The server computes it from the order's own lines; a dangling one would silently take a line out of the bill. |
+| Pairing tries, PIN session tokens and push keys "left to the endpoints" | Three tables and three functions (TM-265) | So the schema is complete and the limits are counted where two requests cannot race. |
+| A PIN session's shorter list of permissions enforced by the API | Also by the policies, through the `session` claim | A PIN session's token must not read `pos_device` by going around the API. |
 | Six total columns on the order, "seven" on the check | Six stored plus `due` generated, on both | `Totals` has seven fields. |
 | No enum for a check's status or an event's kind | `app.check_status`, `app.order_event_kind` | They are closed lists in the contract. |
 | `staff_location` and the link tables keyed by their pair | `id` plus a unique pair | Every table has `id` and `(tenant_id, id)`. |
@@ -268,6 +300,167 @@ the service role.
 | Orders readable by tenant and location (class L) | Class L plus `reports.read`; devices plus `devices.manage` | A waiter's or a cashier's login must not read shifts and payments by going around the API. |
 | `sync_change` only | Plus `sync_counter` and two functions | `public` may hold no sequence, and a sequence would lose changes (above). |
 | Unit prices are `numeric(20,6)` pesos (section 1) | `pos_order_line.unit_price` is `bigint` centavos | That is the contract's `OrderLine.unit_price`, and `sale_line.unit_price`. Section 1 speaks of ingredient prices. |
+
+### 3.6 Secrets at rest
+
+The aim: someone who can **read** the whole database (a dump, a backup, a replica, a stolen
+service key used for reads) gets nothing they can use to act as a device or as a person. The
+rule that follows: the database keeps hashes, keyed hashes, sealed values and salts, and **one
+server secret that is never in the database** turns them back into what the backend needs.
+
+| Secret | Who must be able to use it | What the database keeps |
+|---|---|---|
+| A device's token (32 random bytes) | Only the device | `pos_device.token_hash`: its SHA-256. A new token replaces it when the device pairs again. |
+| A PIN session's token (32 random bytes, minutes long) | Only the device | `pos_session_token.token_hash`: its SHA-256, with `expires_at`. |
+| A pairing code (6 digits, 10 minutes) | The manager and the new device | `device_pairing_code.code_hash`: a keyed hash. A plain hash of six digits is undone by trying a million values. |
+| A device's **verifier key** (32 bytes) | The device, and the server each time it makes a verifier or checks a proof | Only `verifier_key_salt` and `verifier_key_version`. |
+| A person's **pin key** (PBKDF2 of the PIN, 32 bytes) | The server, for the same two things | `staff.pin_key_sealed`: the key encrypted by the backend. `pin_salt`, `pin_iterations` and `pin_digits` are in the clear; every paired device has them anyway. |
+| "Is this PIN already used here" | The server | `staff_location.pin_lookup`: a keyed hash of the PIN, keyed per location. |
+| Who mistyped a pairing code | Nobody | `device_pairing_failure.address`: a keyed hash of the network address. |
+
+**The verifier key: what the server must keep.** To make a `PinVerifier` for a device and a
+person, and to check a proof that device sent in that person's name, the server needs the
+device's verifier key and the person's pin key **as they are**: both go into an HMAC, so a hash
+of either is useless (`03-api-contract.md` section 5.7). It needs them at every snapshot and
+every push, for people and PINs that did not exist when the device was paired. So the least it
+can keep is the ability to get the key back. Three ways were weighed:
+
+| Option | What a read-only leak of the database gives | Cost |
+|---|---|---|
+| A plain `bytea` column, hidden by row-level security and column grants | Every verifier key. The grants stop a person's session, not a dump or the backend's own role. | None. |
+| Supabase Vault (`vault.secrets`, read through `vault.decrypted_secrets`) | From a dump, a backup or a replica: ciphertext only. From SQL as a role that may read the decrypted view, which the backend's role would have to be: every key. | One Vault row per device; ties pairing to Supabase. Column encryption with pgsodium is not an option: Supabase advises against new use. |
+| **Derived from a server secret outside the database (chosen)** | A salt and a version number: nothing to work with. | The backend holds one secret, and keeps its old versions while a device paired under them exists. |
+
+Chosen: **derive it**.
+
+```
+verifier key = HMAC-SHA-256(server secret of version verifier_key_version,
+                            "tamal/verifier-key/v1" + device id (16 bytes) + verifier_key_salt)
+```
+
+- It is the only option that stores nothing. OWASP: "The best way to protect sensitive
+  information is to not store it in the first place" and "Where possible, encryption keys
+  should be stored in a separate location from encrypted data" ([Cryptographic Storage Cheat
+  Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html)).
+- Vault protects a dump, not a query: "anyone that has access to the view has access to
+  decrypted secrets" ([Supabase Vault](https://supabase.com/docs/guides/database/vault)). The
+  backend would need that access on every snapshot and push. Vault stays a sound second
+  choice, since "the encryption key is never stored in the database alongside the encrypted
+  data", and the plain column is the one to avoid.
+- pgsodium's column encryption is out: "Supabase does not recommend the usage of pgsodium as
+  it will be deprecated" ([pgsodium](https://supabase.com/docs/guides/database/extensions/pgsodium)).
+- A pairing with a new code writes a new salt (`set verifier_key_salt = default`): a new key,
+  as the contract asks. The same code from the same device keeps the salt: the same key again
+  with a new token, so a lost answer loses nothing.
+
+**The rest of the keyed values**, all from the same secret, each with its own label so that
+none can stand in for another. These are the backend's to implement; the database checks sizes
+and forms only.
+
+| Value | How |
+|---|---|
+| `staff.pin_key_sealed` | One version byte, a 12-byte nonce, then AES-256-GCM of the pin key under HMAC-SHA-256(secret, "tamal/pin-key-seal/v1"), with the tenant id and the staff id as associated data, so a sealed key copied to another person does not open: 61 bytes. The column refuses 32 bytes, the size of a bare key. |
+| `staff_location.pin_lookup` | HMAC-SHA-256(HMAC-SHA-256(secret, "tamal/pin-lookup/v1" + location id), the PIN's digits). |
+| `device_pairing_code.code_hash` | HMAC-SHA-256(HMAC-SHA-256(secret, "tamal/pairing-code/v1"), the code), in hex. |
+| `device_pairing_failure.address` | HMAC-SHA-256(HMAC-SHA-256(secret, "tamal/pairing-address/v1"), the address), in hex. |
+
+Sealing the pin key is OWASP's pepper, as encryption: "The pepper should be stored separately
+from the password database" ([Password Storage Cheat
+Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)).
+The same page recommends 600,000 rounds for PBKDF2-HMAC-SHA256; the contract's default is
+200,000 (the database takes 100,000 to 5,000,000). For a secret with ten thousand to a million
+values no number of rounds is a defence. The device's key and the sealing are.
+
+**The tokens.** Random, 32 bytes, meaningless, stored only as a hash, with the expiry in the
+row and checked by the server on every call: "Session identifiers must have at least 64 bits
+of entropy", "The session ID content (or value) must be meaningless" and "Session timeout
+management and expiration must be enforced server-side" ([Session Management Cheat
+Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)).
+A PIN session's token is a stored row and not a signed token because every call with it must
+check anyway that the device is still paired and the person still active: the row is that
+check, and a signed token would add a signing key and could still only be ended by the same
+read. A device's token never expires (a founder's choice in the contract); un-pairing ends it.
+
+**The pairing code** is short, so it is single-use for all but its own device, expires, and
+wrong tries are limited: "Single use and expire after an appropriate period" and "Implement
+appropriate protection to prevent users from brute-forcing tokens ... such as rate limiting"
+([Forgot Password Cheat
+Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)).
+
+**The server secret.** 32 random bytes in the host's secret store, not in the repository, not
+in the database and not in the Vault of the same database: "You should not store keys next to
+the secrets they encrypt" ([Secrets Management Cheat
+Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)).
+It has versions: `pos_device.verifier_key_version` says which one made a device's key, and a
+sealed pin key starts with its version. To change it: new pairings and newly set PINs use the
+new version, sealed pin keys are opened and sealed again in place, and the old version is kept
+until no device names it. PIN lookups are made again as PINs are set again.
+
+**What a leak still gives away.**
+
+| Someone has | They get |
+|---|---|
+| The database, read-only, and not the secret | The business itself: sales, cash, staff first names and roles. Of the secrets: how many digits each PIN has, and hashes and proofs nothing can be made from. No PIN can be guessed against it, no device or session can be imitated, no pairing code read. |
+| The secret and not the database | Nothing: every derivation needs a salt, an id or a sealed value from the database. |
+| Both | Every verifier key by one sum and every pin key opened. From a pin key the PIN is found by trying them all: minutes for four digits on a laptop, hours for six, far less on a graphics card. To use any of it they still need a device's token, which is only a hash: they must pair a device or steal one. This is the case section 5.7 of the contract calls not defended. |
+| Write access to the database | Everything: they can put their own token hash on a device. Row-level security and the service key are what stand in the way. |
+
+Pages cited were read on 2026-12-01.
+
+### 3.7 POS schema at v0.4
+
+Every table of the POS on one page. "Session" is a person's own login or a PIN session's token,
+filtered by tenant and location; "backend" is the service role. A device never reads the
+database.
+
+| Table | One line | Read by |
+|---|---|---|
+| **People and places** | | |
+| `location` (existing) | A branch: name, time zone, when its business day ends, receipt header. | Session |
+| `staff` (existing) | A person of the POS: first name, role, active or not, and their PIN as a sealed key. | Session, without the PIN columns |
+| `staff_location` | Where a person works; makes a PIN unique among the active people of a place. | Session, without the PIN lookup |
+| **What is sold and where** | | |
+| `menu_category`, `menu_item` (existing) | The menu, shared by the tenant's locations; prices are in `menu_item_price`. | Session |
+| `menu_item_location` | Per location: the station an item prints at, and whether it is sold out. | Session |
+| `prep_station` | Where tickets are prepared: kitchen, bar. | Session |
+| `modifier_group`, `modifier_option` | The choices of a dish: "salsa", "sin cebolla", with a price change. | Session |
+| `modifier_option_effect` | What a choice adds to or takes from the recipe. | Session |
+| `menu_item_modifier_group` | Which groups hang from which item. | Session |
+| `dining_area`, `dining_table` | The floor. | Session |
+| **Devices** | | |
+| `pos_device` | A paired tablet: its place, its folio prefix, the hash of its token, the salt of its verifier key. | Session with `devices.manage`, never by PIN, without the token hash and the salt |
+| `device_pairing_code` | A six-digit code to pair one device, as a keyed hash; remembers the device that used it. | Backend |
+| `device_pairing_failure` | One row per wrong pairing code, to limit guessing. | Backend |
+| **Sales** | | |
+| `pos_order` | An order: folio, table, status, totals, flags, the clock of each fact that can change. | Session with `reports.read` |
+| `pos_check` | A bill of an order (one, or several when it is split) with its totals. | Session with `reports.read` |
+| `pos_order_line` | One thing sold: what it is (fixed), its void, its discount, the line that replaced it. | Session with `reports.read` |
+| `pos_payment` | Money received for a check, and its reversal. Never edited, never deleted. | Session with `reports.read` |
+| `pos_order_event` | The trail of an order: opened, sent, printed, closed, reopened. Append-only. | Session with `reports.read` |
+| **Cash** | | |
+| `pos_shift` | A drawer from opening to count, with the server's expected cash. | Session with `reports.read` |
+| `pos_cash_movement` | Cash in or out of the drawer outside a sale. Append-only. | Session with `reports.read` |
+| **Who did it** | | |
+| `pos_pin_session` | "This person typed their PIN on this device at this instant", with its proof. Append-only. | Backend |
+| `pos_session_token` | The minutes-long token a PIN session gets for the back office, as a hash. | Backend |
+| **Sync** | | |
+| `sync_counter` | Per location, the number of its last change. Only goes up. | Backend |
+| `sync_change` | What changed that is not an order, a shift or a cash movement: menu, floor, staff, location, settings. | Backend |
+| `pos_push_key` | A push's `Idempotency-Key` with the answer it got, kept 72 hours. | Backend |
+
+What holds it together:
+
+- **Ids come from the device** for everything a device creates; the tenant and the location
+  come from its token, never from what it sends.
+- **Nothing sold is refused or lost.** Lines, payments, events, cash movements and PIN
+  sessions are never deleted; what looks wrong is stored and flagged (ten flags).
+- **A fact is either fixed, set once (the earliest stands), or has its own clock.** Triggers
+  hold the first two; the merge engine decides the third.
+- **The database numbers every change** of a location in the order it becomes visible, so a
+  device that pulls "everything after N" misses nothing.
+- **A reader of the database cannot act**: tokens are hashes, keys are derived or sealed (3.6).
+- Closed orders are copied into the existing sales facts (`sale_ticket`, `sale_line`,
+  `payment`) by the backend, so costing and reports work unchanged. That copy is not built yet.
 
 ## 4. ERP tables (owner: Arturo)
 
@@ -326,7 +519,8 @@ Functions to write with these tables (SQL, in centavos):
 | `MenuItem` (`price`, `tax_rate`, `station_id`, `is_available`) | `menu_item` + the `menu_item_price` row in effect + the `menu_item_location` row of the location asked for |
 | `ModifierGroup`, `ModifierOption`, `IngredientEffect` | `modifier_group`, `modifier_option`, `modifier_option_effect` |
 | `Area`, `Table`, `Station` | `dining_area`, `dining_table`, `prep_station` |
-| `Staff`, `PosStaff`, `Device` | `staff` (`role` is `pos_role`) + `staff_location`, `pos_device` |
+| `Staff`, `PosStaff`, `Device` | `staff` (`role` is `pos_role`) + `staff_location`, `pos_device`. A `PinVerifier` is made per device from `staff.pin_key_sealed` and the device's verifier key (3.6) |
+| `PinSession`, `StaffSession` | `pos_pin_session`, `pos_session_token` |
 | `Ingredient` (`purchase_units`, `levels`, `current_cost`) | `ingredient` + `unit_conversion` + `ingredient_location` + latest `ingredient_price` |
 | `Recipe`, `RecipeLine` | `recipe`, `recipe_line` (a sub-recipe line is stored as `sub_recipe_id`; the contract shows the prepared ingredient) |
 | `StockItem`, `StockMovement` | `stock_level`, `stock_movement` |

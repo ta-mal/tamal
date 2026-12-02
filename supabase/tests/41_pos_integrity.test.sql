@@ -1,4 +1,4 @@
--- TM-121, TM-246, TM-257. Layer: integrity. Keys, checks and triggers of the POS tables (Tamal data model
+-- TM-121, TM-246, TM-257, TM-265. Layer: integrity. Keys, checks and triggers of the POS tables (Tamal data model
 -- section 3; merge rules of 03-api-contract section 5.1, contract v0.2: what never changes, what
 -- is set once and keeps the earliest, what has its own clock). Rows are written as postgres, the
 -- way the backend's service role sees constraints (RLS bypassed).
@@ -56,9 +56,20 @@ insert into public.staff (id, tenant_id, display_name, role, pos_role) values
   ('57aff000-0000-7000-8000-0000000000b1', :TB, 'Pepe', null, 'waiter');
 select is((select is_active from public.staff where id = '57aff000-0000-7000-8000-000000000003'), true, 'staff are active by default');
 select is((select role || '/' || coalesce(pos_role::text, '-') from public.staff where id = '57aff000-0000-7000-8000-000000000003'), 'mesero/-', 'an imported person keeps the free-text role and has no POS role');
-select throws_ok($$update public.staff set pin_hash = '\x01' where id = '57aff000-0000-7000-8000-000000000001'$$, '23514', null, 'a PIN verifier is whole or absent');
-select throws_ok($$update public.staff set pin_salt = '\x01', pin_hash = '\x02', pin_iterations = 99999 where id = '57aff000-0000-7000-8000-000000000001'$$, '23514', null, 'fewer than 100,000 iterations is refused');
-select lives_ok($$update public.staff set pin_salt = '\x01', pin_hash = '\x02', pin_iterations = 100000 where id = '57aff000-0000-7000-8000-000000000001'$$, 'a whole verifier is stored');
+-- TM-265: the server keeps the pin key, sealed, with how the PIN was made; never a PIN, never the bare key
+select throws_ok($$update public.staff set pin_key_sealed = decode(repeat('ab', 61), 'hex') where id = '57aff000-0000-7000-8000-000000000001'$$,
+  '23514', 'new row for relation "staff" violates check constraint "staff_pin_complete"', 'a PIN is whole or absent');
+select throws_ok($$update public.staff set pin_salt = decode(repeat('01', 16), 'hex'), pin_key_sealed = decode(repeat('ab', 61), 'hex'), pin_iterations = 200000 where id = '57aff000-0000-7000-8000-000000000001'$$, '23514', null, 'how many digits it has is part of it');
+select throws_ok($$update public.staff set pin_salt = decode(repeat('01', 16), 'hex'), pin_key_sealed = decode(repeat('ab', 61), 'hex'), pin_iterations = 99999, pin_digits = 4 where id = '57aff000-0000-7000-8000-000000000001'$$, '23514', null, 'fewer than 100,000 iterations is refused');
+select throws_ok($$update public.staff set pin_salt = decode(repeat('01', 16), 'hex'), pin_key_sealed = decode(repeat('ab', 61), 'hex'), pin_iterations = 5000001, pin_digits = 4 where id = '57aff000-0000-7000-8000-000000000001'$$, '23514', null, 'more than 5,000,000 too');
+select throws_ok($$update public.staff set pin_salt = decode(repeat('01', 16), 'hex'), pin_key_sealed = decode(repeat('ab', 61), 'hex'), pin_iterations = 200000, pin_digits = 3 where id = '57aff000-0000-7000-8000-000000000001'$$, '23514', null, 'a PIN has at least 4 digits');
+select throws_ok($$update public.staff set pin_salt = decode(repeat('01', 16), 'hex'), pin_key_sealed = decode(repeat('ab', 61), 'hex'), pin_iterations = 200000, pin_digits = 7 where id = '57aff000-0000-7000-8000-000000000001'$$, '23514', null, 'and at most 6');
+select throws_ok($$update public.staff set pin_salt = decode(repeat('01', 15), 'hex'), pin_key_sealed = decode(repeat('ab', 61), 'hex'), pin_iterations = 200000, pin_digits = 4 where id = '57aff000-0000-7000-8000-000000000001'$$, '23514', null, 'a salt has at least 16 bytes');
+select throws_ok($$update public.staff set pin_salt = decode(repeat('01', 16), 'hex'), pin_key_sealed = decode(repeat('ab', 32), 'hex'), pin_iterations = 200000, pin_digits = 4 where id = '57aff000-0000-7000-8000-000000000001'$$,
+  '23514', 'new row for relation "staff" violates check constraint "staff_pin_key_is_sealed"', 'a pin key of 32 bytes is the bare key: it is stored sealed, which is longer');
+select lives_ok($$update public.staff set pin_salt = decode(repeat('01', 16), 'hex'), pin_key_sealed = decode(repeat('ab', 61), 'hex'), pin_iterations = 100000, pin_digits = 4 where id = '57aff000-0000-7000-8000-000000000001'$$, 'a whole PIN is stored: salt, sealed key, iterations, digits');
+select lives_ok($$update public.staff set pin_iterations = 5000000, pin_digits = 6 where id = '57aff000-0000-7000-8000-000000000001'$$, 'six digits and the most iterations');
+select lives_ok($$update public.staff set pin_salt = null, pin_key_sealed = null, pin_iterations = null, pin_digits = null where id = '57aff000-0000-7000-8000-000000000002'$$, 'a person with no PIN has none of it');
 select lives_ok($$update public.staff set user_id = '11111111-1111-4111-8111-111111111111' where id = '57aff000-0000-7000-8000-000000000001'$$, 'a staff member can be a login');
 select throws_ok($$update public.staff set user_id = '11111111-1111-4111-8111-111111111111' where id = '57aff000-0000-7000-8000-000000000002'$$, '23505', null, 'a login is one staff member per tenant');
 select lives_ok($$update public.staff set user_id = '11111111-1111-4111-8111-111111111111' where id = '57aff000-0000-7000-8000-0000000000b1'$$, 'the same login can be staff in another tenant');
@@ -172,9 +183,31 @@ insert into public.device_pairing_code (id, tenant_id, location_id, code_hash, e
   ('c0de0000-0000-7000-8000-000000000001', :TA, :A1, pg_temp.h('123456'), now() + interval '10 minutes', :U1);
 select throws_ok($$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by) values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', pg_temp.h('123456'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111')$$,
   '23505', null, 'a code that can still be used is unique across tenants');
-update public.device_pairing_code set used_at = now() where id = 'c0de0000-0000-7000-8000-000000000001';
+-- TM-265: a used code remembers its device, which can pair with it again until it expires
+select throws_ok($$update public.device_pairing_code set used_at = now() where id = 'c0de0000-0000-7000-8000-000000000001'$$,
+  '23514', 'new row for relation "device_pairing_code" violates check constraint "device_pairing_code_used_by_device"', 'a used code says which device used it');
+select throws_ok($$update public.device_pairing_code set device_id = 'de71ce00-0000-7000-8000-0000000000a1' where id = 'c0de0000-0000-7000-8000-000000000001'$$, '23514', null, 'and only a used code names a device');
+select throws_ok($$update public.device_pairing_code set used_at = now(), device_id = gen_random_uuid() where id = 'c0de0000-0000-7000-8000-000000000001'$$, '23503', null, 'the device is one that was paired');
+select lives_ok($$update public.device_pairing_code set used_at = now(), device_id = 'de71ce00-0000-7000-8000-0000000000a1' where id = 'c0de0000-0000-7000-8000-000000000001'$$, 'a code is used by one device');
+select is((select count(*) from public.device_pairing_code where code_hash = pg_temp.h('123456') and device_id = 'de71ce00-0000-7000-8000-0000000000a1' and expires_at > now()), 1::bigint,
+          'the same device finds its code again while it has not expired (a lost answer costs nothing)');
+select throws_ok($$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by) values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', pg_temp.h('123456'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111')$$,
+  '23505', 'duplicate key value violates unique constraint "device_pairing_code_code_key"', 'a used code is still alive for its device, so its digits are not issued again');
+select lives_ok($$delete from public.device_pairing_code where id = 'c0de0000-0000-7000-8000-000000000001'$$, 'the backend deletes a code once it has expired');
 select lives_ok($$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by) values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', pg_temp.h('123456'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111')$$,
-  'a used code can be issued again');
+  'and then the same digits can be issued again');
+-- TM-265: of a device's verifier key the database keeps only the salt it is derived from
+select is((select count(*) from public.pos_device where octet_length(verifier_key_salt) <> 32 or verifier_key_version <> 1), 0::bigint, 'every device has a salt of 32 bytes, of the first version of the secret');
+select is((select count(distinct verifier_key_salt) from public.pos_device), (select count(*) from public.pos_device), 'each device its own');
+create temp table salt_before as select verifier_key_salt as salt from public.pos_device where id = 'de71ce00-0000-7000-8000-0000000000a1';
+update public.pos_device set token_hash = pg_temp.h('token-a1-again') where id = 'de71ce00-0000-7000-8000-0000000000a1';
+select is((select verifier_key_salt from public.pos_device where id = 'de71ce00-0000-7000-8000-0000000000a1'), (select salt from salt_before), 'the same code again gives a new token and keeps the salt: the same verifier key');
+update public.pos_device set verifier_key_salt = default, revoked_at = null where id = 'de71ce00-0000-7000-8000-0000000000a1';
+select isnt((select verifier_key_salt from public.pos_device where id = 'de71ce00-0000-7000-8000-0000000000a1'), (select salt from salt_before), 'a new pairing takes a new salt: a new verifier key');
+select throws_ok($$update public.pos_device set verifier_key_salt = '\x0102' where id = 'de71ce00-0000-7000-8000-0000000000a1'$$, '23514', null, 'a salt is 32 bytes');
+select throws_ok($$update public.pos_device set verifier_key_version = 0 where id = 'de71ce00-0000-7000-8000-0000000000a1'$$, '23514', null, 'versions of the secret are counted from 1');
+select is((select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'pos_device' and column_name ~ 'verifier_key$|token$'), 0::bigint,
+          'no column holds a verifier key or a token');
 
 -- orders -------------------------------------------------------------------------------------------
 -- An order as a device sends it: its own ids, and references to staff, a table and a device the
@@ -356,7 +389,10 @@ select throws_ok($$update public.pos_order_line set void_at = null, void_by = nu
 select throws_ok($$update public.pos_order_line set void_at = '2026-12-01T19:04:00Z', qty = 1 where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line.qty cannot change once written', 'an earlier void does not open the facts of the line');
 select is((select version from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), 10, 'each accepted change raised the version');
 select throws_ok($$delete from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line rows are never deleted', 'a line is never deleted');
+-- TM-265: the lines written above have their superseded_by key waiting for the commit; check it now, as a commit would
+set constraints public.pos_order_line_superseded_by_fkey immediate;
 select throws_ok($$truncate public.pos_order_line$$, '42501', 'pos_order_line rows are never deleted', 'nor all of them');
+set constraints public.pos_order_line_superseded_by_fkey deferred;
 select is(pg_temp.attempt('service_role', $$delete from public.pos_order_line$$), 'ERR 42501 pos_order_line rows are never deleted', 'not by the backend either');
 select throws_ok($$delete from public.pos_check where id = 'c4ec0000-0000-7000-8000-000000000002'$$, '23503', null, 'a check that still has a line cannot be removed');
 
@@ -490,7 +526,8 @@ select is(pg_temp.attempt('postgres', 'truncate public.pos_cash_movement'), 'ERR
 
 -- TM-246: app.is_sync_flags holds the values of tamal_contracts.pos.SyncFlag
 select is(app.sync_flags(), array['totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing', 'business_date_adjusted',
-                                 'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict'], 'the list of flags can be read (a pytest compares it with the contract)');
+                                 'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict', 'identity_unverified'], 'the list of flags can be read (a pytest compares it with the contract)');
+select lives_ok($$update public.pos_order set flags = array['identity_unverified'] where id = '0de70000-0000-7000-8000-000000000001'$$, 'TM-265: an order nothing proves is flagged identity_unverified');
 select is(app.is_sync_flags(app.sync_flags()), true, 'and it is the list the check uses');
 select ok(has_function_privilege('service_role', 'app.sync_flags()', 'execute')
           and not has_function_privilege('authenticated', 'app.sync_flags()', 'execute'),
@@ -554,6 +591,163 @@ select lives_ok($$insert into public.pos_order_event (tenant_id, location_id, or
   ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 'print_rerouted', now(), gen_random_uuid(), gen_random_uuid(), '{"ticket":"kitchen","printer":"Barra","from_printer":"Cocina"}'),
   ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 'reprinted', now(), gen_random_uuid(), gen_random_uuid(), '{"ticket":"receipt"}')$$,
   'a failed, a rerouted and a repeated ticket are events of the order');
+
+-- TM-265: contract v0.4 ---------------------------------------------------------------------------------
+-- a line that replaces another: what it replaces is part of what it is
+select is(pg_temp.line('{"id": "11ae0000-0000-7000-8000-000000000002", "replaces_line_id": "11ae0000-0000-7000-8000-000000000001"}'), 'OK', 'a line names the line it replaces');
+select is(pg_temp.line(jsonb_build_object('replaces_line_id', gen_random_uuid())), 'OK', 'also one the order does not have: it is stored as sent');
+select throws_ok($$update public.pos_order_line set replaces_line_id = '11ae0000-0000-7000-8000-000000000002' where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_order_line.replaces_line_id cannot change once written', 'what a line replaces is fixed, also when it replaced nothing');
+select throws_ok($$update public.pos_order_line set replaces_line_id = null where id = '11ae0000-0000-7000-8000-000000000002'$$, '42501', null, 'and cannot be taken away');
+-- superseded_by: computed by the server on every merge, so it comes and goes
+select lives_ok($$update public.pos_order_line set superseded_by = '11ae0000-0000-7000-8000-000000000002' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'the server marks the line that counts in its place');
+select lives_ok($$update public.pos_order_line set superseded_by = null where id = '11ae0000-0000-7000-8000-000000000001'$$, 'and takes the mark back when a later merge says otherwise');
+select throws_ok($$update public.pos_order_line set superseded_by = '11ae0000-0000-7000-8000-000000000001' where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  '23514', 'new row for relation "pos_order_line" violates check constraint "pos_order_line_superseded_by_other"', 'a line is not superseded by itself');
+update public.pos_order_line set superseded_by = '11ae0000-0000-7000-8000-000000000003' where id = '11ae0000-0000-7000-8000-000000000001';
+select is(pg_temp.line('{"id": "11ae0000-0000-7000-8000-000000000003", "replaces_line_id": "11ae0000-0000-7000-8000-000000000002", "superseded_by": null}'), 'OK', 'a line can be marked before the line that supersedes it is written');
+select lives_ok($$set constraints public.pos_order_line_superseded_by_fkey immediate$$, 'the lines of a push are written in any order: the key is checked at the end');
+select throws_ok($$update public.pos_order_line set superseded_by = gen_random_uuid() where id = '11ae0000-0000-7000-8000-000000000001'$$, '23503', null, 'at the end, a line is superseded by a line that exists');
+select is(pg_temp.line('{"id": "11ae0000-0000-7000-8000-0000000000ff", "order_id": "0de70000-0000-7000-8000-000000000002", "check_id": "c4ec0000-0000-7000-8000-000000000009", "superseded_by": null}'), 'OK', 'a line of another order');
+select throws_ok($$update public.pos_order_line set superseded_by = '11ae0000-0000-7000-8000-0000000000ff' where id = '11ae0000-0000-7000-8000-000000000001'$$, '23503', null, 'and by a line of the same order');
+set constraints public.pos_order_line_superseded_by_fkey deferred;
+-- the proof travels with the authorization it proves
+select lives_ok($$update public.pos_order_line set void_authorized_by = gen_random_uuid(), void_authorization_proof = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'a void carries the proof that its authorizer typed their PIN');
+select throws_ok($$update public.pos_order_line set void_authorization_proof = 'not-a-proof' where id = '11ae0000-0000-7000-8000-000000000001'$$, '23514', null, 'a proof is 32 bytes in base64');
+select throws_ok($$update public.pos_order_line set void_authorization_proof = repeat('A', 44) where id = '11ae0000-0000-7000-8000-000000000001'$$, '23514', null, 'with its padding');
+select throws_ok($$update public.pos_order_line set void_at = '2026-12-01T19:30:00Z', void_authorization_proof = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=' where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_order_line.void_at is kept: only an earlier one replaces it, and it is never cleared', 'the proof is part of the void: a later void does not bring its own');
+select is(pg_temp.line('{"void_at": null, "void_by": null, "void_authorized_by": null, "void_reason_code": null, "void_note": null, "void_was_prepared": null, "void_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'),
+          'ERR 23514', 'a proof with no void is refused');
+select lives_ok($$update public.pos_payment set reversal_authorized_by = gen_random_uuid(), reversal_authorization_proof = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' where id = '9a1d0000-0000-7000-8000-000000000001'$$, 'a reversal carries its proof');
+select throws_ok($$update public.pos_payment set reversal_authorization_proof = 'not-a-proof' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '23514', null, 'in the same form');
+select throws_ok($$update public.pos_payment set reversal_at = '2026-12-01T20:40:00Z', reversal_authorization_proof = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=' where id = '9a1d0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_payment.reversal_at is kept: only an earlier one replaces it, and it is never cleared', 'the proof is part of the reversal');
+select is(pg_temp.pay('{"reversal_at": null, "reversal_by": null, "reversal_authorized_by": null, "reversal_reason_code": null, "reversal_note": null, "reversal_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'),
+          'ERR 23514', 'a proof with no reversal is refused');
+select lives_ok($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, authorized_by, authorization_proof, device_id)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 'cancelled', now(), gen_random_uuid(), gen_random_uuid(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', gen_random_uuid())$$, 'an event carries the proof of who allowed it');
+select throws_ok($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, authorization_proof, device_id)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 'reopened', now(), gen_random_uuid(), 'AAAA', gen_random_uuid())$$, '23514', null, 'in the same form');
+select lives_ok($$insert into public.pos_cash_movement (tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, authorized_by, authorization_proof, device_id)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'withdrawal', 100000, 'bank', now(), gen_random_uuid(), gen_random_uuid(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', gen_random_uuid())$$, 'a cash movement carries the proof of who allowed it');
+select throws_ok($$insert into public.pos_cash_movement (tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, authorization_proof, device_id)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'withdrawal', 100000, 'bank', now(), gen_random_uuid(), ' ', gen_random_uuid())$$, '23514', null, 'and never a blank one');
+
+-- PIN sessions: documents a device pushes, kept as they came
+select lives_ok($$insert into public.pos_pin_session (id, tenant_id, location_id, staff_id, device_id, started_at, proof)
+  values ('51e55000-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', '2026-12-01T18:00:00Z', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')$$, 'a PIN session is stored with the id the device gave it');
+select is((select flags from public.pos_pin_session where id = '51e55000-0000-7000-8000-000000000001'), '{}'::text[], 'a session whose proof checks has no flag');
+select lives_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof, flags)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', gen_random_uuid(), 'de71ce00-0000-7000-8000-0000000000a1', '2026-12-01T18:05:00Z', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=', array['identity_unverified'])$$,
+  'a session whose proof fails, or of a person the server does not know, is stored too, flagged');
+select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof, flags)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', array['made_up'])$$,
+  '23514', 'new row for relation "pos_pin_session" violates check constraint "pos_pin_session_flags_known"', 'it takes only the contract''s flags');
+select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAA')$$, '23514', null, 'its proof has the form of a proof');
+select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', gen_random_uuid(), now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')$$, '23503', null, 'it is of a device that was paired');
+select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
+  values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-0000000000b1', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')$$, '23503', null, 'of the same tenant');
+select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'b1b1b1b1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')$$, '23503', null, 'at a location of the tenant');
+select is((select string_agg(left(proof, 1), ',' order by started_at) from public.pos_pin_session
+           where tenant_id = 'aaaaaaaa-0000-7000-8000-000000000001' and device_id = 'de71ce00-0000-7000-8000-0000000000a1' and staff_id = '57aff000-0000-7000-8000-000000000001'
+             and started_at <= '2026-12-01T20:00:00Z' and '2026-12-01T20:00:00Z' <= started_at + interval '12 hours' and flags = '{}'), 'A',
+          'the proven sessions of a person on a device that cover an instant are found');
+select is((select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'pos_pin_session' and column_name in ('change_seq', 'updated_at', 'version')), 0::bigint,
+          'a PIN session never changes and no device pulls one: no version, no sync number');
+select is(pg_temp.attempt('service_role', $$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')$$), 'OK', 'the backend stores a PIN session');
+select is(pg_temp.attempt('service_role', 'update public.pos_pin_session set flags = flags'), 'ERR 42501 permission denied for table pos_pin_session', 'the backend cannot change one (privilege)');
+select is(pg_temp.attempt('service_role', 'delete from public.pos_pin_session'), 'ERR 42501 permission denied for table pos_pin_session', 'nor delete one');
+select is(pg_temp.attempt('postgres', 'update public.pos_pin_session set flags = flags'), 'ERR 42501 pos_pin_session is append-only', 'the owner role cannot change one (trigger)');
+select is(pg_temp.attempt('postgres', 'delete from public.pos_pin_session'), 'ERR 42501 pos_pin_session is append-only', 'nor delete one');
+select is(pg_temp.attempt('postgres', 'truncate public.pos_pin_session, public.pos_session_token'), 'ERR 42501 pos_pin_session is append-only', 'nor truncate them');
+
+-- the token of a PIN session: minutes long, kept only as its hash
+select lives_ok($$insert into public.pos_session_token (id, tenant_id, location_id, pin_session_id, device_id, staff_id, token_hash, expires_at)
+  values ('70ce0000-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '51e55000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', '57aff000-0000-7000-8000-000000000001', pg_temp.h('session-token-1'), now() + interval '10 minutes')$$, 'a verified PIN session gets a token');
+select lives_ok($$insert into public.pos_session_token (tenant_id, location_id, pin_session_id, device_id, staff_id, token_hash, expires_at)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '51e55000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', '57aff000-0000-7000-8000-000000000001', pg_temp.h('session-token-2'), now() + interval '10 minutes')$$, 'and another when the first runs out, for the same session');
+select throws_ok($$insert into public.pos_session_token (tenant_id, location_id, pin_session_id, device_id, staff_id, token_hash, expires_at)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '51e55000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', '57aff000-0000-7000-8000-000000000001', pg_temp.h('session-token-1'), now() + interval '10 minutes')$$, '23505', null, 'a token hash is used once');
+select throws_ok($$insert into public.pos_session_token (tenant_id, location_id, pin_session_id, device_id, staff_id, token_hash, expires_at)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '51e55000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', '57aff000-0000-7000-8000-000000000001', 'the-token-itself', now() + interval '10 minutes')$$, '23514', null, 'a token is stored as its SHA-256, never as itself');
+select throws_ok($$insert into public.pos_session_token (tenant_id, location_id, pin_session_id, device_id, staff_id, token_hash, expires_at)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '51e55000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', '57aff000-0000-7000-8000-000000000001', pg_temp.h('session-token-3'), now())$$,
+  '23514', 'new row for relation "pos_session_token" violates check constraint "pos_session_token_expires_later"', 'a token ends after it begins');
+select throws_ok($$insert into public.pos_session_token (tenant_id, location_id, pin_session_id, device_id, staff_id, token_hash, expires_at)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', gen_random_uuid(), 'de71ce00-0000-7000-8000-0000000000a1', '57aff000-0000-7000-8000-000000000001', pg_temp.h('session-token-3'), now() + interval '10 minutes')$$, '23503', null, 'it belongs to a PIN session the server has');
+select throws_ok($$insert into public.pos_session_token (tenant_id, location_id, pin_session_id, device_id, staff_id, token_hash, expires_at)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '51e55000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', '57aff000-0000-7000-8000-0000000000b1', pg_temp.h('session-token-3'), now() + interval '10 minutes')$$, '23503', null, 'and to a person of the tenant');
+select is((select count(*) from public.pos_session_token k join public.pos_device d on d.tenant_id = k.tenant_id and d.id = k.device_id
+           where k.token_hash = pg_temp.h('session-token-1') and k.expires_at > now() and d.revoked_at is null), 1::bigint, 'a call finds its token while the device is paired');
+update public.pos_device set revoked_at = now() where id = 'de71ce00-0000-7000-8000-0000000000a1';
+select is((select count(*) from public.pos_session_token k join public.pos_device d on d.tenant_id = k.tenant_id and d.id = k.device_id
+           where k.token_hash = pg_temp.h('session-token-1') and k.expires_at > now() and d.revoked_at is null), 0::bigint, 'un-pairing the device ends its tokens, with no row to change');
+select lives_ok($$delete from public.pos_session_token where expires_at < now() + interval '1 hour'$$, 'the backend deletes tokens that ran out');
+
+-- push keys: what a key stood for and the answer it got
+select lives_ok($$insert into public.pos_push_key (id, tenant_id, location_id, device_id, key_hash, fingerprint, response)
+  values ('9054e000-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', pg_temp.h('key-1'), pg_temp.h('documents-1'), '{"results": [], "server_time": "2026-12-01T20:00:00Z"}')$$,
+  'a push key is stored with the fingerprint of its documents and the answer');
+select is((select expires_at - created_at from public.pos_push_key where id = '9054e000-0000-7000-8000-000000000001'), interval '72 hours', 'it is kept 72 hours');
+select is((select count(*) from public.pos_push_key where tenant_id = 'aaaaaaaa-0000-7000-8000-000000000001' and device_id = 'de71ce00-0000-7000-8000-0000000000a1' and key_hash = pg_temp.h('key-1') and fingerprint = pg_temp.h('documents-1')), 1::bigint,
+          'the same key with the same documents finds its answer');
+select is((select count(*) from public.pos_push_key where tenant_id = 'aaaaaaaa-0000-7000-8000-000000000001' and device_id = 'de71ce00-0000-7000-8000-0000000000a1' and key_hash = pg_temp.h('key-1') and fingerprint <> pg_temp.h('documents-2')), 1::bigint,
+          'the same key with other documents is found too, to answer 409');
+select throws_ok($$insert into public.pos_push_key (tenant_id, location_id, device_id, key_hash, fingerprint, response)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', pg_temp.h('key-1'), pg_temp.h('documents-2'), '{}')$$, '23505', null, 'a device uses a key once');
+select lives_ok($$insert into public.pos_push_key (tenant_id, location_id, device_id, key_hash, fingerprint, response)
+  select tenant_id, location_id, id, pg_temp.h('key-1'), pg_temp.h('documents-1'), '{}' from public.pos_device where tenant_id = 'aaaaaaaa-0000-7000-8000-000000000001' and location_id = 'a2a2a2a2-0000-7000-8000-000000000002'$$,
+  'another device may use the same key');
+select throws_ok($$insert into public.pos_push_key (tenant_id, location_id, device_id, key_hash, fingerprint, response)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', 'my-key', pg_temp.h('documents-2'), '{}')$$, '23514', null, 'a key is stored as its hash');
+select throws_ok($$insert into public.pos_push_key (tenant_id, location_id, device_id, key_hash, fingerprint, response)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', pg_temp.h('key-2'), pg_temp.h('documents-2'), '[]')$$, '23514', null, 'the answer is a PushResponse');
+select throws_ok($$insert into public.pos_push_key (tenant_id, location_id, device_id, key_hash, fingerprint, response)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', gen_random_uuid(), pg_temp.h('key-2'), pg_temp.h('documents-2'), '{}')$$, '23503', null, 'a key belongs to a paired device');
+select throws_ok($$update public.pos_push_key set response = '{"results": [1]}' where id = '9054e000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_push_key.response cannot change once written', 'the answer a key got never changes');
+select throws_ok($$update public.pos_push_key set fingerprint = pg_temp.h('documents-2') where id = '9054e000-0000-7000-8000-000000000001'$$, '42501', null, 'nor what it stood for');
+select lives_ok($$delete from public.pos_push_key where expires_at < now() + interval '73 hours'$$, 'the backend deletes keys that expired');
+
+-- wrong pairing codes: five in ten minutes from one address, and a ceiling for all addresses together
+create function pg_temp.addr(x text) returns text language sql as $$ select encode(sha256(x::bytea), 'hex') $$;
+create function pg_temp.fail_at(x text, ago interval) returns void language sql as $$
+  insert into public.device_pairing_failure (address, failed_at) values (pg_temp.addr(x), now() - ago) $$;
+select is(app.pairing_wait(pg_temp.addr('a')), 0, 'an address with no wrong code may try');
+select app.pairing_failed(pg_temp.addr('a')), app.pairing_failed(pg_temp.addr('a')), app.pairing_failed(pg_temp.addr('a')), app.pairing_failed(pg_temp.addr('a'));
+select is(app.pairing_wait(pg_temp.addr('a')), 0, 'after four wrong codes it may still try');
+select app.pairing_failed(pg_temp.addr('a'));
+select is(app.pairing_wait(pg_temp.addr('a')), 600, 'after the fifth it waits until the oldest is ten minutes old');
+select is(app.pairing_wait(pg_temp.addr('b')), 0, 'another address is not held back');
+select is(app.pairing_wait(pg_temp.addr('a'), 6), 0, 'the limit is a setting');
+select is(app.pairing_wait(pg_temp.addr('a'), 5, '20 minutes'), 1200, 'and so is the window');
+delete from public.device_pairing_failure;
+select pg_temp.fail_at('a', '9 minutes 30 seconds'), pg_temp.fail_at('a', '8 minutes'), pg_temp.fail_at('a', '7 minutes'), pg_temp.fail_at('a', '6 minutes'), pg_temp.fail_at('a', '10 seconds');
+select is(app.pairing_wait(pg_temp.addr('a')), 30, 'the wait is what is left until the oldest of the five is ten minutes old');
+update public.device_pairing_failure set failed_at = now() - interval '10 minutes 1 second' where failed_at < now() - interval '9 minutes';
+select is(app.pairing_wait(pg_temp.addr('a')), 0, 'once it is, four are left in the window and the address may try');
+select app.pairing_failed(pg_temp.addr('a'));
+select is(app.pairing_wait(pg_temp.addr('a')), 120, 'a fifth again: now the oldest in the window is the one of eight minutes ago');
+select app.pairing_succeeded(pg_temp.addr('a'));
+select is((select count(*) from public.device_pairing_failure where address = pg_temp.addr('a')), 0::bigint, 'a right code forgets the wrong ones of its address');
+select is(app.pairing_wait(pg_temp.addr('a')), 0, 'and it may try');
+delete from public.device_pairing_failure;
+insert into public.device_pairing_failure (address, failed_at)
+  select pg_temp.addr('n' || n), now() - case when n = 1 then interval '9 minutes' else interval '4 minutes' end from generate_series(1, 200) n;
+select is(app.pairing_wait(pg_temp.addr('fresh')), 60, 'two hundred wrong codes from two hundred addresses: everyone waits, also an address that never failed');
+select is(app.pairing_wait(pg_temp.addr('fresh'), 5, '10 minutes', 201), 0, 'the ceiling for all addresses is a setting too');
+select pg_temp.fail_at('old', '2 days');
+select app.pairing_failed(pg_temp.addr('z'));
+select is((select count(*) from public.device_pairing_failure where failed_at < now() - interval '1 day'), 0::bigint, 'failures older than a day are dropped as new ones come');
+select throws_ok($$insert into public.device_pairing_failure (address) values ('203.0.113.7')$$, '23514', null, 'an address is stored as a keyed hash, never as itself');
+select ok(has_function_privilege('service_role', 'app.pairing_wait(text, int, interval, int)', 'execute')
+          and has_function_privilege('service_role', 'app.pairing_failed(text)', 'execute')
+          and has_function_privilege('service_role', 'app.pairing_succeeded(text)', 'execute'), 'the backend counts pairing tries');
+select is(pg_temp.attempt('service_role', $$select app.pairing_wait(repeat('0', 64)), app.pairing_failed(repeat('0', 64)), app.pairing_succeeded(repeat('0', 64))$$), 'OK', 'with the privileges it has');
 
 -- sync -------------------------------------------------------------------------------------------------
 -- A fresh location, so the numbers below are exact.

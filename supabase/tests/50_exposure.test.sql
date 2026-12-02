@@ -87,6 +87,8 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_order_event:no_row_mutation,no_truncate,touch_sync_order_ins',
             'pos_order_line:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
             'pos_payment:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
+            'pos_pin_session:no_row_mutation,no_truncate',
+            'pos_push_key:guard_fixed_columns',
             'pos_shift:guard_fact_update,touch_sync',
             'staff:staff_push_active',
             'staff_location:staff_location_mirror_active',
