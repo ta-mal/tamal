@@ -29,6 +29,7 @@ from tamal_contracts.sync import (
     PushRequest,
     PushResponse,
     PushResult,
+    as_json,
 )
 
 QTY = TypeAdapter(Qty)
@@ -446,9 +447,9 @@ def test_what_v0_4_added_to_the_documents() -> None:
         id=UUID(int=1), staff_id=STAFF, device_id=DEVICE, started_at=T0, proof=proof
     )
     request = PushRequest(
-        device_id=DEVICE, location_id=UUID(int=3), sent_at=T0, pin_sessions=[session]
+        device_id=DEVICE, location_id=UUID(int=3), sent_at=T0, pin_sessions=as_json([session])
     )
-    assert request.pin_sessions == [session] and PushRequest.model_fields["pin_sessions"]
+    assert request.pin_sessions == [session.model_dump(mode="json")]  # checked one by one later
     assert {"identity_unverified", "sync_conflict"} <= {flag.value for flag in p.SyncFlag}
     assert {"code", "message"} <= set(PushResult.model_fields)
     assert "tenant" in PosSnapshot.model_fields

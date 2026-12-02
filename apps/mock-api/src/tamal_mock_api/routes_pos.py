@@ -1,6 +1,7 @@
 """The POS device's three calls, and the back office's read-only view of what was sold."""
 
 import datetime as dt
+import json
 from typing import Annotated
 from uuid import UUID
 
@@ -144,7 +145,9 @@ def push_pos_changes(
     key. A sale that already happened is never refused: when something looks wrong the
     document is stored and comes back with flags for a manager. A push gives no cursor: pull
     next, from the cursor you already hold, to get the merged documents back. An app below
-    the minimum version may still push: this operation never answers `426`."""
+    the minimum version may still push: this operation never answers `426`. Each document is
+    checked on its own: one that does not pass the models comes back `rejected` (code
+    `invalid`) and the others are merged anyway."""
     if int(request.headers.get("content-length", "0")) > MAX_PUSH_BYTES:
         raise ApiError(
             413,
@@ -152,8 +155,9 @@ def push_pos_changes(
             f"a push is at most {MAX_PUSH_BYTES} bytes",
             "El envío es demasiado grande.",
         )
-    # The key stands for the documents: the time of the attempt is not part of them.
-    documents = body.model_dump_json(exclude={"sent_at"})
+    # The key stands for the documents: the time of the attempt is not part of them. They are
+    # compared as JSON with sorted keys, so the same documents always match, also a rejected one.
+    documents = json.dumps(body.model_dump(mode="json", exclude={"sent_at"}), sort_keys=True)
     if idempotency_key is not None:
         before = _PUSHED.get((caller.device.id, idempotency_key))
         if before is not None and before[0] != documents:

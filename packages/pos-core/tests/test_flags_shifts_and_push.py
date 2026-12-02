@@ -44,7 +44,7 @@ from pos_documents import (
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
-from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushRequest
+from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushRequest, as_json
 from tamal_pos_core import (
     PushContext,
     StoredDocuments,
@@ -430,14 +430,20 @@ def test_a_cash_movement_of_another_locations_shift_is_rejected() -> None:
 # A whole push -------------------------------------------------------------------------------
 
 
-def push(*documents: p.Order | p.Shift | p.CashMovement, location_id: UUID = LOC) -> PushRequest:
+def push(
+    *documents: p.Order | p.Shift | p.CashMovement,
+    location_id: UUID = LOC,
+    device_id: UUID | None = None,
+    pin_sessions: list[p.PinSession] | None = None,
+) -> PushRequest:
     return PushRequest(
-        device_id=uid(0, 20),
+        device_id=device_id or uid(0, 20),
         location_id=location_id,
         sent_at=at(0),
-        orders=[x for x in documents if isinstance(x, p.Order)],
-        shifts=[x for x in documents if isinstance(x, p.Shift)],
-        cash_movements=[x for x in documents if isinstance(x, p.CashMovement)],
+        pin_sessions=as_json(pin_sessions or []),
+        orders=as_json(x for x in documents if isinstance(x, p.Order)),
+        shifts=as_json(x for x in documents if isinstance(x, p.Shift)),
+        cash_movements=as_json(x for x in documents if isinstance(x, p.CashMovement)),
     )
 
 
@@ -463,6 +469,69 @@ def test_a_push_answers_one_result_per_document() -> None:
     ]
     assert [r.id for r in merged.results] == [uid(8, 1), uid(9, 1), uid(5, 1), uid(5, 2)]
     assert (len(merged.orders), len(merged.shifts), len(merged.cash_movements)) == (1, 1, 2)
+
+
+def _broken(document: p.Order | p.Shift | p.CashMovement | p.PinSession) -> dict[str, Any]:
+    """The document as a device would send it, with one field the models refuse."""
+    raw = document.model_dump(mode="json")
+    raw["surprise"] = "Juan Pérez"  # an unknown field; its value is never echoed
+    return raw
+
+
+def test_one_document_that_fails_the_models_does_not_drop_the_rest() -> None:
+    good, bad = order([line(1)]), order([line(1)], id=uid(9, 2))
+    raw = PushRequest.model_validate(
+        push(good, shift(), cash(1)).model_dump(mode="json")
+        | {
+            "orders": [good.model_dump(mode="json"), _broken(bad)],
+            "cash_movements": [_broken(cash(1)), cash(2).model_dump(mode="json")],
+        }
+    )
+    merged = merge_push(raw, StoredDocuments(), CTX)
+    assert [(r.entity, r.id, r.outcome, r.code) for r in merged.results] == [
+        (PushEntity.shift, uid(8, 1), PushOutcome.applied, None),
+        (PushEntity.order, good.id, PushOutcome.applied, None),
+        (PushEntity.order, bad.id, PushOutcome.rejected, PushRejection.invalid),
+        (PushEntity.cash_movement, uid(5, 1), PushOutcome.rejected, PushRejection.invalid),
+        (PushEntity.cash_movement, uid(5, 2), PushOutcome.applied, None),
+    ]
+    assert [x.id for x in merged.orders] == [good.id]
+    assert [x.id for x in merged.cash_movements] == [uid(5, 2)]
+    rejected = [r for r in merged.results if r.code is PushRejection.invalid]
+    assert all(r.message and "surprise" in r.message for r in rejected)
+    assert not any("Juan" in (r.message or "") for r in merged.results)
+    # the same push again answers the same: the good ones are now unchanged
+    held = store(StoredDocuments(), raw)
+    again = merge_push(raw, held, CTX)
+    assert [r.outcome for r in again.results] == [
+        PushOutcome.unchanged,
+        PushOutcome.unchanged,
+        PushOutcome.rejected,
+        PushOutcome.rejected,
+        PushOutcome.unchanged,
+    ]
+
+
+def test_a_pin_session_that_fails_the_models_leaves_its_work_unverified() -> None:
+    ana = pin_session(1, WAITER, t=0)
+    mine = order([line(1, by=WAITER)], events=[event(1, "opened", by=WAITER)])
+    request = PushRequest.model_validate(
+        push_with([], mine).model_dump(mode="json") | {"pin_sessions": [_broken(ana)]}
+    )
+    merged = merge_push(request, StoredDocuments(), CHECKED)
+    assert [(r.entity, r.outcome, r.code, r.flags) for r in merged.results] == [
+        (PushEntity.pin_session, PushOutcome.rejected, PushRejection.invalid, []),
+        (PushEntity.order, PushOutcome.applied, None, [SyncFlag.identity_unverified]),
+    ]
+    assert merged.pin_sessions == []
+
+
+def test_a_push_for_another_location_names_even_its_broken_documents() -> None:
+    raw = PushRequest.model_validate(
+        push(location_id=OTHER_LOC).model_dump(mode="json") | {"orders": [_broken(order([]))]}
+    )
+    (result,) = merge_push(raw, StoredDocuments(), CTX).results
+    assert (result.entity, result.code) == (PushEntity.order, PushRejection.wrong_location)
 
 
 def test_pushing_the_same_batch_twice_gives_the_same_result_and_no_duplicates() -> None:
@@ -677,7 +746,7 @@ def checked(*documents: Any, stored: StoredDocuments | None = None) -> list[list
 
 
 def push_with(sessions: list[p.PinSession], *documents: Any) -> PushRequest:
-    return push(*documents).model_copy(update={"device_id": DEVICE0, "pin_sessions": sessions})
+    return push(*documents, device_id=DEVICE0, pin_sessions=sessions)
 
 
 def test_work_is_verified_by_the_pin_session_it_was_done_in() -> None:

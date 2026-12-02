@@ -3,6 +3,7 @@
 Today: how the server merges what POS devices push (docs/tamal/03-api-contract.md section 5).
 
     merge_push(request, stored, ctx)         one whole PushRequest
+    check_push(request)                      each pushed document checked on its own
     merge_order(stored, pushed, ctx)         one document at a time
     merge_shift(stored, pushed, ctx)
     merge_cash_movement(stored, pushed, ctx, shift)
@@ -19,7 +20,7 @@ from tamal_pos_core.merge import (
     merge_pin_session,
     merge_shift,
 )
-from tamal_pos_core.push import PushMerge, StoredDocuments, merge_push
+from tamal_pos_core.push import CheckedPush, PushMerge, StoredDocuments, check_push, merge_push
 from tamal_pos_core.shifts import (
     expected_cash_of,
     kitchen_voids,
@@ -29,11 +30,13 @@ from tamal_pos_core.shifts import (
 
 __all__ = [
     "DEFAULT_CLOCK_SKEW_TOLERANCE",
+    "CheckedPush",
     "Merged",
     "PushContext",
     "PushMerge",
     "StoredDocuments",
     "business_date",
+    "check_push",
     "expected_cash_of",
     "kitchen_voids",
     "live_payments_of",

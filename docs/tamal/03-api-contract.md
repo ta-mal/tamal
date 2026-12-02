@@ -1,6 +1,6 @@
-# 03 - Tamal API contract (v0.4)
+# 03 - Tamal API contract (v0.5)
 
-Date: 2026-12-02. Status: **proposed, v0.4**. The POS half was drafted for Guillermo to build
+Date: 2026-12-02. Status: **proposed, v0.5**. The POS half was drafted for Guillermo to build
 against now; the ERP half is a first draft that Arturo owns and will reshape as he implements it.
 
 v0.2 (TM-246) changed the POS documents only: every fact of an order that can change has its
@@ -15,6 +15,12 @@ location (section 5.5). Printing: the receipt header has a trade name and a tax 
 have a `gross`, a line keeps the short name it was sold with, three order events say what
 happened to a ticket, and a shift report names its place and its people (section 5.6). Every
 whole number of a POS document stops at 9,999 (section 4), and the money rules suggest tips.
+
+v0.5 (TM-120, TM-265: Arturo's review of #242) checks a push one document at a time: a
+document that does not pass the models comes back `rejected` with code `invalid` and the rest
+of the push is merged (section 5.2). A line's price with IVA is `price`, like the menu item's,
+so every `unit_price` is pesos without IVA (wire rule 3). An equal split numbers its checks
+1..N (money rule 10).
 
 v0.4 (TM-265) closed what pairing, the outbox and the order screen found. **Who did it**: a
 PIN typed on a shared device leaves a proof the server checks when the work arrives, a PIN
@@ -61,8 +67,9 @@ pnpm generate:api                                      # then rewrite the TypeSc
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
    time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
-6. A request with an unknown field is refused (422). A client must ignore unknown fields in a
-   response, so the server can add fields without breaking old apps.
+6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
+   that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
+   the server can add fields without breaking old apps.
 7. People read Spanish, developers read English: every error carries `message` and `message_es`.
 8. Text in a POS document is never blank: `null`, or at least one character that is not a
    space. The database refuses blank text, so the contract refuses it first.
@@ -450,8 +457,9 @@ restaurant comes near it for any of them, and one limit is one rule to remember.
 amount like the others: an order whose lines do not fit together before the discount is
 `rejected`, whatever the discount leaves of them.
 
-A fact outside its limit does not pass the models: the request answers `422`, and the device
-gets a `MoneyError` before it ever sends it. Facts inside their limits can still add up to an
+A fact outside its limit does not pass the models: in a pushed document that document comes
+back `rejected` with code `invalid` (section 5.2), elsewhere the request answers `422`; the
+device gets a `MoneyError` before it ever sends it. Facts inside their limits can still add up to an
 amount beyond 2^53 - 1; that order is `rejected` (section 5.2). CI checks both sides of every
 limit with both implementations.
 
@@ -597,20 +605,26 @@ A `rejected` result says why twice: `code` for the app, `message` for a develope
 | `wrong_location` | The document, the push itself, or the shift a cash movement points at belongs to another location; or the id is already another location's document. | Nothing to retry. The device is paired to another place than its data says: report it. |
 | `wrong_device` | The push names another device than the one whose token sent it, or a PIN session says it is another device's. | Nothing to retry: a bug, or a copied database. Report it. |
 | `out_of_range` | An amount, or a number the merge would give a check, is beyond what the contract can carry (section 4). | Nothing to retry: show the document to a person. |
+| `invalid` | The document does not pass the contract's models (a closed order without `closed_at`, blank text, two checks with one `seq`, an unknown field, a fact outside its limit). `message` lists the failing fields and the rule each broke; it may name ids and field names the device sent, never free-text values such as names or notes. | Nothing to retry: show the document to a person, and report it (a bug in the client). |
 
 `code` is `null` on every result that is not `rejected`.
 
 **The server never refuses a sale that already happened.** `rejected` is only for a document
-that is malformed or belongs to another location: its `location_id` is not the device's, its id
+that does not pass the models (`invalid`, below) or belongs to another location: its `location_id` is not the device's, its id
 already belongs to another location's document, the push itself names another location or
 another device than the token's (then every document in it is rejected), a cash movement's
 shift is another location's, or its
 amounts (or the number the merge would give one of its checks) are beyond what the contract
 can carry. The same answer is given when the stored document is outside the limits of
-section 4, which only a document stored before those limits can be. A document that does not
-pass the models (a closed order without `closed_at`, blank text, two checks with one `seq`, a
-fact outside its limit) never gets this far:
-the whole push answers `422`, which is a bug in the client, not a sale refused.
+section 4, which only a document stored before those limits can be.
+
+Each document of a push is checked on its own. One that does not pass the models comes back
+`rejected` with code `invalid`, in its place among the results, and every other document of the
+push is merged as usual: one bad order never drops the good sales sent with it. A PIN session
+that is `invalid` stands behind nothing, so the work done in it is flagged
+`identity_unverified`. The whole push answers `422` only when the envelope is wrong
+(`device_id`, `location_id`, `sent_at`, an unknown field, a list over its limit) or a document
+has no readable `id` (a UUID), because no result could name it: both are bugs in the client.
 Everything else is stored and flagged:
 
 | Flag | Kind | Meaning |
@@ -718,9 +732,11 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
 7. **A closed order has `closed_at`, a cancelled one `cancelled_at`.** A reopening raises
    `reopen_count` and adds a `reopened` event.
 8. **No blank text.** Send `null`, not `""` or spaces, in a name, a label, a reference or a
-   note. A blank is a `422` for the whole push.
-9. **Push whole documents, and repeat freely.** A push is safe to send twice. A `422` or a
-   `rejected` is a bug to report, not something to retry; a `rejected` result's `code` says
+   note. A document with a blank comes back `rejected` (`invalid`); the rest of the push is
+   merged.
+9. **Push whole documents, and repeat freely.** A push is safe to send twice. A `422` (the
+   envelope, or a document with no readable `id`) or a `rejected` is a bug to report, not
+   something to retry; a `rejected` result's `code` says
    which. Send an `Idempotency-Key` that is the same for every attempt at the same documents
    and new when the documents change. Keep each push under the size limit (section 5). Obey
    `Retry-After`. An app below the minimum version still pushes; a `426` only ever comes from

@@ -31,7 +31,14 @@ from tamal_contracts.pos import (
     ShiftReport,
     ShiftStatus,
 )
-from tamal_contracts.sync import Changes, PosSettings, PullChanges, PushRequest, PushResult
+from tamal_contracts.sync import (
+    Changes,
+    PosSettings,
+    PullChanges,
+    PushRequest,
+    PushResult,
+    as_json,
+)
 from tamal_mock_api import demo
 from tamal_pos_core import (
     PushContext,
@@ -77,9 +84,9 @@ class PosState:
             device_id=demo.DEVICE,
             location_id=demo.LOC,
             sent_at=demo.at(14),
-            orders=demo.ORDERS,
-            shifts=[demo.OPEN_SHIFT],
-            cash_movements=demo.CASH_MOVEMENTS,
+            orders=as_json(demo.ORDERS),
+            shifts=as_json([demo.OPEN_SHIFT]),
+            cash_movements=as_json(demo.CASH_MOVEMENTS),
         )
         self.push(seed, received_at=None)
         # The demo is where every cursor starts: sequence 0.

@@ -28,6 +28,7 @@ from tamal_contracts.sync import (
     PushRejection,
     PushRequest,
     PushResponse,
+    as_json,
 )
 from tamal_mock_api import demo, export_openapi
 from tamal_mock_api import devices as mock_devices
@@ -299,7 +300,7 @@ def _push(*orders: p.Order) -> PushResponse:
         device_id=demo.DEVICE_2,
         location_id=demo.LOC,
         sent_at=dt.datetime.now(dt.UTC),
-        orders=list(orders),
+        orders=as_json(orders),
     )
     response = client.post(
         "/v1/pos/sync/push",
@@ -374,6 +375,64 @@ def test_a_sale_with_wrong_totals_is_stored_and_flagged() -> None:
     assert stored["totals"]["total"] == order.totals.total and stored["flags"] == [
         "totals_mismatch"
     ]
+
+
+def _post_push(*orders: dict[str, Any], key: str | None = None) -> Any:
+    body = {
+        "device_id": str(demo.DEVICE_2),
+        "location_id": str(demo.LOC),
+        "sent_at": dt.datetime.now(dt.UTC).isoformat(),
+        "orders": list(orders),
+    }
+    return client.post(
+        "/v1/pos/sync/push", json=body, headers={"Idempotency-Key": key} if key else {}
+    )
+
+
+def test_one_bad_order_does_not_drop_the_good_one() -> None:
+    cursor = client.get("/v1/pos/snapshot", params={"location_id": LOC}).json()["cursor"]
+    good = _new_order()
+    bad = _new_order().model_dump(mode="json")
+    bad["status"] = "closed"  # a closed order without `closed_at`
+
+    response = _post_push(good.model_dump(mode="json"), bad, key="one-bad")
+    assert response.status_code == 200, response.text
+    results = PushResponse.model_validate(response.json()).results
+    assert [(r.id, r.outcome, r.code) for r in results] == [
+        (good.id, PushOutcome.applied, None),
+        (UUID(bad["id"]), PushOutcome.rejected, PushRejection.invalid),
+    ]
+    assert results[1].message and "closed_at" in results[1].message
+
+    pulled = client.get("/v1/pos/sync/pull", params={"location_id": LOC, "cursor": cursor}).json()
+    assert [o["id"] for o in pulled["changes"]["orders"]] == [str(good.id)]
+    assert client.get(f"/v1/orders/{bad['id']}").status_code == 404
+
+    # the same push under the same key, its keys in another order: the first answer again
+    shuffled = dict(reversed(list(bad.items())))
+    again = _post_push(good.model_dump(mode="json"), shuffled, key="one-bad")
+    assert again.json() == response.json()
+    # without a key the merge makes it harmless: the good one is unchanged, the bad one still out
+    plain = PushResponse.model_validate(_post_push(good.model_dump(mode="json"), bad).json())
+    assert [r.outcome for r in plain.results] == [PushOutcome.unchanged, PushOutcome.rejected]
+
+
+def test_an_order_without_a_readable_id_fails_the_whole_push() -> None:
+    nameless = _new_order().model_dump(mode="json")
+    del nameless["id"]
+    response = _post_push(_new_order().model_dump(mode="json"), nameless)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
+def test_the_published_push_still_shows_whole_documents() -> None:
+    push = SPEC["components"]["schemas"]["PushRequest"]["properties"]
+    assert push["orders"]["items"] == {"$ref": "#/components/schemas/Order"}
+    assert push["shifts"]["items"] == {"$ref": "#/components/schemas/Shift"}
+    assert push["cash_movements"]["items"] == {"$ref": "#/components/schemas/CashMovement"}
+    assert push["pin_sessions"]["items"] == {"$ref": "#/components/schemas/PinSession"}
+    rejection = SPEC["components"]["schemas"]["PushRejection"]["enum"]
+    assert "invalid" in rejection
 
 
 def test_two_devices_push_the_same_order() -> None:
@@ -505,7 +564,7 @@ def test_a_push_gives_no_cursor_and_the_next_pull_misses_nothing() -> None:
         device_id=demo.DEVICE,
         location_id=demo.LOC,
         sent_at=dt.datetime.now(dt.UTC),
-        orders=[own],
+        orders=as_json([own]),
     )
     answer = client.post(
         "/v1/pos/sync/push",
@@ -773,7 +832,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.4.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.5.0"
     assert health.min_app_version == "0.1.0"
 
 
@@ -889,8 +948,8 @@ def test_who_did_it_is_checked_for_a_paired_device_when_its_work_arrives() -> No
             device_id=pairing.device.id,
             location_id=demo.LOC,
             sent_at=dt.datetime.now(dt.UTC),
-            pin_sessions=sessions,
-            orders=[order],
+            pin_sessions=as_json(sessions),
+            orders=as_json([order]),
         )
         return client.post(
             "/v1/pos/sync/push", content=body.model_dump_json(), headers=_as(pairing) | JSON | more
@@ -923,7 +982,7 @@ def test_a_push_can_be_repeated_under_one_key() -> None:
             device_id=demo.DEVICE_2,
             location_id=demo.LOC,
             sent_at=dt.datetime.now(dt.UTC),
-            orders=list(orders),
+            orders=as_json(orders),
         )
         return client.post(
             "/v1/pos/sync/push",
@@ -959,7 +1018,7 @@ def test_a_push_over_the_byte_limit_is_refused_whole() -> None:
         device_id=demo.DEVICE_2,
         location_id=demo.LOC,
         sent_at=dt.datetime.now(dt.UTC),
-        orders=[padded.model_copy(update={"events": events})],
+        orders=as_json([padded.model_copy(update={"events": events})]),
     ).model_dump_json()
     assert len(body.encode()) > MAX_PUSH_BYTES == 1_048_576
     answer = client.post("/v1/pos/sync/push", content=body, headers=JSON)
@@ -981,7 +1040,7 @@ def test_an_app_too_old_must_update_and_may_still_push_what_it_sold() -> None:
         device_id=demo.DEVICE_2,
         location_id=demo.LOC,
         sent_at=dt.datetime.now(dt.UTC),
-        orders=[_new_order()],
+        orders=as_json([_new_order()]),
     )
     pushed = client.post("/v1/pos/sync/push", content=body.model_dump_json(), headers=JSON | old)
     assert pushed.status_code == 200 and pushed.json()["results"][0]["outcome"] == "applied"

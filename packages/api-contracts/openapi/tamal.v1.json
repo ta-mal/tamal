@@ -8337,13 +8337,15 @@
         "enum": [
           "wrong_location",
           "wrong_device",
-          "out_of_range"
+          "out_of_range",
+          "invalid"
         ],
         "title": "PushRejection",
         "type": "string"
       },
       "PushRequest": {
         "additionalProperties": false,
+        "description": "The envelope is checked strictly: an error in it, or a document with no readable `id`,\nanswers 422 for the whole push. Each document is then checked on its own: one that does\nnot pass the models comes back `rejected` with code `invalid`, and the rest is merged.",
         "properties": {
           "cash_movements": {
             "default": [],
@@ -8469,7 +8471,7 @@
                 "type": "null"
               }
             ],
-            "description": "The same in words, for a developer. Not for a screen.",
+            "description": "The same in words, for a developer. Not for a screen. For `invalid`: the fields that failed and the rule each broke. It may name ids and field names the device sent, never free-text values such as names or notes.",
             "title": "Message"
           },
           "outcome": {
@@ -12300,7 +12302,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -26466,7 +26468,7 @@
     },
     "/v1/pos/sync/push": {
       "post": {
-        "description": "Whole documents, merged by id on the server. Safe to send twice, with or without a\nkey. A sale that already happened is never refused: when something looks wrong the\ndocument is stored and comes back with flags for a manager. A push gives no cursor: pull\nnext, from the cursor you already hold, to get the merged documents back. An app below\nthe minimum version may still push: this operation never answers `426`.",
+        "description": "Whole documents, merged by id on the server. Safe to send twice, with or without a\nkey. A sale that already happened is never refused: when something looks wrong the\ndocument is stored and comes back with flags for a manager. A push gives no cursor: pull\nnext, from the cursor you already hold, to get the merged documents back. An app below\nthe minimum version may still push: this operation never answers `426`. Each document is\nchecked on its own: one that does not pass the models comes back `rejected` (code\n`invalid`) and the others are merged anyway.",
         "operationId": "push_pos_changes",
         "parameters": [
           {
