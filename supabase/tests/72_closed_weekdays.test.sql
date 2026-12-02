@@ -54,6 +54,11 @@ select set_eq(format($$select day from app.open_location_days(array[%L, %L]::uui
                        where location_id = %L$$, :'CENTRO', :'POLANCO', :'POLANCO'),
               $$select d::date from generate_series('2026-10-05'::date, '2026-10-11', '1 day') d$$,
               'Polanco keeps its Monday');
+select set_config('app.today', '2026-10-08', true);
+select set_eq(format($$select day from app.open_location_days(array[%L]::uuid[], '2026-10-05', '2026-10-11')$$, :'POLANCO'),
+              $$select d::date from generate_series('2026-10-05'::date, '2026-10-07', '1 day') d$$,
+              'a day is owed only before the location''s own today');
+select set_config('app.today', '', true);
 select is((select count(*) from app.open_location_days(array[:'CENTRO']::uuid[], '2026-10-11', '2026-10-05')), 0::bigint,
           'an empty range has no days');
 

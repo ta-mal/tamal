@@ -12,18 +12,32 @@ from uuid import UUID
 from mermia_api.agent.broker import Broker
 from mermia_api.agent.router import Match, menu, route
 from mermia_api.agent.templates import no_data, render
-from mermia_contracts.agent import AgentRequest, AgentResponse, AgentRoute, TextMsg
+from mermia_contracts.agent import (
+    AgentRequest,
+    AgentResponse,
+    AgentRoute,
+    PendingAction,
+    TextMsg,
+    parse_pending_action,
+)
 from mermia_contracts.rpc import RPCS, RpcEnvelope, RpcErrorCode
 
 logger = logging.getLogger(__name__)
 
 RpcCall = Callable[[str, dict[str, Any]], RpcEnvelope[Any]]
+PendingHandler = Callable[[AgentRequest, PendingAction], AgentResponse]
+"""Answers a tap on a pending change's button (pc:<id>:<verb>): the confirmation service."""
 
 UNAVAILABLE = "No pude consultar eso ahora, inténtalo en un momento."
 
 
 def answer(
-    request: AgentRequest, *, locations: Mapping[UUID, str], rpc: RpcCall, broker: Broker
+    request: AgentRequest,
+    *,
+    locations: Mapping[UUID, str],
+    rpc: RpcCall,
+    broker: Broker,
+    pending: PendingHandler,
 ) -> AgentResponse:
     """Answers one message. `locations` names exactly the request's locations (the channel layer
     loads them); a mismatch is a caller bug and must not be answered with a wrong scope."""
@@ -32,8 +46,12 @@ def answer(
     match = None
     if request.input.type == "text":
         match = route(request.input.text, locations)
-    elif request.input.type == "action" and request.input.action_id in menu(locations):
-        _, match = menu(locations)[request.input.action_id]
+    elif request.input.type == "action":
+        action = parse_pending_action(request.input.action_id)
+        if action is not None:  # a Confirmar tap never reaches the LLM
+            return pending(request, action)
+        if request.input.action_id in menu(locations):
+            _, match = menu(locations)[request.input.action_id]
     if match is None:
         return broker(request, locations)
     return _template(match, locations, rpc)

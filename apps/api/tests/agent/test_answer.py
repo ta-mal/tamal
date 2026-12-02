@@ -11,7 +11,13 @@ import pytest
 
 from mermia_api.agent import answer
 from mermia_api.agent.broker import StubBroker
-from mermia_contracts.agent import AgentRequest, AgentResponse, ChoicesMsg, TextMsg
+from mermia_contracts.agent import (
+    AgentRequest,
+    AgentResponse,
+    ChoicesMsg,
+    PendingAction,
+    TextMsg,
+)
 from mermia_contracts.rpc import RpcEnvelope
 
 UNAVAILABLE = "No pude consultar eso ahora, inténtalo en un momento."
@@ -28,6 +34,10 @@ def _request(locations: dict[UUID, str], input: dict[str, Any]) -> AgentRequest:
             "input": input,
         }
     )
+
+
+def _no_pending(request: AgentRequest, action: PendingAction) -> AgentResponse:
+    raise AssertionError("no pending-change tap in this test")
 
 
 def _text(locations: dict[UUID, str], text: str) -> AgentRequest:
@@ -58,9 +68,10 @@ def test_a_matched_question_is_answered_by_a_template(
         locations=el_guero,
         rpc=fake_rpc,
         broker=counting_broker,
+        pending=_no_pending,
     )
     assert response.route == "template"
-    assert _reply_text(response).startswith("Ayer en tus 2 sucursales vendiste $184,320.50.")
+    assert _reply_text(response).startswith("Ayer en todas tus sucursales vendiste $184,320.50.")
     assert fake_rpc.calls == [("get_sales_summary", {"period": "yesterday"})]
     assert counting_broker.calls == []
 
@@ -69,7 +80,6 @@ def test_a_matched_question_is_answered_by_a_template(
     "input",
     [
         {"type": "text", "text": "¿qué vino me recomiendas?"},
-        {"type": "action", "action_id": f"pc:{uuid4()}:approve"},
         {"type": "action", "action_id": "row:3"},
         {"type": "media", "raw_file_id": str(uuid4())},
     ],
@@ -78,7 +88,9 @@ def test_everything_else_goes_to_the_broker_unchanged(
     input: dict[str, Any], el_guero: dict[UUID, str], fake_rpc: Any, counting_broker: Any
 ) -> None:
     request = _request(el_guero, input)
-    response = answer(request, locations=el_guero, rpc=fake_rpc, broker=counting_broker)
+    response = answer(
+        request, locations=el_guero, rpc=fake_rpc, broker=counting_broker, pending=_no_pending
+    )
     assert response.route == "haiku"  # what the counting broker answers
     assert counting_broker.calls == [(request, el_guero)]
     assert fake_rpc.calls == []
@@ -89,7 +101,9 @@ def test_locations_must_be_the_requests_locations(
 ) -> None:
     request = _text({next(iter(el_guero)): "Centro"}, "¿cuánto vendí ayer?")
     with pytest.raises(ValueError, match="location_ids"):
-        answer(request, locations=el_guero, rpc=fake_rpc, broker=counting_broker)
+        answer(
+            request, locations=el_guero, rpc=fake_rpc, broker=counting_broker, pending=_no_pending
+        )
 
 
 def test_no_data_gets_a_template_reply(
@@ -101,6 +115,7 @@ def test_no_data_gets_a_template_reply(
         locations=el_guero,
         rpc=fake_rpc,
         broker=counting_broker,
+        pending=_no_pending,
     )
     assert response.route == "template"
     assert _reply_text(response) == "No tengo datos de ayer todavía."
@@ -125,6 +140,7 @@ def test_other_failures_get_the_fixed_fallback_reply(
             locations=el_guero,
             rpc=fake_rpc,
             broker=counting_broker,
+            pending=_no_pending,
         )
     assert response.route == "fallback"
     assert _reply_text(response) == UNAVAILABLE
@@ -142,6 +158,7 @@ def test_data_that_does_not_fit_gets_the_fallback_reply(
         locations=el_guero,
         rpc=fake_rpc,
         broker=counting_broker,
+        pending=_no_pending,
     )
     assert response.route == "fallback"
     assert _reply_text(response) == UNAVAILABLE
@@ -192,7 +209,9 @@ def test_each_menu_tap_runs_its_template(
     counting_broker: Any,
 ) -> None:
     request = _request(el_guero, {"type": "action", "action_id": action_id})
-    response = answer(request, locations=el_guero, rpc=fake_rpc, broker=counting_broker)
+    response = answer(
+        request, locations=el_guero, rpc=fake_rpc, broker=counting_broker, pending=_no_pending
+    )
     assert response.route == "template"
     assert fake_rpc.calls == [call]
     assert counting_broker.calls == []
@@ -202,7 +221,7 @@ def test_an_unknown_menu_tap_goes_to_the_broker(
     el_guero: dict[UUID, str], fake_rpc: Any, counting_broker: Any
 ) -> None:
     request = _request(el_guero, {"type": "action", "action_id": "tpl:foo"})
-    answer(request, locations=el_guero, rpc=fake_rpc, broker=counting_broker)
+    answer(request, locations=el_guero, rpc=fake_rpc, broker=counting_broker, pending=_no_pending)
     assert len(counting_broker.calls) == 1
     assert fake_rpc.calls == []
 
@@ -212,7 +231,7 @@ def test_a_location_ranking_tap_from_a_one_location_user_goes_to_the_broker(
 ) -> None:
     centro = {UUID("705e8e51-376b-5785-adbb-405eff4e2a22"): "Centro"}
     request = _request(centro, {"type": "action", "action_id": "tpl:compare_locations"})
-    answer(request, locations=centro, rpc=fake_rpc, broker=counting_broker)
+    answer(request, locations=centro, rpc=fake_rpc, broker=counting_broker, pending=_no_pending)
     assert len(counting_broker.calls) == 1
     assert fake_rpc.calls == []
 
@@ -237,6 +256,7 @@ def test_no_data_on_a_comparison_names_the_weeks(
         locations=el_guero,
         rpc=fake_rpc,
         broker=counting_broker,
+        pending=_no_pending,
     )
     assert response.route == "template"
     assert _reply_text(response) == "No tengo datos completos para comparar esas semanas."
@@ -251,6 +271,7 @@ def test_no_data_without_a_period(
         locations=el_guero,
         rpc=fake_rpc,
         broker=counting_broker,
+        pending=_no_pending,
     )
     assert response.route == "template"
     assert _reply_text(response) == "Todavía no tengo datos."
@@ -272,7 +293,30 @@ def test_no_data_on_a_margin_ranking_means_no_costs(
     # real SQL: no_data "No costed dish sales for the period" when no dish has a cost yet
     fake_rpc.answers["get_top_dishes"] = _error("no_data")
     response = answer(
-        _text(el_guero, text), locations=el_guero, rpc=fake_rpc, broker=counting_broker
+        _text(el_guero, text),
+        locations=el_guero,
+        rpc=fake_rpc,
+        broker=counting_broker,
+        pending=_no_pending,
     )
     assert response.route == "template"
     assert _reply_text(response) == reply
+
+
+def test_a_confirm_tap_goes_to_the_confirmation_handler_never_the_broker(
+    el_guero: dict[UUID, str], fake_rpc: Any, counting_broker: Any
+) -> None:
+    change = uuid4()
+    taps: list[PendingAction] = []
+
+    def pending(request: AgentRequest, action: PendingAction) -> AgentResponse:
+        taps.append(action)
+        return AgentResponse(messages=[TextMsg(kind="text", text="Listo.")], route="handler")
+
+    request = _request(el_guero, {"type": "action", "action_id": f"pc:{change}:approve"})
+    response = answer(
+        request, locations=el_guero, rpc=fake_rpc, broker=counting_broker, pending=pending
+    )
+    assert response.route == "handler"
+    assert taps == [PendingAction(change_id=change, verb="approve")]
+    assert counting_broker.calls == []
