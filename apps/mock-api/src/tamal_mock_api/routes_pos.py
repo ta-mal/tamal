@@ -1,15 +1,26 @@
 """The POS device's three calls, and the back office's read-only view of what was sold."""
 
 import datetime as dt
+from collections.abc import Callable
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import JsonValue
 
 from tamal_contracts import pos as p
-from tamal_contracts.common import Page
+from tamal_contracts.common import Model, Page
 from tamal_contracts.permissions import Permission as P
-from tamal_contracts.sync import PosSnapshot, PullChanges, PullResponse, PushRequest, PushResponse
+from tamal_contracts.sync import (
+    PosSnapshot,
+    PullChanges,
+    PullResponse,
+    PushEntity,
+    PushRequest,
+    PushResponse,
+    PushResult,
+    check_document,
+)
 from tamal_mock_api import demo
 from tamal_mock_api.kit import CursorParam, Limit, device_bearer, not_found, page, perm, user_bearer
 from tamal_mock_api.state import STATE
@@ -63,11 +74,25 @@ def pull_pos_changes(
 def push_pos_changes(body: PushRequest) -> PushResponse:
     """Whole documents, merged by id on the server. Safe to send twice. A sale that already
     happened is never refused: when something looks wrong the document is stored and comes
-    back with flags for a manager."""
-    results = [STATE.push_shift(s) for s in body.shifts]
-    results += [STATE.push_order(o) for o in body.orders]
-    results += [STATE.push_cash(m) for m in body.cash_movements]
+    back with flags for a manager. Each document is checked on its own: one that does not pass
+    the models comes back `rejected` (code `invalid`) and the others are merged anyway."""
+    results = _each(p.Shift, PushEntity.shift, body.shifts, STATE.push_shift)
+    results += _each(p.Order, PushEntity.order, body.orders, STATE.push_order)
+    results += _each(p.CashMovement, PushEntity.cash_movement, body.cash_movements, STATE.push_cash)
     return PushResponse(results=results, cursor=str(STATE.seq), server_time=_now())
+
+
+def _each[T: Model](
+    model: type[T],
+    entity: PushEntity,
+    raws: list[dict[str, JsonValue]],
+    push: Callable[[T], PushResult],
+) -> list[PushResult]:
+    results: list[PushResult] = []
+    for raw in raws:
+        doc = check_document(model, entity, raw)
+        results.append(doc if isinstance(doc, PushResult) else push(doc))
+    return results
 
 
 @office.get("/orders", summary="List orders", **perm(P.reports_read))

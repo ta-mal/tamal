@@ -1,0 +1,79 @@
+"""A push is checked one document at a time: a bad document never drops the good ones."""
+
+import datetime as dt
+from typing import Any
+from uuid import UUID
+
+import pytest
+from build_vectors import DEVICE, LOC, line, order
+from pydantic import ValidationError
+
+from tamal_contracts import pos as p
+from tamal_contracts.sync import (
+    PushEntity,
+    PushOutcome,
+    PushRejection,
+    PushRequest,
+    PushResult,
+    check_document,
+)
+
+
+def _raw(o: p.Order) -> dict[str, Any]:
+    return o.model_dump(mode="json")
+
+
+def _envelope(**lists: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "device_id": str(DEVICE),
+        "location_id": str(LOC),
+        "sent_at": dt.datetime(2026, 12, 1, 20, 0, tzinfo=dt.UTC).isoformat(),
+        **lists,
+    }
+
+
+def test_a_good_document_comes_back_typed() -> None:
+    good = order([line(1, 2800)])
+    assert check_document(p.Order, PushEntity.order, _raw(good)) == good
+
+
+def test_a_bad_document_becomes_a_rejected_result() -> None:
+    bad = _raw(order([line(1, 2800)]))
+    bad["lines"][0]["check_id"] = str(UUID(int=999))  # a check that is not in the order
+    bad["table_label"] = {"guest": "Juan Pérez"}  # not a string; the value is never echoed
+    result = check_document(p.Order, PushEntity.order, bad)
+    assert isinstance(result, PushResult)
+    assert (result.entity, result.id, result.outcome, result.code) == (
+        PushEntity.order,
+        UUID(bad["id"]),
+        PushOutcome.rejected,
+        PushRejection.invalid,
+    )
+    assert result.message is not None and "table_label" in result.message
+    assert "Juan" not in result.message
+
+
+def test_the_envelope_keeps_every_document_with_a_readable_id() -> None:
+    good, bad = _raw(order([line(1, 2800)])), {"id": str(UUID(int=7)), "folio": ""}
+    request = PushRequest.model_validate(_envelope(orders=[good, bad]))
+    assert request.orders == [good, bad]
+
+
+@pytest.mark.parametrize("doc", [{"folio": "A-1"}, {"id": "not-a-uuid"}, {"id": 7}])
+def test_a_document_without_a_readable_id_fails_the_whole_push(doc: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError, match="readable `id`"):
+        PushRequest.model_validate(_envelope(orders=[doc]))
+
+
+def test_the_envelope_is_still_strict() -> None:
+    with pytest.raises(ValidationError):
+        PushRequest.model_validate(_envelope(orders=[]) | {"surprise": 1})
+    with pytest.raises(ValidationError):
+        PushRequest.model_validate(_envelope(orders=[{"id": str(UUID(int=n))} for n in range(201)]))
+
+
+def test_the_schema_still_shows_whole_documents() -> None:
+    schema = PushRequest.model_json_schema()
+    assert schema["properties"]["orders"]["items"] == {"$ref": "#/$defs/Order"}
+    assert schema["properties"]["shifts"]["items"] == {"$ref": "#/$defs/Shift"}
+    assert schema["properties"]["cash_movements"]["items"] == {"$ref": "#/$defs/CashMovement"}

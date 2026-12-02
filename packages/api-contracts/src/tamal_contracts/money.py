@@ -68,7 +68,7 @@ def tax_included(net: int, rate: Decimal) -> int:
 
 
 def line_gross(line: OrderLine) -> int:
-    unit = line.unit_price + sum(m.price_delta * m.qty for m in line.modifiers)
+    unit = line.price + sum(m.price_delta * m.qty for m in line.modifiers)
     return max(0, round_half_up(line.qty * unit))
 
 

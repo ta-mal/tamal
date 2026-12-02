@@ -27,8 +27,9 @@ uv run python -m tamal_mock_api.export_openapi --check # fail if it is stale (CI
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
    time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
-6. A request with an unknown field is refused (422). A client must ignore unknown fields in a
-   response, so the server can add fields without breaking old apps.
+6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
+   that document `rejected` (section 5). A client must ignore unknown fields in a response, so
+   the server can add fields without breaking old apps.
 7. People read Spanish, developers read English: every error carries `message` and `message_es`.
 
 ## 2. Cross-cutting behaviour
@@ -290,7 +291,7 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
 
 1. **Integer centavos.** No float appears in any implementation.
 2. **Prices include IVA.**
-3. **Line gross** = `qty x (unit_price + sum(modifier.price_delta x modifier.qty))`, rounded
+3. **Line gross** = `qty x (price + sum(modifier.price_delta x modifier.qty))`, rounded
    half up, once. `qty` can be a decimal (items sold by weight).
 4. **Line discount** comes off the gross: a percent (rounded half up), an amount (capped at
    the gross), or a courtesy (all of it).
@@ -303,8 +304,11 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    and summed, never recomputed on a total.
 8. **Totals**: `total` = sum of nets; `tax` = sum of line taxes; `subtotal` = `total - tax`.
 9. **Split by item**: each check sums its own lines.
-10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N; the
-    leftover centavos go to the first checks. $1,000.00 in 3 is $333.34, $333.33, $333.33.
+10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N, the
+    number of checks; the leftover centavos go to the first checks in `seq` order. $1,000.00
+    in 3 is $333.34, $333.33, $333.33. Every check carries `equal_part` with `parts` = N, and
+    the `part` values in `seq` order are exactly 1..N (what the receipt prints: "1 de 3");
+    any other numbering does not pass the models.
 11. **Tips are not sales.** `tip` is the sum of the tips of the live payments; never taxed.
 12. **Paid and due**: `paid` = sum of live payment amounts (a payment's `amount` is what was
     applied to the check, without tip and without change); `due` = `total - paid`.
@@ -336,6 +340,14 @@ now. `reset_required` means the cursor is too old: push the outbox, then take a 
 **Push.** Up to 200 orders, 50 shifts and 200 cash movements, as whole documents. The answer
 has one result per document (`applied`, `merged`, `unchanged`, `rejected`) and a cursor.
 
+Each document is checked on its own. One that does not pass the contract's models (a negative
+amount, an unknown field, a line pointing at a check that is not in the order) comes back as
+`rejected` with `code: "invalid"` and a `message` that lists the failing fields and rules,
+never the values sent; every other document of the push is merged as usual. Nothing to retry:
+the device shows the document to a person. The whole push answers `422` only when the envelope
+is wrong (`device_id`, `location_id`, `sent_at`, an unknown field, a list over its limit) or a
+document has no readable `id` (a UUID), because no result could name it.
+
 ### Merge rules (the server's side; the mock only replaces by id)
 
 A document a device sends means "this is what I know", never "this is all there is". Something
@@ -344,7 +356,7 @@ missing from a push is unknown to that device, not deleted.
 | Part | Rule |
 |---|---|
 | Lines, payments, events of an order | Union by id. Never removed. |
-| A line's facts (`menu_item_id`, `qty`, `unit_price`, `modifiers`, ...) | Fixed at creation. A later push cannot change them. |
+| A line's facts (`menu_item_id`, `qty`, `price`, `modifiers`, ...) | Fixed at creation. A later push cannot change them. |
 | `sent_at`, `void`, a payment's `reversal` | Set once. The first one the server sees wins. |
 | A line's `check_id`, a line's `discount`, the order's `discount`, `split_mode`, the checks | Last writer wins, by the order's `updated_at`. |
 | `table_id`, `guests`, `assigned_to`, `note` | Last writer wins, by `updated_at`. |
@@ -354,7 +366,8 @@ missing from a push is unknown to that device, not deleted.
 | Amounts | Recomputed by the server with the money rules after merging. |
 
 **The server never refuses a sale that already happened.** `rejected` is only for a document
-that is malformed or belongs to another location. Everything else is stored and flagged:
+that does not pass the models (`invalid`) or belongs to another location. Everything else is
+stored and flagged:
 
 | Flag | Meaning |
 |---|---|

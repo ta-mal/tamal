@@ -3144,7 +3144,7 @@
             "type": "integer"
           },
           "gross": {
-            "description": "qty x (unit price + modifiers), with IVA.",
+            "description": "qty x (price + modifiers), with IVA.",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Gross",
@@ -4948,6 +4948,13 @@
             ],
             "title": "Note"
           },
+          "price": {
+            "description": "With IVA, without modifiers.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Price",
+            "type": "integer"
+          },
           "qty": {
             "description": "Above 0. Decimal for items sold by weight.",
             "examples": [
@@ -5003,13 +5010,6 @@
             "title": "Tax Rate",
             "type": "string"
           },
-          "unit_price": {
-            "description": "With IVA, without modifiers.",
-            "maximum": 9007199254740991.0,
-            "minimum": 0.0,
-            "title": "Unit Price",
-            "type": "integer"
-          },
           "void": {
             "anyOf": [
               {
@@ -5026,7 +5026,7 @@
           "menu_item_id",
           "name",
           "qty",
-          "unit_price",
+          "price",
           "tax_rate",
           "check_id",
           "created_at",
@@ -7803,8 +7803,16 @@
         "title": "PushOutcome",
         "type": "string"
       },
+      "PushRejection": {
+        "enum": [
+          "invalid"
+        ],
+        "title": "PushRejection",
+        "type": "string"
+      },
       "PushRequest": {
         "additionalProperties": false,
+        "description": "The envelope is checked strictly: an error in it, or a document with no readable `id`,\nanswers 422 for the whole push. Each document is then checked on its own: one that does\nnot pass the models comes back `rejected` with code `invalid`, and the rest is merged.",
         "properties": {
           "cash_movements": {
             "default": [],
@@ -7889,6 +7897,17 @@
       "PushResult": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PushRejection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was rejected."
+          },
           "entity": {
             "$ref": "#/components/schemas/PushEntity"
           },
@@ -7914,6 +7933,7 @@
                 "type": "null"
               }
             ],
+            "description": "For a developer: the fields that failed. Never echoes input.",
             "title": "Message"
           },
           "outcome": {
@@ -22138,7 +22158,7 @@
     },
     "/v1/pos/sync/push": {
       "post": {
-        "description": "Whole documents, merged by id on the server. Safe to send twice. A sale that already\nhappened is never refused: when something looks wrong the document is stored and comes\nback with flags for a manager.",
+        "description": "Whole documents, merged by id on the server. Safe to send twice. A sale that already\nhappened is never refused: when something looks wrong the document is stored and comes\nback with flags for a manager. Each document is checked on its own: one that does not pass\nthe models comes back `rejected` (code `invalid`) and the others are merged anyway.",
         "operationId": "push_pos_changes",
         "requestBody": {
           "content": {

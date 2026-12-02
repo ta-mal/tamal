@@ -7,8 +7,9 @@ from uuid import UUID
 
 import pytest
 from build_vectors import DEVICE, SHIFT, STAFF, T0, check, disc, line, order, pay
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from tamal_contracts import catalog, finance, inventory, pos, purchasing, sync
 from tamal_contracts import pos as p
 from tamal_contracts.common import Cents, Page, Pct, Qty
 from tamal_contracts.inventory import CountLineInput, QtyInUnit
@@ -99,6 +100,31 @@ def test_order_references_must_be_inside_the_order() -> None:
         order([line(1, 1000)], checks=[check(1), check(2)], split="equal")
     with pytest.raises(ValidationError, match="equal_part"):
         order([line(1, 1000)], checks=[check(1, (1, 2))])
+
+
+def test_an_equal_split_numbers_its_checks_1_to_n() -> None:
+    # The money rules divide by the number of checks, so `parts` must be that number and the
+    # parts, in `seq` order, must be exactly 1..N: what the receipts print ("1 de 3").
+    three = [check(1, (1, 3)), check(2, (2, 3)), check(3, (3, 3))]
+    order([line(1, 1000)], checks=three, split="equal")
+    for bad in [
+        [check(1, (1, 3)), check(2, (2, 3)), check(3, (3, 3)), check(4, (3, 3))],  # 4 checks
+        [check(1, (1, 3)), check(2, (1, 3)), check(3, (2, 3))],  # parts 1, 1, 2
+        [check(1, (2, 3)), check(2, (1, 3)), check(3, (3, 3))],  # not in seq order
+        [check(1, (1, 2)), check(2, (2, 2)), check(3, (2, 3))],  # parts disagree
+    ]:
+        with pytest.raises(ValidationError, match="equal split"):
+            order([line(1, 1000)], checks=bad, split="equal")
+
+
+def test_unit_price_always_means_pesos_without_iva() -> None:
+    # Wire rule 3. A price with IVA in centavos is `price`, as on the menu item.
+    assert p.OrderLine.model_fields["price"].description == "With IVA, without modifiers."
+    for module in (catalog, finance, inventory, pos, purchasing, sync):
+        for model in vars(module).values():
+            if isinstance(model, type) and issubclass(model, BaseModel):
+                field = model.model_fields.get("unit_price")
+                assert field is None or field.annotation in (D, D | None), model
 
 
 def test_a_correction_points_at_what_it_fixes() -> None:

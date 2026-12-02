@@ -50,7 +50,7 @@ def line(
         menu_item_id=_id(3, n),
         name=f"Item {n}",
         qty=D(qty),
-        unit_price=price,
+        price=price,
         tax_rate=D(rate),
         check_id=_id(1, check_n),
         created_at=T0,

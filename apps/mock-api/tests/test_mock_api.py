@@ -3,7 +3,7 @@
 import datetime as dt
 from decimal import Decimal as D
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +12,13 @@ from tamal_contracts import pos as p
 from tamal_contracts.common import ErrorResponse
 from tamal_contracts.money import compute_order
 from tamal_contracts.permissions import Permission
-from tamal_contracts.sync import PosSnapshot, PullResponse, PushOutcome, PushRequest, PushResponse
+from tamal_contracts.sync import (
+    PosSnapshot,
+    PullResponse,
+    PushOutcome,
+    PushRejection,
+    PushResponse,
+)
 from tamal_mock_api import demo, export_openapi
 from tamal_mock_api.app import app
 
@@ -247,7 +253,7 @@ def _new_order() -> p.Order:
                     menu_item_id=item.id,
                     name=item.name,
                     qty=D("3"),
-                    unit_price=item.price,
+                    price=item.price,
                     tax_rate=item.tax_rate,
                     check_id=check_id,
                     created_at=now,
@@ -261,18 +267,18 @@ def _new_order() -> p.Order:
     )
 
 
+def _post_push(*orders: dict[str, Any]) -> Any:
+    body = {
+        "device_id": str(demo.DEVICE_2),
+        "location_id": str(demo.LOC),
+        "sent_at": dt.datetime.now(dt.UTC).isoformat(),
+        "orders": list(orders),
+    }
+    return client.post("/v1/pos/sync/push", json=body)
+
+
 def _push(*orders: p.Order) -> PushResponse:
-    body = PushRequest(
-        device_id=demo.DEVICE_2,
-        location_id=demo.LOC,
-        sent_at=dt.datetime.now(dt.UTC),
-        orders=list(orders),
-    )
-    response = client.post(
-        "/v1/pos/sync/push",
-        content=body.model_dump_json(),
-        headers={"content-type": "application/json"},
-    )
+    response = _post_push(*(o.model_dump(mode="json") for o in orders))
     assert response.status_code == 200, response.text
     return PushResponse.model_validate(response.json())
 
@@ -312,3 +318,41 @@ def test_a_sale_with_wrong_totals_is_stored_and_flagged() -> None:
     assert stored["totals"]["total"] == order.totals.total and stored["flags"] == [
         "totals_mismatch"
     ]
+
+
+def test_one_bad_order_does_not_drop_the_good_one() -> None:
+    cursor = client.get("/v1/pos/snapshot", params={"location_id": LOC}).json()["cursor"]
+    good = _new_order()
+    bad = _new_order().model_dump(mode="json")
+    bad["lines"][0]["check_id"] = str(uuid4())  # a check that is not in the order
+
+    response = _post_push(good.model_dump(mode="json"), bad)
+    assert response.status_code == 200, response.text
+    results = PushResponse.model_validate(response.json()).results
+    assert [(r.id, r.outcome, r.code) for r in results] == [
+        (good.id, PushOutcome.applied, None),
+        (UUID(bad["id"]), PushOutcome.rejected, PushRejection.invalid),
+    ]
+    assert results[1].message and "check that is not in the order" in results[1].message
+
+    pulled = client.get("/v1/pos/sync/pull", params={"location_id": LOC, "cursor": cursor}).json()
+    assert [o["id"] for o in pulled["changes"]["orders"]] == [str(good.id)]
+    assert client.get(f"/v1/orders/{bad['id']}").status_code == 404
+
+    again = PushResponse.model_validate(_post_push(good.model_dump(mode="json"), bad).json())
+    assert [r.outcome for r in again.results] == [PushOutcome.unchanged, PushOutcome.rejected]
+
+
+def test_an_order_without_a_readable_id_fails_the_whole_push() -> None:
+    nameless = _new_order().model_dump(mode="json")
+    del nameless["id"]
+    response = _post_push(_new_order().model_dump(mode="json"), nameless)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
+def test_the_published_push_still_shows_whole_documents() -> None:
+    push = SPEC["components"]["schemas"]["PushRequest"]["properties"]
+    assert push["orders"]["items"] == {"$ref": "#/components/schemas/Order"}
+    assert push["shifts"]["items"] == {"$ref": "#/components/schemas/Shift"}
+    assert push["cash_movements"]["items"] == {"$ref": "#/components/schemas/CashMovement"}

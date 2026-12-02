@@ -126,7 +126,7 @@ class LineVoid(Model):
 
 
 class LineAmounts(Model):
-    gross: NonNegativeCents = Field(description="qty x (unit price + modifiers), with IVA.")
+    gross: NonNegativeCents = Field(description="qty x (price + modifiers), with IVA.")
     discount: NonNegativeCents = Field(description="Line discount + its share of the order's.")
     net: NonNegativeCents = Field(description="gross - discount, with IVA. 0 when voided.")
     tax: NonNegativeCents = Field(description="The IVA inside `net`.")
@@ -137,7 +137,7 @@ class OrderLine(Model):
     menu_item_id: UUID
     name: str = Field(description="The item's name when it was sold.")
     qty: Qty = Field(description="Above 0. Decimal for items sold by weight.")
-    unit_price: NonNegativeCents = Field(description="With IVA, without modifiers.")
+    price: NonNegativeCents = Field(description="With IVA, without modifiers.")
     tax_rate: Rate
     modifiers: list[LineModifier] = []
     note: Note | None = None
@@ -322,6 +322,14 @@ class Order(Model):
         if self.split_mode is SplitMode.equal:
             if any(c.equal_part is None for c in self.checks):
                 raise ValueError("every check of an equal split needs `equal_part`")
+            # The money rules divide by the number of checks, in `seq` order (money rule 10).
+            n = len(self.checks)
+            ordered = sorted(self.checks, key=lambda c: c.seq)
+            numbering = [(c.equal_part.part, c.equal_part.parts) for c in ordered if c.equal_part]
+            if numbering != [(i, n) for i in range(1, n + 1)]:
+                raise ValueError(
+                    "an equal split in N parts has N checks numbered 1..N of N in `seq` order"
+                )
         elif any(c.equal_part is not None for c in self.checks):
             raise ValueError("`equal_part` is only for split_mode = equal")
         return self
