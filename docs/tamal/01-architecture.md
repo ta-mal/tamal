@@ -62,7 +62,7 @@ main device fails, any phone continues and syncs later".
 **Decision:** one React + TypeScript web app (Vite), packaged with **Capacitor** for iOS and
 Android and with **Tauri** for macOS and Windows, and also deployed as a web app. The spike
 (#138) kept the proposal. The full reasoning, the evidence, the install plan and the JS
-conventions are in `04-client-stack.md`.
+conventions are in the client-stack doc (`04-client-stack.md`), which lands with the client app.
 
 | Option | For | Against |
 |---|---|---|
@@ -71,7 +71,7 @@ conventions are in `04-client-stack.md`.
 | React Native with Expo | Native feel on phones. | No supported macOS or Windows target in the current Expo SDK; the browser needs a second renderer. |
 | Capacitor + Electron | Electron is better backed than Tauri and needs no Rust. | The Capacitor Electron platform is abandoned; Electron as a plain desktop shell is the fallback if Tauri disappoints. |
 
-What the spike proved (2026-12-01): the proof app in `apps/app` fetches the snapshot, stores
+What the spike proved (2026-12-01): the proof app (`apps/app`, which lands with the client app) fetches the snapshot, stores
 it in SQLite, shows it again with the API off and sends ESC/POS bytes to TCP port 9100. This
 ran end to end on Windows and macOS (hosted CI runners) and in the iOS simulator; the web
 build was checked in a browser (it cannot print, by design of the web); Android builds and its
@@ -79,7 +79,7 @@ socket code is unit-tested, but the app was not run on Android.
 
 What it changed inside the proposal:
 
-- Printing is our own native code (`packages/capacitor-printer`, `src-tauri/native`), not a
+- Printing is our own native code (a Capacitor printer plugin and a Tauri native module, both in the client app), not a
   community plugin.
 - The local database is one interface (`LocalDb`) with a driver per shell: native SQLite on
   phones and desktop, SQLite WebAssembly in the browser.
@@ -87,7 +87,7 @@ What it changed inside the proposal:
 
 **Still open: real hardware.** No physical tablet or printer was used. The original bar of this
 decision (an iPad, an Android tablet and a Windows laptop printing on a real printer, and a
-menu that feels instant) is the checklist in `04-client-stack.md` section 9. If the mid-range
+menu that feels instant) is the checklist in section 9 of the client-stack doc. If the mid-range
 Android tablet check (H2) fails, this decision is reopened before the app shell grows.
 
 Nothing in the contract depends on this choice.

@@ -702,8 +702,8 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    options, a note on a line or a seat:
    - **of a line nobody sent yet**: add a new line with `replaces_line_id` set to the old
      one, and leave the old one alone. Do not void it. Work `superseded_by` out locally with
-     rule 10 of section 5.1, so the amounts are right before the push (`addLine` with
-     `replacesLineId` in `@tamal/pos-documents` does both). Replace the line the person is
+     rule 10 of section 5.1, so the amounts are right before the push (the client's
+     `addLine` with `replacesLineId` does both). Replace the line the person is
      looking at, which is the one of its family that counts. A superseded line is shown as
      gone, is never sent to a station and is never printed on a bill.
    - **of a line a station received**: void it, which needs the permission, and add another
