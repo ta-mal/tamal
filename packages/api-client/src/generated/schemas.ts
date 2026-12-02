@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.4.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.5.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1385,6 +1385,8 @@ export interface OrderLine {
    */
   name: string;
   note?: string | null;
+  /** With IVA, without modifiers. */
+  price: Centavos;
   /** Above 0. Decimal for items sold by weight. */
   qty: DecimalString;
   /** The line this one was made to replace (another quantity, other options): how a line that was not sent yet is changed. Part of what the line is: fixed. */
@@ -1399,8 +1401,6 @@ export interface OrderLine {
   superseded_by?: string | null;
   /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
   tax_rate: DecimalString;
-  /** With IVA, without modifiers. */
-  unit_price: Centavos;
   /** The earliest one stands. */
   void?: LineVoid | null;
 }
@@ -2196,7 +2196,12 @@ export type PushOutcome = 'applied' | 'merged' | 'unchanged' | 'rejected';
  * Why a pushed document was not stored. Each one is a bug in the client or a device in
  * the wrong place, never a sale the server did not like.
  */
-export type PushRejection = 'wrong_location' | 'wrong_device' | 'out_of_range';
+export type PushRejection = 'wrong_location' | 'wrong_device' | 'out_of_range' | 'invalid';
+/**
+ * The envelope is checked strictly: an error in it, or a document with no readable `id`,
+ * answers 422 for the whole push. Each document is then checked on its own: one that does
+ * not pass the models comes back `rejected` with code `invalid`, and the rest is merged.
+ */
 export interface PushRequest {
   /** @maxItems 200 */
   cash_movements?: CashMovement[];
@@ -2220,7 +2225,7 @@ export interface PushResult {
   entity: PushEntity;
   flags?: SyncFlag[];
   id: string;
-  /** The same in words, for a developer. Not for a screen. */
+  /** The same in words, for a developer. Not for a screen. For `invalid`: the fields that failed and the rule each broke. It may name ids and field names the device sent, never free-text values such as names or notes. */
   message?: string | null;
   outcome: PushOutcome;
 }

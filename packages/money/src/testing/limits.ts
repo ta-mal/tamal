@@ -257,9 +257,7 @@ function aSwell(): fc.Arbitrary<Mutation> {
       .map(([n, qty, price]) => onLine(n, { qty, price, modifiers: [] })),
     fc
       .tuple(pick, fc.maxSafeNat(), fc.integer({ min: 1, max: 9999 }))
-      .map(([n, price, times]) =>
-        onLine(n, { price, modifiers: [modifier(-1, times)] }),
-      ),
+      .map(([n, price, times]) => onLine(n, { price, modifiers: [modifier(-1, times)] })),
     fc
       .tuple(pick, amount, fc.maxSafeNat())
       .map(([n, paid, tip]) =>
