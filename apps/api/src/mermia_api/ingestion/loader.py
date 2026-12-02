@@ -144,6 +144,10 @@ def _load(
         "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
         (f"{tenant_id}:{key or digest}",),
     )
+    if batch.menu_items:  # the menu is tenant-wide: two locations must not create one dish twice
+        conn.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{tenant_id}:menu",)
+        )
     if catalog:  # recipes are tenant-wide: two locations must not file the same proposal at once
         conn.execute(
             "select pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{tenant_id}:recipes",)
@@ -521,7 +525,10 @@ def _insert_rows(
                     conn, tenant_id, location_id, source_id, batch_id, m.category
                 )
             category_id = categories[m.category]
+        key = m.external_id or normalize_name(m.name)
         found = _usable_item(conn, tenant_id, location_id, m.external_id, m.name)
+        if found is not None and any(v == found and k != key for k, v in items.items()):
+            found = None  # same name, another code in this file (two sizes): its own dish
         if found is None:
             row = conn.execute(
                 """insert into public.menu_item
@@ -541,7 +548,7 @@ def _insert_rows(
             ).fetchone()
             assert row is not None
             found = UUID(str(row[0]))
-        items[m.external_id or normalize_name(m.name)] = found
+        items[key] = found
 
     for x in batch.item_sales:
         menu_item_id = items.get(x.item_external_id or normalize_name(x.item_name)) or _usable_item(

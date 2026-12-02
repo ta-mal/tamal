@@ -10,6 +10,7 @@ from __future__ import annotations
 import unicodedata
 
 ECHO_CHARS = 40  # how much of a bad value a refusal repeats
+MAX_TEXT = 200  # names, descriptions and codes from a file; longer ones are cut
 ELLIPSIS = "…"
 # Cc: control characters (tab and newline become spaces); Zl, Zp: line and paragraph separators.
 _AS_SPACE = frozenset(("Cc", "Zl", "Zp"))
