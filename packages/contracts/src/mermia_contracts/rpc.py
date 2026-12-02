@@ -115,6 +115,16 @@ class Pct(Model):
     text: Text
 
 
+class PartPct(Pct):
+    """A part of a whole in percent points, 0 to 100 (a share, coverage)."""
+
+    @model_validator(mode="after")
+    def _within_the_whole(self) -> PartPct:
+        if not 0 <= self.raw <= 100:
+            raise ValueError(f"a part of a whole is 0 to 100 percent points, got {self.raw}")
+        return self
+
+
 class Figure(Model):
     """A number whose unit depends on the metric asked for (compare_*, top dishes).
 
@@ -279,6 +289,16 @@ class ComparePeriodsData(Model):
         return self
 
     @model_validator(mode="after")
+    def _pct_change_follows_a_and_b(self) -> ComparePeriodsData:
+        if self.pct_change is None or self.b.raw == 0:
+            return self
+        expected = (self.a.raw - self.b.raw) / self.b.raw * 100
+        # a and b may themselves be rounded (percent metrics): allow 1 % of the change, min 0.01
+        if abs(self.pct_change.raw - expected) > max(Decimal("0.01"), abs(expected) / 100):
+            raise ValueError(f"pct_change must be (a - b) / b in percent points, about {expected}")
+        return self
+
+    @model_validator(mode="after")
     def _figures_follow_the_metric_unit(self) -> ComparePeriodsData:
         _check_scale(self.metric, a=self.a, b=self.b, abs_change=self.abs_change)
         # each figure is rounded once from unrounded values: a - b can be one unit off
@@ -331,7 +351,7 @@ class BreakdownRow(Model):
     key: Text
     net_sales: Money
     tickets: Count | None  # null when the source has no ticket count (item-level data has none)
-    share: Pct
+    share: PartPct  # rows need not add up to 100: partial payment detail covers fewer days
 
 
 class SalesBreakdownData(Model):
@@ -355,7 +375,7 @@ class CancellationsData(Model):
 
 class CostDriver(Model):
     ingredient: Text
-    share: Pct
+    share: PartPct
 
 
 class DishMarginResolved(Model):
@@ -440,7 +460,7 @@ class CategoryFoodCost(Model):
 class FoodCostData(Model):
     theoretical: Pct
     target: Pct | None = None
-    coverage: Pct
+    coverage: PartPct
     by_category: list[CategoryFoodCost] = Field(default_factory=list)
 
 
@@ -483,8 +503,8 @@ class PriceSuggestion(Model):
 
     menu_item_id: UUID | None = None
     name: Text
-    current_price: Money | None = None
-    suggested_price: Money
+    current_price: PositiveMoney | None = None
+    suggested_price: PositiveMoney
 
 
 class CostAlertsData(Model):
@@ -502,7 +522,7 @@ class DataStatusData(Model):
     sources: list[SourceStatus]
     missing_business_days: list[dt.date]
     stale_costs: Count
-    coverage: Pct
+    coverage: PartPct
 
 
 # --- registry --------------------------------------------------------------------------------

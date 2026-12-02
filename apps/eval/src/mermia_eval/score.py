@@ -192,7 +192,11 @@ def score_numbers(case: Case, reply: str, tool_results: Sequence[str]) -> float:
     """1.0 if every number in the reply comes from a tool result or the question (dates
     from the tools or the prompt are not numbers), and every
     must_contain figure is in the reply (numbers compared as values, not as text), and no
-    must_not_contain phrase is."""
+    must_not_contain phrase is.
+
+    shortcut: a set check, so a figure in the wrong place (cost and margin swapped, a rise told as
+    a fall) still scores 1.0; nothing else in the gate checks placement. Upgrade before the gate
+    picks a model on numbers alone: give the judge the tool results and score placement."""
     if any(_fold(p) in _fold(reply) for p in case.must_not_contain):
         return 0.0
     reply = _strip_dates(reply, _PROMPT_DATES | {d for r in tool_results for d in _DATE.findall(r)})

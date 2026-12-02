@@ -48,6 +48,12 @@ select is((select sum(units) from app.v_item_sales_daily where location_id = :'C
 select is((select row(actor_kind, action, before ->> 'status', after ->> 'supersedes_batch_id')::text from public.audit_log
            where batch_id = 'cccccccc-0000-7000-8000-000000000001' and action = 'import_batch.apply'),
           format('(user,import_batch.apply,needs_review,%s)', :SEEDED), 'the approval is audit-logged');
+select ok(exists (select 1 from pg_locks l
+                  where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.granted
+                    and (l.classid::bigint << 32 | l.objid::bigint) = (select hashtextextended(b.tenant_id::text || ':' || b.slice_key, 0)
+                                                                        from public.import_batch b
+                                                                        where b.id = 'cccccccc-0000-7000-8000-000000000001')),
+          'applying holds the slice lock the loader takes, so two batches of a slice move one at a time');
 select throws_ok(format('select app.apply_batch(%L)', 'cccccccc-0000-7000-8000-000000000001'), '55000', null, 'an applied batch does not apply twice');
 select throws_ok(format('select app.apply_batch(%L)', :SEEDED), '55000', null, 'nor does a superseded one');
 

@@ -150,29 +150,6 @@
       "title": "Meta",
       "type": "object"
     },
-    "Money": {
-      "additionalProperties": false,
-      "properties": {
-        "raw": {
-          "description": "unit=centavos",
-          "maximum": 9223372036854775807,
-          "minimum": -9223372036854775808,
-          "title": "Raw",
-          "type": "integer"
-        },
-        "text": {
-          "pattern": "\\S",
-          "title": "Text",
-          "type": "string"
-        }
-      },
-      "required": [
-        "raw",
-        "text"
-      ],
-      "title": "Money",
-      "type": "object"
-    },
     "Pct": {
       "additionalProperties": false,
       "description": "A calculated percentage in percent points (+7.2 is 7.2 %), not a database column.",
@@ -224,6 +201,30 @@
       "title": "Period",
       "type": "object"
     },
+    "PositiveMoney": {
+      "additionalProperties": false,
+      "description": "Money greater than zero: a price a dish is sold at.",
+      "properties": {
+        "raw": {
+          "description": "unit=centavos, greater than zero",
+          "exclusiveMinimum": 0,
+          "maximum": 9223372036854775807,
+          "title": "Raw",
+          "type": "integer"
+        },
+        "text": {
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "raw",
+        "text"
+      ],
+      "title": "PositiveMoney",
+      "type": "object"
+    },
     "PriceMove": {
       "additionalProperties": false,
       "properties": {
@@ -254,7 +255,7 @@
         "current_price": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Money"
+              "$ref": "#/$defs/PositiveMoney"
             },
             {
               "type": "null"
@@ -281,7 +282,7 @@
           "type": "string"
         },
         "suggested_price": {
-          "$ref": "#/$defs/Money"
+          "$ref": "#/$defs/PositiveMoney"
         }
       },
       "required": [
