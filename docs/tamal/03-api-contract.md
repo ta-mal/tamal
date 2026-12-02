@@ -406,8 +406,11 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
    `gross` = `total + discount`, what it would cost with no discount (the sum of the gross of
    the lines that count). It holds for the order and for every check, also in an equal split.
 9. **Split by item**: each check sums its own lines.
-10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N; the
-    leftover centavos go to the first checks. $1,000.00 in 3 is $333.34, $333.33, $333.33.
+10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N, the
+    number of checks; the leftover centavos go to the first checks in `seq` order. $1,000.00
+    in 3 is $333.34, $333.33, $333.33. Every check carries `equal_part` with `parts` = N, and
+    the `part` values in `seq` order are exactly 1..N (what the receipt prints: "1 de 3");
+    any other numbering does not pass the models.
 11. **Tips are not sales.** `tip` is the sum of the tips of the live payments; never taxed.
 12. **Paid and due**: `paid` = sum of live payment amounts (a payment's `amount` is what was
     applied to the check, without tip and without change); `due` = `total - paid`.
@@ -438,7 +441,7 @@ file, and CI computes thousands of random orders with both and compares every am
 | `qty` of a line | Above 0, up to `999999999999.999999` |
 | `percent` of a discount | Above 0, up to `100`, 4 decimals |
 | `tax_rate` | From `0` to `9.9999`, 4 decimals |
-| `qty` of a modifier, `seq` of a check, `seat` of a line, `guests` of an order, `part` and `parts` of an equal split (`parts` from 2) | 1 to 9,999, an integer and nothing else |
+| `qty` of a modifier, `seq` of a check, `seat` of a line, `guests` of an order, `part` and `parts` of an equal split (`parts` from 2, and equal to the number of checks: money rule 10) | 1 to 9,999, an integer and nothing else |
 | `reopen_count` of an order, `count` of a denomination in a shift's close | 0 to 9,999, an integer and nothing else |
 | A tip percent (`tip_presets_pct`) | From `0` to `999.9999`, 4 decimals |
 

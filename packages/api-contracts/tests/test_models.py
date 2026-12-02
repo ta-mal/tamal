@@ -192,6 +192,25 @@ def test_order_references_must_be_inside_the_order() -> None:
         order([line(1, 1000)], checks=[check(1, (1, 2))])
 
 
+def test_an_equal_split_numbers_its_checks_1_to_n() -> None:
+    # The money rules divide by the number of checks, so `parts` must be that number and the
+    # parts, in `seq` order, must be exactly 1..N: what the receipts print ("1 de 3").
+    three = [check(1, (1, 3)), check(2, (2, 3)), check(3, (3, 3))]
+    order([line(1, 1000)], checks=three, split="equal")
+    for bad in [
+        [check(1, (1, 3)), check(2, (2, 3)), check(3, (3, 3)), check(4, (3, 3))],  # 4 checks
+        [check(1, (1, 3)), check(2, (1, 3)), check(3, (2, 3))],  # parts 1, 1, 2
+        [check(1, (2, 3)), check(2, (1, 3)), check(3, (3, 3))],  # not in seq order
+        [check(1, (1, 2)), check(2, (2, 2)), check(3, (2, 3))],  # parts disagree
+    ]:
+        with pytest.raises(ValidationError, match="equal split"):
+            order([line(1, 1000)], checks=bad, split="equal")
+    # Arturo's case: 4 checks that each say "of 3"
+    four = [check(n, (min(n, 3), 3)) for n in range(1, 5)]
+    with pytest.raises(ValidationError, match="equal split"):
+        order([line(1, 1000)], checks=four, split="equal")
+
+
 def test_checks_have_unique_numbers_and_one_is_in_the_split() -> None:
     with pytest.raises(ValidationError, match="duplicate check seq"):
         order([line(1, 1000)], checks=[check(1), check(2).model_copy(update={"seq": 1})])
