@@ -542,7 +542,7 @@ select app.finish_table('public.pos_check', 'location', 'location_id');
 select app.require_permission('public.pos_check', 'reports.read');
 
 -- menu_item_id, station_id, created_by, device_id and the void's people are stored as sent (rule
--- 2). unit_price is centavos with IVA and without modifiers, as sale_line.unit_price.
+-- 2). price is centavos with IVA and without modifiers, as sale_line.unit_price.
 create table public.pos_order_line (
   id uuid primary key default app.uuid_v7(),
   tenant_id uuid not null references public.tenant (id) on delete restrict,
@@ -552,7 +552,7 @@ create table public.pos_order_line (
   menu_item_id uuid not null,
   name text not null,
   qty numeric(18, 6) not null check (qty > 0),
-  unit_price bigint not null check (unit_price >= 0),
+  price bigint not null check (price >= 0),
   tax_rate numeric(5, 4) not null,
   modifiers jsonb not null default '[]' check (jsonb_typeof(modifiers) = 'array'),
   note text check (char_length(note) <= 500),
@@ -590,7 +590,7 @@ create index pos_order_line_check_idx on public.pos_order_line (tenant_id, check
 create index pos_order_line_location_idx on public.pos_order_line (tenant_id, location_id);
 create index pos_order_line_item_idx on public.pos_order_line (tenant_id, menu_item_id);
 select app.tag('public.pos_order_line', 'unit=quantity', array['qty']);
-select app.tag('public.pos_order_line', 'unit=centavos', array['unit_price', 'gross', 'discount_total', 'net', 'tax']);
+select app.tag('public.pos_order_line', 'unit=centavos', array['price', 'gross', 'discount_total', 'net', 'tax']);
 select app.tag('public.pos_order_line', 'unit=fraction', array['tax_rate']);
 select app.tag('public.pos_order_line', 'shape=list of tamal_contracts.pos.LineModifier', array['modifiers']);
 select app.tag('public.pos_order_line', 'shape=tamal_contracts.pos.Discount', array['discount']);
