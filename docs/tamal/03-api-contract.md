@@ -341,9 +341,11 @@ now. `reset_required` means the cursor is too old: push the outbox, then take a 
 has one result per document (`applied`, `merged`, `unchanged`, `rejected`) and a cursor.
 
 Each document is checked on its own. One that does not pass the contract's models (a negative
-amount, an unknown field, a line pointing at a check that is not in the order) comes back as
-`rejected` with `code: "invalid"` and a `message` that lists the failing fields and rules,
-never the values sent; every other document of the push is merged as usual. Nothing to retry:
+amount, an unknown field, a line pointing at a check that is not in the order, two checks
+with the same `seq`) comes back as
+`rejected` with `code: "invalid"` and a `message` that lists the failing fields and rules.
+It may name ids and field names the device sent (a line's id, an unknown field), never
+free-text values such as names or notes; every other document of the push is merged as usual. Nothing to retry:
 the device shows the document to a person. The whole push answers `422` only when the envelope
 is wrong (`device_id`, `location_id`, `sent_at`, an unknown field, a list over its limit) or a
 document has no readable `id` (a UUID), because no result could name it.

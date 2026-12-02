@@ -40,7 +40,6 @@ def test_a_good_document_comes_back_typed() -> None:
 def test_a_bad_document_becomes_a_rejected_result() -> None:
     bad = _raw(order([line(1, 2800)]))
     bad["lines"][0]["check_id"] = str(UUID(int=999))  # a check that is not in the order
-    bad["table_label"] = {"guest": "Juan Pérez"}  # not a string; the value is never echoed
     result = check_document(p.Order, PushEntity.order, bad)
     assert isinstance(result, PushResult)
     assert (result.entity, result.id, result.outcome, result.code) == (
@@ -49,8 +48,28 @@ def test_a_bad_document_becomes_a_rejected_result() -> None:
         PushOutcome.rejected,
         PushRejection.invalid,
     )
-    assert result.message is not None and "table_label" in result.message
-    assert "Juan" not in result.message
+    assert result.message is not None and "check that is not in the order" in result.message
+
+
+def test_a_rejection_never_echoes_a_free_text_value() -> None:
+    bad = _raw(order([line(1, 2800)]))
+    bad["folio"] = "Juan Pérez, mesa del fondo"  # over the 20-character limit
+    bad["note"] = "Juan Pérez " * 100  # over the note limit
+    result = check_document(p.Order, PushEntity.order, bad)
+    assert isinstance(result, PushResult) and result.message is not None
+    assert "folio" in result.message and "note" in result.message
+    assert "Juan" not in result.message and "mesa" not in result.message
+
+
+def test_two_checks_with_the_same_seq_are_rejected_not_a_422() -> None:
+    bad = _raw(order([line(1, 2800)]))
+    second = dict(bad["checks"][0], id=str(UUID(int=998)))  # same seq as the first
+    bad["checks"].append(second)
+    request = PushRequest.model_validate(_envelope(orders=[bad]))  # the envelope keeps it
+    result = check_document(p.Order, PushEntity.order, request.orders[0])
+    assert isinstance(result, PushResult)
+    assert (result.outcome, result.code) == (PushOutcome.rejected, PushRejection.invalid)
+    assert result.message is not None and "share a `seq`" in result.message
 
 
 def test_the_envelope_keeps_every_document_with_a_readable_id() -> None:

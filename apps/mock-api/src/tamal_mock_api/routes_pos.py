@@ -76,6 +76,7 @@ def push_pos_changes(body: PushRequest) -> PushResponse:
     happened is never refused: when something looks wrong the document is stored and comes
     back with flags for a manager. Each document is checked on its own: one that does not pass
     the models comes back `rejected` (code `invalid`) and the others are merged anyway."""
+    # TODO: the mock does not yet reject a document whose location_id differs from the envelope's.
     results = _each(p.Shift, PushEntity.shift, body.shifts, STATE.push_shift)
     results += _each(p.Order, PushEntity.order, body.orders, STATE.push_order)
     results += _each(p.CashMovement, PushEntity.cash_movement, body.cash_movements, STATE.push_cash)

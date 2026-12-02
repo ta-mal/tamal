@@ -313,6 +313,8 @@ class Order(Model):
         check_ids = {c.id for c in self.checks}
         if len(check_ids) != len(self.checks):
             raise ValueError("duplicate check id")
+        if len({c.seq for c in self.checks}) != len(self.checks):
+            raise ValueError("two checks share a `seq`; each check of an order needs its own")
         for line in self.lines:
             if line.check_id not in check_ids:
                 raise ValueError(f"line {line.id} points at a check that is not in the order")

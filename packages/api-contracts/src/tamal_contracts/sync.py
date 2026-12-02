@@ -160,7 +160,11 @@ class PushResult(Model):
     flags: list[SyncFlag] = []
     code: PushRejection | None = Field(default=None, description="Why it was rejected.")
     message: str | None = Field(
-        default=None, description="For a developer: the fields that failed. Never echoes input."
+        default=None,
+        description=(
+            "For a developer: the fields that failed and the rule each broke. It may name ids "
+            "and field names the device sent, never free-text values such as names or notes."
+        ),
     )
 
 
@@ -175,7 +179,8 @@ def check_document[T: Model](
 ) -> T | PushResult:
     """One pushed document, checked as if it had arrived on its own: the typed document, or a
     `rejected` result with code `invalid`. The message lists the failing fields and the rule
-    each broke, never the values sent (names, notes)."""
+    each broke. It may name ids and field names the device sent (a line's id, an unknown
+    field), never free-text values such as names or notes."""
     try:
         # JSON mode, exactly as the wire would have been checked (strict centavos, no floats).
         return model.model_validate_json(json.dumps(raw))

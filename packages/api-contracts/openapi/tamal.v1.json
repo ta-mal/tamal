@@ -7933,7 +7933,7 @@
                 "type": "null"
               }
             ],
-            "description": "For a developer: the fields that failed. Never echoes input.",
+            "description": "For a developer: the fields that failed and the rule each broke. It may name ids and field names the device sent, never free-text values such as names or notes.",
             "title": "Message"
           },
           "outcome": {
