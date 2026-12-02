@@ -19,7 +19,7 @@ import psycopg
 import pytest
 from openpyxl import Workbook
 
-from mermia_api.ingestion.loader import approve, load, rollback
+from mermia_api.ingestion.loader import load
 from mermia_api.ingestion.registry import parse_file
 from mermia_contracts.batch import Grain, NormalizedBatch
 
@@ -34,6 +34,26 @@ OWNER = UUID("eb52f6ad-4d75-5b06-9881-9f68f4fb05a0")
 LUPITA = UUID("240e45f0-ef48-5654-a835-8fbc70de15bc")  # manager, Centro
 IVAN = UUID("23f18862-2ab3-5684-be6f-db47265e5ff9")  # manager, Polanco
 DAY = dt.date
+
+
+# Test helpers only: in the product a batch is approved or undone through a pending change
+# (import_batch.approve / rollback), which also checks can_approve.
+def approve(conn: psycopg.Connection[Any], batch_id: UUID, actor_user_id: UUID) -> str:
+    with conn.transaction():
+        row = conn.execute(
+            "select (app.apply_batch(%s, %s)).status::text", (batch_id, actor_user_id)
+        ).fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def rollback(conn: psycopg.Connection[Any], batch_id: UUID, actor_user_id: UUID | None) -> str:
+    with conn.transaction():
+        row = conn.execute(
+            "select (app.rollback_batch(%s, %s)).status::text", (batch_id, actor_user_id)
+        ).fetchone()
+    assert row is not None
+    return str(row[0])
 
 
 @pytest.fixture

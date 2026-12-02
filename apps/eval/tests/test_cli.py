@@ -49,9 +49,9 @@ def test_summarize_all_errors_has_no_scores() -> None:
     assert row["tool"] is None and row["cost"] is None and row["errors"] == 2
 
 
-def test_format_table_shows_na_cost_and_dash_scores() -> None:
+def test_a_row_shows_na_cost_and_dash_scores() -> None:
     rows = cli.summarize([_err()], CASE, {LUNA: None}) + cli.summarize([_ok()], CASE, {LUNA: None})
-    table = cli.format_table(rows)
+    table = "\n".join(cli.format_row(r) for r in rows)
     assert "n/a" in table and "-" in table and LUNA in table
 
 
@@ -143,12 +143,6 @@ def test_models_are_stripped(monkeypatch: pytest.MonkeyPatch, no_network: None) 
     monkeypatch.setattr(cli, "run_case", fake)
     assert cli.main(["--models", f"{LUNA}, google:gemini-3.8-flash"]) == 0
     assert called == [LUNA, "google:gemini-3.8-flash"]
-
-
-def test_format_table_is_header_plus_rows() -> None:
-    rows = cli.summarize([_ok(), _err()], CASE, {LUNA: None})
-    expected = "\n".join([cli.format_header(), *(cli.format_row(r) for r in rows)])
-    assert cli.format_table(rows) == expected
 
 
 def test_rows_are_printed_as_each_model_finishes(

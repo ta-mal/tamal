@@ -125,16 +125,14 @@ class Totals(Model):
 class MenuItemIn(Model):
     """PROVISIONAL: which report supplies menu prices and categories is unverified.
 
-    Columns: menu_item (external_id, name, kind), menu_category.name (category),
-    menu_item_price (price_gross, tax_rate).
+    Columns: menu_item (external_id, name, kind), menu_category.name (category). No price yet:
+    no parser reads one and the loader would drop it (menu prices come from MR-37).
     """
 
     external_id: Text | None = None
     name: Text
     category: Text | None = None
     kind: MenuItemKind = MenuItemKind.dish
-    price_gross: Cents | None = None
-    tax_rate: Fraction | None = None
 
 
 class ItemSalesIn(Model):

@@ -88,26 +88,6 @@ def load(
         return _load(conn, batch, source_id, raw_file_id, expected_day, auto_apply, proposed_by)
 
 
-def approve(conn: psycopg.Connection[Any], batch_id: UUID, actor_user_id: UUID) -> str:
-    """A manager or owner applies a batch in needs_review (the database checks who may)."""
-    with conn.transaction():
-        row = conn.execute(
-            "select (app.apply_batch(%s, %s)).status::text", (batch_id, actor_user_id)
-        ).fetchone()
-    assert row is not None
-    return str(row[0])
-
-
-def rollback(conn: psycopg.Connection[Any], batch_id: UUID, actor_user_id: UUID | None) -> str:
-    """'Deshacer': the batch stops counting and the batch it superseded counts again."""
-    with conn.transaction():
-        row = conn.execute(
-            "select (app.rollback_batch(%s, %s)).status::text", (batch_id, actor_user_id)
-        ).fetchone()
-    assert row is not None
-    return str(row[0])
-
-
 def _load(
     conn: psycopg.Connection[Any],
     batch: NormalizedBatch,
