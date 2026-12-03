@@ -106,7 +106,7 @@ def test_get_cost_alerts_keeps_its_contract(conn: psycopg.Connection[Any]) -> No
     evaluate_cost_alerts_range(conn, TENANT, START, TODAY, TODAY)
     conn.execute("reset role")
     conn.execute("set local role authenticated")
-    claims = {"tenant_id": str(TENANT), "location_ids": None}
+    claims = {"app_role": "owner", "tenant_id": str(TENANT), "location_ids": None}
     conn.execute("select set_config('request.jwt.claims', %s, true)", [json.dumps(claims)])
     conn.execute("set local app.today = '2026-10-12'")
     row = conn.execute(

@@ -349,7 +349,7 @@ declare r jsonb;
 begin
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('role', 'authenticated',
-    'tenant_id', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'location_ids', null,
+    'tenant_id', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'location_ids', null, 'app_role', 'owner',
     'sub', 'eb52f6ad-4d75-5b06-9881-9f68f4fb05a0')::text, true);
   r := api.get_top_dishes('{"from": "2026-10-11", "to": "2026-10-11"}', 'margin', 'desc', 10) - 'meta';
   reset role;

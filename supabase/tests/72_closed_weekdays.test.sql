@@ -20,8 +20,8 @@ begin
   return r;
 end $$;
 
-\set OWNER '''{"tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
-\set POLANCO_MGR '''{"tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
+\set OWNER '''{"app_role":"owner","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
+\set POLANCO_MGR '''{"app_role":"manager","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
 
 -- the column and its check -------------------------------------------------------------------------
 select is((select count(*) from public.location where closed_weekdays <> '{}'), 0::bigint,

@@ -90,20 +90,27 @@ select is((
 -- the 65 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
-  ('tenant','rls_class=T'),('supplier','rls_class=T'),('ingredient','rls_class=T'),('ingredient_alias','rls_class=T'),
-  ('unit_conversion','rls_class=T'),('purchase_doc','rls_class=T'),('purchase_line','rls_class=T'),
-  ('ingredient_price','rls_class=T'),('recipe','rls_class=T'),('recipe_line','rls_class=T'),
-  ('location','rls_class=L;loc_col=id'),('source','rls_class=L;loc_col=location_id'),
-  ('import_batch','rls_class=L;loc_col=location_id'),('menu_item_price','rls_class=L;loc_col=location_id'),
-  ('sale_ticket','rls_class=L;loc_col=location_id'),('sale_line','rls_class=L;loc_col=location_id'),
-  ('payment','rls_class=L;loc_col=location_id'),('item_sales_agg','rls_class=L;loc_col=location_id'),
-  ('daily_sales_agg','rls_class=L;loc_col=location_id'),('dish_cost_snapshot','rls_class=L;loc_col=location_id'),
+  -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
+  -- changes and audit log add the permission that covers them (20261202100700_main_tables_by_role.sql)
+  ('tenant','rls_class=T'),('supplier','rls_class=T;perm=purchasing.read'),('ingredient','rls_class=T;perm=inventory.read'),
+  ('ingredient_alias','rls_class=T;perm=purchasing.read'),
+  ('unit_conversion','rls_class=T;perm=inventory.read'),('purchase_doc','rls_class=T;perm=purchasing.read'),
+  ('purchase_line','rls_class=T;perm=purchasing.read'),
+  ('ingredient_price','rls_class=T;perm=costing.read'),('recipe','rls_class=T;perm=costing.read'),
+  ('recipe_line','rls_class=T;perm=costing.read'),
+  ('location','rls_class=L;loc_col=id'),('source','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('import_batch','rls_class=L;loc_col=location_id;perm=reports.read'),('menu_item_price','rls_class=L;loc_col=location_id'),
+  ('sale_ticket','rls_class=L;loc_col=location_id;perm=reports.read'),('sale_line','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('payment','rls_class=L;loc_col=location_id;perm=reports.read'),('item_sales_agg','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('daily_sales_agg','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('dish_cost_snapshot','rls_class=L;loc_col=location_id;perm=costing.read'),
   ('menu_category','rls_class=L;loc_col=location_id'),('menu_item','rls_class=L;loc_col=location_id'),
   ('modifier_link','rls_class=L;loc_col=location_id'),('staff','rls_class=L;loc_col=location_id'),
-  ('daily_location_metrics','rls_class=L;loc_col=location_id'),('alert','rls_class=L;loc_col=location_id'),
-  ('price_suggestion','rls_class=L;loc_col=location_id'),
+  ('daily_location_metrics','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('alert','rls_class=L;loc_col=location_id;perm=alerts.read'),
+  ('price_suggestion','rls_class=L;loc_col=location_id;perm=costing.read'),
   ('import_issue','rls_class=LP'),
-  ('pending_change','rls_class=F'),('audit_log','rls_class=F'),
+  ('pending_change','rls_class=F;perm=reports.read'),('audit_log','rls_class=F;perm=reports.read'),
   ('app_user','rls_class=X'),('channel_identity','rls_class=X'),('consent_log','rls_class=X'),
   ('membership','rls_class=X'),('raw_file','rls_class=X'),('report_run','rls_class=X'),
   ('external_ref','rls_class=X'),('conversation','rls_class=X'),('llm_usage','rls_class=X'),('message_log','rls_class=X'),
@@ -155,7 +162,7 @@ select is((select count(*) from pg_policy p join pg_class c on c.oid = p.polreli
            where not (case
              when e.cls like '%loc_col=%' then pg_get_expr(p.polqual, p.polrelid) like '%location_scope_ids%' and pg_get_expr(p.polqual, p.polrelid) like '%has_location_list%'
                   and pg_get_expr(p.polqual, p.polrelid) like '%has_all_locations%' and pg_get_expr(p.polqual, p.polrelid) like '%current_tenant_id%'
-             when e.cls = 'rls_class=F' then pg_get_expr(p.polqual, p.polrelid) like '%has_all_locations%' and pg_get_expr(p.polqual, p.polrelid) like '%current_tenant_id%'
+             when e.cls like 'rls_class=F%' then pg_get_expr(p.polqual, p.polrelid) like '%has_all_locations%' and pg_get_expr(p.polqual, p.polrelid) like '%current_tenant_id%'
              when e.cls = 'rls_class=LP' then pg_get_expr(p.polqual, p.polrelid) ilike '%exists%' and pg_get_expr(p.polqual, p.polrelid) like '%import_batch%'
              else pg_get_expr(p.polqual, p.polrelid) like '%current_tenant_id%' end)),
           0::bigint, 'each policy expression matches its class (tenant, location, all-locations, parent)');

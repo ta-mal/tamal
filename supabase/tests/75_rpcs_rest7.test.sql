@@ -22,9 +22,9 @@ begin
   return r;
 end $$;
 
-\set OWNER '''{"tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
-\set POLANCO_MGR '''{"tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
-\set OTHER_TENANT '''{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000009","location_ids":null}'''
+\set OWNER '''{"app_role":"owner","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
+\set POLANCO_MGR '''{"app_role":"manager","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
+\set OTHER_TENANT '''{"app_role":"owner","tenant_id":"aaaaaaaa-0000-7000-8000-000000000009","location_ids":null}'''
 
 -- the backend's cost job: snapshots for every day the tests ask about
 select ok(app.compute_dish_costs(:'TENANT', '2026-09-01', '2026-10-12') > 0, 'dish cost snapshots computed by the engine');

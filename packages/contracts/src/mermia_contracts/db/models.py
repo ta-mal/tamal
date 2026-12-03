@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 26d2628aa22d403e72c26bf66f4361bbbd7b6710675c9b9ca7d87e93047ba716
+migrations_sha256: 7d570a5389c6986a7c80afeb50c6fc28cd64504d8a25246f5805b9acac775bec
 """
 
 import datetime as dt
@@ -260,7 +260,7 @@ class YieldSource(StrEnum):
 
 
 class AlertRow(RowModel):
-    """Row of public.alert. rls_class=L;loc_col=location_id."""
+    """Row of public.alert. rls_class=L;loc_col=location_id;perm=alerts.read."""
 
     id: UUID
     tenant_id: UUID
@@ -299,7 +299,7 @@ class AppUserRow(RowModel):
 
 
 class AuditLogRow(RowModel):
-    """Row of public.audit_log. rls_class=F."""
+    """Row of public.audit_log. rls_class=F;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -360,7 +360,7 @@ class ConversationRow(RowModel):
 
 
 class DailyLocationMetricsRow(RowModel):
-    """Row of public.daily_location_metrics. rls_class=L;loc_col=location_id."""
+    """Row of public.daily_location_metrics. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -378,7 +378,7 @@ class DailyLocationMetricsRow(RowModel):
 
 
 class DailySalesAggRow(RowModel):
-    """Row of public.daily_sales_agg. rls_class=L;loc_col=location_id."""
+    """Row of public.daily_sales_agg. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -474,7 +474,7 @@ class DishCostBackfillRow(RowModel):
 
 
 class DishCostSnapshotRow(RowModel):
-    """Row of public.dish_cost_snapshot. rls_class=L;loc_col=location_id."""
+    """Row of public.dish_cost_snapshot. rls_class=L;loc_col=location_id;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -507,7 +507,7 @@ class ExternalRefRow(RowModel):
 
 
 class ImportBatchRow(RowModel):
-    """Row of public.import_batch. rls_class=L;loc_col=location_id."""
+    """Row of public.import_batch. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -545,7 +545,7 @@ class ImportIssueRow(RowModel):
 
 
 class IngredientRow(RowModel):
-    """Row of public.ingredient. rls_class=T."""
+    """Row of public.ingredient. rls_class=T;perm=inventory.read."""
 
     id: UUID
     tenant_id: UUID
@@ -560,7 +560,7 @@ class IngredientRow(RowModel):
 
 
 class IngredientAliasRow(RowModel):
-    """Row of public.ingredient_alias. rls_class=T."""
+    """Row of public.ingredient_alias. rls_class=T;perm=purchasing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -576,7 +576,7 @@ class IngredientAliasRow(RowModel):
 
 
 class IngredientPriceRow(RowModel):
-    """Row of public.ingredient_price. rls_class=T."""
+    """Row of public.ingredient_price. rls_class=T;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -595,7 +595,7 @@ class IngredientPriceRow(RowModel):
 
 
 class ItemSalesAggRow(RowModel):
-    """Row of public.item_sales_agg. rls_class=L;loc_col=location_id."""
+    """Row of public.item_sales_agg. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -839,7 +839,7 @@ class ModifierOptionEffectRow(RowModel):
 
 
 class PaymentRow(RowModel):
-    """Row of public.payment. rls_class=L;loc_col=location_id."""
+    """Row of public.payment. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -860,7 +860,7 @@ class PaymentRow(RowModel):
 
 
 class PendingChangeRow(RowModel):
-    """Row of public.pending_change. rls_class=F."""
+    """Row of public.pending_change. rls_class=F;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1182,7 +1182,7 @@ class PrepStationRow(RowModel):
 
 
 class PriceSuggestionRow(RowModel):
-    """Row of public.price_suggestion. rls_class=L;loc_col=location_id."""
+    """Row of public.price_suggestion. rls_class=L;loc_col=location_id;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1201,7 +1201,7 @@ class PriceSuggestionRow(RowModel):
 
 
 class PurchaseDocRow(RowModel):
-    """Row of public.purchase_doc. rls_class=T."""
+    """Row of public.purchase_doc. rls_class=T;perm=purchasing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1219,7 +1219,7 @@ class PurchaseDocRow(RowModel):
 
 
 class PurchaseLineRow(RowModel):
-    """Row of public.purchase_line. rls_class=T."""
+    """Row of public.purchase_line. rls_class=T;perm=purchasing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1254,7 +1254,7 @@ class RawFileRow(RowModel):
 
 
 class RecipeRow(RowModel):
-    """Row of public.recipe. rls_class=T."""
+    """Row of public.recipe. rls_class=T;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1271,7 +1271,7 @@ class RecipeRow(RowModel):
 
 
 class RecipeLineRow(RowModel):
-    """Row of public.recipe_line. rls_class=T."""
+    """Row of public.recipe_line. rls_class=T;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1304,7 +1304,7 @@ class ReportRunRow(RowModel):
 
 
 class SaleLineRow(RowModel):
-    """Row of public.sale_line. rls_class=L;loc_col=location_id."""
+    """Row of public.sale_line. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1330,7 +1330,7 @@ class SaleLineRow(RowModel):
 
 
 class SaleTicketRow(RowModel):
-    """Row of public.sale_ticket. rls_class=L;loc_col=location_id."""
+    """Row of public.sale_ticket. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1360,7 +1360,7 @@ class SaleTicketRow(RowModel):
 
 
 class SourceRow(RowModel):
-    """Row of public.source. rls_class=L;loc_col=location_id."""
+    """Row of public.source. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1412,7 +1412,7 @@ class StaffLocationRow(RowModel):
 
 
 class SupplierRow(RowModel):
-    """Row of public.supplier. rls_class=T."""
+    """Row of public.supplier. rls_class=T;perm=purchasing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1464,7 +1464,7 @@ class TenantRow(RowModel):
 
 
 class UnitConversionRow(RowModel):
-    """Row of public.unit_conversion. rls_class=T."""
+    """Row of public.unit_conversion. rls_class=T;perm=inventory.read."""
 
     id: UUID
     tenant_id: UUID

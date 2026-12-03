@@ -3,13 +3,15 @@
 -- generic generator can fill all 65 tables; the integrity of the keys is proven in 40_integrity.
 -- TM-121: a table whose comment names a permission (perm=...) is also checked per app_role.
 -- TM-265: and per kind of session: a PIN session never holds the five permissions that need an account.
+-- TM-265 (security review): main's tables name a permission too, so a cashier, a waiter or a
+-- kitchen login reads no costs, sales, purchases, pending changes or audit log; an LP table follows its parent.
 begin;
 select * from no_plan();
 
 \set TA '''aaaaaaaa-0000-7000-8000-000000000001'''
 \set TB '''bbbbbbbb-0000-7000-8000-000000000002'''
 
-create temp table cls (tbl text primary key, cls text not null, loc_col text, perm text);
+create temp table cls (tbl text primary key, cls text not null, loc_col text, perm text, eff_perm text);
 insert into cls
 select c.relname,
        substring(obj_description(c.oid, 'pg_class') from 'rls_class=([A-Z]+)'),
@@ -17,6 +19,9 @@ select c.relname,
        substring(obj_description(c.oid, 'pg_class') from 'perm=([a-z_.]+)')
 from pg_class c
 where c.relnamespace = 'public'::regnamespace and c.relkind = 'r';
+-- the permission a reader needs: the table's own, or for import_issue (class LP) its batch's,
+-- because its policy reads import_batch through that table's policy
+update cls set eff_perm = coalesce(perm, case when cls = 'LP' then (select p.perm from cls p where p.tbl = 'import_batch') end);
 
 -- columns whose check constraint refuses the type-based dummy (replica mode keeps the checks on)
 create temp table pins (tbl text primary key, pins jsonb not null);
@@ -169,6 +174,11 @@ insert into needs_account values ('devices.manage');
 create temp table perm_role (perm text, app_role text, primary key (perm, app_role));
 insert into perm_role values
   ('reports.read', 'owner'), ('reports.read', 'admin'), ('reports.read', 'manager'), ('reports.read', 'support'),
+  ('costing.read', 'owner'), ('costing.read', 'admin'), ('costing.read', 'manager'), ('costing.read', 'support'),
+  ('purchasing.read', 'owner'), ('purchasing.read', 'admin'), ('purchasing.read', 'manager'), ('purchasing.read', 'support'),
+  ('alerts.read', 'owner'), ('alerts.read', 'admin'), ('alerts.read', 'manager'), ('alerts.read', 'support'),
+  ('inventory.read', 'owner'), ('inventory.read', 'admin'), ('inventory.read', 'manager'), ('inventory.read', 'kitchen'),
+  ('inventory.read', 'support'),
   ('devices.manage', 'owner'), ('devices.manage', 'admin'), ('devices.manage', 'manager');
 
 create temp table scenario (name text, app_role text, session text, claims text not null);
@@ -191,10 +201,10 @@ insert into expected values
 
 -- a table that names a permission shows nothing to a role without it; a table that names none ignores the role
 create temp table result as
-select c.tbl, c.cls, c.perm, s.name || coalesce(' as ' || s.app_role, '') || coalesce(' by ' || s.session, '') as scenario,
-       case when c.cls <> 'X' and c.perm is not null
-                 and (not exists (select 1 from perm_role pr where pr.perm = c.perm and pr.app_role = s.app_role)
-                      or (c.perm in (select perm from needs_account) and s.session is distinct from 'account'))
+select c.tbl, c.cls, c.eff_perm as perm, s.name || coalesce(' as ' || s.app_role, '') || coalesce(' by ' || s.session, '') as scenario,
+       case when c.cls <> 'X' and c.eff_perm is not null
+                 and (not exists (select 1 from perm_role pr where pr.perm = c.eff_perm and pr.app_role = s.app_role)
+                      or (c.eff_perm in (select perm from needs_account) and s.session is distinct from 'account'))
             then '0' else e.n end as expected,
        pg_temp.seen('authenticated', s.claims, c.tbl) as actual
 from cls c join scenario s on true join expected e on e.cls = c.cls and e.name = s.name;
@@ -209,14 +219,43 @@ select is((select count(*) from result), (select count(*) from cls) * (select co
 select is((select count(*) from cls), 65::bigint, 'the matrix has all 65 tables');
 select is((select count(*) from scenario), 121::bigint,
           'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
-select is((select string_agg(tbl, ',' order by tbl) from cls where perm is not null),
-          'pos_cash_movement,pos_check,pos_device,pos_order,pos_order_event,pos_order_line,pos_payment,pos_shift',
-          'the tables that check a permission are the orders, the shifts, the cash movements and the devices');
--- reports.read: 4 roles by account, 3 of them by PIN, 2 with a session that does not say; devices.manage: 3 roles, by account only
-select is((select count(*) from result where perm is not null and expected <> '0'), ((7 * 9 + 1 * 3) * 3)::bigint,
-          'a permission table is readable in 3 claim shapes (A all, A centro, B all) by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), ((7 * 9 + 1 * 3) * 3)::bigint,
+select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),
+          'alert=alerts.read,audit_log=reports.read,daily_location_metrics=reports.read,daily_sales_agg=reports.read,'
+          'dish_cost_snapshot=costing.read,import_batch=reports.read,ingredient=inventory.read,'
+          'ingredient_alias=purchasing.read,ingredient_price=costing.read,item_sales_agg=reports.read,'
+          'payment=reports.read,pending_change=reports.read,pos_cash_movement=reports.read,pos_check=reports.read,'
+          'pos_device=devices.manage,pos_order=reports.read,pos_order_event=reports.read,pos_order_line=reports.read,'
+          'pos_payment=reports.read,pos_shift=reports.read,price_suggestion=costing.read,purchase_doc=purchasing.read,'
+          'purchase_line=purchasing.read,recipe=costing.read,recipe_line=costing.read,sale_line=reports.read,'
+          'sale_ticket=reports.read,source=reports.read,supplier=purchasing.read,unit_conversion=inventory.read',
+          'the tables that check a permission: the POS orders, shifts, cash and devices, and main''s sales, costs, purchases, alerts, imports, pending changes and audit log');
+select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null and cls not in ('X')),
+          'dining_area,dining_table,import_issue,location,menu_category,menu_item,menu_item_location,'
+          'menu_item_modifier_group,menu_item_price,modifier_group,modifier_link,modifier_option,modifier_option_effect,'
+          'prep_station,staff,staff_location,tenant',
+          'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor and staff (the POS reads them), and import_issue, which follows its batch');
+-- Pairs of app_role and session that hold a permission: 9 for reports, costing, purchasing and
+-- alerts (4 roles by account, 3 by PIN, 2 with a session that does not say), 10 for inventory.read
+-- (kitchen as well), 3 for devices.manage (by account only). Readable claim shapes: 3 for a class
+-- L or LP table (A all, A centro, B all), 6 for class T (every shape with a valid tenant), 2 for F.
+--   L/LP reports, costing, alerts: 15 + 1 + 2 + 1 tables, 9 pairs, 3 shapes   = 513
+--   L devices.manage: 1 table, 3 pairs, 3 shapes                             =   9
+--   T purchasing, costing: 4 + 3 tables, 9 pairs, 6 shapes                   = 378
+--   T inventory.read: 2 tables, 10 pairs, 6 shapes                           = 120
+--   F reports.read: 2 tables, 9 pairs, 2 shapes                              =  36
+select is((select count(*) from result where perm is not null and expected <> '0'), 1056::bigint,
+          'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
+select is((select count(*) from result where perm is not null and actual <> '0'), 1056::bigint,
           'and in no other combination of claims, role and session');
+select is((select count(*) from result r join cls c on c.tbl = r.tbl
+           where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')
+             and (r.scenario like '% as cashier%' or r.scenario like '% as waiter%' or r.scenario like '% as kitchen%')
+             and r.actual <> '0'), 0::bigint,
+          'a cashier, a waiter or a kitchen login reads no sales, costs, purchases, alerts, imports, pending changes or audit log');
+select is((select count(*) from result r join cls c on c.tbl = r.tbl
+           where c.eff_perm = 'inventory.read' and (r.scenario like '% as cashier%' or r.scenario like '% as waiter%')
+             and r.actual <> '0'), 0::bigint,
+          'nor, as a cashier or a waiter, the ingredients and their unit conversions');
 select is((select count(*) from result where tbl = 'pos_device' and scenario like '% by pin' and actual <> '0'), 0::bigint,
           'no PIN session reads the devices, whatever its role');
 

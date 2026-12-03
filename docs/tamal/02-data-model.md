@@ -247,8 +247,18 @@ projected as it is, and an unknown waiter projects as null.
 
 | Permission | Tables |
 |---|---|
-| `reports.read` | `pos_order`, `pos_check`, `pos_order_line`, `pos_payment`, `pos_order_event`, `pos_shift`, `pos_cash_movement` |
+| `reports.read` | `pos_order`, `pos_check`, `pos_order_line`, `pos_payment`, `pos_order_event`, `pos_shift`, `pos_cash_movement`; main's `sale_ticket`, `sale_line`, `payment`, `item_sales_agg`, `daily_sales_agg`, `daily_location_metrics`, `import_batch` (and `import_issue` through it), `source`, `pending_change`, `audit_log` |
+| `costing.read` | `ingredient_price`, `recipe`, `recipe_line`, `dish_cost_snapshot`, `price_suggestion` |
+| `purchasing.read` | `supplier`, `ingredient_alias`, `purchase_doc`, `purchase_line` |
+| `inventory.read` | `ingredient`, `unit_conversion` |
+| `alerts.read` | `alert` |
 | `devices.manage` | `pos_device` |
+
+Main's tables joined the list in `20261202100700_main_tables_by_role.sql` (security review of
+the landing branch): before it a cashier, waiter or kitchen login read costs, sales and
+purchases. Owner, admin, manager and support hold all five read permissions, so their reads and
+the read RPCs (security invoker) are unchanged; a claim without `app_role` reads none of these
+tables. The tenant, its locations, the menu, the floor and staff stay without a permission.
 
 **A PIN session reads less** (contract v0.4, section 5.7). A token of `pos_session_token` lets
 a person who came in by PIN call the back office. When the backend reads for them as
