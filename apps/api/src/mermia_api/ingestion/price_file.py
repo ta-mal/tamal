@@ -145,7 +145,9 @@ def file_price(
         kept = (notes.pending_replaced(ingredient.name, kept_current=True),) if replaced else ()
         return Filed("unchanged", notes=kept)
     values = IngredientPriceSet(unit_price=price, effective_from=invoice.day, source=SOURCE)
-    proposal = IngredientPriceSetProposal(kind=KIND, target_id=ingredient.id, values=values)
+    proposal = IngredientPriceSetProposal(
+        kind=PendingKind.ingredient_price_set, target_id=ingredient.id, values=values
+    )
     payload = proposal.model_dump(mode="json")
     if _identical_pending(conn, tenant_id, ingredient.id, payload):
         return Filed("already_pending")

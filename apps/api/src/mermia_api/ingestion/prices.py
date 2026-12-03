@@ -16,12 +16,12 @@ app.apply_pending_change writes the price (and recomputes dish costs). For every
   (decision 9, IEPS_POLICY). Discounts are already netted by the parser.
 - Per ingredient, the invoice date is the effective date and nothing is filed when: the price of
   record that day is the same (decision 4); the ingredient already has a price dated after the
-  invoice, or one set that day by a CFDI issued later (decision 8); a CFDI proposal from a later invoice (by date and time) is pending; or an
-  identical one is pending. Otherwise one pending_change (decision 5: one per ingredient; MR-37
-  groups them by diff.batch_id) whose payload is the C5 proposal,
-  `IngredientPriceSetProposal(...).model_dump(mode="json")` (app.apply_ingredient_price reads
-  payload.values), and its audit_log row. It
-  supersedes older pending CFDI proposals of the ingredient (never an agent's or the dashboard's).
+  invoice, or one set that day by a CFDI issued later (decision 8); a CFDI proposal from a later
+  invoice (by date and time) is pending; or an identical one is pending. Otherwise one
+  pending_change (decision 5: one per ingredient; MR-37 groups them by diff.batch_id) whose
+  payload is the C5 proposal, `IngredientPriceSetProposal(...).model_dump(mode="json")`
+  (app.apply_ingredient_price reads payload.values), and its audit_log row. It supersedes older
+  pending CFDI proposals of the ingredient (never an agent's or the dashboard's).
 - The diff keeps the CFDI UUID (apply_ingredient_price has no source_ref), the invoice's date and
   time, the supplier's name and how it was found (price_match: by RFC, by name, or not at all;
   a person's name is masked) and the invoice lines with their price per invoiced unit
