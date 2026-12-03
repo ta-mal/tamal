@@ -474,8 +474,9 @@ New enums: `app.storage_area_kind (kitchen, bar, storeroom, other)`,
 `app.stock_movement_kind (opening_balance, purchase, purchase_reversal, sale, sale_return,
 production_in, production_out, waste, count_adjustment, manual_adjustment)`,
 `app.count_status (open, closed)`, `app.purchase_status (draft, confirmed, reversed)`,
-`app.capture_method (manual, cfdi, photo)`, `app.expense_kind (fixed, variable)`,
-`app.recurring_period (weekly, biweekly, monthly)`.
+`app.expense_kind (fixed, variable)`, `app.recurring_period (weekly, biweekly, monthly)`. A
+purchase's capture method is the existing `purchase_doc.kind` (`cfdi`, `nota_photo`, `manual`);
+the API calls `nota_photo` `photo`.
 
 ### 4.2 Changes to existing tables
 
@@ -484,9 +485,9 @@ production_in, production_out, waste, count_adjustment, manual_adjustment)`,
 | `ingredient` | `is_active boolean default true`, `is_prepared boolean default false`, `default_supplier_id` | Archive; sub-recipe output; order list. |
 | `unit_conversion` | `is_default_purchase_unit boolean default false` | "caja = 12 pza" is already a row here with an `ingredient_id`; this marks the one to suggest. |
 | `supplier` | `contact_name`, `phone`, `delivery_days smallint[]`, `notes`, `is_active` | Order list. |
-| `purchase_doc` | `location_id`, `status app.purchase_status default 'confirmed'`, `capture app.capture_method`, `document_date`, `received_at`, `tax bigint`, `confirmed_by`, `confirmed_at`, `reverses_purchase_id`, `note`; `supplier_id` becomes nullable for drafts | Purchases are per location and start as drafts. |
+| `purchase_doc` | `location_id` (nullable: purchases imported before Tamal), `status app.purchase_status default 'confirmed'`, `document_date`, `received_at`, `tax bigint`, `created_by`, `confirmed_by`, `confirmed_at`, `reverses_purchase_id`, `note`; `supplier_id` becomes nullable, required unless `draft` | Purchases are per location and start as drafts. The table stays class T until the multi-branch epic. |
 | `purchase_line` | `qty_base numeric(18,6)`, `line_total bigint`, `match text` (`matched`, `suggested`, `unmatched`) | Stock in the base unit; review of captured lines. |
-| `alert` | `kind`, `severity`, `title_es`, `body_es`, `subject_type`, `subject_id`, `data jsonb`, `first_seen_at`, `last_seen_at`, `acknowledged_by`, `acknowledged_at` | In-app alerts. Keep `rule`, `value`, `threshold`. |
+| `alert` | `rule` renamed `kind` (`low_stock`, `price_increase` (was `price_jump`), `inventory_variance`, `margin_breach`); status `resolved` replaces `dismissed`; `severity` (urgent exactly when MR-33's `urgent`, by trigger), `title_es`, `body_es`, `acknowledged_by`, `acknowledged_at`, `stock_count_id` | In-app alerts in the contract's vocabulary. The subject is one foreign key per kind (MR-33's `ingredient_id`, `menu_item_id`, and `stock_count_id`), not a generic `subject_id`. The API builds `subject_*`, `data`, `first_seen_at` (`created_at`) and `last_seen_at` (`updated_at`) from the columns. |
 
 ### 4.3 New tables
 
@@ -495,10 +496,11 @@ production_in, production_out, waste, count_adjustment, manual_adjustment)`,
 | `storage_area` | `location_id`, `name`, `kind`, `sort_order`, `is_active` | Class L. |
 | `ingredient_location` | `ingredient_id`, `location_id`, `storage_area_id`, `min_qty`, `max_qty`, `tolerance_pct`, `shelf_order` | Unique `(tenant_id, ingredient_id, location_id)`. Class L. |
 | `stock_movement` | `location_id`, `ingredient_id`, `kind`, `qty_delta numeric(18,6)`, `unit_cost numeric(20,6)`, `value bigint`, `occurred_at`, `business_date`, `source_type`, `source_id`, `source_line_id`, `created_by`, `note` | **Append-only.** Unique `(tenant_id, source_type, source_line_id, kind, ingredient_id)` so replaying a sale cannot discount twice. Index `(tenant_id, location_id, ingredient_id, occurred_at)`. Class L. |
-| `stock_level` | `location_id`, `ingredient_id`, `on_hand numeric(18,6)`, `last_counted_at` | Maintained by a trigger on `stock_movement`. A pgTAP test asserts it always equals the sum. Class L. |
+| `stock_level` | `location_id`, `ingredient_id`, `on_hand numeric(18,6)`, `last_counted_at` | Maintained by a trigger on `stock_movement` (a definer: the backend may write only `last_counted_at`). A pgTAP test asserts it always equals the sum. Class L. |
 | `stock_count` | `location_id`, `storage_area_ids uuid[]`, `status`, `started_at`, `started_by`, `closed_at`, `closed_by`, `note` | Class L. |
-| `stock_count_line` | `count_id`, `ingredient_id`, `storage_area_id`, `expected_qty` (frozen at start), `counted_qty` (null = not counted), `entries jsonb`, `counted_by`, `counted_at`, `unit_cost` (frozen at close) | Unique `(tenant_id, count_id, ingredient_id)`. `expected_qty` is not selectable by a role with only `inventory.count`. |
-| `waste_entry` | `location_id`, `subject_type` (`ingredient`, `menu_item`), `subject_id`, `qty`, `unit`, `reason_code`, `note`, `photo_file_id`, `value bigint`, `occurred_at`, `business_date`, `created_by`, `source` (`erp`, `pos`, `void`), `order_line_id` | Class L. Its stock movements point back at it. |
+| `stock_count_line` | `location_id`, `count_id`, `ingredient_id`, `storage_area_id`, `counted_qty` (null = not counted), `entries jsonb`, `counted_by`, `counted_at` | Unique `(tenant_id, count_id, ingredient_id)`. In its count's location (composite key). |
+| `stock_count_expected` | `location_id`, `count_line_id`, `expected_qty` (frozen at start), `unit_cost` (frozen at close) | One per line. Read only with `inventory.write`: RLS filters rows, not columns, and the kitchen holds `inventory.read` and `inventory.count`, so the count stays blind. |
+| `waste_entry` | `location_id`, `ingredient_id` or `menu_item_id` (exactly one), `qty`, `unit`, `reason_code`, `note`, `photo_file_id`, `value bigint`, `occurred_at`, `business_date`, `created_by`, `source` (`erp`, `pos`, `void`), `order_line_id` (foreign key; set exactly when `void`) | Class L. Its stock movements point back at it. |
 | `production_batch` | `location_id`, `recipe_id`, `ingredient_id`, `produced_qty`, `expected_qty`, `unit_cost`, `produced_at`, `created_by`, `note` | Class L. |
 | `expense_category` | `name`, `kind`, `is_active` | Class T. Seeded per tenant. |
 | `expense` | `location_id`, `category_id`, `amount`, `business_date`, `payment_method`, `description`, `supplier_id`, `receipt_file_id`, `cash_movement_id` (unique), `created_by` | Class L, and only for roles with `finance.read`. |

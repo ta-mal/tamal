@@ -93,7 +93,7 @@ select ok(not has_function_privilege('authenticated', 'app.evaluate_cost_alerts(
 select ok(not has_function_privilege('anon', 'app.evaluate_cost_alerts(uuid, date, date)', 'execute'), 'nor anon');
 select ok(not has_function_privilege('authenticated', 'app.ingredient_spend(uuid, date, date)', 'execute'), 'spend ranking is the backend''s');
 select ok(not has_function_privilege('authenticated', 'app.tenant_today(uuid)', 'execute'), 'and the tenant''s today');
-select ok(has_function_privilege('authenticated', 'app.price_jumps(uuid, date, date)', 'execute'), 'get_cost_alerts uses the jump rule as the caller');
+select ok(has_function_privilege('authenticated', 'app.price_jumps(uuid, date, date)', 'execute'), 'get_cost_alerts uses the jump kind as the caller');
 select ok(not has_table_privilege('authenticated', 'public.alert', 'insert,update,delete'), 'clients read alerts only');
 select throws_ok($$select app.evaluate_cost_alerts(null, '2026-10-12')$$, '22023', null, 'a tenant is required');
 select throws_ok($$select app.evaluate_cost_alerts('03299e41-28bd-5779-bcc6-0e5e76580fad', null)$$, '22023', null, 'and a day');
@@ -102,14 +102,14 @@ select throws_ok($$select app.evaluate_cost_alerts('03299e41-28bd-5779-bcc6-0e5e
 select is(pg_temp.evaluate(:'TENANT', '2026-09-12', '2026-10-12', '2026-10-12'), 19, '2 price jumps and 17 breaches');
 select results_eq(
   $$select i.name, a.as_of, a.value, a.threshold, a.old_unit_price, a.new_unit_price, a.avg_unit_price, a.urgent, a.status, a.location_id
-    from public.alert a join public.ingredient i on i.id = a.ingredient_id where a.rule = 'price_jump' order by a.as_of$$,
+    from public.alert a join public.ingredient i on i.id = a.ingredient_id where a.kind = 'price_increase' order by a.as_of$$,
   $$values ('Carne al pastor (adobada)'::text, '2026-09-21'::date, 14.7059::numeric, 8.0::numeric, 0.170::numeric, 0.195::numeric, 0.170::numeric, false, 'open'::text, null::uuid),
            ('Aguacate Hass', '2026-09-28', 61.8182, 15.0, 0.055, 0.089, 0.055, false, 'open', null)$$,
   'the two seed jumps: pastor +14.7 % (8 % vs its 30-day average), aguacate +61.8 % (15 % vs the last price; a catch-up on 10-12 marks it not urgent: 14 days old)');
 select results_eq(
   $$select l.name, m.name, a.as_of, a.value, a.threshold, a.urgent
     from public.alert a join public.location l on l.id = a.location_id join public.menu_item m on m.id = a.menu_item_id
-    where a.rule = 'margin_breach' order by l.name, m.name$$,
+    where a.kind = 'margin_breach' order by l.name, m.name$$,
   $$values ('Centro'::text, 'Agua mineral'::text, '2026-08-17'::date, 46.4037::numeric, 35.0::numeric, false),
            ('Centro', 'Alambre de res', '2026-08-17', 49.0880, 35.0, false),
            ('Centro', 'Cerveza Corona', '2026-08-17', 46.4037, 35.0, false),
@@ -134,16 +134,16 @@ select is((select count(*) from public.alert a
                                                 and s.date = (select max(x.date) from public.dish_cost_snapshot x
                                                               where x.tenant_id = a.tenant_id and x.location_id = a.location_id
                                                                 and x.menu_item_id = a.menu_item_id and x.date <= '2026-10-12')
-           where a.rule = 'margin_breach'
+           where a.kind = 'margin_breach'
              and (a.confidence is null or a.confidence is distinct from s.confidence
                   or a.value is distinct from round(100.0 * s.cost / s.price_net, 4))), 0::bigint,
           'every open breach carries the value and confidence of its dish''s latest evaluated snapshot (the evaluator refreshes them)');
-select is((select count(*) from public.alert a where a.rule = 'price_jump' and a.confidence is not null), 0::bigint,
+select is((select count(*) from public.alert a where a.kind = 'price_increase' and a.confidence is not null), 0::bigint,
           'a price jump carries no dish cost confidence');
 select is((select count(*) from (select distinct s.location_id, s.menu_item_id from public.dish_cost_snapshot s
            where s.tenant_id = :'TENANT' and s.date between '2026-09-12' and '2026-10-12' and s.food_cost_pct > 35) x),
-          (select count(*) from public.alert where rule = 'margin_breach'), 'exactly the dishes whose snapshots breach in the window');
-select is((select count(*) from public.alert where rule = 'margin_breach' and menu_item_id = :'PASTOR'), 0::bigint,
+          (select count(*) from public.alert where kind = 'margin_breach'), 'exactly the dishes whose snapshots breach in the window');
+select is((select count(*) from public.alert where kind = 'margin_breach' and menu_item_id = :'PASTOR'), 0::bigint,
           'tacos al pastor (32.8 %) is within target + 3');
 
 select is(pg_temp.evaluate(:'TENANT', '2026-09-12', '2026-10-12', '2026-10-12'), 0, 'a rerun adds nothing');
@@ -171,11 +171,11 @@ select is(pg_temp.alerts_seen(:POLANCO_MGR), 10::bigint, 'a Polanco manager sees
 select is(pg_temp.alerts_seen(:OTHER_OWNER), 1::bigint, 'the other tenant sees its own only');
 select is(pg_temp.alerts_seen('{}'), 0::bigint, 'no claims, no alerts');
 
--- get_cost_alerts uses the same rule ----------------------------------------------------------
+-- get_cost_alerts uses the same kind ----------------------------------------------------------
 select is((select jsonb_agg(jsonb_build_array(m ->> 'ingredient', m #> '{change,raw}')) from jsonb_array_elements(
              pg_temp.rpc(:OWNER, format('api.get_cost_alerts(%L, %L)', '"last_30d"', :'CENTRO')) #> '{data,price_moves}') m),
           (select jsonb_agg(jsonb_build_array(i.name, a.value) order by a.as_of) from public.alert a
-           join public.ingredient i on i.id = a.ingredient_id where a.tenant_id = :'TENANT' and a.rule = 'price_jump'),
+           join public.ingredient i on i.id = a.ingredient_id where a.tenant_id = :'TENANT' and a.kind = 'price_increase'),
           'the RPC''s price moves are the alerts'' jumps, with the same change');
 select is(pg_temp.rpc(:OTHER_OWNER, format('api.get_cost_alerts(%L)', '"last_30d"')) #> '{data,price_moves,0,change}',
           '{"raw": 50, "text": "+50.0%"}', 'and the other tenant''s RPC sees its own jump only');
@@ -190,15 +190,15 @@ select is(pg_temp.rpc(:OWNER, format('api.get_cost_alerts(%L, %L)', '"last_30d"'
           'two jumps on one ingredient: one move, from the price before the window ($170) to the one at its end; an ingredient at zero at the window''s end is left out');
 rollback to savepoint moves;
 
--- the jump rule ------------------------------------------------------------------------------
+-- the jump kind ------------------------------------------------------------------------------
 savepoint creep;
--- bistec creeps: +7 % on 10-01 (no rule fires), +2.8 % more on 10-08: 8.2 % above its 30-day average
+-- bistec creeps: +7 % on 10-01 (no kind fires), +2.8 % more on 10-08: 8.2 % above its 30-day average
 insert into public.ingredient_price (tenant_id, ingredient_id, unit_price_net, effective_from, source)
 values (:'TENANT', :'BISTEC', 0.2247, '2026-10-01', 'cfdi'), (:'TENANT', :'BISTEC', 0.231, '2026-10-08', 'cfdi');
 select is((select row(j.started, j.avg_unit_price, j.threshold_pct, round(j.change_pct, 4))
            from app.price_jumps(:'TENANT', '2026-09-12', '2026-10-12') j where j.ingredient_id = :'BISTEC'),
           row('2026-10-08'::date, 0.213430::numeric, 8.0::numeric, round(100 * (0.231 - 0.21343) / 0.21343, 4)),
-          'a creeping price fires the 30-day average rule (23 days at $210 and 7 at $224.70)');
+          'a creeping price fires the 30-day average kind (23 days at $210 and 7 at $224.70)');
 select is((select m #> '{change,raw}' from jsonb_array_elements(
              pg_temp.rpc(:OWNER, format('api.get_cost_alerts(%L, %L)', '"last_30d"', :'CENTRO')) #> '{data,price_moves}') m
            where m ->> 'ingredient' = 'Bistec de res'),
@@ -240,9 +240,9 @@ select is((select jsonb_agg(jsonb_build_array(j.started, j.old_unit_price, j.new
            from app.price_jumps(:'TENANT', '2026-09-12', '2026-10-12') j where j.ingredient_id = :'MEAT'),
           jsonb_build_array(jsonb_build_array('2026-09-21', 0.170, 0.195, 8.0, 14.7059),
                             jsonb_build_array('2026-09-24', 0.195, 0.215, 8.0, round(100 * (0.215 - 0.1725) / 0.1725, 4))),
-          'both steps are jumps (the second on the 30-day average rule)');
+          'both steps are jumps (the second on the 30-day average kind)');
 select is(pg_temp.evaluate(:'TENANT', '2026-09-24', '2026-09-24', '2026-10-12'), 1, 'the second step is alerted');
-select is((select count(*) from public.alert a where a.ingredient_id = :'MEAT' and a.rule = 'price_jump'), 2::bigint,
+select is((select count(*) from public.alert a where a.ingredient_id = :'MEAT' and a.kind = 'price_increase'), 2::bigint,
           'one alert per step');
 select is(pg_temp.rpc(:OWNER, format('api.get_cost_alerts(%L, %L)', '"last_7d"', :'CENTRO'), '2026-09-27') #> '{data,price_moves}',
           '[{"ingredient": "Carne al pastor (adobada)", "change": {"raw": 26.4706, "text": "+26.5%"},
@@ -256,7 +256,7 @@ values (:'TENANT', :'MEAT', 0.156, '2026-10-12', 'cfdi');
 select is((select row(j.threshold_pct, round(j.change_pct, 4)) from app.price_jumps(:'TENANT', '2026-10-12', '2026-10-12') j),
           row(15.0::numeric, -20.0000::numeric), 'a 20 % drop is a jump too');
 select is(pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12'), 1, 'it is alerted');
-select is((select row(a.value, a.urgent) from public.alert a where a.as_of = '2026-10-12' and a.rule = 'price_jump'),
+select is((select row(a.value, a.urgent) from public.alert a where a.as_of = '2026-10-12' and a.kind = 'price_increase'),
           row(-20.0000::numeric, false), 'but a drop is never urgent');
 rollback to savepoint drops;
 
@@ -287,14 +287,14 @@ insert into public.ingredient_price (tenant_id, ingredient_id, unit_price_net, e
 values (:'TENANT', :'MEAT', 0.300, '2026-10-12', 'cfdi');
 select ok(app.compute_dish_costs(:'TENANT', '2026-10-12', '2026-10-12') > 0, 'today recomputed');
 select ok(pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12') > 0, 'evaluated today');
-select is((select row(a.value, a.threshold, a.urgent) from public.alert a where a.rule = 'price_jump' and a.as_of = '2026-10-12'),
+select is((select row(a.value, a.threshold, a.urgent) from public.alert a where a.kind = 'price_increase' and a.as_of = '2026-10-12'),
           row(53.8462::numeric, 15.0::numeric, true), 'the meat jump is urgent');
 select is((select array_agg(l.name || ' ' || a.confidence || ' ' || a.urgent order by l.name) from public.alert a
            join public.location l on l.id = a.location_id
-           where a.rule = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.as_of = '2026-10-12'),
+           where a.kind = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.as_of = '2026-10-12'),
           array['Centro estimated false', 'Polanco estimated false']::text[],
           'a new breach on a top-10 dish whose seed cost is estimated is recorded, tagged estimated, and not urgent');
-select is((select count(*) from public.alert a where a.rule = 'margin_breach' and a.as_of < '2026-10-12' and a.urgent), 0::bigint,
+select is((select count(*) from public.alert a where a.kind = 'margin_breach' and a.as_of < '2026-10-12' and a.urgent), 0::bigint,
           'ongoing breaches stay as they were');
 rollback to savepoint urgent;
 
@@ -311,7 +311,7 @@ where menu_item_id = :'PASTOR' and date = '2026-10-12';
 select ok(pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12') > 0, 'evaluated today');
 select results_eq(
   $$select l.name, a.confidence::text, a.urgent from public.alert a join public.location l on l.id = a.location_id
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.as_of = '2026-10-12' order by l.name$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.as_of = '2026-10-12' order by l.name$$,
   $$values ('Centro'::text, 'confirmed'::text, true), ('Polanco', 'estimated', false)$$,
   'a fresh breach on a top-10 dish is urgent on a confirmed cost; on an estimated cost it is recorded, tagged, not urgent');
 rollback to savepoint urgent_confidence;
@@ -328,17 +328,17 @@ where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date >= '2026-10-
 select ok(pg_temp.evaluate(:'TENANT', '2026-10-11', '2026-10-11', '2026-10-11') > 0, 'day 1 evaluated');
 select results_eq(
   $$select a.as_of, a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-11'::date, 'estimated'::text, false)$$, 'day 1: recorded on an estimated cost, not urgent');
 select is(pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12'), 0, 'day 2 adds no alert');
 select results_eq(
   $$select a.as_of, a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-11'::date, 'confirmed'::text, true)$$, 'day 2: the same row, now confirmed and urgent');
 select is(pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12'), 0, 'a rerun of day 2 adds nothing');
 select results_eq(
   $$select a.as_of, a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-11'::date, 'confirmed'::text, true)$$, 'and changes nothing: one row');
 -- a late CFDI recompute makes day 3's cost estimated again: the tag follows and an estimated alert is never urgent (R1)
 update public.dish_cost_snapshot set confidence = 'estimated'
@@ -346,7 +346,7 @@ where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date = '2026-10-1
 select is(pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12'), 0, 'rerun after a recompute adds nothing');
 select results_eq(
   $$select a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('estimated'::text, false)$$, 'a recompute that downgrades the cost refreshes the tag and the alert is not urgent while estimated');
 rollback to savepoint confirm_flip;
 
@@ -359,7 +359,7 @@ where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date >= '2026-10-
 select ok(pg_temp.evaluate(:'TENANT', '2026-10-11', '2026-10-12', '2026-10-12') > 0, 'both days evaluated');
 select results_eq(
   $$select a.as_of, a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-11'::date, 'estimated'::text, false)$$, 'still estimated on day 2: stays not urgent');
 rollback to savepoint confirm_stays_estimated;
 
@@ -372,12 +372,12 @@ select ok(app.compute_dish_costs(:'TENANT', '2026-10-01', '2026-10-12') > 0, 'tw
 update public.dish_cost_snapshot set confidence = case when date = '2026-10-12' then 'confirmed' else 'estimated' end::app.cost_confidence
 where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date >= '2026-10-01';
 select ok(pg_temp.evaluate_daily(:'TENANT', '2026-10-01', '2026-10-11') > 0, 'estimated days evaluated daily');
-select is((select a.urgent from public.alert a where a.rule = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO'),
+select is((select a.urgent from public.alert a where a.kind = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO'),
           false, 'estimated for eleven days: not urgent');
 select ok(pg_temp.evaluate_daily(:'TENANT', '2026-10-12', '2026-10-12') >= 0, 'confirmation day evaluated');
 select results_eq(
   $$select a.as_of, a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-01'::date, 'confirmed'::text, true)$$, 'confirmed on 10-12 while still over the limit: the one row is confirmed and urgent');
 rollback to savepoint flip_daily;
 
@@ -390,7 +390,7 @@ update public.dish_cost_snapshot set confidence = case date when '2026-10-11' th
   cost = case date when '2026-10-11' then cost * 1.3 else cost end
 where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date >= '2026-10-11';
 select pg_temp.evaluate_daily(:'TENANT', '2026-10-11', '2026-10-11');
-select is((select a.value from public.alert a where a.rule = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO'),
+select is((select a.value from public.alert a where a.kind = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO'),
           (select round(100.0 * s.cost / s.price_net, 4) from public.dish_cost_snapshot s
            where s.menu_item_id = :'PASTOR' and s.location_id = :'CENTRO' and s.date = '2026-10-11'), 'day 1: the estimated cost');
 select pg_temp.evaluate_daily(:'TENANT', '2026-10-12', '2026-10-12');
@@ -401,7 +401,7 @@ select results_eq(
            a.value < (select round(100.0 * s.cost / s.price_net, 4) from public.dish_cost_snapshot s
                       where s.menu_item_id = a.menu_item_id and s.location_id = a.location_id and s.date = '2026-10-11')
     from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-11'::date, 'confirmed'::text, true, true, true)$$, 'day 2: confirmed, urgent, and the confirmed (lower) food cost, not the estimated one');
 rollback to savepoint flip_value;
 
@@ -420,7 +420,7 @@ select results_eq(
            a.value = (select round(100.0 * s.cost / s.price_net, 4) from public.dish_cost_snapshot s
                       where s.menu_item_id = a.menu_item_id and s.location_id = a.location_id and s.date = '2026-10-12')
     from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-11'::date, 'confirmed'::text, true, true)$$, 'first seen on 10-12: confirmed, urgent, the 10-12 cost, dated from its start');
 rollback to savepoint first_seen_confirmed;
 
@@ -435,30 +435,30 @@ select pg_temp.evaluate(:'TENANT', '2026-10-11', '2026-10-11', '2026-10-11');
 select pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-25');
 select results_eq(
   $$select a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('confirmed'::text, false)$$, 'a catch-up run confirms the tag but does not make it urgent');
 rollback to savepoint flip_catchup;
 
 savepoint flip_status;
--- an alert the owner already acknowledged or dismissed is never flipped or refreshed
+-- an alert the owner already acknowledged or resolved is never flipped or refreshed
 insert into public.ingredient_price (tenant_id, ingredient_id, unit_price_net, effective_from, source)
 values (:'TENANT', :'MEAT', 0.300, '2026-10-11', 'cfdi');
 select ok(app.compute_dish_costs(:'TENANT', '2026-10-11', '2026-10-12') > 0, 'two days recomputed');
 update public.dish_cost_snapshot set confidence = case date when '2026-10-11' then 'estimated' else 'confirmed' end::app.cost_confidence
 where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date >= '2026-10-11';
 select pg_temp.evaluate(:'TENANT', '2026-10-11', '2026-10-11', '2026-10-11');
-update public.alert set status = 'acknowledged' where rule = 'margin_breach' and menu_item_id = :'PASTOR' and location_id = :'CENTRO';
+update public.alert set status = 'acknowledged' where kind = 'margin_breach' and menu_item_id = :'PASTOR' and location_id = :'CENTRO';
 select pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12');
 select results_eq(
   $$select a.status, a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('acknowledged'::text, 'estimated', false)$$, 'an acknowledged alert is not flipped');
-update public.alert set status = 'dismissed' where rule = 'margin_breach' and menu_item_id = :'PASTOR' and location_id = :'CENTRO';
+update public.alert set status = 'resolved' where kind = 'margin_breach' and menu_item_id = :'PASTOR' and location_id = :'CENTRO';
 select pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12');
 select results_eq(
   $$select a.status, a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
-  $$values ('dismissed'::text, 'estimated', false)$$, 'a dismissed alert is not flipped');
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+  $$values ('resolved'::text, 'estimated', false)$$, 'a resolved alert is not flipped');
 rollback to savepoint flip_status;
 
 savepoint flip_ended;
@@ -472,11 +472,11 @@ where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date >= '2026-10-
 select pg_temp.evaluate(:'TENANT', '2026-10-11', '2026-10-11', '2026-10-11');
 create temp table before_end as
   select a.value, a.confidence, a.urgent from public.alert a
-  where a.rule = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO';
+  where a.kind = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO';
 select pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12');
 select results_eq(
   $$select a.value, a.confidence, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$select value, confidence, urgent from before_end$$, 'a breach that ended on a confirmed cost is not flipped');
 rollback to savepoint flip_ended;
 
@@ -491,7 +491,7 @@ where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date >= '2026-10-
 select pg_temp.evaluate(:'TENANT', '2026-10-11', '2026-10-12', '2026-10-12');
 select results_eq(
   $$select a.as_of, a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-11'::date, 'estimated'::text, false)$$, 'confirmed then estimated in one catch-up: one estimated row, not urgent');
 rollback to savepoint catchup_downgrade;
 
@@ -501,9 +501,9 @@ savepoint first_run_existing;
 delete from public.alert;
 update public.dish_cost_snapshot set confidence = 'confirmed' where tenant_id = :'TENANT';
 select ok(pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12') > 0, 'first run');
-select is((select count(*) from public.alert a where a.rule = 'margin_breach' and a.urgent), 0::bigint,
+select is((select count(*) from public.alert a where a.kind = 'margin_breach' and a.urgent), 0::bigint,
           'a first run records the breaches that already existed as not urgent');
-select ok((select count(*) from public.alert a where a.rule = 'margin_breach' and a.as_of = '2026-08-17') > 0, 'they are dated from their start');
+select ok((select count(*) from public.alert a where a.kind = 'margin_breach' and a.as_of = '2026-08-17') > 0, 'they are dated from their start');
 rollback to savepoint first_run_existing;
 
 savepoint new_breach_first_run;
@@ -515,7 +515,7 @@ update public.dish_cost_snapshot set confidence = 'confirmed' where menu_item_id
 select pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12');
 select results_eq(
   $$select a.as_of, a.confidence::text, a.urgent from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-11'::date, 'confirmed'::text, true)$$, 'a new breach (started within 7 days) first seen on a confirmed fresh day is urgent');
 rollback to savepoint new_breach_first_run;
 
@@ -534,9 +534,9 @@ select results_eq(
            a.value = (select round(100.0 * s.cost / s.price_net, 4) from public.dish_cost_snapshot s
                       where s.menu_item_id = a.menu_item_id and s.location_id = a.location_id and s.date = '2026-10-12')
     from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values ('2026-10-01'::date, 'confirmed'::text, true, true)$$, 'a catch-up flips on the first confirmed day that is fresh');
-select is((select a.awaits_confirmation from public.alert a where a.rule = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO'),
+select is((select a.awaits_confirmation from public.alert a where a.kind = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO'),
           false, 'and the flip uses up its one chance (R4)');
 rollback to savepoint flip_catchup_range;
 
@@ -553,7 +553,7 @@ select results_eq(
   $$select a.urgent, a.value = (select round(100.0 * s.cost / s.price_net, 4) from public.dish_cost_snapshot s
                       where s.menu_item_id = a.menu_item_id and s.location_id = a.location_id and s.date = '2026-10-12')
     from public.alert a
-    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73' and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
   $$values (true, true)$$, 'the value follows the snapshot and urgent is untouched');
 rollback to savepoint value_only_refresh;
 
@@ -564,9 +564,9 @@ savepoint fresh;
 delete from public.alert;
 select ok(pg_temp.evaluate(:'TENANT', '2026-08-18', '2026-08-18', '2026-08-18') > 0, 'evaluated the second day of data');
 select is((select array_agg(m.name order by m.name) from public.alert a join public.menu_item m on m.id = a.menu_item_id
-           where a.rule = 'margin_breach' and a.location_id = :'CENTRO' and a.urgent),
+           where a.kind = 'margin_breach' and a.location_id = :'CENTRO' and a.urgent),
           (select array_agg(m.name order by m.name) from public.alert a join public.menu_item m on m.id = a.menu_item_id
-           where a.rule = 'margin_breach' and a.location_id = :'CENTRO'
+           where a.kind = 'margin_breach' and a.location_id = :'CENTRO'
              and a.menu_item_id in (select x.menu_item_id from (
                select v.menu_item_id, row_number() over (order by sum(v.net) desc, v.menu_item_id) as n
                from app.v_item_sales_daily v where v.location_id = :'CENTRO' and v.business_date between '2026-07-20' and '2026-08-18'
@@ -587,19 +587,19 @@ savepoint daily;
 -- the daily job on 09-28 itself sees the aguacate jump the day it starts: urgent
 delete from public.alert;
 select ok(pg_temp.evaluate_daily(:'TENANT', '2026-09-28', '2026-09-28') > 0, 'evaluated on 09-28');
-select is((select a.urgent from public.alert a where a.rule = 'price_jump' and a.ingredient_id = :'AVOCADO'), true,
+select is((select a.urgent from public.alert a where a.kind = 'price_increase' and a.ingredient_id = :'AVOCADO'), true,
           'a fresh run marks the aguacate jump urgent (a top-20 ingredient)');
 -- without `today` the evaluator uses the tenant's business today
 delete from public.alert;
 select set_config('app.today', '2026-09-28', true);
 select ok(pg_temp.evaluate(:'TENANT', '2026-09-28', '2026-09-28', null) > 0, 'evaluated with no today');
-select is((select a.urgent from public.alert a where a.rule = 'price_jump' and a.ingredient_id = :'AVOCADO'), true,
+select is((select a.urgent from public.alert a where a.kind = 'price_increase' and a.ingredient_id = :'AVOCADO'), true,
           'today defaults to the business today (09-28): urgent');
 select set_config('app.today', '2026-10-12', true);
 select ok(pg_temp.evaluate(:'TENANT', '2026-09-28', '2026-09-28', null) = 0, 'a rerun on 10-12 adds nothing');
 delete from public.alert;
 select ok(pg_temp.evaluate(:'TENANT', '2026-09-28', '2026-09-28', null) > 0, 'evaluated anew on 10-12');
-select is((select a.urgent from public.alert a where a.rule = 'price_jump' and a.ingredient_id = :'AVOCADO'), false,
+select is((select a.urgent from public.alert a where a.kind = 'price_increase' and a.ingredient_id = :'AVOCADO'), false,
           'business today 10-12: 15 days old, not urgent');
 rollback to savepoint daily;
 
@@ -626,7 +626,7 @@ select is((select array_agg(x.n order by x.n) from (
            where x.ingredient_id in (:'SUGAR', :'MASA')),
           array[20, 21]::bigint[], 'azúcar ranks 20th by spend, masa 21st');
 select is(pg_temp.evaluate(:'TENANT', '2026-10-12', '2026-10-12', '2026-10-12'), 2, 'both jumps alerted');
-select results_eq($$select a.ingredient_id, a.urgent from public.alert a where a.as_of = '2026-10-12' and a.rule = 'price_jump' order by a.urgent$$,
+select results_eq($$select a.ingredient_id, a.urgent from public.alert a where a.as_of = '2026-10-12' and a.kind = 'price_increase' order by a.urgent$$,
                   format($$values (%L::uuid, false), (%L::uuid, true)$$, :'MASA', :'SUGAR'),
                   'a +16 % jump on the 21st ingredient by spend is not urgent; on the 20th it is');
 rollback to savepoint top20;
@@ -668,12 +668,12 @@ rollback to savepoint episodes;
 create function pg_temp.pastor_centro() returns table (as_of date, confidence text, urgent boolean, awaits boolean)
 language sql as $$
   select a.as_of, a.confidence::text, a.urgent, a.awaits_confirmation from public.alert a
-  where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73'
+  where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73'
     and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22' $$;
 create function pg_temp.version_of(item uuid) returns int
 language sql as $$
   select a.version from public.alert a
-  where a.rule = 'margin_breach' and a.menu_item_id = item and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22' $$;
+  where a.kind = 'margin_breach' and a.menu_item_id = item and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22' $$;
 
 savepoint p5_first_run_estimated;
 -- P5 (R3): a first run on 10-11 on estimated costs records the breaches that started on 08-17;
@@ -683,11 +683,11 @@ update public.dish_cost_snapshot set confidence = case when date = '2026-10-12' 
 where tenant_id = :'TENANT';
 select ok(pg_temp.evaluate_daily(:'TENANT', '2026-10-11', '2026-10-11') > 0, 'P5: first run on 10-11');
 select is((select row(count(*), count(*) filter (where awaits_confirmation), count(*) filter (where urgent), min(as_of))
-           from public.alert where rule = 'margin_breach'),
+           from public.alert where kind = 'margin_breach'),
           row(17::bigint, 0::bigint, 0::bigint, '2026-08-17'::date), 'P5: the existing breaches are recorded estimated, none waiting, none urgent');
 select is(pg_temp.evaluate_daily(:'TENANT', '2026-10-12', '2026-10-12'), 0, 'P5: 10-12 adds no breach');
 select is((select row(count(*) filter (where confidence = 'confirmed'), count(*) filter (where urgent))
-           from public.alert where rule = 'margin_breach'),
+           from public.alert where kind = 'margin_breach'),
           row(17::bigint, 0::bigint), 'P5: confirmed on 10-12, still none urgent');
 rollback to savepoint p5_first_run_estimated;
 
@@ -697,13 +697,13 @@ savepoint p6_existing_blip;
 delete from public.alert;
 update public.dish_cost_snapshot set confidence = 'confirmed' where tenant_id = :'TENANT';
 select ok(pg_temp.evaluate_daily(:'TENANT', '2026-10-12', '2026-10-12') > 0, 'P6: first run on 10-12');
-select is((select count(*) from public.alert where rule = 'margin_breach' and urgent), 0::bigint, 'P6: none urgent');
+select is((select count(*) from public.alert where kind = 'margin_breach' and urgent), 0::bigint, 'P6: none urgent');
 update public.dish_cost_snapshot set confidence = 'estimated' where tenant_id = :'TENANT' and date = '2026-10-12';
 select is(pg_temp.evaluate_daily(:'TENANT', '2026-10-12', '2026-10-12'), 0, 'P6: rerun on estimated costs');
 update public.dish_cost_snapshot set confidence = 'confirmed' where tenant_id = :'TENANT' and date = '2026-10-12';
 select is(pg_temp.evaluate_daily(:'TENANT', '2026-10-12', '2026-10-12'), 0, 'P6: rerun on confirmed costs again');
 select is((select row(count(*) filter (where confidence = 'confirmed'), count(*) filter (where urgent), count(*) filter (where awaits_confirmation))
-           from public.alert where rule = 'margin_breach'),
+           from public.alert where kind = 'margin_breach'),
           row(17::bigint, 0::bigint, 0::bigint), 'P6: confirmed, none urgent, none waiting');
 rollback to savepoint p6_existing_blip;
 
@@ -761,12 +761,12 @@ update public.dish_cost_snapshot set cost = price_net / 2,
 where menu_item_id = :'QUESO' and location_id = :'CENTRO' and date >= '2026-10-11';
 select is(pg_temp.evaluate_daily(:'TENANT', '2026-10-11', '2026-10-11'), 1, 'F4: the new breach is recorded on 10-11');
 select results_eq($$select a.confidence::text, a.urgent, a.awaits_confirmation from public.alert a
-                    where a.rule = 'margin_breach' and a.menu_item_id = '7724df82-1a06-5a9b-8bb9-6f56aeba7e37'
+                    where a.kind = 'margin_breach' and a.menu_item_id = '7724df82-1a06-5a9b-8bb9-6f56aeba7e37'
                       and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
                   $$values ('estimated'::text, false, true)$$, 'F4: estimated, waiting');
 select pg_temp.evaluate_daily(:'TENANT', '2026-10-12', '2026-10-12');
 select results_eq($$select a.confidence::text, a.urgent, a.awaits_confirmation from public.alert a
-                    where a.rule = 'margin_breach' and a.menu_item_id = '7724df82-1a06-5a9b-8bb9-6f56aeba7e37'
+                    where a.kind = 'margin_breach' and a.menu_item_id = '7724df82-1a06-5a9b-8bb9-6f56aeba7e37'
                       and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
                   $$values ('confirmed'::text, false, false)$$, 'F4: confirmed on a fresh day outside the top 10: the wait is over, not urgent');
 create temp table f4_version as select pg_temp.version_of(:'QUESO') as v;
@@ -779,7 +779,7 @@ select ok((select x.n <= 10 from (
              from app.v_item_sales_daily v where v.location_id = :'CENTRO' and v.business_date between '2026-09-13' and '2026-10-12'
              group by v.menu_item_id) x where x.menu_item_id = :'QUESO'), 'F4: a late-booked 10-11 sale lifts it into the top 10 (the seed''s last sales day)');
 select pg_temp.evaluate_daily(:'TENANT', '2026-10-12', '2026-10-12');
-select is((select a.urgent from public.alert a where a.rule = 'margin_breach' and a.menu_item_id = :'QUESO' and a.location_id = :'CENTRO'),
+select is((select a.urgent from public.alert a where a.kind = 'margin_breach' and a.menu_item_id = :'QUESO' and a.location_id = :'CENTRO'),
           false, 'F4: in the top 10 now, still not urgent: its chance was used');
 rollback to savepoint f4_chance_used;
 
@@ -794,13 +794,13 @@ where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date >= '2026-10-
 select pg_temp.evaluate_daily(:'TENANT', '2026-10-08', '2026-10-12');
 create temp table s1_before as
   select a.as_of, a.confidence::text as confidence, a.urgent, a.awaits_confirmation, a.value, a.version, a.evaluated_on from public.alert a
-  where a.rule = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO';
+  where a.kind = 'margin_breach' and a.menu_item_id = :'PASTOR' and a.location_id = :'CENTRO';
 select results_eq($$select as_of, confidence, urgent, awaits_confirmation, evaluated_on from s1_before$$,
                   $$values ('2026-10-08'::date, 'confirmed'::text, true, false, '2026-10-12'::date)$$,
                   'S1: urgent after the daily runs, evaluated through 10-12');
 select is(pg_temp.evaluate(:'TENANT', '2026-10-08', '2026-10-12', '2026-10-12'), 0, 'S1: the range rerun adds nothing');
 select results_eq($$select a.as_of, a.confidence::text, a.urgent, a.awaits_confirmation, a.value, a.version, a.evaluated_on from public.alert a
-                    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73'
+                    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73'
                       and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
                   $$select * from s1_before$$, 'S1: still urgent, same value, no new version');
 rollback to savepoint s1_range_rerun;
@@ -879,10 +879,10 @@ update public.dish_cost_snapshot set cost = price_net / 2, confidence = 'estimat
 where menu_item_id = :'PASTOR' and location_id = :'CENTRO' and date in ('2026-10-06', '2026-10-09', '2026-10-10');
 select pg_temp.evaluate_daily(:'TENANT', '2026-10-09', '2026-10-11');
 update public.alert set status = 'acknowledged'
-where rule = 'margin_breach' and menu_item_id = :'PASTOR' and location_id = :'CENTRO' and as_of = '2026-10-05';
+where kind = 'margin_breach' and menu_item_id = :'PASTOR' and location_id = :'CENTRO' and as_of = '2026-10-05';
 select is(pg_temp.evaluate_daily(:'TENANT', '2026-10-12', '2026-10-12'), 0, 'P2: 10-12 adds no row');
 select results_eq($$select a.as_of, a.status, a.confidence::text, a.urgent, a.awaits_confirmation from public.alert a
-                    where a.rule = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73'
+                    where a.kind = 'margin_breach' and a.menu_item_id = 'f496f051-9f85-5f8a-a4b6-c1a814d37c73'
                       and a.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22' order by a.as_of$$,
                   $$values ('2026-10-05'::date, 'acknowledged'::text, 'confirmed'::text, true, false),
                            ('2026-10-07', 'open', 'estimated', false, false)$$,
@@ -890,25 +890,25 @@ select results_eq($$select a.as_of, a.status, a.confidence::text, a.urgent, a.aw
 rollback to savepoint p2_head_acknowledged;
 
 -- the alert row's shape -------------------------------------------------------------------------
-select throws_ok(format($$insert into public.alert (tenant_id, rule, menu_item_id, as_of, value, threshold) values (%L, 'mix_shift', %L, '2026-10-12', 1, 1)$$, :'TENANT', :'PASTOR'),
+select throws_ok(format($$insert into public.alert (tenant_id, kind, menu_item_id, as_of, value, threshold) values (%L, 'mix_shift', %L, '2026-10-12', 1, 1)$$, :'TENANT', :'PASTOR'),
                  '23514', null, 'only known rules');
-select throws_ok(format($$insert into public.alert (tenant_id, rule, ingredient_id, as_of, value, threshold) values (%L, 'price_jump', %L, '2026-10-12', 1, 1)$$, :'TENANT', :'MEAT'),
+select throws_ok(format($$insert into public.alert (tenant_id, kind, ingredient_id, as_of, value, threshold) values (%L, 'price_increase', %L, '2026-10-12', 1, 1)$$, :'TENANT', :'MEAT'),
                  '23514', null, 'a price jump carries its prices');
-select throws_ok(format($$insert into public.alert (tenant_id, rule, menu_item_id, as_of, value, threshold) values (%L, 'margin_breach', %L, '2026-10-12', 40, 35)$$, :'TENANT', :'PASTOR'),
+select throws_ok(format($$insert into public.alert (tenant_id, kind, menu_item_id, as_of, value, threshold) values (%L, 'margin_breach', %L, '2026-10-12', 40, 35)$$, :'TENANT', :'PASTOR'),
                  '23514', null, 'a breach carries its location');
-select throws_ok(format($$insert into public.alert (tenant_id, location_id, rule, menu_item_id, as_of, value, threshold) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35)$$, :'TENANT', :'CENTRO', :'PASTOR'),
+select throws_ok(format($$insert into public.alert (tenant_id, location_id, kind, menu_item_id, as_of, value, threshold) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35)$$, :'TENANT', :'CENTRO', :'PASTOR'),
                  '23514', null, 'a breach carries its cost confidence');
-select throws_ok(format($$insert into public.alert (tenant_id, location_id, rule, menu_item_id, as_of, value, threshold, confidence, status) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35, 'confirmed', 'closed')$$, :'TENANT', :'CENTRO', :'PASTOR'),
+select throws_ok(format($$insert into public.alert (tenant_id, location_id, kind, menu_item_id, as_of, value, threshold, confidence, status) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35, 'confirmed', 'closed')$$, :'TENANT', :'CENTRO', :'PASTOR'),
                  '23514', null, 'only known statuses');
-select throws_ok(format($$insert into public.alert (tenant_id, location_id, rule, menu_item_id, as_of, value, threshold, confidence) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35, 'confirmed')$$, :'OTHER', :'CENTRO', :'PASTOR'),
+select throws_ok(format($$insert into public.alert (tenant_id, location_id, kind, menu_item_id, as_of, value, threshold, confidence) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35, 'confirmed')$$, :'OTHER', :'CENTRO', :'PASTOR'),
                  '23503', null, 'a dish and a location of another tenant are refused');
-select throws_ok(format($$insert into public.alert (tenant_id, location_id, rule, menu_item_id, as_of, value, threshold, confidence, urgent) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35, 'estimated', true)$$, :'TENANT', :'CENTRO', :'PASTOR'),
+select throws_ok(format($$insert into public.alert (tenant_id, location_id, kind, menu_item_id, as_of, value, threshold, confidence, urgent) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35, 'estimated', true)$$, :'TENANT', :'CENTRO', :'PASTOR'),
                  '23514', null, 'an urgent breach on an estimated cost is refused (R1)');
-select throws_ok(format($$insert into public.alert (tenant_id, location_id, rule, menu_item_id, as_of, value, threshold, confidence, urgent, awaits_confirmation) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35, 'confirmed', true, true)$$, :'TENANT', :'CENTRO', :'PASTOR'),
+select throws_ok(format($$insert into public.alert (tenant_id, location_id, kind, menu_item_id, as_of, value, threshold, confidence, urgent, awaits_confirmation) values (%L, %L, 'margin_breach', %L, '2026-10-12', 40, 35, 'confirmed', true, true)$$, :'TENANT', :'CENTRO', :'PASTOR'),
                  '23514', null, 'an urgent breach still waiting is refused (R4)');
-select throws_ok(format($$insert into public.alert (tenant_id, rule, ingredient_id, as_of, value, threshold, old_unit_price, new_unit_price, avg_unit_price, awaits_confirmation) values (%L, 'price_jump', %L, '2026-10-12', 20, 15, 0.1, 0.12, 0.1, true)$$, :'TENANT', :'MEAT'),
+select throws_ok(format($$insert into public.alert (tenant_id, kind, ingredient_id, as_of, value, threshold, old_unit_price, new_unit_price, avg_unit_price, awaits_confirmation) values (%L, 'price_increase', %L, '2026-10-12', 20, 15, 0.1, 0.12, 0.1, true)$$, :'TENANT', :'MEAT'),
                  '23514', null, 'a price jump never waits for a confirmed cost');
-select lives_ok(format($$insert into public.alert (tenant_id, rule, ingredient_id, as_of, value, threshold, old_unit_price, new_unit_price, avg_unit_price, urgent) values (%L, 'price_jump', %L, '2026-10-13', 20, 15, 0.1, 0.12, 0.1, true)$$, :'TENANT', :'MEAT'),
+select lives_ok(format($$insert into public.alert (tenant_id, kind, ingredient_id, as_of, value, threshold, old_unit_price, new_unit_price, avg_unit_price, urgent) values (%L, 'price_increase', %L, '2026-10-13', 20, 15, 0.1, 0.12, 0.1, true)$$, :'TENANT', :'MEAT'),
                 'an urgent price jump (no dish cost) is allowed');
 
 select * from finish();

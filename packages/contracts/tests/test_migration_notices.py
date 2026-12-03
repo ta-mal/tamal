@@ -42,5 +42,6 @@ def test_migrations_are_timestamped_and_ordered() -> None:
         "pos_tables.sql",
         "pos_roles_cannot_approve.sql",
         "main_tables_by_role.sql",
+        "erp_tables.sql",
     ]
     assert all(n.split("_", 1)[0].isdigit() and len(n.split("_", 1)[0]) == 14 for n in names)

@@ -28,7 +28,7 @@ create temp table pins (tbl text primary key, pins jsonb not null);
 insert into pins values
   ('recipe', '{"menu_item_id": "gen_random_uuid()"}'),
   ('recipe_line', '{"ingredient_id": "gen_random_uuid()"}'),
-  ('alert', '{"rule": "''margin_breach''", "menu_item_id": "gen_random_uuid()", "as_of": "current_date", "value": "40", "threshold": "35", "confidence": "''confirmed''"}'),
+  ('alert', '{"kind": "''margin_breach''", "menu_item_id": "gen_random_uuid()", "as_of": "current_date", "value": "40", "threshold": "35", "confidence": "''confirmed''"}'),
   ('dining_table', '{"label": "''12''"}'),
   ('pos_device', '{"folio_prefix": "''A''", "token_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}'),
   ('device_pairing_code', '{"code_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}'),
@@ -37,7 +37,12 @@ insert into pins values
   ('pos_pin_session', '{"proof": "repeat(''A'', 43) || ''=''"}'),
   ('pos_session_token', '{"token_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "expires_at": "now() + interval ''10 minutes''"}'),
   ('pos_push_key', '{"key_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "fingerprint": "repeat(''0'', 64)"}'),
-  ('device_pairing_failure', '{"address": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}');
+  ('device_pairing_failure', '{"address": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}'),
+  -- TM-122
+  ('purchase_doc', '{"supplier_id": "gen_random_uuid()"}'),
+  ('stock_movement', '{"source_type": "''adjustment''"}'),
+  ('waste_entry', '{"ingredient_id": "gen_random_uuid()", "reason_code": "''ok''", "unit": "''g''"}'),
+  ('capture_usage', '{"period": "''2026-12''", "kind": "''photo''"}');
 
 -- one generic row generator: required columns get type-based dummies, a few columns are pinned
 create function pg_temp.dummy_row(rel regclass, tenant uuid, loc uuid, row_id uuid, pins jsonb default '{}')
@@ -169,7 +174,7 @@ insert into app_role values (null, null),
   ('OWNER', 'account'), ('service_role', 'account');
 -- the permissions a PIN session never holds, among the ones the policies name (written out, not read from the function)
 create temp table needs_account (perm text primary key);
-insert into needs_account values ('devices.manage');
+insert into needs_account values ('devices.manage'), ('finance.read');
 -- who holds the permissions the policies name, written out here on purpose (not read from app.role_permissions)
 create temp table perm_role (perm text, app_role text, primary key (perm, app_role));
 insert into perm_role values
@@ -179,7 +184,10 @@ insert into perm_role values
   ('alerts.read', 'owner'), ('alerts.read', 'admin'), ('alerts.read', 'manager'), ('alerts.read', 'support'),
   ('inventory.read', 'owner'), ('inventory.read', 'admin'), ('inventory.read', 'manager'), ('inventory.read', 'kitchen'),
   ('inventory.read', 'support'),
-  ('devices.manage', 'owner'), ('devices.manage', 'admin'), ('devices.manage', 'manager');
+  ('devices.manage', 'owner'), ('devices.manage', 'admin'), ('devices.manage', 'manager'),
+  -- TM-122: a count's expected quantities, and the finance tables
+  ('inventory.write', 'owner'), ('inventory.write', 'admin'), ('inventory.write', 'manager'),
+  ('finance.read', 'owner'), ('finance.read', 'admin');
 
 create temp table scenario (name text, app_role text, session text, claims text not null);
 insert into scenario
@@ -216,24 +224,28 @@ select is((select count(*) from result where expected is distinct from actual), 
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
           'the matrix covers every table and every scenario');
-select is((select count(*) from cls), 65::bigint, 'the matrix has all 65 tables');
+select is((select count(*) from cls), 79::bigint, 'the matrix has all 79 tables');
 select is((select count(*) from scenario), 121::bigint,
           'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
 select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),
           'alert=alerts.read,audit_log=reports.read,daily_location_metrics=reports.read,daily_sales_agg=reports.read,'
-          'dish_cost_snapshot=costing.read,import_batch=reports.read,ingredient=inventory.read,'
-          'ingredient_alias=purchasing.read,ingredient_price=costing.read,item_sales_agg=reports.read,'
-          'payment=reports.read,pending_change=reports.read,pos_cash_movement=reports.read,pos_check=reports.read,'
-          'pos_device=devices.manage,pos_order=reports.read,pos_order_event=reports.read,pos_order_line=reports.read,'
-          'pos_payment=reports.read,pos_shift=reports.read,price_suggestion=costing.read,purchase_doc=purchasing.read,'
-          'purchase_line=purchasing.read,recipe=costing.read,recipe_line=costing.read,sale_line=reports.read,'
-          'sale_ticket=reports.read,source=reports.read,supplier=purchasing.read,unit_conversion=inventory.read',
-          'the tables that check a permission: the POS orders, shifts, cash and devices, and main''s sales, costs, purchases, alerts, imports, pending changes and audit log');
+          'dish_cost_snapshot=costing.read,expense=finance.read,import_batch=reports.read,ingredient=inventory.read,'
+          'ingredient_alias=purchasing.read,ingredient_location=inventory.read,ingredient_price=costing.read,'
+          'item_sales_agg=reports.read,payment=reports.read,payroll_entry=finance.read,pending_change=reports.read,'
+          'pos_cash_movement=reports.read,pos_check=reports.read,pos_device=devices.manage,pos_order=reports.read,'
+          'pos_order_event=reports.read,pos_order_line=reports.read,pos_payment=reports.read,pos_shift=reports.read,'
+          'price_suggestion=costing.read,production_batch=inventory.read,purchase_doc=purchasing.read,'
+          'purchase_line=purchasing.read,recipe=costing.read,recipe_line=costing.read,recurring_expense=finance.read,'
+          'sale_line=reports.read,sale_ticket=reports.read,source=reports.read,stock_count=inventory.read,'
+          'stock_count_expected=inventory.write,stock_count_line=inventory.read,stock_level=inventory.read,'
+          'stock_movement=inventory.read,storage_area=inventory.read,supplier=purchasing.read,'
+          'unit_conversion=inventory.read,waste_entry=inventory.read',
+          'the tables that check a permission: the POS orders, shifts, cash and devices, main''s sales, costs, purchases, alerts, imports, pending changes and audit log, and the ERP''s stock, counts, waste, production and finance');
 select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null and cls not in ('X')),
-          'dining_area,dining_table,import_issue,location,menu_category,menu_item,menu_item_location,'
+          'dining_area,dining_table,expense_category,import_issue,location,menu_category,menu_item,menu_item_location,'
           'menu_item_modifier_group,menu_item_price,modifier_group,modifier_link,modifier_option,modifier_option_effect,'
           'prep_station,staff,staff_location,tenant',
-          'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor and staff (the POS reads them), and import_issue, which follows its batch');
+          'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor and staff (the POS reads them), expense categories (a cash out picks one), and import_issue, which follows its batch');
 -- Pairs of app_role and session that hold a permission: 9 for reports, costing, purchasing and
 -- alerts (4 roles by account, 3 by PIN, 2 with a session that does not say), 10 for inventory.read
 -- (kitchen as well), 3 for devices.manage (by account only). Readable claim shapes: 3 for a class
@@ -243,9 +255,14 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 --   T purchasing, costing: 4 + 3 tables, 9 pairs, 6 shapes                   = 378
 --   T inventory.read: 2 tables, 10 pairs, 6 shapes                           = 120
 --   F reports.read: 2 tables, 9 pairs, 2 shapes                              =  36
-select is((select count(*) from result where perm is not null and expected <> '0'), 1056::bigint,
+-- TM-122: 7 pairs hold inventory.write (owner, admin, manager by account; owner, manager by PIN;
+-- 2 with a session that does not say), 2 hold finance.read (owner, admin, by account only):
+--   L inventory.read: 8 tables, 10 pairs, 3 shapes                           = 240
+--   L inventory.write: 1 table, 7 pairs, 3 shapes                            =  21
+--   L finance.read: 3 tables, 2 pairs, 3 shapes                              =  18
+select is((select count(*) from result where perm is not null and expected <> '0'), 1335::bigint,
           'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), 1056::bigint,
+select is((select count(*) from result where perm is not null and actual <> '0'), 1335::bigint,
           'and in no other combination of claims, role and session');
 select is((select count(*) from result r join cls c on c.tbl = r.tbl
            where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')

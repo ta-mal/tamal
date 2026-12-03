@@ -391,7 +391,8 @@ select is((select version from public.pos_order_line where id = '11ae0000-0000-7
 select throws_ok($$delete from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'$$, '42501', 'pos_order_line rows are never deleted', 'a line is never deleted');
 -- TM-265: the lines written above have their superseded_by key waiting for the commit; check it now, as a commit would
 set constraints public.pos_order_line_superseded_by_fkey immediate;
-select throws_ok($$truncate public.pos_order_line$$, '42501', 'pos_order_line rows are never deleted', 'nor all of them');
+-- TM-122: waste_entry.order_line_id references it, so Postgres refuses the truncate before the trigger
+select throws_ok($$truncate public.pos_order_line$$, '0A000', null, 'nor all of them');
 set constraints public.pos_order_line_superseded_by_fkey deferred;
 select is(pg_temp.attempt('service_role', $$delete from public.pos_order_line$$), 'ERR 42501 pos_order_line rows are never deleted', 'not by the backend either');
 select throws_ok($$delete from public.pos_check where id = 'c4ec0000-0000-7000-8000-000000000002'$$, '23503', null, 'a check that still has a line cannot be removed');
@@ -522,7 +523,8 @@ select is(pg_temp.attempt('service_role', 'update public.pos_cash_movement set n
 select is(pg_temp.attempt('service_role', 'delete from public.pos_cash_movement'), 'ERR 42501 permission denied for table pos_cash_movement', 'nor delete one');
 select is(pg_temp.attempt('postgres', 'update public.pos_cash_movement set note = note'), 'ERR 42501 pos_cash_movement is append-only', 'the owner role cannot update a cash movement (trigger)');
 select is(pg_temp.attempt('postgres', 'delete from public.pos_cash_movement'), 'ERR 42501 pos_cash_movement is append-only', 'nor delete one');
-select is(pg_temp.attempt('postgres', 'truncate public.pos_cash_movement'), 'ERR 42501 pos_cash_movement is append-only', 'nor truncate them');
+-- TM-122: expense.cash_movement_id references it, so Postgres refuses the truncate before the trigger
+select is(pg_temp.attempt('postgres', 'truncate public.pos_cash_movement'), 'ERR 0A000 cannot truncate a table referenced in a foreign key constraint', 'nor truncate them');
 
 -- TM-246: app.is_sync_flags holds the values of tamal_contracts.pos.SyncFlag
 select is(app.sync_flags(), array['totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing', 'business_date_adjusted',
