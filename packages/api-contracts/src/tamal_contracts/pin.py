@@ -1,0 +1,139 @@
+"""PINs on a shared device: how one is checked with no network, and how the server can later
+check that it was typed (docs/tamal/03-api-contract.md section 5.7).
+
+A PIN has 4 to 6 digits, so by itself it can never be a secret: anyone who can test guesses
+finds it in seconds. Everything here therefore mixes the PIN with a second secret, the
+**verifier key**: 32 random bytes the server gives a device once, when it is paired, and that
+the device keeps in its protected store (the Keychain, the Keystore), never in its database.
+
+    pin key        = PBKDF2-HMAC-SHA-256(the PIN's digits, salt, iterations), 32 bytes
+    verifier hash  = HMAC-SHA-256(verifier key, "tamal/pin-verifier/v1" + pin key)
+    proof key      = HMAC-SHA-256(verifier key, "tamal/pin-proof/v1" + pin key)
+    proof          = HMAC-SHA-256(proof key, message)
+
+- The **verifier** (`PinVerifier`, in the snapshot) lets the device check a typed PIN offline.
+  It is made for one device: without that device's verifier key it tests no guess.
+- A **proof** shows that someone who knew the PIN was at that device: the device can only make
+  one at the moment the PIN is typed, because it keeps neither the PIN nor the pin key. The
+  server knows the pin key of every person and the verifier key of every device, so it checks
+  the proof whenever the document arrives, also days later.
+- The verifier hash and the proof key come from the same two secrets with different labels, so
+  the verifier on the device's disk is not the key that makes proofs.
+
+`vectors/pin.json` has worked cases for the client's implementation; `tests/build_vectors.py`
+writes it.
+"""
+
+import base64
+import datetime as dt
+import hashlib
+import hmac
+from uuid import UUID
+
+from tamal_contracts.identity import PinVerifier
+
+KEY_BYTES = 32
+SALT_BYTES = 16
+MIN_ITERATIONS = 100_000
+MAX_ITERATIONS = 5_000_000
+DEFAULT_ITERATIONS = 200_000
+
+_VERIFIER_LABEL = b"tamal/pin-verifier/v1"
+_PROOF_LABEL = b"tamal/pin-proof/v1"
+_EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+
+
+def b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
+def unb64(text: str) -> bytes:
+    return base64.b64decode(text, validate=True)
+
+
+def pin_key(pin: str, salt: bytes, iterations: int) -> bytes:
+    """What a PIN becomes before anything else is done with it. Slow on purpose."""
+    if not (pin.isascii() and pin.isdigit() and 4 <= len(pin) <= 6):
+        raise ValueError("a PIN is 4 to 6 digits")
+    if not MIN_ITERATIONS <= iterations <= MAX_ITERATIONS:
+        raise ValueError(f"iterations must be from {MIN_ITERATIONS} to {MAX_ITERATIONS}")
+    return hashlib.pbkdf2_hmac("sha256", pin.encode("ascii"), salt, iterations, KEY_BYTES)
+
+
+def _keyed(verifier_key: bytes, label: bytes, key: bytes) -> bytes:
+    if len(verifier_key) != KEY_BYTES or len(key) != KEY_BYTES:
+        raise ValueError("a verifier key and a pin key are 32 bytes each")
+    return hmac.new(verifier_key, label + key, hashlib.sha256).digest()
+
+
+def verifier_hash(verifier_key: bytes, key: bytes) -> bytes:
+    return _keyed(verifier_key, _VERIFIER_LABEL, key)
+
+
+def proof_key(verifier_key: bytes, key: bytes) -> bytes:
+    """The key of one person's proofs on one device. The server keeps what it is made from."""
+    return _keyed(verifier_key, _PROOF_LABEL, key)
+
+
+def make_verifier(pin: str, salt: bytes, iterations: int, verifier_key: bytes) -> PinVerifier:
+    """What the server puts in a device's snapshot for one person."""
+    return PinVerifier(
+        digits=len(pin),
+        iterations=iterations,
+        salt_b64=b64(salt),
+        hash_b64=b64(verifier_hash(verifier_key, pin_key(pin, salt, iterations))),
+    )
+
+
+def check_pin(verifier: PinVerifier, verifier_key: bytes, typed: str) -> bytes | None:
+    """What a device does with a typed PIN: the proof key when it is the right one, else None.
+    The comparison takes the same time whatever it finds."""
+    if len(typed) != verifier.digits:
+        return None
+    key = pin_key(typed, unb64(verifier.salt_b64), verifier.iterations)
+    right = hmac.compare_digest(verifier_hash(verifier_key, key), unb64(verifier.hash_b64))
+    return proof_key(verifier_key, key) if right else None
+
+
+def instant_ms(at: dt.datetime) -> int:
+    """An instant as whole milliseconds since 1970 (UTC), rounded down: one number on every
+    platform, whatever its text form."""
+    return (at - _EPOCH) // dt.timedelta(milliseconds=1)
+
+
+def session_message(session_id: UUID, staff_id: UUID, device_id: UUID, at: dt.datetime) -> bytes:
+    """What the proof of a PIN session signs: this person, on this device, from this instant."""
+    parts = ("tamal/pin-session/v1", session_id, staff_id, device_id, instant_ms(at))
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+def authorization_message(
+    staff_id: UUID, device_id: UUID, subject: str, subject_id: UUID, at: dt.datetime
+) -> bytes:
+    """What the proof of an authorization signs: this person allowed this one thing, on this
+    device, at this instant. `subject` says what the id is: `void` and `line_discount` (a
+    line's), `order_discount` (the order's), `reversal` (the payment's), `event` (the
+    event's), `cash_movement` (the movement's)."""
+    parts = (
+        "tamal/pin-authorization/v1",
+        staff_id,
+        device_id,
+        subject,
+        subject_id,
+        instant_ms(at),
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+def prove(key: bytes, message: bytes) -> str:
+    return b64(hmac.new(key, message, hashlib.sha256).digest())
+
+
+def verify(key: bytes, message: bytes, proof_b64: str | None) -> bool:
+    if proof_b64 is None:
+        return False
+    try:
+        given = unb64(proof_b64)
+    except ValueError:
+        return False
+    return hmac.compare_digest(hmac.new(key, message, hashlib.sha256).digest(), given)

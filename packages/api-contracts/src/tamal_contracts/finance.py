@@ -1,0 +1,471 @@
+"""Costing per dish, expenses, payroll, the income statement, reports and alerts.
+
+The point of all of it: real profit (sales - cost of goods - expenses - payroll), not gross
+margin. Every figure is computed in the database, in centavos; nothing here is typed by an LLM.
+
+Draft: Arturo owns this half of the contract.
+"""
+
+import datetime as dt
+from enum import StrEnum
+from uuid import UUID
+
+from pydantic import AwareDatetime, Field, JsonValue
+
+from tamal_contracts.common import (
+    BaseUnit,
+    Cents,
+    Model,
+    Name,
+    NonNegativeCents,
+    Note,
+    Pct,
+    PositiveCents,
+    Qty,
+    UnitPrice,
+)
+from tamal_contracts.pos import PaymentMethod
+
+# Costing -------------------------------------------------------------------------------------
+
+
+class CostConfidence(StrEnum):
+    confirmed = "confirmed"
+    estimated = "estimated"  # a price is old or guessed
+    missing = "missing"  # no recipe, or an ingredient with no price
+
+
+class DishCost(Model):
+    menu_item_id: UUID
+    name: str
+    category_id: UUID
+    price: NonNegativeCents = Field(description="Menu price, with IVA.")
+    price_net: NonNegativeCents = Field(description="Without IVA.")
+    cost: NonNegativeCents | None = Field(
+        default=None, description="Per portion. None when missing."
+    )
+    food_cost_pct: Pct | None = Field(default=None, description="cost / price_net.")
+    margin: Cents | None = Field(default=None, description="price_net - cost.")
+    margin_after_card_fee: Cents | None = None
+    target_food_cost_pct: Pct
+    over_target: bool
+    suggested_price: NonNegativeCents | None = Field(
+        default=None,
+        description="With IVA: the price that hits the target, rounded to a friendly number.",
+    )
+    confidence: CostConfidence
+
+
+class CostComponent(Model):
+    ingredient_id: UUID
+    name: str
+    qty_base: Qty
+    base_unit: BaseUnit
+    unit_cost: UnitPrice | None = None
+    cost: NonNegativeCents | None = None
+    share_pct: Pct | None = Field(default=None, description="Of the dish's cost.")
+    price_changed_on: dt.date | None = None
+    is_prepared: bool = False
+
+
+class DishCostDetail(DishCost):
+    recipe_id: UUID | None = None
+    as_of: dt.date
+    components: list[CostComponent]
+
+
+class PriceSource(StrEnum):
+    purchase = "purchase"
+    cfdi = "cfdi"
+    photo = "photo"
+    manual = "manual"
+    import_ = "import"
+
+
+class IngredientPricePoint(Model):
+    effective_from: dt.date
+    unit_price: UnitPrice = Field(description="Pesos per base unit, without IVA.")
+    source: PriceSource
+    supplier_id: UUID | None = None
+    supplier_name: str | None = None
+    purchase_id: UUID | None = None
+    change_pct: Pct | None = Field(default=None, description="Against the point before it.")
+
+
+# Expenses and payroll --------------------------------------------------------------------------
+
+
+class ExpenseKind(StrEnum):
+    fixed = "fixed"  # rent, utilities
+    variable = "variable"  # repairs, supplies
+
+
+class ExpenseCategory(Model):
+    id: UUID
+    name: Name
+    kind: ExpenseKind
+    is_active: bool = True
+    version: int
+
+
+class ExpenseCategoryCreate(Model):
+    name: Name
+    kind: ExpenseKind = ExpenseKind.variable
+
+
+class ExpenseCategoryUpdate(Model):
+    name: Name | None = None
+    kind: ExpenseKind | None = None
+    is_active: bool | None = None
+    version: int | None = None
+
+
+class Expense(Model):
+    id: UUID
+    location_id: UUID
+    category_id: UUID
+    amount: PositiveCents
+    business_date: dt.date
+    payment_method: PaymentMethod
+    description: Note | None = None
+    supplier_id: UUID | None = None
+    receipt_file_id: UUID | None = None
+    cash_movement_id: UUID | None = Field(
+        default=None, description="Set when it was paid from a POS drawer."
+    )
+    created_by: UUID
+    created_at: AwareDatetime
+    version: int
+
+
+class ExpenseCreate(Model):
+    location_id: UUID
+    category_id: UUID
+    amount: PositiveCents
+    business_date: dt.date | None = Field(default=None, description="None = today at the location.")
+    payment_method: PaymentMethod
+    description: Note | None = None
+    supplier_id: UUID | None = None
+    receipt_file_id: UUID | None = None
+
+
+class ExpenseUpdate(Model):
+    category_id: UUID | None = None
+    amount: PositiveCents | None = None
+    business_date: dt.date | None = None
+    payment_method: PaymentMethod | None = None
+    description: Note | None = None
+    supplier_id: UUID | None = None
+    receipt_file_id: UUID | None = None
+    version: int | None = None
+
+
+class RecurringPeriod(StrEnum):
+    weekly = "weekly"
+    biweekly = "biweekly"
+    monthly = "monthly"
+
+
+class Proration(StrEnum):
+    open_days = "open_days"  # spread over the days the location opens
+    calendar_days = "calendar_days"
+
+
+class RecurringExpense(Model):
+    """A fixed cost entered once and spread over its days."""
+
+    id: UUID
+    location_id: UUID
+    category_id: UUID
+    name: Name
+    amount: PositiveCents = Field(description="Per period.")
+    period: RecurringPeriod
+    proration: Proration
+    starts_on: dt.date
+    ends_on: dt.date | None = None
+    version: int
+
+
+class RecurringExpenseCreate(Model):
+    location_id: UUID
+    category_id: UUID
+    name: Name
+    amount: PositiveCents
+    period: RecurringPeriod = RecurringPeriod.monthly
+    proration: Proration = Proration.open_days
+    starts_on: dt.date
+    ends_on: dt.date | None = None
+
+
+class RecurringExpenseUpdate(Model):
+    """Changing the amount closes this one at `applies_from` and starts a new one."""
+
+    name: Name | None = None
+    category_id: UUID | None = None
+    amount: PositiveCents | None = None
+    applies_from: dt.date | None = None
+    ends_on: dt.date | None = None
+    version: int | None = None
+
+
+class PayrollArea(StrEnum):
+    kitchen = "kitchen"
+    floor = "floor"
+    bar = "bar"
+    admin = "admin"
+
+
+class PayrollEntry(Model):
+    """Payroll as an amount. Tamal does not calculate payroll."""
+
+    id: UUID
+    location_id: UUID
+    period_start: dt.date
+    period_end: dt.date
+    amount: PositiveCents
+    area: PayrollArea | None = None
+    note: Note | None = None
+    version: int
+
+
+class PayrollEntryCreate(Model):
+    location_id: UUID
+    period_start: dt.date
+    period_end: dt.date
+    amount: PositiveCents
+    area: PayrollArea | None = None
+    note: Note | None = None
+
+
+class PayrollEntryUpdate(Model):
+    period_start: dt.date | None = None
+    period_end: dt.date | None = None
+    amount: PositiveCents | None = None
+    area: PayrollArea | None = None
+    note: Note | None = None
+    version: int | None = None
+
+
+# Income statement ------------------------------------------------------------------------------
+
+
+class Granularity(StrEnum):
+    day = "day"
+    week = "week"
+    month = "month"
+    total = "total"
+
+
+class CogsBasis(StrEnum):
+    theoretical = "theoretical"  # what the recipes say was used
+    actual = "actual"  # opening stock + purchases - closing stock (needs two counts)
+
+
+class CategoryAmount(Model):
+    category_id: UUID
+    name: str
+    amount: NonNegativeCents
+
+
+class StatementQuality(Model):
+    """How much to trust the numbers, said out loud."""
+
+    cogs_basis: CogsBasis
+    sales_without_recipe_pct: Pct = Field(description="Share of sales with no recipe behind them.")
+    missing_es: list[str] = Field(
+        default=[], description="'Falta la nómina del 1 al 7 de diciembre'."
+    )
+
+
+class StatementLines(Model):
+    net_sales: NonNegativeCents = Field(description="Without IVA, after discounts.")
+    cost_of_goods: NonNegativeCents
+    gross_profit: Cents
+    expenses_by_category: list[CategoryAmount]
+    expenses: NonNegativeCents
+    payroll: NonNegativeCents
+    card_fees: NonNegativeCents
+    net_profit: Cents = Field(description="gross_profit - expenses - payroll - card_fees. Exactly.")
+    net_margin_pct: Pct | None = None
+    # Memo lines: informative, not part of the sum.
+    tips: NonNegativeCents
+    discounts: NonNegativeCents
+    waste_value: NonNegativeCents
+
+
+class StatementPeriod(Model):
+    start: dt.date
+    end: dt.date
+    lines: StatementLines
+    quality: StatementQuality
+
+
+class IncomeStatement(Model):
+    location_id: UUID | None = Field(
+        default=None, description="None = every location the user can see."
+    )
+    start: dt.date
+    end: dt.date
+    granularity: Granularity
+    periods: list[StatementPeriod]
+    total: StatementPeriod
+
+
+# Reports ---------------------------------------------------------------------------------------
+
+
+class Metric(Model):
+    value: Cents
+    previous: Cents | None = Field(default=None, description="Same span, one period earlier.")
+    change_pct: Pct | None = None
+
+
+class PctMetric(Model):
+    value: Pct | None
+    previous: Pct | None = None
+
+
+class CountMetric(Model):
+    value: int
+    previous: int | None = None
+
+
+class ItemPerformance(Model):
+    menu_item_id: UUID
+    name: str
+    units: Qty
+    net_sales: NonNegativeCents
+    margin: Cents | None = None
+    food_cost_pct: Pct | None = None
+
+
+class DetectedLosses(Model):
+    """The 'pays for itself' number."""
+
+    variance_over_tolerance: NonNegativeCents
+    waste: NonNegativeCents
+    price_increases_caught: NonNegativeCents
+    total: NonNegativeCents
+    has_count: bool = Field(description="False: no closed count in the period, so no variance.")
+
+
+class Dashboard(Model):
+    location_id: UUID | None
+    start: dt.date
+    end: dt.date
+    net_sales: Metric
+    cost_of_goods: Metric
+    gross_margin_pct: PctMetric
+    net_profit: Metric
+    tickets: CountMetric
+    average_ticket: Metric
+    top_items: list[ItemPerformance]
+    bottom_items: list[ItemPerformance]
+    open_alerts: int
+    detected_losses: DetectedLosses | None = None
+    quality: StatementQuality
+
+
+class SalesGroupBy(StrEnum):
+    day = "day"
+    hour = "hour"
+    item = "item"
+    category = "category"
+    staff = "staff"
+    payment_method = "payment_method"
+    channel = "channel"
+
+
+class SalesRow(Model):
+    key: str
+    label: str
+    units: Qty | None = None
+    tickets: int | None = None
+    net_sales: NonNegativeCents
+    discounts: NonNegativeCents
+    voids_count: int
+    voids_amount: NonNegativeCents
+    tips: NonNegativeCents | None = None
+
+
+class SalesReport(Model):
+    location_id: UUID | None
+    start: dt.date
+    end: dt.date
+    group_by: SalesGroupBy
+    rows: list[SalesRow]
+    total: SalesRow
+
+
+# Alerts ----------------------------------------------------------------------------------------
+
+
+class AlertKind(StrEnum):
+    low_stock = "low_stock"
+    price_increase = "price_increase"
+    inventory_variance = "inventory_variance"
+    margin_breach = "margin_breach"
+
+
+class AlertSeverity(StrEnum):
+    info = "info"
+    warning = "warning"
+    urgent = "urgent"
+
+
+class AlertStatus(StrEnum):
+    open = "open"
+    acknowledged = "acknowledged"
+    resolved = "resolved"  # the condition went away by itself
+
+
+class AlertSubjectKind(StrEnum):
+    ingredient = "ingredient"
+    menu_item = "menu_item"
+    stock_count = "count"
+
+
+class Alert(Model):
+    """One problem, not one notification: an alert is updated while its condition lasts."""
+
+    id: UUID
+    location_id: UUID | None
+    kind: AlertKind
+    severity: AlertSeverity
+    status: AlertStatus
+    title_es: str
+    body_es: str
+    subject_kind: AlertSubjectKind
+    subject_id: UUID
+    data: dict[str, JsonValue] = Field(
+        default={},
+        description="Figures behind the text, by kind (see docs/tamal/03-api-contract.md).",
+    )
+    first_seen_at: AwareDatetime
+    last_seen_at: AwareDatetime
+    acknowledged_by: UUID | None = None
+    acknowledged_at: AwareDatetime | None = None
+
+
+class AlertAck(Model):
+    note: Note | None = None
+
+
+# Files -----------------------------------------------------------------------------------------
+
+
+class FilePurpose(StrEnum):
+    purchase_photo = "purchase_photo"
+    purchase_cfdi = "purchase_cfdi"
+    expense_receipt = "expense_receipt"
+    waste_photo = "waste_photo"
+
+
+class StoredFile(Model):
+    id: UUID
+    purpose: FilePurpose
+    mime: str
+    size_bytes: int
+    sha256: str
+    url: str | None = Field(default=None, description="Short-lived signed link to download it.")
+    created_at: AwareDatetime

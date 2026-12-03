@@ -1,0 +1,244 @@
+"""The money rules, as code. The device and the server must both get exactly these numbers.
+
+This is the reference implementation of docs/tamal/03-api-contract.md section 4. It is small
+on purpose so it can be ported line by line to the client; `vectors/totals.json` holds the
+cases both implementations must pass.
+
+Rules:
+1. Integer centavos everywhere. No float is ever involved.
+2. Menu prices include IVA.
+3. A line's gross is qty x (unit price + modifiers), rounded half up once.
+4. A line discount comes off the gross. The order discount comes off what is left of all
+   lines, and is shared out to the lines in proportion (largest remainder), so the lines
+   still add up to the order.
+5. The IVA of a line is the tax inside its net: net - round(net / (1 + rate)).
+6. An order split in N equal checks gives the first checks the leftover centavos.
+7. Tips are not sales: they are summed apart and never taxed.
+8. A check is paid when it has a live payment and nothing is due. Its status is computed,
+   like its amounts.
+9. The gross of a check or an order is its total plus its discount: what it would cost with
+   no discount.
+10. A suggested tip is a percent of the total (with IVA, after discounts), rounded half up.
+11. A line counts unless it was voided or superseded (`superseded_by`). One that does not
+    count keeps its gross for the trail and adds nothing.
+
+The models refuse what these rules cannot compute: a negative tax rate, a unit price beyond
+the centavos the contract carries. A document that never went through the models gets the
+same `ValueError` here, not an arithmetic error.
+"""
+
+from collections.abc import Sequence
+from decimal import ROUND_HALF_UP, Decimal
+from uuid import UUID
+
+from tamal_contracts.common import MAX_CENTS
+from tamal_contracts.pos import (
+    Check,
+    CheckStatus,
+    Discount,
+    DiscountKind,
+    LineAmounts,
+    Order,
+    OrderLine,
+    SplitMode,
+    Totals,
+)
+
+
+def round_half_up(value: Decimal) -> int:
+    return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def split_evenly(total: int, parts: int) -> list[int]:
+    """Divide centavos in equal parts; the first parts take the remainder. Always sums to total."""
+    if parts < 1 or total < 0:
+        raise ValueError("parts must be at least 1 and total cannot be negative")
+    base, remainder = divmod(total, parts)
+    return [base + (1 if i < remainder else 0) for i in range(parts)]
+
+
+def allocate(total: int, weights: Sequence[int]) -> list[int]:
+    """Share `total` in proportion to `weights` (largest remainder). Always sums to total."""
+    if total < 0 or any(w < 0 for w in weights):
+        raise ValueError("total and weights cannot be negative")
+    weight_sum = sum(weights)
+    if weight_sum == 0:
+        if total:
+            raise ValueError("nothing to allocate onto")
+        return [0] * len(weights)
+    shares = [total * w // weight_sum for w in weights]
+    remainders = [total * w % weight_sum for w in weights]
+    left = total - sum(shares)
+    # Largest remainder first; ties go to the earlier line so the result is deterministic.
+    for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:left]:
+        shares[i] += 1
+    return shares
+
+
+def tax_included(net: int, rate: Decimal) -> int:
+    """The IVA inside an amount that already includes it."""
+    if rate < 0:
+        raise ValueError("a tax rate cannot be negative")
+    return net - round_half_up(Decimal(net) / (1 + rate))
+
+
+def line_gross(line: OrderLine) -> int:
+    unit = line.price + sum(m.price_delta * m.qty for m in line.modifiers)
+    if abs(unit) > MAX_CENTS:
+        raise ValueError("price plus the modifiers must stay within 2^53 - 1 centavos")
+    return max(0, round_half_up(line.qty * unit))
+
+
+def discount_amount(base: int, discount: Discount | None) -> int:
+    if discount is None or base <= 0:
+        return 0
+    if discount.kind is DiscountKind.courtesy:
+        return base
+    if discount.kind is DiscountKind.percent:
+        assert discount.percent is not None
+        return min(base, round_half_up(Decimal(base) * discount.percent / 100))
+    assert discount.amount is not None
+    return min(base, discount.amount)
+
+
+def _paid_and_tip(order: Order, check_id: UUID | None = None) -> tuple[int, int]:
+    live = [
+        p
+        for p in order.payments
+        if p.reversal is None and (check_id is None or p.check_id == check_id)
+    ]
+    return sum(p.amount for p in live), sum(p.tip for p in live)
+
+
+def _totals(total: int, tax: int, discount: int, paid: int, tip: int) -> Totals:
+    return Totals(
+        gross=total + discount,
+        subtotal=total - tax,
+        discount=discount,
+        tax=tax,
+        total=total,
+        tip=tip,
+        paid=paid,
+        due=total - paid,
+    )
+
+
+def counts(line: OrderLine) -> bool:
+    """A line counts unless it was voided, or superseded by a line that replaced it."""
+    return line.void is None and line.superseded_by is None
+
+
+def check_status(totals: Totals) -> CheckStatus:
+    """Paid: it has a live payment and nothing is due. A reversal makes it open again."""
+    return CheckStatus.paid if totals.paid > 0 and totals.due <= 0 else CheckStatus.open
+
+
+def compute_order(order: Order) -> Order:
+    """Return a copy of the order with every amount, and the status of each check, recomputed
+    from its facts."""
+    live = [line for line in order.lines if counts(line)]
+    gross = {line.id: line_gross(line) for line in order.lines}
+    own_discount = {line.id: discount_amount(gross[line.id], line.discount) for line in live}
+    after_own = [gross[line.id] - own_discount[line.id] for line in live]
+    order_discount = discount_amount(sum(after_own), order.discount)
+    shared = dict(zip((line.id for line in live), allocate(order_discount, after_own), strict=True))
+
+    lines: list[OrderLine] = []
+    for line in order.lines:
+        if not counts(line):
+            amounts = LineAmounts(gross=gross[line.id], discount=0, net=0, tax=0)
+        else:
+            discount = own_discount[line.id] + shared[line.id]
+            net = gross[line.id] - discount
+            amounts = LineAmounts(
+                gross=gross[line.id],
+                discount=discount,
+                net=net,
+                tax=tax_included(net, line.tax_rate),
+            )
+        lines.append(line.model_copy(update={"amounts": amounts}))
+
+    live_amounts = [line.amounts for line in lines if counts(line)]
+    total = sum(a.net for a in live_amounts)
+    tax = sum(a.tax for a in live_amounts)
+    discount_total = sum(a.discount for a in live_amounts)
+
+    ordered = sorted(order.checks, key=lambda c: c.seq)
+    by_check: dict[UUID, Totals] = {}
+    if order.split_mode is SplitMode.equal:
+        n = len(ordered)
+        parts = zip(
+            ordered,
+            split_evenly(total, n),
+            split_evenly(tax, n),
+            split_evenly(discount_total, n),
+            strict=True,
+        )
+        for check, part_total, part_tax, part_discount in parts:
+            paid, tip = _paid_and_tip(order, check.id)
+            by_check[check.id] = _totals(part_total, part_tax, part_discount, paid, tip)
+    else:
+        for check in ordered:
+            mine = [line.amounts for line in lines if counts(line) and line.check_id == check.id]
+            paid, tip = _paid_and_tip(order, check.id)
+            by_check[check.id] = _totals(
+                sum(a.net for a in mine),
+                sum(a.tax for a in mine),
+                sum(a.discount for a in mine),
+                paid,
+                tip,
+            )
+
+    checks: list[Check] = [
+        c.model_copy(update={"totals": by_check[c.id], "status": check_status(by_check[c.id])})
+        for c in order.checks
+    ]
+    paid, tip = _paid_and_tip(order)
+    return order.model_copy(
+        update={
+            "lines": lines,
+            "checks": checks,
+            "totals": _totals(total, tax, discount_total, paid, tip),
+        }
+    )
+
+
+def totals_match(order: Order) -> bool:
+    """True when the amounts on the document are the ones these rules give. A check's status
+    is not an amount: a stale one is corrected, not reported."""
+    fresh = compute_order(order)
+    return (
+        fresh.totals == order.totals
+        and [c.totals for c in fresh.checks] == [c.totals for c in order.checks]
+        and [line.amounts for line in fresh.lines] == [line.amounts for line in order.lines]
+    )
+
+
+def tip_suggestions(total: int, percents: Sequence[Decimal]) -> list[int]:
+    """The tip each percent suggests for a check or an order: that percent of its `total`
+    (with IVA, after discounts), rounded half up. In the order of `percents`
+    (`PosSettings.tip_presets_pct`)."""
+    if not 0 <= total <= MAX_CENTS:
+        raise ValueError("the total must be from 0 to 2^53 - 1 centavos")
+    tips = []
+    for percent in percents:
+        if percent < 0:
+            raise ValueError("a tip percent cannot be negative")
+        tip = round_half_up(Decimal(total) * percent / 100)
+        if tip > MAX_CENTS:
+            raise ValueError("the tip must stay within 2^53 - 1 centavos")
+        tips.append(tip)
+    return tips
+
+
+def expected_cash(
+    opening_float: int,
+    cash_payments: int,
+    cash_in: int,
+    cash_out: int,
+    withdrawals: int,
+    corrections: int = 0,
+) -> int:
+    """What should be in the drawer. `cash_payments` is amount + tip of every live cash payment
+    (change is already out of it, because `amount` is what was applied)."""
+    return opening_float + cash_payments + cash_in - cash_out - withdrawals + corrections
