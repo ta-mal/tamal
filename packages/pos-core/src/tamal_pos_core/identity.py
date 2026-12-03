@@ -1,0 +1,175 @@
+"""Who did it: checking the people a pushed document names (contract section 5.7).
+
+A device says who did each thing (`by`, `created_by`, `opened_by`) and who allowed it
+(`authorized_by`). The server does not take its word. When a device pushes something the
+server has not seen, the server asks two questions:
+
+- Was that person in at this device then? There must be a PIN session of theirs, on the device
+  that is pushing, that started at or before the instant of the act and not more than
+  `pin_session_max` before it. A PIN session is only worth something with its proof, which the
+  device could make only when the PIN was typed.
+- Did the person who allowed it type their PIN for this very thing? `authorization_proof`
+  must be the proof of exactly that: this person, this device, this line (or payment, event,
+  movement), this instant.
+
+What fails is stored like everything else and flagged `identity_unverified`. Nothing here
+refuses a sale.
+
+Only what is new to the server is checked, and against the device that brings it: what a
+device learned from the server came from another device, which answered for it when it pushed.
+"""
+
+import datetime as dt
+from collections.abc import Collection, Iterable, Iterator, Mapping
+from dataclasses import dataclass
+from uuid import UUID
+
+from tamal_contracts import pin
+from tamal_contracts.pos import CashMovement, Discount, Order, PinSession, Shift, SyncFlag
+
+
+@dataclass(frozen=True, slots=True)
+class Act:
+    """One thing a person did, as the document tells it."""
+
+    by: UUID
+    at: dt.datetime
+    authorized_by: UUID | None = None
+    proof: str | None = None
+    subject: str = ""
+    """What `subject_id` is, for the authorization: `tamal_contracts.pin.authorization_message`."""
+    subject_id: UUID | None = None
+
+
+def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iterator[Act]:
+    if discount is not None:
+        yield Act(
+            discount.by,
+            discount.at,
+            discount.authorized_by,
+            discount.authorization_proof,
+            subject,
+            subject_id,
+        )
+
+
+def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
+    """What the pushed order says people did that the server did not have."""
+    acts: list[Act] = []
+    if stored is None:
+        acts.append(Act(pushed.opened_by, pushed.opened_at))
+    if pushed.discount is not None and (stored is None or stored.discount != pushed.discount):
+        acts += _discount(pushed.discount, "order_discount", pushed.id)
+
+    had_lines = {line.id: line for line in stored.lines} if stored is not None else {}
+    for line in pushed.lines:
+        had = had_lines.get(line.id)
+        if had is None:
+            acts.append(Act(line.created_by, line.created_at))
+        if line.void is not None and (had is None or had.void is None):
+            void = line.void
+            acts.append(
+                Act(void.by, void.at, void.authorized_by, void.authorization_proof, "void", line.id)
+            )
+        if line.discount is not None and (had is None or had.discount != line.discount):
+            acts += _discount(line.discount, "line_discount", line.id)
+
+    had_payments = {p.id: p for p in stored.payments} if stored is not None else {}
+    for payment in pushed.payments:
+        before = had_payments.get(payment.id)
+        if before is None:
+            acts.append(Act(payment.created_by, payment.created_at))
+        if payment.reversal is not None and (before is None or before.reversal is None):
+            back = payment.reversal
+            acts.append(
+                Act(
+                    back.by,
+                    back.at,
+                    back.authorized_by,
+                    back.authorization_proof,
+                    "reversal",
+                    payment.id,
+                )
+            )
+
+    had_events = {event.id for event in stored.events} if stored is not None else set()
+    for event in pushed.events:
+        if event.id not in had_events:
+            acts.append(
+                Act(
+                    event.by,
+                    event.at,
+                    event.authorized_by,
+                    event.authorization_proof,
+                    "event",
+                    event.id,
+                )
+            )
+    return acts
+
+
+def new_acts_of_shift(stored: Shift | None, pushed: Shift) -> list[Act]:
+    acts = [] if stored is not None else [Act(pushed.opened_by, pushed.opened_at)]
+    if pushed.close is not None and (stored is None or stored.close is None):
+        acts.append(Act(pushed.close.by, pushed.close.at))
+    return acts
+
+
+def acts_of_cash_movement(movement: CashMovement) -> list[Act]:
+    return [
+        Act(
+            movement.created_by,
+            movement.created_at,
+            movement.authorized_by,
+            movement.authorization_proof,
+            "cash_movement",
+            movement.id,
+        )
+    ]
+
+
+def session_is_proven(session: PinSession, proof_keys: Mapping[UUID, bytes]) -> bool:
+    """The proof of a PIN session is the one only that person's PIN could make on its device."""
+    key = proof_keys.get(session.staff_id)
+    if key is None:
+        return False
+    message = pin.session_message(
+        session.id, session.staff_id, session.device_id, session.started_at
+    )
+    return pin.verify(key, message, session.proof)
+
+
+def proven_sessions(sessions: Iterable[PinSession]) -> list[PinSession]:
+    return [s for s in sessions if SyncFlag.identity_unverified not in s.flags]
+
+
+def all_proven(
+    acts: Iterable[Act],
+    *,
+    device_id: UUID,
+    sessions: Collection[PinSession],
+    proof_keys: Mapping[UUID, bytes],
+    session_max: dt.timedelta,
+) -> bool:
+    """Every act has a PIN session of its person behind it on this device, and every
+    authorization its own proof."""
+    for act in acts:
+        in_session = any(
+            session.staff_id == act.by
+            and session.device_id == device_id
+            and session.started_at <= act.at <= session.started_at + session_max
+            for session in sessions
+        )
+        if not in_session:
+            return False
+        if act.authorized_by is None:
+            continue
+        key = proof_keys.get(act.authorized_by)
+        if key is None or act.subject_id is None:
+            return False
+        message = pin.authorization_message(
+            act.authorized_by, device_id, act.subject, act.subject_id, act.at
+        )
+        if not pin.verify(key, message, act.proof):
+            return False
+    return True
