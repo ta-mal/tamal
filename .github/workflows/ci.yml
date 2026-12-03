@@ -36,6 +36,44 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
+  js:
+    name: JS (eslint, prettier, tsc, vitest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Installs the pnpm version named in package.json ("packageManager").
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # For the Vitest step: packages/api-client tests its client against the mock API, and
+      # packages/money compares its amounts with the Python money rules (same environment).
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install the mock API
+        run: uv sync --locked --package tamal-mock-api
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: Prettier
+        run: pnpm format:check
+
+      - name: TypeScript
+        run: pnpm typecheck
+
+      - name: Vitest
+        run: pnpm test
+
   db:
     name: Database (pgTAP, db and REST contract tests)
     runs-on: ubuntu-latest
