@@ -533,6 +533,10 @@ class RpcSpec(NamedTuple):
     data: Any  # a model class, or the DishMarginData union
 
 
+NO_ROLE_RPC_MESSAGE: Final = "the token carries no app_role"
+"""The message app.read_forbidden (migration 20261203200000) puts on the forbidden error when the
+sign-in has no role at all. The agent matches on it; test_rpc_db_forbidden.py pins it to the SQL."""
+
 RPCS: dict[str, RpcSpec] = {
     "get_sales_summary": RpcSpec(GetSalesSummaryArgs, SalesSummaryData),
     "compare_periods": RpcSpec(ComparePeriodsArgs, ComparePeriodsData),

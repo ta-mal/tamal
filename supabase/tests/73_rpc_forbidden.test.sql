@@ -84,6 +84,8 @@ select is((select count(*) from outcome o join outcome b on b.rpc = o.rpc and b.
            where o.who in ('manager', 'admin', 'owner by pin') and o.answer #- '{meta,as_of}' is distinct from b.answer #- '{meta,as_of}'),
           0::bigint, 'a manager, an admin and an owner by PIN with all locations get the owner''s answer');
 
+-- The message text below is pinned to NO_ROLE_RPC_MESSAGE in packages/contracts/src/mermia_contracts/rpc.py
+-- (the agent matches on it); change both together.
 -- no role: forbidden, with the exact envelope, from every RPC
 select is((select count(*) from outcome where who = 'no app_role'
            and answer #- '{meta,as_of}' = '{"ok": false, "error": {"code": "forbidden", "message": "the token carries no app_role"},

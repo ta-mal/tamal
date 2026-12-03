@@ -20,7 +20,7 @@ from mermia_contracts.agent import (
     TextMsg,
     parse_pending_action,
 )
-from mermia_contracts.rpc import RPCS, RpcEnvelope, RpcErrorCode
+from mermia_contracts.rpc import NO_ROLE_RPC_MESSAGE, RPCS, RpcEnvelope, RpcErrorCode
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +35,6 @@ FORBIDDEN = (
 NO_ROLE = (
     "No pude confirmar tu puesto en el restaurante. Pide al dueño que revise tu acceso en Tamal."
 )
-NO_ROLE_RPC_MESSAGE = "the token carries no app_role"
-"""The message app.read_forbidden (migration 20261203200000) puts on the forbidden error when
-the sign-in has no role at all; the request carries no role, so this is where the agent can tell."""
 
 
 def answer(

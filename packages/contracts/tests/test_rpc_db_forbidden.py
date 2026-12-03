@@ -13,7 +13,7 @@ import psycopg
 import pytest
 from pydantic import TypeAdapter
 
-from mermia_contracts.rpc import RPCS, RpcEnvelope, RpcErrorCode
+from mermia_contracts.rpc import NO_ROLE_RPC_MESSAGE, RPCS, RpcEnvelope, RpcErrorCode
 
 pytestmark = pytest.mark.db
 
@@ -71,7 +71,7 @@ def test_a_token_without_app_role_is_forbidden(db_url: str, rpc: str) -> None:
     refused = adapter.validate_python(call(db_url, rpc, ARGS[rpc], NO_ROLE))
     assert not refused.ok and refused.error is not None
     assert refused.error.code == RpcErrorCode.forbidden
-    assert refused.error.message == "the token carries no app_role"
+    assert refused.error.message == NO_ROLE_RPC_MESSAGE
 
 
 @pytest.mark.parametrize("rpc", ["get_sales_summary", "get_food_cost_pct", "get_cost_alerts"])

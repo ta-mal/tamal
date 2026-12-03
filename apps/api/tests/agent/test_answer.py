@@ -18,7 +18,7 @@ from mermia_contracts.agent import (
     PendingAction,
     TextMsg,
 )
-from mermia_contracts.rpc import RpcEnvelope
+from mermia_contracts.rpc import NO_ROLE_RPC_MESSAGE, RpcEnvelope
 
 UNAVAILABLE = "No pude consultar eso ahora, inténtalo en un momento."
 
@@ -170,7 +170,7 @@ def test_forbidden_gets_its_own_reply_not_the_try_again_one(
 def test_forbidden_for_a_sign_in_without_a_role_does_not_send_them_to_the_owner(
     el_guero: dict[UUID, str], fake_rpc: Any, counting_broker: Any
 ) -> None:
-    fake_rpc.answers["get_sales_summary"] = _error("forbidden", "the token carries no app_role")
+    fake_rpc.answers["get_sales_summary"] = _error("forbidden", NO_ROLE_RPC_MESSAGE)
     response = answer(
         _text(el_guero, "cuánto vendí ayer"),
         locations=el_guero,
