@@ -1,6 +1,7 @@
 """The mock answers every endpoint with data that satisfies the contract."""
 
 import datetime as dt
+from collections.abc import Iterator
 from decimal import Decimal as D
 from typing import Any
 from uuid import UUID, uuid4
@@ -1024,6 +1025,32 @@ def test_a_push_over_the_byte_limit_is_refused_whole() -> None:
     answer = client.post("/v1/pos/sync/push", content=body, headers=JSON)
     assert _error(answer) == (413, "payload_too_large")
     assert client.get(f"/v1/orders/{padded.id}").status_code == 404  # nothing was stored
+
+
+def test_the_byte_limit_counts_what_is_read_not_the_header() -> None:
+    """A chunked body has no Content-Length: the bytes read are what count (#276)."""
+    padded = _new_order().model_copy(update={"note": "x" * 500})
+    body = PushRequest(
+        device_id=demo.DEVICE_2,
+        location_id=demo.LOC,
+        sent_at=dt.datetime.now(dt.UTC),
+        orders=as_json([padded]),
+    ).model_dump_json()
+    filler = " " * (MAX_PUSH_BYTES + 1 - len(body))  # JSON allows trailing blanks
+
+    def chunks(text: str) -> Iterator[bytes]:
+        data = text.encode()
+        for start in range(0, len(data), 64 * 1024):
+            yield data[start : start + 64 * 1024]
+
+    answer = client.post("/v1/pos/sync/push", content=chunks(body + filler), headers=JSON)
+    assert "content-length" not in answer.request.headers
+    assert _error(answer) == (413, "payload_too_large")
+    assert client.get(f"/v1/orders/{padded.id}").status_code == 404  # nothing was stored
+    # a chunked push under the limit is read and merged as usual
+    fits = client.post("/v1/pos/sync/push", content=chunks(body), headers=JSON)
+    assert fits.status_code == 200, fits.text
+    assert fits.json()["results"][0]["outcome"] == "applied"
 
 
 def test_an_app_too_old_must_update_and_may_still_push_what_it_sold() -> None:
