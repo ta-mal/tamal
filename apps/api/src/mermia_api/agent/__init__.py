@@ -32,6 +32,12 @@ UNAVAILABLE = "No pude consultar eso ahora, inténtalo en un momento."
 FORBIDDEN = (
     "Tu puesto no tiene acceso a esa información. Si la necesitas, pídesela al dueño o al gerente."
 )
+NO_ROLE = (
+    "No pude confirmar tu puesto en el restaurante. Pide al dueño que revise tu acceso en Tamal."
+)
+NO_ROLE_RPC_MESSAGE = "the token carries no app_role"
+"""The message app.read_forbidden (migration 20261203200000) puts on the forbidden error when
+the sign-in has no role at all; the request carries no role, so this is where the agent can tell."""
 
 
 def answer(
@@ -72,7 +78,8 @@ def _template(match: Match, locations: Mapping[UUID, str], rpc: RpcCall) -> Agen
         if envelope.error is not None and envelope.error.code == RpcErrorCode.no_data:
             return _reply(no_data(match.rpc, match.args), "template")
         if envelope.error is not None and envelope.error.code == RpcErrorCode.forbidden:
-            return _reply(TextMsg(kind="text", text=FORBIDDEN), "template")
+            no_role = envelope.error.message == NO_ROLE_RPC_MESSAGE
+            return _reply(TextMsg(kind="text", text=NO_ROLE if no_role else FORBIDDEN), "template")
         logger.error("rpc %s failed: %s", match.rpc, envelope.error)
     except Exception:
         # an RPC, transport or shape failure: the broker would call the same RPCs

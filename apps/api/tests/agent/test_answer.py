@@ -50,11 +50,11 @@ def _reply_text(response: AgentResponse) -> str:
     return message.text
 
 
-def _error(code: str) -> RpcEnvelope[Any]:
+def _error(code: str, message: str = "x") -> RpcEnvelope[Any]:
     return RpcEnvelope[Any].model_validate(
         {
             "ok": False,
-            "error": {"code": code, "message": "x"},
+            "error": {"code": code, "message": message},
             "meta": {"as_of": "2026-10-12T09:00:00-06:00"},
         }
     )
@@ -163,6 +163,25 @@ def test_forbidden_gets_its_own_reply_not_the_try_again_one(
     assert _reply_text(response) == (
         "Tu puesto no tiene acceso a esa información. "
         "Si la necesitas, pídesela al dueño o al gerente."
+    )
+    assert counting_broker.calls == []
+
+
+def test_forbidden_for_a_sign_in_without_a_role_does_not_send_them_to_the_owner(
+    el_guero: dict[UUID, str], fake_rpc: Any, counting_broker: Any
+) -> None:
+    fake_rpc.answers["get_sales_summary"] = _error("forbidden", "the token carries no app_role")
+    response = answer(
+        _text(el_guero, "cuánto vendí ayer"),
+        locations=el_guero,
+        rpc=fake_rpc,
+        broker=counting_broker,
+        pending=_no_pending,
+    )
+    assert response.route == "template"
+    assert _reply_text(response) == (
+        "No pude confirmar tu puesto en el restaurante. "
+        "Pide al dueño que revise tu acceso en Tamal."
     )
     assert counting_broker.calls == []
 
