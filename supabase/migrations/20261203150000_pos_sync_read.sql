@@ -63,6 +63,9 @@ as $$
   union all
   select 'menu_item', i.id
   from here h join public.menu_item i on i.tenant_id = h.tenant_id
+  -- TODO: a held menu item may lack a current price or a live category, while MenuItem.price and
+  -- category_id are required in the contract (catalog.py:49,51); the document builder must decide
+  -- (skip it or send a tombstone).
   where i.is_active and i.kind <> 'modifier' and i.category_id is not null
     and (i.location_id is null or i.location_id = h.id)
     and exists (select 1 from public.menu_item_price p
@@ -161,6 +164,10 @@ begin
     select m.entity_type, m.entity_id
     from app.pos_sync_members(p_tenant_id, p_location_id, array(select p.entity_id from page p)) m
   )
+  -- TODO: nothing schedules app.prune_sync_changes, and a pull from cursor 0 rescans the whole
+  -- history (the feed above); a scheduled prune is needed.
+  -- Note: a menu item tied to one location is sent as deleted (id only) to the tenant's other
+  -- locations; a harmless id-only leak within a tenant.
   select p.seq, p.entity_type, p.entity_id,
          p.entity_type in ('order', 'shift', 'cash_movement', 'location', 'settings')
          or exists (select 1 from member m where m.entity_type = p.entity_type and m.entity_id = p.entity_id)
@@ -261,6 +268,8 @@ declare
   loc uuid;
   ent uuid;
 begin
+  -- TODO: one change row per location per catalog row, and a lock on every location's counter of
+  -- the tenant; a large import may stall POS syncs at every location. Measure before the pilot.
   insert into public.sync_counter (tenant_id, location_id)
   select tenant, l.id from public.location l where l.tenant_id = tenant
   on conflict (tenant_id, location_id) do nothing;

@@ -8,7 +8,8 @@ device would keep an old digest (or a thing that left) and differ from a fresh s
 
 Uses the first two locations of a seeded tenant with two or more, as service_role. The rows a
 test writes are removed at the end (their removal is recorded too, which is harmless); the
-locations' counters keep the numbers taken, and a pruned floor stays (both only go up).
+locations' counters keep the numbers taken (they only go up); the one test that prunes puts the
+location's change rows and floor back afterwards.
 """
 
 import os
@@ -18,6 +19,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
+import psycopg.types.json
 import pytest
 
 from mermia_api.pos.sync_read import (
@@ -374,8 +376,52 @@ def test_a_change_that_commits_during_a_pull_waits_for_the_next_one(
     assert page.orders == [order]
 
 
+@pytest.fixture
+def prune_undo(db_url: str, place: tuple[UUID, UUID, UUID]) -> Iterator[None]:
+    """Puts the first location's change history and pruned floor back as they were.
+
+    Pruning is permanent (the floor only goes up, rows are deleted), so a test that prunes the
+    seeded location saves its rows and floor first and restores them as the database owner, with
+    triggers off (the sequence trigger would stamp new numbers).
+    """
+    tenant, here, _ = place
+    with psycopg.connect(db_url) as admin:
+        saved = admin.execute(
+            "select coalesce(jsonb_agg(to_jsonb(c)), '[]') from public.sync_change c "
+            "where c.tenant_id = %s and c.location_id = %s",
+            (tenant, here),
+        ).fetchone()
+        floor = admin.execute(
+            "select pruned_through from public.sync_counter where tenant_id = %s "
+            "and location_id = %s",
+            (tenant, here),
+        ).fetchone()
+        admin.commit()
+        assert saved is not None and floor is not None
+        try:
+            yield
+        finally:
+            admin.rollback()
+            admin.execute("set session_replication_role = replica")
+            admin.execute(
+                "delete from public.sync_change where tenant_id = %s and location_id = %s",
+                (tenant, here),
+            )
+            admin.execute(
+                "insert into public.sync_change "
+                "select * from jsonb_populate_recordset(null::public.sync_change, %s)",
+                (psycopg.types.json.Jsonb(saved[0]),),
+            )
+            admin.execute(
+                "update public.sync_counter set pruned_through = %s "
+                "where tenant_id = %s and location_id = %s",
+                (floor[0], tenant, here),
+            )
+            admin.commit()
+
+
 def test_a_cursor_that_cannot_be_trusted_asks_for_a_snapshot(
-    conn: Conn, place: tuple[UUID, UUID, UUID], scratch: Scratch
+    conn: Conn, place: tuple[UUID, UUID, UUID], scratch: Scratch, prune_undo: None
 ) -> None:
     tenant, here, there = place
     snap = read_snapshot_scope(conn, tenant, here)

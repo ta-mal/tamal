@@ -152,6 +152,8 @@ def read_snapshot_scope(conn: Conn, tenant_id: UUID, location_id: UUID) -> Snaps
             documents[part].append(entity_id)
     # TODO: assemble the PosSnapshot documents from these ids (tamal_contracts models), in this
     # same transaction, and answer `encode_cursor(location_id, head)` as its cursor.
+    # TODO: send only this location's staff_location.pin_lookup, and leave out the
+    # modifier_option_effect ingredient rows and quantities (recipe data POS roles may not read).
     return SnapshotScope(
         cursor=encode_cursor(location_id, head), head=head, catalog=catalog, documents=documents
     )
@@ -209,6 +211,8 @@ def _scope(
         elif entity == "settings":
             settings_changed = True
         elif entity in CATALOG_ENTITIES:
+            # Note: a menu item tied to one location is sent as deleted (id only) to the tenant's
+            # other locations; a harmless id-only leak within a tenant.
             (upserts if present else deleted)[entity].append(entity_id)
         else:  # the database refuses any other kind; a new one must be handled here first
             raise ValueError(f"unknown sync entity {entity!r}")
@@ -227,6 +231,8 @@ def _scope(
     )
 
 
+# TODO: when routes are wired (#148), tenant and location must come only from the device token: the
+# SQL runs as service_role, so this is the only isolation.
 # TODO: route wiring waits for #148 (the /v1 skeleton, Arturo). `GET /v1/pos/snapshot` will take
 # tenant and location from the device token, open a service-role connection and call
 # read_snapshot_scope; `GET /v1/pos/sync/pull?cursor=&limit=` will call read_pull_page and answer

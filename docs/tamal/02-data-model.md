@@ -222,7 +222,9 @@ What the endpoints do with it:
   row belongs to (a price, an "86" or a group link records its menu item; an option or its
   ingredient effect records its group; a staff link records the person) at the locations it
   concerns, old and new. Before it records, it locks the sequence of every location of the
-  tenant in id order, so two such commits cannot deadlock. A writer no longer calls
+  tenant in id order. A transaction that already holds one location's change number when a
+  catalog trigger runs can still deadlock with another doing the reverse (Postgres aborts one
+  with 40P01), so the backend retries on 40P01. A writer no longer calls
   `app.record_sync_change` for them (calling it as well is harmless: one more row).
 - **Membership and tombstones** (TM-161). `app.pos_sync_members(tenant, location)` is the
   catalog a device at the location holds: active categories and modifier groups, active menu
