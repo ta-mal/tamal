@@ -96,7 +96,7 @@ that researches prices weekly. Hard parts already flagged: logistics, liability,
 
 Requested by the founder, 2026-12-03. The restaurant prints a QR per table and sticks it on
 the table. A guest scans it, sees that table's open bill and pays with Apple Pay. The POS
-marks the bill paid by itself, with no waiter step.
+marks the bill paid by itself.
 
 - **Who it is for:** only restaurants on Tamal's own POS. It needs the live open bill and a
   payment record, which are the `pos_order`, `pos_check` and `pos_payment` documents of
@@ -125,7 +125,7 @@ Open questions (not answered here):
 ### Not doing
 
 Delivery app integrations, self-service kiosk, customer-facing display (exception: the pay-at-table QR payment
-page, see below), loyalty, marketing,
+page, see above), loyalty, marketing,
 payroll calculation, formal accounting, automatic orders sent to suppliers.
 
 ## Where the two sources disagree, and what this roadmap chose
