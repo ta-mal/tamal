@@ -1,22 +1,23 @@
 # 01 - Tamal architecture decisions
 
-Date: 2026-11-30. Every decision below is **proposed** until both devs accept it (ticket
-"Approve the architecture decisions"). Change the status in this file when you do.
+Date: 2026-11-30. Both devs accepted every decision below on 2026-12-02 (#119, "Approve the
+architecture decisions"). T3 is accepted on one condition: the mid-range Android tablet check
+(H2) must pass; if it fails, T3 is reopened.
 `docs/kickoff/09-architecture.md` still describes the database conventions; where the two
 disagree about the product, this file wins.
 
 | # | Decision | Status |
 |---|---|---|
-| T1 | Keep this repo and its history; rename it to `tamal` | proposed |
-| T2 | One app with role-based modules, not a POS app and an ERP app | proposed |
-| T3 | Client: one React + TypeScript codebase, wrapped with Capacitor (phones, tablets) and Tauri (desktop) | spike done (#138): kept; hardware checks pending, then both devs accept |
-| T4 | Backend: keep FastAPI + Supabase Postgres with row-level security | proposed |
-| T5 | The contract is code: Pydantic models, exported as OpenAPI, served by a mock | proposed |
-| T6 | The POS is offline-first and syncs whole documents that merge by id | proposed |
-| T7 | Two ways to log in: an account, or a PIN on a paired device | proposed |
-| T8 | Money is integer centavos, prices include IVA, one totals engine | proposed |
-| T9 | Live orders have their own tables; closed sales feed the existing fact tables. Stock is a ledger | proposed |
-| T10 | AI helps capture and explains; it never produces a number | proposed |
+| T1 | Keep this repo and its history; rename it to `tamal` | accepted |
+| T2 | One app with role-based modules, not a POS app and an ERP app | accepted |
+| T3 | Client: one React + TypeScript codebase, wrapped with Capacitor (phones, tablets) and Tauri (desktop) | accepted if the Android tablet check (H2) passes; reopened if it fails |
+| T4 | Backend: keep FastAPI + Supabase Postgres with row-level security | accepted |
+| T5 | The contract is code: Pydantic models, exported as OpenAPI, served by a mock | accepted |
+| T6 | The POS is offline-first and syncs whole documents that merge by id | accepted |
+| T7 | Two ways to log in: an account, or a PIN on a paired device | accepted |
+| T8 | Money is integer centavos, prices include IVA, one totals engine | accepted |
+| T9 | Live orders have their own tables; closed sales feed the existing fact tables. Stock is a ledger | accepted |
+| T10 | AI helps capture and explains; it never produces a number | accepted |
 
 ## T1. Keep this repo and its history; rename it to `tamal`
 
