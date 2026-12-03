@@ -1,0 +1,414 @@
+"""TM-161: a device that pulls from an old cursor ends with what a fresh snapshot gives.
+
+Real committed transactions against the local database (the catalog triggers run at commit,
+which pgTAP cannot show). A "device" here keeps what `read_snapshot_scope` and `read_pull_page`
+hand it: for each catalog thing, a digest of the rows its document is made of, taken when the
+device received it. If any change were not recorded, or recorded at the wrong location, the
+device would keep an old digest (or a thing that left) and differ from a fresh snapshot.
+
+Uses the first two locations of a seeded tenant with two or more, as service_role. The rows a
+test writes are removed at the end (their removal is recorded too, which is harmless); the
+locations' counters keep the numbers taken, and a pruned floor stays (both only go up).
+"""
+
+import os
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Any
+from uuid import UUID, uuid4
+
+import psycopg
+import pytest
+
+from mermia_api.pos.sync_read import (
+    CATALOG_ENTITIES,
+    encode_cursor,
+    read_pull_page,
+    read_snapshot_scope,
+)
+
+pytestmark = pytest.mark.db
+
+Conn = psycopg.Connection[Any]
+
+
+# The rows each catalog document is made of, at one location: (table, id) -> digest. A device
+# holding an older digest missed a change.
+def _row(table: str) -> str:
+    return f"select r.id, md5(to_jsonb(r)::text) from public.{table} r where r.id = any(%(ids)s)"
+
+
+DIGEST = {
+    "menu_category": _row("menu_category"),
+    "menu_item": """
+        select i.id, md5(concat_ws('|', to_jsonb(i)::text,
+          (select jsonb_agg(to_jsonb(p) order by p.id)::text from public.menu_item_price p
+           where p.menu_item_id = i.id and p.location_id = %(loc)s),
+          (select to_jsonb(l)::text from public.menu_item_location l
+           where l.menu_item_id = i.id and l.location_id = %(loc)s),
+          (select jsonb_agg(to_jsonb(g) order by g.id)::text from public.menu_item_modifier_group g
+           where g.menu_item_id = i.id)))
+        from public.menu_item i where i.id = any(%(ids)s)""",
+    "modifier_group": """
+        select g.id, md5(concat_ws('|', to_jsonb(g)::text,
+          (select jsonb_agg(to_jsonb(o) order by o.id)::text from public.modifier_option o
+           where o.group_id = g.id),
+          (select jsonb_agg(to_jsonb(e) order by e.id)::text from public.modifier_option_effect e
+           join public.modifier_option o on o.id = e.option_id where o.group_id = g.id)))
+        from public.modifier_group g where g.id = any(%(ids)s)""",
+    "area": _row("dining_area"),
+    "table": _row("dining_table"),
+    "station": _row("prep_station"),
+    "staff": """
+        select s.id, md5(concat_ws('|', to_jsonb(s)::text,
+          (select to_jsonb(l)::text from public.staff_location l
+           where l.staff_id = s.id and l.location_id = %(loc)s)))
+        from public.staff s where s.id = any(%(ids)s)""",
+}
+
+
+def digests(conn: Conn, loc: UUID, entity: str, ids: list[UUID]) -> dict[UUID, str]:
+    rows = conn.execute(DIGEST[entity], {"ids": ids, "loc": loc}).fetchall()
+    conn.rollback()
+    return {row[0]: row[1] for row in rows}
+
+
+@dataclass
+class Device:
+    """What a device at one location holds."""
+
+    tenant: UUID
+    location: UUID
+    cursor: str = ""
+    catalog: dict[tuple[str, UUID], str] = field(default_factory=dict)
+    open_orders: set[UUID] = field(default_factory=set)
+    pages: int = 0
+    seen: list[tuple[str, UUID]] = field(default_factory=list)
+
+    def snapshot(self, conn: Conn) -> None:
+        scope = read_snapshot_scope(conn, self.tenant, self.location)
+        self.cursor = scope.cursor
+        self.catalog = {}
+        for entity, ids in scope.catalog.items():
+            for entity_id, digest in digests(conn, self.location, entity, ids).items():
+                self.catalog[(entity, entity_id)] = digest
+        self.open_orders = set(scope.documents["open_orders"])
+
+    def pull(self, conn: Conn, limit: int) -> None:
+        while True:
+            page = read_pull_page(conn, self.tenant, self.location, self.cursor, limit)
+            assert not page.reset_required
+            self.pages += 1
+            for entity in CATALOG_ENTITIES:
+                for entity_id, digest in digests(
+                    conn, self.location, entity, page.upserts[entity]
+                ).items():
+                    self.catalog[(entity, entity_id)] = digest
+                    self.seen.append((entity, entity_id))
+                for entity_id in page.deleted[entity]:
+                    self.catalog.pop((entity, entity_id), None)
+                    self.seen.append((entity, entity_id))
+            for order_id in page.orders:
+                self.seen.append(("order", order_id))
+                status = conn.execute(
+                    "select status::text from public.pos_order where id = %s", (order_id,)
+                ).fetchone()
+                conn.rollback()
+                assert status is not None
+                (self.open_orders.add if status[0] == "open" else self.open_orders.discard)(
+                    order_id
+                )
+            self.cursor = page.cursor
+            if not page.has_more:
+                return
+
+
+class Scratch:
+    """Committed rows of one test, removed at the end in an order the foreign keys accept."""
+
+    ORDER = (
+        "pos_check",
+        "pos_order",
+        "modifier_option_effect",
+        "modifier_option",
+        "menu_item_modifier_group",
+        "menu_item_location",
+        "menu_item_price",
+        "menu_item",
+        "menu_category",
+        "modifier_group",
+        "ingredient",
+        "dining_table",
+        "dining_area",
+        "prep_station",
+        "staff_location",
+        "staff",
+    )
+
+    def __init__(self) -> None:
+        self.rows: dict[str, list[UUID]] = {t: [] for t in self.ORDER}
+
+    def add(self, conn: Conn, table: str, **values: object) -> UUID:
+        values.setdefault("id", uuid4())
+        cols = ", ".join(values)
+        marks = ", ".join(f"%({c})s" for c in values)
+        conn.execute(f"insert into public.{table} ({cols}) values ({marks})", values)
+        row_id = values["id"]
+        assert isinstance(row_id, UUID)
+        self.rows[table].append(row_id)
+        return row_id
+
+    def cleanup(self, conn: Conn) -> None:
+        conn.rollback()
+        for table in self.ORDER:
+            if self.rows[table]:
+                conn.execute(f"delete from public.{table} where id = any(%s)", (self.rows[table],))
+        conn.commit()
+
+
+@pytest.fixture
+def db_url() -> str:
+    url = os.environ.get("MERMIA_DB_URL")
+    if not url:
+        pytest.skip("MERMIA_DB_URL is not set")
+    return url
+
+
+@pytest.fixture
+def conn(db_url: str) -> Iterator[Conn]:
+    with psycopg.connect(db_url) as c:
+        c.execute("set role service_role")
+        c.commit()
+        yield c
+
+
+@pytest.fixture
+def place(conn: Conn) -> tuple[UUID, UUID, UUID]:
+    """A seeded tenant with two of its locations: (tenant, here, there)."""
+    rows = conn.execute(
+        """select l.tenant_id, l.id from public.location l
+           where l.tenant_id = (select tenant_id from public.location
+                                group by tenant_id having count(*) >= 2
+                                order by tenant_id limit 1)
+           order by l.id limit 2"""
+    ).fetchall()
+    conn.rollback()
+    assert len(rows) == 2, "the seed has a tenant with two locations"
+    return rows[0][0], rows[0][1], rows[1][1]
+
+
+@pytest.fixture
+def scratch(conn: Conn) -> Iterator[Scratch]:
+    s = Scratch()
+    try:
+        yield s
+    finally:
+        s.cleanup(conn)
+
+
+def open_order(scratch: Scratch, conn: Conn, tenant: UUID, loc: UUID, folio: str) -> UUID:
+    """An order as a push from another device stores it: a header and its first check."""
+    order = scratch.add(
+        conn,
+        "pos_order",
+        tenant_id=tenant,
+        location_id=loc,
+        business_date="2026-12-03",
+        folio=folio,
+        channel="dine_in",
+        opened_at="2026-12-03T14:00:00-06:00",
+        opened_by=uuid4(),
+        assigned_to=uuid4(),
+        device_id=uuid4(),
+        client_updated_at="2026-12-03T14:00:00-06:00",
+    )
+    scratch.add(conn, "pos_check", tenant_id=tenant, location_id=loc, order_id=order, seq=1)
+    return order
+
+
+@pytest.mark.parametrize("limit", [1, 3, 500])
+def test_an_old_cursor_ends_equal_to_a_fresh_snapshot(
+    conn: Conn, place: tuple[UUID, UUID, UUID], scratch: Scratch, limit: int
+) -> None:
+    tenant, here, there = place
+    t = {"tenant_id": tenant}
+    # what exists before the device's snapshot
+    category = scratch.add(conn, "menu_category", **t, name="Prueba sync " + str(uuid4()))
+    kept_item = scratch.add(conn, "menu_item", **t, name="Taco prueba", category_id=category)
+    scratch.add(
+        conn, "menu_item_price", **t, location_id=here, menu_item_id=kept_item,
+        price_gross=2800, effective_from="2026-01-01",
+    )  # fmt: skip
+    group = scratch.add(conn, "modifier_group", **t, name="Salsas prueba")
+    option = scratch.add(conn, "modifier_option", **t, group_id=group, name="Verde")
+    # each of these changes later through one table only, so a missing record shows
+    sold_out = scratch.add(conn, "menu_item", **t, name="Agotado prueba", category_id=category)
+    scratch.add(
+        conn, "menu_item_price", **t, location_id=here, menu_item_id=sold_out,
+        price_gross=2000, effective_from="2026-01-01",
+    )  # fmt: skip
+    extras = scratch.add(conn, "modifier_group", **t, name="Extras prueba")
+    cheese = scratch.add(conn, "modifier_option", **t, group_id=extras, name="Queso")
+    lonely = scratch.add(conn, "modifier_group", **t, name="Solo prueba")
+    renamed = scratch.add(conn, "staff", **t, display_name="Nombre", pos_role="kitchen")
+    plain, linked = (
+        scratch.add(conn, "menu_item", **t, name=name, category_id=category)
+        for name in ("Renombrar prueba", "Enlazar prueba")
+    )
+    for item in (plain, linked):
+        scratch.add(
+            conn, "menu_item_price", **t, location_id=here, menu_item_id=item,
+            price_gross=1500, effective_from="2026-01-01",
+        )  # fmt: skip
+    scratch.add(conn, "staff_location", **t, staff_id=renamed, location_id=here)
+    area = scratch.add(conn, "dining_area", **t, location_id=here, name="Terraza prueba")
+    gone_area = scratch.add(conn, "dining_area", **t, location_id=here, name="Cerrada prueba")
+    station = scratch.add(conn, "prep_station", **t, location_id=here, name="Cocina prueba")
+    seats = scratch.add(conn, "dining_table", **t, location_id=here, area_id=area, label="P2")
+    leaving = scratch.add(conn, "staff", **t, display_name="Sale", pos_role="waiter")
+    link = scratch.add(conn, "staff_location", **t, staff_id=leaving, location_id=here)
+    conn.commit()
+
+    device = Device(tenant, here)
+    device.snapshot(conn)
+    assert device.catalog[("menu_item", kept_item)]
+    assert ("staff", leaving) in device.catalog
+
+    # changes, each committed on its own, as the back office, an import or a push would
+    new_item = scratch.add(conn, "menu_item", **t, name="Gringa prueba", category_id=category)
+    scratch.add(
+        conn, "menu_item_price", **t, location_id=here, menu_item_id=new_item,
+        price_gross=6500, effective_from="2026-01-01",
+    )  # fmt: skip
+    scratch.add(conn, "menu_item_modifier_group", **t, menu_item_id=new_item, group_id=group)
+    conn.commit()
+    scratch.add(
+        conn, "menu_item_price", **t, location_id=here, menu_item_id=kept_item,
+        price_gross=3000, effective_from="2026-06-01",
+    )  # fmt: skip
+    conn.commit()
+    scratch.add(
+        conn, "menu_item_location", **t, location_id=here, menu_item_id=sold_out,
+        station_id=station, is_available=False,
+    )  # fmt: skip
+    conn.commit()
+    conn.execute("update public.modifier_option set price_delta = 500 where id = %s", (option,))
+    conn.commit()
+    ingredient = scratch.add(
+        conn, "ingredient", **t, name="Prueba sync " + str(uuid4()), base_unit="g"
+    )
+    scratch.add(
+        conn, "modifier_option_effect", **t, option_id=cheese, ingredient_id=ingredient,
+        qty_delta=30,
+    )  # fmt: skip
+    conn.commit()
+    conn.execute("update public.staff set display_name = 'Nombre nuevo' where id = %s", (renamed,))
+    conn.execute("update public.prep_station set name = 'Cocina nueva' where id = %s", (station,))
+    conn.execute("update public.dining_table set seats = 6 where id = %s", (seats,))
+    conn.execute("update public.menu_category set sort_order = 3 where id = %s", (category,))
+    conn.execute("update public.modifier_group set max_select = 2 where id = %s", (lonely,))
+    conn.execute("update public.menu_item set name = 'Renombrado' where id = %s", (plain,))
+    scratch.add(conn, "menu_item_modifier_group", **t, menu_item_id=linked, group_id=extras)
+    conn.commit()
+    conn.execute("update public.dining_area set is_active = false where id = %s", (gone_area,))
+    table = scratch.add(conn, "dining_table", **t, location_id=here, area_id=area, label="P1")
+    conn.commit()
+    conn.execute("delete from public.dining_table where id = %s", (table,))  # never seen
+    conn.commit()
+    conn.execute("delete from public.staff_location where id = %s", (link,))
+    conn.commit()
+    arriving = scratch.add(conn, "staff", **t, display_name="Llega", pos_role="cashier")
+    scratch.add(conn, "staff_location", **t, staff_id=arriving, location_id=here)
+    conn.commit()
+    order = open_order(scratch, conn, tenant, here, "P-0001")  # opened on another device
+    conn.commit()
+    elsewhere = scratch.add(conn, "dining_area", **t, location_id=there, name="Otra sucursal")
+    other_order = open_order(scratch, conn, tenant, there, "Q-0001")
+    conn.commit()
+
+    device.pull(conn, limit)
+
+    fresh = Device(tenant, here)
+    fresh.snapshot(conn)
+    assert device.catalog == fresh.catalog
+    assert device.open_orders == fresh.open_orders
+    assert order in device.open_orders and other_order not in device.open_orders
+    assert ("staff", leaving) not in device.catalog and ("area", gone_area) not in device.catalog
+    assert ("area", elsewhere) not in device.catalog
+    assert len(device.seen) == len(set(device.seen)), "each thing once per pull"
+    if limit == 1:
+        assert device.pages == len(device.seen)  # one thing per page, none empty
+
+    # a pull from where the device stands now answers nothing, and keeps the cursor
+    page = read_pull_page(conn, tenant, here, device.cursor, 500)
+    assert (page.cursor, page.has_more, page.orders) == (device.cursor, False, [])
+
+
+def test_an_order_opened_on_device_a_appears_in_device_b_next_pull(
+    conn: Conn, place: tuple[UUID, UUID, UUID], scratch: Scratch
+) -> None:
+    tenant, here, _ = place
+    b = Device(tenant, here)
+    b.snapshot(conn)
+    order = open_order(scratch, conn, tenant, here, "A-0001")
+    conn.commit()
+    page = read_pull_page(conn, tenant, here, b.cursor, 200)
+    assert page.orders == [order]
+    assert not page.has_more
+
+
+def test_a_change_that_commits_during_a_pull_waits_for_the_next_one(
+    conn: Conn, db_url: str, place: tuple[UUID, UUID, UUID], scratch: Scratch
+) -> None:
+    """A writer holds the location's next number, uncommitted. A pull meanwhile neither waits
+    nor moves its cursor past that number; after the commit the next pull brings it."""
+    tenant, here, _ = place
+    device = Device(tenant, here)
+    device.snapshot(conn)
+    with psycopg.connect(db_url) as writer:
+        order = open_order(scratch, writer, tenant, here, "W-0001")
+        page = read_pull_page(conn, tenant, here, device.cursor, 200)
+        assert (page.cursor, page.orders) == (device.cursor, [])
+        writer.commit()
+    page = read_pull_page(conn, tenant, here, device.cursor, 200)
+    assert page.orders == [order]
+
+
+def test_a_cursor_that_cannot_be_trusted_asks_for_a_snapshot(
+    conn: Conn, place: tuple[UUID, UUID, UUID], scratch: Scratch
+) -> None:
+    tenant, here, there = place
+    snap = read_snapshot_scope(conn, tenant, here)
+
+    for cursor in (
+        "",
+        "garbage",
+        encode_cursor(there, snap.head),
+        encode_cursor(here, snap.head + 1000),
+    ):
+        page = read_pull_page(conn, tenant, here, cursor, 200)
+        assert page.reset_required, cursor
+        assert (page.cursor, page.has_more, page.orders) == (cursor, False, [])
+
+    # old change rows dropped: a cursor below them must start again, the new one goes on
+    scratch.add(conn, "dining_area", tenant_id=tenant, location_id=here, name="Poda prueba")
+    conn.commit()
+    head = read_snapshot_scope(conn, tenant, here).head
+    conn.execute("select app.prune_sync_changes(%s, %s, %s)", (tenant, here, head))
+    conn.commit()
+    if snap.head < head:
+        assert read_pull_page(conn, tenant, here, snap.cursor, 200).reset_required
+    fresh = read_snapshot_scope(conn, tenant, here)
+    assert not read_pull_page(conn, tenant, here, fresh.cursor, 200).reset_required
+
+
+def test_the_reads_need_a_connection_with_no_transaction_open(
+    conn: Conn, place: tuple[UUID, UUID, UUID]
+) -> None:
+    tenant, here, _ = place
+    conn.execute("select 1")
+    with pytest.raises(ValueError, match="no transaction open"):
+        read_snapshot_scope(conn, tenant, here)
+    conn.rollback()
+    with pytest.raises(ValueError, match="limit"):
+        read_pull_page(conn, tenant, here, encode_cursor(here, 0), 0)

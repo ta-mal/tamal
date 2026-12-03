@@ -1,0 +1,233 @@
+"""TM-161: what `GET /v1/pos/snapshot` and `GET /v1/pos/sync/pull` read from the database.
+
+docs/tamal/03-api-contract.md section 5.5; the SQL side is
+`supabase/migrations/20261203150000_pos_sync_read.sql`.
+
+- `read_snapshot_scope`: which catalog rows and which documents a device at a location holds,
+  and the cursor where that stands.
+- `read_pull_page`: what changed after a cursor, each thing once at its last change, oldest
+  first, at most `limit` things; catalog rows that left the location come back as deleted ids
+  (tombstones). The cursor answered is the number of the last thing sent, never "now".
+
+Both read in one read-only `repeatable read` transaction, so the head, the rows and the cursor are
+one moment: a change that commits meanwhile waits for the next pull instead of being skipped.
+Give them a connection with no transaction open, as a role that may run the `app.pos_sync_*`
+functions (service_role). The device token decides `tenant_id` and `location_id`; never take
+them from the request.
+
+This module answers ids, not documents. Turning the ids into `tamal_contracts` models (a
+`MenuItem` with this location's price in effect, an `Order` with its lines, checks, payments and
+events, a `PosStaff` with the PIN verifier made for the asking device) is the next step, shared
+with the push (#162), which reads stored orders to merge them.
+"""
+
+import hashlib
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Any, Final, Literal
+from uuid import UUID
+
+import psycopg
+from psycopg.pq import TransactionStatus
+
+CatalogEntity = Literal[
+    "menu_category", "menu_item", "modifier_group", "area", "table", "station", "staff"
+]
+SnapshotPart = Literal["open_orders", "open_shifts", "shift_orders", "cash_movements"]
+
+CATALOG_ENTITIES: Final[tuple[CatalogEntity, ...]] = (
+    "menu_category",
+    "menu_item",
+    "modifier_group",
+    "area",
+    "table",
+    "station",
+    "staff",
+)
+SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
+    "open_orders",
+    "open_shifts",
+    "shift_orders",
+    "cash_movements",
+)
+MAX_PULL_LIMIT: Final = 500  # the contract's `limit` (le=500)
+_MAX_SEQ: Final = 9_223_372_036_854_775_807  # a bigint
+
+_CURSOR_VERSION: Final = "c1"
+_CURSOR = re.compile(r"c1\.(0|[1-9][0-9]{0,18})\.([0-9a-f]{8})", re.ASCII)
+
+Conn = psycopg.Connection[Any]
+
+
+def _location_tag(location_id: UUID) -> str:
+    return hashlib.sha256(location_id.bytes).hexdigest()[:8]
+
+
+def encode_cursor(location_id: UUID, seq: int) -> str:
+    """The opaque cursor for place `seq` of a location's sequence."""
+    if not 0 <= seq <= _MAX_SEQ:
+        raise ValueError(f"{seq} is not a place in a sync sequence")
+    return f"{_CURSOR_VERSION}.{seq}.{_location_tag(location_id)}"
+
+
+def decode_cursor(location_id: UUID, cursor: str) -> int | None:
+    """The place a cursor holds, or None when this server did not give it for this location."""
+    match = _CURSOR.fullmatch(cursor)
+    if match is None or match.group(2) != _location_tag(location_id):
+        return None
+    seq = int(match.group(1))
+    return seq if seq <= _MAX_SEQ else None
+
+
+def cursor_position(seq: int | None, *, floor: int, head: int) -> int | None:
+    """Where a pull starts, or None for `reset_required`: an unreadable cursor, one above the
+    head (never given out here), or one below the floor (change rows it needs were dropped)."""
+    if seq is None or seq > head or seq < floor:
+        return None
+    return seq
+
+
+@dataclass(frozen=True)
+class SnapshotScope:
+    """What a snapshot carries, as ids. `catalog` and `documents` have every key, maybe empty."""
+
+    cursor: str
+    head: int
+    catalog: dict[CatalogEntity, list[UUID]]
+    documents: dict[SnapshotPart, list[UUID]]
+
+
+@dataclass(frozen=True)
+class PullScope:
+    """One page of a pull, as ids, in the order of their last change.
+
+    `reset_required`: the cursor cannot be trusted; the device pushes its outbox and takes a
+    snapshot. Then nothing else is set and `cursor` is the one it sent, so a device that ignores
+    the flag can never skip changes with it.
+    """
+
+    cursor: str
+    has_more: bool
+    reset_required: bool = False
+    upserts: dict[CatalogEntity, list[UUID]] = field(default_factory=dict)
+    deleted: dict[CatalogEntity, list[UUID]] = field(default_factory=dict)
+    location_changed: bool = False
+    settings_changed: bool = False
+    orders: list[UUID] = field(default_factory=list)
+    shifts: list[UUID] = field(default_factory=list)
+    cash_movements: list[UUID] = field(default_factory=list)
+
+
+def _require_idle(conn: Conn) -> None:
+    if conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
+        raise ValueError("needs a connection that is not autocommit and has no transaction open")
+
+
+def _one(conn: Conn, sql: str, args: tuple[object, ...]) -> Any:
+    row = conn.execute(sql, args).fetchone()
+    assert row is not None
+    return row[0]
+
+
+def read_snapshot_scope(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
+    """Everything a device at the location holds, and the cursor of that moment."""
+    _require_idle(conn)
+    with conn.transaction():
+        conn.execute("set transaction isolation level repeatable read, read only")
+        head: int = _one(conn, "select app.sync_head(%s, %s)", (tenant_id, location_id))
+        catalog: dict[CatalogEntity, list[UUID]] = {e: [] for e in CATALOG_ENTITIES}
+        for entity, entity_id in conn.execute(
+            "select entity_type, entity_id from app.pos_sync_members(%s, %s) "
+            "order by entity_type, entity_id",
+            (tenant_id, location_id),
+        ):
+            catalog[entity].append(entity_id)
+        documents: dict[SnapshotPart, list[UUID]] = {p: [] for p in SNAPSHOT_PARTS}
+        for part, entity_id in conn.execute(
+            "select part, entity_id from app.pos_snapshot_documents(%s, %s) "
+            "order by part, entity_id",
+            (tenant_id, location_id),
+        ):
+            documents[part].append(entity_id)
+    # TODO: assemble the PosSnapshot documents from these ids (tamal_contracts models), in this
+    # same transaction, and answer `encode_cursor(location_id, head)` as its cursor.
+    return SnapshotScope(
+        cursor=encode_cursor(location_id, head), head=head, catalog=catalog, documents=documents
+    )
+
+
+def read_pull_page(
+    conn: Conn, tenant_id: UUID, location_id: UUID, cursor: str, limit: int
+) -> PullScope:
+    """What changed at the location after `cursor`, at most `limit` things."""
+    if not 1 <= limit <= MAX_PULL_LIMIT:
+        raise ValueError(f"limit is 1 to {MAX_PULL_LIMIT}, not {limit}")
+    _require_idle(conn)
+    with conn.transaction():
+        conn.execute("set transaction isolation level repeatable read, read only")
+        head, floor = conn.execute(
+            "select app.sync_head(%s, %s), app.sync_floor(%s, %s)",
+            (tenant_id, location_id, tenant_id, location_id),
+        ).fetchone() or (0, 0)
+        after = cursor_position(decode_cursor(location_id, cursor), floor=floor, head=head)
+        if after is None:
+            return PullScope(cursor=cursor, has_more=False, reset_required=True)
+        rows = conn.execute(
+            "select seq, entity_type, entity_id, present "
+            "from app.pos_sync_page(%s, %s, %s, %s, %s)",
+            (tenant_id, location_id, after, head, limit + 1),
+        ).fetchall()
+    page = rows[:limit]
+    return _scope(location_id, after, page, has_more=len(rows) > limit)
+
+
+def _scope(
+    location_id: UUID,
+    after: int,
+    page: Iterable[tuple[int, str, UUID, bool]],
+    *,
+    has_more: bool,
+) -> PullScope:
+    upserts: dict[CatalogEntity, list[UUID]] = {e: [] for e in CATALOG_ENTITIES}
+    deleted: dict[CatalogEntity, list[UUID]] = {e: [] for e in CATALOG_ENTITIES}
+    orders: list[UUID] = []
+    shifts: list[UUID] = []
+    cash_movements: list[UUID] = []
+    location_changed = settings_changed = False
+    last = after
+    for seq, entity, entity_id, present in page:
+        last = seq
+        if entity == "order":
+            orders.append(entity_id)
+        elif entity == "shift":
+            shifts.append(entity_id)
+        elif entity == "cash_movement":
+            cash_movements.append(entity_id)
+        elif entity == "location":
+            location_changed = True
+        elif entity == "settings":
+            settings_changed = True
+        elif entity in CATALOG_ENTITIES:
+            (upserts if present else deleted)[entity].append(entity_id)
+        else:  # the database refuses any other kind; a new one must be handled here first
+            raise ValueError(f"unknown sync entity {entity!r}")
+    # TODO: assemble the PullChanges documents from these ids (the location and the settings whole
+    # when changed, catalog upserts, orders, shifts and cash movements as merged documents).
+    return PullScope(
+        cursor=encode_cursor(location_id, last),
+        has_more=has_more,
+        upserts=upserts,
+        deleted=deleted,
+        location_changed=location_changed,
+        settings_changed=settings_changed,
+        orders=orders,
+        shifts=shifts,
+        cash_movements=cash_movements,
+    )
+
+
+# TODO: route wiring waits for #148 (the /v1 skeleton, Arturo). `GET /v1/pos/snapshot` will take
+# tenant and location from the device token, open a service-role connection and call
+# read_snapshot_scope; `GET /v1/pos/sync/pull?cursor=&limit=` will call read_pull_page and answer
+# PullResponse(cursor, has_more, reset_required, changes, server_time) from the PullScope.
