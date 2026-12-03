@@ -33,6 +33,7 @@ from tamal_mock_api.kit import (
     user_bearer,
 )
 from tamal_mock_api.state import STATE
+from tamal_pos_core import UNCHECKED
 
 device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(device_bearer)])
 office = APIRouter(prefix="/v1", tags=["Orders and shifts"], dependencies=[Depends(user_bearer)])
@@ -172,13 +173,17 @@ def push_pos_changes(
             return before[1]
     now = _now()
     # Who did what is checked for a device the mock paired; the demo device is taken at its
-    # word, so an app that has no pairing yet can still be developed against the mock.
-    results = STATE.push(
-        body,
-        received_at=now,
-        device_id=caller.device.id if caller.paired else None,
-        proof_keys=proof_keys(caller.verifier_key) if caller.paired else None,
-    )
+    # word (the device the push names, no PIN proofs), so an app that has no pairing yet can
+    # still be developed against the mock. The real endpoint has no such exception.
+    if caller.paired:
+        results = STATE.push(
+            body,
+            received_at=now,
+            device_id=caller.device.id,
+            proof_keys=proof_keys(caller.verifier_key),
+        )
+    else:
+        results = STATE.push(body, received_at=now, device_id=body.device_id, proof_keys=UNCHECKED)
     answer = PushResponse(results=results, server_time=now)
     if idempotency_key is not None:
         _PUSHED[(caller.device.id, idempotency_key)] = (documents, answer)

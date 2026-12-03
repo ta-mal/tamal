@@ -16,12 +16,14 @@ from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.money import compute_order
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
-from tamal_pos_core import PushContext
+from tamal_pos_core import UNCHECKED, PushContext
 from tamal_pos_core.replaced import with_superseded
 
 T0 = dt.datetime(2026, 12, 1, 14, 0, tzinfo=dt.timezone(dt.timedelta(hours=-6)))
 LOC, OTHER_LOC, SHIFT, TABLE, OTHER_TABLE = (UUID(int=n) for n in (1, 2, 3, 4, 5))
 WAITER, CASHIER, MANAGER, STRANGER = (UUID(int=n) for n in (11, 12, 13, 14))
+DEVICE0 = UUID(int=20)
+"""The device of every builder below (`device=0`)."""
 STAFF: dict[UUID, frozenset[Permission]] = {
     WAITER: ROLE_PERMISSIONS[Role.waiter],
     CASHIER: ROLE_PERMISSIONS[Role.cashier],
@@ -31,8 +33,9 @@ ITEMS = [UUID(int=100 + n) for n in range(10)]
 ZERO = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
 NONE = p.LineAmounts(gross=0, discount=0, net=0, tax=0)
 
-CTX = PushContext(location_id=LOC)
-"""Knows only the location: no flag that needs the catalog, the staff or the clock."""
+CTX = PushContext(location_id=LOC, device_id=DEVICE0, proof_keys=UNCHECKED)
+"""Knows only the location and the device: no flag that needs the catalog, the staff, the
+clock or the PIN proofs."""
 
 
 def at(seconds: float) -> dt.datetime:
@@ -299,8 +302,6 @@ def cash(
 
 # People with PINs, and the device they type them on ---------------------------------------
 
-DEVICE0 = UUID(int=20)
-"""The device of every builder above (`device=0`)."""
 VERIFIER_KEY = bytes(range(32))
 """What device 0 got when it was paired, and keeps in its protected store."""
 PINS = {WAITER: "1234", CASHIER: "654321", MANAGER: "4321"}
