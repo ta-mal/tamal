@@ -13,7 +13,7 @@ One React + TypeScript app, wrapped with Capacitor (iOS, Android) and Tauri (mac
 Restaurants in Mexico: independent owners and small chains (2 to 10 locations). Three people use one app, and what each sees depends on their role (T2, T7):
 
 - **Waiters and cashiers** take orders, send them to the kitchen and charge, on a tablet or phone the restaurant shares, logged in with a 4 to 6 digit PIN. They work in the middle of service: in a hurry, standing, sometimes with dirty hands and in poor or bright light.
-- **Owners and managers** run the back office (inventory, costs, purchases, expenses, real profit, alerts) with their own account, mostly on a phone. Owners are typically 40 to 50+ and want things simple, visual, and with a view that looks like Excel.
+- **Owners and managers** run the back office (inventory, costs, purchases, expenses, real profit, alerts) with their own account, on a computer and on a phone; the ERP is designed for both, not phone-first with a stretched desktop or the reverse. Owners are typically 40 to 50+ and want things simple, visual, and with a view that looks like Excel.
 - **Kitchen staff** count stock and record waste, by PIN, often in a storeroom or walk-in with bad wifi.
 
 ## Product Purpose
@@ -49,7 +49,7 @@ It exists because the restaurants interviewed (November 2026, 7 businesses) did 
 - **Name:** Tamal (formerly MermIA). The final domain is still open.
 - **Mascot:** a cartoon tamal. The AI assistant is "el tamalito".
 - **Voice:** Mexican Spanish in everything customers see, and Tamal talks to them as **tú**: close and direct, like a good manager ("Se te acabó el aguacate en Centro"). El tamalito may use light humor. Code and technical docs stay in English.
-- **Feel:** both modules must feel modern, snappy and fluid, with animations. The POS is fast and simple for a waiter in the middle of service. The ERP shares the POS's style, but its modules and structure are clearly different because it has many more sections.
+- **Feel:** both modules must feel modern, snappy and fluid, with animations. The POS is fast and simple for a waiter in the middle of service. The ERP shares the POS's style, but its modules and structure are clearly different because it has many more sections, and it works as well on a desktop as on a phone.
 
 ## Evidence on Hand
 
