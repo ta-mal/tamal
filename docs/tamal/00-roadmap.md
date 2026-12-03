@@ -121,6 +121,10 @@ Open questions (not answered here):
 7. Invoice (CFDI) requests from the guest.
 8. Refunds.
 9. QR tied to a table or to a location, and what happens when tables are merged or moved.
+10. Commission: PRODUCT.md promises no commission on sales, so as written Tamal takes no cut of QR
+    payments; only the payment company's fee applies. Confirm before pricing.
+11. Guest page design: DESIGN.md has no pattern for a guest-facing page yet.
+12. PRODUCT.md: add the guest as a user and this feature under v1.1+ once scheduled.
 
 ### Not doing
 
