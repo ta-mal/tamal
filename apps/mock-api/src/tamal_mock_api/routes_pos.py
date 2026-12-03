@@ -201,6 +201,15 @@ def push_pos_changes(
             proof_keys=proof_keys(caller.verifier_key),
         )
     else:
+        # Without a token only the demo devices may be named: a paired device's work is
+        # taken only from that device, with its token.
+        if body.device_id not in {d.id for d in demo.DEVICES}:
+            raise ApiError(
+                401,
+                ErrorCode.unauthenticated,
+                "a push without a token may only name a demo device",
+                "Hay que entrar de nuevo.",
+            )
         results = STATE.push(body, received_at=now, device_id=body.device_id, proof_keys=UNCHECKED)
     answer = PushResponse(results=results, server_time=now)
     if idempotency_key is not None:

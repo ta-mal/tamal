@@ -35,6 +35,7 @@ from tamal_mock_api import demo, export_openapi
 from tamal_mock_api import devices as mock_devices
 from tamal_mock_api.app import DEV_FLAG, app, require_development
 from tamal_mock_api.devices import DEVICES
+from tamal_mock_api.state import STATE
 from tamal_pos_core import expected_cash_of
 
 client = TestClient(app)
@@ -972,6 +973,27 @@ def test_who_did_it_is_checked_for_a_paired_device_when_its_work_arrives() -> No
     ]
     # the demo device (no token) is taken at its word
     assert _push(_new_order()).results[0].flags == []
+
+
+def test_a_push_without_a_token_may_only_name_a_demo_device() -> None:
+    pairing = _paired()
+    key = _typed(pairing, demo.ANA, "3333")
+    assert key is not None
+    session = _session(pairing, demo.ANA, key, dt.datetime.now(dt.UTC))
+
+    def tokenless(device_id: UUID) -> Any:
+        body = PushRequest(
+            device_id=device_id,
+            location_id=demo.LOC,
+            sent_at=dt.datetime.now(dt.UTC),
+            pin_sessions=as_json([session]),
+        )
+        return client.post("/v1/pos/sync/push", content=body.model_dump_json(), headers=JSON)
+
+    assert _error(tokenless(pairing.device.id)) == (401, "unauthenticated")
+    assert session.id not in STATE.pin_sessions  # nothing was planted for the paired device
+    assert tokenless(demo.DEVICE).status_code == 200
+    assert tokenless(demo.DEVICE_2).status_code == 200
 
 
 def test_a_push_can_be_repeated_under_one_key() -> None:
