@@ -7,6 +7,7 @@ parallel requests.
   such lock: a flood of wrong codes never makes a clean pairing wait in line.
 - `app.set_pin_lookups` counts a manager's collisions one call at a time, so parallel calls of one
   manager cannot all read "4 of 5" and all try.
+- A collision is answered as a value, so the backend commits it and its log row counts.
 
 pgTAP runs in one transaction and cannot show either; here real connections do. Rows are
 committed with addresses and people made for the test and removed after it.
@@ -71,16 +72,25 @@ def test_addresses_with_a_wrong_code_are_counted_one_at_a_time(
 
 @pytest.fixture
 def person(db_url: str) -> Iterator[tuple[UUID, UUID, UUID, UUID]]:
-    """A seeded location with a person linked to it and a manager: (tenant, location, staff, user).
-    The person, the link, the manager and their log rows are removed after the test."""
-    staff, user = uuid4(), uuid4()
+    """A location made for the test in a seeded tenant, a person linked to it and a manager of the
+    tenant: (tenant, location, staff, user). Collisions at that location never add up across runs.
+    Everything is removed after the test except the manager's log rows (audit_log is append-only)
+    and, when there are any, the manager with them."""
+    staff, user, location = uuid4(), uuid4(), uuid4()
     with psycopg.connect(db_url) as conn:
-        tenant, location = conn.execute(
-            "select tenant_id, id from public.location order by tenant_id, id limit 1"
-        ).fetchone() or (None, None)
-        assert tenant is not None, "the seed has a location"
+        tenant = one(conn, "select tenant_id from public.location order by tenant_id, id limit 1")
+        conn.execute(
+            "insert into public.location (tenant_id, id, name, timezone)"
+            " values (%s, %s, 'Sucursal de prueba', 'America/Mexico_City')",
+            (tenant, location),
+        )
         conn.execute(
             "insert into public.app_user (id, name) values (%s, 'Gerente de prueba')", (user,)
+        )
+        conn.execute(
+            "insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)"
+            " values (%s, %s, 'manager', null, true)",
+            (tenant, user),
         )
         conn.execute(
             "insert into public.staff (id, tenant_id, display_name, pos_role)"
@@ -96,9 +106,21 @@ def person(db_url: str) -> Iterator[tuple[UUID, UUID, UUID, UUID]]:
         yield tenant, location, staff, user
     finally:
         with psycopg.connect(db_url) as conn:
-            conn.execute("delete from public.staff_location where staff_id = %s", (staff,))
-            conn.execute("delete from public.staff where id = %s", (staff,))
-            # audit_log is append-only for every role; the test's rows stay, the user with them
+            # the fixture's person and any colleague a test linked to this location
+            linked = [
+                r[0]
+                for r in conn.execute(
+                    "select staff_id from public.staff_location where location_id = %s",
+                    (location,),
+                ).fetchall()
+            ]
+            conn.execute("delete from public.staff_location where location_id = %s", (location,))
+            conn.execute(
+                "delete from public.staff where tenant_id = %s and id = any(%s)",
+                (tenant, [staff, *linked]),
+            )
+            conn.execute("delete from public.location where id = %s", (location,))
+            conn.execute("delete from public.membership where user_id = %s", (user,))
             if not one(
                 conn, "select count(*) from public.audit_log where actor_user_id = %s", (user,)
             ):
@@ -122,3 +144,34 @@ def test_one_managers_pin_tries_are_counted_one_at_a_time(
         a.rollback()
         assert one(b, set_pin, (tenant, staff, user, location, uuid4().bytes)) == "set"
         b.rollback()
+
+
+def test_a_collision_is_an_answer_so_its_log_row_commits(
+    db_url: str, person: tuple[UUID, UUID, UUID, UUID]
+) -> None:
+    """'pin_taken' is a value, not an error: the backend commits it, and the collision then counts
+    for every later call (a rollback would forget it, so the backend must commit)."""
+    tenant, location, staff, user = person
+    colleague, taken = uuid4(), uuid4().bytes
+    with psycopg.connect(db_url) as conn:
+        conn.execute(
+            "insert into public.staff (id, tenant_id, display_name, pos_role)"
+            " values (%s, %s, 'Colega', 'waiter')",
+            (colleague, tenant),
+        )
+        conn.execute(
+            "insert into public.staff_location (tenant_id, staff_id, location_id, pin_lookup)"
+            " values (%s, %s, %s, %s)",
+            (tenant, colleague, location, taken),
+        )
+    set_pin = (
+        "select outcome from app.set_pin_lookups(%s, %s, %s, array[%s]::uuid[], array[%s]::bytea[])"
+    )
+    with psycopg.connect(db_url) as a, psycopg.connect(db_url) as b:
+        assert one(a, set_pin, (tenant, staff, user, location, taken)) == "pin_taken"
+        a.commit()
+        collisions = (
+            "select count(*) from public.audit_log"
+            " where actor_user_id = %s and action = 'staff.pin_collision'"
+        )
+        assert one(b, collisions, (user,)) == 1
