@@ -312,6 +312,34 @@ select is(pg_temp.status('polanco dish'), 'pending', 'the change stays pending')
 -- support proposes but never approves (09 section 5.1)
 select is(pg_temp.tap('support', 'lupita price', :SUPPORT) ->> 'code', 'forbidden_role', 'support is refused even with can_approve');
 
+-- TM-265 (Arturo's review of #243): the POS roles never approve. Only owner, manager and admin
+-- may; a cashier, a waiter or the kitchen cannot even be given can_approve.
+insert into public.app_user (id, name) values ('eeeeeeee-0000-7000-8000-000000000004', 'Cajera'),
+  ('eeeeeeee-0000-7000-8000-000000000005', 'Mesero'), ('eeeeeeee-0000-7000-8000-000000000006', 'Cocina');
+select throws_ok(format($$insert into public.membership (tenant_id, user_id, role, location_ids, all_locations, can_approve)
+                          values (%L, %L, %L, array[%L]::uuid[], false, '{menu_item_price.set}')$$,
+                        :TENANT, 'eeeeeeee-0000-7000-8000-00000000000' || n, r, :CENTRO),
+                 '23514', null, format('a %s cannot be given can_approve', r))
+from (values (4, 'cashier'), (5, 'waiter'), (6, 'kitchen')) as x (n, r);
+insert into public.membership (tenant_id, user_id, role, location_ids, all_locations) values
+  (:TENANT, 'eeeeeeee-0000-7000-8000-000000000004', 'cashier', array[:CENTRO]::uuid[], false);
+select is(pg_temp.tap('cashier', 'lupita price', 'eeeeeeee-0000-7000-8000-000000000004') ->> 'code', 'forbidden_role',
+          'a cashier tapping Confirmar is refused');
+-- the rule is an allow-list: a POS member that somehow holds can_approve is still refused
+select is(app.pending_change_denial(
+            (select x from public.pending_change x where x.id = pg_temp.pc('lupita price')),
+            jsonb_populate_record(null::public.membership,
+              jsonb_build_object('tenant_id', :TENANT, 'role', r, 'all_locations', true, 'location_ids', null,
+                                 'can_approve', array['menu_item_price.set', 'ingredient_price.set']))),
+          'role', format('a %s holding can_approve is refused by role', r))
+from unnest(array['cashier', 'waiter', 'kitchen']) as r;
+select is(app.pending_change_denial(
+            (select x from public.pending_change x where x.id = pg_temp.pc('lupita price')),
+            jsonb_populate_record(null::public.membership,
+              jsonb_build_object('tenant_id', :TENANT, 'role', 'admin', 'all_locations', true, 'location_ids', null,
+                                 'can_approve', array['ingredient_price.set']))),
+          null, 'an admin with the kind still passes the role check (audit_fixes kept)');
+
 -- required_role owner
 select pg_temp.propose('owner only', 'ingredient_price.set', 'ingredient', :CARNE,
                        '{"unit_price": "0.50", "effective_from": "2026-10-12", "source": "manual"}', 'owner');

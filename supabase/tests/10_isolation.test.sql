@@ -1,19 +1,43 @@
 -- Layers: privilege + policy. Data-driven tenant and location isolation over every table
 -- (spec 7.2, 10.4). Fixtures are inserted with foreign keys switched off (replica mode) so one
--- generic generator can fill all 41 tables; the integrity of the keys is proven in 40_integrity.
+-- generic generator can fill all 65 tables; the integrity of the keys is proven in 40_integrity.
+-- TM-121: a table whose comment names a permission (perm=...) is also checked per app_role.
+-- TM-265: and per kind of session: a PIN session never holds the five permissions that need an account.
+-- TM-265 (security review): main's tables name a permission too, so a cashier, a waiter or a
+-- kitchen login reads no costs, sales, purchases, pending changes or audit log; an LP table follows its parent.
 begin;
 select * from no_plan();
 
 \set TA '''aaaaaaaa-0000-7000-8000-000000000001'''
 \set TB '''bbbbbbbb-0000-7000-8000-000000000002'''
 
-create temp table cls (tbl text primary key, cls text not null, loc_col text);
+create temp table cls (tbl text primary key, cls text not null, loc_col text, perm text, eff_perm text);
 insert into cls
 select c.relname,
-       split_part(split_part(obj_description(c.oid, 'pg_class'), ';', 1), '=', 2),
-       nullif(split_part(coalesce(split_part(obj_description(c.oid, 'pg_class'), ';', 2), ''), '=', 2), '')
+       substring(obj_description(c.oid, 'pg_class') from 'rls_class=([A-Z]+)'),
+       substring(obj_description(c.oid, 'pg_class') from 'loc_col=([a-z_]+)'),
+       substring(obj_description(c.oid, 'pg_class') from 'perm=([a-z_.]+)')
 from pg_class c
 where c.relnamespace = 'public'::regnamespace and c.relkind = 'r';
+-- the permission a reader needs: the table's own, or for import_issue (class LP) its batch's,
+-- because its policy reads import_batch through that table's policy
+update cls set eff_perm = coalesce(perm, case when cls = 'LP' then (select p.perm from cls p where p.tbl = 'import_batch') end);
+
+-- columns whose check constraint refuses the type-based dummy (replica mode keeps the checks on)
+create temp table pins (tbl text primary key, pins jsonb not null);
+insert into pins values
+  ('recipe', '{"menu_item_id": "gen_random_uuid()"}'),
+  ('recipe_line', '{"ingredient_id": "gen_random_uuid()"}'),
+  ('alert', '{"rule": "''margin_breach''", "menu_item_id": "gen_random_uuid()", "as_of": "current_date", "value": "40", "threshold": "35", "confidence": "''confirmed''"}'),
+  ('dining_table', '{"label": "''12''"}'),
+  ('pos_device', '{"folio_prefix": "''A''", "token_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}'),
+  ('device_pairing_code', '{"code_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}'),
+  ('pos_order', '{"folio": "''A-0001''"}'),
+  ('pos_cash_movement', '{"reason_code": "''ok''"}'),
+  ('pos_pin_session', '{"proof": "repeat(''A'', 43) || ''=''"}'),
+  ('pos_session_token', '{"token_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "expires_at": "now() + interval ''10 minutes''"}'),
+  ('pos_push_key', '{"key_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "fingerprint": "repeat(''0'', 64)"}'),
+  ('device_pairing_failure', '{"address": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}');
 
 -- one generic row generator: required columns get type-based dummies, a few columns are pinned
 create function pg_temp.dummy_row(rel regclass, tenant uuid, loc uuid, row_id uuid, pins jsonb default '{}')
@@ -65,17 +89,14 @@ declare
   a1 constant uuid := 'a1a1a1a1-0000-7000-8000-000000000001';
   a2 constant uuid := 'a2a2a2a2-0000-7000-8000-000000000002';
   b1 constant uuid := 'b1b1b1b1-0000-7000-8000-000000000001';
-  pins_recipe constant jsonb := '{"menu_item_id": "gen_random_uuid()"}';
-  pins_line constant jsonb := '{"ingredient_id": "gen_random_uuid()"}';
-  pins_alert constant jsonb := '{"rule": "''margin_breach''", "menu_item_id": "gen_random_uuid()", "as_of": "current_date", "value": "40", "threshold": "35", "confidence": "''confirmed''"}';
   p jsonb;
 begin
   for r in select * from pg_temp.cls order by tbl loop
-    p := case r.tbl when 'recipe' then pins_recipe when 'recipe_line' then pins_line when 'alert' then pins_alert else '{}'::jsonb end;
+    p := coalesce((select pins from pg_temp.pins where tbl = r.tbl), '{}'::jsonb);
     if r.tbl = 'tenant' then
       perform pg_temp.dummy_row('public.tenant', ta, null, ta);
       perform pg_temp.dummy_row('public.tenant', tb, null, tb);
-    elsif r.cls = 'X' and r.tbl in ('app_user', 'channel_identity', 'consent_log') then
+    elsif r.cls = 'X' and r.tbl in ('app_user', 'channel_identity', 'consent_log', 'device_pairing_failure') then
       perform pg_temp.dummy_row(('public.' || r.tbl)::regclass, null, null, gen_random_uuid(), p);
     elsif r.cls = 'L' then
       perform pg_temp.dummy_row(('public.' || r.tbl)::regclass, ta, a1, case r.tbl when 'import_batch' then 'ba000000-0000-7000-8000-0000000000a1' else gen_random_uuid() end::uuid, p);
@@ -125,9 +146,9 @@ begin
   end;
 end $$;
 
--- scenarios: name, claims
-create temp table scenario (name text primary key, claims text not null);
-insert into scenario values
+-- scenarios: name, claims. Each one runs without an app_role and once per app_role below.
+create temp table base_scenario (name text primary key, claims text not null);
+insert into base_scenario values
   ('A all',       '{"role":"authenticated","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":null}'),
   ('A centro',    '{"role":"authenticated","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":["a1a1a1a1-0000-7000-8000-000000000001"]}'),
   ('A empty',     '{"role":"authenticated","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":[]}'),
@@ -138,6 +159,37 @@ insert into scenario values
   ('bad tenant',  '{"role":"authenticated","tenant_id":"not-a-uuid","location_ids":null}'),
   ('no claims',   '');
 
+-- the application roles (tamal_contracts.permissions.Role), plus two values that are not roles
+create temp table app_role (app_role text, session text);
+insert into app_role values (null, null),
+  ('owner', 'account'), ('admin', 'account'), ('manager', 'account'), ('cashier', 'account'), ('waiter', 'account'),
+  ('kitchen', 'account'), ('support', 'account'),
+  -- TM-265: the same people in by PIN, a claim that does not say, and one that says it wrong
+  ('owner', 'pin'), ('manager', 'pin'), ('support', 'pin'), ('owner', null), ('manager', 'ACCOUNT'),
+  ('OWNER', 'account'), ('service_role', 'account');
+-- the permissions a PIN session never holds, among the ones the policies name (written out, not read from the function)
+create temp table needs_account (perm text primary key);
+insert into needs_account values ('devices.manage');
+-- who holds the permissions the policies name, written out here on purpose (not read from app.role_permissions)
+create temp table perm_role (perm text, app_role text, primary key (perm, app_role));
+insert into perm_role values
+  ('reports.read', 'owner'), ('reports.read', 'admin'), ('reports.read', 'manager'), ('reports.read', 'support'),
+  ('costing.read', 'owner'), ('costing.read', 'admin'), ('costing.read', 'manager'), ('costing.read', 'support'),
+  ('purchasing.read', 'owner'), ('purchasing.read', 'admin'), ('purchasing.read', 'manager'), ('purchasing.read', 'support'),
+  ('alerts.read', 'owner'), ('alerts.read', 'admin'), ('alerts.read', 'manager'), ('alerts.read', 'support'),
+  ('inventory.read', 'owner'), ('inventory.read', 'admin'), ('inventory.read', 'manager'), ('inventory.read', 'kitchen'),
+  ('inventory.read', 'support'),
+  ('devices.manage', 'owner'), ('devices.manage', 'admin'), ('devices.manage', 'manager');
+
+create temp table scenario (name text, app_role text, session text, claims text not null);
+insert into scenario
+select b.name, r.app_role, r.session,
+       case when r.app_role is null then b.claims
+            else (b.claims::jsonb || jsonb_build_object('app_role', r.app_role)
+                  || case when r.session is null then '{}'::jsonb else jsonb_build_object('session', r.session) end)::text end
+from base_scenario b cross join app_role r
+where b.claims <> '' or r.app_role is null;
+
 -- expected counts per class and scenario (T: 1 row per tenant; L: A has 2, B has 1; LP like L; F: 1 per tenant)
 create temp table expected (cls text, name text, n text, primary key (cls, name));
 insert into expected values
@@ -147,8 +199,14 @@ insert into expected values
   ('F','A all','1'),('F','A centro','0'),('F','A empty','0'),('F','A absent','0'),('F','A bad type','0'),('F','B all','1'),('F','no tenant','0'),('F','bad tenant','0'),('F','no claims','0'),
   ('X','A all','ERR 42501'),('X','A centro','ERR 42501'),('X','A empty','ERR 42501'),('X','A absent','ERR 42501'),('X','A bad type','ERR 42501'),('X','B all','ERR 42501'),('X','no tenant','ERR 42501'),('X','bad tenant','ERR 42501'),('X','no claims','ERR 42501');
 
+-- a table that names a permission shows nothing to a role without it; a table that names none ignores the role
 create temp table result as
-select c.tbl, c.cls, s.name as scenario, e.n as expected, pg_temp.seen('authenticated', s.claims, c.tbl) as actual
+select c.tbl, c.cls, c.eff_perm as perm, s.name || coalesce(' as ' || s.app_role, '') || coalesce(' by ' || s.session, '') as scenario,
+       case when c.cls <> 'X' and c.eff_perm is not null
+                 and (not exists (select 1 from perm_role pr where pr.perm = c.eff_perm and pr.app_role = s.app_role)
+                      or (c.eff_perm in (select perm from needs_account) and s.session is distinct from 'account'))
+            then '0' else e.n end as expected,
+       pg_temp.seen('authenticated', s.claims, c.tbl) as actual
 from cls c join scenario s on true join expected e on e.cls = c.cls and e.name = s.name;
 
 -- the tenant table is its own root: its class is T but a location claim is irrelevant (already in T)
@@ -157,7 +215,49 @@ from result where expected is distinct from actual;
 select is((select count(*) from result where expected is distinct from actual), 0::bigint,
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
-          'the matrix covers all 41 tables and all 9 scenarios');
+          'the matrix covers every table and every scenario');
+select is((select count(*) from cls), 65::bigint, 'the matrix has all 65 tables');
+select is((select count(*) from scenario), 121::bigint,
+          'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
+select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),
+          'alert=alerts.read,audit_log=reports.read,daily_location_metrics=reports.read,daily_sales_agg=reports.read,'
+          'dish_cost_snapshot=costing.read,import_batch=reports.read,ingredient=inventory.read,'
+          'ingredient_alias=purchasing.read,ingredient_price=costing.read,item_sales_agg=reports.read,'
+          'payment=reports.read,pending_change=reports.read,pos_cash_movement=reports.read,pos_check=reports.read,'
+          'pos_device=devices.manage,pos_order=reports.read,pos_order_event=reports.read,pos_order_line=reports.read,'
+          'pos_payment=reports.read,pos_shift=reports.read,price_suggestion=costing.read,purchase_doc=purchasing.read,'
+          'purchase_line=purchasing.read,recipe=costing.read,recipe_line=costing.read,sale_line=reports.read,'
+          'sale_ticket=reports.read,source=reports.read,supplier=purchasing.read,unit_conversion=inventory.read',
+          'the tables that check a permission: the POS orders, shifts, cash and devices, and main''s sales, costs, purchases, alerts, imports, pending changes and audit log');
+select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null and cls not in ('X')),
+          'dining_area,dining_table,import_issue,location,menu_category,menu_item,menu_item_location,'
+          'menu_item_modifier_group,menu_item_price,modifier_group,modifier_link,modifier_option,modifier_option_effect,'
+          'prep_station,staff,staff_location,tenant',
+          'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor and staff (the POS reads them), and import_issue, which follows its batch');
+-- Pairs of app_role and session that hold a permission: 9 for reports, costing, purchasing and
+-- alerts (4 roles by account, 3 by PIN, 2 with a session that does not say), 10 for inventory.read
+-- (kitchen as well), 3 for devices.manage (by account only). Readable claim shapes: 3 for a class
+-- L or LP table (A all, A centro, B all), 6 for class T (every shape with a valid tenant), 2 for F.
+--   L/LP reports, costing, alerts: 15 + 1 + 2 + 1 tables, 9 pairs, 3 shapes   = 513
+--   L devices.manage: 1 table, 3 pairs, 3 shapes                             =   9
+--   T purchasing, costing: 4 + 3 tables, 9 pairs, 6 shapes                   = 378
+--   T inventory.read: 2 tables, 10 pairs, 6 shapes                           = 120
+--   F reports.read: 2 tables, 9 pairs, 2 shapes                              =  36
+select is((select count(*) from result where perm is not null and expected <> '0'), 1056::bigint,
+          'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
+select is((select count(*) from result where perm is not null and actual <> '0'), 1056::bigint,
+          'and in no other combination of claims, role and session');
+select is((select count(*) from result r join cls c on c.tbl = r.tbl
+           where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')
+             and (r.scenario like '% as cashier%' or r.scenario like '% as waiter%' or r.scenario like '% as kitchen%')
+             and r.actual <> '0'), 0::bigint,
+          'a cashier, a waiter or a kitchen login reads no sales, costs, purchases, alerts, imports, pending changes or audit log');
+select is((select count(*) from result r join cls c on c.tbl = r.tbl
+           where c.eff_perm = 'inventory.read' and (r.scenario like '% as cashier%' or r.scenario like '% as waiter%')
+             and r.actual <> '0'), 0::bigint,
+          'nor, as a cashier or a waiter, the ingredients and their unit conversions');
+select is((select count(*) from result where tbl = 'pos_device' and scenario like '% by pin' and actual <> '0'), 0::bigint,
+          'no PIN session reads the devices, whatever its role');
 
 -- anon is denied at the privilege layer everywhere
 select is((select count(*) from cls where pg_temp.seen('anon', '', tbl) is distinct from 'ERR 42501'), 0::bigint,

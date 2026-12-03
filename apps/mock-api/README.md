@@ -1,0 +1,71 @@
+# tamal-mock-api
+
+Every endpoint of the Tamal contract, answered with the demo restaurant ("Taquería El Güero",
+one location, an ordinary Tuesday). Build the app against this until the real API exists.
+
+```bash
+TAMAL_ENV=development uv run uvicorn tamal_mock_api.app:app --port 8600 --reload
+open http://127.0.0.1:8600/docs
+```
+
+It refuses to start unless `TAMAL_ENV=development`: its device tokens, pairing codes and
+signing secret are fixed and public, so it must never be deployed.
+
+What it does:
+
+- **Answers from `demo.py`.** Every example is built from the contract models, so an example
+  that breaks the contract fails at import. Order amounts come from the money rules.
+- **Pick a role with the token.** `Authorization: Bearer mock-waiter` (or `mock-owner`,
+  `mock-manager`, `mock-cashier`, `mock-kitchen`) changes what `GET /v1/me` returns. No token
+  means owner. No permission is actually checked.
+- **Pairs devices for real** (contract section 5.8). A code from `POST
+  /v1/devices/pairing-codes` lives 10 minutes and pairs one device; the lookup shows what it
+  is for; the same device may ask again; a wrong, an expired and a used code each have their
+  error; 5 wrong codes in 10 minutes answer `429` with `Retry-After`. `DELETE
+  /v1/devices/{id}` un-pairs: that device's token then answers `401 device_revoked`. Three
+  codes always answer the same: `482913` pairs any device, `000001` is expired, `000002` was
+  used. A paired device's token is `mock-device.<device id>`.
+- **Checks who did what, for a device it paired** (section 5.7). The snapshot's PIN verifiers
+  are made with the key that device got when it was paired. A push from it is checked: work
+  with no PIN session behind it, or an authorization with no proof, is stored and flagged
+  `identity_unverified`. `POST /v1/pos/sessions` trades a PIN session for a token
+  (`mock-staff.<session id>`, 10 minutes) that `GET /v1/me` answers for. **A call to
+  `/v1/pos/*` with no token is the demo device**: its verifier key is public
+  (`devices.DEMO_VERIFIER_KEY`) and it is taken at its word, so an app with no pairing yet
+  still works.
+- **A push is as strict as the contract says**: over 1 MiB answers `413`; an
+  `Idempotency-Key` replays the first answer for the same documents and answers `409` for
+  others; an app below `min_app_version` (header `X-Tamal-App-Version`) gets `426` from the
+  snapshot and the pull, never from the push.
+- **Remembers what POS devices push.** `POST /v1/pos/sync/push` stores orders, shifts and cash
+  movements in memory; the pull and the snapshot return them. A push is merged with the real
+  rules (`packages/pos-core`, section 5 of the contract), so two devices on one order get the
+  same conflicts and flags as in production. It knows the demo's menu and staff, so an
+  unknown item or a void without permission is flagged; it does not check the business date.
+  Restart to reset.
+- **Remembers a changed menu item, location and settings.** `PATCH /v1/menu/items/{id}` (a new
+  price, `is_available` false), `PATCH /v1/locations/{id}` (the receipt header, the day
+  cutoff) and `PATCH /v1/settings` are kept, and every POS device gets them in its next pull:
+  change a price in `/docs` and watch it arrive on a tablet.
+- **Keeps one sequence of changes.** A cursor is a place in it. A pull answers what changed
+  after the cursor, oldest first, in pages of `limit`, and the cursor of the last thing it
+  sent; a push answers no cursor. A cursor from before a restart of the mock answers
+  `reset_required`, and the device takes a snapshot again.
+- **Works a shift report out** from the documents it holds (`GET /v1/shifts/{id}`), and puts
+  what an open shift is made of in the snapshot, so a device that starts in the middle of a
+  shift expects the same cash.
+- **Forgets everything else.** A create echoes what it would have saved; any other update
+  returns the demo row with your change applied.
+
+Demo PINs (mock only): Marisol 1111 (manager), Beto 2222 (cashier), Ana 3333 (waiter),
+Chuy 4444 (kitchen). The snapshot carries their verifiers (`tamal_contracts.pin`), so offline
+PIN login can be developed against it.
+
+The awkward cases are in the data on purpose: a line voided after the kitchen made it, a
+$1,000.00 order split in three (333.34 + 333.33 + 333.33) and paid with cash, card and
+transfer plus tips, a cash-out typed with an extra zero and its correction, an ingredient with
+negative stock, a count that is 2 kg short, a CFDI purchase with a line nobody recognizes, and
+two dishes with no recipe.
+
+This app is also where the OpenAPI file comes from:
+`uv run python -m tamal_mock_api.export_openapi`.

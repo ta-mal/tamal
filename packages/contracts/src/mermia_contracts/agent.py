@@ -81,6 +81,9 @@ AgentInput = Annotated[TextInput | ActionInput | MediaInput, Field(discriminator
 
 
 class AgentRequest(Model):
+    # TODO: when the RPC call is wired up, the executor must refuse a token without app_role (or the
+    # read RPCs return a forbidden error), so an owner never reads "no hay ventas cargadas" or an
+    # empty alert list caused by a missing role (RLS hides every row from such a token).
     tenant_id: UUID
     user_id: UUID
     location_ids: Annotated[list[UUID], Field(min_length=1)]

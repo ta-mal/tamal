@@ -9,6 +9,8 @@ Role defaults (09 section 5.1 and the El Güero seed): owner, admin and support 
 location; a manager must list theirs. `can_approve` defaults per role and may be overridden
 with the C5 kinds (PendingKind), except for support, which never approves (09 section 2.1).
 Only the owner approves `recipe.upsert` by default (MR-25), so the admin default leaves it out.
+The POS roles (cashier, waiter, kitchen) never approve either and must list their locations
+(TM-265; the database refuses the same in `membership_pos_roles_never_approve`).
 """
 
 from __future__ import annotations
@@ -56,7 +58,13 @@ ROLE_APPROVALS: dict[MemberRole, tuple[PendingKind, ...]] = {
     MemberRole.manager: (PendingKind.import_batch_approve, PendingKind.import_batch_rollback),
     MemberRole.admin: (PendingKind.ingredient_price_set, PendingKind.menu_item_price_set),
     MemberRole.support: (),
+    MemberRole.cashier: (),
+    MemberRole.waiter: (),
+    MemberRole.kitchen: (),
 }
+
+# People who use the POS with a PIN: they never approve a change and work at named places.
+POS_ROLES = frozenset({MemberRole.cashier, MemberRole.waiter, MemberRole.kitchen})
 
 MASK_KEEP_START = 3  # "+52"
 MASK_KEEP_END = 4
@@ -195,8 +203,13 @@ class UserSpec(Model):
     def _scope(self) -> UserSpec:
         if self.role == MemberRole.manager and self.locations is None:
             raise ValueError("a manager must list its locations (or say 'all')")
+        if self.role in POS_ROLES and self.locations is None:
+            raise ValueError(f"a {self.role.value} must list its locations (or say 'all')")
         if self.role == MemberRole.support and self.can_approve:
             raise ValueError("support never approves: leave can_approve out")
+        if self.role in POS_ROLES and self.can_approve:
+            raise ValueError(f"a {self.role.value} never approves: leave can_approve out")
+        # TODO: the WhatsApp agent must gate by role before cashier/waiter/kitchen get replies.
         return self
 
     @property

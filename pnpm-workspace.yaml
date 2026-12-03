@@ -1,0 +1,9 @@
+# JS/TS workspace. It shares apps/ and packages/ with the Python uv workspace:
+# a folder with a package.json is a JS package, a folder with a pyproject.toml is a Python one.
+packages:
+  - 'apps/*'
+  - 'packages/*'
+# Install scripts of dependencies do not run unless they are allowed here.
+# esbuild comes with orval (packages/api-client) and works without its script.
+allowBuilds:
+  esbuild: false

@@ -1,5 +1,13 @@
 # Ticket guide
 
+> **Tamal (2026-11-30):** the indicator is now `TM-<issue number>` (`TM-142 Order screen`, branch
+> `TM-142-order-screen`, commit `TM-142: ...`). Wherever this guide says `MR`, read `TM`. Labels
+> changed too: one type (`epic`, `story` or `spike`), one or more `area:*`, optionally `frontend`,
+> `backend`, `P0-unblocker`, `needs-decision`; the milestone (M0, M1, M2, v1.1, ...) replaces the
+> sprint and week labels, and the assignee replaces the owner label. An epic lists its stories as
+> sub-issues. The body format and the rules below are unchanged. The repo is public: no customer
+> names in tickets.
+
 How we write tickets, titles, branches and labels. Copy this for every sprint. Tickets are dev communication, so they are in English. Anything a customer sees stays in Mexican Spanish.
 
 ## 1. The indicator: `MR-<issue number>`
