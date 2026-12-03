@@ -1,8 +1,8 @@
 """Filing one ingredient's price from a CFDI invoice as a pending change (MR-36).
 
-See prices.py for the rules. The payload is FLAT, `IngredientPriceSet(...).model_dump(mode="json")`:
-app.apply_ingredient_price reads payload.unit_price, payload.effective_from and payload.source, so
-the nested proposal shape recipe.upsert uses would fail on approval.
+See prices.py for the rules. The payload is the C5 ChangeProposal,
+`IngredientPriceSetProposal(...).model_dump(mode="json")`, as propose_change stores it:
+app.apply_ingredient_price reads payload.values (unit_price, effective_from, source).
 """
 
 from __future__ import annotations
@@ -22,7 +22,12 @@ from mermia_api.ingestion.price_match import BY_NAME, Match
 from mermia_api.ingestion.proposals import audit
 from mermia_contracts.batch import IssueIn, PurchaseLineIn
 from mermia_contracts.db.models import IngredientPriceSource
-from mermia_contracts.pending import TARGET_TYPE, IngredientPriceSet, PendingKind
+from mermia_contracts.pending import (
+    TARGET_TYPE,
+    IngredientPriceSet,
+    IngredientPriceSetProposal,
+    PendingKind,
+)
 
 KIND = PendingKind.ingredient_price_set
 CFDI_PARSERS = "cfdi.%"  # diff.parser of the proposals CFDI imports file (any parser version)
@@ -120,7 +125,8 @@ def file_price(
         kept = (notes.pending_replaced(ingredient.name, kept_current=True),) if replaced else ()
         return Filed("unchanged", notes=kept)
     values = IngredientPriceSet(unit_price=price, effective_from=invoice.day, source=SOURCE)
-    payload = values.model_dump(mode="json")
+    proposal = IngredientPriceSetProposal(kind=KIND, target_id=ingredient.id, values=values)
+    payload = proposal.model_dump(mode="json")
     if _identical_pending(conn, tenant_id, ingredient.id, payload):
         return Filed("already_pending")
     diff = _diff(invoice, group, before, payload, pct)
@@ -175,9 +181,9 @@ def _diff(
         "lines": [p.as_json() for p in group],
         "before": None if before is None else before.as_json(),
         "after": {
-            "unit_price_net": payload["unit_price"],
-            "effective_from": payload["effective_from"],
-            "source": payload["source"],
+            "unit_price_net": payload["values"]["unit_price"],
+            "effective_from": payload["values"]["effective_from"],
+            "source": payload["values"]["source"],
         },
         "change_pct": None if pct is None else str(pct),
     }

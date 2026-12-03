@@ -101,7 +101,7 @@ def proposed(conn: psycopg.Connection[Any], r: LoadResult, target: UUID) -> dict
 
 def price(conn: psycopg.Connection[Any], r: LoadResult, target: UUID) -> str | None:
     found = proposed(conn, r, target)
-    return None if found is None else str(found["payload"]["unit_price"])
+    return None if found is None else str(found["payload"]["values"]["unit_price"])
 
 
 def status(conn: psycopg.Connection[Any], r: LoadResult, target: UUID) -> str | None:
@@ -167,7 +167,9 @@ def test_a_piece_uses_the_alias_pack_size(
     )
     r = load(conn, edited(invoice, line("HUEVO", "1", "H87", "720")), source_id=source)
     found = proposed(conn, r, HUEVO)
-    assert found is not None and found["payload"]["unit_price"] == "4.000000"  # not 720 an egg
+    assert (
+        found is not None and found["payload"]["values"]["unit_price"] == "4.000000"
+    )  # not 720 an egg
     assert Decimal(found["diff"]["lines"][0]["base_per_unit"]) == 180
 
 
@@ -217,7 +219,7 @@ def test_an_ieps_line_is_proposed_without_the_ieps_and_marked(
     )
     found = proposed(conn, r, CARNE)
     assert found is not None and found["diff"]["lines"][0]["ieps_excluded"] is True
-    assert found["payload"]["unit_price"] == "0.212000"
+    assert found["payload"]["values"]["unit_price"] == "0.212000"
 
 
 def test_an_invoice_older_than_the_price_of_record_is_skipped(
@@ -273,7 +275,8 @@ def test_a_second_invoice_with_the_same_price_is_already_pending(
 def test_only_cfdi_imports_count_as_newer_or_are_superseded(
     conn: psycopg.Connection[Any], source: UUID, invoice: NormalizedBatch
 ) -> None:
-    payload = {"unit_price": "0.300000", "effective_from": "2026-10-20", "source": "manual"}
+    values = {"unit_price": "0.300000", "effective_from": "2026-10-20", "source": "manual"}
+    payload = {"kind": "ingredient_price.set", "target_id": str(CARNE), "values": values}
     diff = {"parser": "otro.reporte@v1", "issued_at": "2026-10-20T10:00:00-06:00"}
     row = conn.execute(
         """insert into public.pending_change
@@ -293,7 +296,8 @@ def test_only_cfdi_imports_count_as_newer_or_are_superseded(
 def test_an_agent_proposal_is_never_superseded(
     conn: psycopg.Connection[Any], source: UUID, invoice: NormalizedBatch
 ) -> None:
-    payload = {"unit_price": "0.300000", "effective_from": "2026-10-08", "source": "manual"}
+    values = {"unit_price": "0.300000", "effective_from": "2026-10-08", "source": "manual"}
+    payload = {"kind": "ingredient_price.set", "target_id": str(CARNE), "values": values}
     row = conn.execute(
         """insert into public.pending_change
              (tenant_id, kind, target_type, target_id, base_version, payload, proposed_via,

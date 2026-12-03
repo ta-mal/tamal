@@ -28,7 +28,7 @@ from mermia_api.confirm.apply import apply_pending_change
 from mermia_api.ingestion.loader import LoadResult, load
 from mermia_api.ingestion.registry import parse_file
 from mermia_contracts.batch import NormalizedBatch
-from mermia_contracts.pending import ApplyPendingChangeArgs, IngredientPriceSet
+from mermia_contracts.pending import ApplyPendingChangeArgs, IngredientPriceSetProposal
 
 pytestmark = pytest.mark.db
 
@@ -115,17 +115,19 @@ def test_the_invoice_proposes_the_two_prices_that_moved(
     assert "«CARBÓN VEGETAL»" in unmatched.message_es
 
 
-def test_the_payload_is_flat_as_apply_ingredient_price_reads_it(
+def test_the_payload_is_the_c5_proposal_apply_ingredient_price_reads(
     conn: psycopg.Connection[Any], source: UUID, invoice: NormalizedBatch
 ) -> None:
     r = load(conn, invoice, source_id=source)
     carne = pending(conn, r.batch_id)[CARNE]
     assert carne["payload"] == {
-        "unit_price": "0.212000",
-        "effective_from": "2026-10-08",
-        "source": "cfdi",
+        "kind": "ingredient_price.set",
+        "target_id": str(CARNE),
+        "reason": None,
+        "values": {"unit_price": "0.212000", "effective_from": "2026-10-08", "source": "cfdi"},
     }
-    assert IngredientPriceSet.model_validate(carne["payload"]).unit_price == Decimal("0.212")
+    proposal = IngredientPriceSetProposal.model_validate(carne["payload"])
+    assert proposal.values.unit_price == Decimal("0.212")
     assert (carne["kind"], carne["target_type"]) == ("ingredient_price.set", "ingredient")
     assert (carne["proposed_via"], carne["required_role"], carne["status"]) == (
         "import",
