@@ -45,7 +45,7 @@ def test_no_location_means_all_of_the_users(example: Any, el_guero: dict[UUID, s
     reply = render(
         "get_sales_summary", {"period": "yesterday"}, example("get_sales_summary"), el_guero
     )
-    assert reply.text.startswith("Ayer en tus 2 sucursales vendiste $184,320.50.")
+    assert reply.text.startswith("Ayer en todas tus sucursales vendiste $184,320.50.")
 
 
 def test_a_single_location_is_named(example: Any) -> None:
@@ -108,7 +108,7 @@ def test_compare_periods_average_ticket_and_no_percentage(
     args = {"metric": "avg_ticket", "period_a": "last_week", "period_b": "prev_week"}
     reply = render("compare_periods", args, envelope.model_copy(update={"data": data}), el_guero)
     assert reply.text == (
-        "La semana pasada en tus 2 sucursales tu ticket promedio fue $184,320.50 contra "
+        "La semana pasada en todas tus sucursales tu ticket promedio fue $184,320.50 contra "
         "$171,905.00 la semana antepasada.\n"
         "Diferencia: +$12,415.50."
     )
@@ -118,7 +118,7 @@ def test_top_dishes(example: Any, el_guero: dict[UUID, str]) -> None:
     args = {"period": "this_month", "metric": "units", "order": "desc", "limit": 5}
     reply = render("get_top_dishes", args, example("get_top_dishes"), el_guero)
     assert reply.text == (
-        "Tus 2 platillos más vendidos este mes en tus 2 sucursales:\n"
+        "Tus 2 platillos más vendidos este mes en todas tus sucursales:\n"
         "1. Tacos al pastor (orden de 3): 1,208\n"
         "2. Coca-Cola: 816"
     )
@@ -145,7 +145,7 @@ def test_no_dishes_sold(example: Any, el_guero: dict[UUID, str]) -> None:
     data = {**envelope.data, "rows": []}
     args = {"period": "yesterday", "metric": "units", "order": "desc", "limit": 5}
     reply = render("get_top_dishes", args, envelope.model_copy(update={"data": data}), el_guero)
-    assert reply.text == "No hay ventas registradas ayer en tus 2 sucursales."
+    assert reply.text == "No hay ventas registradas ayer en todas tus sucursales."
 
 
 def test_uncosted_sales_flag_is_shown(example: Any, el_guero: dict[UUID, str]) -> None:
@@ -180,7 +180,7 @@ def test_food_cost_without_target_shows_the_estimate_caveat(
     )
     reply = render("get_food_cost_pct", {"period": "last_week"}, envelope, el_guero)
     assert reply.text == (
-        "Tu food cost de la semana pasada en tus 2 sucursales fue 37.5%.\n"
+        "Tu food cost de la semana pasada en todas tus sucursales fue 37.5%.\n"
         "Cobertura de costos: 71.4% de las ventas.\n" + message
     )
 
@@ -279,12 +279,12 @@ def test_payment_methods_unknown_key_partial_detail_and_no_rows(
     )
     args = {"period": "last_week", "by": "payment_method"}
     assert render("get_sales_breakdown", args, partial, el_guero).text == (
-        "Ventas de la semana pasada en tus 2 sucursales por forma de pago:\n"
+        "Ventas de la semana pasada en todas tus sucursales por forma de pago:\n"
         "- vales: $17,781.15 (57.0%)\n" + message
     )
     empty = envelope.model_copy(update={"data": {"by": "payment_method", "rows": []}})
     assert render("get_sales_breakdown", args, empty, el_guero).text == (
-        "No hay ventas registradas la semana pasada en tus 2 sucursales."
+        "No hay ventas registradas la semana pasada en todas tus sucursales."
     )
 
 
@@ -294,7 +294,7 @@ def test_payment_methods_unknown_key_partial_detail_and_no_rows(
         (
             "get_food_cost_pct",
             {"period": "last_month"},
-            "Tu food cost del mes pasado en tus 2 sucursales fue 37.5% (meta: 32.0%).",
+            "Tu food cost del mes pasado en todas tus sucursales fue 37.5% (meta: 32.0%).",
         ),
         (
             "compare_locations",
@@ -304,7 +304,7 @@ def test_payment_methods_unknown_key_partial_detail_and_no_rows(
         (
             "get_sales_breakdown",
             {"period": "last_month", "by": "payment_method"},
-            "Ventas del mes pasado en tus 2 sucursales por forma de pago:",
+            "Ventas del mes pasado en todas tus sucursales por forma de pago:",
         ),
     ],
 )

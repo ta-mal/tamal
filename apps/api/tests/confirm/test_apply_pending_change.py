@@ -16,6 +16,7 @@ from uuid import UUID
 import psycopg
 import pytest
 from psycopg.types.json import Jsonb
+from pydantic import TypeAdapter
 
 from mermia_api.confirm import backfill as backfill_module
 from mermia_api.confirm.apply import apply_pending_change
@@ -35,6 +36,7 @@ from mermia_contracts.pending import (
     ApplyCode,
     ApplyPendingChangeArgs,
     ApplyResult,
+    ChangeProposal,
     PendingKind,
 )
 
@@ -60,6 +62,9 @@ def conn() -> Iterator[psycopg.Connection[Any]]:
         yield c
 
 
+PROPOSAL: TypeAdapter[Any] = TypeAdapter(ChangeProposal)
+
+
 def propose(
     conn: psycopg.Connection[Any],
     kind: PendingKind,
@@ -68,6 +73,11 @@ def propose(
     *,
     expires_in: dt.timedelta = dt.timedelta(days=1),
 ) -> UUID:
+    # stored as propose_change stores it: the C5 ChangeProposal, its values under "values"
+    payload = PROPOSAL.dump_python(
+        PROPOSAL.validate_python({"kind": kind, "target_id": target_id, "values": payload}),
+        mode="json",
+    )
     row = conn.execute(
         """insert into public.pending_change
              (tenant_id, kind, target_type, target_id, base_version, payload,

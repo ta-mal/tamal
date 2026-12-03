@@ -1,0 +1,322 @@
+"""Who is using the app, where, and on which device."""
+
+import datetime as dt
+from enum import StrEnum
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import AwareDatetime, Field
+
+from tamal_contracts.common import Code, Model, Name, Pct, Rate
+from tamal_contracts.permissions import Permission, Role
+
+Pin = Annotated[str, Field(pattern=r"^[0-9]{4,6}$", description="4 to 6 digits. Write-only.")]
+Weekday = Annotated[int, Field(ge=1, le=7, description="ISO weekday: 1 = Monday, 7 = Sunday.")]
+
+
+class LocationRef(Model):
+    id: UUID
+    name: Name
+
+
+class ReceiptHeader(Model):
+    """What is printed at the top and bottom of a receipt."""
+
+    trade_name: str | None = Field(
+        default=None,
+        max_length=120,
+        description="The name people know the place by ('nombre comercial'): the first line "
+        "of a receipt. None: the location's name is printed.",
+    )
+    legal_name: str | None = None
+    rfc: str | None = None
+    tax_regime: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{3}$",
+        description="The tax regime: its code in the SAT's catalog (c_RegimenFiscal), the "
+        "same one an invoice carries.",
+        examples=["601", "612", "626"],
+    )
+    place_of_issue: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{5}$",
+        description="The postal code the sale is issued from ('lugar de expedición'), as an "
+        "invoice needs it.",
+        examples=["44100"],
+    )
+    address: str | None = None
+    phone: str | None = None
+    footer: str | None = None
+
+
+class Location(Model):
+    id: UUID
+    name: Name
+    timezone: str = Field(examples=["America/Mexico_City"])
+    address: str | None = None
+    business_day_cutoff: dt.time = Field(
+        description="Sales before this local time belong to the previous business date.",
+        examples=["05:00:00"],
+    )
+    closed_weekdays: list[Weekday] = []
+    receipt: ReceiptHeader = ReceiptHeader()
+    version: int
+
+
+class LocationCreate(Model):
+    name: Name
+    timezone: str
+    address: str | None = None
+    business_day_cutoff: dt.time = dt.time(5, 0)
+    closed_weekdays: list[Weekday] = []
+    receipt: ReceiptHeader = ReceiptHeader()
+
+
+class LocationUpdate(Model):
+    name: Name | None = None
+    timezone: str | None = None
+    address: str | None = None
+    business_day_cutoff: dt.time | None = None
+    closed_weekdays: list[Weekday] | None = None
+    receipt: ReceiptHeader | None = None
+    version: int | None = Field(
+        default=None, description="Send it to get a 409 instead of overwriting."
+    )
+
+
+class ReasonOption(Model):
+    """One entry of a pick list (void reasons, waste reasons, ...)."""
+
+    code: Code
+    label_es: str
+
+
+class TenantSettings(Model):
+    currency: Literal["MXN"] = "MXN"
+    default_tax_rate: Rate = Field(description="IVA applied to new menu items.")
+    prices_include_tax: Literal[True] = True
+    target_food_cost_pct: Pct
+    card_fee_pct: Pct = Field(description="What the bank keeps of each card payment.")
+    tip_presets_pct: list[Pct]
+    variance_tolerance_pct: Pct = Field(description="Default tolerance of a count difference.")
+    void_reasons: list[ReasonOption]
+    discount_reasons: list[ReasonOption]
+    cash_movement_reasons: list[ReasonOption]
+    waste_reasons: list[ReasonOption]
+    version: int
+
+
+class TenantSettingsUpdate(Model):
+    default_tax_rate: Rate | None = None
+    target_food_cost_pct: Pct | None = None
+    card_fee_pct: Pct | None = None
+    tip_presets_pct: list[Pct] | None = None
+    variance_tolerance_pct: Pct | None = None
+    void_reasons: list[ReasonOption] | None = None
+    discount_reasons: list[ReasonOption] | None = None
+    cash_movement_reasons: list[ReasonOption] | None = None
+    waste_reasons: list[ReasonOption] | None = None
+    version: int | None = None
+
+
+class UserRef(Model):
+    id: UUID
+    name: Name
+    email: str | None = None
+
+
+class TenantRef(Model):
+    id: UUID
+    name: Name
+
+
+class SessionKind(StrEnum):
+    account = "account"  # a person's own login
+    pin = "pin"  # a PIN typed on a paired device
+
+
+class Me(Model):
+    """The answer to 'who am I and what may I see'. The app builds its navigation from this."""
+
+    session: SessionKind = SessionKind.account
+    user: UserRef = Field(
+        description="For a PIN session: the staff member (their staff id and first name)."
+    )
+    tenant: TenantRef
+    role: Role
+    permissions: list[Permission] = Field(
+        description="What this session may call. A PIN session has its role's permissions "
+        "less the ones that need an account (`PIN_SESSION_EXCLUDED_PERMISSIONS`)."
+    )
+    all_locations: bool
+    locations: list[LocationRef]
+    staff_id: UUID | None = Field(
+        default=None, description="Set when this login is also a POS person."
+    )
+    device_id: UUID | None = Field(
+        default=None, description="For a PIN session: the device it was opened on."
+    )
+
+
+class Staff(Model):
+    """A person who uses the POS. Not necessarily someone with a login."""
+
+    id: UUID
+    display_name: Name = Field(description="First name only: this is personal data.")
+    role: Role
+    location_ids: list[UUID]
+    is_active: bool
+    has_pin: bool
+    user_id: UUID | None = None
+    version: int
+
+
+class StaffCreate(Model):
+    display_name: Name
+    role: Role
+    location_ids: list[UUID] = Field(min_length=1)
+    pin: Pin | None = None
+
+
+class StaffUpdate(Model):
+    display_name: Name | None = None
+    role: Role | None = None
+    location_ids: list[UUID] | None = None
+    is_active: bool | None = None
+    version: int | None = None
+
+
+class PinSet(Model):
+    pin: Pin
+
+
+_BASE64 = r"^[A-Za-z0-9+/]+={0,2}$"
+
+
+class PinVerifier(Model):
+    """Lets one paired device check a PIN with no network. Made for that device: it needs the
+    verifier key the device got when it was paired (`PairResponse.verifier_key_b64`), so a
+    copy of the device's database alone tests no guess. `tamal_contracts.pin` has the sums.
+    The PIN itself never leaves the server."""
+
+    algo: Literal["pbkdf2-sha256+device-key"] = "pbkdf2-sha256+device-key"
+    digits: int = Field(ge=4, le=6, description="How many digits the PIN has.")
+    iterations: int = Field(
+        ge=100_000, le=5_000_000, description="PBKDF2 rounds. Outside these bounds: refuse it."
+    )
+    salt_b64: str = Field(min_length=24, pattern=_BASE64, description="16 bytes or more.")
+    hash_b64: str = Field(
+        min_length=44,
+        max_length=44,
+        pattern=_BASE64,
+        description="HMAC-SHA-256(verifier key, 'tamal/pin-verifier/v1' + PBKDF2(PIN)): 32 bytes.",
+    )
+
+
+class PosStaff(Model):
+    """A staff member as a POS device sees it (part of the snapshot)."""
+
+    id: UUID
+    display_name: Name
+    role: Role
+    permissions: list[Permission]
+    is_active: bool
+    pin: PinVerifier | None
+
+
+class DevicePlatform(StrEnum):
+    ios = "ios"
+    android = "android"
+    macos = "macos"
+    windows = "windows"
+    web = "web"
+
+
+class Device(Model):
+    id: UUID
+    name: Name
+    location_id: UUID
+    platform: DevicePlatform
+    app_version: str
+    folio_prefix: str = Field(
+        pattern=r"^[A-Z0-9]{1,6}$",
+        description="1 to 6 capitals or digits, unique in the location and never reused; "
+        "starts every folio this device issues.",
+        examples=["A"],
+    )
+    paired_at: AwareDatetime
+    paired_by: UUID
+    last_seen_at: AwareDatetime | None = None
+    revoked_at: AwareDatetime | None = None
+
+
+class PairingCodeCreate(Model):
+    location_id: UUID
+
+
+class PairingCode(Model):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    location_id: UUID
+    expires_at: AwareDatetime
+
+
+class PairingCodeLookup(Model):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class PairingCodeInfo(Model):
+    """What a pairing code is for, so the device can show it before the code is spent."""
+
+    tenant: TenantRef
+    location: LocationRef
+    expires_at: AwareDatetime
+
+
+class PairRequest(Model):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    device_id: UUID = Field(
+        description="Generated once by the device and kept forever. The same code from the "
+        "same `device_id` gets the same answer again until the code expires, so a lost "
+        "answer does not spend the code."
+    )
+    name: Name
+    platform: DevicePlatform
+    app_version: str
+
+
+class PairResponse(Model):
+    device: Device
+    tenant: TenantRef
+    location: LocationRef
+    device_token: str = Field(
+        description="Bearer token for /v1/pos/*. It does not expire: it stops working when "
+        "the device is un-paired or paired again. Keep it in the device's protected store."
+    )
+    verifier_key_b64: str = Field(
+        min_length=44,
+        max_length=44,
+        pattern=_BASE64,
+        description="32 random bytes, for this device only. PIN verifiers and PIN proofs "
+        "need it. Keep it in the protected store beside the token: never in the database, a "
+        "preference, a log or a backup.",
+    )
+
+
+class Health(Model):
+    """The answer of the one operation that needs no token: the server is there."""
+
+    status: Literal["ok"] = "ok"
+    api_version: str
+    min_app_version: str
+    server_time: AwareDatetime
+
+
+class StaffSession(Model):
+    """What the server gives for a PIN session it verified: a short-lived token for the
+    operations outside `/v1/pos/*` that this person may call."""
+
+    session_id: UUID
+    staff_id: UUID
+    token: str = Field(description="Bearer token, used where `userAuth` is asked for.")
+    expires_at: AwareDatetime
+    permissions: list[Permission]

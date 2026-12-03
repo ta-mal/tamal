@@ -9,8 +9,8 @@ PR B turns the lines into price proposals).
 - unit_price_net is pesos per invoiced unit (ClaveUnidad), without IVA: (Importe - Descuento) /
   Cantidad for every line, rounded once to 6 decimals. Importe is what was charged; ValorUnitario
   may be rounded, so it is only checked against Importe (a real outlier is a warning).
-- SubTotal and Descuento may differ from the sum of the lines by up to a centavo per line (issuers
-  that round each line first): a warning. A larger gap is refused.
+- SubTotal and Descuento may differ from the sum of the lines by up to half a centavo per line
+  (issuers that round each line first): a warning. A larger gap is refused.
 - Text is untrusted: names and descriptions are cleaned and capped at MAX_TEXT characters, RFCs
   must have the SAT's format, and a refusal repeats at most ECHO_CHARS of a bad value.
 - IVA (002) is ignored. Itemized IEPS (003) is a warning: whether it is part of the cost is for the
@@ -30,8 +30,8 @@ from uuid import UUID
 from xml.etree.ElementTree import Element
 from zoneinfo import ZoneInfo
 
-from mermia_api.ingestion.errors import MalformedReport
-from mermia_api.ingestion.safe_text import clean, shown
+from mermia_api.ingestion.errors import MalformedReport, row_warning
+from mermia_api.ingestion.safe_text import MAX_TEXT, clean, shown
 from mermia_api.ingestion.xlsx import MAX_NUMBER
 from mermia_contracts.batch import (
     Grain,
@@ -58,7 +58,6 @@ SAT_UUID = re.compile(
 )
 PLAIN = re.compile(r"\d+(\.\d+)?")  # the SAT's own pattern: no sign, comma, exponent or space
 MAX_LINES = 500  # far above a real supplier invoice; bounds the work per file
-MAX_TEXT = 200  # supplier names and line descriptions; longer ones are cut
 # The SAT's RFC: 3 letters (company) or 4 (person), the date yymmdd, a 3-character homoclave.
 RFC = re.compile(r"[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}")
 PRICE = Decimal("0.000001")
@@ -234,10 +233,6 @@ def _buyer_rfc(root: Element) -> str:
 # --- the Conceptos -----------------------------------------------------------------------
 
 
-def _warning(code: str, message_es: str, n: int) -> IssueIn:
-    return IssueIn(severity=IssueSeverity.warning, code=code, message_es=message_es, row_ref=str(n))
-
-
 def _half_unit(amount: Decimal) -> Decimal:
     """Half a unit of the last decimal written: 0.005 for 26.00, 0.5 for 26."""
     exponent = amount.as_tuple().exponent
@@ -256,7 +251,7 @@ def _line_issues(el: Element, which: str, n: int, is_outlier: bool) -> tuple[Iss
     issues: list[IssueIn] = []
     if is_outlier:
         issues.append(
-            _warning(
+            row_warning(
                 "cfdi.importe_mismatch",
                 f"En el {which}, Cantidad por ValorUnitario no coincide con Importe; tomo el "
                 "precio del Importe.",
@@ -266,7 +261,7 @@ def _line_issues(el: Element, which: str, n: int, is_outlier: bool) -> tuple[Iss
     traslados = el.iterfind(f"{CFDI}Impuestos/{CFDI}Traslados/{CFDI}Traslado")
     if any(t.get("Impuesto") == IEPS for t in traslados):
         issues.append(
-            _warning(
+            row_warning(
                 "cfdi.ieps_listed",
                 f"El {which} trae IEPS desglosado; por ahora no lo sumo al costo.",
                 n,

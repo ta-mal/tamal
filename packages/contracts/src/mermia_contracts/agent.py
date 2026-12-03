@@ -5,7 +5,7 @@ other contract. WhatsApp turns `choices` into buttons (up to 3, 20-character lab
 list; that limit belongs to the channel adapter, not to this contract.
 """
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import (
@@ -25,12 +25,13 @@ from mermia_contracts.rpc import RPCS
 AgentRoute = Literal["handler", "template", "haiku", "sonnet", "fallback"]
 """LlmRoute plus `handler` (button taps are answered without a template or a model)."""
 
-PENDING_VERBS = ("approve", "reject", "detail")
+PendingVerb = Literal["approve", "reject", "detail"]
+PENDING_VERBS: tuple[str, ...] = get_args(PendingVerb)
 
 
 class PendingAction(Model):
     change_id: UUID
-    verb: Literal["approve", "reject", "detail"]
+    verb: PendingVerb
 
 
 def parse_pending_action(action_id: str) -> PendingAction | None:
@@ -80,9 +81,12 @@ AgentInput = Annotated[TextInput | ActionInput | MediaInput, Field(discriminator
 
 
 class AgentRequest(Model):
+    # TODO: when the RPC call is wired up, the executor must refuse a token without app_role (or the
+    # read RPCs return a forbidden error), so an owner never reads "no hay ventas cargadas" or an
+    # empty alert list caused by a missing role (RLS hides every row from such a token).
     tenant_id: UUID
     user_id: UUID
-    location_ids: list[UUID]
+    location_ids: Annotated[list[UUID], Field(min_length=1)]
     channel: Channel
     conversation_id: UUID
     input: AgentInput
@@ -112,7 +116,7 @@ def _known_rpc(name: str) -> str:
     return name
 
 
-_RPC_DATA: dict[str, TypeAdapter[Any]] = {
+RPC_DATA: dict[str, TypeAdapter[Any]] = {  # each RPC's `data` shape, to validate a result
     name: TypeAdapter(spec.data) for name, spec in RPCS.items()
 }
 
@@ -129,7 +133,7 @@ class MetricCardMsg(Model):
     @model_validator(mode="after")
     def _data_fits_rpc(self) -> "MetricCardMsg":
         try:
-            _RPC_DATA[self.rpc].validate_python(self.data)
+            RPC_DATA[self.rpc].validate_python(self.data)
         except ValidationError as error:
             where = "; ".join(
                 f"{'.'.join(map(str, e['loc'])) or '(root)'}: {e['msg']}"

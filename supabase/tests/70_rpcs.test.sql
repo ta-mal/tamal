@@ -20,9 +20,9 @@ begin
   return r;
 end $$;
 
-\set OWNER '''{"tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
-\set POLANCO_MGR '''{"tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
-\set OTHER_TENANT '''{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000009","location_ids":null}'''
+\set OWNER '''{"app_role":"owner","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
+\set POLANCO_MGR '''{"app_role":"manager","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
+\set OTHER_TENANT '''{"app_role":"owner","tenant_id":"aaaaaaaa-0000-7000-8000-000000000009","location_ids":null}'''
 
 -- periods ---------------------------------------------------------------------------------
 select is(app.resolve_period('"last_week"', '2026-10-12'), array['2026-10-05', '2026-10-11']::date[], 'last_week of a Monday is the week before');
@@ -246,7 +246,7 @@ select is(pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => 
           (select to_jsonb((a.net - round(a.net * 16 / 116.0)) - a.units * 1840) from public.item_sales_agg a join public.menu_item m on m.id = a.menu_item_id
            where m.external_id = 'P001' and a.location_id = :'CENTRO' and a.period_from = '2026-10-11'),
           'margin = net without IVA - units x cost');
-select is(pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', '"yesterday"', 'margin', :'CENTRO')) #>> '{flags,0,code}', 'uncosted_sales',
+select ok(pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', '"yesterday"', 'margin', :'CENTRO')) -> 'flags' @> '[{"code": "uncosted_sales"}]',
           'dishes without a cost are flagged, not ranked');
 
 -- get_data_status -------------------------------------------------------------------------

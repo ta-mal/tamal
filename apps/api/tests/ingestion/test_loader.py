@@ -19,7 +19,7 @@ import psycopg
 import pytest
 from openpyxl import Workbook
 
-from mermia_api.ingestion.loader import approve, load, rollback
+from mermia_api.ingestion.loader import load
 from mermia_api.ingestion.registry import parse_file
 from mermia_contracts.batch import Grain, NormalizedBatch
 
@@ -34,6 +34,26 @@ OWNER = UUID("eb52f6ad-4d75-5b06-9881-9f68f4fb05a0")
 LUPITA = UUID("240e45f0-ef48-5654-a835-8fbc70de15bc")  # manager, Centro
 IVAN = UUID("23f18862-2ab3-5684-be6f-db47265e5ff9")  # manager, Polanco
 DAY = dt.date
+
+
+# Test helpers only: in the product a batch is approved or undone through a pending change
+# (import_batch.approve / rollback), which also checks can_approve.
+def approve(conn: psycopg.Connection[Any], batch_id: UUID, actor_user_id: UUID) -> str:
+    with conn.transaction():
+        row = conn.execute(
+            "select (app.apply_batch(%s, %s)).status::text", (batch_id, actor_user_id)
+        ).fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def rollback(conn: psycopg.Connection[Any], batch_id: UUID, actor_user_id: UUID | None) -> str:
+    with conn.transaction():
+        row = conn.execute(
+            "select (app.rollback_batch(%s, %s)).status::text", (batch_id, actor_user_id)
+        ).fetchone()
+    assert row is not None
+    return str(row[0])
 
 
 @pytest.fixture
@@ -300,6 +320,19 @@ def test_another_location_s_code_for_another_dish_is_not_reused(
     assert booked == [("Agua de horchata grande",)], "not booked to Tacos al pastor"
 
 
+def test_two_codes_with_the_same_name_are_two_dishes(conn: psycopg.Connection[Any]) -> None:
+    small = ["P501", "Agua de pepino con chía", "Bebidas", 1, 20, 20, 0, 20]
+    large = ["P502", "Agua de pepino con chía", "Bebidas", 2, 30, 60, 0, 60]
+    r = load(conn, report("12/10/2026", small, large), source_id=CENTRO_ITEMS)
+    booked = conn.execute(
+        """select m.external_id, a.net from public.item_sales_agg a
+           join public.menu_item m on m.id = a.menu_item_id
+           where a.batch_id = %s order by m.external_id""",
+        (r.batch_id,),
+    ).fetchall()
+    assert booked == [("P501", 2000), ("P502", 6000)], "each size keeps its own sales"
+
+
 def test_negative_quantities_wait_for_review(conn: psycopg.Connection[Any]) -> None:
     refund = ["P043", "Coca-Cola", "Bebidas", -1, 30, -30, 0, -30]  # one row per item (MR-15)
     r = load(conn, report("12/10/2026", PASTOR, refund), source_id=CENTRO_ITEMS)
@@ -351,4 +384,41 @@ def test_the_same_file_twice_at_once_applies_one_batch() -> None:
                 "delete from public.item_sales_agg where batch_id in (select id from "
                 "public.import_batch where source_id = %s and slice_key like %s)",
                 (CENTRO_ITEMS, "%:2026-10-13:2026-10-13"),
+            )
+
+
+def test_two_locations_creating_the_same_dish_at_once_make_one() -> None:
+    """Centro and Polanco upload a new dish at the same moment: the tenant's menu lock makes the
+    second find the first's item instead of inserting its own. Commits for real, then undoes."""
+    url = os.environ.get("MERMIA_DB_URL")
+    if not url:
+        pytest.skip("MERMIA_DB_URL is not set")
+    dish = ["P777", "Gringa de suadero", "Tacos", 2, 55, 110, 0, 110]
+    batch = report("14/10/2026", dish)
+    gate = threading.Barrier(2)
+
+    def upload(source: UUID) -> UUID:
+        with psycopg.connect(url, options="-c lock_timeout=10s") as c:
+            gate.wait(timeout=10)
+            return load(c, batch, source_id=source).batch_id
+
+    batches: list[UUID] = []
+    try:
+        with ThreadPoolExecutor(2) as pool:
+            futures = [pool.submit(upload, s) for s in (CENTRO_ITEMS, POLANCO_ITEMS)]
+            batches = [f.result(timeout=30) for f in futures]
+        with psycopg.connect(url) as c:
+            made = c.execute(
+                "select count(*) from public.menu_item where normalized_name = %s",
+                ("gringa de suadero",),
+            ).fetchone()
+        assert made == (1,)
+    finally:
+        with psycopg.connect(url) as c:
+            for batch_id in batches:
+                if status(c, batch_id) == "applied":
+                    rollback(c, batch_id, OWNER)
+            c.execute("delete from public.item_sales_agg where batch_id = any(%s)", (batches,))
+            c.execute(
+                "delete from public.menu_item where normalized_name = %s", ("gringa de suadero",)
             )

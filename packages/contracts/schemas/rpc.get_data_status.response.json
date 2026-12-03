@@ -4,7 +4,7 @@
       "additionalProperties": false,
       "properties": {
         "coverage": {
-          "$ref": "#/$defs/Pct"
+          "$ref": "#/$defs/PartPct"
         },
         "missing_business_days": {
           "items": {
@@ -111,9 +111,9 @@
       "title": "Meta",
       "type": "object"
     },
-    "Pct": {
+    "PartPct": {
       "additionalProperties": false,
-      "description": "A calculated percentage in percent points (+7.2 is 7.2 %), not a database column.",
+      "description": "A part of a whole in percent points, 0 to 100 (a share, coverage).",
       "properties": {
         "raw": {
           "anyOf": [
@@ -137,7 +137,7 @@
         "raw",
         "text"
       ],
-      "title": "Pct",
+      "title": "PartPct",
       "type": "object"
     },
     "Period": {

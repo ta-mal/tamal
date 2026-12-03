@@ -1,0 +1,267 @@
+"""How a POS device stays in step with the server (docs/tamal/03-api-contract.md section 5).
+
+1. `GET /v1/pos/snapshot`: everything a device needs for one location, plus a cursor.
+2. `GET /v1/pos/sync/pull?cursor=`: what changed after that cursor.
+3. `POST /v1/pos/sync/push`: the documents the device created or changed. Safe to repeat.
+
+A push is checked one document at a time (`check_document`): a document that does not pass the
+models comes back `rejected` with code `invalid`, and the rest of the push is merged as usual.
+"""
+
+import json
+from collections.abc import Iterable
+from enum import StrEnum
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    JsonValue,
+    PlainValidator,
+    TypeAdapter,
+    ValidationError,
+)
+
+from tamal_contracts.catalog import Area, MenuCategory, MenuItem, ModifierGroup, Station, Table
+from tamal_contracts.common import Model, Pct, Rate
+from tamal_contracts.identity import Location, PosStaff, ReasonOption, TenantRef
+from tamal_contracts.pos import CashMovement, Order, PinSession, Shift, SyncFlag
+
+Cursor = str  # opaque: only ever echo back what the server gave you
+
+# The largest body a push may have: 1 MiB. Beyond it the answer is `413`, whatever the
+# number of documents. A device keeps well below it and sends the rest in the next push.
+MAX_PUSH_BYTES = 1_048_576
+# The largest one pushed document may be, as JSON: 256 KiB. A bigger one comes back `rejected`
+# with code `invalid` before the models read it, and the rest of the push is merged as usual.
+MAX_DOCUMENT_BYTES = 262_144
+
+
+class PosSettings(Model):
+    """The slice of the settings a device needs to sell offline."""
+
+    currency: Literal["MXN"] = "MXN"
+    default_tax_rate: Rate
+    prices_include_tax: Literal[True] = True
+    tip_presets_pct: list[Pct]
+    void_reasons: list[ReasonOption]
+    discount_reasons: list[ReasonOption]
+    cash_movement_reasons: list[ReasonOption]
+    waste_reasons: list[ReasonOption]
+    min_app_version: str = Field(description="Below this the API answers 426 Upgrade Required.")
+
+
+class PosSnapshot(Model):
+    """Everything a device needs to work at one location from now on, also when it starts in
+    the middle of a shift: the catalog, what is open, and what the open shifts are made of."""
+
+    cursor: Cursor = Field(
+        description="Where the snapshot stands in the location's sequence of changes: the "
+        "first pull starts here and misses nothing."
+    )
+    generated_at: AwareDatetime
+    tenant: TenantRef
+    location: Location
+    settings: PosSettings
+    menu_categories: list[MenuCategory]
+    menu_items: list[MenuItem]
+    modifier_groups: list[ModifierGroup]
+    areas: list[Area]
+    tables: list[Table]
+    stations: list[Station]
+    staff: list[PosStaff]
+    open_orders: list[Order]
+    open_shifts: list[Shift]
+    shift_orders: list[Order] = Field(
+        description="Every order that is no longer open (closed or cancelled) and has a "
+        "payment for one of `open_shifts`. With `open_orders` they are all the payments of "
+        "those shifts: enough to work out their expected cash, and to reprint a receipt."
+    )
+    cash_movements: list[CashMovement] = Field(description="Every cash movement of `open_shifts`.")
+
+
+class Changes[T](Model):
+    upserts: list[T] = []
+    deleted_ids: list[UUID] = []
+
+
+class PullChanges(Model):
+    location: Location | None = Field(
+        default=None,
+        description="The location, whole, when its name, time zone, day cutoff or receipt "
+        "header changed.",
+    )
+    settings: PosSettings | None = None
+    menu_categories: Changes[MenuCategory] = Changes[MenuCategory]()
+    menu_items: Changes[MenuItem] = Changes[MenuItem]()
+    modifier_groups: Changes[ModifierGroup] = Changes[ModifierGroup]()
+    areas: Changes[Area] = Changes[Area]()
+    tables: Changes[Table] = Changes[Table]()
+    stations: Changes[Station] = Changes[Station]()
+    staff: Changes[PosStaff] = Changes[PosStaff]()
+    orders: list[Order] = Field(default=[], description="Whole merged documents, open or not.")
+    shifts: list[Shift] = []
+    cash_movements: list[CashMovement] = []
+
+
+class PullResponse(Model):
+    cursor: Cursor = Field(
+        description="Where this page ends: the next pull starts here. Keep it only together "
+        "with the changes of the page."
+    )
+    has_more: bool = Field(description="True: call again right away with the new cursor.")
+    reset_required: bool = Field(
+        default=False,
+        description="True: the cursor is too old. Push your outbox, then take a snapshot.",
+    )
+    changes: PullChanges
+    server_time: AwareDatetime
+
+
+_JSON_OBJECT: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
+
+
+def document_id(doc: dict[str, JsonValue]) -> UUID | None:
+    """The `id` of a raw pushed document, when it is a readable UUID."""
+    raw = doc.get("id")
+    if not isinstance(raw, str):
+        return None
+    try:
+        return UUID(raw)
+    except ValueError:
+        return None
+
+
+def as_json(documents: Iterable[BaseModel]) -> list[dict[str, JsonValue]]:
+    """Typed documents as a push carries them, for Python code that builds a `PushRequest`."""
+    return [_JSON_OBJECT.validate_python(doc.model_dump(mode="json")) for doc in documents]
+
+
+def _raw_document(value: Any) -> dict[str, JsonValue]:
+    doc = _JSON_OBJECT.validate_python(value)
+    if document_id(doc) is None:
+        raise ValueError("every document needs a readable `id` (a UUID), so its result can name it")
+    return doc
+
+
+def _raw[M: BaseModel](model: type[M]) -> PlainValidator:
+    """A pushed document kept raw, so each one is checked on its own (`check_document`). The
+    published schema is still the model's, so OpenAPI and the generated client keep typing the
+    list as whole documents (`Order[]`)."""
+    return PlainValidator(_raw_document, json_schema_input_type=model)
+
+
+RawPinSession = Annotated[dict[str, JsonValue], _raw(PinSession)]
+RawOrder = Annotated[dict[str, JsonValue], _raw(Order)]
+RawShift = Annotated[dict[str, JsonValue], _raw(Shift)]
+RawCashMovement = Annotated[dict[str, JsonValue], _raw(CashMovement)]
+
+
+class PushRequest(Model):
+    """The envelope is checked strictly: an error in it, or a document with no readable `id`,
+    answers 422 for the whole push. Each document is then checked on its own: one that does
+    not pass the models comes back `rejected` with code `invalid`, and the rest is merged."""
+
+    device_id: UUID
+    location_id: UUID
+    sent_at: AwareDatetime
+    pin_sessions: list[RawPinSession] = Field(
+        default=[],
+        max_length=200,
+        description="The PIN sessions the documents of this push were written in, when the "
+        "server does not have them yet. They are taken first.",
+    )
+    orders: list[RawOrder] = Field(default=[], max_length=200)
+    shifts: list[RawShift] = Field(default=[], max_length=50)
+    cash_movements: list[RawCashMovement] = Field(default=[], max_length=200)
+
+
+class PushOutcome(StrEnum):
+    applied = "applied"  # new to the server
+    merged = "merged"  # the server had it and learned something
+    unchanged = "unchanged"  # the server already had all of it
+    rejected = "rejected"  # see `code`; never used for a sale that passes the models
+
+
+class PushEntity(StrEnum):
+    pin_session = "pin_session"
+    order = "order"
+    shift = "shift"
+    cash_movement = "cash_movement"
+
+
+class PushRejection(StrEnum):
+    """Why a pushed document was not stored. Each one is a bug in the client or a device in
+    the wrong place, never a sale the server did not like."""
+
+    wrong_location = "wrong_location"  # the document, or the push, is of another location
+    wrong_device = "wrong_device"  # a PIN session of another device than the one pushing
+    out_of_range = "out_of_range"  # an amount or a number beyond what the contract carries
+    invalid = "invalid"  # the document does not pass the contract's models
+
+
+class PushResult(Model):
+    entity: PushEntity
+    id: UUID
+    outcome: PushOutcome
+    flags: list[SyncFlag] = []
+    code: PushRejection | None = Field(
+        default=None, description="Why it was rejected. Null for any other outcome."
+    )
+    message: str | None = Field(
+        default=None,
+        description="The same in words, for a developer. Not for a screen. For `invalid`: the "
+        "fields that failed and the rule each broke. It may name ids and field names the device "
+        "sent, never free-text values such as names or notes.",
+    )
+
+
+class PushResponse(Model):
+    """One result per document. There is no cursor here on purpose: a push never moves a
+    device's place in the sequence of changes. The next pull, from the cursor the device
+    already holds, brings back what it pushed, merged, and everything else that changed."""
+
+    results: list[PushResult]
+    server_time: AwareDatetime
+
+
+def check_document[T: Model](
+    model: type[T], entity: PushEntity, raw: dict[str, JsonValue]
+) -> T | PushResult:
+    """One pushed document, checked as if it had arrived on its own: the typed document, or a
+    `rejected` result with code `invalid`. The message lists the failing fields and the rule
+    each broke. It may name ids and field names the device sent (a line's id, an unknown
+    field), never free-text values such as names or notes. A document over
+    `MAX_DOCUMENT_BYTES` is rejected the same way, unread."""
+    text = json.dumps(raw)  # ASCII only, so its length is its size in bytes
+    doc_id = document_id(raw)
+    if len(text) > MAX_DOCUMENT_BYTES:
+        if doc_id is None:  # PushRequest only lets through documents with one
+            raise ValueError("every document needs a readable `id`")
+        return PushResult(
+            entity=entity,
+            id=doc_id,
+            outcome=PushOutcome.rejected,
+            code=PushRejection.invalid,
+            message=f"(document): larger than {MAX_DOCUMENT_BYTES} bytes",
+        )
+    try:
+        # JSON mode, exactly as the wire would have been checked (strict centavos, no floats).
+        return model.model_validate_json(text)
+    except ValidationError as exc:
+        if doc_id is None:  # PushRequest only lets through documents with one
+            raise
+        errors = exc.errors(include_input=False, include_url=False, include_context=False)
+        message = "; ".join(
+            f"{'.'.join(str(part) for part in e['loc']) or '(document)'}: {e['msg']}"
+            for e in errors
+        )
+        return PushResult(
+            entity=entity,
+            id=doc_id,
+            outcome=PushOutcome.rejected,
+            code=PushRejection.invalid,
+            message=message[:2000],
+        )

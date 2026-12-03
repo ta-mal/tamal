@@ -40,8 +40,10 @@ from uuid import UUID
 import psycopg
 from psycopg.types.json import Jsonb
 
+from mermia_api.ingestion.errors import joined
 from mermia_api.ingestion.items import find_item
 from mermia_api.ingestion.parsers import mermia_recetas
+from mermia_api.ingestion.parsers._recipe_units import QTY_PLACES, YIELD_PLACES
 from mermia_api.ingestion.proposals import Proposals, audit
 from mermia_contracts.batch import IssueIn, NormalizedBatch, RecipeIn, RecipeLineIn
 from mermia_contracts.db.models import IssueSeverity
@@ -62,8 +64,6 @@ TENANT_TIMEZONE = "America/Mexico_City"  # "today" for a batch or template of th
 SUPERSEDED = "superseded"  # resolved_via of a pending change a newer proposal replaced
 # the parsers' issue for a recipe they did not pass on (SR Recetas, MermIA template)
 PARSER_HELD = ("sr.recipe_held", "plantilla.recipe_held")
-QTY_PLACES = Decimal("0.000001")
-YIELD_PLACES = Decimal("0.0001")
 
 
 @dataclass(frozen=True)
@@ -142,11 +142,6 @@ def _held(code: str, message_es: str) -> _Held:
 def _override(pct: Decimal | None, default: Decimal, sub_recipe: bool) -> Decimal | None:
     """A sub-recipe's yield is in its own recipe; the default needs no override."""
     return None if sub_recipe or pct == default else pct
-
-
-def _listed(names: list[str]) -> str:
-    quoted = [f"«{n}»" for n in names]
-    return quoted[0] if len(quoted) == 1 else f"{', '.join(quoted[:-1])} y {quoted[-1]}"
 
 
 def propose_recipes(
@@ -252,11 +247,12 @@ def _changed_since_issue(name: str, changed: dt.date, template_day: dt.date) -> 
 
 
 def _chain_warning(dishes: list[str]) -> IssueIn:
+    quoted = joined([f"«{n}»" for n in dishes])
     return _issue(
         IssueSeverity.warning,
         "recipe.chain_location_differs",
         f"Las recetas son las mismas en todas tus sucursales: si apruebas el cambio de "
-        f"{_listed(dishes)}, también cambia en las demás. La receta actual puede venir de otra "
+        f"{quoted}, también cambia en las demás. La receta actual puede venir de otra "
         "sucursal; revisa que sirva para todas.",
     )
 

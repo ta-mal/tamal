@@ -9,11 +9,6 @@ fi
 
 cd "${CLAUDE_PROJECT_DIR:-.}"
 
-# No Python project yet (pre MR-9): nothing to install.
-if [ ! -f pyproject.toml ]; then
-  exit 0
-fi
-
 if ! command -v uv >/dev/null 2>&1; then
   echo "session-start: uv not found, skipping dependency install" >&2
   exit 0

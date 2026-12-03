@@ -13,11 +13,8 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import TypeAdapter
-
-from mermia_contracts.agent import TextMsg
+from mermia_contracts.agent import RPC_DATA, TextMsg
 from mermia_contracts.rpc import (
-    RPCS,
     CompareLocationsData,
     ComparePeriodsData,
     DataStatusData,
@@ -57,15 +54,13 @@ MONTHS = (
     "diciembre",
 )
 
-_DATA = {name: TypeAdapter(spec.data) for name, spec in RPCS.items()}
-
 
 def render(
     rpc: str, args: dict[str, Any], envelope: RpcEnvelope[Any], locations: Mapping[UUID, str]
 ) -> TextMsg:
     """The reply for a successful RPC call. Raises ValidationError when `data` does not fit the
     RPC's C3 model: a changed payload must not be rendered from a guess."""
-    data = _DATA[rpc].validate_python(envelope.data)
+    data = RPC_DATA[rpc].validate_python(envelope.data)
     lines = _RENDERERS[rpc](data, args, locations)
     lines += [flag.message for flag in envelope.flags if flag.message]
     return TextMsg(kind="text", text="\n".join(lines))
@@ -227,7 +222,7 @@ def _where(args: dict[str, Any], locations: Mapping[UUID, str]) -> str:
         return f"en {locations[UUID(args['location_id'])]}"
     if len(locations) == 1:
         return f"en {next(iter(locations.values()))}"
-    return f"en tus {len(locations)} sucursales"
+    return "en todas tus sucursales"  # a count would be a figure no tool returned
 
 
 def _cap(text: str) -> str:

@@ -32,7 +32,7 @@ SECRET_CONFIG = "secret-config-do-not-leak"
 X_TABLES = [
     "app_user", "channel_identity", "consent_log", "membership", "raw_file",
     "report_run", "external_ref", "conversation", "llm_usage", "message_log",
-    "dish_cost_backfill",
+    "dish_cost_backfill", "device_pairing_code", "sync_counter", "sync_change",
 ]  # fmt: skip
 
 
@@ -55,8 +55,12 @@ def mint(claims: dict[str, Any], secret: str | None = None) -> str:
     return f"{head}.{body}.{b64(sig)}"
 
 
-def token(tenant: str = TA, locations: list[str] | str | None = "all") -> str:
+def token(
+    tenant: str = TA, locations: list[str] | str | None = "all", app_role: str | None = "owner"
+) -> str:
     claims: dict[str, Any] = {"role": "authenticated", "tenant_id": tenant}
+    if app_role is not None:
+        claims["app_role"] = app_role
     if locations != "absent":
         claims["location_ids"] = None if locations == "all" else locations
     return mint(claims)
@@ -264,6 +268,17 @@ def test_import_issue_follows_its_batch_directly_and_embedded(fixtures: None) ->
         "centro_issue",
         "polanco_issue",
     ]
+
+
+def test_pos_roles_read_no_imports_over_rest(fixtures: None) -> None:
+    # TM-265 security review: main's tables check the role's permission (reports.read here), so a
+    # cashier, waiter or kitchen token reads none of the owner's import batches or their issues.
+    status, body = call("import_batch?select=slice_key", token())
+    assert status == 200 and len(json.loads(body)) == 2
+    for role in ("cashier", "waiter", "kitchen", None):
+        for path in ("import_batch?select=slice_key", "import_issue?select=code"):
+            status, body = call(path, token(app_role=role))
+            assert status == 200 and json.loads(body) == [], (role, path, body[:200])
 
 
 def test_other_tenants_see_nothing(fixtures: None) -> None:

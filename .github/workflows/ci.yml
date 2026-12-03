@@ -36,47 +36,71 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
-  db:
-    name: Database (pgTAP)
+  js:
+    name: JS (eslint, prettier, tsc, vitest)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Find Supabase project
-        id: find
-        run: |
-          # Same rule as .claude/skills/check/check.sh: run once pgTAP tests exist.
-          test_file=$(find . \( -path ./node_modules -o -path ./.venv \) -prune -o -path '*/supabase/tests/*.sql' -print -quit)
-          if [ -z "$test_file" ]; then
-            echo "No supabase/tests yet (added in MR-14); skipping pgTAP."
-            echo "workdir=" >> "$GITHUB_OUTPUT"
-          else
-            echo "workdir=${test_file%%/supabase/*}" >> "$GITHUB_OUTPUT"
-          fi
+      # Installs the pnpm version named in package.json ("packageManager").
+      - uses: pnpm/action-setup@v6
 
-      - uses: supabase/setup-cli@v1
-        if: steps.find.outputs.workdir != ''
+      - uses: actions/setup-node@v7
         with:
-          version: 2.121.0  # pinned: "latest" needs a GitHub API call that can be rate-limited
+          node-version-file: .node-version
+          cache: pnpm
 
-      - name: Start database
-        if: steps.find.outputs.workdir != ''
-        run: supabase db start --workdir "${{ steps.find.outputs.workdir }}"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Run pgTAP tests
-        if: steps.find.outputs.workdir != ''
-        run: supabase test db --workdir "${{ steps.find.outputs.workdir }}"
-
-      # MR-17: the RPCs answer in the C3 shapes on the seeded database
+      # For the Vitest step: packages/api-client tests its client against the mock API, and
+      # packages/money compares its amounts with the Python money rules (same environment).
       - uses: astral-sh/setup-uv@v6
-        if: steps.find.outputs.workdir != ''
         with:
           enable-cache: true
 
-      - name: Run database contract tests
-        if: steps.find.outputs.workdir != ''
-        env:
-          MERMIA_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      - name: Install the mock API
+        run: uv sync --locked --package tamal-mock-api
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: Prettier
+        run: pnpm format:check
+
+      - name: TypeScript
+        run: pnpm typecheck
+
+      - name: Vitest
+        run: pnpm test
+
+  db:
+    name: Database (pgTAP, db and REST contract tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.121.0  # pinned: "latest" needs a GitHub API call that can be rate-limited
+
+      # The API too (not only the database): the REST exposure tests call PostgREST and GraphQL.
+      - name: Start Supabase
+        run: supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      - name: Run pgTAP tests
+        run: supabase test db
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      # MR-17: the RPCs answer in the C3 shapes on the seeded database; client roles cannot
+      # reach backend-only tables through REST or GraphQL.
+      - name: Run database and REST contract tests
         run: |
+          eval "$(supabase status -o env | grep -E '^(API_URL|JWT_SECRET|ANON_KEY)=')"
+          export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          export MERMIA_API_URL="$API_URL" MERMIA_JWT_SECRET="$JWT_SECRET" MERMIA_API_KEY="$ANON_KEY"
           uv sync --locked --all-packages --all-groups
-          uv run pytest -m "db and not rest"
+          uv run pytest -m db

@@ -12,7 +12,20 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
               array['current_tenant_id', 'can_see_location', 'has_all_locations', 'has_location_list', 'location_scope_ids',
                     -- MR-17: the read RPCs run as the caller, so the caller runs their helpers
                     'business_today', 'resolve_period', 'previous_period', 'scope_locations', 'fmt_money', 'fmt_number',
-                    'fmt_pct', 'figure', 'data_as_of', 'rpc_ok', 'rpc_error', 'flag', 'sales_totals', 'item_rows', 'metric_value'],
+                    'fmt_pct', 'figure', 'data_as_of', 'rpc_ok', 'rpc_error', 'flag', 'sales_totals', 'item_rows', 'metric_value',
+                    -- MR-24: the remaining read RPCs, and the engine's read-only helpers for cost drivers
+                    'food_cost_target', 'pct', 'money', 'confidence_flag', 'item_cost_rows', 'menu_price_on', 'cost_drivers',
+                    'norm_name', 'price_text', 'paid_tickets', 'staff_names', 'breakdown_rows', 'cancellation_detail',
+                    'discount_detail', 'price_of_record', 'recipe_of_record', 'recipe_cost',
+                    'menu_price_row', 'net_ex_iva', 'live_ingredients', 'subject_item', 'cancellation_days', 'food_cost',
+                    -- MR-98: the open days of each location and the missing ones
+                    'open_location_days', 'missing_business_days',
+                    -- MR-33: get_cost_alerts reads price moves through the shared jump rule
+                    'cost_alert_settings', 'price_jumps',
+                    -- TM-121: the role check of the policies that carry a permission
+                    'has_permission', 'role_permissions',
+                    -- TM-265: what a PIN session never holds
+                    'pin_session_excluded_permissions'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 select ok(has_schema_privilege('authenticated', 'app', 'usage'), 'authenticated has usage on app');
@@ -43,56 +56,108 @@ select is((
     ('base_unit', 'g,ml,pza'),
     ('batch_quality', 'file,push,ocr'),
     ('batch_status', 'received,rejected,parsed,needs_review,applied,rolled_back,superseded'),
+    ('cash_movement_kind', 'cash_in,cash_out,withdrawal,correction'),
     ('channel', 'whatsapp,web,pos'),
+    ('check_status', 'open,paid'),
     ('cost_confidence', 'confirmed,estimated,missing'),
+    ('device_platform', 'ios,android,macos,windows,web'),
     ('fiscal_status', 'none,requested,in_global,stamped'),
     ('ingredient_price_source', 'cfdi,nota,sr_import,manual,benchmark'),
     ('issue_severity', 'info,warning,error'),
     ('llm_route', 'template,haiku,sonnet,fallback'),
-    ('member_role', 'owner,manager,admin,support'),
-    ('menu_item_kind', 'dish,drink,modifier,combo'),
+    ('member_role', 'owner,manager,admin,support,cashier,waiter,kitchen'),
+    ('menu_item_kind', 'dish,drink,modifier,combo,other'),
     ('meta_pricing_category', 'marketing,utility,authentication,service'),
+    ('order_event_kind', 'opened,sent,table_changed,waiter_changed,split_changed,merged_in,merged_out,precheck_printed,closed,receipt_printed,print_failed,print_rerouted,reprinted,reopened,cancelled'),
+    ('order_status', 'open,closed,cancelled'),
     ('payment_method', 'cash,card,transfer,voucher,other'),
     ('pending_change_status', 'pending,approved,rejected,expired,conflict,applied,failed'),
     ('proposed_via', 'agent,dashboard,import,pos'),
     ('purchase_doc_kind', 'cfdi,nota_photo,manual'),
     ('recipe_status', 'draft,confirmed'),
     ('report_kind', 'weekly,daily'),
-    ('sale_channel', 'dine_in,takeout,delivery_app,delivery'),
+    ('sale_channel', 'dine_in,takeout,delivery_app,delivery,counter'),
+    ('shift_status', 'open,closed'),
     ('source_kind', 'sr_report,sr_corte_email,sr_erp_push,sr_connector,cfdi,photo_ocr,manual,mermia_pos'),
+    ('split_mode', 'none,by_item,equal'),
+    ('station_kind', 'kitchen,bar,other'),
     ('supplier_kind', 'cfdi,market,other'),
     ('ticket_status', 'paid,cancelled'),
-    ('yield_source', 'default,measured'))
+    ('yield_source', 'default,measured'),
+    -- TM-122: the ERP enums
+    ('count_status', 'open,closed'),
+    ('expense_kind', 'fixed,variable'),
+    ('purchase_status', 'draft,confirmed,reversed'),
+    ('recurring_period', 'weekly,biweekly,monthly'),
+    ('stock_movement_kind', 'opening_balance,purchase,purchase_reversal,sale,sale_return,production_in,production_out,waste,count_adjustment,manual_adjustment'),
+    ('storage_area_kind', 'kitchen,bar,storeroom,other'))
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
-  0::bigint, 'enums in app match spec 5.3 (24 types, ordered labels)');
+  0::bigint, 'enums in app match spec 5.3 and the Tamal data model (38 types, ordered labels)');
 
--- the 41 tables and their access class (spec 7.2.2) -------------------------------------------------------------
+-- the 79 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
-  ('tenant','rls_class=T'),('supplier','rls_class=T'),('ingredient','rls_class=T'),('ingredient_alias','rls_class=T'),
-  ('unit_conversion','rls_class=T'),('purchase_doc','rls_class=T'),('purchase_line','rls_class=T'),
-  ('ingredient_price','rls_class=T'),('recipe','rls_class=T'),('recipe_line','rls_class=T'),
-  ('location','rls_class=L;loc_col=id'),('source','rls_class=L;loc_col=location_id'),
-  ('import_batch','rls_class=L;loc_col=location_id'),('menu_item_price','rls_class=L;loc_col=location_id'),
-  ('sale_ticket','rls_class=L;loc_col=location_id'),('sale_line','rls_class=L;loc_col=location_id'),
-  ('payment','rls_class=L;loc_col=location_id'),('item_sales_agg','rls_class=L;loc_col=location_id'),
-  ('daily_sales_agg','rls_class=L;loc_col=location_id'),('dish_cost_snapshot','rls_class=L;loc_col=location_id'),
+  -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
+  -- changes and audit log add the permission that covers them (20261202100200_main_tables_by_role.sql)
+  ('tenant','rls_class=T'),('supplier','rls_class=T;perm=purchasing.read'),('ingredient','rls_class=T;perm=inventory.read'),
+  ('ingredient_alias','rls_class=T;perm=purchasing.read'),
+  ('unit_conversion','rls_class=T;perm=inventory.read'),('purchase_doc','rls_class=T;perm=purchasing.read'),
+  ('purchase_line','rls_class=T;perm=purchasing.read'),
+  ('ingredient_price','rls_class=T;perm=costing.read'),('recipe','rls_class=T;perm=costing.read'),
+  ('recipe_line','rls_class=T;perm=costing.read'),
+  ('location','rls_class=L;loc_col=id'),('source','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('import_batch','rls_class=L;loc_col=location_id;perm=reports.read'),('menu_item_price','rls_class=L;loc_col=location_id'),
+  ('sale_ticket','rls_class=L;loc_col=location_id;perm=reports.read'),('sale_line','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('payment','rls_class=L;loc_col=location_id;perm=reports.read'),('item_sales_agg','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('daily_sales_agg','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('dish_cost_snapshot','rls_class=L;loc_col=location_id;perm=costing.read'),
   ('menu_category','rls_class=L;loc_col=location_id'),('menu_item','rls_class=L;loc_col=location_id'),
   ('modifier_link','rls_class=L;loc_col=location_id'),('staff','rls_class=L;loc_col=location_id'),
-  ('daily_location_metrics','rls_class=L;loc_col=location_id'),('alert','rls_class=L;loc_col=location_id'),
-  ('price_suggestion','rls_class=L;loc_col=location_id'),
+  ('daily_location_metrics','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('alert','rls_class=L;loc_col=location_id;perm=alerts.read'),
+  ('price_suggestion','rls_class=L;loc_col=location_id;perm=costing.read'),
   ('import_issue','rls_class=LP'),
-  ('pending_change','rls_class=F'),('audit_log','rls_class=F'),
+  ('pending_change','rls_class=F;perm=reports.read'),('audit_log','rls_class=F;perm=reports.read'),
   ('app_user','rls_class=X'),('channel_identity','rls_class=X'),('consent_log','rls_class=X'),
   ('membership','rls_class=X'),('raw_file','rls_class=X'),('report_run','rls_class=X'),
   ('external_ref','rls_class=X'),('conversation','rls_class=X'),('llm_usage','rls_class=X'),('message_log','rls_class=X'),
-  ('dish_cost_backfill','rls_class=X');
+  ('dish_cost_backfill','rls_class=X'),
+  -- TM-121: the POS tables. `perm` is the permission the policy adds (tamal_contracts.permissions).
+  ('modifier_group','rls_class=T'),('modifier_option','rls_class=T'),('modifier_option_effect','rls_class=T'),
+  ('menu_item_modifier_group','rls_class=T'),
+  ('prep_station','rls_class=L;loc_col=location_id'),('menu_item_location','rls_class=L;loc_col=location_id'),
+  ('dining_area','rls_class=L;loc_col=location_id'),('dining_table','rls_class=L;loc_col=location_id'),
+  ('staff_location','rls_class=L;loc_col=location_id'),
+  ('pos_device','rls_class=L;loc_col=location_id;perm=devices.manage'),
+  ('pos_order','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_check','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('pos_order_line','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_payment','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('pos_order_event','rls_class=L;loc_col=location_id;perm=reports.read'),('pos_shift','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('pos_cash_movement','rls_class=L;loc_col=location_id;perm=reports.read'),
+  ('device_pairing_code','rls_class=X'),('sync_counter','rls_class=X'),('sync_change','rls_class=X'),
+  -- TM-265: PIN sessions and the three stores of the endpoints, all the backend's
+  ('pos_pin_session','rls_class=X'),('pos_session_token','rls_class=X'),('pos_push_key','rls_class=X'),
+  ('device_pairing_failure','rls_class=X'),
+  -- TM-122: the ERP tables
+  ('storage_area','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('ingredient_location','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_movement','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_level','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_count','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_count_line','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_count_expected','rls_class=L;loc_col=location_id;perm=inventory.write'),
+  ('waste_entry','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('production_batch','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('expense_category','rls_class=T'),
+  ('expense','rls_class=L;loc_col=location_id;perm=finance.read'),
+  ('recurring_expense','rls_class=L;loc_col=location_id;perm=finance.read'),
+  ('payroll_entry','rls_class=L;loc_col=location_id;perm=finance.read'),
+  ('capture_usage','rls_class=X');
 
-select is((select count(*) from expected_class), 41::bigint, 'the expected list has 41 tables');
+select is((select count(*) from expected_class), 79::bigint, 'the expected list has 79 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 41 domain tables');
+          0::bigint, 'public holds exactly the 79 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');
@@ -119,15 +184,21 @@ select is((select count(*) from pg_policy p join pg_class c on c.oid = p.polreli
            where not (case
              when e.cls like '%loc_col=%' then pg_get_expr(p.polqual, p.polrelid) like '%location_scope_ids%' and pg_get_expr(p.polqual, p.polrelid) like '%has_location_list%'
                   and pg_get_expr(p.polqual, p.polrelid) like '%has_all_locations%' and pg_get_expr(p.polqual, p.polrelid) like '%current_tenant_id%'
-             when e.cls = 'rls_class=F' then pg_get_expr(p.polqual, p.polrelid) like '%has_all_locations%' and pg_get_expr(p.polqual, p.polrelid) like '%current_tenant_id%'
+             when e.cls like 'rls_class=F%' then pg_get_expr(p.polqual, p.polrelid) like '%has_all_locations%' and pg_get_expr(p.polqual, p.polrelid) like '%current_tenant_id%'
              when e.cls = 'rls_class=LP' then pg_get_expr(p.polqual, p.polrelid) ilike '%exists%' and pg_get_expr(p.polqual, p.polrelid) like '%import_batch%'
              else pg_get_expr(p.polqual, p.polrelid) like '%current_tenant_id%' end)),
           0::bigint, 'each policy expression matches its class (tenant, location, all-locations, parent)');
+-- TM-121: a policy checks a permission exactly when the table comment names one, and that one
+select is((select count(*) from pg_policy p join pg_class c on c.oid = p.polrelid join expected_class e on e.tbl = c.relname
+           where c.relnamespace = 'public'::regnamespace
+             and coalesce(substring(pg_get_expr(p.polqual, p.polrelid) from $re$has_permission\('([a-z_.]+)'::text\)$re$), '')
+                 <> coalesce(substring(e.cls from 'perm=([a-z_.]+)'), '')),
+          0::bigint, 'a policy checks the permission its table names, and no other policy checks one');
 -- MR-14: claim helpers run once per statement (init plan), never per row (MR-53 item 7)
 select is((select count(*) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relnamespace = 'public'::regnamespace
            and (pg_get_expr(p.polqual, p.polrelid) like '%can_see_location%'
                 or regexp_replace(pg_get_expr(p.polqual, p.polrelid), 'SELECT app\.', 'SELECT x.', 'g')
-                   ~ 'app\.(current_tenant_id|has_all_locations|has_location_list|location_scope_ids)\(')),
+                   ~ 'app\.(current_tenant_id|has_all_locations|has_location_list|location_scope_ids|has_permission)\(')),
           0::bigint, 'policies call the claim helpers only inside (select ...)');
 
 -- privileges (spec 7.1) --------------------------------------------------------------------------------------------------
@@ -138,10 +209,35 @@ select is((select count(*) from expected_class e where has_any_column_privilege(
           0::bigint, 'authenticated holds no write or structural privilege on any table');
 select is((select count(*) from expected_class e where e.cls = 'rls_class=X' and has_any_column_privilege('authenticated', ('public.' || e.tbl)::regclass, 'select')),
           0::bigint, 'authenticated reads no class X table');
-select is((select count(*) from expected_class e where e.cls <> 'rls_class=X' and e.tbl <> 'source' and not has_table_privilege('authenticated', ('public.' || e.tbl)::regclass, 'select')),
-          0::bigint, 'authenticated can select every client-readable table except source, which is column-limited');
-select is((select count(*) from expected_class e where e.tbl <> 'audit_log' and not has_table_privilege('service_role', ('public.' || e.tbl)::regclass, 'select,insert,update,delete')),
-          0::bigint, 'service_role keeps full access to every table except audit_log');
+select set_eq($$select e.tbl from expected_class e where e.cls <> 'rls_class=X' and not has_table_privilege('authenticated', ('public.' || e.tbl)::regclass, 'select')$$,
+              array['source', 'staff', 'staff_location', 'pos_device'],
+              'authenticated can select every client-readable table except the four that hide columns');
+select is((select string_agg(c.relname || '.' || a.attname, ', ' order by c.relname, a.attnum)
+           from pg_attribute a join pg_class c on c.oid = a.attrelid join expected_class e on e.tbl = c.relname
+           where c.relnamespace = 'public'::regnamespace and a.attnum > 0 and not a.attisdropped and e.cls <> 'rls_class=X'
+             and not has_column_privilege('authenticated', c.oid, a.attnum, 'select')),
+          'pos_device.token_hash, pos_device.verifier_key_salt, pos_device.verifier_key_version, source.config, source.api_key_hash, '
+          || 'staff.pin_salt, staff.pin_key_sealed, staff.pin_iterations, staff.pin_digits, staff_location.pin_lookup',
+          'the hidden columns are exactly the secrets (a new column on those tables must be granted or listed here)');
+-- has_table_privilege with a list means "any of them", so each privilege is asked on its own
+select set_eq($$select e.tbl from expected_class e cross join unnest(array['select', 'insert', 'update', 'delete']) p
+                where not has_table_privilege('service_role', ('public.' || e.tbl)::regclass, p)$$,
+              array['audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_pin_session', 'stock_movement', 'stock_level'],
+              'service_role keeps full access to every table except the append-only ones and stock_level');
+-- TM-122: stock on hand is the ledger's sum; the backend writes only when it was last counted
+select ok(has_table_privilege('service_role', 'public.stock_level', 'select')
+          and not has_table_privilege('service_role', 'public.stock_level', 'insert')
+          and not has_table_privilege('service_role', 'public.stock_level', 'delete')
+          and has_column_privilege('service_role', 'public.stock_level', 'last_counted_at', 'update')
+          and not has_column_privilege('service_role', 'public.stock_level', 'on_hand', 'update'),
+          'service_role reads stock_level and writes only last_counted_at');
+select is((select count(*) from (values ('audit_log'), ('pos_order_event'), ('pos_cash_movement'), ('pos_pin_session'), ('stock_movement')) t(x)
+           where not has_table_privilege('service_role', ('public.' || x)::regclass, 'select')
+              or not has_table_privilege('service_role', ('public.' || x)::regclass, 'insert')
+              or has_table_privilege('service_role', ('public.' || x)::regclass, 'update')
+              or has_table_privilege('service_role', ('public.' || x)::regclass, 'delete')
+              or has_table_privilege('service_role', ('public.' || x)::regclass, 'truncate')),
+          0::bigint, 'service_role reads and appends to the append-only tables, nothing else');
 
 -- units, notes and text integrity (spec 5.1, 5.4) ---------------------------------------------------------------------
 select is((select count(*) from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -154,7 +250,7 @@ select is((select count(*) from pg_attribute a join pg_class c on c.oid = a.attr
            where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
              and a.atttypid in ('bigint'::regtype, 'numeric'::regtype) and col_description(c.oid, a.attnum) is not null
              and not (
-               (a.atttypid = 'bigint'::regtype and col_description(c.oid, a.attnum) in ('unit=centavos', 'unit=bytes'))
+               (a.atttypid = 'bigint'::regtype and col_description(c.oid, a.attnum) in ('unit=centavos', 'unit=bytes', 'unit=sequence'))
                or (format_type(a.atttypid, a.atttypmod) = 'numeric(20,6)' and col_description(c.oid, a.attnum) in ('unit=pesos_per_base_unit', 'unit=pesos_per_purchase_unit'))
                or (format_type(a.atttypid, a.atttypmod) = 'numeric(18,6)' and col_description(c.oid, a.attnum) = 'unit=quantity')
                or (format_type(a.atttypid, a.atttypmod) = 'numeric(20,10)' and col_description(c.oid, a.attnum) = 'unit=quantity')

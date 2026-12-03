@@ -32,7 +32,7 @@ def test_every_table_and_column_is_modelled(db_url: str) -> None:
     tables: dict[str, list[tuple[str, bool]]] = {}
     for table, column, nullable in rows:
         tables.setdefault(table, []).append((column, nullable == "YES"))
-    assert len(tables) == 41
+    assert len(tables) == 79
     for table, columns in tables.items():
         cls = getattr(models, f"{pascal(table)}Row")
         fields = cls.model_fields
@@ -59,6 +59,6 @@ def test_every_enum_has_the_database_labels(db_url: str) -> None:
         for name, cls in vars(models).items()
         if isinstance(cls, type) and issubclass(cls, enum.StrEnum) and cls is not enum.StrEnum
     }
-    assert len(expected) == len(modelled) == 24
+    assert len(expected) == len(modelled) == 38
     for name, labels in expected.items():
         assert [m.value for m in modelled[pascal(name)]] == labels, name

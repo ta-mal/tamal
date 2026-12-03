@@ -298,7 +298,7 @@
     },
     "MenuItemIn": {
       "additionalProperties": false,
-      "description": "PROVISIONAL: which report supplies menu prices and categories is unverified.\n\nColumns: menu_item (external_id, name, kind), menu_category.name (category),\nmenu_item_price (price_gross, tax_rate).",
+      "description": "PROVISIONAL: which report supplies menu prices and categories is unverified.\n\nColumns: menu_item (external_id, name, kind), menu_category.name (category). No price yet:\nno parser reads one and the loader would drop it (menu prices come from MR-37).",
       "properties": {
         "category": {
           "anyOf": [
@@ -334,43 +334,6 @@
           "pattern": "\\S",
           "title": "Name",
           "type": "string"
-        },
-        "price_gross": {
-          "anyOf": [
-            {
-              "description": "unit=centavos",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Price Gross"
-        },
-        "tax_rate": {
-          "anyOf": [
-            {
-              "anyOf": [
-                {
-                  "maximum": 1.0,
-                  "minimum": 0.0,
-                  "type": "number"
-                },
-                {
-                  "type": "string"
-                }
-              ],
-              "description": "unit=fraction"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Tax Rate"
         }
       },
       "required": [
@@ -384,7 +347,8 @@
         "dish",
         "drink",
         "modifier",
-        "combo"
+        "combo",
+        "other"
       ],
       "title": "MenuItemKind",
       "type": "string"
@@ -745,7 +709,8 @@
         "dine_in",
         "takeout",
         "delivery_app",
-        "delivery"
+        "delivery",
+        "counter"
       ],
       "title": "SaleChannel",
       "type": "string"

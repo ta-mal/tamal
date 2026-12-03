@@ -1,0 +1,81 @@
+"""The cash of a shift, from the documents (money rule 14).
+
+A shift does not hold its own payments: they are on the orders, each with its `shift_id`. So
+the cash a drawer should have is worked out from three kinds of documents: the shift, every
+order with a payment for it, and its cash movements. That is exactly what a snapshot carries
+for an open shift (`open_orders`, `shift_orders`, `cash_movements`), so a device that starts in
+the middle of a shift gets the same number as the server.
+"""
+
+from collections.abc import Iterable
+
+from tamal_contracts.money import expected_cash
+from tamal_contracts.pos import (
+    CashMovement,
+    CashMovementKind,
+    Order,
+    OrderStatus,
+    Payment,
+    PaymentMethod,
+    Shift,
+)
+
+
+def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
+    """The payments taken for a shift that were not reversed, whatever their order's status."""
+    return [
+        payment
+        for order in orders
+        for payment in order.payments
+        if payment.shift_id == shift.id and payment.reversal is None
+    ]
+
+
+def expected_cash_of(
+    shift: Shift, orders: Iterable[Order], cash_movements: Iterable[CashMovement]
+) -> int:
+    """What should be in the drawer: the opening float, plus the live cash payments (amount
+    and tip), plus what came in, minus what went out and what was withdrawn, plus the signed
+    effect of the corrections. Orders and movements of other shifts are ignored."""
+    cash = sum(
+        payment.amount + payment.tip
+        for payment in live_payments_of(shift, orders)
+        if payment.method is PaymentMethod.cash
+    )
+    by_kind = dict.fromkeys(CashMovementKind, 0)
+    for movement in cash_movements:
+        if movement.shift_id == shift.id:
+            by_kind[movement.kind] += movement.amount
+    return expected_cash(
+        shift.opening_float,
+        cash,
+        by_kind[CashMovementKind.cash_in],
+        by_kind[CashMovementKind.cash_out],
+        by_kind[CashMovementKind.withdrawal],
+        corrections=by_kind[CashMovementKind.correction],
+    )
+
+
+def orders_of_open_shifts(orders: Iterable[Order], shifts: Iterable[Shift]) -> list[Order]:
+    """What a snapshot sends as `shift_orders`: every order that is no longer open and has a
+    payment (reversed or not) for one of these shifts. The open orders travel apart."""
+    open_ids = {shift.id for shift in shifts if shift.close is None}
+    return [
+        order
+        for order in orders
+        if order.status is not OrderStatus.open
+        and any(payment.shift_id in open_ids for payment in order.payments)
+    ]
+
+
+def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:
+    """The voids a report counts, and the gross they took off: lines that were voided after
+    a station received them. A line taken back before it was sent, and a line another line
+    replaced, are corrections of a ticket nobody cooked, not voids."""
+    voided = [
+        line
+        for order in orders
+        for line in order.lines
+        if line.void is not None and line.sent_at is not None
+    ]
+    return len(voided), sum(line.amounts.gross for line in voided)

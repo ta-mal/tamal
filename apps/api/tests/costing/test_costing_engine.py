@@ -77,7 +77,15 @@ def test_yesterday_s_food_cost_is_37_5_percent_through_the_rpc(
     conn.execute("set local role authenticated")
     conn.execute(
         "select set_config('request.jwt.claims', %s, true)",
-        (json.dumps({"tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad", "location_ids": None}),),
+        (
+            json.dumps(
+                {
+                    "app_role": "owner",
+                    "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+                    "location_ids": None,
+                }
+            ),
+        ),
     )
     conn.execute("set local app.today = '2026-10-12'")
     row = conn.execute(

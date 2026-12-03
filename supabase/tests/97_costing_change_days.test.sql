@@ -288,11 +288,15 @@ select ok((select count(*) from carne_items) between 1 and (select count(distinc
           'the meat is used by some dishes, not all');
 select ok(exists (select 1 from carne_items where item = :PASTOR), 'pastor among them');
 
+-- the C5 ChangeProposal propose_change stores: the kind's values under "values"
+create function pg_temp.proposal(kind text, target uuid, vals jsonb) returns jsonb language sql immutable as $$
+  select jsonb_build_object('kind', kind, 'target_id', target, 'values', vals)
+$$;
 create function pg_temp.propose(kind text, target_type text, target uuid, payload jsonb) returns uuid language sql as $$
   insert into public.pending_change (tenant_id, kind, target_type, target_id, base_version, payload, proposed_by_user,
                                      proposed_via, expires_at)
-  values ('03299e41-28bd-5779-bcc6-0e5e76580fad', kind, target_type, target, app.pending_base_version(kind, target, payload),
-          payload, 'eb52f6ad-4d75-5b06-9881-9f68f4fb05a0', 'agent', now() + interval '1 day')
+  values ('03299e41-28bd-5779-bcc6-0e5e76580fad', kind, target_type, target, app.pending_base_version(kind, target, pg_temp.proposal(kind, target, payload)),
+          pg_temp.proposal(kind, target, payload), 'eb52f6ad-4d75-5b06-9881-9f68f4fb05a0', 'agent', now() + interval '1 day')
   returning id
 $$;
 select pg_temp.propose('ingredient_price.set', 'ingredient', :CARNE,
@@ -345,7 +349,7 @@ declare r jsonb;
 begin
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('role', 'authenticated',
-    'tenant_id', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'location_ids', null,
+    'tenant_id', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'location_ids', null, 'app_role', 'owner',
     'sub', 'eb52f6ad-4d75-5b06-9881-9f68f4fb05a0')::text, true);
   r := api.get_top_dishes('{"from": "2026-10-11", "to": "2026-10-11"}', 'margin', 'desc', 10) - 'meta';
   reset role;

@@ -60,6 +60,22 @@ def test_admin_and_support_defaults() -> None:
     assert support.all_locations and support.approvals == ()
 
 
+@pytest.mark.parametrize("role", ["cashier", "waiter", "kitchen"])
+def test_the_pos_roles_never_approve_and_work_at_named_places(role: str) -> None:
+    """TM-265 (Arturo's review of #243): a cashier, a waiter or the kitchen uses the POS with
+    a PIN; none of them confirms a price change, and each works at the places listed."""
+    pos_user = {"name": "Caro", "phone": "+525500000005", "role": role, "locations": ["Roma"]}
+    s = OnboardingSpec.model_validate(spec(users=[*spec()["users"], pos_user]))
+    assert s.users[2].approvals == () and s.users[2].location_names == ("Roma",)
+    with pytest.raises(ValidationError, match="never approves"):
+        OnboardingSpec.model_validate(
+            spec(users=[*spec()["users"], {**pos_user, "can_approve": ["menu_item_price.set"]}])
+        )
+    without_places = {k: v for k, v in pos_user.items() if k != "locations"}
+    with pytest.raises(ValidationError, match="must list its locations"):
+        OnboardingSpec.model_validate(spec(users=[*spec()["users"], without_places]))
+
+
 def test_can_approve_overrides_the_default() -> None:
     users = [
         spec()["users"][0],
@@ -135,6 +151,56 @@ def test_a_canonical_time_zone_is_accepted() -> None:
         spec(locations=[{"name": "Roma", "timezone": "America/Tijuana"}])
     )
     assert s.locations[0].timezone == "America/Tijuana"
+
+
+def test_closed_days_become_sorted_iso_numbers_however_they_are_written() -> None:
+    s = OnboardingSpec.model_validate(
+        spec(
+            locations=[
+                {"name": "Centro", "closed_days": ["Domingo", "MIÉRCOLES", "lunes"]},
+                {"name": "Roma"},
+            ]
+        )
+    )
+    assert s.locations[0].closed_weekdays == [1, 3, 7]
+
+
+def test_no_closed_days_is_not_the_same_as_an_empty_list() -> None:
+    s = OnboardingSpec.model_validate(
+        spec(locations=[{"name": "Centro"}, {"name": "Roma", "closed_days": []}])
+    )
+    centro, roma = s.locations
+    assert centro.closed_weekdays is None, "not said: keep the stored days"
+    assert roma.closed_weekdays == [], "opens every day"
+
+
+@pytest.mark.parametrize("days", ["ninguno", "Ninguno", " NINGUNO ", ["ninguno"], ["Ningúno"]])
+def test_ninguno_means_it_opens_every_day(days: Any) -> None:
+    s = OnboardingSpec.model_validate(
+        spec(locations=[{"name": "Centro", "closed_days": days}, {"name": "Roma"}])
+    )
+    assert s.locations[0].closed_weekdays == []
+
+
+@pytest.mark.parametrize(
+    ("days", "message"),
+    [
+        (["ninguno", "lunes"], "va solo"),
+        (["lunes", "ninguno"], "va solo"),
+        (["ninguno", "ninguno"], "va solo"),
+        (["funday"], "o ninguno si abre todos los días"),
+        ([1], "día desconocido"),
+        (["funday"], "día desconocido.*lunes, martes, miércoles, jueves, viernes, sábado, domingo"),
+        (["lunes", "Lunes"], "día repetido"),
+        (["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"], "siete días"),
+        ("lunes", "debe ser una lista"),
+    ],
+)
+def test_bad_closed_days_are_refused(days: Any, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        OnboardingSpec.model_validate(
+            spec(locations=[{"name": "Centro", "closed_days": days}, {"name": "Roma"}])
+        )
 
 
 def test_the_spec_needs_a_location_and_a_user() -> None:
