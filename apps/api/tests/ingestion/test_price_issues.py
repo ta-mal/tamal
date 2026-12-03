@@ -1,5 +1,7 @@
 """MR-36: the importer's Spanish notes and the supplier name it shows. No database."""
 
+import datetime as dt
+
 from mermia_api.ingestion import price_issues as notes
 from mermia_api.ingestion.price_match import PERSON_LABEL, invoice_supplier_name, is_person
 from mermia_contracts.batch import SupplierIn
@@ -46,3 +48,12 @@ def test_an_unknown_person_supplier_is_not_named_in_the_note() -> None:
 def test_a_missing_buyer_rfc_is_a_warning() -> None:
     issue = notes.buyer_rfc_missing()
     assert (issue.code, issue.severity.value) == ("cfdi.buyer_rfc_missing", "warning")
+
+
+def test_a_same_day_older_invoice_names_both_times() -> None:
+    zone = dt.timezone(dt.timedelta(hours=-6))
+    early = dt.datetime(2026, 10, 8, 8, 15, tzinfo=zone)
+    late = dt.datetime(2026, 10, 8, 18, 15, tzinfo=zone)
+    note = notes.older_than_record_same_day("CARNE", early, late)
+    assert note.code == "cfdi.price_older"
+    assert "(08/10/2026 08:15)" in note.message_es and "del 08/10/2026 18:15" in note.message_es

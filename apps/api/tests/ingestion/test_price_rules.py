@@ -16,6 +16,7 @@ import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
+from mermia_api.confirm.apply import apply_pending_change
 from mermia_api.ingestion.loader import LoadResult, load
 from mermia_api.ingestion.registry import parse_file
 from mermia_contracts.batch import (
@@ -26,6 +27,7 @@ from mermia_contracts.batch import (
     PurchaseLineIn,
 )
 from mermia_contracts.db.models import IssueSeverity
+from mermia_contracts.pending import ApplyPendingChangeArgs
 
 pytestmark = pytest.mark.db
 
@@ -256,6 +258,73 @@ def test_on_the_same_day_the_later_invoice_time_wins(
     assert (r.pending_change_ids, codes(r)) == ((), ["cfdi.newer_pending"])
     assert "18:15" in r.issues[0].message_es
     assert status(conn, late, CARNE) == "pending"
+
+
+def approve(conn: psycopg.Connection[Any], r: LoadResult) -> None:
+    # the test runs in one transaction, so every approval would get the same created_at (now());
+    # age the prices already written so price_of_record sees this approval as the later one
+    conn.execute(
+        """update public.ingredient_price set created_at = created_at - interval '1 hour'
+           where ingredient_id = %s""",
+        (CARNE,),
+    )
+    for change in r.pending_change_ids:
+        args = ApplyPendingChangeArgs(id=change, user_id=OWNER)
+        assert apply_pending_change(conn, args).code == "applied"
+
+
+def of_record(conn: psycopg.Connection[Any], day: dt.date = dt.date(2026, 10, 8)) -> Decimal:
+    row = conn.execute(
+        "select unit_price_net from app.price_of_record(%s, %s)", (CARNE, day)
+    ).fetchone()
+    assert row is not None
+    return Decimal(row[0])
+
+
+def test_an_earlier_invoice_of_the_same_day_never_replaces_an_approved_later_one(
+    conn: psycopg.Connection[Any], source: UUID, invoice: NormalizedBatch
+) -> None:
+    late = load(conn, edited(invoice, line(PASTOR, "10", "KGM", "220"), hour=18), source_id=source)
+    approve(conn, late)
+    early = edited(invoice, line(PASTOR, "10", "KGM", "215"), hour=8)
+    r = load(conn, early, source_id=source)  # loaded after the approval, but issued earlier
+    assert (r.status, r.pending_change_ids, codes(r)) == ("parsed", (), ["cfdi.price_older"])
+    assert "18:15" in r.issues[0].message_es and "08:15" in r.issues[0].message_es
+    assert of_record(conn) == Decimal("0.22")
+
+
+def test_a_later_invoice_of_the_same_day_replaces_an_approved_earlier_one(
+    conn: psycopg.Connection[Any], source: UUID, invoice: NormalizedBatch
+) -> None:
+    early = load(conn, edited(invoice, line(PASTOR, "10", "KGM", "215"), hour=8), source_id=source)
+    approve(conn, early)
+    late = load(conn, edited(invoice, line(PASTOR, "10", "KGM", "220"), hour=18), source_id=source)
+    assert price(conn, late, CARNE) == "0.220000" and codes(late) == []
+    approve(conn, late)
+    assert of_record(conn) == Decimal("0.22")
+
+
+def test_resending_two_approved_invoices_of_one_day_files_nothing(
+    conn: psycopg.Connection[Any], source: UUID, invoice: NormalizedBatch
+) -> None:
+    early = edited(invoice, line(PASTOR, "10", "KGM", "215"), hour=8)
+    late = edited(invoice, line(PASTOR, "10", "KGM", "220"), hour=18)
+    approve(conn, load(conn, early, source_id=source))
+    approve(conn, load(conn, late, source_id=source))
+    again_late = load(conn, late, source_id=source)
+    again_early = load(conn, early, source_id=source)
+    assert (again_late.duplicate, again_late.pending_change_ids, codes(again_late)) == (
+        False,
+        (),
+        [],
+    )
+    assert (again_early.pending_change_ids, codes(again_early)) == ((), ["cfdi.price_older"])
+    prices = conn.execute(
+        """select count(*) from public.ingredient_price
+           where ingredient_id = %s and effective_from = '2026-10-08'""",
+        (CARNE,),
+    ).fetchone()
+    assert prices == (2,) and of_record(conn) == Decimal("0.22")
 
 
 def test_a_second_invoice_with_the_same_price_is_already_pending(

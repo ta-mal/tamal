@@ -140,6 +140,18 @@ def older_than_record(ingredient: str, invoice_day: dt.date, record_day: dt.date
     )
 
 
+def older_than_record_same_day(
+    ingredient: str, invoice_at: dt.datetime, record_at: dt.datetime
+) -> IssueIn:
+    """Both times are the invoices' dates and times, in Mexico City: same day, this one earlier."""
+    return _issue(
+        IssueSeverity.info,
+        "cfdi.price_older",
+        f"El precio de «{ingredient}» de esta factura ({invoice_at:%d/%m/%Y %H:%M}) es anterior "
+        f"al que ya tengo (de una factura del {record_at:%d/%m/%Y %H:%M}); no lo cambié.",
+    )
+
+
 def newer_pending(ingredient: str, pending_at: dt.datetime) -> IssueIn:
     """`pending_at` is the newer invoice's date and time, in Mexico City."""
     return _issue(

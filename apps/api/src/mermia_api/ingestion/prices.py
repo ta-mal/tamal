@@ -16,7 +16,7 @@ app.apply_pending_change writes the price (and recomputes dish costs). For every
   (decision 9, IEPS_POLICY). Discounts are already netted by the parser.
 - Per ingredient, the invoice date is the effective date and nothing is filed when: the price of
   record that day is the same (decision 4); the ingredient already has a price dated after the
-  invoice (decision 8); a CFDI proposal from a later invoice (by date and time) is pending; or an
+  invoice, or one set that day by a CFDI issued later (decision 8); a CFDI proposal from a later invoice (by date and time) is pending; or an
   identical one is pending. Otherwise one pending_change (decision 5: one per ingredient; MR-37
   groups them by diff.batch_id) whose payload is the C5 proposal,
   `IngredientPriceSetProposal(...).model_dump(mode="json")` (app.apply_ingredient_price reads

@@ -38,8 +38,9 @@ SUPERSEDED = "superseded"  # resolved_via of a pending change a newer proposal r
 # Decision 4: a price equal to the price of record is not proposed; any real change is. Raise
 # this (in percent points) to skip small moves too.
 MIN_CHANGE_PCT = Decimal(0)
-# Decision 8 (PENDING OWNER CONFIRMATION): an invoice dated before the ingredient's latest price
-# is skipped with a note. False would propose it with the invoice date as effective_from.
+# Decision 8 (confirmed 2026-11-07): an invoice dated before the ingredient's latest price is
+# skipped with a note; on the latest price's own day, so is an invoice issued before the CFDI
+# that set that price. False would propose it with the invoice date as effective_from.
 SKIP_OLDER_INVOICES = True
 BY_NAME_LABEL = "(por nombre)"  # decision 2: how MR-37 marks a match without an alias
 PRICE_PLACES = Decimal("0.000001")
@@ -87,6 +88,14 @@ class Filed:
 
 
 @dataclass(frozen=True)
+class _Latest:
+    day: dt.date  # the effective date of the ingredient's latest price (benchmarks aside)
+    # the latest invoice time among the CFDI changes that wrote a price on that day; None when
+    # no CFDI import wrote one (a manual or agent price has no invoice time)
+    issued_at: dt.datetime | None
+
+
+@dataclass(frozen=True)
 class _Record:
     unit_price_net: Decimal
     effective_from: dt.date
@@ -109,9 +118,20 @@ def file_price(
     proposed_by: UUID | None,
 ) -> Filed:
     ingredient = group[0].match.ingredient
-    latest = _latest_price_day(conn, tenant_id, ingredient.id)
-    if SKIP_OLDER_INVOICES and latest is not None and latest > invoice.day:
-        return Filed("held", notes=(notes.older_than_record(ingredient.name, invoice.day, latest),))
+    latest = _latest_price(conn, tenant_id, ingredient.id)
+    if SKIP_OLDER_INVOICES and latest is not None:
+        if latest.day > invoice.day:
+            note = notes.older_than_record(ingredient.name, invoice.day, latest.day)
+            return Filed("held", notes=(note,))
+        if latest.day == invoice.day and latest.issued_at and latest.issued_at > invoice.issued_at:
+            # a later invoice of the same day already set the price: this one is older, even if
+            # it arrives (or is approved) after it
+            note = notes.older_than_record_same_day(
+                ingredient.name,
+                invoice.issued_at.astimezone(INVOICE_ZONE),
+                latest.issued_at.astimezone(INVOICE_ZONE),
+            )
+            return Filed("held", notes=(note,))
     newer = _newer_pending(conn, tenant_id, ingredient.id, invoice.issued_at)
     if newer is not None:
         newer_at = newer.astimezone(INVOICE_ZONE)
@@ -221,16 +241,29 @@ def _insert(
     return UUID(str(row[0]))
 
 
-def _latest_price_day(
+def _latest_price(
     conn: psycopg.Connection[Any], tenant_id: UUID, ingredient_id: UUID
-) -> dt.date | None:
-    """The date of the ingredient's latest price (benchmarks aside)."""
+) -> _Latest | None:
+    """The day of the ingredient's latest price (benchmarks aside) and, of the CFDI changes that
+    wrote a price that day, the latest invoice time (ingredient_price.pending_change_id ->
+    pending_change.diff.issued_at). Every price of the day counts, not only the price of record,
+    so the answer does not hang on which of two same-day approvals price_of_record picks."""
     row = conn.execute(
-        """select max(effective_from) from public.ingredient_price
-           where tenant_id = %s and ingredient_id = %s and source <> 'benchmark'""",
-        (tenant_id, ingredient_id),
+        """select p.effective_from,
+                  max(case when pc.proposed_via = 'import' and pc.diff ->> 'parser' like %(parsers)s
+                           then (pc.diff ->> 'issued_at')::timestamptz end)
+           from public.ingredient_price p
+           left join public.pending_change pc
+             on pc.tenant_id = p.tenant_id and pc.id = p.pending_change_id
+                and pc.kind = %(kind)s
+           where p.tenant_id = %(tenant)s and p.ingredient_id = %(target)s
+             and p.source <> 'benchmark'
+           group by p.effective_from
+           order by p.effective_from desc
+           limit 1""",
+        {"tenant": tenant_id, "target": ingredient_id, "kind": KIND.value, "parsers": CFDI_PARSERS},
     ).fetchone()
-    return None if row is None else row[0]
+    return None if row is None else _Latest(row[0], row[1])
 
 
 def _price_of_record(
