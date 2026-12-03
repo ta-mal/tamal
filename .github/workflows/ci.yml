@@ -62,6 +62,11 @@ jobs:
       - name: Install the mock API
         run: uv sync --locked --package tamal-mock-api
 
+      # TM-123: fails when packages/api-client/src/generated/ is out of date with the OpenAPI
+      # file. Fix: `pnpm generate:api`, then commit the result.
+      - name: Generated API client is current
+        run: pnpm generate:api --check && git diff --exit-code -- packages/api-client/src/generated
+
       - name: ESLint
         run: pnpm lint
 
