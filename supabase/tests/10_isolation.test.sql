@@ -1,19 +1,38 @@
 -- Layers: privilege + policy. Data-driven tenant and location isolation over every table
 -- (spec 7.2, 10.4). Fixtures are inserted with foreign keys switched off (replica mode) so one
--- generic generator can fill all 41 tables; the integrity of the keys is proven in 40_integrity.
+-- generic generator can fill all 65 tables; the integrity of the keys is proven in 40_integrity.
+-- TM-121: a table whose comment names a permission (perm=...) is also checked per app_role.
+-- TM-265: and per kind of session: a PIN session never holds the five permissions that need an account.
 begin;
 select * from no_plan();
 
 \set TA '''aaaaaaaa-0000-7000-8000-000000000001'''
 \set TB '''bbbbbbbb-0000-7000-8000-000000000002'''
 
-create temp table cls (tbl text primary key, cls text not null, loc_col text);
+create temp table cls (tbl text primary key, cls text not null, loc_col text, perm text);
 insert into cls
 select c.relname,
-       split_part(split_part(obj_description(c.oid, 'pg_class'), ';', 1), '=', 2),
-       nullif(split_part(coalesce(split_part(obj_description(c.oid, 'pg_class'), ';', 2), ''), '=', 2), '')
+       substring(obj_description(c.oid, 'pg_class') from 'rls_class=([A-Z]+)'),
+       substring(obj_description(c.oid, 'pg_class') from 'loc_col=([a-z_]+)'),
+       substring(obj_description(c.oid, 'pg_class') from 'perm=([a-z_.]+)')
 from pg_class c
 where c.relnamespace = 'public'::regnamespace and c.relkind = 'r';
+
+-- columns whose check constraint refuses the type-based dummy (replica mode keeps the checks on)
+create temp table pins (tbl text primary key, pins jsonb not null);
+insert into pins values
+  ('recipe', '{"menu_item_id": "gen_random_uuid()"}'),
+  ('recipe_line', '{"ingredient_id": "gen_random_uuid()"}'),
+  ('alert', '{"rule": "''margin_breach''", "menu_item_id": "gen_random_uuid()", "as_of": "current_date", "value": "40", "threshold": "35", "confidence": "''confirmed''"}'),
+  ('dining_table', '{"label": "''12''"}'),
+  ('pos_device', '{"folio_prefix": "''A''", "token_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}'),
+  ('device_pairing_code', '{"code_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}'),
+  ('pos_order', '{"folio": "''A-0001''"}'),
+  ('pos_cash_movement', '{"reason_code": "''ok''"}'),
+  ('pos_pin_session', '{"proof": "repeat(''A'', 43) || ''=''"}'),
+  ('pos_session_token', '{"token_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "expires_at": "now() + interval ''10 minutes''"}'),
+  ('pos_push_key', '{"key_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "fingerprint": "repeat(''0'', 64)"}'),
+  ('device_pairing_failure', '{"address": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}');
 
 -- one generic row generator: required columns get type-based dummies, a few columns are pinned
 create function pg_temp.dummy_row(rel regclass, tenant uuid, loc uuid, row_id uuid, pins jsonb default '{}')
@@ -65,17 +84,14 @@ declare
   a1 constant uuid := 'a1a1a1a1-0000-7000-8000-000000000001';
   a2 constant uuid := 'a2a2a2a2-0000-7000-8000-000000000002';
   b1 constant uuid := 'b1b1b1b1-0000-7000-8000-000000000001';
-  pins_recipe constant jsonb := '{"menu_item_id": "gen_random_uuid()"}';
-  pins_line constant jsonb := '{"ingredient_id": "gen_random_uuid()"}';
-  pins_alert constant jsonb := '{"rule": "''margin_breach''", "menu_item_id": "gen_random_uuid()", "as_of": "current_date", "value": "40", "threshold": "35", "confidence": "''confirmed''"}';
   p jsonb;
 begin
   for r in select * from pg_temp.cls order by tbl loop
-    p := case r.tbl when 'recipe' then pins_recipe when 'recipe_line' then pins_line when 'alert' then pins_alert else '{}'::jsonb end;
+    p := coalesce((select pins from pg_temp.pins where tbl = r.tbl), '{}'::jsonb);
     if r.tbl = 'tenant' then
       perform pg_temp.dummy_row('public.tenant', ta, null, ta);
       perform pg_temp.dummy_row('public.tenant', tb, null, tb);
-    elsif r.cls = 'X' and r.tbl in ('app_user', 'channel_identity', 'consent_log') then
+    elsif r.cls = 'X' and r.tbl in ('app_user', 'channel_identity', 'consent_log', 'device_pairing_failure') then
       perform pg_temp.dummy_row(('public.' || r.tbl)::regclass, null, null, gen_random_uuid(), p);
     elsif r.cls = 'L' then
       perform pg_temp.dummy_row(('public.' || r.tbl)::regclass, ta, a1, case r.tbl when 'import_batch' then 'ba000000-0000-7000-8000-0000000000a1' else gen_random_uuid() end::uuid, p);
@@ -125,9 +141,9 @@ begin
   end;
 end $$;
 
--- scenarios: name, claims
-create temp table scenario (name text primary key, claims text not null);
-insert into scenario values
+-- scenarios: name, claims. Each one runs without an app_role and once per app_role below.
+create temp table base_scenario (name text primary key, claims text not null);
+insert into base_scenario values
   ('A all',       '{"role":"authenticated","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":null}'),
   ('A centro',    '{"role":"authenticated","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":["a1a1a1a1-0000-7000-8000-000000000001"]}'),
   ('A empty',     '{"role":"authenticated","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":[]}'),
@@ -138,6 +154,32 @@ insert into scenario values
   ('bad tenant',  '{"role":"authenticated","tenant_id":"not-a-uuid","location_ids":null}'),
   ('no claims',   '');
 
+-- the application roles (tamal_contracts.permissions.Role), plus two values that are not roles
+create temp table app_role (app_role text, session text);
+insert into app_role values (null, null),
+  ('owner', 'account'), ('admin', 'account'), ('manager', 'account'), ('cashier', 'account'), ('waiter', 'account'),
+  ('kitchen', 'account'), ('support', 'account'),
+  -- TM-265: the same people in by PIN, a claim that does not say, and one that says it wrong
+  ('owner', 'pin'), ('manager', 'pin'), ('support', 'pin'), ('owner', null), ('manager', 'ACCOUNT'),
+  ('OWNER', 'account'), ('service_role', 'account');
+-- the permissions a PIN session never holds, among the ones the policies name (written out, not read from the function)
+create temp table needs_account (perm text primary key);
+insert into needs_account values ('devices.manage');
+-- who holds the permissions the policies name, written out here on purpose (not read from app.role_permissions)
+create temp table perm_role (perm text, app_role text, primary key (perm, app_role));
+insert into perm_role values
+  ('reports.read', 'owner'), ('reports.read', 'admin'), ('reports.read', 'manager'), ('reports.read', 'support'),
+  ('devices.manage', 'owner'), ('devices.manage', 'admin'), ('devices.manage', 'manager');
+
+create temp table scenario (name text, app_role text, session text, claims text not null);
+insert into scenario
+select b.name, r.app_role, r.session,
+       case when r.app_role is null then b.claims
+            else (b.claims::jsonb || jsonb_build_object('app_role', r.app_role)
+                  || case when r.session is null then '{}'::jsonb else jsonb_build_object('session', r.session) end)::text end
+from base_scenario b cross join app_role r
+where b.claims <> '' or r.app_role is null;
+
 -- expected counts per class and scenario (T: 1 row per tenant; L: A has 2, B has 1; LP like L; F: 1 per tenant)
 create temp table expected (cls text, name text, n text, primary key (cls, name));
 insert into expected values
@@ -147,8 +189,14 @@ insert into expected values
   ('F','A all','1'),('F','A centro','0'),('F','A empty','0'),('F','A absent','0'),('F','A bad type','0'),('F','B all','1'),('F','no tenant','0'),('F','bad tenant','0'),('F','no claims','0'),
   ('X','A all','ERR 42501'),('X','A centro','ERR 42501'),('X','A empty','ERR 42501'),('X','A absent','ERR 42501'),('X','A bad type','ERR 42501'),('X','B all','ERR 42501'),('X','no tenant','ERR 42501'),('X','bad tenant','ERR 42501'),('X','no claims','ERR 42501');
 
+-- a table that names a permission shows nothing to a role without it; a table that names none ignores the role
 create temp table result as
-select c.tbl, c.cls, s.name as scenario, e.n as expected, pg_temp.seen('authenticated', s.claims, c.tbl) as actual
+select c.tbl, c.cls, c.perm, s.name || coalesce(' as ' || s.app_role, '') || coalesce(' by ' || s.session, '') as scenario,
+       case when c.cls <> 'X' and c.perm is not null
+                 and (not exists (select 1 from perm_role pr where pr.perm = c.perm and pr.app_role = s.app_role)
+                      or (c.perm in (select perm from needs_account) and s.session is distinct from 'account'))
+            then '0' else e.n end as expected,
+       pg_temp.seen('authenticated', s.claims, c.tbl) as actual
 from cls c join scenario s on true join expected e on e.cls = c.cls and e.name = s.name;
 
 -- the tenant table is its own root: its class is T but a location claim is irrelevant (already in T)
@@ -157,7 +205,20 @@ from result where expected is distinct from actual;
 select is((select count(*) from result where expected is distinct from actual), 0::bigint,
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
-          'the matrix covers all 41 tables and all 9 scenarios');
+          'the matrix covers every table and every scenario');
+select is((select count(*) from cls), 65::bigint, 'the matrix has all 65 tables');
+select is((select count(*) from scenario), 121::bigint,
+          'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
+select is((select string_agg(tbl, ',' order by tbl) from cls where perm is not null),
+          'pos_cash_movement,pos_check,pos_device,pos_order,pos_order_event,pos_order_line,pos_payment,pos_shift',
+          'the tables that check a permission are the orders, the shifts, the cash movements and the devices');
+-- reports.read: 4 roles by account, 3 of them by PIN, 2 with a session that does not say; devices.manage: 3 roles, by account only
+select is((select count(*) from result where perm is not null and expected <> '0'), ((7 * 9 + 1 * 3) * 3)::bigint,
+          'a permission table is readable in 3 claim shapes (A all, A centro, B all) by the roles that hold the permission');
+select is((select count(*) from result where perm is not null and actual <> '0'), ((7 * 9 + 1 * 3) * 3)::bigint,
+          'and in no other combination of claims, role and session');
+select is((select count(*) from result where tbl = 'pos_device' and scenario like '% by pin' and actual <> '0'), 0::bigint,
+          'no PIN session reads the devices, whatever its role');
 
 -- anon is denied at the privilege layer everywhere
 select is((select count(*) from cls where pg_temp.seen('anon', '', tbl) is distinct from 'ERR 42501'), 0::bigint,
