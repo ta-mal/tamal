@@ -222,8 +222,20 @@ select is((select string_agg(c.relname || '.' || a.attname, ', ' order by c.reln
 -- has_table_privilege with a list means "any of them", so each privilege is asked on its own
 select set_eq($$select e.tbl from expected_class e cross join unnest(array['select', 'insert', 'update', 'delete']) p
                 where not has_table_privilege('service_role', ('public.' || e.tbl)::regclass, p)$$,
-              array['audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_pin_session', 'stock_movement', 'stock_level'],
-              'service_role keeps full access to every table except the append-only ones and stock_level');
+              array['audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_pin_session', 'stock_movement', 'stock_level',
+                    'pos_device', 'staff_location'],
+              'service_role keeps full access to every table except the append-only ones, stock_level, pos_device and staff_location');
+-- TM-274: a device row is never deleted; TM-273: a PIN lookup is written only through app.set_pin_lookups
+select ok(has_table_privilege('service_role', 'public.pos_device', 'select')
+          and has_table_privilege('service_role', 'public.pos_device', 'insert')
+          and has_table_privilege('service_role', 'public.pos_device', 'update')
+          and not has_table_privilege('service_role', 'public.pos_device', 'delete')
+          and has_table_privilege('service_role', 'public.staff_location', 'select')
+          and has_table_privilege('service_role', 'public.staff_location', 'insert')
+          and has_table_privilege('service_role', 'public.staff_location', 'delete')
+          and has_column_privilege('service_role', 'public.staff_location', 'staff_is_active', 'update')
+          and not has_column_privilege('service_role', 'public.staff_location', 'pin_lookup', 'update'),
+          'service_role never deletes a device and changes a PIN lookup only through the function');
 -- TM-122: stock on hand is the ledger's sum; the backend writes only when it was last counted
 select ok(has_table_privilege('service_role', 'public.stock_level', 'select')
           and not has_table_privilege('service_role', 'public.stock_level', 'insert')

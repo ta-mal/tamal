@@ -740,7 +740,8 @@ select is(app.pairing_wait(pg_temp.addr('a')), 0, 'and it may try');
 delete from public.device_pairing_failure;
 insert into public.device_pairing_failure (address, failed_at)
   select pg_temp.addr('n' || n), now() - case when n = 1 then interval '9 minutes' else interval '4 minutes' end from generate_series(1, 200) n;
-select is(app.pairing_wait(pg_temp.addr('fresh')), 60, 'two hundred wrong codes from two hundred addresses: everyone waits, also an address that never failed');
+-- TM-272: the ceiling holds back only addresses that made a mistake (42_pairing_pin_hardening has the rest)
+select is(app.pairing_wait(pg_temp.addr('fresh')), 0, 'two hundred wrong codes from two hundred addresses: an address that never failed still pairs');
 select is(app.pairing_wait(pg_temp.addr('fresh'), 5, '10 minutes', 201), 0, 'the ceiling for all addresses is a setting too');
 select pg_temp.fail_at('old', '2 days');
 select app.pairing_failed(pg_temp.addr('z'));
