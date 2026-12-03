@@ -42,7 +42,9 @@ insert into pins values
   ('purchase_doc', '{"supplier_id": "gen_random_uuid()"}'),
   ('stock_movement', '{"source_type": "''adjustment''"}'),
   ('waste_entry', '{"ingredient_id": "gen_random_uuid()", "reason_code": "''ok''", "unit": "''g''"}'),
-  ('capture_usage', '{"period": "''2026-12''", "kind": "''photo''"}');
+  ('capture_usage', '{"period": "''2026-12''", "kind": "''photo''"}'),
+  -- TM-161
+  ('sync_change', '{"entity_type": "''table''"}');
 
 -- one generic row generator: required columns get type-based dummies, a few columns are pinned
 create function pg_temp.dummy_row(rel regclass, tenant uuid, loc uuid, row_id uuid, pins jsonb default '{}')

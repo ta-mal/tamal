@@ -73,9 +73,11 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               'touch_sync', 'touch_sync_order_ins', 'touch_sync_order_upd', 'touch_sync_order_del',
                               'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
                               -- TM-122: an alert's severity follows `urgent`; the ledger keeps stock on hand
-                              'severity_follows_urgent', 'stock_level_add')), 0::bigint,
+                              'severity_follows_urgent', 'stock_level_add',
+                              -- TM-161: the catalog records its own changes; the sync floor only goes up
+                              'sync_catalog', 'guard_sync_floor')), 0::bigint,
           'only the reviewed triggers exist');
--- TM-121, TM-246, TM-257: which table carries which of the POS and sync triggers
+-- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
            from (select c.relname::text as tbl, string_agg(t.tgname::text, ',' order by t.tgname::text collate "C") as names
                  from pg_trigger t join pg_class c on c.oid = t.tgrelid
@@ -85,7 +87,17 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
                  group by c.relname) x),
           concat_ws(E'\n',
             'alert:severity_follows_urgent',
+            'dining_area:sync_catalog',
+            'dining_table:sync_catalog',
             'location:sync_location_changed',
+            'menu_category:sync_catalog',
+            'menu_item:sync_catalog',
+            'menu_item_location:sync_catalog',
+            'menu_item_modifier_group:sync_catalog',
+            'menu_item_price:sync_catalog',
+            'modifier_group:sync_catalog',
+            'modifier_option:sync_catalog',
+            'modifier_option_effect:sync_catalog',
             'pos_cash_movement:no_row_mutation,no_truncate,touch_sync',
             'pos_check:guard_fixed_columns,touch_sync_order_del,touch_sync_order_ins,touch_sync_order_upd',
             'pos_order:guard_fixed_columns,touch_sync',
@@ -95,11 +107,12 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_pin_session:no_row_mutation,no_truncate',
             'pos_push_key:guard_fixed_columns',
             'pos_shift:guard_fact_update,touch_sync',
-            'staff:staff_push_active',
-            'staff_location:staff_location_mirror_active',
+            'prep_station:sync_catalog',
+            'staff:staff_push_active,sync_catalog',
+            'staff_location:staff_location_mirror_active,sync_catalog',
             'stock_movement:no_row_mutation,no_truncate,stock_level_add',
             'sync_change:guard_fixed_columns,touch_sync',
-            'sync_counter:guard_sync_counter,no_row_delete,no_truncate',
+            'sync_counter:guard_sync_counter,guard_sync_floor,no_row_delete,no_truncate',
             'tenant:sync_settings_changed'),
           'the POS guards and the sync triggers sit on the tables they are for');
 -- TM-257: a sync number is taken last, after every guard and touch_row, so a refused write takes no lock
