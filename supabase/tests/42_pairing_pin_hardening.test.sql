@@ -1,9 +1,9 @@
 -- TM-272, TM-273, TM-274. Layer: integrity. The three findings of the TM-265 security review:
 -- the ceiling on wrong pairing codes cannot hold back a restaurant that made no mistake (272), a
 -- PIN that a colleague already uses is reported to a limited number of tries and logged, whether
--- it is set or an archived person is re-activated, per manager and per location (273),
--- and a device id stays with the tenant and location it was first paired to (274). Rows are
--- written as postgres unless a test runs as service_role.
+-- it is set or an archived person is re-activated, per manager and per location (an owner only
+-- per person) (273), and a device id stays with the tenant and location it was first paired to
+-- (274). Rows are written as postgres unless a test runs as service_role.
 begin;
 select * from no_plan();
 
@@ -23,6 +23,8 @@ select * from no_plan();
 \set PEPE '''57aff000-0000-7000-8000-0000000000b1'''
 \set MIA '''57aff000-0000-7000-8000-000000000003'''
 \set EVA '''57aff000-0000-7000-8000-000000000004'''
+\set NOE '''57aff000-0000-7000-8000-000000000005'''
+\set U7 '''77777777-7777-4777-8777-777777777777'''
 \set DEV '''de71ce00-0000-7000-8000-0000000000a1'''
 
 insert into public.tenant (id, name) values (:TA, 'Tenant A'), (:TB, 'Tenant B');
@@ -165,8 +167,33 @@ select is(pg_temp.set_pin(:LUIS, :U1, array[:A1, :A2]::uuid[], array['\xdd', '\x
 select is(pg_temp.lookups(:LUIS), 'bb,bc', 'nothing was set while waiting');
 select is((select count(*) from public.audit_log where tenant_id = :TA and action = 'staff.pin_collision'), 5::bigint, 'a refused try is not a collision');
 select is(pg_temp.set_pin(:LUIS, :U2, array[:A1, :A2]::uuid[], array['\xdd', '\xde']::bytea[]), 'set:0', 'another manager is not held back');
-select is((select r.outcome from app.set_pin_lookups(:TA, :LUIS, :U1, array[:A1, :A2]::uuid[], array['\xdd', '\xde']::bytea[], 6) r), 'set', 'the limit is a setting');
-select is((select r.outcome || ':' || r.retry_after from app.set_pin_lookups(:TA, :LUIS, :U1, array[:A1, :A2]::uuid[], array['\xdd', '\xde']::bytea[], 5, '1 hour') r), 'wait:3600', 'and so is the window');
+select is((select r.outcome || ':' || r.retry_after from app.set_pin_lookups(:TA, :LUIS, :U1, array[:A1, :A2]::uuid[], array['\xdd', '\xde']::bytea[], 4) r), 'wait:86400', 'a lower limit is a setting');
+select is((select r.outcome || ':' || r.retry_after from app.set_pin_lookups(:TA, :LUIS, :U1, array[:A1, :A2]::uuid[], array['\xdd', '\xde']::bytea[], 5, '48 hours') r), 'wait:172800', 'and so is a longer window');
+-- the limits can be made stricter, never looser: a value that would loosen or switch them off is refused
+create function pg_temp.set_limits(m int, w interval, l int) returns text language plpgsql as $$
+begin
+  perform app.set_pin_lookups('aaaaaaaa-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000002', '22222222-2222-4222-8222-222222222222',
+                              array['a1a1a1a1-0000-7000-8000-000000000001']::uuid[], array['\x77']::bytea[], m, w, l);
+  return 'OK';
+exception when others then return sqlstate;
+end $$;
+create function pg_temp.reactivate_limits(m int, w interval, l int) returns text language plpgsql as $$
+begin
+  perform app.reactivate_staff('aaaaaaaa-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000002', '22222222-2222-4222-8222-222222222222', m, w, l);
+  return 'OK';
+exception when others then return sqlstate;
+end $$;
+create temp table loose_limits (n int, m int, w interval, l int);
+insert into loose_limits values
+  (1, 6, '24 hours', 10), (2, 0, '24 hours', 10), (3, null, '24 hours', 10),
+  (4, 5, '1 hour', 10), (5, 5, '0', 10), (6, 5, '-1 day', 10), (7, 5, null, 10), (8, 5, '31 days', 10),
+  (9, 5, '24 hours', 11), (10, 5, '24 hours', 0), (11, 5, '24 hours', null);
+select is((select string_agg(pg_temp.set_limits(m, w, l), ' ' order by n) from loose_limits),
+          '22023 22023 22023 22023 22023 22023 22023 22023 22023 22023 22023',
+          'setting a PIN refuses a limit above 5 or below 1, a window shorter than a day or longer than 30 days, a cap per location above 10 or below 1, and nulls');
+select is((select string_agg(pg_temp.reactivate_limits(m, w, l), ' ' order by n) from loose_limits),
+          '22023 22023 22023 22023 22023 22023 22023 22023 22023 22023 22023', 'so does re-activating');
+select is(pg_temp.lookups(:LUIS), 'dd,de', 'and a refused call changes nothing');
 -- collisions older than the window do not count
 insert into public.audit_log (tenant_id, ts, actor_user_id, actor_kind, action, entity_type, entity_id, after)
   select :TA, now() - interval '25 hours', :U2, 'user', 'staff.pin_collision', 'staff', :LUIS, '{}' from generate_series(1, 5);
@@ -231,6 +258,14 @@ select is(pg_temp.attempt('service_role', $$update public.staff set is_active = 
           || pg_temp.attempt('service_role', $$update public.staff set is_active = true where id = '57aff000-0000-7000-8000-000000000004'$$), 'OKOK',
           'a person with no PIN is archived and re-activated directly');
 update public.staff set is_active = false where id = :EVA;
+select throws_ok($$select app.reactivate_staff('aaaaaaaa-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000004', '44444444-4444-4444-8444-444444444444')$$,
+  '42501', null, 'a manager of Centro only cannot re-activate a person with no PIN who works at Polanco');
+select is((select is_active from public.staff where id = :EVA), false, 'Eva stays archived');
+-- a person linked to no location is in the scope of a manager of every location only
+insert into public.staff (id, tenant_id, display_name, pos_role, is_active) values (:NOE, :TA, 'Noé', 'waiter', false);
+select throws_ok($$select app.reactivate_staff('aaaaaaaa-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000005', '44444444-4444-4444-8444-444444444444')$$,
+  '42501', null, 'nor a person linked to no location');
+select is(pg_temp.reactivate(:NOE, :U3), 'reactivated:0', 'whom a manager of every location re-activates');
 select is(pg_temp.reactivate(:EVA, :U3), 'reactivated:0', 'and through the function, even by a manager who waits');
 
 -- who may set PINs
@@ -280,8 +315,26 @@ select is(pg_temp.attempt('service_role', $$select app.reactivate_staff('aaaaaaa
 select is((select bool_and(staff_is_active) from public.staff_location where staff_id = :LUIS), true, 'which marks the links again');
 select is(pg_temp.attempt('service_role', $$insert into public.staff_location (tenant_id, staff_id, location_id) values ('aaaaaaaa-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'a2a2a2a2-0000-7000-8000-000000000002')$$),
           'OK', 'the backend still links a person to a location');
+select is(pg_temp.attempt('service_role', $$insert into public.staff_location (tenant_id, staff_id, location_id, pin_lookup) values ('aaaaaaaa-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000003', 'a1a1a1a1-0000-7000-8000-000000000001', '\xaa')$$),
+          'ERR 42501 permission denied for table staff_location', 'but never with a lookup: an insert cannot test a PIN uncounted');
+select is(pg_temp.attempt('service_role', $$insert into public.staff_location (tenant_id, staff_id, location_id, pin_lookup) values ('aaaaaaaa-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000003', 'a1a1a1a1-0000-7000-8000-000000000001', null)$$),
+          'ERR 42501 permission denied for table staff_location', 'not even naming the column with no lookup');
+select is(pg_temp.attempt('service_role', $$delete from public.staff_location where staff_id = '57aff000-0000-7000-8000-000000000001' and location_id = 'a2a2a2a2-0000-7000-8000-000000000002'$$),
+          'OK', 'the backend unlinks a person from a location');
+select is(pg_temp.attempt('service_role', $$insert into public.staff_location (tenant_id, staff_id, location_id, pin_lookup) values ('aaaaaaaa-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'a2a2a2a2-0000-7000-8000-000000000002', '\x5b')$$),
+          'ERR 42501 permission denied for table staff_location', 'and a link inserted again cannot carry a lookup either');
+select is(pg_temp.attempt('service_role', $$insert into public.staff_location (tenant_id, staff_id, location_id) values ('aaaaaaaa-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'a2a2a2a2-0000-7000-8000-000000000002')$$)
+          || ' ' || pg_temp.lookups(:ANA), 'OK aa,-', 'it comes back with no PIN, to be set through the function');
 select is(pg_temp.attempt('service_role', $$update public.staff_location set location_id = location_id, updated_at = now() where staff_id = '57aff000-0000-7000-8000-000000000001'$$),
           'OK', 'and updates the other columns of a link');
+-- a link with a PIN cannot be moved to another person or location (Ana's link at Centro carries her PIN)
+select is(pg_temp.attempt('service_role', $$update public.staff_location set staff_id = '57aff000-0000-7000-8000-000000000003' where staff_id = '57aff000-0000-7000-8000-000000000001' and location_id = 'a1a1a1a1-0000-7000-8000-000000000001'$$),
+          'ERR 42501 staff_location.staff_id cannot change once written', 'a link is not handed to another person');
+select is(pg_temp.attempt('service_role', $$update public.staff_location set location_id = 'a1a1a1a1-0000-7000-8000-000000000001' where staff_id = '57aff000-0000-7000-8000-000000000003' and location_id = 'a2a2a2a2-0000-7000-8000-000000000002'$$),
+          'ERR 42501 staff_location.location_id cannot change once written', 'nor moved to another location');
+select throws_ok($$update public.staff_location set location_id = 'a1a1a1a1-0000-7000-8000-000000000001' where staff_id = '57aff000-0000-7000-8000-000000000003'$$,
+          '42501', 'staff_location.location_id cannot change once written', 'not by the tables'' owner either');
+select is(pg_temp.lookups(:ANA) || ' ' || pg_temp.lookups(:MIA), 'aa,- c2', 'both links are as they were');
 select ok(has_function_privilege('service_role', 'app.set_pin_lookups(uuid, uuid, uuid, uuid[], bytea[], int, interval, int)', 'execute')
           and has_function_privilege('service_role', 'app.reactivate_staff(uuid, uuid, uuid, int, interval, int)', 'execute'), 'the backend runs both');
 select ok(not has_function_privilege('authenticated', 'app.set_pin_lookups(uuid, uuid, uuid, uuid[], bytea[], int, interval, int)', 'execute')
@@ -302,13 +355,33 @@ select is(pg_temp.set_pin(:LUIS, :U4, array[:A1]::uuid[], array['\xaa']::bytea[]
 select is((select count(*) from public.audit_log where action = 'staff.pin_collision' and tenant_id = :TA
            and ts > now() - interval '24 hours' and after -> 'location_ids' ? 'a1a1a1a1-0000-7000-8000-000000000001'), 10::bigint,
           'ten collisions at Centro today');
-select is(pg_temp.set_pin(:LUIS, :U2, array[:A1, :A2]::uuid[], array['\x61', '\x62']::bytea[]), 'wait:86400',
+-- Pablo manages every location of A and has no collision of his own
+insert into public.app_user (id, name) values (:U7, 'Pablo');
+insert into public.membership (tenant_id, user_id, role, location_ids, all_locations) values (:TA, :U7, 'manager', null, true);
+select is(pg_temp.set_pin(:LUIS, :U7, array[:A1, :A2]::uuid[], array['\x61', '\x62']::bytea[]), 'wait:86400',
           'so every manager waits to set a PIN there, also one with no collision of their own');
-select is(pg_temp.set_pin(:LUIS, :U2, array[:A2]::uuid[], array['\x62']::bytea[]), 'set:0', 'at Polanco they still may');
+select is(pg_temp.set_pin(:LUIS, :U7, array[:A2]::uuid[], array['\x62']::bytea[]), 'set:0', 'at Polanco they still may');
 update public.staff set is_active = false where id = :MIA;
-select is(pg_temp.reactivate(:MIA, :U2), 'reactivated:0', 'and re-activate Mía, whose PIN is at Polanco only');
-select is((select r.outcome from app.set_pin_lookups(:TA, :LUIS, :U2, array[:A1]::uuid[], array['\x61']::bytea[], 5, '24 hours', 11) r), 'set',
-          'the cap per location is a setting');
+select is(pg_temp.reactivate(:MIA, :U7), 'reactivated:0', 'and re-activate Mía, whose PIN is at Polanco only');
+select is((select r.outcome || ':' || r.retry_after from app.set_pin_lookups(:TA, :LUIS, :U7, array[:A2]::uuid[], array['\x63']::bytea[], 5, '24 hours', 1) r),
+          'wait:86400', 'a lower cap per location is a setting');
+
+-- the owner is never locked out by the managers: the cap per location does not hold Jorge back,
+-- his own limit does, and his collisions are counted and logged like anyone's
+select is(pg_temp.set_pin(:LUIS, :U2, array[:A1, :A2]::uuid[], array['\x61', '\x62']::bytea[]), 'set:0',
+          'the owner sets a PIN at Centro while every manager waits there');
+select is(pg_temp.set_pin(:LUIS, :U2, array[:A1]::uuid[], array['\xaa']::bytea[]) || pg_temp.set_pin(:LUIS, :U2, array[:A1]::uuid[], array['\xaa']::bytea[])
+          || pg_temp.set_pin(:LUIS, :U2, array[:A1]::uuid[], array['\xaa']::bytea[]) || pg_temp.set_pin(:LUIS, :U2, array[:A1]::uuid[], array['\xaa']::bytea[])
+          || pg_temp.set_pin(:LUIS, :U2, array[:A1]::uuid[], array['\xaa']::bytea[]),
+          'pin_taken:0pin_taken:0pin_taken:0pin_taken:0pin_taken:0', 'his collisions are answered');
+select is(pg_temp.collisions(:U2), 5::bigint, 'and logged');
+select is((select count(*) from public.audit_log where action = 'staff.pin_collision' and tenant_id = :TA
+           and ts > now() - interval '24 hours' and after -> 'location_ids' ? 'a1a1a1a1-0000-7000-8000-000000000001'), 15::bigint,
+          'and counted at Centro, where the managers keep waiting');
+update public.staff set is_active = false where id = :MIA;
+select is(pg_temp.set_pin(:LUIS, :U2, array[:A1]::uuid[], array['\x64']::bytea[]) || ' ' || pg_temp.reactivate(:MIA, :U2), 'wait:86400 wait:86400',
+          'after five he waits like a manager would');
+select is(pg_temp.lookups(:LUIS), '61,62', 'nothing was set while he waited');
 
 select * from finish();
 rollback;

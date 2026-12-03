@@ -75,17 +75,21 @@ $$;
 --     manager sets there is answered 'wait' (retry_after seconds), colliding or not: while
 --     waiting the answer tells nothing about which PINs are used. The cap per location keeps
 --     the team's PINs safe from several managers taking turns;
+--   - an owner of the tenant keeps the limit per person but is never held back by the cap per
+--     location, so managers hitting PINs cannot lock the owner out of changing PINs; the owner's
+--     collisions are still logged and count towards the cap of every location concerned;
+--   - the limits can be made stricter, never looser: p_max 1 to 5, p_location_max 1 to 10,
+--     p_window 24 hours to 30 days, never null (else 22023, before anything is read or counted);
 --   - one call of a manager, and one call per location, at a time (locks until commit, the
 --     manager's first, then the locations in uuid order), so parallel calls cannot pass a limit;
 --   - a collision is answered as a value, never an exception, so the log row commits with it.
 -- TODO: the backend must commit the transaction after 'pin_taken' (and write nothing else in
 -- it): a rollback removes the log row, and with it the collision from both counts.
--- The direct way around the count is closed too: the backend cannot write pin_lookup
--- (column grants below) nor re-activate a person who has a PIN lookup (app.staff_push_active).
--- TODO: linking a person to a location with a lookup (an insert into staff_location, or a link
--- deleted and inserted again) is still an uncounted collision check: a 23505 on
--- staff_location_pin_key tells the caller that someone there uses that PIN. Insert links without
--- a lookup and set it with app.set_pin_lookups, then revoke insert (pin_lookup) from service_role.
+-- The direct ways around the count are closed too (grants and trigger at the end of this part):
+-- the backend cannot write pin_lookup, in an update or an insert (a link is inserted without a
+-- lookup, and one deleted and inserted again comes back without one), cannot move a link to
+-- another person or location (guard_fixed_columns), and cannot re-activate a person who has a
+-- PIN lookup (app.staff_push_active).
 
 -- Who may answer "a colleague uses that PIN": a member of the tenant whose role holds
 -- staff.manage, scoped to every location given.
@@ -107,7 +111,22 @@ begin
 end
 $$;
 
--- Takes the locks and answers how long the manager waits: 0 when they may try.
+-- The limits a caller may pass: as strict as the defaults or stricter, never null.
+create function app.check_pin_limits(p_max int, p_window interval, p_location_max int) returns void
+language plpgsql immutable set search_path = ''
+as $$
+begin
+  if p_max is null or p_max not between 1 and 5
+     or p_location_max is null or p_location_max not between 1 and 10
+     or p_window is null or p_window not between interval '24 hours' and interval '30 days' then
+    raise exception 'PIN limits are p_max 1 to 5, p_window 24 hours to 30 days, p_location_max 1 to 10'
+      using errcode = '22023';
+  end if;
+end
+$$;
+
+-- Takes the locks and answers how long the manager waits: 0 when they may try. An owner of the
+-- tenant is held back by their own collisions only, never by the cap per location.
 create function app.pin_collision_wait(
   p_tenant_id uuid, p_set_by uuid, p_location_ids uuid[], p_max int, p_window interval, p_location_max int
 ) returns int
@@ -115,6 +134,9 @@ language plpgsql set search_path = ''
 as $$
 declare
   since constant timestamptz := now() - p_window;
+  is_owner constant boolean := exists (
+    select 1 from public.membership m
+    where m.tenant_id = p_tenant_id and m.user_id = p_set_by and m.role = 'owner');
   place uuid;
   mine_clear_at timestamptz;
   places_clear_at timestamptz;
@@ -130,13 +152,15 @@ begin
     where a.tenant_id = p_tenant_id and a.action = 'staff.pin_collision' and a.actor_user_id = p_set_by
       and a.ts > since) h
   where h.n >= p_max and h.rn = h.n - p_max + 1;
-  select max(h.ts) into places_clear_at from (
-    select a.ts, count(*) over (partition by x.id) n, row_number() over (partition by x.id order by a.ts) rn
-    from unnest(p_location_ids) x (id)
-    join public.audit_log a
-      on a.tenant_id = p_tenant_id and a.action = 'staff.pin_collision' and a.ts > since
-     and (a.after -> 'location_ids') ? x.id::text) h
-  where h.n >= p_location_max and h.rn = h.n - p_location_max + 1;
+  if not is_owner then
+    select max(h.ts) into places_clear_at from (
+      select a.ts, count(*) over (partition by x.id) n, row_number() over (partition by x.id order by a.ts) rn
+      from unnest(p_location_ids) x (id)
+      join public.audit_log a
+        on a.tenant_id = p_tenant_id and a.action = 'staff.pin_collision' and a.ts > since
+       and (a.after -> 'location_ids') ? x.id::text) h
+    where h.n >= p_location_max and h.rn = h.n - p_location_max + 1;
+  end if;
   if mine_clear_at is null and places_clear_at is null then
     return 0;
   end if;
@@ -175,6 +199,9 @@ create index audit_log_pin_collision_idx on public.audit_log (tenant_id, ts) whe
 -- given. Removing collides with nobody, so it is never counted nor held back. Call it before
 -- writing the person's other PIN columns (staff.pin_*), and write them only when the outcome is
 -- 'set'; on 'pin_taken' or 'wait' write nothing else and commit, so that the log row stays.
+-- TODO: the API must pass as p_set_by (and as p_by of app.reactivate_staff) the user of the
+-- verified session, never an id taken from the request body: the scope and both limits are
+-- checked and counted for that user, so a forged id would borrow someone else's rights and count.
 create function app.set_pin_lookups(
   p_tenant_id uuid, p_staff_id uuid, p_set_by uuid, p_location_ids uuid[], p_pin_lookups bytea[],
   p_max int default 5, p_window interval default '24 hours', p_location_max int default 10,
@@ -193,6 +220,7 @@ begin
   if p_set_by is null then
     raise exception 'a PIN is set by someone (p_set_by)' using errcode = '22023';
   end if;
+  perform app.check_pin_limits(p_max, p_window, p_location_max);
   if n = 0 or n <> coalesce(cardinality(lookups), 0) then
     raise exception 'one PIN lookup per location, at least one' using errcode = '22023';
   end if;
@@ -250,6 +278,8 @@ grant execute on function app.set_pin_lookups(uuid, uuid, uuid, uuid[], bytea[],
 -- One with lookups is counted like a PIN being set: 'wait' while p_by waits, 'pin_taken' (logged,
 -- the person stays archived) when a colleague took one of the PINs meanwhile; then set a new PIN
 -- or remove it with app.set_pin_lookups and re-activate again. Commit after every answer.
+-- p_by must manage staff at every location the person is linked to, PIN or not (a person linked
+-- to no location: at every location of the tenant).
 create function app.reactivate_staff(
   p_tenant_id uuid, p_staff_id uuid, p_by uuid,
   p_max int default 5, p_window interval default '24 hours', p_location_max int default 10,
@@ -259,22 +289,29 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   active boolean;
+  linked uuid[];
   places uuid[];
   lookups bytea[];
   wait_s int;
   failed_constraint text;
   taken uuid[];
 begin
+  perform app.check_pin_limits(p_max, p_window, p_location_max);
   perform app.check_pin_setter(p_tenant_id, p_by, '{}');
   select s.is_active into active from public.staff s where s.tenant_id = p_tenant_id and s.id = p_staff_id;
   if active is null then
     raise exception 'staff % is not a person of tenant %', p_staff_id, p_tenant_id using errcode = 'P0002';
   end if;
+  select array_agg(sl.location_id) into linked
+  from public.staff_location sl where sl.tenant_id = p_tenant_id and sl.staff_id = p_staff_id;
+  if linked is null then
+    select coalesce(array_agg(l.id), '{}') into linked from public.location l where l.tenant_id = p_tenant_id;
+  end if;
+  perform app.check_pin_setter(p_tenant_id, p_by, linked);
   select array_agg(sl.location_id order by sl.location_id), array_agg(sl.pin_lookup order by sl.location_id)
     into places, lookups
   from public.staff_location sl
   where sl.tenant_id = p_tenant_id and sl.staff_id = p_staff_id and sl.pin_lookup is not null;
-  perform app.check_pin_setter(p_tenant_id, p_by, places);
   outcome := 'reactivated';
   retry_after := 0;
   if active then
@@ -332,11 +369,18 @@ begin
 end
 $$;
 
--- The backend may still link people to locations, archive them (the mirror column) and update
--- the rest of a link, but not write pin_lookup around the function.
-revoke update on public.staff_location from service_role;
-grant update (id, tenant_id, staff_id, location_id, staff_is_active, created_at, updated_at, version)
+-- The backend may still link people to locations, unlink them (delete), archive them (the mirror
+-- column) and update the rest of a link, but not write pin_lookup around the function: neither
+-- in an update nor in an insert, where a 23505 on staff_location_pin_key would tell it, uncounted,
+-- that someone there uses that PIN. A link deleted and inserted again comes back without a PIN.
+revoke update, insert on public.staff_location from service_role;
+grant update (id, tenant_id, staff_id, location_id, staff_is_active, created_at, updated_at, version),
+      insert (id, tenant_id, staff_id, location_id, staff_is_active, created_at, updated_at, version)
   on public.staff_location to service_role;
+-- A link and its PIN stay with the person and the location they were written for: moving a link
+-- that carries a lookup to a colleague or another location would test that PIN there uncounted.
+create trigger guard_fixed_columns before update on public.staff_location
+  for each row execute function app.guard_fixed_columns('staff_id', 'location_id');
 
 -- 3. A device id stays with the tenant and the location it was paired to (TM-274) --------------------
 -- pos_device.id is the id the device made for itself and the primary key, so it is already

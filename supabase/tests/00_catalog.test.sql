@@ -231,11 +231,12 @@ select ok(has_table_privilege('service_role', 'public.pos_device', 'select')
           and has_table_privilege('service_role', 'public.pos_device', 'update')
           and not has_table_privilege('service_role', 'public.pos_device', 'delete')
           and has_table_privilege('service_role', 'public.staff_location', 'select')
-          and has_table_privilege('service_role', 'public.staff_location', 'insert')
+          and has_column_privilege('service_role', 'public.staff_location', 'location_id', 'insert')
+          and not has_column_privilege('service_role', 'public.staff_location', 'pin_lookup', 'insert')
           and has_table_privilege('service_role', 'public.staff_location', 'delete')
           and has_column_privilege('service_role', 'public.staff_location', 'staff_is_active', 'update')
           and not has_column_privilege('service_role', 'public.staff_location', 'pin_lookup', 'update'),
-          'service_role never deletes a device and changes a PIN lookup only through the function');
+          'service_role never deletes a device and writes a PIN lookup only through the function');
 -- TM-122: stock on hand is the ledger's sum; the backend writes only when it was last counted
 select ok(has_table_privilege('service_role', 'public.stock_level', 'select')
           and not has_table_privilege('service_role', 'public.stock_level', 'insert')

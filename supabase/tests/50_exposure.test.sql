@@ -97,7 +97,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_push_key:guard_fixed_columns',
             'pos_shift:guard_fact_update,touch_sync',
             'staff:staff_push_active',
-            'staff_location:staff_location_mirror_active',
+            'staff_location:guard_fixed_columns,staff_location_mirror_active',
             'stock_movement:no_row_mutation,no_truncate,stock_level_add',
             'sync_change:guard_fixed_columns,touch_sync',
             'sync_counter:guard_sync_counter,no_row_delete,no_truncate',
