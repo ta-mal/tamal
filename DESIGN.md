@@ -38,35 +38,35 @@ colors:
   mod-alertas: "#FFC9B8"
 typography:
   display:
-    fontFamily: "Bricolage Grotesque, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
     fontSize: "38px"
     fontWeight: 700
     lineHeight: 1.05
     letterSpacing: "-0.03em"
   figure:
-    fontFamily: "Bricolage Grotesque, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "44px"
-    fontWeight: 700
+    fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, monospace"
+    fontSize: "42px"
+    fontWeight: 600
     lineHeight: 1
-    letterSpacing: "-0.04em"
+    letterSpacing: "-0.03em"
     fontFeature: "tnum"
   headline:
-    fontFamily: "Bricolage Grotesque, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
     fontSize: "24px"
     fontWeight: 700
     lineHeight: 1.1
     letterSpacing: "-0.03em"
   title:
-    fontFamily: "Bricolage Grotesque, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
     fontSize: "21px"
     fontWeight: 700
     lineHeight: 1.15
     letterSpacing: "-0.03em"
   figure-sm:
-    fontFamily: "Bricolage Grotesque, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, monospace"
     fontSize: "20px"
-    fontWeight: 700
-    letterSpacing: "-0.02em"
+    fontWeight: 600
+    letterSpacing: "-0.03em"
     fontFeature: "tnum"
   body:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
@@ -220,7 +220,7 @@ Built on shadcn/ui and Tailwind v4. Tokens deliberately use shadcn CSS variable 
 - Cobalt shell, glazed inset panel, white cards: three layers, always in that order.
 - Module colours as small squares (12px, 4px corners), never as fills behind text.
 - One loss colour reserved for pesos being lost.
-- Bricolage Grotesque for titles and every money figure, Geist for everything else, tabular numerals everywhere numbers align.
+- Geist for titles and text, Geist Mono for every money figure and numeric table cell, tabular numerals everywhere numbers align.
 - Rolling digits as the signature move; charts rise staggered once.
 - Service-floor legibility: 16px body, 56px primary POS targets, nothing colour-only.
 
@@ -262,24 +262,24 @@ A cool, glazed palette: one saturated cobalt, blue-tinted neutrals, and warm Tal
 
 ## Typography
 
-**Display Font:** Bricolage Grotesque (with ui-sans-serif, system-ui)
-**Body Font:** Geist (with ui-sans-serif, system-ui)
+**Display and Body Font:** Geist (with ui-sans-serif, system-ui)
+**Figure Font:** Geist Mono (with ui-monospace, SFMono-Regular)
 
-**Character:** Bricolage brings the warmth of painted signage to titles and figures, set tight (-0.03 to -0.04em) and heavy (700). Geist, shadcn's default, keeps the working text neutral and crisp. Geist was chosen because the project committed to shadcn. The showcase loads both from Google Fonts; the app must self-host them.
+**Character:** One family, two voices, pinned by the owner (Arturo). Geist (shadcn's default) carries titles at 700 with tight tracking (-0.03em) and working text at 400-600. Geist Mono carries money and measurements: KPI figures, totals, alert amounts, tile prices, chart values and numeric table cells, so columns line up like a spreadsheet and the rolling digits keep a fixed width. The showcase loads both from Google Fonts; the app must self-host them.
 
 ### Hierarchy
 - **Display** (700, 38px, 1.05): the page greeting ("Buenas tardes, así va tu día"). 30px on phone.
-- **Figure** (700, 44px, 1, tabular): the live KPI figures. 34px on phone; the POS total uses 40px.
+- **Figure** (Geist Mono 600, 42px, 1, -0.03em): the live KPI figures. 34px on phone; the POS total uses 38px.
 - **Headline** (700, 24px): the POS order header ("Mesa 7").
 - **Title** (700, 21px): card titles.
-- **Figure Small** (700, 20-22px, tabular): peso amounts in alerts, prices on POS tiles.
+- **Figure Small** (Geist Mono 600, 19-21px): peso amounts in alerts, prices on POS tiles. Numeric table cells use Geist Mono at body-small size.
 - **Body** (400, 16px, 1.5): default text, inputs, POS order lines, nav. Prose capped at 68ch.
 - **Body Small** (400-600, 15px): tables, buttons, alert titles, the tamalito.
 - **Label** (500, 14px): KPI labels, tabs, field labels (600), card subtitles.
 - **Caption** (500-600, 13px): badges, table headers, chart values, secondary lines. Nothing smaller in product UI except the 12px nav pill and phone tab labels.
 
 ### Named Rules
-**The Every Peso In Bricolage Rule.** Any money figure that matters (KPIs, totals, alert amounts, tile prices) is Bricolage 700 with tabular numerals. Table cells stay Geist but keep tabular numerals.
+**The Every Peso In Mono Rule.** Every money figure and numeric cell (KPIs, totals, alert amounts, tile prices, chart values, table numbers) is Geist Mono. Names and prose are never mono.
 
 **The Reading Glasses Rule.** Body text is 16px, working text never below 13px, so an owner of 50 reads it without glasses.
 
@@ -355,7 +355,7 @@ Every live figure (KPIs, the POS total) is a row of digit windows; each digit is
 Bars rise staggered once when scrolled into view (scaleY from the base, 0.7s, 60ms stagger) from a visible default. Today's bar is Cobalt with the glaze highlight and a cobalt value; past days are Cobalt Glaze. The chart carries a text alternative with every value.
 
 ### POS Tiles and Tables
-- **Tile:** 112px minimum, 14px corners, a white glaze gradient over its face, inset highlight plus Card shadow, item name Geist 600 17px, price Bricolage 700 22px. A category may tint its tiles (tacos use Pale Yellow with Ochre Line). Press scales to 0.97. Sold out: Grout Grey, no shadow, and a written reason ("Se acabó el aguacate").
+- **Tile:** 112px minimum, 14px corners, a white glaze gradient over its face, inset highlight plus Card shadow, item name Geist 600 17px, price Geist Mono 600 21px. A category may tint its tiles (tacos use Pale Yellow with Ochre Line). Press scales to 0.97. Sold out: Grout Grey, no shadow, and a written reason ("Se acabó el aguacate").
 - **Table selector:** 64px chips; the active one becomes Cobalt and lifts (see The One Lifted Rule).
 - **Order column:** Tile White, lines with a 36px quantity chip, the total as a rolling figure, two large buttons always visible.
 
@@ -367,13 +367,13 @@ The AI assistant's hint card: Ink background, light text, a 40px Talavera Yellow
 ### Do:
 - **Do** use the shadcn variable names for every token so the values drop into Tailwind v4 `@theme`; add new Tamal tokens beside them, not instead of them.
 - **Do** keep the three layers: Cobalt shell, Glazed Panel, Tile White cards.
-- **Do** set every money figure that matters in Bricolage 700 with tabular numerals, and roll live figures digit by digit.
+- **Do** set every money figure and numeric cell in Geist Mono, and roll live figures digit by digit.
 - **Do** make every primary POS action at least 56px tall.
 - **Do** pair every colour signal with a word or icon: badges carry text, sold-out tiles say why.
 - **Do** keep POS motion to tap feedback (press scale, the lift of the active table, the total rolling); save entrances for the ERP.
 - **Do** honour reduced motion: figures and charts land instantly.
 - **Do** write UI copy in Mexican Spanish with tú ("Se te acabó el aguacate en Centro"); code and this file stay in English.
-- **Do** self-host Bricolage Grotesque and Geist in the app.
+- **Do** self-host Geist and Geist Mono in the app.
 
 ### Don't:
 - **Don't** use Loss Red for anything that is not pesos being lost: not decoration, not errors, not destructive buttons.

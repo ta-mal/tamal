@@ -6,7 +6,7 @@
 <title>Tamal · Mundo visual</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* Tokens use shadcn/ui variable names so the same values drop into Tailwind v4 @theme. */
 :root{
@@ -27,7 +27,8 @@
   --shadow-card:0 1px 2px rgba(16,24,40,.04),0 6px 16px -8px rgba(16,24,40,.12);
   --shadow-lift:0 2px 4px rgba(16,24,40,.06),0 14px 24px -12px rgba(16,24,40,.32);
   --highlight:inset 0 1px 0 rgba(255,255,255,.22);
-  --font-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --font-display:Geist,ui-sans-serif,system-ui,sans-serif;
+  --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,monospace;
   --font-sans:Geist,ui-sans-serif,system-ui,sans-serif;
   --ease-out:cubic-bezier(.16,1,.3,1);
 }
@@ -39,6 +40,7 @@ input,button,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:var(--radius-xs)}
 .side :focus-visible,.shell-dark :focus-visible{outline-color:#FFE07A}
 .num{font-variant-numeric:tabular-nums}
+.mono,td.r{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
 .icon{width:18px;height:18px;stroke-width:2;flex:none}
 h1,h2,h3{font-family:var(--font-display);letter-spacing:-.03em;text-wrap:balance}
 
@@ -89,13 +91,14 @@ h1,h2,h3{font-family:var(--font-display);letter-spacing:-.03em;text-wrap:balance
 .fig{padding:18px 22px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .fig+.fig{border-left:1px solid var(--border)}
 .fig .lbl{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted-foreground);font-weight:500}
-.fig .val{font:700 44px/1 var(--font-display);letter-spacing:-.04em}
+.fig .val{font:600 42px/1 var(--font-mono);letter-spacing:-.03em}
 .fig.loss .val{color:var(--loss)}
 .fig .badge{align-self:flex-start}
 
 /* Rolling digits: the signature move */
 .roll{display:inline-flex;overflow:hidden;line-height:1;height:1em}
 .roll .d{display:inline-block;height:1em;overflow:hidden}
+.roll .p{margin-inline:-.17em} /* mono punctuation is a full cell wide; tighten it like proportional figures */
 .roll .s{display:flex;flex-direction:column}
 .roll .s span{height:1em;display:block;text-align:center}
 
@@ -109,7 +112,7 @@ h1,h2,h3{font-family:var(--font-display);letter-spacing:-.03em;text-wrap:balance
 .bars{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;align-items:end;height:200px;border-bottom:1px solid var(--border)}
 .bar{position:relative;background:var(--accent);border-radius:8px 8px 3px 3px;transform-origin:bottom}
 .bar.today-bar{background:var(--primary);box-shadow:var(--highlight)}
-.bar span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:600;color:var(--muted-foreground);white-space:nowrap}
+.bar span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font:500 13px var(--font-mono);font-weight:600;color:var(--muted-foreground);white-space:nowrap}
 .bar.today-bar span{color:var(--primary)}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;margin-top:8px;font-size:13px;color:var(--muted-foreground);text-align:center}
 
@@ -119,7 +122,7 @@ h1,h2,h3{font-family:var(--font-display);letter-spacing:-.03em;text-wrap:balance
 .al-ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#fff;box-shadow:var(--highlight)}
 .al p{font-size:15px;font-weight:600}
 .al small{font-size:13px;color:var(--muted-foreground)}
-.al strong{font:700 20px var(--font-display);letter-spacing:-.02em;color:var(--loss)}
+.al strong{font:600 19px var(--font-mono);letter-spacing:-.03em;color:var(--loss)}
 
 table{width:100%;border-collapse:collapse;font-size:15px}
 th{text-align:left;font-size:13px;color:var(--muted-foreground);font-weight:500;padding:10px 16px;background:var(--muted);border-block:1px solid var(--border);white-space:nowrap}
@@ -161,7 +164,7 @@ td:first-child{font-weight:500;white-space:nowrap}
 .tacos .tile{--face:#FFF4CC;--edge:#EED98A}
 .tile:active{transform:scale(.97)}
 .tile b{font-size:17px;font-weight:600;line-height:1.2}
-.tile span{font:700 22px var(--font-display);letter-spacing:-.02em}
+.tile span{font:600 21px var(--font-mono);letter-spacing:-.03em}
 .tile.out{background:var(--secondary);color:var(--muted-foreground);box-shadow:none;cursor:not-allowed}
 .tile.out em{font-style:normal;font-size:13px;font-weight:600;color:var(--foreground)}
 .order{display:flex;flex-direction:column;border-left:1px solid var(--border);background:var(--card)}
@@ -175,7 +178,7 @@ td:first-child{font-weight:500;white-space:nowrap}
 .order-ft{padding:16px 18px 18px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:10px}
 .total{display:flex;justify-content:space-between;align-items:baseline}
 .total span{color:var(--muted-foreground);font-weight:500}
-.total strong{font:700 40px/1 var(--font-display);letter-spacing:-.04em}
+.total strong{font:600 38px/1 var(--font-mono);letter-spacing:-.03em}
 .order-ft .row{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}
 .order-ft .btn{white-space:nowrap;padding:0 14px}
 
@@ -188,7 +191,7 @@ td:first-child{font-weight:500;white-space:nowrap}
 .sw div{padding:8px 10px}.sw b{display:block;font-weight:600}.sw code{color:var(--muted-foreground);font-size:12px}
 .type-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--border)}
 .type-row:last-child{border:0}
-.type-row code{color:var(--muted-foreground);font-size:12px;white-space:nowrap}
+.type-row code{font-family:var(--font-mono);color:var(--muted-foreground);font-size:12px;white-space:nowrap}
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
 .field label{font-size:14px;font-weight:600}
 .input{height:42px;border-radius:var(--radius-sm);border:1px solid var(--input);background:var(--card);padding:0 12px;font-size:16px;box-shadow:var(--shadow-sm);caret-color:var(--primary);transition:border-color .15s,box-shadow .15s}
@@ -287,7 +290,7 @@ td:first-child{font-weight:500;white-space:nowrap}
       <section class="card c7" aria-labelledby="h-dishes" style="overflow:hidden">
         <div class="card-hd"><h2 id="h-dishes">Platillos de hoy</h2>
           <div class="tabs" role="tablist"><button role="tab" aria-selected="true">Hoy</button><button role="tab" aria-selected="false">Semana</button><button role="tab" aria-selected="false">Mes</button></div></div>
-        <table class="num">
+        <table>
           <thead><tr><th>Platillo</th><th class="r"><button>Vendidos<i data-lucide="arrow-down" class="icon" style="width:14px;height:14px"></i></button></th><th class="r hide-sm">Costo</th><th class="r hide-sm">Precio</th><th class="r">Margen</th><th class="hide-sm">Estado</th></tr></thead>
           <tbody>
             <tr><td>Taco al pastor</td><td class="r">412</td><td class="r hide-sm">$7.80</td><td class="r hide-sm">$22.00</td><td class="r">64.5%</td><td class="hide-sm"><span class="badge b-ok">Bien</span></td></tr>
@@ -363,9 +366,9 @@ td:first-child{font-weight:500;white-space:nowrap}
           </div>
         </div>
         <div class="card tok" style="grid-column:span 5">
-          <div class="type-row"><span style="font:700 38px/1.05 var(--font-display);letter-spacing:-.035em">Así va tu día</span><code>Bricolage 700 · 38</code></div>
-          <div class="type-row"><span style="font:700 21px var(--font-display);letter-spacing:-.02em">Lo que te está costando</span><code>Bricolage 700 · 21</code></div>
-          <div class="type-row"><span class="num" style="font:700 44px/1 var(--font-display);letter-spacing:-.04em">$48,320</span><code>Cifra · tabular</code></div>
+          <div class="type-row"><span style="font:700 38px/1.05 var(--font-display);letter-spacing:-.035em">Así va tu día</span><code>Geist 700 · 38</code></div>
+          <div class="type-row"><span style="font:700 21px var(--font-display);letter-spacing:-.02em">Lo que te está costando</span><code>Geist 700 · 21</code></div>
+          <div class="type-row"><span class="num" style="font:600 42px/1 var(--font-mono);letter-spacing:-.03em">$48,320</span><code>Geist Mono 600 · 42</code></div>
           <div class="type-row"><span style="font-size:16px">Se te acabó el aguacate en Centro</span><code>Geist 400 · 16</code></div>
           <div class="type-row"><span style="font-size:14px;color:var(--muted-foreground)">Factura de hoy</span><code>Geist · 14 muted</code></div>
         </div>
@@ -412,7 +415,7 @@ function mountRoll(el){
       for (let i=0;i<20;i++){ const n=document.createElement('span'); n.textContent=i%10; s.appendChild(n); }
       s.style.transform = `translateY(-${ch}em)`; s.dataset.v = ch;
       d.appendChild(s);
-    } else d.textContent = ch;
+    } else { d.textContent = ch; if (/[.,]/.test(ch)) d.className = 'd p'; }
     box.appendChild(d);
   }
   el.appendChild(box);
