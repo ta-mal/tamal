@@ -29,6 +29,9 @@ PendingHandler = Callable[[AgentRequest, PendingAction], AgentResponse]
 """Answers a tap on a pending change's button (pc:<id>:<verb>): the confirmation service."""
 
 UNAVAILABLE = "No pude consultar eso ahora, inténtalo en un momento."
+FORBIDDEN = (
+    "Tu puesto no tiene acceso a esa información. Si la necesitas, pídesela al dueño o al gerente."
+)
 
 
 def answer(
@@ -59,7 +62,8 @@ def answer(
 
 def _template(match: Match, locations: Mapping[UUID, str], rpc: RpcCall) -> AgentResponse:
     # A token without app_role (or a role without the read permission) gets forbidden from the read
-    # RPCs (TM-277), never an empty answer, so it ends in the fallback below, not in no_data.
+    # RPCs (TM-277), never an empty answer: it gets its own refusal message, not no_data or the
+    # try-again fallback.
     try:
         RPCS[match.rpc].args.model_validate(match.args)
         envelope = rpc(match.rpc, match.args)
@@ -67,6 +71,8 @@ def _template(match: Match, locations: Mapping[UUID, str], rpc: RpcCall) -> Agen
             return _reply(render(match.rpc, match.args, envelope, locations), "template")
         if envelope.error is not None and envelope.error.code == RpcErrorCode.no_data:
             return _reply(no_data(match.rpc, match.args), "template")
+        if envelope.error is not None and envelope.error.code == RpcErrorCode.forbidden:
+            return _reply(TextMsg(kind="text", text=FORBIDDEN), "template")
         logger.error("rpc %s failed: %s", match.rpc, envelope.error)
     except Exception:
         # an RPC, transport or shape failure: the broker would call the same RPCs

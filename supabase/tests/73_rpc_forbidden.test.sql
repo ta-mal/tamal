@@ -137,7 +137,7 @@ select is(pg_temp.asked($$api.get_top_dishes('"last_30d"', 'margin_pct')$$),
 select is(pg_temp.asked($$api.get_top_dishes('"last_30d"', 'revenue')$$),
           'role kitchen may not read this (needs reports.read)', 'top dishes by revenue need reports.read only');
 select is(pg_temp.asked($$api.get_dish_margin('tacos al pastor')$$),
-          'role kitchen may not read this (needs costing.read)', 'a dish margin needs costing.read');
+          'role kitchen may not read this (needs reports.read, costing.read)', 'a dish margin needs reports.read (it ranks dish names by sales) and costing.read');
 select is(pg_temp.asked($$api.get_data_status()$$),
           'role kitchen may not read this (needs reports.read, costing.read)', 'the data status needs reports.read and costing.read');
 

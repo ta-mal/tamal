@@ -7,7 +7,7 @@
 -- read "no hay ventas cargadas" or an empty alert list, and a cashier got no_data. Each RPC now
 -- asks app.read_forbidden first, before its argument and location checks (those would tell a
 -- refused caller what exists), for the permissions of the tables its answer is built from:
---   reports.read   sales, tickets, payments, imports: every RPC but get_dish_margin and get_cost_alerts
+--   reports.read   sales, tickets, payments, imports: every RPC but get_cost_alerts (get_dish_margin ranks dish names by sales)
 --   costing.read   recipes, prices, dish costs: the cost RPCs, and compare_* of food_cost_pct and
 --                  get_top_dishes by margin or margin_pct
 --   inventory.read the ingredients: get_dish_margin (its cost drivers), get_cost_alerts, get_data_status
@@ -571,7 +571,7 @@ declare
   drivers jsonb;
   flags jsonb := '[]';
 begin
-  forbidden := app.read_forbidden(array['costing.read', 'inventory.read']);
+  forbidden := app.read_forbidden(array['reports.read', 'costing.read', 'inventory.read']);
   if forbidden is not null then
     return forbidden;
   end if;
