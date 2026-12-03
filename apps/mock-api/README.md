@@ -4,9 +4,12 @@ Every endpoint of the Tamal contract, answered with the demo restaurant ("Taquer
 one location, an ordinary Tuesday). Build the app against this until the real API exists.
 
 ```bash
-uv run uvicorn tamal_mock_api.app:app --port 8600 --reload
+TAMAL_ENV=development uv run uvicorn tamal_mock_api.app:app --port 8600 --reload
 open http://127.0.0.1:8600/docs
 ```
+
+It refuses to start unless `TAMAL_ENV=development`: its device tokens, pairing codes and
+signing secret are fixed and public, so it must never be deployed.
 
 What it does:
 

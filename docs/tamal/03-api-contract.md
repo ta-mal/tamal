@@ -47,7 +47,7 @@ no station ever received.
 | The PIN sums as code, and their test cases | `tamal_contracts/pin.py`, `packages/api-contracts/vectors/pin.json` |
 
 ```bash
-uv run uvicorn tamal_mock_api.app:app --port 8600     # then open http://127.0.0.1:8600/docs
+TAMAL_ENV=development uv run uvicorn tamal_mock_api.app:app --port 8600     # then open http://127.0.0.1:8600/docs
 uv run python -m tamal_mock_api.export_openapi         # rewrite the OpenAPI file
 uv run python -m tamal_mock_api.export_openapi --check # fail if it is stale (CI runs this as a test)
 pnpm generate:api                                      # then rewrite the TypeScript types (a test fails if they are stale)
@@ -491,7 +491,9 @@ push answers `413` and nothing is stored). The answer has one result per documen
 `merged`, `unchanged`, `rejected`). It has no cursor (section 5.5). The counts are the most
 the models take; the size is what a device plans for. Two hundred orders of a long service
 can pass a megabyte, so a device fills a push by size, keeps well under the limit, and sends
-the rest in the next one.
+the rest in the next one. One document is at most 256 KiB as JSON (`MAX_DOCUMENT_BYTES`,
+262,144 bytes): a bigger one comes back `rejected` with code `invalid`, unread, and the rest of
+the push is merged. The server counts the bytes it reads, not only the `Content-Length` header.
 
 ### 5.1 How documents merge
 

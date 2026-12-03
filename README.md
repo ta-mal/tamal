@@ -37,7 +37,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pytest
 uv run uvicorn mermia_api.main:app --reload   # local API at http://127.0.0.1:8000/health
-uv run uvicorn tamal_mock_api.app:app --port 8600   # Tamal mock API, docs at http://127.0.0.1:8600/docs
+TAMAL_ENV=development uv run uvicorn tamal_mock_api.app:app --port 8600   # Tamal mock API, docs at http://127.0.0.1:8600/docs
 ```
 
 Or run all checks at once: `.claude/skills/check/check.sh` (`/check` in Claude Code).

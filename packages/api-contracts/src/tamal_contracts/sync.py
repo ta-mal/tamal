@@ -34,6 +34,9 @@ Cursor = str  # opaque: only ever echo back what the server gave you
 # The largest body a push may have: 1 MiB. Beyond it the answer is `413`, whatever the
 # number of documents. A device keeps well below it and sends the rest in the next push.
 MAX_PUSH_BYTES = 1_048_576
+# The largest one pushed document may be, as JSON: 256 KiB. A bigger one comes back `rejected`
+# with code `invalid` before the models read it, and the rest of the push is merged as usual.
+MAX_DOCUMENT_BYTES = 262_144
 
 
 class PosSettings(Model):
@@ -230,12 +233,24 @@ def check_document[T: Model](
     """One pushed document, checked as if it had arrived on its own: the typed document, or a
     `rejected` result with code `invalid`. The message lists the failing fields and the rule
     each broke. It may name ids and field names the device sent (a line's id, an unknown
-    field), never free-text values such as names or notes."""
+    field), never free-text values such as names or notes. A document over
+    `MAX_DOCUMENT_BYTES` is rejected the same way, unread."""
+    text = json.dumps(raw)  # ASCII only, so its length is its size in bytes
+    doc_id = document_id(raw)
+    if len(text) > MAX_DOCUMENT_BYTES:
+        if doc_id is None:  # PushRequest only lets through documents with one
+            raise ValueError("every document needs a readable `id`")
+        return PushResult(
+            entity=entity,
+            id=doc_id,
+            outcome=PushOutcome.rejected,
+            code=PushRejection.invalid,
+            message=f"(document): larger than {MAX_DOCUMENT_BYTES} bytes",
+        )
     try:
         # JSON mode, exactly as the wire would have been checked (strict centavos, no floats).
-        return model.model_validate_json(json.dumps(raw))
+        return model.model_validate_json(text)
     except ValidationError as exc:
-        doc_id = document_id(raw)
         if doc_id is None:  # PushRequest only lets through documents with one
             raise
         errors = exc.errors(include_input=False, include_url=False, include_context=False)

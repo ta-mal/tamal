@@ -53,3 +53,9 @@ select app.require_permission('public.source', 'reports.read');
 -- pending changes and the audit log (class F: all-locations members only, as before)
 select app.require_permission('public.pending_change', 'reports.read');
 select app.require_permission('public.audit_log', 'reports.read');
+
+-- Open items for the real POS endpoints, about earlier migrations of this branch (kept here so
+-- those files are not edited):
+-- TODO: app.pairing_wait (20261202100500_pos_contract_v0_4.sql:174-196): the global 200-wrong-codes-in-10-minutes cap lets anyone block pairing for every tenant, and the global count is not locked against parallel requests.
+-- TODO: staff_location_pin_key (20261202100100_pos_tables.sql:314): a PIN collision tells the PIN setter a colleague's PIN; limit and log collisions.
+-- TODO: pos_device (20261202100100_pos_tables.sql:353) and verifier_key_salt (20261202100500_pos_contract_v0_4.sql:127-137): pairing must refuse a device id already paired to another tenant or location.

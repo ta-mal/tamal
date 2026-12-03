@@ -50,6 +50,7 @@ class PushContext:
     """Shifts that were closed on the server before this push, by id. `merge_push` adds the
     closed ones among the stored shifts it is given."""
 
+    # TODO: the real push endpoint must always pass device_id and proof_keys, never None.
     device_id: UUID | None = None
     """The device of the token. `merge_push` takes the request's when this is left out."""
 

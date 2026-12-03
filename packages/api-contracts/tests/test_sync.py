@@ -1,6 +1,7 @@
 """A push is checked one document at a time: a bad document never drops the good ones."""
 
 import datetime as dt
+import json
 from typing import Any
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from pydantic import ValidationError
 
 from tamal_contracts import pos as p
 from tamal_contracts.sync import (
+    MAX_DOCUMENT_BYTES,
     PushEntity,
     PushOutcome,
     PushRejection,
@@ -50,6 +52,27 @@ def test_a_bad_document_becomes_a_rejected_result() -> None:
         PushRejection.invalid,
     )
     assert result.message is not None and "check that is not in the order" in result.message
+
+
+def test_a_document_over_the_size_limit_is_rejected_unread() -> None:
+    big = _raw(order([line(1, 2800)]))
+    big["padding"] = "x" * MAX_DOCUMENT_BYTES  # also an unknown field: the size is checked first
+    result = check_document(p.Order, PushEntity.order, big)
+    assert isinstance(result, PushResult)
+    assert (result.id, result.outcome, result.code) == (
+        UUID(big["id"]),
+        PushOutcome.rejected,
+        PushRejection.invalid,
+    )
+    assert result.message == f"(document): larger than {MAX_DOCUMENT_BYTES} bytes"
+    assert MAX_DOCUMENT_BYTES == 262_144
+
+
+def test_an_ordinary_document_is_well_under_the_size_limit() -> None:
+    good = order([line(1, 2800)])
+    raw = _raw(good)
+    assert len(json.dumps(raw)) <= MAX_DOCUMENT_BYTES
+    assert check_document(p.Order, PushEntity.order, raw) == good
 
 
 def test_a_rejection_never_echoes_a_free_text_value() -> None:

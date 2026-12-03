@@ -64,7 +64,12 @@ async function startMock(): Promise<void> {
       'warning',
     ]),
     // Its own process group, so stopping it also stops the Python that uv started.
-    { cwd: REPO_DIR, stdio: ['ignore', 'ignore', 'pipe'], detached: true },
+    {
+      cwd: REPO_DIR,
+      env: { ...process.env, TAMAL_ENV: 'development' },
+      stdio: ['ignore', 'ignore', 'pipe'],
+      detached: true,
+    },
   );
   mock.stderr?.on('data', (chunk: Buffer) => {
     log += chunk.toString();

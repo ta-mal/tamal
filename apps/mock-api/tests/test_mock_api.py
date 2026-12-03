@@ -32,7 +32,7 @@ from tamal_contracts.sync import (
 )
 from tamal_mock_api import demo, export_openapi
 from tamal_mock_api import devices as mock_devices
-from tamal_mock_api.app import app
+from tamal_mock_api.app import DEV_FLAG, app, require_development
 from tamal_mock_api.devices import DEVICES
 from tamal_pos_core import expected_cash_of
 
@@ -1092,3 +1092,23 @@ def test_two_devices_change_the_same_unsent_line_and_one_line_counts() -> None:
     # nothing was voided, so the back office counts no void
     listed = client.get("/v1/orders").json()["items"]
     assert next(o for o in listed if o["id"] == str(base.id))["voided_lines"] == 0
+
+
+@pytest.mark.parametrize("value", [None, "", "production", "dev", "DEVELOPMENT"])
+def test_the_mock_refuses_to_start_outside_development(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    if value is None:
+        monkeypatch.delenv(DEV_FLAG, raising=False)
+    else:
+        monkeypatch.setenv(DEV_FLAG, value)
+    with pytest.raises(RuntimeError, match="only in development"):
+        require_development()
+    with pytest.raises(RuntimeError, match="only in development"), TestClient(app):
+        pass  # starting the app (its lifespan) is what refuses
+
+
+def test_the_mock_starts_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(DEV_FLAG, "development")
+    with TestClient(app) as started:
+        assert started.get("/healthz").status_code == 200

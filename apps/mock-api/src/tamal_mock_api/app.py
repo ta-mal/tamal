@@ -1,11 +1,14 @@
 """The Tamal mock API: every endpoint of the contract, answered with the demo restaurant.
 
-Run it:      uv run uvicorn tamal_mock_api.app:app --port 8600
+Run it:      TAMAL_ENV=development uv run uvicorn tamal_mock_api.app:app --port 8600
 Browse it:   http://127.0.0.1:8600/docs
 The OpenAPI document this app produces is the contract of record
 (packages/api-contracts/openapi/tamal.v1.json; `python -m tamal_mock_api.export_openapi` writes it).
 """
 
+import os
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -89,6 +92,27 @@ def _operation_id(route: APIRoute) -> str:
     return route.name
 
 
+DEV_FLAG = "TAMAL_ENV"
+"""The mock starts only when this variable says `development`."""
+
+
+def require_development(environ: Mapping[str, str] = os.environ) -> None:
+    """Refuse to serve outside development. The mock's device tokens, pairing codes
+    (`482913` always pairs) and signing secret are fixed and written in its source, so anyone
+    could act as any device of a mock that is reachable from outside a developer's machine."""
+    if environ.get(DEV_FLAG) != "development":
+        raise RuntimeError(
+            f"The Tamal mock API runs only in development: start it with {DEV_FLAG}=development. "
+            "Its tokens, pairing codes and secret are public; never deploy it."
+        )
+
+
+@asynccontextmanager
+async def _only_in_development(_: FastAPI) -> AsyncIterator[None]:
+    require_development()
+    yield
+
+
 class _TamalApi(FastAPI):
     def openapi(self) -> dict[str, Any]:
         """The contract also carries the role table, so a client never copies it by hand."""
@@ -114,6 +138,9 @@ app = _TamalApi(
     generate_unique_id_function=_operation_id,
     # One schema per model: the generated client gets `Order`, not `Order-Input` and `Order-Output`.
     separate_input_output_schemas=False,
+    # Checked when a server starts the app (uvicorn, `with TestClient(app)`), not on import, so
+    # the tests and the OpenAPI export read it without the flag.
+    lifespan=_only_in_development,
 )
 # A browser hides a response header from the app unless the server names it here.
 app.add_middleware(

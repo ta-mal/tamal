@@ -48,6 +48,7 @@ PIN_FRESH = dt.timedelta(minutes=5)
 
 ALWAYS_PAIRS, ALWAYS_EXPIRED, ALWAYS_USED = "482913", "000001", "000002"
 DEMO_VERIFIER_KEY = hashlib.sha256(b"tamal mock: the demo device's verifier key").digest()
+# Fixed and public: the app refuses to start outside development (app.require_development).
 _MOCK_SECRET = b"tamal mock: not a secret"
 _TOKEN = "mock-device."
 _STAFF_TOKEN = "mock-staff."

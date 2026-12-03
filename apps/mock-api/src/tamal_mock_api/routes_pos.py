@@ -148,6 +148,7 @@ def push_pos_changes(
     the minimum version may still push: this operation never answers `426`. Each document is
     checked on its own: one that does not pass the models comes back `rejected` (code
     `invalid`) and the others are merged anyway."""
+    # TODO: the real endpoint counts the bytes it reads (a chunked body has no Content-Length).
     if int(request.headers.get("content-length", "0")) > MAX_PUSH_BYTES:
         raise ApiError(
             413,
