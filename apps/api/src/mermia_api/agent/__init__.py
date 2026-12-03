@@ -58,9 +58,8 @@ def answer(
 
 
 def _template(match: Match, locations: Mapping[UUID, str], rpc: RpcCall) -> AgentResponse:
-    # TODO: when the RPC call is wired up, the executor must refuse a token without app_role (or the
-    # read RPCs return a forbidden error): RLS hides every row from such a token, so an owner would
-    # otherwise read "no hay ventas cargadas" or an empty alert list caused by a missing role.
+    # A token without app_role (or a role without the read permission) gets forbidden from the read
+    # RPCs (TM-277), never an empty answer, so it ends in the fallback below, not in no_data.
     try:
         RPCS[match.rpc].args.model_validate(match.args)
         envelope = rpc(match.rpc, match.args)
