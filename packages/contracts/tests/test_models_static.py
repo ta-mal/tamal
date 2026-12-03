@@ -27,9 +27,9 @@ def enums() -> list[type]:
     ]
 
 
-def test_sixty_five_rows_and_thirty_two_enums() -> None:
-    assert len(rows()) == 65
-    assert len(enums()) == 32
+def test_seventy_nine_rows_and_thirty_eight_enums() -> None:
+    assert len(rows()) == 79
+    assert len(enums()) == 38
 
 
 def test_rows_are_frozen_and_reject_unknown_columns() -> None:

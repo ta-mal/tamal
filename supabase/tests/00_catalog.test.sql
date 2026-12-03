@@ -83,11 +83,18 @@ select is((
     ('station_kind', 'kitchen,bar,other'),
     ('supplier_kind', 'cfdi,market,other'),
     ('ticket_status', 'paid,cancelled'),
-    ('yield_source', 'default,measured'))
+    ('yield_source', 'default,measured'),
+    -- TM-122: the ERP enums
+    ('count_status', 'open,closed'),
+    ('expense_kind', 'fixed,variable'),
+    ('purchase_status', 'draft,confirmed,reversed'),
+    ('recurring_period', 'weekly,biweekly,monthly'),
+    ('stock_movement_kind', 'opening_balance,purchase,purchase_reversal,sale,sale_return,production_in,production_out,waste,count_adjustment,manual_adjustment'),
+    ('storage_area_kind', 'kitchen,bar,storeroom,other'))
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
-  0::bigint, 'enums in app match spec 5.3 and the Tamal data model (32 types, ordered labels)');
+  0::bigint, 'enums in app match spec 5.3 and the Tamal data model (38 types, ordered labels)');
 
--- the 65 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
+-- the 79 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
   -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
@@ -129,13 +136,28 @@ insert into expected_class values
   ('device_pairing_code','rls_class=X'),('sync_counter','rls_class=X'),('sync_change','rls_class=X'),
   -- TM-265: PIN sessions and the three stores of the endpoints, all the backend's
   ('pos_pin_session','rls_class=X'),('pos_session_token','rls_class=X'),('pos_push_key','rls_class=X'),
-  ('device_pairing_failure','rls_class=X');
+  ('device_pairing_failure','rls_class=X'),
+  -- TM-122: the ERP tables
+  ('storage_area','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('ingredient_location','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_movement','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_level','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_count','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_count_line','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('stock_count_expected','rls_class=L;loc_col=location_id;perm=inventory.write'),
+  ('waste_entry','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('production_batch','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  ('expense_category','rls_class=T'),
+  ('expense','rls_class=L;loc_col=location_id;perm=finance.read'),
+  ('recurring_expense','rls_class=L;loc_col=location_id;perm=finance.read'),
+  ('payroll_entry','rls_class=L;loc_col=location_id;perm=finance.read'),
+  ('capture_usage','rls_class=X');
 
-select is((select count(*) from expected_class), 65::bigint, 'the expected list has 65 tables');
+select is((select count(*) from expected_class), 79::bigint, 'the expected list has 79 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 65 domain tables');
+          0::bigint, 'public holds exactly the 79 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');
@@ -200,9 +222,16 @@ select is((select string_agg(c.relname || '.' || a.attname, ', ' order by c.reln
 -- has_table_privilege with a list means "any of them", so each privilege is asked on its own
 select set_eq($$select e.tbl from expected_class e cross join unnest(array['select', 'insert', 'update', 'delete']) p
                 where not has_table_privilege('service_role', ('public.' || e.tbl)::regclass, p)$$,
-              array['audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_pin_session'],
-              'service_role keeps full access to every table except the append-only ones');
-select is((select count(*) from (values ('audit_log'), ('pos_order_event'), ('pos_cash_movement'), ('pos_pin_session')) t(x)
+              array['audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_pin_session', 'stock_movement', 'stock_level'],
+              'service_role keeps full access to every table except the append-only ones and stock_level');
+-- TM-122: stock on hand is the ledger's sum; the backend writes only when it was last counted
+select ok(has_table_privilege('service_role', 'public.stock_level', 'select')
+          and not has_table_privilege('service_role', 'public.stock_level', 'insert')
+          and not has_table_privilege('service_role', 'public.stock_level', 'delete')
+          and has_column_privilege('service_role', 'public.stock_level', 'last_counted_at', 'update')
+          and not has_column_privilege('service_role', 'public.stock_level', 'on_hand', 'update'),
+          'service_role reads stock_level and writes only last_counted_at');
+select is((select count(*) from (values ('audit_log'), ('pos_order_event'), ('pos_cash_movement'), ('pos_pin_session'), ('stock_movement')) t(x)
            where not has_table_privilege('service_role', ('public.' || x)::regclass, 'select')
               or not has_table_privilege('service_role', ('public.' || x)::regclass, 'insert')
               or has_table_privilege('service_role', ('public.' || x)::regclass, 'update')

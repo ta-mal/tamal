@@ -50,7 +50,7 @@ def test_the_seed_jumps_and_breaches_are_alerted_once(conn: psycopg.Connection[A
     jumps = conn.execute(
         """select i.name, a.as_of, a.value, a.urgent from public.alert a
            join public.ingredient i on i.id = a.ingredient_id
-           where a.rule = 'price_jump' order by a.as_of"""
+           where a.kind = 'price_increase' order by a.as_of"""
     ).fetchall()
     assert jumps == [
         ("Carne al pastor (adobada)", dt.date(2026, 9, 21), Decimal("14.7059"), False),
@@ -58,7 +58,7 @@ def test_the_seed_jumps_and_breaches_are_alerted_once(conn: psycopg.Connection[A
         ("Aguacate Hass", dt.date(2026, 9, 28), Decimal("61.8182"), False),
     ]
     breaches = conn.execute(
-        "select count(*) from public.alert where rule = 'margin_breach'"
+        "select count(*) from public.alert where kind = 'margin_breach'"
     ).fetchone()
     assert breaches == (17,)
 
@@ -66,7 +66,7 @@ def test_the_seed_jumps_and_breaches_are_alerted_once(conn: psycopg.Connection[A
 def _avocado_urgent(conn: psycopg.Connection[Any]) -> bool:
     row = conn.execute(
         """select a.urgent from public.alert a join public.ingredient i on i.id = a.ingredient_id
-           where a.rule = 'price_jump' and i.name = 'Aguacate Hass'"""
+           where a.kind = 'price_increase' and i.name = 'Aguacate Hass'"""
     ).fetchone()
     assert row is not None
     return bool(row[0])

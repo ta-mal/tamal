@@ -32,7 +32,7 @@ select is((
                     where a.attrelid = child.oid and a.attnum = any (k.conkey) and a.attname <> 'tenant_id') || ' -> ' || parent.relname as rel
     from pg_constraint k join cls child on child.oid = k.conrelid join cls parent on parent.oid = k.confrelid
     where k.contype = 'f' and child.k <> 'X' and parent.k = 'X') q),
-  'audit_log.actor_user_id -> app_user; import_batch.applied_by -> app_user; import_batch.raw_file_id -> raw_file; import_batch.rolled_back_by -> app_user; ingredient_alias.confirmed_by -> app_user; pending_change.proposed_by_user -> app_user; pending_change.resolved_by -> app_user; pos_device.paired_by -> app_user; purchase_doc.raw_file_id -> raw_file; staff.user_id -> app_user',
+  'audit_log.actor_user_id -> app_user; expense.receipt_file_id -> raw_file; import_batch.applied_by -> app_user; import_batch.raw_file_id -> raw_file; import_batch.rolled_back_by -> app_user; ingredient_alias.confirmed_by -> app_user; pending_change.proposed_by_user -> app_user; pending_change.resolved_by -> app_user; pos_device.paired_by -> app_user; purchase_doc.raw_file_id -> raw_file; staff.user_id -> app_user; waste_entry.photo_file_id -> raw_file',
   'the foreign keys from readable tables into backend-only tables are exactly the reviewed ones');
 select is((select count(*) from (values ('app_user'), ('raw_file')) t(x)
            where has_any_column_privilege('authenticated', ('public.' || x)::regclass, 'select')), 0::bigint,
@@ -71,7 +71,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               'guard_fixed_columns',
                               -- TM-257: the database takes the sync numbers and records what devices copy
                               'touch_sync', 'touch_sync_order_ins', 'touch_sync_order_upd', 'touch_sync_order_del',
-                              'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed')), 0::bigint,
+                              'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
+                              -- TM-122: an alert's severity follows `urgent`; the ledger keeps stock on hand
+                              'severity_follows_urgent', 'stock_level_add')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -82,6 +84,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
                                         'recipe_line_structure', 'recipe_kind')
                  group by c.relname) x),
           concat_ws(E'\n',
+            'alert:severity_follows_urgent',
             'location:sync_location_changed',
             'pos_cash_movement:no_row_mutation,no_truncate,touch_sync',
             'pos_check:guard_fixed_columns,touch_sync_order_del,touch_sync_order_ins,touch_sync_order_upd',
@@ -94,6 +97,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_shift:guard_fact_update,touch_sync',
             'staff:staff_push_active',
             'staff_location:staff_location_mirror_active',
+            'stock_movement:no_row_mutation,no_truncate,stock_level_add',
             'sync_change:guard_fixed_columns,touch_sync',
             'sync_counter:guard_sync_counter,no_row_delete,no_truncate',
             'tenant:sync_settings_changed'),
