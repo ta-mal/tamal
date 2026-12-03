@@ -209,6 +209,7 @@ class UserSpec(Model):
             raise ValueError("support never approves: leave can_approve out")
         if self.role in POS_ROLES and self.can_approve:
             raise ValueError(f"a {self.role.value} never approves: leave can_approve out")
+        # TODO: the WhatsApp agent must gate by role before cashier/waiter/kitchen get replies.
         return self
 
     @property
