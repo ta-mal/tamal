@@ -133,7 +133,7 @@ def _too_large() -> ApiError:
         413,
         ErrorCode.payload_too_large,
         f"a push is at most {MAX_PUSH_BYTES} bytes",
-        "El envío es demasiado grande.",
+        "El envío es demasiado grande. Envía las órdenes en partes más pequeñas.",
     )
 
 
