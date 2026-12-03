@@ -60,6 +60,22 @@ def test_admin_and_support_defaults() -> None:
     assert support.all_locations and support.approvals == ()
 
 
+@pytest.mark.parametrize("role", ["cashier", "waiter", "kitchen"])
+def test_the_pos_roles_never_approve_and_work_at_named_places(role: str) -> None:
+    """TM-265 (Arturo's review of #243): a cashier, a waiter or the kitchen uses the POS with
+    a PIN; none of them confirms a price change, and each works at the places listed."""
+    pos_user = {"name": "Caro", "phone": "+525500000005", "role": role, "locations": ["Roma"]}
+    s = OnboardingSpec.model_validate(spec(users=[*spec()["users"], pos_user]))
+    assert s.users[2].approvals == () and s.users[2].location_names == ("Roma",)
+    with pytest.raises(ValidationError, match="never approves"):
+        OnboardingSpec.model_validate(
+            spec(users=[*spec()["users"], {**pos_user, "can_approve": ["menu_item_price.set"]}])
+        )
+    without_places = {k: v for k, v in pos_user.items() if k != "locations"}
+    with pytest.raises(ValidationError, match="must list its locations"):
+        OnboardingSpec.model_validate(spec(users=[*spec()["users"], without_places]))
+
+
 def test_can_approve_overrides_the_default() -> None:
     users = [
         spec()["users"][0],
