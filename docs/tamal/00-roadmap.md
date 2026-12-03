@@ -103,8 +103,9 @@ marks the bill paid by itself, with no waiter step.
   contract v0.4 (`docs/tamal/02-data-model.md` §3.7). A Soft Restaurant-only customer has
   neither, so the feature does not apply to them.
 - **Why not earlier:** the payment-provider integration is new scope, and the M1 and M2
-  epics must be done first. It is adjacent to "customer-facing display", which is in "Not
-  doing", so the founders should confirm it is a deliberate exception.
+  epics must be done first. This guest-facing payment page is a deliberate exception to
+  "customer-facing display" in "Not doing" (decided by ERMO, 2026-12-03); other guest-facing
+  screens stay on the Not doing list.
 - **Depends on:** POS orders, checks and payments live (M1); a payment provider with Apple
   Pay; a public, unauthenticated guest page; a way to push a paid event to the POS.
 
@@ -123,7 +124,8 @@ Open questions (not answered here):
 
 ### Not doing
 
-Delivery app integrations, self-service kiosk, customer-facing display, loyalty, marketing,
+Delivery app integrations, self-service kiosk, customer-facing display (exception: the pay-at-table QR payment
+page, see below), loyalty, marketing,
 payroll calculation, formal accounting, automatic orders sent to suppliers.
 
 ## Where the two sources disagree, and what this roadmap chose
