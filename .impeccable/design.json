@@ -1,0 +1,815 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T00:00:00Z",
+  "title": "Design System: Tamal",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Cobalt",
+        "canonical": "#1F3FA8",
+        "oklch": "oklch(41.6% 0.173 266)",
+        "tonalRamp": [
+          "#030B36",
+          "#0F225E",
+          "#244090",
+          "#3B60C7",
+          "#6087E7",
+          "#8CAFFF",
+          "#B6D3FF",
+          "#D6EEFF"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Bright Cobalt",
+        "canonical": "#2A4CC0",
+        "oklch": "oklch(46.7% 0.186 266)",
+        "tonalRamp": [
+          "#030939",
+          "#0E2061",
+          "#233E96",
+          "#395ECE",
+          "#5E85EE",
+          "#8AAEFF",
+          "#B5D3FF",
+          "#D4EEFF"
+        ]
+      },
+      "primary-foreground": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#FFFFFF",
+        "oklch": "oklch(100.0% 0.000 90)",
+        "tonalRamp": [
+          "#121212",
+          "#292929",
+          "#484848",
+          "#696969",
+          "#8C8C8C",
+          "#B1B1B1",
+          "#D4D4D4",
+          "#EEEEEE"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Glazed Panel",
+        "canonical": "#EEF1F6",
+        "oklch": "oklch(95.7% 0.007 261)",
+        "tonalRamp": [
+          "#101215",
+          "#27292D",
+          "#45484C",
+          "#66696D",
+          "#8A8C91",
+          "#AEB1B6",
+          "#D1D4D9",
+          "#ECEFF4"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#111A33",
+        "oklch": "oklch(22.4% 0.051 267)",
+        "tonalRamp": [
+          "#0D111D",
+          "#222839",
+          "#3E475E",
+          "#5C6886",
+          "#808CA8",
+          "#A7B1C9",
+          "#CCD4E8",
+          "#E8EEFF"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Tile White",
+        "canonical": "#FFFFFF",
+        "oklch": "oklch(100.0% 0.000 90)",
+        "tonalRamp": [
+          "#121212",
+          "#292929",
+          "#484848",
+          "#696969",
+          "#8C8C8C",
+          "#B1B1B1",
+          "#D4D4D4",
+          "#EEEEEE"
+        ]
+      },
+      "card-foreground": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#111A33",
+        "oklch": "oklch(22.4% 0.051 267)",
+        "tonalRamp": [
+          "#0D111D",
+          "#222839",
+          "#3E475E",
+          "#5C6886",
+          "#808CA8",
+          "#A7B1C9",
+          "#CCD4E8",
+          "#E8EEFF"
+        ]
+      },
+      "secondary": {
+        "role": "neutral",
+        "displayName": "Grout Grey",
+        "canonical": "#E4E9F2",
+        "oklch": "oklch(93.3% 0.013 262)",
+        "tonalRamp": [
+          "#0E1218",
+          "#252930",
+          "#44484F",
+          "#656971",
+          "#888C94",
+          "#ACB1BA",
+          "#CFD4DD",
+          "#EAEFF8"
+        ]
+      },
+      "secondary-foreground": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#111A33",
+        "oklch": "oklch(22.4% 0.051 267)",
+        "tonalRamp": [
+          "#0D111D",
+          "#222839",
+          "#3E475E",
+          "#5C6886",
+          "#808CA8",
+          "#A7B1C9",
+          "#CCD4E8",
+          "#E8EEFF"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Wash",
+        "canonical": "#F6F8FB",
+        "oklch": "oklch(97.8% 0.005 258)",
+        "tonalRamp": [
+          "#101214",
+          "#27292B",
+          "#46484A",
+          "#67696C",
+          "#8A8C8F",
+          "#AFB1B4",
+          "#D2D4D7",
+          "#EDEFF1"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "#56627A",
+        "oklch": "oklch(49.5% 0.041 264)",
+        "tonalRamp": [
+          "#0D121B",
+          "#222936",
+          "#3F485A",
+          "#5D6980",
+          "#818CA3",
+          "#A8B1C4",
+          "#CCD4E4",
+          "#E8EFFC"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Cobalt Glaze",
+        "canonical": "#E8EDFF",
+        "oklch": "oklch(94.8% 0.025 274)",
+        "tonalRamp": [
+          "#101117",
+          "#262831",
+          "#444753",
+          "#646877",
+          "#888C9A",
+          "#ADB1BD",
+          "#D1D4DE",
+          "#ECEEF6"
+        ]
+      },
+      "accent-foreground": {
+        "role": "primary",
+        "displayName": "Cobalt",
+        "canonical": "#1F3FA8",
+        "oklch": "oklch(41.6% 0.173 266)",
+        "tonalRamp": [
+          "#030B36",
+          "#0F225E",
+          "#244090",
+          "#3B60C7",
+          "#6087E7",
+          "#8CAFFF",
+          "#B6D3FF",
+          "#D6EEFF"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#DCE2EC",
+        "oklch": "oklch(91.1% 0.015 261)",
+        "tonalRamp": [
+          "#0E1218",
+          "#252930",
+          "#434850",
+          "#646972",
+          "#878C96",
+          "#ACB1BB",
+          "#CFD5DE",
+          "#E9EFF9"
+        ]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Field Edge",
+        "canonical": "#CBD3E0",
+        "oklch": "oklch(86.5% 0.020 260)",
+        "tonalRamp": [
+          "#0C121A",
+          "#232933",
+          "#414853",
+          "#626975",
+          "#858D99",
+          "#AAB2BE",
+          "#CDD5E2",
+          "#E7EFFC"
+        ]
+      },
+      "ring": {
+        "role": "primary",
+        "displayName": "Focus Blue",
+        "canonical": "#3558D6",
+        "oklch": "oklch(51.3% 0.197 267)",
+        "tonalRamp": [
+          "#03073C",
+          "#0E1F65",
+          "#223C9B",
+          "#395CD4",
+          "#5D84F4",
+          "#89ADFF",
+          "#B3D2FF",
+          "#D4EEFF"
+        ]
+      },
+      "sidebar-foreground": {
+        "role": "neutral",
+        "displayName": "Rail Text",
+        "canonical": "#D6DFFF",
+        "oklch": "oklch(90.7% 0.045 273)",
+        "tonalRamp": [
+          "#0E111B",
+          "#242837",
+          "#41475B",
+          "#606882",
+          "#848BA5",
+          "#AAB0C6",
+          "#CED4E5",
+          "#EAEEFD"
+        ]
+      },
+      "focus-on-dark": {
+        "role": "secondary",
+        "displayName": "Pale Gold",
+        "canonical": "#FFE07A",
+        "oklch": "oklch(91.2% 0.126 93)",
+        "tonalRamp": [
+          "#1B0F00",
+          "#372600",
+          "#5B4500",
+          "#816600",
+          "#A38A30",
+          "#C5B06D",
+          "#E4D49F",
+          "#FCEEC3"
+        ],
+        "note": "Inline in the showcase; promote to a CSS variable in the app."
+      },
+      "loss": {
+        "role": "tertiary",
+        "displayName": "Loss Red",
+        "canonical": "#B5340E",
+        "oklch": "oklch(51.7% 0.171 35)",
+        "tonalRamp": [
+          "#2D0000",
+          "#520700",
+          "#812003",
+          "#B33918",
+          "#D76548",
+          "#F4947B",
+          "#FFBEA9",
+          "#FFDDCB"
+        ],
+        "note": "Darkened from #D9481E for WCAG AA on small text. Reserved for pesos being lost."
+      },
+      "loss-soft": {
+        "role": "tertiary",
+        "displayName": "Loss Wash",
+        "canonical": "#FCEBE4",
+        "oklch": "oklch(95.2% 0.021 44)",
+        "tonalRamp": [
+          "#16100E",
+          "#2F2724",
+          "#504541",
+          "#736660",
+          "#968983",
+          "#BAAEAA",
+          "#DBD2CE",
+          "#F4EDE9"
+        ]
+      },
+      "destructive": {
+        "role": "tertiary",
+        "displayName": "Wine",
+        "canonical": "#9F1F3A",
+        "oklch": "oklch(46.3% 0.162 15)",
+        "tonalRamp": [
+          "#2C0006",
+          "#500718",
+          "#7E1F30",
+          "#B0384B",
+          "#D46370",
+          "#F19299",
+          "#FFBCC1",
+          "#FFDBDE"
+        ]
+      },
+      "success": {
+        "role": "secondary",
+        "displayName": "Kitchen Green",
+        "canonical": "#17784A",
+        "oklch": "oklch(50.7% 0.113 157)",
+        "tonalRamp": [
+          "#001807",
+          "#00331A",
+          "#0C5633",
+          "#247B4F",
+          "#549E73",
+          "#86C19C",
+          "#B3E1C4",
+          "#D4FAE1"
+        ],
+        "note": "Darkened from #1F8A55 for WCAG AA on small text."
+      },
+      "success-soft": {
+        "role": "secondary",
+        "displayName": "Mint Wash",
+        "canonical": "#E2F4EA",
+        "oklch": "oklch(95.1% 0.023 162)",
+        "tonalRamp": [
+          "#0D1310",
+          "#232B27",
+          "#3F4B45",
+          "#5E6D65",
+          "#829088",
+          "#A8B4AE",
+          "#CDD7D1",
+          "#E9F1EC"
+        ]
+      },
+      "warning": {
+        "role": "secondary",
+        "displayName": "Talavera Yellow",
+        "canonical": "#F2B705",
+        "oklch": "oklch(81.1% 0.166 85)",
+        "tonalRamp": [
+          "#210B00",
+          "#402100",
+          "#673E00",
+          "#925D00",
+          "#B48300",
+          "#D3AB51",
+          "#F1D08C",
+          "#FFEBB5"
+        ]
+      },
+      "warning-soft": {
+        "role": "secondary",
+        "displayName": "Pale Yellow",
+        "canonical": "#FFF4CC",
+        "oklch": "oklch(96.6% 0.053 94)",
+        "tonalRamp": [
+          "#151104",
+          "#2E2915",
+          "#4F482D",
+          "#726947",
+          "#958C6C",
+          "#B9B196",
+          "#DAD4BF",
+          "#F3EFDD"
+        ]
+      },
+      "warning-line": {
+        "role": "secondary",
+        "displayName": "Ochre Line",
+        "canonical": "#EED98A",
+        "oklch": "oklch(88.5% 0.102 95)",
+        "tonalRamp": [
+          "#191100",
+          "#332800",
+          "#554703",
+          "#7B6818",
+          "#9D8C49",
+          "#BFB17C",
+          "#E0D5AA",
+          "#F8EFCC"
+        ],
+        "note": "Inline in the showcase; promote to --warning-line in the app."
+      },
+      "warning-foreground": {
+        "role": "secondary",
+        "displayName": "Dark Ochre",
+        "canonical": "#5C4500",
+        "oklch": "oklch(40.4% 0.083 87)",
+        "tonalRamp": [
+          "#191000",
+          "#342705",
+          "#574519",
+          "#7D662E",
+          "#9F8A58",
+          "#C1AF86",
+          "#E2D3B2",
+          "#F9EDD3"
+        ]
+      },
+      "mod-ventas": {
+        "role": "module",
+        "displayName": "Ventas",
+        "canonical": "#F2B705",
+        "oklch": "oklch(81.1% 0.166 85)",
+        "tonalRamp": [
+          "#210B00",
+          "#402100",
+          "#673E00",
+          "#925D00",
+          "#B48300",
+          "#D3AB51",
+          "#F1D08C",
+          "#FFEBB5"
+        ]
+      },
+      "mod-inventario": {
+        "role": "module",
+        "displayName": "Inventario",
+        "canonical": "#5FD39A",
+        "oklch": "oklch(78.5% 0.135 160)",
+        "tonalRamp": [
+          "#001A06",
+          "#003519",
+          "#005832",
+          "#007F4D",
+          "#3EA272",
+          "#78C49C",
+          "#A9E4C3",
+          "#CCFCE0"
+        ]
+      },
+      "mod-recetas": {
+        "role": "module",
+        "displayName": "Recetas y costos",
+        "canonical": "#9DB4FF",
+        "oklch": "oklch(78.1% 0.111 271)",
+        "tonalRamp": [
+          "#090F29",
+          "#1C264B",
+          "#364477",
+          "#5264A6",
+          "#7689C7",
+          "#9EAFE4",
+          "#C4D3FE",
+          "#E1EEFF"
+        ]
+      },
+      "mod-compras": {
+        "role": "module",
+        "displayName": "Compras",
+        "canonical": "#C9D4FF",
+        "oklch": "oklch(87.6% 0.061 274)",
+        "tonalRamp": [
+          "#0D101F",
+          "#23273C",
+          "#3F4662",
+          "#5E678B",
+          "#828AAD",
+          "#A8B0CD",
+          "#CDD3EB",
+          "#E8EEFF"
+        ]
+      },
+      "mod-gastos": {
+        "role": "module",
+        "displayName": "Gastos y nómina",
+        "canonical": "#F28B4B",
+        "oklch": "oklch(73.6% 0.148 50)",
+        "tonalRamp": [
+          "#290300",
+          "#4A1500",
+          "#772F00",
+          "#A64A00",
+          "#C9723C",
+          "#E79D73",
+          "#FFC5A3",
+          "#FFE2C7"
+        ]
+      },
+      "mod-alertas": {
+        "role": "module",
+        "displayName": "Alertas",
+        "canonical": "#FFC9B8",
+        "oklch": "oklch(87.9% 0.066 38)",
+        "tonalRamp": [
+          "#1E0C07",
+          "#3B2119",
+          "#603E33",
+          "#895C4E",
+          "#AC8073",
+          "#CDA79C",
+          "#EBCCC3",
+          "#FFE8E0"
+        ],
+        "note": "Inline in the showcase; promote to --mod-alertas in the app."
+      },
+      "sidebar-accent": {
+        "role": "neutral",
+        "displayName": "Rail Lift",
+        "canonical": "rgba(255,255,255,.14)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page greeting only."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Live KPI figures; rolls digit by digit."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "POS order header."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card titles."
+      },
+      "figure-sm": {
+        "displayName": "Figure Sm",
+        "purpose": "Peso amounts in alerts, POS tile prices."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text, inputs, order lines, nav."
+      },
+      "body-sm": {
+        "displayName": "Body Sm",
+        "purpose": "Tables, buttons, alert titles."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "KPI labels, tabs, field labels."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Badges, table headers, chart values, secondary lines."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-sm",
+        "value": "0 1px 2px rgba(16,24,40,.05)",
+        "purpose": "Outline buttons, selects, inputs."
+      },
+      {
+        "name": "shadow-card",
+        "value": "0 1px 2px rgba(16,24,40,.04),0 6px 16px -8px rgba(16,24,40,.12)",
+        "purpose": "Cards and POS tiles at rest."
+      },
+      {
+        "name": "shadow-lift",
+        "value": "0 2px 4px rgba(16,24,40,.06),0 14px 24px -12px rgba(16,24,40,.32)",
+        "purpose": "The single active element (active POS table)."
+      },
+      {
+        "name": "highlight",
+        "value": "inset 0 1px 0 rgba(255,255,255,.22)",
+        "purpose": "Glaze on primary buttons, active nav, today's bar, icon tiles, switch."
+      },
+      {
+        "name": "tile-glaze",
+        "value": "inset 0 1px 0 rgba(255,255,255,.8)",
+        "purpose": "Stronger glaze on POS tiles, combined with shadow-card."
+      },
+      {
+        "name": "panel",
+        "value": "0 2px 6px rgba(0,0,0,.16)",
+        "purpose": "Inset panel against the cobalt shell only."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 3px rgba(53,88,214,.2)",
+        "purpose": "Input focus."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "Default easing: state transitions, figure entrance, chart rise."
+      },
+      {
+        "name": "roll-entrance",
+        "value": "0.9s ease-out, 40ms stagger per digit, one full forward turn on a doubled 0-9 strip",
+        "purpose": "Live figure first appears."
+      },
+      {
+        "name": "roll-change",
+        "value": "spring stiffness 260 damping 26, 35ms stagger",
+        "purpose": "Live figure value changes."
+      },
+      {
+        "name": "chart-rise",
+        "value": "scaleY .04 to 1, 0.7s ease-out, 60ms stagger, once",
+        "purpose": "Chart bars on scroll into view."
+      },
+      {
+        "name": "press",
+        "value": "translateY(1px) buttons, scale(.97) POS tiles, .12s",
+        "purpose": "Tap feedback; the only motion the POS uses beyond the lift and the total."
+      },
+      {
+        "name": "lift",
+        "value": "translateY(-4px) + shadow-lift, .25s ease-out",
+        "purpose": "Active POS table."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "all transitions and animations off; figures set instantly",
+        "purpose": "prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "820px"
+      },
+      {
+        "name": "stack",
+        "value": "1100px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action per view; cobalt with a glaze highlight.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Registrar compra</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 16px;border-radius:var(--radius-sm,10px);border:1px solid transparent;font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s cubic-bezier(.16,1,.3,1),box-shadow .2s,transform .12s}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid #3558D6;outline-offset:2px}.ds-btn-primary{background:#1F3FA8;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px rgba(16,24,40,.25)}.ds-btn-primary:hover{background:#2A4CC0}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action beside a primary.",
+      "html": "<button class=\"ds-btn ds-btn-outline\">Cancelar</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 16px;border-radius:var(--radius-sm,10px);border:1px solid transparent;font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s cubic-bezier(.16,1,.3,1),box-shadow .2s,transform .12s}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid #3558D6;outline-offset:2px}.ds-btn-outline{background:#fff;color:#111A33;border-color:#DCE2EC;box-shadow:0 1px 2px rgba(16,24,40,.05)}.ds-btn-outline:hover{background:#F6F8FB}"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Destructive actions only (void a sale). Wine, never Loss Red.",
+      "html": "<button class=\"ds-btn ds-btn-destructive\">Anular venta</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 16px;border-radius:var(--radius-sm,10px);border:1px solid transparent;font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s cubic-bezier(.16,1,.3,1),box-shadow .2s,transform .12s}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid #3558D6;outline-offset:2px}.ds-btn-destructive{background:#9F1F3A;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}.ds-btn-destructive:hover{background:#8A1A32}"
+    },
+    {
+      "name": "POS Charge Button",
+      "kind": "button",
+      "refersTo": "button-pos",
+      "description": "Primary POS action, 56px tall.",
+      "html": "<button class=\"ds-btn ds-btn-primary ds-btn-lg\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/></svg>Cobrar</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 16px;border-radius:var(--radius-sm,10px);border:1px solid transparent;font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s cubic-bezier(.16,1,.3,1),box-shadow .2s,transform .12s}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid #3558D6;outline-offset:2px}.ds-btn-primary{background:#1F3FA8;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px rgba(16,24,40,.25)}.ds-btn-primary:hover{background:#2A4CC0}.ds-btn-lg{height:56px;padding:0 22px;font-size:17px;border-radius:12px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled field with hint; error state in Wine.",
+      "html": "<label class=\"ds-field\"><span>Precio de venta</span><input class=\"ds-input\" value=\"$26.00\"><small>Incluye IVA</small></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;color:#111A33}.ds-field span{font-size:14px;font-weight:600}.ds-field small{font-size:13px;color:#56627A}.ds-input{height:42px;border-radius:10px;border:1px solid #CBD3E0;background:#fff;padding:0 12px;font:inherit;font-size:16px;font-variant-numeric:tabular-nums;box-shadow:0 1px 2px rgba(16,24,40,.05);caret-color:#1F3FA8;transition:border-color .15s,box-shadow .15s}.ds-input:focus{outline:none;border-color:#3558D6;box-shadow:0 0 0 3px rgba(53,88,214,.2)}.ds-input[aria-invalid=true]{border-color:#9F1F3A;box-shadow:0 0 0 3px rgba(159,31,58,.14)}"
+    },
+    {
+      "name": "Badges",
+      "kind": "chip",
+      "refersTo": "badge-ok",
+      "description": "State pills; always carry a word.",
+      "html": "<span class=\"ds-badge ds-ok\">Bien</span> <span class=\"ds-badge ds-warn\">Meta 30%</span> <span class=\"ds-badge ds-loss\">Margen bajo</span> <span class=\"ds-badge ds-n\">Borrador</span>",
+      "css": ".ds-badge{display:inline-flex;align-items:center;font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap}.ds-ok{background:#E2F4EA;color:#17784A}.ds-warn{background:#FFF4CC;color:#5C4500}.ds-loss{background:#FCEBE4;color:#B5340E}.ds-n{background:#E4E9F2;color:#56627A}"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Cobalt rail with module squares and an alert pill.",
+      "html": "<nav class=\"ds-rail\"><a href=\"#\" aria-current=\"page\"><i style=\"background:#fff\"></i>Hoy</a><a href=\"#\"><i style=\"background:#F2B705\"></i>Ventas</a><a href=\"#\"><i style=\"background:#5FD39A\"></i>Inventario</a><a href=\"#\"><i style=\"background:#FFC9B8\"></i>Alertas<b>3</b></a></nav>",
+      "css": ".ds-rail{background:#1F3FA8;padding:14px;display:flex;flex-direction:column;gap:2px;width:232px;font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;}.ds-rail a{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:10px;color:#D6DFFF;font-size:16px;font-weight:500;text-decoration:none;transition:background .2s cubic-bezier(.16,1,.3,1)}.ds-rail a:hover{background:rgba(255,255,255,.08);color:#fff}.ds-rail a[aria-current]{background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}.ds-rail a:focus-visible{outline:2px solid #FFE07A;outline-offset:2px}.ds-rail i{width:12px;height:12px;border-radius:4px;flex:none}.ds-rail b{margin-left:auto;background:#fff;color:#1F3FA8;font-size:12px;font-weight:600;border-radius:999px;padding:2px 8px}"
+    },
+    {
+      "name": "KPI Figure Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "One card, figures split by hairlines; loss figure in Loss Red.",
+      "html": "<section class=\"ds-card ds-today\"><div><span class=\"ds-lbl\"><i style=\"background:#1F3FA8\"></i>Ventas de hoy</span><span class=\"ds-val\">$48,320</span></div><div class=\"ds-lossfig\"><span class=\"ds-lbl\"><i style=\"background:#B5340E\"></i>Pérdidas detectadas</span><span class=\"ds-val\">$2,180</span></div></section>",
+      "css": ".ds-card{background:#fff;border:1px solid #DCE2EC;border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 16px -8px rgba(16,24,40,.12);font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;color:#111A33}.ds-today{display:grid;grid-template-columns:1fr 1fr}.ds-today>div{padding:18px 22px;display:flex;flex-direction:column;gap:8px}.ds-today>div+div{border-left:1px solid #DCE2EC}.ds-lbl{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:#56627A}.ds-lbl i{width:12px;height:12px;border-radius:4px}.ds-val{font:700 44px/1 \"Bricolage Grotesque\",ui-sans-serif,sans-serif;letter-spacing:-.04em;font-variant-numeric:tabular-nums}.ds-lossfig .ds-val{color:#B5340E}"
+    },
+    {
+      "name": "POS Menu Tile",
+      "kind": "custom",
+      "refersTo": "pos-tile",
+      "description": "Glazed menu tile; sold-out state says why.",
+      "html": "<div class=\"ds-tiles\"><button class=\"ds-tile\"><b>Taco al pastor</b><span>$22</span></button><button class=\"ds-tile ds-out\" aria-disabled=\"true\"><b>Taco con aguacate</b><em>Se acabó el aguacate</em></button></div>",
+      "css": ".ds-tiles{display:grid;grid-template-columns:repeat(2,160px);gap:12px}.ds-tile{min-height:112px;border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.6),rgba(255,255,255,0) 45%),#FFF4CC;border:1px solid #EED98A;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 2px rgba(16,24,40,.04),0 6px 16px -8px rgba(16,24,40,.12);padding:16px 14px 14px;text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;color:#111A33;transition:transform .12s,box-shadow .2s}.ds-tile:active{transform:scale(.97)}.ds-tile:focus-visible{outline:2px solid #3558D6;outline-offset:2px}.ds-tile b{font-size:17px;font-weight:600;line-height:1.2}.ds-tile span{font:700 22px \"Bricolage Grotesque\",ui-sans-serif,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.ds-out{background:#E4E9F2;border-color:#DCE2EC;color:#56627A;box-shadow:none;cursor:not-allowed}.ds-out em{font-style:normal;font-size:13px;font-weight:600;color:#111A33}"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tab-active",
+      "description": "Segmented period and category switcher.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">Hoy</button><button role=\"tab\" aria-selected=\"false\">Semana</button><button role=\"tab\" aria-selected=\"false\">Mes</button></div>",
+      "css": ".ds-tabs{display:inline-flex;background:#E4E9F2;border-radius:10px;padding:3px;font-family:\"Geist\",ui-sans-serif,system-ui,sans-serif;}.ds-tabs button{border:0;background:none;height:32px;padding:0 12px;border-radius:8px;font:inherit;font-size:14px;font-weight:500;color:#56627A;cursor:pointer}.ds-tabs button:hover{color:#111A33}.ds-tabs button[aria-selected=true]{background:#fff;color:#111A33;box-shadow:0 1px 2px rgba(16,24,40,.12)}.ds-tabs button:focus-visible{outline:2px solid #3558D6;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Kitchen's Tiled Wall",
+    "overview": "Tamal is glazed white tile set in cobalt grout: every thing in its square, wipeable, legible from across the room. A flat, committed cobalt shell (the sidebar on desktop, the bottom bar on phone) wraps an inset glazed panel; white cards sit on that panel with a hairline border and a soft layered shadow. Talavera yellow, green and orange live as small coloured squares that name modules and states, the way a painted tile marks a station. One reserved colour, loss, marks pesos the restaurant is losing, and nothing else.\n\nThe same tokens serve two jobs. The ERP is dense but calm: a strip of four live figures, tables that read like Excel, alerts priced in pesos. The POS is the wall at service speed: menu items as large rounded tiles, the active table lifted in cobalt while the rest dims, the total always in view. Motion is part of the material: figures roll digit by digit, charts rise once, the POS answers a tap and gets out of the way.\n\nBuilt on shadcn/ui and Tailwind v4. Tokens deliberately use shadcn CSS variable names (`--background`, `--primary`, `--card`, `--radius`, ...) so they map straight into Tailwind v4 `@theme`. Tamal-specific additions are `--loss` (+ `-soft`), `--success`, `--warning` (+ `-soft`, `-foreground`), the `--mod-*` module colours, `--shadow-*` and `--highlight`. Light theme only for now; a dark POS theme for night service is an open decision, not a rule. This world refuses the grey-sidebar SaaS dashboard with a single blue accent and the dark neon POS.",
+    "keyCharacteristics": [
+      "Cobalt shell, glazed inset panel, white cards: three layers, always in that order.",
+      "Module colours as small squares (12px, 4px corners), never as fills behind text.",
+      "One loss colour reserved for pesos being lost.",
+      "Bricolage Grotesque for titles and every money figure, Geist for everything else, tabular numerals everywhere numbers align.",
+      "Rolling digits as the signature move; charts rise staggered once.",
+      "Service-floor legibility: 16px body, 56px primary POS targets, nothing colour-only."
+    ],
+    "rules": [
+      {
+        "name": "The Loss Is Pesos Rule",
+        "body": "Loss Red marks pesos being lost and nothing else: peso amounts in alerts, the losses KPI figure and its square, a low-margin figure and its badge, the icon tile of a loss alert. Never decorative, never for errors, never for destructive actions; those are Wine. If a red element on screen does not represent money leaving, it is the wrong red.",
+        "section": "colors"
+      },
+      {
+        "name": "The AA Darkening Rule",
+        "body": "Loss and success were darkened from the direction's originals (#D9481E, #1F8A55) to pass WCAG AA on small text on their soft washes. Never brighten them back.",
+        "section": "colors"
+      },
+      {
+        "name": "The Squares Not Fills Rule",
+        "body": "Module and state colours appear as small squares, icon tiles and badge washes. They never flood a card or a section.",
+        "section": "colors"
+      },
+      {
+        "name": "The Every Peso In Bricolage Rule",
+        "body": "Any money figure that matters (KPIs, totals, alert amounts, tile prices) is Bricolage 700 with tabular numerals. Table cells stay Geist but keep tabular numerals.",
+        "section": "typography"
+      },
+      {
+        "name": "The Reading Glasses Rule",
+        "body": "Body text is 16px, working text never below 13px, so an owner of 50 reads it without glasses.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Lifted Rule",
+        "body": "Only one thing lifts at a time: the active POS table rises 4px with the Lift shadow while the other tables flatten to Wash and Slate. Lift means \"this is what you are working on\".",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** use the shadcn variable names for every token so the values drop into Tailwind v4 `@theme`; add new Tamal tokens beside them, not instead of them.",
+      "**Do** keep the three layers: Cobalt shell, Glazed Panel, Tile White cards.",
+      "**Do** set every money figure that matters in Bricolage 700 with tabular numerals, and roll live figures digit by digit.",
+      "**Do** make every primary POS action at least 56px tall.",
+      "**Do** pair every colour signal with a word or icon: badges carry text, sold-out tiles say why.",
+      "**Do** keep POS motion to tap feedback (press scale, the lift of the active table, the total rolling); save entrances for the ERP.",
+      "**Do** honour reduced motion: figures and charts land instantly.",
+      "**Do** write UI copy in Mexican Spanish with tú (\"Se te acabó el aguacate en Centro\"); code and this file stay in English.",
+      "**Do** self-host Bricolage Grotesque and Geist in the app."
+    ],
+    "donts": [
+      "**Don't** use Loss Red for anything that is not pesos being lost: not decoration, not errors, not destructive buttons.",
+      "**Don't** brighten Loss Red or Kitchen Green back to their original values; they fail AA on small text.",
+      "**Don't** fill cards or sections with module colours; they are squares and tints on cobalt.",
+      "**Don't** lift more than one element at a time.",
+      "**Don't** set working text below 13px or body text below 16px.",
+      "**Don't** build a grey-sidebar dashboard with one blue accent, or a dark neon POS.",
+      "**Don't** use hard offset shadows; depth here is soft and layered."
+    ]
+  }
+}
