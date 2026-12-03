@@ -15,6 +15,7 @@ the last thing it sent.
 
 import datetime as dt
 from dataclasses import dataclass, replace
+from typing import Literal
 from uuid import UUID
 
 from tamal_contracts.catalog import MenuItem
@@ -41,8 +42,10 @@ from tamal_contracts.sync import (
 )
 from tamal_mock_api import demo
 from tamal_pos_core import (
+    UNCHECKED,
     PushContext,
     StoredDocuments,
+    Unchecked,
     expected_cash_of,
     kitchen_voids,
     live_payments_of,
@@ -54,6 +57,8 @@ from tamal_pos_core import (
 # (`demo.TODAY`), so a real clock would move every order a developer pushes.
 _CONTEXT = PushContext(
     location_id=demo.LOC,
+    device_id=demo.DEVICE,
+    proof_keys=UNCHECKED,
     menu_item_ids=frozenset(demo.ITEM),
     staff={person.id: frozenset(person.permissions) for person in demo.POS_STAFF},
 )
@@ -88,7 +93,7 @@ class PosState:
             shifts=as_json([demo.OPEN_SHIFT]),
             cash_movements=as_json(demo.CASH_MOVEMENTS),
         )
-        self.push(seed, received_at=None)
+        self.push(seed, received_at=None, device_id=demo.DEVICE, proof_keys=UNCHECKED)
         # The demo is where every cursor starts: sequence 0.
         self.seq = 0
         self.orders = {key: (0, order) for key, (_, order) in self.orders.items()}
@@ -106,13 +111,13 @@ class PosState:
         request: PushRequest,
         received_at: dt.datetime | None,
         *,
-        device_id: UUID | None = None,
-        proof_keys: dict[UUID, bytes] | None = None,
+        device_id: UUID,
+        proof_keys: dict[UUID, bytes] | Literal[Unchecked.pin_proofs],
     ) -> list[PushResult]:
         """Merge a push into what the mock holds. Each changed document gets the next number
         of the sequence: that is what puts it in every device's next pull, also the pull of
         the device that pushed it. With `proof_keys` (a paired device), who did what is
-        checked against its PIN sessions."""
+        checked against its PIN sessions; `UNCHECKED` (the demo device) checks nobody."""
         stored = StoredDocuments(
             orders={key: order for key, (_, order) in self.orders.items()},
             shifts={key: shift for key, (_, shift) in self.shifts.items()},

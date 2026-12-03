@@ -2,10 +2,13 @@
 
 import datetime as dt
 import json
-from typing import Annotated
+from collections.abc import Callable, Coroutine
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.routing import APIRoute
+from starlette.types import Message
 
 from tamal_contracts import pos as p
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
@@ -33,6 +36,7 @@ from tamal_mock_api.kit import (
     user_bearer,
 )
 from tamal_mock_api.state import STATE
+from tamal_pos_core import UNCHECKED
 
 device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(device_bearer)])
 office = APIRouter(prefix="/v1", tags=["Orders and shifts"], dependencies=[Depends(user_bearer)])
@@ -124,22 +128,44 @@ def pull_pos_changes(
     )
 
 
-@device.post(
-    "/sync/push",
-    summary="Send what the device created or changed",
-    responses={
-        409: {
-            "model": ErrorResponse,
-            "description": "`idempotency_conflict`: this key was used for other documents.",
-        },
-        413: {
-            "model": ErrorResponse,
-            "description": "`payload_too_large`: the body is over 1 MiB. Send fewer documents.",
-        },
-    },
-)
+def _too_large() -> ApiError:
+    return ApiError(
+        413,
+        ErrorCode.payload_too_large,
+        f"a push is at most {MAX_PUSH_BYTES} bytes",
+        "El envío es demasiado grande. Envía las órdenes en partes más pequeñas.",
+    )
+
+
+class _ByteCountedRoute(APIRoute):
+    """Reads the body itself before anything parses it, counting the bytes as they arrive, and
+    stops at `MAX_PUSH_BYTES`. A chunked body has no Content-Length, and a header can say less
+    than what follows: only the bytes read count (contract section 5.2)."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def counted(request: Request) -> Response:
+            declared = request.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > MAX_PUSH_BYTES:
+                raise _too_large()  # said up front: no need to read it
+            body = bytearray()
+            async for chunk in request.stream():
+                body += chunk
+                if len(body) > MAX_PUSH_BYTES:
+                    raise _too_large()
+            whole = bytes(body)
+
+            async def replay() -> Message:
+                return {"type": "http.request", "body": whole, "more_body": False}
+
+            return await handler(Request(request.scope, replay))
+
+        return counted
+
+
 def push_pos_changes(
-    body: PushRequest, request: Request, caller: ThisDevice, idempotency_key: PushKey = None
+    body: PushRequest, caller: ThisDevice, idempotency_key: PushKey = None
 ) -> PushResponse:
     """Whole documents, merged by id on the server. Safe to send twice, with or without a
     key. A sale that already happened is never refused: when something looks wrong the
@@ -148,14 +174,7 @@ def push_pos_changes(
     the minimum version may still push: this operation never answers `426`. Each document is
     checked on its own: one that does not pass the models comes back `rejected` (code
     `invalid`) and the others are merged anyway."""
-    # TODO: the real endpoint counts the bytes it reads (a chunked body has no Content-Length).
-    if int(request.headers.get("content-length", "0")) > MAX_PUSH_BYTES:
-        raise ApiError(
-            413,
-            ErrorCode.payload_too_large,
-            f"a push is at most {MAX_PUSH_BYTES} bytes",
-            "El envío es demasiado grande.",
-        )
+    # The size was checked by `_ByteCountedRoute`, on the bytes read, before the body was parsed.
     # The key stands for the documents: the time of the attempt is not part of them. They are
     # compared as JSON with sorted keys, so the same documents always match, also a rejected one.
     documents = json.dumps(body.model_dump(mode="json", exclude={"sent_at"}), sort_keys=True)
@@ -172,17 +191,49 @@ def push_pos_changes(
             return before[1]
     now = _now()
     # Who did what is checked for a device the mock paired; the demo device is taken at its
-    # word, so an app that has no pairing yet can still be developed against the mock.
-    results = STATE.push(
-        body,
-        received_at=now,
-        device_id=caller.device.id if caller.paired else None,
-        proof_keys=proof_keys(caller.verifier_key) if caller.paired else None,
-    )
+    # word (the device the push names, no PIN proofs), so an app that has no pairing yet can
+    # still be developed against the mock. The real endpoint has no such exception.
+    if caller.paired:
+        results = STATE.push(
+            body,
+            received_at=now,
+            device_id=caller.device.id,
+            proof_keys=proof_keys(caller.verifier_key),
+        )
+    else:
+        # Without a token only the demo devices may be named: a paired device's work is
+        # taken only from that device, with its token.
+        if body.device_id not in {d.id for d in demo.DEVICES}:
+            raise ApiError(
+                401,
+                ErrorCode.unauthenticated,
+                "a push without a token may only name a demo device",
+                "Hay que entrar de nuevo.",
+            )
+        results = STATE.push(body, received_at=now, device_id=body.device_id, proof_keys=UNCHECKED)
     answer = PushResponse(results=results, server_time=now)
     if idempotency_key is not None:
         _PUSHED[(caller.device.id, idempotency_key)] = (documents, answer)
     return answer
+
+
+device.add_api_route(
+    "/sync/push",
+    push_pos_changes,
+    methods=["POST"],
+    summary="Send what the device created or changed",
+    responses={
+        409: {
+            "model": ErrorResponse,
+            "description": "`idempotency_conflict`: this key was used for other documents.",
+        },
+        413: {
+            "model": ErrorResponse,
+            "description": "`payload_too_large`: the body is over 1 MiB. Send fewer documents.",
+        },
+    },
+    route_class_override=_ByteCountedRoute,
+)
 
 
 @device.post(

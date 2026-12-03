@@ -8,6 +8,7 @@ from itertools import permutations
 from typing import Any
 from uuid import UUID
 
+import pytest
 from pos_documents import (
     CASHIER,
     CTX,
@@ -770,8 +771,27 @@ def test_work_is_verified_by_the_pin_session_it_was_done_in() -> None:
     # a session the server already holds stands behind work pushed later
     server = StoredDocuments(pin_sessions={ana.id: ana})
     assert merge_push(push_with([], mine), server, CHECKED).results[0].flags == []
-    # a server that was given no keys checks nobody
+    # a server told not to check PIN proofs checks nobody
     assert merge_push(push_with([], mine), StoredDocuments(), CTX).results[0].flags == []
+
+
+def test_the_server_always_says_which_device_pushes_and_how_it_checks_pins() -> None:
+    """Nothing is left to a default: a server that forgot to pass the token's device or the
+    proof keys would take the device at its word and every PIN session as proven (#271). Not
+    checking PIN proofs is said out loud, with `UNCHECKED`."""
+    with pytest.raises(TypeError):
+        PushContext(location_id=LOC)  # type: ignore[call-arg]
+    with pytest.raises(TypeError, match="device_id"):
+        PushContext(location_id=LOC, device_id=None, proof_keys=PROOF_KEYS)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="proof_keys"):
+        PushContext(location_id=LOC, device_id=DEVICE0, proof_keys=None)  # type: ignore[arg-type]
+    # the device is the token's, never the push's: even without PIN checks, a push that names
+    # another device is refused whole, and so is a PIN session of another device
+    other = merge_push(push(order([line(1)]), device_id=uid(0, 21)), StoredDocuments(), CTX)
+    assert {r.code for r in other.results} == {PushRejection.wrong_device}
+    elsewhere = pin_session(2, WAITER, t=0, device_id=uid(0, 21))
+    refused = merge_push(push_with([elsewhere]), StoredDocuments(), CTX).results[0]
+    assert (refused.outcome, refused.code) == (PushOutcome.rejected, PushRejection.wrong_device)
 
 
 def test_a_pin_session_covers_its_person_its_device_and_its_hours() -> None:
