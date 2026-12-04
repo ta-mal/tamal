@@ -831,9 +831,9 @@ say the same thing.
   reads the head, then the data, and answers the head as its cursor; or it does both in one
   read-only `repeatable read` transaction. Either way a change that commits in the middle
   waits for the next pull instead of being skipped.
-- **Catalog changes** (menu, modifiers, floor, stations, staff) are recorded by the API with
-  `app.record_sync_change` in the transaction that writes the row. A change of the location
-  or of the settings is recorded by a trigger.
+- **Catalog changes** (menu, modifiers, floor, stations, staff), the location and the settings
+  are recorded by triggers, whoever writes them. Something archived, deleted or moved away
+  from the location arrives in `deleted_ids`.
 - **Blank text.** The POS documents refuse it in the models. The other models (staff, floor,
   menu, modifiers, pairing) still accept a name of spaces, which the database refuses: an
   endpoint answers that as `422`, never `500`.

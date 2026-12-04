@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 8b92cc8319109deb9380add9d203ace482fbe21bb45c6e63bb20c140ad376ab6
+migrations_sha256: 2c90acacc5cc466623261626483efbb0f428b2bb1cdf0648e3d87605fc555153
 """
 
 import datetime as dt
@@ -1732,6 +1732,7 @@ class SyncCounterRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    pruned_through: int
 
 
 class TenantRow(RowModel):

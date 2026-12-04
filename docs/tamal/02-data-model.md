@@ -111,7 +111,7 @@ order's by a composite foreign key.
 | `pos_session_token` | `location_id`, `pin_session_id`, `device_id`, `staff_id`, `token_hash` (SHA-256 of the token, unique), `expires_at`. The short-lived token a verified PIN session gets for the back office (`StaffSession`). Backend-only. Un-pairing the device ends its tokens because every call also checks the device and the person; expired rows are deleted. |
 | `pos_push_key` | `location_id`, `device_id`, `key_hash` (SHA-256 of the `Idempotency-Key`), `fingerprint` (SHA-256 of the pushed documents without `sent_at`), `response jsonb` (the `PushResponse` to replay), `expires_at` (72 hours after it arrived). Unique per device and key; what a key stood for and its answer never change. Backend-only. |
 | `sync_counter` | `location_id` (unique), `last_seq bigint`. Backend-only. One row per location: the number of its last change. It only goes up and is never deleted (triggers). `app.next_sync_seq(tenant, location)` adds one and returns it, and holds the row until the caller commits; `app.lock_sync` takes the same lock without a number; `app.sync_head` reads the last committed number. |
-| `sync_change` | `location_id`, `seq bigint` (unique per location; written by the database from `sync_counter`), `entity_type`, `entity_id`, `deleted boolean`, `at`. The pull reads this for everything that is not an order, a shift or a cash movement. Backend-only. A row never changes; old rows can be deleted. `app.record_sync_change(tenant, location, entity_type, entity_id, deleted)` writes it; a null location writes one row per location of the tenant (a tenant-level row: a menu item, a modifier group). **Two kinds of rows are written by triggers**, whoever makes the change: `location` (entity = the location) when its `name`, `timezone`, `address`, `business_day_cutoff`, `closed_weekdays` or `receipt` changes, and `settings` (entity = the tenant, one row per location) when `tenant.settings` changes. |
+| `sync_change` | `location_id`, `seq bigint` (unique per location; written by the database from `sync_counter`), `entity_type`, `entity_id`, `deleted boolean`, `at`. The pull reads this for everything that is not an order, a shift or a cash movement. Backend-only. A row never changes; old rows can be deleted. `app.record_sync_change(tenant, location, entity_type, entity_id, deleted)` writes it; a null location writes one row per location of the tenant (a tenant-level row: a menu item, a modifier group). **Every row is written by a trigger**, whoever makes the change: the catalog's (see "Sync numbers" below), and `location` (entity = the location) when its `name`, `timezone`, `address`, `business_day_cutoff`, `closed_weekdays` or `receipt` changes, and `settings` (entity = the tenant, one row per location) when `tenant.settings` changes. |
 
 Rules the migration enforces:
 
@@ -217,8 +217,44 @@ What the endpoints do with it:
   passed by the cursor of another. A read-only `repeatable read` transaction does the same.
 - **Snapshot.** The same: head first, as the cursor, then the rows; in one `repeatable read`
   transaction the snapshot and its cursor are one moment, and the first pull repeats nothing.
-- **Catalog changes** (menu, modifiers, floor, stations, staff) are still the API's to record,
-  with `app.record_sync_change` in the transaction that writes the row.
+- **Catalog changes** (menu, modifiers, floor, stations, staff) are recorded by the database
+  (TM-161): a `sync_catalog` trigger on every catalog table records, at commit, the thing the
+  row belongs to (a price, an "86", a group link or a recipe records its menu item; an option or
+  its ingredient effect records its group; a staff link records the person) at the locations it
+  concerns, old and new. A category that is added, removed, archived, restored, moved to
+  another location or under another parent also records every category under it and their
+  items; an area likewise records its tables. Before it records, it locks the sequence of
+  every location of the tenant in id order. A transaction that already holds one location's
+  change number when a catalog trigger runs can still deadlock with another doing the reverse
+  (Postgres aborts one with 40P01), so the caller of a catalog write must retry the
+  transaction on 40P01. Today only the confirmation backfill does (`confirm/backfill.py`);
+  `apply_pending_change` lets `DeadlockDetected` reach its caller (TODO in `confirm/apply.py`). A
+  writer no longer calls `app.record_sync_change` for them (calling it as well is harmless: one
+  more row).
+- **Membership and tombstones** (TM-161). `app.pos_sync_members(tenant, location)` is the
+  catalog a device at the location holds: active categories under no category that is not
+  held, active modifier groups, active menu items in a held category with a price at the
+  location in effect today (`app.business_today`; imported `modifier` items excluded), the
+  location's active areas and stations, its active tables in an active area, and active people
+  with a POS role linked to it. A held thing never points at one that is not held, with one exception: archiving a modifier
+  group does not record the items that use it, so they keep pointing at it until they change
+  (see the TODO in the migration). The snapshot
+  sends these; the pull sends a changed thing that is still a member as an upsert and one that
+  is not (archived, deleted, moved, unlinked, its category or area archived) as a deleted id.
+  Every row membership depends on records the things it decides, so membership cannot change
+  without a number, except by the day (below).
+- **Read functions** (TM-161). `app.pos_sync_page(tenant, location, after, head, limit)`: each
+  thing with a number in `(after, head]` once, at its last number, oldest first, with
+  `present` false for a tombstone. `app.pos_snapshot_documents(tenant, location)`: the ids of
+  `open_orders`, `open_shifts`, `shift_orders` and `cash_movements`. The Python side, ids only,
+  is `mermia_api.pos.sync_read`.
+- **Pruning** (TM-161). `app.prune_sync_changes(tenant, location, through)` deletes the change
+  rows up to `through` (at most the head) and raises `sync_counter.pruned_through`, which only
+  goes up; `app.sync_floor` reads it. A pull from a cursor below the floor, above the head, or
+  not given for this location answers `reset_required`.
+- **Not yet recorded:** the day changes things without a write: a price or a recipe whose
+  `effective_from` or `effective_to` is crossed changes an item's price, whether it is held, or
+  its `has_recipe`. A daily job must record those items that day (TODO in the migration).
 
 **From live orders to facts.** When an order closes, the server writes it to `sale_ticket`,
 `sale_line` and `payment` under the tenant's `mermia_pos` source, one live batch per location
