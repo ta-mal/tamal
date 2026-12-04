@@ -41,7 +41,8 @@ select app.tag('public.sync_change', 'values=app.sync_entity_types()', array['en
 -- A location that is not of the tenant holds nothing.
 --
 -- A held thing never points at one that is not held (MenuItem.category_id and price are required,
--- catalog.py:49,51), so membership follows what a row hangs on:
+-- catalog.py:49,51), except that archiving a modifier group does not record the items that use it
+-- (see the TODO at the modifier_group trigger), so membership follows what a row hangs on:
 --   menu_category   active, of every location or of this one, and under no category that is not
 --                   held (a category in a loop of parents is not held);
 --   menu_item       active, not an imported modifier, in a held category, of every location or of
@@ -361,6 +362,8 @@ create constraint trigger sync_catalog after insert or update or delete on publi
 -- MenuItem.has_recipe; a recipe for a prepared ingredient has no menu_item_id and records nothing.
 create constraint trigger sync_catalog after insert or update or delete on public.recipe
   deferrable initially deferred for each row execute function app.record_catalog_change('menu_item', 'tenant', 'menu_item_id');
+-- TODO: archiving a modifier group records only the group, not the menu items that use it through
+-- menu_item_modifier_group; record those items here when is_active changes.
 create constraint trigger sync_catalog after insert or update or delete on public.modifier_group
   deferrable initially deferred for each row execute function app.record_catalog_change('modifier_group', 'tenant', 'id');
 create constraint trigger sync_catalog after insert or update or delete on public.modifier_option

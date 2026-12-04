@@ -236,7 +236,9 @@ What the endpoints do with it:
   held, active modifier groups, active menu items in a held category with a price at the
   location in effect today (`app.business_today`; imported `modifier` items excluded), the
   location's active areas and stations, its active tables in an active area, and active people
-  with a POS role linked to it. A held thing never points at one that is not held. The snapshot
+  with a POS role linked to it. A held thing never points at one that is not held, with one exception: archiving a modifier
+  group does not record the items that use it, so they keep pointing at it until they change
+  (see the TODO in the migration). The snapshot
   sends these; the pull sends a changed thing that is still a member as an upsert and one that
   is not (archived, deleted, moved, unlinked, its category or area archived) as a deleted id.
   Every row membership depends on records the things it decides, so membership cannot change
