@@ -79,7 +79,7 @@ Everything a real restaurant needs to run a week on Tamal.
 AI recommendations (price, supplier, portion, discontinue; target-margin pricing),
 multi-branch consolidation and transfers, anti-fraud views, upsell at the POS and menu
 engineering, purchase history with expiry dates and FIFO, the WhatsApp channel, subscription
-billing.
+billing, and the pay-at-table QR (candidate, see "Pay-at-table QR" below).
 
 ### v1.2+ · "Opera solo"
 
@@ -92,9 +92,44 @@ systems.
 Supplier marketplace: first a base of restaurants, then distributors. Interim idea: an agent
 that researches prices weekly. Hard parts already flagged: logistics, liability, supplier data.
 
+### Pay-at-table QR (candidate for v1.1, not scheduled)
+
+Requested by the founder, 2026-12-03. The restaurant prints a QR per table and sticks it on
+the table. A guest scans it, sees that table's open bill and pays with Apple Pay. The POS
+marks the bill paid by itself.
+
+- **Who it is for:** only restaurants on Tamal's own POS. It needs the live open bill and a
+  payment record, which are the `pos_order`, `pos_check` and `pos_payment` documents of
+  contract v0.4 (`docs/tamal/02-data-model.md` §3.7). A Soft Restaurant-only customer has
+  neither, so the feature does not apply to them.
+- **Why not earlier:** the payment-provider integration is new scope, and the M1 and M2
+  epics must be done first. This guest-facing payment page is a deliberate exception to
+  "customer-facing display" in "Not doing" (decided by ERMO, 2026-12-03); other guest-facing
+  screens stay on the Not doing list.
+- **Depends on:** POS orders, checks and payments live (M1); a payment provider with Apple
+  Pay; a public, unauthenticated guest page; a way to push a paid event to the POS.
+
+Open questions (not answered here):
+
+1. Which payment provider in Mexico: fees and payout timing.
+2. Google Pay too, since most guests in Mexico use Android?
+3. Card payment without a wallet?
+4. Tips: asked on the guest's screen?
+5. Split bills (the contract already has an equal split) and partial payments by several
+   guests at the same table.
+6. What the waiter sees when a table pays.
+7. Invoice (CFDI) requests from the guest.
+8. Refunds.
+9. QR tied to a table or to a location, and what happens when tables are merged or moved.
+10. Commission: PRODUCT.md promises no commission on sales, so as written Tamal takes no cut of QR
+    payments; only the payment company's fee applies. Confirm before pricing.
+11. Guest page design: DESIGN.md has no pattern for a guest-facing page yet.
+12. PRODUCT.md: add the guest as a user and this feature under v1.1+ once scheduled.
+
 ### Not doing
 
-Delivery app integrations, self-service kiosk, customer-facing display, loyalty, marketing,
+Delivery app integrations, self-service kiosk, customer-facing display (exception: the pay-at-table QR payment
+page, see above), loyalty, marketing,
 payroll calculation, formal accounting, automatic orders sent to suppliers.
 
 ## Where the two sources disagree, and what this roadmap chose

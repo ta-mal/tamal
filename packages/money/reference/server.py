@@ -29,7 +29,7 @@ from pydantic import TypeAdapter
 from tamal_contracts import money
 from tamal_contracts.common import Pct, Rate
 from tamal_contracts.pos import Discount, Order
-from tamal_pos_core import PushContext, merge_order
+from tamal_pos_core import UNCHECKED, PushContext, merge_order
 
 _RATE: TypeAdapter[Decimal] = TypeAdapter(Rate)
 _PERCENTS: TypeAdapter[list[Decimal]] = TypeAdapter(list[Pct])
@@ -42,7 +42,12 @@ def _order(request: dict[str, Any]) -> dict[str, Any]:
 
 def _push(request: dict[str, Any]) -> dict[str, Any]:
     document = Order.model_validate(request["order"])
-    merged = merge_order(None, document, PushContext(location_id=document.location_id))
+    # The totals reference merges one order on its own: there is no push, so no token to name
+    # the device, and PIN proofs are not what it checks.
+    context = PushContext(
+        location_id=document.location_id, device_id=document.device_id, proof_keys=UNCHECKED
+    )
+    merged = merge_order(None, document, context)
     return {
         "outcome": merged.result.outcome.value,
         "flags": [flag.value for flag in merged.result.flags],

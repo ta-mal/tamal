@@ -1,7 +1,7 @@
 """TM-161: what `GET /v1/pos/snapshot` and `GET /v1/pos/sync/pull` read from the database.
 
 docs/tamal/03-api-contract.md section 5.5; the SQL side is
-`supabase/migrations/20261203150000_pos_sync_read.sql`.
+`supabase/migrations/20261204090000_pos_sync_read.sql`.
 
 - `read_snapshot_scope`: which catalog rows and which documents a device at a location holds,
   and the cursor where that stands.

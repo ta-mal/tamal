@@ -2,12 +2,16 @@
 
 The merge itself needs only the stored document and the pushed one. The flags need more: the
 catalog, the staff, the clock. The caller loads that and hands it over here, so the engine
-stays free of any database. Leave a field empty and the checks that need it are skipped.
+stays free of any database. Leave a field empty and the checks that need it are skipped,
+except who is pushing: the token's device and the PIN proof keys have no default, so a caller
+that forgets them cannot turn the identity checks off by accident.
 """
 
 import datetime as dt
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from enum import Enum
+from typing import Final, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -20,6 +24,16 @@ DEFAULT_CLOCK_SKEW_TOLERANCE = dt.timedelta(minutes=5)
 # stretch a person works without the app locking, and short enough that a PIN typed in the
 # morning says nothing about the evening.
 DEFAULT_PIN_SESSION_MAX = dt.timedelta(hours=12)
+
+
+class Unchecked(Enum):
+    """PIN proofs are not checked: for the development mock's demo device and for tests whose
+    subject is not identity. The real push endpoint always passes the proof keys."""
+
+    pin_proofs = "pin_proofs"
+
+
+UNCHECKED: Final = Unchecked.pin_proofs
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,20 +64,27 @@ class PushContext:
     """Shifts that were closed on the server before this push, by id. `merge_push` adds the
     closed ones among the stored shifts it is given."""
 
-    # TODO: the real push endpoint must always pass device_id and proof_keys, never None.
-    device_id: UUID | None = None
-    """The device of the token. `merge_push` takes the request's when this is left out."""
+    device_id: UUID
+    """The device of the token, never the one the push names. A push or a PIN session of
+    another device is rejected `wrong_device`."""
 
-    proof_keys: Mapping[UUID, bytes] | None = None
+    proof_keys: Mapping[UUID, bytes] | Literal[Unchecked.pin_proofs]
     """For the device that is pushing: each person's proof key (`tamal_contracts.pin.proof_key`
-    of that device's verifier key and that person's pin key). None: nobody's identity is
-    checked and `identity_unverified` is never raised."""
+    of that device's verifier key and that person's pin key). `UNCHECKED`: nobody's identity
+    is checked and `identity_unverified` is never raised."""
 
     pin_sessions: Collection[PinSession] = ()
     """The PIN sessions of the pushing device that the server holds with a good proof.
     `merge_push` adds the ones the push itself brings."""
 
     pin_session_max: dt.timedelta = DEFAULT_PIN_SESSION_MAX
+
+    def __post_init__(self) -> None:
+        # The types already say so; this catches a caller that passes None past them.
+        if not isinstance(self.device_id, UUID):
+            raise TypeError("PushContext.device_id must be the token's device id")
+        if not isinstance(self.proof_keys, Mapping) and self.proof_keys is not UNCHECKED:
+            raise TypeError("PushContext.proof_keys must be the proof keys or UNCHECKED")
 
 
 def business_date(at: dt.datetime, timezone: str, cutoff: dt.time) -> dt.date:

@@ -103,7 +103,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     wrong: tuple[PushRejection, str] | None = None
     if request.location_id != ctx.location_id:
         wrong = (PushRejection.wrong_location, "the push names a location that is not the device's")
-    elif ctx.device_id is not None and request.device_id != ctx.device_id:
+    elif request.device_id != ctx.device_id:
         wrong = (PushRejection.wrong_device, "the push names a device that is not the token's")
     if wrong is not None:
         documents = (
@@ -125,7 +125,6 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     ctx = replace(
         ctx,
         sent_at=request.sent_at,
-        device_id=ctx.device_id or request.device_id,
         closed_shifts={**ctx.closed_shifts, **closed_before},
     )
     results: list[PushResult] = []

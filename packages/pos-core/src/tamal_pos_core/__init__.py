@@ -12,7 +12,13 @@ And the cash of a shift from its documents (`expected_cash_of`), which is what t
 a device that starts in the middle of a shift has to add up to.
 """
 
-from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext, business_date
+from tamal_pos_core.context import (
+    DEFAULT_CLOCK_SKEW_TOLERANCE,
+    UNCHECKED,
+    PushContext,
+    Unchecked,
+    business_date,
+)
 from tamal_pos_core.merge import (
     Merged,
     merge_cash_movement,
@@ -30,11 +36,13 @@ from tamal_pos_core.shifts import (
 
 __all__ = [
     "DEFAULT_CLOCK_SKEW_TOLERANCE",
+    "UNCHECKED",
     "CheckedPush",
     "Merged",
     "PushContext",
     "PushMerge",
     "StoredDocuments",
+    "Unchecked",
     "business_date",
     "check_push",
     "expected_cash_of",

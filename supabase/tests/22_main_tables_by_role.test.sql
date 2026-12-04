@@ -116,36 +116,30 @@ select is((select count(*) from rpc_outcome o join rpc_outcome b on b.expr = o.e
           'a manager and an admin with all locations get the owner''s answer, by account and by PIN');
 
 -- what a cashier, a waiter or a kitchen login gets, exactly (only meta.as_of, the clock, is left out):
--- the sales and cost RPCs answer no_data, the alerts come back empty and the data status sees no
--- source and every day of the window missing. A regression that hands them data, or that answers
--- ok with zeros where it now says no_data, fails here.
-create temp table pos_want (expr text primary key, answer jsonb not null);
+-- forbidden, naming the role and what it lacks (TM-277: 73_rpc_forbidden), never an empty answer or
+-- a no_data that reads as "nothing loaded". A regression that hands them data fails here.
+create temp table pos_want (expr text primary key, needs text not null);
 insert into pos_want values
-  ($$api.get_sales_summary('"last_7d"')$$,
-   '{"ok": false, "meta": {}, "error": {"code": "no_data", "message": "No sales loaded for the period"}, "flags": []}'),
-  ($$api.get_sales_breakdown('"last_7d"', 'category')$$,
-   '{"ok": false, "meta": {}, "error": {"code": "no_data", "message": "No sales loaded for the period"}, "flags": []}'),
-  ($$api.get_food_cost_pct('"last_7d"')$$,
-   '{"ok": false, "meta": {}, "error": {"code": "no_data", "message": "No costed dish sales for the period"}, "flags": []}'),
-  ($$api.get_menu_engineering('"last_7d"')$$,
-   '{"ok": false, "meta": {}, "error": {"code": "no_data", "message": "No costed dish sales for the period"}, "flags": []}'),
-  ($$api.get_cost_alerts('"last_30d"')$$,
-   '{"ok": true, "data": {"breaches": [], "price_moves": [], "suggestions": []},
-     "meta": {"coverage_pct": null, "period_resolved": {"from": "2026-09-12", "to": "2026-10-12"}}, "flags": []}'),
-  ($$api.get_data_status()$$,
-   jsonb_build_object('ok', true, 'meta', '{"coverage_pct": null, "period_resolved": null}'::jsonb, 'flags', '[]'::jsonb, 'data', jsonb_build_object(
-     'sources', '[]'::jsonb, 'coverage', '{"raw": 0, "text": "0.0%"}'::jsonb, 'stale_costs', 0,
-     'missing_business_days', (select jsonb_agg(to_char(d, 'YYYY-MM-DD') order by d)
-                               from generate_series('2026-09-12'::date, '2026-10-11', '1 day') d))));
+  ($$api.get_sales_summary('"last_7d"')$$, 'reports.read'),
+  ($$api.get_sales_breakdown('"last_7d"', 'category')$$, 'reports.read'),
+  ($$api.get_food_cost_pct('"last_7d"')$$, 'reports.read, costing.read'),
+  ($$api.get_menu_engineering('"last_7d"')$$, 'reports.read, costing.read'),
+  ($$api.get_cost_alerts('"last_30d"')$$, 'alerts.read, costing.read, inventory.read'),
+  ($$api.get_data_status()$$, 'reports.read, costing.read, inventory.read');
 
 select is((select count(*) from rpc_outcome o join pos_want w using (expr)
            where o.app_role in ('cashier', 'waiter', 'kitchen')), 36::bigint,
           'each of the 6 read RPCs ran for a cashier, a waiter and a kitchen login, by account and by PIN');
 select is((select count(*) from rpc_outcome o join pos_want w using (expr)
-           where o.app_role in ('cashier', 'waiter', 'kitchen') and o.answer #- '{meta,as_of}' is distinct from w.answer),
+           where o.app_role in ('cashier', 'waiter', 'kitchen')
+             and o.answer #- '{meta,as_of}' is distinct from jsonb_build_object(
+               'ok', false, 'flags', '[]'::jsonb, 'meta', '{}'::jsonb,
+               'error', jsonb_build_object('code', 'forbidden', 'message', format('role %s may not read this (needs %s)', o.app_role,
+                 case when o.app_role = 'kitchen' then nullif(array_to_string(array_remove(string_to_array(w.needs, ', '), 'inventory.read'), ', '), '')
+                      else w.needs end)))),
           0::bigint,
-          'a cashier, a waiter or a kitchen login gets no_data for sales, food cost and menu engineering, '
-          'no alerts, and a data status with no source and every day missing, by account and by PIN');
+          'a cashier, a waiter or a kitchen login gets forbidden from sales, food cost, menu engineering, '
+          'alerts and data status, by account and by PIN');
 
 select * from finish();
 rollback;

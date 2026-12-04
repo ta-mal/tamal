@@ -270,7 +270,8 @@ select is(pg_temp.rpc(:OTHER_TENANT, format('api.get_sales_summary(%L)', '"last_
 select is(pg_temp.rpc(:OTHER_TENANT, format('api.get_sales_summary(%L, %L)', '"last_week"', :'CENTRO')) #>> '{error,code}', 'not_found',
           'nor El Güero''s locations');
 select is(pg_temp.rpc(:OTHER_TENANT, 'api.get_data_status()') #> '{data,sources}', '[]', 'nor its sources');
-select is(pg_temp.rpc('{}', format('api.get_sales_summary(%L)', '"last_week"')) #>> '{error,code}', 'no_data', 'no claims, no data');
+select is(pg_temp.rpc('{}', format('api.get_sales_summary(%L)', '"last_week"')) #>> '{error,code}', 'forbidden',
+          'no claims: forbidden, not an empty answer (TM-277)');
 
 select * from finish();
 rollback;

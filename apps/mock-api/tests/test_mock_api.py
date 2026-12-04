@@ -1,6 +1,7 @@
 """The mock answers every endpoint with data that satisfies the contract."""
 
 import datetime as dt
+from collections.abc import Iterator
 from decimal import Decimal as D
 from typing import Any
 from uuid import UUID, uuid4
@@ -34,6 +35,7 @@ from tamal_mock_api import demo, export_openapi
 from tamal_mock_api import devices as mock_devices
 from tamal_mock_api.app import DEV_FLAG, app, require_development
 from tamal_mock_api.devices import DEVICES
+from tamal_mock_api.state import STATE
 from tamal_pos_core import expected_cash_of
 
 client = TestClient(app)
@@ -973,6 +975,27 @@ def test_who_did_it_is_checked_for_a_paired_device_when_its_work_arrives() -> No
     assert _push(_new_order()).results[0].flags == []
 
 
+def test_a_push_without_a_token_may_only_name_a_demo_device() -> None:
+    pairing = _paired()
+    key = _typed(pairing, demo.ANA, "3333")
+    assert key is not None
+    session = _session(pairing, demo.ANA, key, dt.datetime.now(dt.UTC))
+
+    def tokenless(device_id: UUID) -> Any:
+        body = PushRequest(
+            device_id=device_id,
+            location_id=demo.LOC,
+            sent_at=dt.datetime.now(dt.UTC),
+            pin_sessions=as_json([session]),
+        )
+        return client.post("/v1/pos/sync/push", content=body.model_dump_json(), headers=JSON)
+
+    assert _error(tokenless(pairing.device.id)) == (401, "unauthenticated")
+    assert session.id not in STATE.pin_sessions  # nothing was planted for the paired device
+    assert tokenless(demo.DEVICE).status_code == 200
+    assert tokenless(demo.DEVICE_2).status_code == 200
+
+
 def test_a_push_can_be_repeated_under_one_key() -> None:
     """The key stands for the documents. `sent_at` is new on every try and does not count."""
     order = _new_order()
@@ -1024,6 +1047,32 @@ def test_a_push_over_the_byte_limit_is_refused_whole() -> None:
     answer = client.post("/v1/pos/sync/push", content=body, headers=JSON)
     assert _error(answer) == (413, "payload_too_large")
     assert client.get(f"/v1/orders/{padded.id}").status_code == 404  # nothing was stored
+
+
+def test_the_byte_limit_counts_what_is_read_not_the_header() -> None:
+    """A chunked body has no Content-Length: the bytes read are what count (#276)."""
+    padded = _new_order().model_copy(update={"note": "x" * 500})
+    body = PushRequest(
+        device_id=demo.DEVICE_2,
+        location_id=demo.LOC,
+        sent_at=dt.datetime.now(dt.UTC),
+        orders=as_json([padded]),
+    ).model_dump_json()
+    filler = " " * (MAX_PUSH_BYTES + 1 - len(body))  # JSON allows trailing blanks
+
+    def chunks(text: str) -> Iterator[bytes]:
+        data = text.encode()
+        for start in range(0, len(data), 64 * 1024):
+            yield data[start : start + 64 * 1024]
+
+    answer = client.post("/v1/pos/sync/push", content=chunks(body + filler), headers=JSON)
+    assert "content-length" not in answer.request.headers
+    assert _error(answer) == (413, "payload_too_large")
+    assert client.get(f"/v1/orders/{padded.id}").status_code == 404  # nothing was stored
+    # a chunked push under the limit is read and merged as usual
+    fits = client.post("/v1/pos/sync/push", content=chunks(body), headers=JSON)
+    assert fits.status_code == 200, fits.text
+    assert fits.json()["results"][0]["outcome"] == "applied"
 
 
 def test_an_app_too_old_must_update_and_may_still_push_what_it_sold() -> None:

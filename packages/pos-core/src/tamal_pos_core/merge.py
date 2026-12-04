@@ -54,7 +54,7 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushResult
-from tamal_pos_core.context import PushContext
+from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.flags import (
     STICKY,
     changes_money_facts,
@@ -344,8 +344,8 @@ def _rejected(entity: PushEntity, id: UUID, code: PushRejection, message: str) -
 
 def _unproven(acts: list[Act], ctx: PushContext) -> bool:
     """Someone the pushed document names has no PIN session or no authorization proof behind
-    them on the device that is pushing. Not asked when the server was not given the keys."""
-    if ctx.proof_keys is None or ctx.device_id is None:
+    them on the device that is pushing. Not asked when the server checks no PIN proofs."""
+    if ctx.proof_keys is UNCHECKED:
         return False
     return not all_proven(
         acts,
@@ -495,7 +495,7 @@ def merge_pin_session(
     behind nothing."""
     _same_id(stored, pushed)
     entity = PushEntity.pin_session
-    if ctx.device_id is not None and pushed.device_id != ctx.device_id:
+    if pushed.device_id != ctx.device_id:
         message = "the PIN session is of another device than the one pushing it"
         return Merged(None, _rejected(entity, pushed.id, PushRejection.wrong_device, message))
     if stored is not None:
@@ -503,7 +503,7 @@ def merge_pin_session(
             entity=entity, id=stored.id, outcome=PushOutcome.unchanged, flags=stored.flags
         )
         return Merged(document=stored, result=result)
-    proven = ctx.proof_keys is None or session_is_proven(pushed, ctx.proof_keys)
+    proven = ctx.proof_keys is UNCHECKED or session_is_proven(pushed, ctx.proof_keys)
     flags = [] if proven else [SyncFlag.identity_unverified]
     document = pushed.model_copy(update={"flags": flags})
     result = PushResult(entity=entity, id=pushed.id, outcome=PushOutcome.applied, flags=flags)

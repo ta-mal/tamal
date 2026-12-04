@@ -20,7 +20,7 @@ from mermia_contracts.agent import (
     TextMsg,
     parse_pending_action,
 )
-from mermia_contracts.rpc import RPCS, RpcEnvelope, RpcErrorCode
+from mermia_contracts.rpc import NO_ROLE_RPC_MESSAGE, RPCS, RpcEnvelope, RpcErrorCode
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +29,12 @@ PendingHandler = Callable[[AgentRequest, PendingAction], AgentResponse]
 """Answers a tap on a pending change's button (pc:<id>:<verb>): the confirmation service."""
 
 UNAVAILABLE = "No pude consultar eso ahora, inténtalo en un momento."
+FORBIDDEN = (
+    "Tu puesto no tiene acceso a esa información. Si la necesitas, pídesela al dueño o al gerente."
+)
+NO_ROLE = (
+    "No pude confirmar tu puesto en el restaurante. Pide al dueño que revise tu acceso en Tamal."
+)
 
 
 def answer(
@@ -58,9 +64,9 @@ def answer(
 
 
 def _template(match: Match, locations: Mapping[UUID, str], rpc: RpcCall) -> AgentResponse:
-    # TODO: when the RPC call is wired up, the executor must refuse a token without app_role (or the
-    # read RPCs return a forbidden error): RLS hides every row from such a token, so an owner would
-    # otherwise read "no hay ventas cargadas" or an empty alert list caused by a missing role.
+    # A token without app_role (or a role without the read permission) gets forbidden from the read
+    # RPCs (TM-277), never an empty answer: it gets its own refusal message, not no_data or the
+    # try-again fallback.
     try:
         RPCS[match.rpc].args.model_validate(match.args)
         envelope = rpc(match.rpc, match.args)
@@ -68,6 +74,9 @@ def _template(match: Match, locations: Mapping[UUID, str], rpc: RpcCall) -> Agen
             return _reply(render(match.rpc, match.args, envelope, locations), "template")
         if envelope.error is not None and envelope.error.code == RpcErrorCode.no_data:
             return _reply(no_data(match.rpc, match.args), "template")
+        if envelope.error is not None and envelope.error.code == RpcErrorCode.forbidden:
+            no_role = envelope.error.message == NO_ROLE_RPC_MESSAGE
+            return _reply(TextMsg(kind="text", text=NO_ROLE if no_role else FORBIDDEN), "template")
         logger.error("rpc %s failed: %s", match.rpc, envelope.error)
     except Exception:
         # an RPC, transport or shape failure: the broker would call the same RPCs
