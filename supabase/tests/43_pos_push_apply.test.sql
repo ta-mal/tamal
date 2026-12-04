@@ -54,6 +54,32 @@ create function pg_temp.doc(id text, folio text, loc text default 'f3000000-0000
     'totals', jsonb_build_object('gross', 2800, 'subtotal', 2414, 'discount', 0, 'tax', 386, 'total', 2800,
                                  'tip', 0, 'paid', 0, 'due', 2800),
     'updated_at', '2026-12-03T20:00:00+00:00', 'flags', '[]'::jsonb) $$;
+-- A shift of location Dos that names device d1 in its body, and a cash movement into it.
+create function pg_temp.shift_doc() returns jsonb language sql as $$
+  select jsonb_build_object(
+    'id', 'f3000000-0000-7000-8000-00000000c001', 'location_id', 'f3000000-0000-7000-8000-0000000000a2',
+    'device_id', 'f3000000-0000-7000-8000-0000000000d1', 'business_date', '2026-12-03',
+    'opened_at', '2026-12-03T14:00:00-06:00', 'opened_by', 'f3000000-0000-7000-8000-0000000000b1',
+    'opening_float', 0, 'status', 'open', 'close', null, 'updated_at', '2026-12-03T14:00:00-06:00',
+    'flags', '[]'::jsonb) $$;
+create function pg_temp.cash_doc() returns jsonb language sql as $$
+  select jsonb_build_object(
+    'id', 'f3000000-0000-7000-8000-00000000c101', 'shift_id', 'f3000000-0000-7000-8000-00000000c001',
+    'kind', 'cash_in', 'amount', 100, 'reason_code', 'cambio', 'note', null, 'expense_category_id', null,
+    'corrects_id', null, 'created_at', '2026-12-03T14:10:00-06:00',
+    'created_by', 'f3000000-0000-7000-8000-0000000000b1', 'authorized_by', null, 'authorization_proof', null,
+    'device_id', 'f3000000-0000-7000-8000-0000000000d1', 'flags', '[]'::jsonb) $$;
+-- The SQLSTATE and the constraint a statement raises: how the push tells refusals apart.
+create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
+declare
+  c text;
+begin
+  execute stmt;
+  return 'OK';
+exception when others then
+  get stacked diagnostics c = constraint_name;
+  return sqlstate || ' ' || coalesce(nullif(c, ''), '-');
+end $$;
 create function pg_temp.attempt(r text, stmt text) returns text language plpgsql as $$
 begin
   execute format('set local role %I', r);
@@ -108,7 +134,30 @@ select is((select count(*) from public.pos_order_event where order_id = 'f300000
 select throws_ok($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1',
                      pg_temp.doc('f3000000-0000-7000-8000-00000000a002', 'A-2', line => 'f3000000-0000-7000-8000-00000000e001'))$$,
                  '23505', null, 'a line of another order is a clash');
+select is(pg_temp.refusal($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1',
+            pg_temp.doc('f3000000-0000-7000-8000-00000000a002', 'A-2', line => 'f3000000-0000-7000-8000-00000000e001'))$$),
+          '23505 pos_push_id_taken', 'named so the push answers it as a clash, not as any integrity error');
 select is((select count(*) from public.pos_order where id = 'f3000000-0000-7000-8000-00000000a002'), 0::bigint, 'and nothing of it is written');
+select is(pg_temp.refusal($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d2',
+            pg_temp.doc('f3000000-0000-7000-8000-00000000a001', 'A-1', 'f3000000-0000-7000-8000-0000000000a2'))$$),
+          '23505 pos_push_id_elsewhere', 'an order id of another location is named apart: wrong_location');
+
+-- what a device brings for the first time is its own -----------------------------------------------
+select lives_ok($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1',
+                    replace(pg_temp.doc('f3000000-0000-7000-8000-00000000a005', 'A-5', line => 'f3000000-0000-7000-8000-00000000e005')::text,
+                            'f3000000-0000-7000-8000-0000000000d1', 'f3000000-0000-7000-8000-0000000000d2')::jsonb)$$,
+                'an order whose body names another device is written');
+select is((select array_agg(distinct x.device_id) from (
+             select device_id from public.pos_order where id = 'f3000000-0000-7000-8000-00000000a005'
+             union all select device_id from public.pos_order_line where order_id = 'f3000000-0000-7000-8000-00000000a005'
+             union all select device_id from public.pos_order_event where order_id = 'f3000000-0000-7000-8000-00000000a005') x),
+          array['f3000000-0000-7000-8000-0000000000d1'::uuid], 'as the pushing device''s: the order, its line and its event');
+select lives_ok($$select app.pos_push_write_shift('f3000000-0000-7000-8000-0000000000d2', pg_temp.shift_doc())$$,
+                'a shift of the other location is written by its device');
+select is((select device_id from public.pos_shift where id = 'f3000000-0000-7000-8000-00000000c001'),
+          'f3000000-0000-7000-8000-0000000000d2'::uuid, 'as that device''s, not the body''s');
+select is(pg_temp.refusal($$select app.pos_push_write_cash_movement('f3000000-0000-7000-8000-0000000000d1', pg_temp.cash_doc())$$),
+          '23505 pos_push_id_elsewhere', 'a cash movement into another location''s shift is refused in the database too');
 select is((select string_agg(d.kind, ',' order by d.kind) from app.pos_push_documents('f3000000-0000-7000-8000-0000000000d2',
              array['f3000000-0000-7000-8000-00000000a001'::uuid], '{}', '{}', '{}') d),
           'elsewhere', 'another location''s device reads no document of here, only that the id is taken');
@@ -145,7 +194,7 @@ select lives_ok($$select app.pos_push_key_keep('f3000000-0000-7000-8000-00000000
 -- who may run what ---------------------------------------------------------------------------------------
 select is((select count(*) from pg_proc p
            where p.pronamespace = 'app'::regnamespace and p.proname like 'pos\_push\_%'
-             and p.proname not in ('pos_push_device', 'pos_push_audit', 'pos_push_refuse_elsewhere')
+             and p.proname not in ('pos_push_device', 'pos_push_audit', 'pos_push_refuse_elsewhere', 'pos_push_order_ids_free')
              and not (p.prosecdef and p.proconfig @> array['search_path=""'])), 0::bigint,
           'every pos_push function a caller runs is a definer with an empty search_path');
 select is((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
@@ -155,7 +204,8 @@ select is((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
           null, 'a session runs none of them');
 select is((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
            where p.pronamespace = 'app'::regnamespace
-             and p.proname in ('pos_push_device', 'pos_push_audit', 'pos_push_refuse_elsewhere', 'pos_document_diff', 'in_flag_order')
+             and p.proname in ('pos_push_device', 'pos_push_audit', 'pos_push_refuse_elsewhere', 'pos_push_order_ids_free',
+                               'pos_document_diff', 'in_flag_order')
              and has_function_privilege('service_role', p.oid, 'execute')),
           null, 'the backend reaches the helpers only through the definers');
 select is(pg_temp.attempt('service_role', format($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1', %L::jsonb)$$,

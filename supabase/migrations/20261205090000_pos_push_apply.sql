@@ -141,7 +141,8 @@ $$;
 -- What changed between two versions of a document, for the audit log: {"before": {...}, "after":
 -- {...}} with only the keys whose value differs. A list of things with ids (lines, checks,
 -- payments, events) keeps only the items that are new, gone or different. A new document has no
--- before: after is all of it.
+-- before: after is all of it. The `not exists` below plans as a hash anti join (jsonb hashes), so
+-- the cost grows with the size of the lists, not with its square.
 create function app.pos_document_diff(p_before jsonb, p_after jsonb) returns jsonb
 language plpgsql immutable set search_path = ''
 as $$
@@ -323,9 +324,21 @@ $$;
 
 -- 4. Writes ---------------------------------------------------------------------------------------------
 -- Each takes the device and one whole merged document, as tamal_pos_core.merge_push returns it, and
--- writes it with an audit_log row. An id inside the document that already belongs to another
--- document raises 23505 (the caller rejects that document alone). A document of another location
--- raises 42501: the merge never returns one.
+-- writes it with an audit_log row. The caller writes each document in a savepoint and rejects that
+-- document alone when it raises:
+--   23505 with constraint pos_push_id_elsewhere: the document's id is another location's document;
+--   23505 with constraint pos_push_id_taken: an id inside it (a check, a line, a payment, an
+--         event) belongs to another document. Checked before the writes and again after them, so
+--         a push of another location that stored the same id meanwhile is caught too;
+--   42501: a document of another location (the merge never returns one).
+-- A row new to the server takes the pushing device as its device_id, never the one in the body:
+-- what a device brings for the first time is its own (contract 03 section 5.3). The merge's copy
+-- already says so (push_apply stamps it); this keeps it true whatever the caller sends.
+--
+-- Set-once facts (a line's sent_at and void, a payment's reversal, a shift's close) are written as
+-- the merge decided: the earliest stands. app.guard_fact_update (pos_tables, part 3) lets an
+-- earlier one replace a later one and refuses only a later one or a clearing, which the merge
+-- never sends.
 
 -- The audit row of one written document.
 create function app.pos_push_audit(
@@ -351,23 +364,22 @@ begin
 end
 $$;
 
-create function app.pos_push_write_order(p_device_id uuid, p_doc jsonb) returns void
-language plpgsql security definer set search_path = ''
+-- Every id of an order document is this order's, or new: else raise 23505 (see above).
+create function app.pos_push_order_ids_free(p_tenant_id uuid, p_location_id uuid, p_doc jsonb)
+returns void
+language plpgsql stable set search_path = ''
 as $$
 declare
-  t uuid;
-  loc uuid;
+  t constant uuid := p_tenant_id;
   oid constant uuid := (p_doc ->> 'id')::uuid;
-  before jsonb;
   clash uuid;
 begin
-  select d.tenant_id, d.location_id into t, loc from app.pos_push_device(p_device_id) d;
-  perform app.pos_push_refuse_elsewhere(loc, p_doc);
-  -- every id of the document is this order's, or new
+  if exists (select 1 from public.pos_order o
+             where o.id = oid and (o.tenant_id, o.location_id) is distinct from (t, p_location_id)) then
+    raise exception 'pos push: order % belongs to another location', oid
+      using errcode = '23505', constraint = 'pos_push_id_elsewhere';
+  end if;
   select x.id into clash from (
-    select o.id from public.pos_order o
-    where o.id = oid and (o.tenant_id, o.location_id) is distinct from (t, loc)
-    union all
     select c.id from public.pos_check c
     where c.id in (select (j ->> 'id')::uuid from jsonb_array_elements(p_doc -> 'checks') j)
       and (c.tenant_id, c.order_id) is distinct from (t, oid)
@@ -386,8 +398,23 @@ begin
   ) x limit 1;
   if clash is not null then
     raise exception 'pos push: id % of order % already belongs to another document', clash, oid
-      using errcode = '23505';
+      using errcode = '23505', constraint = 'pos_push_id_taken';
   end if;
+end
+$$;
+
+create function app.pos_push_write_order(p_device_id uuid, p_doc jsonb) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  t uuid;
+  loc uuid;
+  oid constant uuid := (p_doc ->> 'id')::uuid;
+  before jsonb;
+begin
+  select d.tenant_id, d.location_id into t, loc from app.pos_push_device(p_device_id) d;
+  perform app.pos_push_refuse_elsewhere(loc, p_doc);
+  perform app.pos_push_order_ids_free(t, loc, p_doc);
 
   before := app.pos_order_document(t, oid);
   -- a merge can renumber the checks and point a line at a line written later in this call
@@ -403,7 +430,7 @@ begin
          (d ->> 'table_id')::uuid, d ->> 'table_label', (d ->> 'guests')::int,
          (d ->> 'status')::app.order_status, (d ->> 'split_mode')::app.split_mode,
          (d ->> 'reopen_count')::int, (d ->> 'opened_at')::timestamptz, (d ->> 'opened_by')::uuid,
-         (d ->> 'assigned_to')::uuid, (d ->> 'device_id')::uuid, (d ->> 'closed_at')::timestamptz,
+         (d ->> 'assigned_to')::uuid, p_device_id, (d ->> 'closed_at')::timestamptz,
          (d ->> 'cancelled_at')::timestamptz, (d ->> 'merged_into_order_id')::uuid, d ->> 'note',
          nullif(d -> 'discount', 'null'), (d -> 'totals' ->> 'subtotal')::bigint,
          (d -> 'totals' ->> 'discount')::bigint, (d -> 'totals' ->> 'tax')::bigint,
@@ -447,7 +474,8 @@ begin
     in_split = excluded.in_split, status = excluded.status, fiscal_status = excluded.fiscal_status,
     subtotal = excluded.subtotal, discount_total = excluded.discount_total, tax = excluded.tax,
     total = excluded.total, tip = excluded.tip, paid = excluded.paid
-  where (c.seq, c.equal_part, c.equal_parts, c.in_split, c.status, c.fiscal_status, c.subtotal,
+  where c.tenant_id = t and c.order_id = oid
+    and (c.seq, c.equal_part, c.equal_parts, c.in_split, c.status, c.fiscal_status, c.subtotal,
          c.discount_total, c.tax, c.total, c.tip, c.paid)
         is distinct from
         (excluded.seq, excluded.equal_part, excluded.equal_parts, excluded.in_split, excluded.status,
@@ -465,7 +493,7 @@ begin
          j ->> 'name', j ->> 'short_name', (j ->> 'qty')::numeric, (j ->> 'price')::bigint,
          (j ->> 'tax_rate')::numeric, coalesce(j -> 'modifiers', '[]'), j ->> 'note', (j ->> 'seat')::int,
          (j ->> 'station_id')::uuid, (j ->> 'created_at')::timestamptz, (j ->> 'created_by')::uuid,
-         (j ->> 'device_id')::uuid, (j ->> 'sent_at')::timestamptz,
+         p_device_id, (j ->> 'sent_at')::timestamptz,
          (j -> 'void' ->> 'at')::timestamptz, (j -> 'void' ->> 'by')::uuid,
          (j -> 'void' ->> 'authorized_by')::uuid, j -> 'void' ->> 'authorization_proof',
          j -> 'void' ->> 'reason_code', j -> 'void' ->> 'note', (j -> 'void' ->> 'was_prepared')::boolean,
@@ -483,7 +511,8 @@ begin
     void_authorization_proof = excluded.void_authorization_proof,
     void_reason_code = excluded.void_reason_code, void_note = excluded.void_note,
     void_was_prepared = excluded.void_was_prepared
-  where (l.check_id, l.check_changed_at, l.discount, l.discount_changed_at, l.gross, l.discount_total,
+  where l.tenant_id = t and l.order_id = oid
+    and (l.check_id, l.check_changed_at, l.discount, l.discount_changed_at, l.gross, l.discount_total,
          l.net, l.tax, l.superseded_by, l.sent_at, l.void_at, l.void_by, l.void_authorized_by,
          l.void_authorization_proof, l.void_reason_code, l.void_note, l.void_was_prepared)
         is distinct from
@@ -501,7 +530,7 @@ begin
   select (j ->> 'id')::uuid, t, loc, oid, (j ->> 'check_id')::uuid, (j ->> 'shift_id')::uuid,
          (j ->> 'method')::app.payment_method, (j ->> 'amount')::bigint, (j ->> 'tip')::bigint,
          (j ->> 'tendered')::bigint, (j ->> 'change')::bigint, j ->> 'reference',
-         (j ->> 'created_at')::timestamptz, (j ->> 'created_by')::uuid, (j ->> 'device_id')::uuid,
+         (j ->> 'created_at')::timestamptz, (j ->> 'created_by')::uuid, p_device_id,
          (j -> 'reversal' ->> 'at')::timestamptz, (j -> 'reversal' ->> 'by')::uuid,
          (j -> 'reversal' ->> 'authorized_by')::uuid, j -> 'reversal' ->> 'authorization_proof',
          j -> 'reversal' ->> 'reason_code', j -> 'reversal' ->> 'note'
@@ -511,7 +540,8 @@ begin
     reversal_authorized_by = excluded.reversal_authorized_by,
     reversal_authorization_proof = excluded.reversal_authorization_proof,
     reversal_reason_code = excluded.reversal_reason_code, reversal_note = excluded.reversal_note
-  where (p.reversal_at, p.reversal_by, p.reversal_authorized_by, p.reversal_authorization_proof,
+  where p.tenant_id = t and p.order_id = oid
+    and (p.reversal_at, p.reversal_by, p.reversal_authorized_by, p.reversal_authorization_proof,
          p.reversal_reason_code, p.reversal_note)
         is distinct from
         (excluded.reversal_at, excluded.reversal_by, excluded.reversal_authorized_by,
@@ -523,7 +553,7 @@ begin
     reason_code, note, data)
   select (j ->> 'id')::uuid, t, loc, oid, (j ->> 'kind')::app.order_event_kind, (j ->> 'at')::timestamptz,
          (j ->> 'by')::uuid, (j ->> 'authorized_by')::uuid, j ->> 'authorization_proof',
-         (j ->> 'device_id')::uuid, j ->> 'reason_code', j ->> 'note', coalesce(j -> 'data', '{}')
+         p_device_id, j ->> 'reason_code', j ->> 'note', coalesce(j -> 'data', '{}')
   from jsonb_array_elements(p_doc -> 'events') j
   where not exists (select 1 from public.pos_order_event e
                     where e.tenant_id = t and e.id = (j ->> 'id')::uuid);
@@ -534,6 +564,9 @@ begin
     and c.id not in (select (j ->> 'id')::uuid from jsonb_array_elements(p_doc -> 'checks') j);
 
   set constraints public.pos_check_seq_key, public.pos_order_line_superseded_by_fkey immediate;
+  -- an upsert above that met another document's row (stored meanwhile by a push of another
+  -- location, which holds another lock) left it alone; this refuses the document instead
+  perform app.pos_push_order_ids_free(t, loc, p_doc);
   perform app.pos_push_audit(t, p_device_id, 'pos_order', oid, before, app.pos_order_document(t, oid));
 end
 $$;
@@ -551,14 +584,15 @@ begin
   perform app.pos_push_refuse_elsewhere(loc, p_doc);
   if exists (select 1 from public.pos_shift s
              where s.id = sid and (s.tenant_id, s.location_id) is distinct from (t, loc)) then
-    raise exception 'pos push: shift % already belongs to another location', sid using errcode = '23505';
+    raise exception 'pos push: shift % already belongs to another location', sid
+      using errcode = '23505', constraint = 'pos_push_id_elsewhere';
   end if;
   before := app.pos_shift_document(t, sid);
   insert into public.pos_shift as s (
     id, tenant_id, location_id, device_id, business_date, opened_at, opened_by, opening_float, status,
     closed_at, closed_by, counted, counted_cash, device_expected_cash, close_note, flags,
     client_updated_at, change_seq)
-  select sid, t, loc, (d ->> 'device_id')::uuid, (d ->> 'business_date')::date,
+  select sid, t, loc, p_device_id, (d ->> 'business_date')::date,
          (d ->> 'opened_at')::timestamptz, (d ->> 'opened_by')::uuid, (d ->> 'opening_float')::bigint,
          (d ->> 'status')::app.shift_status, (d -> 'close' ->> 'at')::timestamptz,
          (d -> 'close' ->> 'by')::uuid, nullif(d -> 'close' -> 'counted', 'null'),
@@ -572,8 +606,14 @@ begin
     device_expected_cash = excluded.device_expected_cash, close_note = excluded.close_note,
     flags = excluded.flags, client_updated_at = excluded.client_updated_at
   where s.tenant_id = t and s.location_id = loc;
+  if not found then  -- the row is another location's: stored meanwhile by another lock's push
+    raise exception 'pos push: shift % already belongs to another location', sid
+      using errcode = '23505', constraint = 'pos_push_id_elsewhere';
+  end if;
   -- TODO: the server's expected_cash and difference of the shift (contract 5.1 rule 6, the shift
   -- report) are not computed here; the shift report endpoint works them out from the documents.
+  -- Its payments are those of this location only: a payment's shift_id is stored as sent and
+  -- can name another location's shift (see push_apply, "payments into another place's shift").
   perform app.pos_push_audit(t, p_device_id, 'pos_shift', sid, before, app.pos_shift_document(t, sid));
 end
 $$;
@@ -588,6 +628,12 @@ declare
   mid constant uuid := (p_doc ->> 'id')::uuid;
 begin
   select d.tenant_id, d.location_id into t, loc from app.pos_push_device(p_device_id) d;
+  if exists (select 1 from public.pos_shift s
+             where s.id = (p_doc ->> 'shift_id')::uuid
+               and (s.tenant_id, s.location_id) is distinct from (t, loc)) then
+    raise exception 'pos push: the shift of cash movement % belongs to another location', mid
+      using errcode = '23505', constraint = 'pos_push_id_elsewhere';
+  end if;
   insert into public.pos_cash_movement (
     id, tenant_id, location_id, shift_id, kind, amount, reason_code, note, expense_category_id,
     corrects_id, created_at_device, created_by, authorized_by, authorization_proof, device_id, flags,
@@ -595,7 +641,7 @@ begin
   select mid, t, loc, (d ->> 'shift_id')::uuid, (d ->> 'kind')::app.cash_movement_kind,
          (d ->> 'amount')::bigint, d ->> 'reason_code', d ->> 'note', (d ->> 'expense_category_id')::uuid,
          (d ->> 'corrects_id')::uuid, (d ->> 'created_at')::timestamptz, (d ->> 'created_by')::uuid,
-         (d ->> 'authorized_by')::uuid, d ->> 'authorization_proof', (d ->> 'device_id')::uuid,
+         (d ->> 'authorized_by')::uuid, d ->> 'authorization_proof', p_device_id,
          array(select jsonb_array_elements_text(d -> 'flags')), 0
   from (select p_doc as d) doc;
   perform app.pos_push_audit(t, p_device_id, 'pos_cash_movement', mid, null,
@@ -704,6 +750,7 @@ revoke all on function
   app.pos_push_documents(uuid, uuid[], uuid[], uuid[], uuid[]),
   app.pos_push_context(uuid, uuid[], timestamptz, timestamptz),
   app.pos_push_audit(uuid, uuid, text, uuid, jsonb, jsonb), app.pos_push_refuse_elsewhere(uuid, jsonb),
+  app.pos_push_order_ids_free(uuid, uuid, jsonb),
   app.pos_push_write_order(uuid, jsonb), app.pos_push_write_shift(uuid, jsonb),
   app.pos_push_write_cash_movement(uuid, jsonb), app.pos_push_write_pin_session(uuid, jsonb),
   app.pos_push_folio_twins(uuid, uuid[]),
