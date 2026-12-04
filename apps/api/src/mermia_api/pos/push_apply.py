@@ -64,9 +64,15 @@ log = logging.getLogger(__name__)
 BACKEND_ROLE = "service_role"
 STATEMENT_TIMEOUT = "15s"
 """One statement of a push. The biggest is one order of at most MAX_DOCUMENT_BYTES."""
-LOCK_TIMEOUT = "20s"
+LOCK_TIMEOUT = "10s"
 """How long a push waits for its location's lock (another push of the location) or a row. Past
-it the push fails whole (55P03), writes nothing, and the device sends it again."""
+it the push fails whole (55P03), writes nothing, and the device sends it again. It must stay
+below STATEMENT_TIMEOUT: the wait for the lock is inside one statement, and that limit counts
+it, so a longer lock limit never fires and a busy location answers 57014 instead."""
+DOCUMENT_REFUSED = "pos_document_refused"
+"""The constraint name our own checks give their 42501 (the fact guards, a document of another
+location). Another 42501, such as a grant lost in a deploy, is not the document's: it fails the
+whole push."""
 
 ProofKeySource = Callable[[PushDevice, Mapping[UUID, bytes]], Mapping[UUID, bytes]]
 """Each person's proof key on the pushing device (`tamal_contracts.pin.proof_key`), from the
@@ -156,9 +162,17 @@ def _rejected(result: PushResult, code: PushRejection, message: str) -> PushResu
 _DOCUMENT_ERRORS = (
     psycopg.errors.IntegrityError,  # 23xxx
     psycopg.errors.DataError,  # 22xxx
-    psycopg.errors.InsufficientPrivilege,  # 42501: a fact guard, or another location's document
+    psycopg.errors.InsufficientPrivilege,  # 42501: only with DOCUMENT_REFUSED, see _is_document
 )
 _OUT_OF_RANGE = {"22003", "22008"}  # a number or an instant the column cannot hold
+
+
+def _is_document(exc: psycopg.Error) -> bool:
+    """False for a 42501 that is not one of our own document refusals."""
+    return (
+        not isinstance(exc, psycopg.errors.InsufficientPrivilege)
+        or exc.diag.constraint_name == DOCUMENT_REFUSED
+    )
 
 
 def _why_not_stored(exc: psycopg.Error) -> tuple[PushRejection, str]:
@@ -293,6 +307,8 @@ def _merge_and_write(
         except psycopg.errors.NoDataFound as exc:  # un-paired while this push ran
             raise push_store.DeviceRevoked(str(device.device_id)) from exc
         except _DOCUMENT_ERRORS as exc:
+            if not _is_document(exc):
+                raise
             refused[(entity, doc_id)] = _why_not_stored(exc)
             log.warning(
                 "pos push: %s %s of device %s not stored: %s %s",

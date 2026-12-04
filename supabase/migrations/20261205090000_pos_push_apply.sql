@@ -340,6 +340,65 @@ $$;
 -- earlier one replace a later one and refuses only a later one or a clearing, which the merge
 -- never sends.
 
+-- Every refusal that a document earns carries SQLSTATE 42501 and the constraint name
+-- pos_document_refused. The push answers `rejected` for that document alone. Any other 42501 (a
+-- missing grant after a deploy) is not the document's fault and fails the whole push, so the
+-- tablets send it again. The two guards below are those of 20261202100000_pos_tables.sql (the
+-- live guard_fact_update is the second one there), unchanged except for the constraint name.
+create or replace function app.guard_fact_update() returns trigger
+language plpgsql set search_path = ''
+as $$
+declare
+  o constant jsonb := to_jsonb(old);
+  n constant jsonb := to_jsonb(new);
+  allowed text[] := array['updated_at', 'version'] || string_to_array(tg_argv[0], ',');
+  earliest text[] := '{}';
+  instant text;
+  cols text[];
+  col text;
+begin
+  for i in 1 .. tg_nargs - 1 loop
+    instant := split_part(tg_argv[i], ':', 1);
+    cols := string_to_array(split_part(tg_argv[i], ':', 2), ',');
+    if jsonb_typeof(o -> instant) = 'null'
+       or (jsonb_typeof(n -> instant) <> 'null'
+           and (n ->> instant)::timestamptz <= (o ->> instant)::timestamptz) then
+      allowed := allowed || cols;
+    else
+      earliest := earliest || cols;
+    end if;
+  end loop;
+  select k into col from jsonb_object_keys(n) k
+  where (o -> k) is distinct from (n -> k) and not (k = any (allowed))
+  order by k collate "C" limit 1;
+  if col = any (earliest) then
+    raise exception '%.% is kept: only an earlier one replaces it, and it is never cleared', tg_table_name, col
+      using errcode = '42501', constraint = 'pos_document_refused';
+  elsif col is not null then
+    raise exception '%.% cannot change once written', tg_table_name, col using errcode = '42501', constraint = 'pos_document_refused';
+  end if;
+  return new;
+end
+$$;
+
+create or replace function app.guard_fixed_columns() returns trigger
+language plpgsql set search_path = ''
+as $$
+declare
+  o constant jsonb := to_jsonb(old);
+  n constant jsonb := to_jsonb(new);
+  col text;
+begin
+  select c into col from unnest(tg_argv) c
+  where (o -> c) is distinct from (n -> c)
+  order by c collate "C" limit 1;
+  if col is not null then
+    raise exception '%.% cannot change once written', tg_table_name, col using errcode = '42501', constraint = 'pos_document_refused';
+  end if;
+  return new;
+end
+$$;
+
 -- The audit row of one written document.
 create function app.pos_push_audit(
   p_tenant_id uuid, p_device_id uuid, p_entity text, p_id uuid, p_before jsonb, p_after jsonb
@@ -359,7 +418,7 @@ language plpgsql immutable set search_path = ''
 as $$
 begin
   if (p_doc ->> 'location_id')::uuid is distinct from p_location_id then
-    raise exception 'pos push: document % is of another location', p_doc ->> 'id' using errcode = '42501';
+    raise exception 'pos push: document % is of another location', p_doc ->> 'id' using errcode = '42501', constraint = 'pos_document_refused';
   end if;
 end
 $$;
@@ -659,7 +718,8 @@ declare
 begin
   select d.tenant_id, d.location_id into t, loc from app.pos_push_device(p_device_id) d;
   if (p_doc ->> 'device_id')::uuid is distinct from p_device_id then
-    raise exception 'pos push: PIN session % is of another device', sid using errcode = '42501';
+    raise exception 'pos push: PIN session % is of another device', sid
+      using errcode = '42501', constraint = 'pos_document_refused';
   end if;
   insert into public.pos_pin_session (id, tenant_id, location_id, staff_id, device_id, started_at, proof, flags)
   values (sid, t, loc, (p_doc ->> 'staff_id')::uuid, p_device_id, (p_doc ->> 'started_at')::timestamptz,

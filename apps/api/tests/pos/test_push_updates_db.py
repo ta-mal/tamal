@@ -239,3 +239,23 @@ def test_an_instant_out_of_any_calendar_is_rejected_alone(rig: Rig) -> None:
     assert answer.results[1].code == "invalid"
     assert answer.results[1].message is not None and "opened_at" in answer.results[1].message
     assert rig.stored(bad.id) is None and rig.stored(good.id) is not None
+
+
+def test_a_close_with_a_wrong_difference_pushed_twice_is_unchanged_the_second_time(
+    rig: Rig,
+) -> None:
+    a = rig.device()
+    cashier = rig.person("cashier")
+    rig.push(a, sessions=[rig.session(a, cashier, at(-40))])
+    shift = shift_of(rig, a, cashier)
+    rig.push(a, shifts=[shift])
+    wrong = closed(shift, 50, cashier, 100500)
+    assert wrong.close is not None
+    wrong = wrong.model_copy(
+        update={"close": wrong.close.model_copy(update={"difference": 777})}
+    )  # not counted - expected
+
+    assert outcomes(rig.push(a, shifts=[wrong])) == ["merged"]
+    head = rig.head()
+    assert outcomes(rig.push(a, shifts=[wrong])) == ["unchanged"]
+    assert rig.head() == head

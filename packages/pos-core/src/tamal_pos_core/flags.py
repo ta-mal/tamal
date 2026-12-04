@@ -78,9 +78,6 @@ def _order_staff(order: Order) -> list[UUID | None]:
 def _order_has_permissions(order: Order, staff: Staff) -> bool:
     """What `pos.void`, `pos.discount`, `pos.reopen` and `pos.pay` cover in the permission
     table. A payment has no authorizer: the person who took it needs `pos.pay`."""
-    # TODO: 03 section 5.2 names only pos.void, pos.discount and pos.reopen for this flag;
-    # pos.pay, pos.shift and pos.cash_movement (TM-162 review) need a line there once both
-    # devs approve it.
     needs: list[tuple[Permission, UUID, UUID | None]] = []
     needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
     if order.discount is not None:

@@ -82,7 +82,8 @@ def test_a_refused_change_rejects_that_document_alone(rig: Rig, db_url: str) -> 
         create function public.push_test_refuses() returns trigger language plpgsql as $$
         begin
           if new.note = 'prohibido' then
-            raise exception 'pos_order.note cannot change once written' using errcode = '42501';
+            raise exception 'pos_order.note cannot change once written'
+              using errcode = '42501', constraint = 'pos_document_refused';
           end if;
           return new;
         end $$;
@@ -101,6 +102,51 @@ def test_a_refused_change_rejects_that_document_alone(rig: Rig, db_url: str) -> 
         "the server refused the change: pos_order.note cannot change once written"
     )
     assert rig.stored(good.id) is not None and rig.stored(bad.id) is None
+
+
+def test_a_42501_that_is_not_our_refusal_fails_the_whole_push(rig: Rig, db_url: str) -> None:
+    """A grant lost in a deploy answers 42501 too. It is not the document's fault: nothing is
+    kept and the tablets send the push again once it is fixed."""
+    tablet = rig.device()
+    waiter = rig.person("waiter")
+    order = rig.order(tablet, waiter)
+    write = "app.pos_push_write_order(uuid, jsonb)"
+    with psycopg.connect(db_url, autocommit=True) as admin:
+        admin.execute(f"revoke execute on function {write} from service_role")
+    try:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            rig.push(tablet, orders=[order])
+    finally:
+        with psycopg.connect(db_url, autocommit=True) as admin:
+            admin.execute(f"grant execute on function {write} to service_role")
+    assert rig.stored(order.id) is None
+    assert rig.push(tablet, orders=[order]).results[0].outcome is PushOutcome.applied
+
+
+def test_the_lock_limit_is_shorter_than_the_statement_limit() -> None:
+    """The wait for the location's lock is inside one statement, which the statement limit also
+    counts: a longer lock limit would never fire."""
+
+    def seconds(text: str) -> float:
+        return float(text[:-1]) if text.endswith("s") else float(text[:-2]) / 1000
+
+    assert seconds(push_apply.LOCK_TIMEOUT) < seconds(push_apply.STATEMENT_TIMEOUT)
+
+
+def test_a_busy_location_answers_lock_not_available_not_query_cancelled(
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real limits in the same order, scaled down so the test is quick."""
+    tablet = rig.device()
+    order = rig.order(tablet, rig.person("waiter"))
+    monkeypatch.setattr(push_apply, "STATEMENT_TIMEOUT", "1500ms")
+    monkeypatch.setattr(push_apply, "LOCK_TIMEOUT", "500ms")
+    with psycopg.connect(db_url) as holder:
+        holder.execute("select app.lock_sync(%s, %s)", (rig.tenant, rig.here))
+        with pytest.raises(psycopg.errors.LockNotAvailable):
+            rig.push(tablet, orders=[order])
+        holder.rollback()
+    assert rig.stored(order.id) is None
 
 
 def test_a_stored_document_outside_the_limits_answers_out_of_range(rig: Rig, db_url: str) -> None:
