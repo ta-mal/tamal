@@ -12,7 +12,6 @@ locations' counters keep the numbers taken (they only go up); the one test that 
 location's change rows and floor back afterwards.
 """
 
-import os
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -21,6 +20,7 @@ from uuid import UUID, uuid4
 import psycopg
 import psycopg.types.json
 import pytest
+from push_rig import Rig
 
 from mermia_api.pos.sync_read import (
     CATALOG_ENTITIES,
@@ -177,38 +177,6 @@ class Scratch:
 
 
 @pytest.fixture
-def db_url() -> str:
-    url = os.environ.get("MERMIA_DB_URL")
-    if not url:
-        pytest.skip("MERMIA_DB_URL is not set")
-    return url
-
-
-@pytest.fixture
-def conn(db_url: str) -> Iterator[Conn]:
-    with psycopg.connect(db_url) as c:
-        c.execute("set role service_role")
-        c.execute("set app.today = '2026-12-03'")  # which prices are in effect
-        c.commit()
-        yield c
-
-
-@pytest.fixture
-def place(conn: Conn) -> tuple[UUID, UUID, UUID]:
-    """A seeded tenant with two of its locations: (tenant, here, there)."""
-    rows = conn.execute(
-        """select l.tenant_id, l.id from public.location l
-           where l.tenant_id = (select tenant_id from public.location
-                                group by tenant_id having count(*) >= 2
-                                order by tenant_id limit 1)
-           order by l.id limit 2"""
-    ).fetchall()
-    conn.rollback()
-    assert len(rows) == 2, "the seed has a tenant with two locations"
-    return rows[0][0], rows[0][1], rows[1][1]
-
-
-@pytest.fixture
 def scratch(conn: Conn) -> Iterator[Scratch]:
     s = Scratch()
     try:
@@ -239,10 +207,13 @@ def open_order(scratch: Scratch, conn: Conn, tenant: UUID, loc: UUID, folio: str
 
 @pytest.mark.parametrize("limit", [1, 3, 500])
 def test_an_old_cursor_ends_equal_to_a_fresh_snapshot(
-    conn: Conn, place: tuple[UUID, UUID, UUID], scratch: Scratch, limit: int
+    conn: Conn, place: tuple[UUID, UUID, UUID], scratch: Scratch, rig: Rig, limit: int
 ) -> None:
     tenant, here, there = place
     t = {"tenant_id": tenant}
+    # TM-162: two tablets that push, one here and one at the other location
+    tablet, far = rig.device(), rig.device(there)
+    waiter = rig.person("waiter")
     # what exists before the device's snapshot
     category = scratch.add(conn, "menu_category", **t, name="Prueba sync " + str(uuid4()))
     kept_item = scratch.add(conn, "menu_item", **t, name="Taco prueba", category_id=category)
@@ -336,6 +307,12 @@ def test_an_old_cursor_ends_equal_to_a_fresh_snapshot(
     elsewhere = scratch.add(conn, "dining_area", **t, location_id=there, name="Otra sucursal")
     other_order = open_order(scratch, conn, tenant, there, "Q-0001")
     conn.commit()
+    # pushed orders take numbers like any other change: here's arrives, there's does not
+    check = uuid4()
+    pushed = rig.order(tablet, waiter, [rig.line(tablet, check, waiter)], check=check)
+    assert rig.push(tablet, orders=[pushed]).results[0].outcome == "applied"
+    pushed_far = rig.order(far, waiter, location_id=there)
+    assert rig.push(far, orders=[pushed_far]).results[0].outcome == "applied"
 
     device.pull(conn, limit)
 
@@ -344,6 +321,7 @@ def test_an_old_cursor_ends_equal_to_a_fresh_snapshot(
     assert device.catalog == fresh.catalog
     assert device.open_orders == fresh.open_orders
     assert order in device.open_orders and other_order not in device.open_orders
+    assert pushed.id in device.open_orders and pushed_far.id not in device.open_orders
     assert ("staff", leaving) not in device.catalog and ("area", gone_area) not in device.catalog
     assert ("area", elsewhere) not in device.catalog
     assert len(device.seen) == len(set(device.seen)), "each thing once per pull"
@@ -353,6 +331,10 @@ def test_an_old_cursor_ends_equal_to_a_fresh_snapshot(
     # a pull from where the device stands now answers nothing, and keeps the cursor
     page = read_pull_page(conn, tenant, here, device.cursor, 500)
     assert (page.cursor, page.has_more, page.orders) == (device.cursor, False, [])
+    # the same push again changes nothing, so it takes no number and is not pulled again
+    assert rig.push(tablet, orders=[pushed]).results[0].outcome == "unchanged"
+    page = read_pull_page(conn, tenant, here, device.cursor, 500)
+    assert (page.cursor, page.orders) == (device.cursor, [])
 
 
 def test_an_old_cursor_follows_what_its_rows_hang_on(
