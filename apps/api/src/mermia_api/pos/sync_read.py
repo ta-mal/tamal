@@ -295,6 +295,8 @@ def _scope(
 
 # TODO: when routes are wired (#148), tenant and location must come only from the device token: the
 # SQL runs as service_role, so this is the only isolation.
+# TODO: #148 route error mapping: SyncDayBusy -> 503 with a Retry-After header; P0002 (location
+# not in tenant, psycopg NoDataFound) -> 404.
 # TODO: route wiring waits for #148 (the /v1 skeleton, Arturo). `GET /v1/pos/snapshot` will take
 # tenant and location from the device token, open a service-role connection and call
 # read_snapshot_scope; `GET /v1/pos/sync/pull?cursor=&limit=` will call read_pull_page and answer
