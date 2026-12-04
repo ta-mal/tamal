@@ -1025,6 +1025,8 @@ dependencies = [
     { name = "openpyxl" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyyaml" },
+    { name = "tamal-contracts" },
+    { name = "tamal-pos-core" },
     { name = "uvicorn" },
 ]
 
@@ -1044,6 +1046,8 @@ requires-dist = [
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "tamal-contracts", editable = "packages/api-contracts" },
+    { name = "tamal-pos-core", editable = "packages/pos-core" },
     { name = "uvicorn", specifier = ">=0.34" },
 ]
 

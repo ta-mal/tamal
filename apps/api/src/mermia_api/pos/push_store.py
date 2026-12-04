@@ -1,0 +1,199 @@
+"""TM-162: the database calls of a push (`supabase/migrations/20261205090000_pos_push_apply.sql`).
+
+Every call takes the device, never a tenant or a location: the SQL functions find those from
+the paired device, so nothing a push says can point a write at another place. Documents travel
+as JSON in the contract's shape, both ways; `push_apply` does the merging in between.
+"""
+
+import base64
+import datetime as dt
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel
+
+from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
+from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
+from tamal_contracts.sync import PushResponse
+
+Conn = psycopg.Connection[Any]
+
+
+class UnknownDevice(Exception):
+    """No paired device has this id: the route answers `401 unauthenticated`."""
+
+
+class DeviceRevoked(Exception):
+    """The device was un-paired: the route answers `401 device_revoked`."""
+
+
+@dataclass(frozen=True, slots=True)
+class PushDevice:
+    """The device whose token sent the push, as the database knows it."""
+
+    device_id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    timezone: str
+    business_day_cutoff: dt.time
+    verifier_key_salt: bytes
+    """With the server secret of `verifier_key_version`, what the device's verifier key is
+    derived from (docs/tamal/02-data-model.md section 3.6)."""
+    verifier_key_version: int
+
+
+@dataclass(frozen=True, slots=True)
+class Stored:
+    """What the server holds for the ids a push names, at the device's location."""
+
+    orders: dict[UUID, Order]
+    shifts: dict[UUID, Shift]
+    cash_movements: dict[UUID, CashMovement]
+    pin_sessions: dict[UUID, PinSession]
+    elsewhere: frozenset[UUID]
+    """Ids that are documents of another location or another tenant: `wrong_location`."""
+
+
+@dataclass(frozen=True, slots=True)
+class Known:
+    """What the flags need: the catalog and the people of the location."""
+
+    menu_item_ids: frozenset[UUID]
+    staff: dict[UUID, frozenset[Permission]]
+    sealed_pin_keys: dict[UUID, bytes]
+    pin_sessions: list[PinSession]
+    """The device's own PIN sessions that started in the window asked for."""
+
+
+def begin(conn: Conn, device_id: UUID) -> PushDevice:
+    """The first statement of a push: who the device is, and the location's sync lock, held
+    until the push commits."""
+    try:
+        row = conn.execute("select * from app.pos_push_begin(%s)", (device_id,)).fetchone()
+    except psycopg.errors.NoDataFound as exc:
+        raise UnknownDevice(str(device_id)) from exc
+    except psycopg.errors.InvalidAuthorizationSpecification as exc:
+        raise DeviceRevoked(str(device_id)) from exc
+    assert row is not None
+    tenant_id, location_id, timezone, cutoff, salt, version = row
+    return PushDevice(
+        device_id=device_id,
+        tenant_id=tenant_id,
+        location_id=location_id,
+        timezone=timezone,
+        business_day_cutoff=cutoff,
+        verifier_key_salt=bytes(salt),
+        verifier_key_version=version,
+    )
+
+
+def find_key(conn: Conn, device_id: UUID, key_hash: str) -> tuple[str, PushResponse] | None:
+    """What a kept Idempotency-Key stood for (the fingerprint) and the answer it got."""
+    row = conn.execute(
+        "select fingerprint, response from app.pos_push_key_find(%s, %s)", (device_id, key_hash)
+    ).fetchone()
+    if row is None:
+        return None
+    return row[0], PushResponse.model_validate_json(row[1])
+
+
+def keep_key(
+    conn: Conn, device_id: UUID, key_hash: str, fingerprint: str, answer: PushResponse
+) -> None:
+    conn.execute(
+        "select app.pos_push_key_keep(%s, %s, %s, %s)",
+        (device_id, key_hash, fingerprint, Jsonb(answer.model_dump(mode="json"))),
+    )
+
+
+def load_documents(
+    conn: Conn,
+    device_id: UUID,
+    *,
+    orders: Iterable[UUID],
+    shifts: Iterable[UUID],
+    cash_movements: Iterable[UUID],
+    pin_sessions: Iterable[UUID],
+) -> Stored:
+    rows = conn.execute(
+        "select kind, id, document from app.pos_push_documents(%s, %s, %s, %s, %s)",
+        (device_id, list(orders), list(shifts), list(cash_movements), list(pin_sessions)),
+    ).fetchall()
+    found: dict[str, dict[UUID, str]] = {
+        "order": {},
+        "shift": {},
+        "cash_movement": {},
+        "pin_session": {},
+        "elsewhere": {},
+    }
+    for kind, doc_id, document in rows:
+        found[kind][doc_id] = document  # the SQL function answers only these kinds
+    return Stored(
+        orders={k: Order.model_validate_json(v) for k, v in found["order"].items()},
+        shifts={k: Shift.model_validate_json(v) for k, v in found["shift"].items()},
+        cash_movements={
+            k: CashMovement.model_validate_json(v) for k, v in found["cash_movement"].items()
+        },
+        pin_sessions={
+            k: PinSession.model_validate_json(v) for k, v in found["pin_session"].items()
+        },
+        elsewhere=frozenset(found["elsewhere"]),
+    )
+
+
+def _permissions(role: str) -> frozenset[Permission]:
+    try:
+        return ROLE_PERMISSIONS[Role(role)]
+    except ValueError:  # a role the contract does not know may do nothing
+        return frozenset()
+
+
+def load_known(
+    conn: Conn,
+    device_id: UUID,
+    menu_item_ids: Iterable[UUID],
+    since: dt.datetime,
+    until: dt.datetime,
+) -> Known:
+    rows = conn.execute(
+        "select kind, id, value from app.pos_push_context(%s, %s, %s, %s)",
+        (device_id, list(menu_item_ids), since, until),
+    ).fetchall()
+    found: dict[str, dict[UUID, str]] = {"menu_item": {}, "staff": {}, "pin": {}, "pin_session": {}}
+    for kind, row_id, value in rows:
+        found[kind][row_id] = value  # the SQL function answers only these kinds
+    return Known(
+        menu_item_ids=frozenset(found["menu_item"]),
+        staff={k: _permissions(v) for k, v in found["staff"].items()},
+        sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
+        pin_sessions=[PinSession.model_validate_json(v) for v in found["pin_session"].values()],
+    )
+
+
+_WRITE = {
+    Order: "select app.pos_push_write_order(%s, %s)",
+    Shift: "select app.pos_push_write_shift(%s, %s)",
+    CashMovement: "select app.pos_push_write_cash_movement(%s, %s)",
+    PinSession: "select app.pos_push_write_pin_session(%s, %s)",
+}
+
+
+def write(conn: Conn, device_id: UUID, document: BaseModel) -> None:
+    """Store one merged document, with its audit row. An id inside it that belongs to another
+    document raises `psycopg.errors.UniqueViolation`."""
+    conn.execute(_WRITE[type(document)], (device_id, Jsonb(document.model_dump(mode="json"))))
+
+
+def flag_folio_twins(conn: Conn, device_id: UUID, order_ids: list[UUID]) -> set[UUID]:
+    """Flags `duplicate_folio` on these orders and on every other order of the location with the
+    same folio and business date. Answers the orders that got the flag now."""
+    if not order_ids:
+        return set()
+    rows = conn.execute(
+        "select app.pos_push_folio_twins(%s, %s)", (device_id, order_ids)
+    ).fetchall()
+    return {row[0] for row in rows}
