@@ -242,7 +242,7 @@ What the endpoints do with it:
   sends these; the pull sends a changed thing that is still a member as an upsert and one that
   is not (archived, deleted, moved, unlinked, its category or area archived) as a deleted id.
   Every row membership depends on records the things it decides, so membership cannot change
-  without a number, except by the day (below).
+  without a number; the day is recorded by the reads themselves (below).
 - **Read functions** (TM-161). `app.pos_sync_page(tenant, location, after, head, limit)`: each
   thing with a number in `(after, head]` once, at its last number, oldest first, with
   `present` false for a tombstone. `app.pos_snapshot_documents(tenant, location)`: the ids of
@@ -252,9 +252,19 @@ What the endpoints do with it:
   rows up to `through` (at most the head) and raises `sync_counter.pruned_through`, which only
   goes up; `app.sync_floor` reads it. A pull from a cursor below the floor, above the head, or
   not given for this location answers `reset_required`.
-- **Not yet recorded:** the day changes things without a write: a price or a recipe whose
+- **The day** (TM-287). The day changes things without a write: a price or a recipe whose
   `effective_from` or `effective_to` is crossed changes an item's price, whether it is held, or
-  its `has_recipe`. A daily job must record those items that day (TODO in the migration).
+  its `has_recipe`. `app.record_sync_day(tenant, location)` records, at the location, every
+  menu item with such a date between `sync_counter.dated_through` (the last day recorded there;
+  null: none, so the first run records every dated item up to today) and the location's
+  `app.business_today`, in either direction (a timezone change can move the day back), then sets
+  `dated_through` to today. It writes and takes the location's lock only on the first call of a
+  day. The snapshot and the pull call it in a transaction of their own before they read, and
+  read only when `app.sync_dated_through` equals the day they read with (else they record
+  again). So whatever a device read on one day, every item a later day changes is recorded with
+  a number above that read's head, and an old cursor still ends equal to a fresh snapshot. No
+  scheduled job is needed for it (none exists yet). `app.prune_sync_changes` is not scheduled
+  either (TODO in `app.pos_sync_page`).
 
 **From live orders to facts.** When an order closes, the server writes it to `sale_ticket`,
 `sale_line` and `payment` under the tenant's `mermia_pos` source, one live batch per location

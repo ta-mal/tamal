@@ -830,7 +830,9 @@ say the same thing.
   head, oldest first, and its cursor is the number of the last thing it sent. A snapshot
   reads the head, then the data, and answers the head as its cursor; or it does both in one
   read-only `repeatable read` transaction. Either way a change that commits in the middle
-  waits for the next pull instead of being skipped.
+  waits for the next pull instead of being skipped. Before reading, both record the day
+  (`app.record_sync_day`): a menu item whose price or recipe starts or ends with no write is
+  pulled again from the day it changes, so a device keeps no old price past midnight.
 - **Catalog changes** (menu, modifiers, floor, stations, staff), the location and the settings
   are recorded by triggers, whoever writes them. Something archived, deleted or moved away
   from the location arrives in `deleted_ids`.
