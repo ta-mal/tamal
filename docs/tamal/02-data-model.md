@@ -219,20 +219,28 @@ What the endpoints do with it:
   transaction the snapshot and its cursor are one moment, and the first pull repeats nothing.
 - **Catalog changes** (menu, modifiers, floor, stations, staff) are recorded by the database
   (TM-161): a `sync_catalog` trigger on every catalog table records, at commit, the thing the
-  row belongs to (a price, an "86" or a group link records its menu item; an option or its
-  ingredient effect records its group; a staff link records the person) at the locations it
-  concerns, old and new. Before it records, it locks the sequence of every location of the
-  tenant in id order. A transaction that already holds one location's change number when a
-  catalog trigger runs can still deadlock with another doing the reverse (Postgres aborts one
-  with 40P01), so the backend retries on 40P01. A writer no longer calls
-  `app.record_sync_change` for them (calling it as well is harmless: one more row).
+  row belongs to (a price, an "86", a group link or a recipe records its menu item; an option or
+  its ingredient effect records its group; a staff link records the person) at the locations it
+  concerns, old and new. A category that is added, removed, archived, restored, moved to
+  another location or under another parent also records every category under it and their
+  items; an area likewise records its tables. Before it records, it locks the sequence of
+  every location of the tenant in id order. A transaction that already holds one location's
+  change number when a catalog trigger runs can still deadlock with another doing the reverse
+  (Postgres aborts one with 40P01), so the caller of a catalog write must retry the
+  transaction on 40P01. Today only the confirmation backfill does (`confirm/backfill.py`);
+  `apply_pending_change` lets `DeadlockDetected` reach its caller (TODO in `confirm/apply.py`). A
+  writer no longer calls `app.record_sync_change` for them (calling it as well is harmless: one
+  more row).
 - **Membership and tombstones** (TM-161). `app.pos_sync_members(tenant, location)` is the
-  catalog a device at the location holds: active categories and modifier groups, active menu
-  items with a category and a price row at the location (imported `modifier` items excluded),
-  the location's active areas, tables and stations, and active people with a POS role linked
-  to it. The snapshot sends these; the pull sends a changed thing that is still a member as an
-  upsert and one that is not (archived, deleted, moved, unlinked) as a deleted id. Membership
-  depends only on rows whose change records the thing, so it cannot change without a number.
+  catalog a device at the location holds: active categories under no category that is not
+  held, active modifier groups, active menu items in a held category with a price at the
+  location in effect today (`app.business_today`; imported `modifier` items excluded), the
+  location's active areas and stations, its active tables in an active area, and active people
+  with a POS role linked to it. A held thing never points at one that is not held. The snapshot
+  sends these; the pull sends a changed thing that is still a member as an upsert and one that
+  is not (archived, deleted, moved, unlinked, its category or area archived) as a deleted id.
+  Every row membership depends on records the things it decides, so membership cannot change
+  without a number, except by the day (below).
 - **Read functions** (TM-161). `app.pos_sync_page(tenant, location, after, head, limit)`: each
   thing with a number in `(after, head]` once, at its last number, oldest first, with
   `present` false for a tombstone. `app.pos_snapshot_documents(tenant, location)`: the ids of
@@ -242,8 +250,9 @@ What the endpoints do with it:
   rows up to `through` (at most the head) and raises `sync_counter.pruned_through`, which only
   goes up; `app.sync_floor` reads it. A pull from a cursor below the floor, above the head, or
   not given for this location answers `reset_required`.
-- **Not yet recorded:** a price row whose `effective_from` is a later day takes effect without a
-  write; a daily job must record those items that day (TODO in the migration).
+- **Not yet recorded:** the day changes things without a write: a price or a recipe whose
+  `effective_from` or `effective_to` is crossed changes an item's price, whether it is held, or
+  its `has_recipe`. A daily job must record those items that day (TODO in the migration).
 
 **From live orders to facts.** When an order closes, the server writes it to `sale_ticket`,
 `sale_line` and `payment` under the tenant's `mermia_pos` source, one live batch per location

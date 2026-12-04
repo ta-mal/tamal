@@ -7,6 +7,7 @@
 begin;
 select * from no_plan();
 set constraints all immediate;
+set local app.today = '2026-12-03';  -- which prices are in effect
 
 -- A fresh tenant with two locations, and another tenant. Ids end in a short readable code.
 insert into public.tenant (id, name) values
@@ -185,6 +186,83 @@ select is(pg_temp.since('a1') || ' | ' || pg_temp.since('a2'), 'location:00a1,se
 
 select throws_ok($$select app.record_sync_change('f1000000-0000-7000-8000-000000000000', 'f1000000-0000-7000-8000-0000000000a1', 'mesa', gen_random_uuid())$$,
   '23514', null, 'the feed only takes the kinds of things a pull sends');
+
+-- what a row hangs on ------------------------------------------------------------------------------
+-- An item is held only while its category, and every category above it, is held, and while it
+-- has a price in effect here today; a table only while its area is active. Archiving a category or
+-- an area records what hangs on it, so an old cursor drops them as a fresh snapshot does.
+-- A pull page from the mark, sorted: "type:code", ":gone" for a tombstone.
+create function pg_temp.page_since(loc text) returns text language sql as $$
+  select coalesce(string_agg(p.entity_type || ':' || right(p.entity_id::text, 4) || case when p.present then '' else ':gone' end, ','
+                             order by p.entity_type, right(p.entity_id::text, 4)), '')
+  from (select case page_since.loc when 'a1' then 'f1000000-0000-7000-8000-0000000000a1' else 'f1000000-0000-7000-8000-0000000000a2' end::uuid as id) l,
+       app.pos_sync_page('f1000000-0000-7000-8000-000000000000', l.id, (select at from mark where mark.loc = page_since.loc),
+                         app.sync_head('f1000000-0000-7000-8000-000000000000', l.id), 1000) p $$;
+
+insert into public.menu_category (tenant_id, id, name, parent_id) values
+  ('f1000000-0000-7000-8000-000000000000', 'f1000000-0000-7000-8000-00000000c004', 'De guisado', 'f1000000-0000-7000-8000-00000000c001');
+insert into public.menu_item (tenant_id, id, name, category_id, kind) values
+  ('f1000000-0000-7000-8000-000000000000', 'f1000000-0000-7000-8000-000000001006', 'Chicharron', 'f1000000-0000-7000-8000-00000000c004', 'dish');
+insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, effective_from) values
+  ('f1000000-0000-7000-8000-000000000000', 'f1000000-0000-7000-8000-0000000000a1', 'f1000000-0000-7000-8000-000000001006', 2500, '2026-01-01');
+select is(pg_temp.members('f1000000-0000-7000-8000-0000000000a1'),
+  'area:a001,menu_category:c001,menu_category:c004,menu_item:1001,menu_item:1002,menu_item:1006,modifier_group:6001,staff:e001,station:5001,table:7001',
+  'a category under a held one is held, with its items');
+
+select pg_temp.mark();
+update public.menu_category set is_active = false where id = 'f1000000-0000-7000-8000-00000000c001';
+select is(pg_temp.members('f1000000-0000-7000-8000-0000000000a1'), 'area:a001,modifier_group:6001,staff:e001,station:5001,table:7001',
+  'with its category archived no item of it is held, nor a category under it');
+select is(pg_temp.page_since('a1') || ' | ' || pg_temp.page_since('a2'),
+  'menu_category:c001:gone,menu_category:c004:gone,menu_item:1001:gone,menu_item:1002:gone,menu_item:1003:gone,menu_item:1004:gone,menu_item:1006:gone'
+  || ' | menu_category:c001:gone,menu_category:c004:gone,menu_item:1001:gone,menu_item:1002:gone,menu_item:1003:gone,menu_item:1004:gone,menu_item:1006:gone',
+  'archiving a category records it, the categories under it and their items at every location: a pull sends them as tombstones');
+select pg_temp.mark();
+update public.menu_category set is_active = true where id = 'f1000000-0000-7000-8000-00000000c001';
+select is(pg_temp.page_since('a1'),
+  'menu_category:c001,menu_category:c004,menu_item:1001,menu_item:1002,menu_item:1003:gone,menu_item:1004:gone,menu_item:1006',
+  'brought back, they are sent again');
+
+select pg_temp.mark();
+update public.menu_category set parent_id = 'f1000000-0000-7000-8000-00000000c002' where id = 'f1000000-0000-7000-8000-00000000c004';
+select is(pg_temp.page_since('a1'), 'menu_category:c004:gone,menu_item:1006:gone', 'a category moved under an archived one leaves, with its items');
+update public.menu_category set parent_id = 'f1000000-0000-7000-8000-00000000c001' where id = 'f1000000-0000-7000-8000-00000000c004';
+
+select pg_temp.mark();
+update public.dining_area set is_active = false where id = 'f1000000-0000-7000-8000-00000000a001';
+select ok(pg_temp.members('f1000000-0000-7000-8000-0000000000a1') not like '%table:%', 'no table of an archived area is held');
+select is(pg_temp.page_since('a1') || ' | ' || pg_temp.page_since('a2'), 'area:a001:gone,table:7001:gone,table:7002:gone | ',
+  'archiving an area records its tables at its location: a pull sends them as tombstones');
+update public.dining_area set is_active = true where id = 'f1000000-0000-7000-8000-00000000a001';
+
+insert into public.menu_item (tenant_id, id, name, category_id, kind) values
+  ('f1000000-0000-7000-8000-000000000000', 'f1000000-0000-7000-8000-000000001007', 'Pozole', 'f1000000-0000-7000-8000-00000000c001', 'dish');
+insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, effective_from) values
+  ('f1000000-0000-7000-8000-000000000000', 'f1000000-0000-7000-8000-0000000000a1', 'f1000000-0000-7000-8000-000000001007', 3500, '2026-12-04');
+select ok(pg_temp.members('f1000000-0000-7000-8000-0000000000a1') not like '%menu_item:1007%', 'an item whose only price here starts tomorrow is not held yet');
+set local app.today = '2026-12-04';
+select ok(pg_temp.members('f1000000-0000-7000-8000-0000000000a1') like '%menu_item:1007%', 'and is held from that day');
+set local app.today = '2026-12-03';
+select pg_temp.mark();
+update public.menu_item_price set effective_to = '2026-11-30'
+  where menu_item_id = 'f1000000-0000-7000-8000-000000001002' and location_id = 'f1000000-0000-7000-8000-0000000000a1';
+select is(pg_temp.page_since('a1') || ' | ' || pg_temp.page_since('a2'), 'menu_item:1002:gone | ',
+  'an item whose price here ended is not held here: a tombstone at that location only');
+update public.menu_item_price set effective_to = null
+  where menu_item_id = 'f1000000-0000-7000-8000-000000001002' and location_id = 'f1000000-0000-7000-8000-0000000000a1';
+
+-- MenuItem.has_recipe: a recipe records its item at every location
+select pg_temp.mark();
+insert into public.recipe (tenant_id, id, menu_item_id, recipe_version) values
+  ('f1000000-0000-7000-8000-000000000000', 'f1000000-0000-7000-8000-000000009001', 'f1000000-0000-7000-8000-000000001001', 1);
+select is(pg_temp.since('a1') || ' | ' || pg_temp.since('a2'), 'menu_item:1001 | menu_item:1001', 'a recipe for an item records the item everywhere');
+select pg_temp.mark();
+update public.recipe set status = 'confirmed' where id = 'f1000000-0000-7000-8000-000000009001';
+select is(pg_temp.since('a1') || ' | ' || pg_temp.since('a2'), 'menu_item:1001 | menu_item:1001', 'and so does a change to it');
+select pg_temp.mark();
+insert into public.recipe (tenant_id, produces_ingredient_id, recipe_version) values
+  ('f1000000-0000-7000-8000-000000000000', 'f1000000-0000-7000-8000-000000008001', 1);
+select is(pg_temp.since('a1') || ' | ' || pg_temp.since('a2'), ' | ', 'a recipe for a prepared ingredient records nothing');
 
 -- one page of a pull ---------------------------------------------------------------------------------
 -- From here location a1 changes: a page from the mark answers each thing once, at its last change.

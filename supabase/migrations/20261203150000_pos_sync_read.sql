@@ -40,36 +40,49 @@ select app.tag('public.sync_change', 'values=app.sync_entity_types()', array['en
 -- p_ids, when given, limits the answer to those ids (the pull asks about the things of one page).
 -- A location that is not of the tenant holds nothing.
 --
--- Whether a thing is a member depends only on rows whose changes record that thing (the triggers
--- below), so no membership can change without a number:
---   menu_category   active, and of every location or of this one;
---   menu_item       active, not an imported modifier, with a category, of every location or of
---                   this one, and with a price row at this location (any date: which price is in
---                   effect is the document's business, not the membership's);
+-- A held thing never points at one that is not held (MenuItem.category_id and price are required,
+-- catalog.py:49,51), so membership follows what a row hangs on:
+--   menu_category   active, of every location or of this one, and under no category that is not
+--                   held (a category in a loop of parents is not held);
+--   menu_item       active, not an imported modifier, in a held category, of every location or of
+--                   this one, and with a price at this location in effect today
+--                   (app.business_today of the location);
 --   modifier_group  active;
---   area, table, station  of this location and active;
+--   area, station   of this location and active;
+--   table           of this location, active, and in an active area;
 --   staff           active, with a POS role, and linked to this location.
+-- Each of these rows records, when it changes, every thing whose membership it decides (the
+-- triggers below: an archived category records the categories under it and their items, an
+-- archived area its tables), so membership changes with a number. Only the day does not: see the
+-- TODO at app.record_catalog_change.
 create function app.pos_sync_members(p_tenant_id uuid, p_location_id uuid, p_ids uuid[] default null)
 returns table (entity_type text, entity_id uuid)
 language sql stable set search_path = ''
 as $$
-  with here as (
-    select l.tenant_id, l.id from public.location l where l.tenant_id = p_tenant_id and l.id = p_location_id
+  with recursive here as (
+    select l.tenant_id, l.id, app.business_today(l.id) as today
+    from public.location l where l.tenant_id = p_tenant_id and l.id = p_location_id
+  ), held_category (id) as (
+    select c.id
+    from here h join public.menu_category c on c.tenant_id = h.tenant_id
+    where c.parent_id is null and c.is_active and (c.location_id is null or c.location_id = h.id)
+    union
+    select c.id
+    from held_category p join public.menu_category c on c.parent_id = p.id
+    join here h on c.tenant_id = h.tenant_id
+    where c.is_active and (c.location_id is null or c.location_id = h.id)
   )
   select 'menu_category', c.id
-  from here h join public.menu_category c on c.tenant_id = h.tenant_id
-  where c.is_active and (c.location_id is null or c.location_id = h.id)
-    and (p_ids is null or c.id = any (p_ids))
+  from held_category c
+  where p_ids is null or c.id = any (p_ids)
   union all
   select 'menu_item', i.id
   from here h join public.menu_item i on i.tenant_id = h.tenant_id
-  -- TODO: a held menu item may lack a current price or a live category, while MenuItem.price and
-  -- category_id are required in the contract (catalog.py:49,51); the document builder must decide
-  -- (skip it or send a tombstone).
-  where i.is_active and i.kind <> 'modifier' and i.category_id is not null
+  where i.is_active and i.kind <> 'modifier' and i.category_id in (select c.id from held_category c)
     and (i.location_id is null or i.location_id = h.id)
     and exists (select 1 from public.menu_item_price p
-                where p.tenant_id = h.tenant_id and p.location_id = h.id and p.menu_item_id = i.id)
+                where p.tenant_id = h.tenant_id and p.location_id = h.id and p.menu_item_id = i.id
+                  and p.effective_from <= h.today and (p.effective_to is null or p.effective_to >= h.today))
     and (p_ids is null or i.id = any (p_ids))
   union all
   select 'modifier_group', g.id
@@ -82,7 +95,8 @@ as $$
   union all
   select 'table', t.id
   from here h join public.dining_table t on t.tenant_id = h.tenant_id and t.location_id = h.id
-  where t.is_active and (p_ids is null or t.id = any (p_ids))
+  join public.dining_area a on a.tenant_id = t.tenant_id and a.id = t.area_id
+  where t.is_active and a.is_active and (p_ids is null or t.id = any (p_ids))
   union all
   select 'station', s.id
   from here h join public.prep_station s on s.tenant_id = h.tenant_id and s.location_id = h.id
@@ -240,10 +254,15 @@ grant execute on function app.pos_sync_members(uuid, uuid, uuid[]), app.pos_snap
 --   tg_argv[0]  the entity_type recorded;
 --   tg_argv[1]  where: 'tenant' (every location of the tenant), 'location' (the row's location_id,
 --               old and new), 'staff' (every location the person is linked to), 'option' (the
---               modifier group of the option the row names);
+--               modifier group of the option the row names), 'category_tree' (like 'tenant'; and
+--               when the category's membership may have changed, every category under it and
+--               every menu item in those), 'area' (like 'location'; and when the area's
+--               membership may have changed, its tables);
 --   tg_argv[2]  the column that holds the id of the thing recorded.
 -- Both the old and the new row are recorded, so a row that moves (another location, another item)
--- leaves a tombstone where it was.
+-- leaves a tombstone where it was. A category's or an area's membership may have changed when it
+-- is inserted or deleted, or when is_active, location_id or parent_id changed; a rename alone does
+-- not record what hangs on it.
 --
 -- It runs at the commit (a deferred constraint trigger). Before it records anything it locks the
 -- sequence of every location of the tenant, in location id order (a counter row is made for a
@@ -252,9 +271,14 @@ grant execute on function app.pos_sync_members(uuid, uuid, uuid[]), app.pos_snap
 -- SECURITY DEFINER because the record must be written whoever writes the catalog; as a trigger
 -- function nobody can call it.
 --
--- TODO: a price whose effective_from is a later day takes effect without a write. Until a daily job
--- records those items on that day (app.record_sync_change(tenant, location, 'menu_item', item)), a
--- device keeps the price it had; the snapshot gives the new one.
+-- TODO: the day changes what a device holds without a write: a price whose effective_from or
+-- effective_to is crossed (the item's price, or whether it is held at all, see
+-- app.pos_sync_members), and a recipe whose effective_from or effective_to is crossed
+-- (MenuItem.has_recipe). Until a daily job records those items at each location's day change
+-- (app.record_sync_change(tenant, location, 'menu_item', item)), a device keeps what it had; the
+-- snapshot gives the new one.
+-- TODO: an archived station leaves menu_item_location.station_id pointing at it; if the document
+-- builder sends such an item's station_id as null, the station must also record its items here.
 create function app.record_catalog_change() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -265,6 +289,9 @@ declare
   n constant jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) end;
   o constant jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
   tenant constant uuid := (coalesce(n, o) ->> 'tenant_id')::uuid;
+  -- whether what hangs on a category or an area may have joined or left (see above)
+  hangers_move constant boolean := o is null or n is null
+    or (o -> 'is_active', o -> 'location_id', o -> 'parent_id') is distinct from (n -> 'is_active', n -> 'location_id', n -> 'parent_id');
   loc uuid;
   ent uuid;
 begin
@@ -276,7 +303,7 @@ begin
   perform 1 from public.sync_counter c where c.tenant_id = tenant order by c.location_id for update;
 
   for loc, ent in
-    select distinct case when scope = 'location' then (r ->> 'location_id')::uuid end, (r ->> id_col)::uuid
+    select distinct case when scope in ('location', 'area') then (r ->> 'location_id')::uuid end, (r ->> id_col)::uuid
     from (select n as r union all select o) v
     where r is not null and r ->> id_col is not null
   loop
@@ -284,6 +311,29 @@ begin
       perform app.record_sync_change(tenant, null, entity, ent);
     elsif scope = 'location' then
       perform app.record_sync_change(tenant, loc, entity, ent);
+    elsif scope = 'category_tree' then
+      perform app.record_sync_change(tenant, null, entity, ent);
+      if hangers_move then
+        -- the categories under it (a loop of parents ends: union keeps each once) and their items
+        perform app.record_sync_change(tenant, null, x.entity_type, x.id)
+        from (
+          with recursive below (id) as (
+            select c.id from public.menu_category c where c.tenant_id = tenant and c.parent_id = ent
+            union
+            select c.id from below b join public.menu_category c on c.tenant_id = tenant and c.parent_id = b.id
+          )
+          select 'menu_category' as entity_type, b.id from below b where b.id <> ent
+          union all
+          select 'menu_item', i.id from public.menu_item i
+          where i.tenant_id = tenant and (i.category_id = ent or i.category_id in (select b.id from below b))
+        ) x;
+      end if;
+    elsif scope = 'area' then
+      perform app.record_sync_change(tenant, loc, entity, ent);
+      if hangers_move then
+        perform app.record_sync_change(tenant, t.location_id, 'table', t.id)
+        from public.dining_table t where t.tenant_id = tenant and t.area_id = ent;
+      end if;
     elsif scope = 'staff' then
       perform app.record_sync_change(tenant, sl.location_id, entity, ent)
       from public.staff_location sl where sl.tenant_id = tenant and sl.staff_id = ent;
@@ -299,7 +349,7 @@ end
 $$;
 
 create constraint trigger sync_catalog after insert or update or delete on public.menu_category
-  deferrable initially deferred for each row execute function app.record_catalog_change('menu_category', 'tenant', 'id');
+  deferrable initially deferred for each row execute function app.record_catalog_change('menu_category', 'category_tree', 'id');
 create constraint trigger sync_catalog after insert or update or delete on public.menu_item
   deferrable initially deferred for each row execute function app.record_catalog_change('menu_item', 'tenant', 'id');
 create constraint trigger sync_catalog after insert or update or delete on public.menu_item_price
@@ -308,6 +358,9 @@ create constraint trigger sync_catalog after insert or update or delete on publi
   deferrable initially deferred for each row execute function app.record_catalog_change('menu_item', 'location', 'menu_item_id');
 create constraint trigger sync_catalog after insert or update or delete on public.menu_item_modifier_group
   deferrable initially deferred for each row execute function app.record_catalog_change('menu_item', 'tenant', 'menu_item_id');
+-- MenuItem.has_recipe; a recipe for a prepared ingredient has no menu_item_id and records nothing.
+create constraint trigger sync_catalog after insert or update or delete on public.recipe
+  deferrable initially deferred for each row execute function app.record_catalog_change('menu_item', 'tenant', 'menu_item_id');
 create constraint trigger sync_catalog after insert or update or delete on public.modifier_group
   deferrable initially deferred for each row execute function app.record_catalog_change('modifier_group', 'tenant', 'id');
 create constraint trigger sync_catalog after insert or update or delete on public.modifier_option
@@ -315,7 +368,7 @@ create constraint trigger sync_catalog after insert or update or delete on publi
 create constraint trigger sync_catalog after insert or update or delete on public.modifier_option_effect
   deferrable initially deferred for each row execute function app.record_catalog_change('modifier_group', 'option', 'option_id');
 create constraint trigger sync_catalog after insert or update or delete on public.dining_area
-  deferrable initially deferred for each row execute function app.record_catalog_change('area', 'location', 'id');
+  deferrable initially deferred for each row execute function app.record_catalog_change('area', 'area', 'id');
 create constraint trigger sync_catalog after insert or update or delete on public.dining_table
   deferrable initially deferred for each row execute function app.record_catalog_change('table', 'location', 'id');
 create constraint trigger sync_catalog after insert or update or delete on public.prep_station

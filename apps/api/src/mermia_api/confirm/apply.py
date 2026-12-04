@@ -22,6 +22,10 @@ from mermia_contracts.pending import ApplyPendingChangeArgs, ApplyResult
 def apply_pending_change(
     conn: psycopg.Connection[Any], args: ApplyPendingChangeArgs
 ) -> ApplyResult:
+    # TODO: retry on 40P01 (DeadlockDetected) when this call owns the transaction. Since TM-161 a
+    # price or recipe write locks the sync counter of every location of the tenant at commit
+    # (docs/tamal/02-data-model.md section 3.3, "Catalog changes"); inside a caller's transaction
+    # the deadlock surfaces at the caller's commit, so the caller retries.
     with conn.transaction():
         row = conn.execute(
             "select app.apply_pending_change(%s, %s)", (args.id, args.user_id)

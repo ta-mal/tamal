@@ -108,6 +108,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_push_key:guard_fixed_columns',
             'pos_shift:guard_fact_update,touch_sync',
             'prep_station:sync_catalog',
+            'recipe:sync_catalog',
             'staff:staff_push_active,sync_catalog',
             'staff_location:staff_location_mirror_active,sync_catalog',
             'stock_movement:no_row_mutation,no_truncate,stock_level_add',

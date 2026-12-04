@@ -49,7 +49,9 @@ DIGEST = {
           (select to_jsonb(l)::text from public.menu_item_location l
            where l.menu_item_id = i.id and l.location_id = %(loc)s),
           (select jsonb_agg(to_jsonb(g) order by g.id)::text from public.menu_item_modifier_group g
-           where g.menu_item_id = i.id)))
+           where g.menu_item_id = i.id),
+          (select jsonb_agg(to_jsonb(r) order by r.id)::text from public.recipe r
+           where r.menu_item_id = i.id)))
         from public.menu_item i where i.id = any(%(ids)s)""",
     "modifier_group": """
         select g.id, md5(concat_ws('|', to_jsonb(g)::text,
@@ -131,6 +133,7 @@ class Scratch:
     ORDER = (
         "pos_check",
         "pos_order",
+        "recipe",
         "modifier_option_effect",
         "modifier_option",
         "menu_item_modifier_group",
@@ -164,6 +167,11 @@ class Scratch:
         conn.rollback()
         for table in self.ORDER:
             if self.rows[table]:
+                if table == "menu_category":  # a subcategory first lets go of its parent
+                    conn.execute(
+                        "update public.menu_category set parent_id = null where id = any(%s)",
+                        (self.rows[table],),
+                    )
                 conn.execute(f"delete from public.{table} where id = any(%s)", (self.rows[table],))
         conn.commit()
 
@@ -180,6 +188,7 @@ def db_url() -> str:
 def conn(db_url: str) -> Iterator[Conn]:
     with psycopg.connect(db_url) as c:
         c.execute("set role service_role")
+        c.execute("set app.today = '2026-12-03'")  # which prices are in effect
         c.commit()
         yield c
 
@@ -344,6 +353,63 @@ def test_an_old_cursor_ends_equal_to_a_fresh_snapshot(
     # a pull from where the device stands now answers nothing, and keeps the cursor
     page = read_pull_page(conn, tenant, here, device.cursor, 500)
     assert (page.cursor, page.has_more, page.orders) == (device.cursor, False, [])
+
+
+def test_an_old_cursor_follows_what_its_rows_hang_on(
+    conn: Conn, place: tuple[UUID, UUID, UUID], scratch: Scratch
+) -> None:
+    """Archiving a category (with a category under it) or an area, ending an item's price, or
+    giving an item a recipe changes what a device holds through another row than the item's."""
+    tenant, here, _ = place
+    t = {"tenant_id": tenant}
+    kept, top = (
+        scratch.add(conn, "menu_category", **t, name=f"Prueba {name} {uuid4()}")
+        for name in ("sigue", "archivar")
+    )
+    sub = scratch.add(conn, "menu_category", **t, name=f"Prueba hija {uuid4()}", parent_id=top)
+    in_top, in_sub, with_recipe, price_ends = (
+        scratch.add(conn, "menu_item", **t, name=name, category_id=category)
+        for name, category in (
+            ("En padre prueba", top),
+            ("En hija prueba", sub),
+            ("Con receta prueba", kept),
+            ("Precio acaba prueba", kept),
+        )
+    )
+    for item in (in_top, in_sub, with_recipe, price_ends):
+        scratch.add(
+            conn, "menu_item_price", **t, location_id=here, menu_item_id=item,
+            price_gross=4000, effective_from="2026-01-01",
+        )  # fmt: skip
+    area = scratch.add(conn, "dining_area", **t, location_id=here, name="Patio prueba")
+    table = scratch.add(conn, "dining_table", **t, location_id=here, area_id=area, label="H1")
+    conn.commit()
+
+    device = Device(tenant, here)
+    device.snapshot(conn)
+    held = {("menu_category", sub), ("menu_item", in_sub), ("table", table), ("area", area)}
+    assert held | {("menu_item", with_recipe), ("menu_item", price_ends)} <= device.catalog.keys()
+
+    conn.execute("update public.menu_category set is_active = false where id = %s", (top,))
+    conn.commit()
+    conn.execute("update public.dining_area set is_active = false where id = %s", (area,))
+    conn.commit()
+    conn.execute(
+        "update public.menu_item_price set effective_to = '2026-12-02' where menu_item_id = %s",
+        (price_ends,),
+    )
+    conn.commit()
+    scratch.add(conn, "recipe", **t, menu_item_id=with_recipe, recipe_version=1, status="confirmed")
+    conn.commit()
+
+    device.pull(conn, 500)
+
+    fresh = Device(tenant, here)
+    fresh.snapshot(conn)
+    assert device.catalog == fresh.catalog
+    gone = held | {("menu_category", top), ("menu_item", in_top), ("menu_item", price_ends)}
+    assert not gone & device.catalog.keys()
+    assert ("menu_item", with_recipe) in device.catalog
 
 
 def test_an_order_opened_on_device_a_appears_in_device_b_next_pull(
