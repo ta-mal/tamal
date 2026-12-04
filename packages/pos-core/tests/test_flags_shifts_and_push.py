@@ -354,13 +354,13 @@ def test_pushing_the_same_shift_twice_changes_nothing() -> None:
 
 
 def test_flags_of_a_shift() -> None:
-    assert merge_shift(None, shift(opened_by=STRANGER), KNOWS).result.flags == [
-        SyncFlag.unknown_staff
-    ]
+    # someone the server does not know holds no permission either (TM-162: pos.shift)
+    stranger = [SyncFlag.unknown_staff, SyncFlag.permission_missing]
+    assert merge_shift(None, shift(opened_by=STRANGER), KNOWS).result.flags == stranger
     closed_by_stranger = shift(t=10, close=shift_close(10, by=STRANGER))
     merged = merge_shift(shift(), closed_by_stranger, KNOWS)
-    assert merged.result.flags == [SyncFlag.unknown_staff]
-    assert merged.document is not None and merged.document.flags == [SyncFlag.unknown_staff]
+    assert merged.result.flags == stranger
+    assert merged.document is not None and merged.document.flags == stranger
     mexico = replace(
         CTX, business_date_of=lambda at: business_date(at, "America/Mexico_City", dt.time(5))
     )
@@ -398,7 +398,8 @@ def test_cash_movements_are_append_only_and_the_first_version_wins() -> None:
 
 def test_flags_of_a_cash_movement() -> None:
     assert merge_cash_movement(None, cash(1, created_by=STRANGER), KNOWS).result.flags == [
-        SyncFlag.unknown_staff
+        SyncFlag.unknown_staff,
+        SyncFlag.permission_missing,  # TM-162: pos.cash_movement, and nobody authorized it
     ]
     assert merge_cash_movement(None, cash(1, authorized_by=STRANGER), KNOWS).result.flags == [
         SyncFlag.unknown_staff

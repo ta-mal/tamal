@@ -440,6 +440,16 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     flags: set[SyncFlag] = set()
     if _unproven(new_acts_of_shift(stored, pushed), ctx):
         flags.add(SyncFlag.identity_unverified)
+    if pushed.close is not None:
+        # `difference` is counted_cash - expected_cash by definition (ShiftClose). The count
+        # and the device's expected cash are stored as sent; a device whose difference says
+        # otherwise is wrong about its own amounts, like an order's totals.
+        difference = pushed.close.counted_cash - pushed.close.expected_cash
+        if pushed.close.difference != difference:
+            flags.add(SyncFlag.totals_mismatch)
+            pushed = pushed.model_copy(
+                update={"close": pushed.close.model_copy(update={"difference": difference})}
+            )
     if stored is None:
         merged = pushed
         if ctx.business_date_of is not None:
