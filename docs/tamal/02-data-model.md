@@ -223,7 +223,8 @@ What the endpoints do with it:
   its ingredient effect records its group; a staff link records the person) at the locations it
   concerns, old and new. A category that is added, removed, archived, restored, moved to
   another location or under another parent also records every category under it and their
-  items; an area likewise records its tables. Before it records, it locks the sequence of
+  items; an area likewise records its tables, a modifier group the items that use it, and a
+  station the items that print there (TM-289). Before it records, it locks the sequence of
   every location of the tenant in id order. A transaction that already holds one location's
   change number when a catalog trigger runs can still deadlock with another doing the reverse
   (Postgres aborts one with 40P01), so the caller of a catalog write must retry the
@@ -236,9 +237,10 @@ What the endpoints do with it:
   held, active modifier groups, active menu items in a held category with a price at the
   location in effect today (`app.business_today`; imported `modifier` items excluded), the
   location's active areas and stations, its active tables in an active area, and active people
-  with a POS role linked to it. A held thing never points at one that is not held, with one exception: archiving a modifier
-  group does not record the items that use it, so they keep pointing at it until they change
-  (see the TODO in the migration). The snapshot
+  with a POS role linked to it. A held thing never points at one that is not held: archiving
+  or restoring a modifier group also records the menu items that use it, and a station the
+  items that print there (TM-289), so a document built from them can leave out an archived
+  group or station and every device follows. The snapshot
   sends these; the pull sends a changed thing that is still a member as an upsert and one that
   is not (archived, deleted, moved, unlinked, its category or area archived) as a deleted id.
   Every row membership depends on records the things it decides, so membership cannot change

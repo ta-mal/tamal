@@ -36,8 +36,9 @@ Conn = psycopg.Connection[Any]
 
 # The rows each catalog document is made of, at one location: (table, id) -> digest. A device
 # holding an older digest missed a change. A menu item's digest also holds what its document
-# takes from the day: the price in effect today and the recipes in effect today (has_recipe), so
-# a device that missed a day differs too.
+# takes from the day and from the things it points at: the price in effect today, the recipes in
+# effect today (has_recipe), the groups it uses that are held (modifier_group_ids) and whether its
+# station is held (station_id), so a device that missed a day or an archived group differs too.
 def _row(table: str) -> str:
     return f"select r.id, md5(to_jsonb(r)::text) from public.{table} r where r.id = any(%(ids)s)"
 
@@ -62,7 +63,14 @@ DIGEST = {
           'recipes ' || coalesce((select string_agg(r.id::text, ',' order by r.id)
            from public.recipe r where r.menu_item_id = i.id
              and (r.effective_from is null or r.effective_from <= app.business_today(%(loc)s))
-             and (r.effective_to is null or r.effective_to >= app.business_today(%(loc)s))), '-')))
+             and (r.effective_to is null or r.effective_to >= app.business_today(%(loc)s))), '-'),
+          'groups ' || coalesce((select string_agg(g.group_id::text, ',' order by g.group_id)
+           from public.menu_item_modifier_group g
+           join public.modifier_group mg on mg.id = g.group_id and mg.is_active
+           where g.menu_item_id = i.id), '-'),
+          'station ' || coalesce((select s.is_active::text from public.menu_item_location l
+           join public.prep_station s on s.id = l.station_id
+           where l.menu_item_id = i.id and l.location_id = %(loc)s), '-')))
         from public.menu_item i where i.id = any(%(ids)s)""",
     "modifier_group": """
         select g.id, md5(concat_ws('|', to_jsonb(g)::text,
@@ -394,12 +402,36 @@ def test_an_old_cursor_follows_what_its_rows_hang_on(
         )  # fmt: skip
     area = scratch.add(conn, "dining_area", **t, location_id=here, name="Patio prueba")
     table = scratch.add(conn, "dining_table", **t, location_id=here, area_id=area, label="H1")
+    # TM-289: an item that uses a group, and one whose ticket prints at a station
+    group = scratch.add(conn, "modifier_group", **t, name="Archivar grupo prueba")
+    scratch.add(conn, "menu_item_modifier_group", **t, menu_item_id=with_recipe, group_id=group)
+    station = scratch.add(conn, "prep_station", **t, location_id=here, name="Archivar estación")
+    scratch.add(
+        conn, "menu_item_location", **t, location_id=here, menu_item_id=price_ends,
+        station_id=station,
+    )  # fmt: skip
     conn.commit()
 
     device = Device(tenant, here)
     device.snapshot(conn)
     held = {("menu_category", sub), ("menu_item", in_sub), ("table", table), ("area", area)}
     assert held | {("menu_item", with_recipe), ("menu_item", price_ends)} <= device.catalog.keys()
+
+    # archiving a group or a station changes the items that point at them (TM-289)
+    conn.execute("update public.modifier_group set is_active = false where id = %s", (group,))
+    conn.execute("update public.prep_station set is_active = false where id = %s", (station,))
+    conn.commit()
+    device.pull(conn, 500)
+    fresh = Device(tenant, here)
+    fresh.snapshot(conn)
+    assert device.catalog == fresh.catalog
+    assert {("modifier_group", group), ("station", station)}.isdisjoint(device.catalog)
+    conn.execute("update public.modifier_group set is_active = true where id = %s", (group,))
+    conn.execute("update public.prep_station set is_active = true where id = %s", (station,))
+    conn.commit()
+    device.pull(conn, 500)
+    fresh.snapshot(conn)
+    assert device.catalog == fresh.catalog
 
     conn.execute("update public.menu_category set is_active = false where id = %s", (top,))
     conn.commit()

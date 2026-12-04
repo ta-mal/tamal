@@ -88,3 +88,101 @@ end
 $$;
 
 grant execute on function app.sync_dated_through(uuid, uuid), app.record_sync_day(uuid, uuid) to service_role;
+
+-- TM-289. A held thing never points at one that is not held. Archiving a modifier group recorded
+-- only the group, so a device kept its id on every item that used it (MenuItem.modifier_group_ids)
+-- while a fresh snapshot leaves it out; a station likewise (MenuItem.station_id). Two new scopes
+-- of app.record_catalog_change: 'modifier_group' (like 'tenant'; and when the group's membership
+-- may have changed, every menu item that uses it, at every location) and 'station' (like
+-- 'location'; and when the station's membership may have changed, every menu item that prints
+-- there, at the station's location). This resolves the TODOs at the modifier_group trigger and
+-- above app.record_catalog_change in 20261204090000; the function is the same otherwise.
+create or replace function app.record_catalog_change() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  entity constant text := tg_argv[0];
+  scope constant text := tg_argv[1];
+  id_col constant text := tg_argv[2];
+  n constant jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) end;
+  o constant jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
+  tenant constant uuid := (coalesce(n, o) ->> 'tenant_id')::uuid;
+  -- whether what hangs on a category, an area, a group or a station may have joined or left
+  hangers_move constant boolean := o is null or n is null
+    or (o -> 'is_active', o -> 'location_id', o -> 'parent_id') is distinct from (n -> 'is_active', n -> 'location_id', n -> 'parent_id');
+  loc uuid;
+  ent uuid;
+begin
+  -- TODO: one change row per location per catalog row, and a lock on every location's counter of
+  -- the tenant; a large import may stall POS syncs at every location. Measure before the pilot.
+  insert into public.sync_counter (tenant_id, location_id)
+  select tenant, l.id from public.location l where l.tenant_id = tenant
+  on conflict (tenant_id, location_id) do nothing;
+  perform 1 from public.sync_counter c where c.tenant_id = tenant order by c.location_id for update;
+
+  for loc, ent in
+    select distinct case when scope in ('location', 'area', 'station') then (r ->> 'location_id')::uuid end, (r ->> id_col)::uuid
+    from (select n as r union all select o) v
+    where r is not null and r ->> id_col is not null
+  loop
+    if scope = 'tenant' then
+      perform app.record_sync_change(tenant, null, entity, ent);
+    elsif scope = 'location' then
+      perform app.record_sync_change(tenant, loc, entity, ent);
+    elsif scope = 'category_tree' then
+      perform app.record_sync_change(tenant, null, entity, ent);
+      if hangers_move then
+        -- the categories under it (a loop of parents ends: union keeps each once) and their items
+        perform app.record_sync_change(tenant, null, x.entity_type, x.id)
+        from (
+          with recursive below (id) as (
+            select c.id from public.menu_category c where c.tenant_id = tenant and c.parent_id = ent
+            union
+            select c.id from below b join public.menu_category c on c.tenant_id = tenant and c.parent_id = b.id
+          )
+          select 'menu_category' as entity_type, b.id from below b where b.id <> ent
+          union all
+          select 'menu_item', i.id from public.menu_item i
+          where i.tenant_id = tenant and (i.category_id = ent or i.category_id in (select b.id from below b))
+        ) x;
+      end if;
+    elsif scope = 'area' then
+      perform app.record_sync_change(tenant, loc, entity, ent);
+      if hangers_move then
+        perform app.record_sync_change(tenant, t.location_id, 'table', t.id)
+        from public.dining_table t where t.tenant_id = tenant and t.area_id = ent;
+      end if;
+    elsif scope = 'modifier_group' then
+      perform app.record_sync_change(tenant, null, entity, ent);
+      if hangers_move then
+        perform app.record_sync_change(tenant, null, 'menu_item', g.menu_item_id)
+        from public.menu_item_modifier_group g where g.tenant_id = tenant and g.group_id = ent
+        order by g.menu_item_id;
+      end if;
+    elsif scope = 'station' then
+      perform app.record_sync_change(tenant, loc, entity, ent);
+      if hangers_move then
+        perform app.record_sync_change(tenant, ml.location_id, 'menu_item', ml.menu_item_id)
+        from public.menu_item_location ml where ml.tenant_id = tenant and ml.station_id = ent
+        order by ml.menu_item_id;
+      end if;
+    elsif scope = 'staff' then
+      perform app.record_sync_change(tenant, sl.location_id, entity, ent)
+      from public.staff_location sl where sl.tenant_id = tenant and sl.staff_id = ent;
+    elsif scope = 'option' then
+      perform app.record_sync_change(tenant, null, entity, mo.group_id)
+      from public.modifier_option mo where mo.tenant_id = tenant and mo.id = ent;
+    else
+      raise exception 'record_catalog_change: unknown scope %', scope using errcode = '22023';
+    end if;
+  end loop;
+  return null;
+end
+$$;
+
+drop trigger sync_catalog on public.modifier_group;
+create constraint trigger sync_catalog after insert or update or delete on public.modifier_group
+  deferrable initially deferred for each row execute function app.record_catalog_change('modifier_group', 'modifier_group', 'id');
+drop trigger sync_catalog on public.prep_station;
+create constraint trigger sync_catalog after insert or update or delete on public.prep_station
+  deferrable initially deferred for each row execute function app.record_catalog_change('station', 'station', 'id');
