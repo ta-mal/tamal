@@ -38,6 +38,7 @@ from typing import Any, Final, Literal
 from uuid import UUID
 
 import psycopg
+import psycopg.errors
 from psycopg.pq import TransactionStatus
 
 CatalogEntity = Literal[
@@ -62,12 +63,20 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 )
 MAX_PULL_LIMIT: Final = 500  # the contract's `limit` (le=500)
 _MAX_SEQ: Final = 9_223_372_036_854_775_807  # a bigint
+LOCK_TIMEOUT: Final = "5s"  # the record step waits this long for the lock
+STATEMENT_TIMEOUT: Final = "60s"  # and runs at most this long
+RECORD_ROLE: Final = "service_role"
 _DAY_TRIES: Final = 3  # a day turns between recording it and reading at most once in practice
 
 _CURSOR_VERSION: Final = "c1"
 _CURSOR = re.compile(r"c1\.(0|[1-9][0-9]{0,18})\.([0-9a-f]{8})", re.ASCII)
 
 Conn = psycopg.Connection[Any]
+
+
+class SyncDayBusy(Exception):
+    """Recording the location's day did not finish in time (another run holds its lock), or the
+    day kept turning. Retryable: the route answers 503 with Retry-After."""
 
 
 def _location_tag(location_id: UUID) -> str:
@@ -146,9 +155,10 @@ def _on_a_recorded_day[T](
     """Records the location's day, then runs `read` in a read-only `repeatable read` transaction
     whose first statement checks that the day recorded is the day it reads with."""
     _require_idle(conn)
+    # TODO: #148 rate-limits pulls per device at the route (each first read of a day may wait for
+    # the location's lock, up to LOCK_TIMEOUT, holding a connection).
     for _ in range(_DAY_TRIES):
-        with conn.transaction():
-            conn.execute("select app.record_sync_day(%s, %s)", (tenant_id, location_id))
+        _record_day(conn, tenant_id, location_id)
         with conn.transaction():
             conn.execute("set transaction isolation level repeatable read, read only")
             if _one(
@@ -157,7 +167,23 @@ def _on_a_recorded_day[T](
                 (tenant_id, location_id, location_id),
             ):
                 return read()
-    raise RuntimeError(f"the day of location {location_id} kept changing while it was read")
+    raise SyncDayBusy(f"the day of location {location_id} kept changing while it was read")
+
+
+def _record_day(conn: Conn, tenant_id: UUID, location_id: UUID) -> None:
+    """`app.record_sync_day` in a short transaction of its own: at read committed whatever the
+    connection's default (the lock's re-check under repeatable read would fail with 40001), as
+    service_role (a write on a GET path never runs as a superuser), with lock and statement
+    timeouts as `costing/nightly.py`. A timeout raises SyncDayBusy: answer "try again later"."""
+    try:
+        with conn.transaction():
+            conn.execute("set transaction isolation level read committed")
+            conn.execute(f"set local role {RECORD_ROLE}")
+            conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+            conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+            conn.execute("select app.record_sync_day(%s, %s)", (tenant_id, location_id))
+    except (psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled) as error:
+        raise SyncDayBusy(f"the day of location {location_id} is being recorded: retry") from error
 
 
 def read_snapshot_scope(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:

@@ -89,6 +89,15 @@ $$;
 
 grant execute on function app.sync_dated_through(uuid, uuid), app.record_sync_day(uuid, uuid) to service_role;
 
+-- TODO: app.pos_sync_page and app.pos_sync_members (20261204090000) do not record the day: a direct
+-- caller must run app.record_sync_day first, in its own transaction, and read only when
+-- app.sync_dated_through = app.business_today (mermia_api.pos.sync_read does). A later migration
+-- may make them raise when the day is not recorded.
+-- TODO: `today` is taken before the lock wait, so a run that started before midnight can take the
+-- lock after a newer run and move dated_through back one day (extra rows, never a miss). Never
+-- moving it back would break a timezone change that goes back, so it stays; store the timezone
+-- with dated_through if the extra pass ever costs.
+
 -- TM-289. A held thing never points at one that is not held. Archiving a modifier group recorded
 -- only the group, so a device kept its id on every item that used it (MenuItem.modifier_group_ids)
 -- while a fresh snapshot leaves it out; a station likewise (MenuItem.station_id). Two new scopes
