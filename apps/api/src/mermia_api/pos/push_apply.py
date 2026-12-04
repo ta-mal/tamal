@@ -87,6 +87,10 @@ class IdempotencyConflict(Exception):
 
 _ELSEWHERE = "the document's id, or its shift, belongs to another location"
 _CLASH = "an id inside the document already belongs to another document"
+# TODO: 03 section 5.2 rejects only a document that fails the models or is another location's;
+# a line, payment, check or event id that another order of this location already holds is
+# neither (only a client that reuses ids reaches it). It is answered `invalid`, since storing
+# it would move another sale's line. Confirm the reading (both devs approve contract text).
 _TOO_BIG = f"the merged document would be larger than {MAX_DOCUMENT_BYTES} bytes"
 _BROKEN = "the document the server holds is outside the contract's limits"
 
