@@ -14,7 +14,7 @@ from uuid import UUID
 
 import psycopg
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
 from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
@@ -56,6 +56,9 @@ class Stored:
     pin_sessions: dict[UUID, PinSession]
     elsewhere: frozenset[UUID]
     """Ids that are documents of another location or another tenant: `wrong_location`."""
+    broken: frozenset[UUID] = frozenset()
+    """Ids whose stored document no longer passes the contract's models (stored before a limit
+    of section 4 existed): `out_of_range`, and the server keeps it as it is."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,16 +135,24 @@ def load_documents(
     }
     for kind, doc_id, document in rows:
         found[kind][doc_id] = document  # the SQL function answers only these kinds
+    broken: set[UUID] = set()
+
+    def each[T: BaseModel](model: type[T], documents: dict[UUID, str]) -> dict[UUID, T]:
+        typed: dict[UUID, T] = {}
+        for doc_id, document in documents.items():
+            try:
+                typed[doc_id] = model.model_validate_json(document)
+            except ValidationError:
+                broken.add(doc_id)
+        return typed
+
     return Stored(
-        orders={k: Order.model_validate_json(v) for k, v in found["order"].items()},
-        shifts={k: Shift.model_validate_json(v) for k, v in found["shift"].items()},
-        cash_movements={
-            k: CashMovement.model_validate_json(v) for k, v in found["cash_movement"].items()
-        },
-        pin_sessions={
-            k: PinSession.model_validate_json(v) for k, v in found["pin_session"].items()
-        },
+        orders=each(Order, found["order"]),
+        shifts=each(Shift, found["shift"]),
+        cash_movements=each(CashMovement, found["cash_movement"]),
+        pin_sessions=each(PinSession, found["pin_session"]),
         elsewhere=frozenset(found["elsewhere"]),
+        broken=frozenset(broken),
     )
 
 
@@ -166,11 +177,17 @@ def load_known(
     found: dict[str, dict[UUID, str]] = {"menu_item": {}, "staff": {}, "pin": {}, "pin_session": {}}
     for kind, row_id, value in rows:
         found[kind][row_id] = value  # the SQL function answers only these kinds
+    sessions: list[PinSession] = []
+    for value in found["pin_session"].values():
+        try:
+            sessions.append(PinSession.model_validate_json(value))
+        except ValidationError:  # one outside the models stands behind nothing
+            continue
     return Known(
         menu_item_ids=frozenset(found["menu_item"]),
         staff={k: _permissions(v) for k, v in found["staff"].items()},
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
-        pin_sessions=[PinSession.model_validate_json(v) for v in found["pin_session"].values()],
+        pin_sessions=sessions,
     )
 
 
@@ -183,8 +200,9 @@ _WRITE = {
 
 
 def write(conn: Conn, device_id: UUID, document: BaseModel) -> None:
-    """Store one merged document, with its audit row. An id inside it that belongs to another
-    document raises `psycopg.errors.UniqueViolation`."""
+    """Store one merged document, with its audit row. An id that is another location's document
+    raises `psycopg.errors.UniqueViolation` with the constraint `pos_push_id_elsewhere`; an id
+    inside it that belongs to another document, the same with `pos_push_id_taken`."""
     conn.execute(_WRITE[type(document)], (device_id, Jsonb(document.model_dump(mode="json"))))
 
 

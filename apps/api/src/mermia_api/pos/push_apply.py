@@ -2,23 +2,27 @@
 sections 5.1, 5.2 and 5.5).
 
 `apply_push` is what the route will call with the device its token names. One transaction per
-push:
+push, as service_role, with a statement and a lock time limit:
 
 1. `app.pos_push_begin`: the device's tenant and location (never the body's), and the location's
    sync lock, so two pushes of one location run one after the other, with their read, merge and
    write of the same order. An unknown or un-paired device raises before anything is read.
 2. With an Idempotency-Key: the same key and the same documents (`sent_at` left out) replay the
    first answer and write nothing; other documents raise `IdempotencyConflict` (409).
-3. Read what the push names, merge with `tamal_pos_core.merge_push` (which checks each document
-   on its own: one that does not pass the models comes back `rejected` / `invalid`; recomputes
-   every amount with the money rules and flags `totals_mismatch` when the device's differ: the
-   server's amounts are stored, the sale is never refused), and write what changed through the
-   database's SECURITY DEFINER functions, each with its audit row. Every row written takes the
-   location's next sync number (TM-161's triggers), so the next pull of every device brings it.
-4. `duplicate_folio`, which needs the other orders of the day, is added after the writes.
+3. Each document is checked on its own (`push_prepare`): one that does not pass the models, or
+   carries an instant outside any calendar, comes back `rejected` / `invalid`. New facts take
+   the pushing device as theirs.
+4. Read what the push names, merge with `tamal_pos_core.merge_push` (it recomputes every amount
+   with the money rules and flags `totals_mismatch` when the device's differ: the server's
+   amounts are stored, the sale is never refused), and write what changed through the
+   database's SECURITY DEFINER functions, each with its audit row, each document in its own
+   savepoint: one that the database refuses is answered `rejected` alone and the rest of the push
+   is stored. Every row written takes the location's next sync number (TM-161's triggers), so
+   the next pull of every device brings it.
+5. `duplicate_folio`, which needs the other orders of the day, is added after the writes.
 
-The connection must have no transaction open; it may be the backend's (service_role) or any
-role that may run the `app.pos_push_*` functions, which are the only way in.
+The connection must have no transaction open, and its login must be allowed to `set role
+service_role` (the backend's is).
 
 # TODO: the route counts the bytes it reads and answers 413 over MAX_PUSH_BYTES before it parses
 # the body (contract section 5, "the server counts the bytes it reads"); the mock's version is
@@ -31,7 +35,8 @@ role that may run the `app.pos_push_*` functions, which are the only way in.
 import datetime as dt
 import hashlib
 import json
-from collections.abc import Callable, Iterator, Mapping, Sequence
+import logging
+from collections.abc import Callable, Mapping
 from functools import partial
 from uuid import UUID
 
@@ -39,10 +44,11 @@ import psycopg
 from psycopg.pq import TransactionStatus
 from pydantic import BaseModel
 
-from mermia_api.pos import push_store
+from mermia_api.pos import push_prepare, push_store
 from mermia_api.pos.push_store import Conn, PushDevice
-from tamal_contracts.pos import SyncFlag
+from tamal_contracts.pos import Order, SyncFlag
 from tamal_contracts.sync import (
+    MAX_DOCUMENT_BYTES,
     PushEntity,
     PushOutcome,
     PushRejection,
@@ -50,16 +56,28 @@ from tamal_contracts.sync import (
     PushResponse,
     PushResult,
 )
-from tamal_pos_core import PushContext, StoredDocuments, business_date, check_push, merge_push
+from tamal_pos_core import PushContext, StoredDocuments, business_date, merge_push
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
+
+log = logging.getLogger(__name__)
+
+BACKEND_ROLE = "service_role"
+STATEMENT_TIMEOUT = "15s"
+"""One statement of a push. The biggest is one order of at most MAX_DOCUMENT_BYTES."""
+LOCK_TIMEOUT = "20s"
+"""How long a push waits for its location's lock (another push of the location) or a row. Past
+it the push fails whole (55P03), writes nothing, and the device sends it again."""
 
 ProofKeySource = Callable[[PushDevice, Mapping[UUID, bytes]], Mapping[UUID, bytes]]
 """Each person's proof key on the pushing device (`tamal_contracts.pin.proof_key`), from the
 device's verifier key material and each person's sealed pin key. Both need the server secret
 (docs/tamal/02-data-model.md section 3.6). A person left out has every proof fail:
-`identity_unverified`, never a refusal."""
-# TODO: the real ProofKeySource (derive the verifier key, open the sealed pin keys) comes with the
-# server secret, in pairing and PINs (#141, #157); the route passes it here.
+`identity_unverified`, never a refusal. It must answer a mapping: `apply_push` refuses
+`tamal_pos_core.UNCHECKED` (no identity checks), which is only for the mock and the merge tests."""
+# TODO(#141, #157): the real ProofKeySource (derive the verifier key with the server secret, open
+# the sealed pin keys). Until it exists the route (#148) must not take pushes from real devices:
+# a source that answers {} stores everything flagged identity_unverified, and a low role can name
+# a manager in `authorized_by` with nothing to prove it.
 
 
 class IdempotencyConflict(Exception):
@@ -69,6 +87,8 @@ class IdempotencyConflict(Exception):
 
 _ELSEWHERE = "the document's id, or its shift, belongs to another location"
 _CLASH = "an id inside the document already belongs to another document"
+_TOO_BIG = f"the merged document would be larger than {MAX_DOCUMENT_BYTES} bytes"
+_BROKEN = "the document the server holds is outside the contract's limits"
 
 
 def push_fingerprint(request: PushRequest) -> str:
@@ -94,11 +114,16 @@ def apply_push(
     """Merge and store one push from the device `device_id` (the token's, never the body's).
 
     Raises `push_store.UnknownDevice`, `push_store.DeviceRevoked` (401) and
-    `IdempotencyConflict` (409); nothing is written then. `received_at` is the server's clock:
+    `IdempotencyConflict` (409); nothing is written then. A database error that is not one
+    document's (a lock or statement time limit, a lost connection) also writes nothing and
+    propagates: the device sends the push again. `received_at` is the server's clock:
     `clock_skew` and the answer's `server_time`."""
     if conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
         raise ValueError("needs a connection that is not autocommit and has no transaction open")
     with conn.transaction():
+        conn.execute(f"set local role {BACKEND_ROLE}")
+        conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+        conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
         device = push_store.begin(conn, device_id)
         hashed = fingerprint = None
         if idempotency_key is not None:
@@ -117,24 +142,45 @@ def apply_push(
     return answer
 
 
-def _typed[T](documents: Sequence[T | PushResult]) -> list[T]:
-    return [doc for doc in documents if not isinstance(doc, PushResult)]
-
-
-def _instants(value: object) -> Iterator[dt.datetime]:
-    if isinstance(value, dt.datetime):
-        yield value
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from _instants(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _instants(item)
-
-
 def _rejected(result: PushResult, code: PushRejection, message: str) -> PushResult:
     return PushResult(
         entity=result.entity, id=result.id, outcome=PushOutcome.rejected, code=code, message=message
+    )
+
+
+# The errors of one document: the database refused what this document asks, not the push.
+_DOCUMENT_ERRORS = (
+    psycopg.errors.IntegrityError,  # 23xxx
+    psycopg.errors.DataError,  # 22xxx
+    psycopg.errors.InsufficientPrivilege,  # 42501: a fact guard, or another location's document
+)
+_OUT_OF_RANGE = {"22003", "22008"}  # a number or an instant the column cannot hold
+
+
+def _why_not_stored(exc: psycopg.Error) -> tuple[PushRejection, str]:
+    """The answer for a document the database refused. Messages name constraints and columns,
+    never a value the device sent."""
+    constraint = exc.diag.constraint_name
+    if constraint == "pos_push_id_elsewhere":
+        return PushRejection.wrong_location, _ELSEWHERE
+    if constraint == "pos_push_id_taken" or (
+        exc.sqlstate == "23505" and constraint is not None and constraint.endswith("_pkey")
+    ):  # the second: a push of another location stored the same id at the same moment
+        return PushRejection.invalid, _CLASH
+    if exc.sqlstate in _OUT_OF_RANGE:
+        return PushRejection.out_of_range, "a number or an instant is beyond what the server holds"
+    if isinstance(exc, psycopg.errors.InsufficientPrivilege):
+        reason = exc.diag.message_primary or "a stored fact cannot change this way"
+        return PushRejection.invalid, f"the server refused the change: {reason}"
+    rule = constraint or exc.sqlstate or "unknown"
+    return PushRejection.invalid, f"the server could not store it ({rule}); report it"
+
+
+def _too_big(doc: BaseModel) -> bool:
+    """An order that grew past what one document may be (contract section 5): every device
+    would get it whole on its next pull and could never push it back."""
+    return isinstance(doc, Order) and len(json.dumps(doc.model_dump(mode="json"))) > (
+        MAX_DOCUMENT_BYTES
     )
 
 
@@ -145,9 +191,9 @@ def _merge_and_write(
     received_at: dt.datetime,
     proof_keys: ProofKeySource,
 ) -> list[PushResult]:
-    checked = check_push(request)
-    orders, shifts = _typed(checked.orders), _typed(checked.shifts)
-    cash, sessions = _typed(checked.cash_movements), _typed(checked.pin_sessions)
+    docs = push_prepare.sort_out(request)
+    orders, shifts = list(docs.orders.values()), list(docs.shifts.values())
+    cash, sessions = list(docs.cash_movements.values()), list(docs.pin_sessions.values())
     paid_into = {payment.shift_id for order in orders for payment in order.payments}
     stored = push_store.load_documents(
         conn,
@@ -157,7 +203,25 @@ def _merge_and_write(
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],
     )
-    instants = [at for doc in (*orders, *shifts, *cash) for at in _instants(doc.model_dump())]
+    # TODO: a payment into another location's shift is stored as sent: the contract rejects a
+    # cash movement for it but never a sale (03 section 5.2). The shift report (#148's sibling)
+    # counts only the payments of its own location. DECISION pending: reject it, or flag it.
+    for shift_id in paid_into & stored.elsewhere:
+        log.warning("pos push: device %s paid into shift %s of another location",
+                    device.device_id, shift_id)  # fmt: skip
+    owned = push_prepare.own_new_facts(
+        docs,
+        device.device_id,
+        orders=stored.orders,
+        shifts=stored.shifts,
+        cash_movements=stored.cash_movements,
+    )
+    orders, shifts, cash = (
+        list(docs.orders.values()),
+        list(docs.shifts.values()),
+        list(docs.cash_movements.values()),
+    )
+    instants = [at for doc in (*orders, *shifts, *cash) for at in push_prepare.instants(doc)]
     known = push_store.load_known(
         conn,
         device.device_id,
@@ -165,6 +229,9 @@ def _merge_and_write(
         min(instants, default=received_at) - DEFAULT_PIN_SESSION_MAX,
         max(instants, default=received_at),
     )
+    keys = proof_keys(device, known.sealed_pin_keys)
+    if not isinstance(keys, Mapping):  # UNCHECKED would turn every identity check off
+        raise TypeError("apply_push needs the proof keys: UNCHECKED is for the mock and tests")
     ctx = PushContext(
         location_id=device.location_id,
         device_id=device.device_id,
@@ -174,10 +241,10 @@ def _merge_and_write(
         business_date_of=partial(
             business_date, timezone=device.timezone, cutoff=device.business_day_cutoff
         ),
-        proof_keys=proof_keys(device, known.sealed_pin_keys),
+        proof_keys=keys,
     )
     merged = merge_push(
-        request,
+        push_prepare.for_the_merge(request, docs.refused, owned),
         StoredDocuments(
             orders=stored.orders,
             shifts=stored.shifts,
@@ -187,55 +254,75 @@ def _merge_and_write(
         ctx,
     )
 
-    # An id that is another place's document, or a cash movement of another place's shift.
+    # Refused before writing: another place's document, a cash movement of another place's
+    # shift, a stored document outside the limits.
     named = [
         *((PushEntity.pin_session, doc.id) for doc in sessions),
         *((PushEntity.shift, doc.id) for doc in shifts),
         *((PushEntity.order, doc.id) for doc in orders),
         *((PushEntity.cash_movement, doc.id) for doc in cash),
     ]
-    blocked = {(entity, doc_id) for entity, doc_id in named if doc_id in stored.elsewhere}
-    blocked |= {(PushEntity.cash_movement, m.id) for m in cash if m.shift_id in stored.elsewhere}
+    refused: dict[tuple[PushEntity, UUID], tuple[PushRejection, str]] = {}
+    for entity, doc_id in named:
+        if doc_id in stored.elsewhere:
+            refused[(entity, doc_id)] = (PushRejection.wrong_location, _ELSEWHERE)
+        elif doc_id in stored.broken:
+            refused[(entity, doc_id)] = (PushRejection.out_of_range, _BROKEN)
+    for m in cash:
+        if m.shift_id in stored.elsewhere:
+            refused[(PushEntity.cash_movement, m.id)] = (PushRejection.wrong_location, _ELSEWHERE)
     writes: list[tuple[PushEntity, UUID, BaseModel]] = [
         *((PushEntity.pin_session, doc.id, doc) for doc in merged.pin_sessions),
         *((PushEntity.shift, doc.id, doc) for doc in merged.shifts),
         *((PushEntity.order, doc.id, doc) for doc in merged.orders),
         *((PushEntity.cash_movement, doc.id, doc) for doc in merged.cash_movements),
     ]
-    clashed: set[tuple[PushEntity, UUID]] = set()
     for entity, doc_id, doc in writes:
-        if (entity, doc_id) in blocked:
+        if (entity, doc_id) in refused:
+            continue
+        if _too_big(doc):
+            refused[(entity, doc_id)] = (PushRejection.out_of_range, _TOO_BIG)
             continue
         try:
-            with conn.transaction():  # a savepoint: one document's clash drops that one alone
+            with conn.transaction():  # a savepoint: what one document breaks drops it alone
                 push_store.write(conn, device.device_id, doc)
-        except psycopg.errors.IntegrityError:
-            clashed.add((entity, doc_id))
+        except psycopg.errors.NoDataFound as exc:  # un-paired while this push ran
+            raise push_store.DeviceRevoked(str(device.device_id)) from exc
+        except _DOCUMENT_ERRORS as exc:
+            refused[(entity, doc_id)] = _why_not_stored(exc)
+            log.warning(
+                "pos push: %s %s of device %s not stored: %s %s",
+                entity.value,
+                doc_id,
+                device.device_id,
+                exc.sqlstate,
+                exc.diag.constraint_name or exc.diag.message_primary,
+            )
+    for (entity, doc_id), (code, _) in refused.items():
+        log.warning("pos push: %s %s of device %s rejected: %s",
+                    entity.value, doc_id, device.device_id, code.value)  # fmt: skip
 
     new_orders = [
         doc.id
         for doc in merged.orders
-        if (PushEntity.order, doc.id) not in blocked | clashed and doc.id not in stored.orders
+        if (PushEntity.order, doc.id) not in refused and doc.id not in stored.orders
     ]
     twins = push_store.flag_folio_twins(conn, device.device_id, new_orders)
-    return [
-        _answer(result, blocked=blocked, clashed=clashed, twins=twins) for result in merged.results
-    ]
+    answers = [_answer(result, refused=refused, twins=twins) for result in merged.results]
+    return push_prepare.in_push_order(request, docs.refused, answers)
 
 
 def _answer(
     result: PushResult,
     *,
-    blocked: set[tuple[PushEntity, UUID]],
-    clashed: set[tuple[PushEntity, UUID]],
+    refused: Mapping[tuple[PushEntity, UUID], tuple[PushRejection, str]],
     twins: set[UUID],
 ) -> PushResult:
     if result.outcome is PushOutcome.rejected:
         return result
-    if (result.entity, result.id) in blocked:
-        return _rejected(result, PushRejection.wrong_location, _ELSEWHERE)
-    if (result.entity, result.id) in clashed:
-        return _rejected(result, PushRejection.invalid, _CLASH)
+    why = refused.get((result.entity, result.id))
+    if why is not None:
+        return _rejected(result, *why)
     if result.entity is PushEntity.order and result.id in twins:
         flags = {*result.flags, SyncFlag.duplicate_folio}
         return result.model_copy(update={"flags": [flag for flag in SyncFlag if flag in flags]})

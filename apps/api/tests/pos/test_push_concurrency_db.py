@@ -16,9 +16,11 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 from push_rig import Rig, at
 
-from tamal_contracts.sync import PushOutcome, PushResponse
+from mermia_api.pos.push_apply import _CLASH
+from tamal_contracts.sync import PushOutcome, PushRejection, PushResponse
 
 pytestmark = pytest.mark.db
 
@@ -115,3 +117,42 @@ def test_two_devices_pushing_one_check_at_once_are_merged_one_after_the_other(
             PushOutcome.unchanged
         ] * 2
     assert rig.head() == head
+
+
+def test_an_id_stored_meanwhile_at_another_location_rejects_the_document(
+    rig: Rig, db_url: str
+) -> None:
+    """Pushes of two locations take two locks. When the other one stores a line id first, this
+    push's check of the ids cannot see it yet; its insert waits, then meets that row, leaves it
+    alone and rejects its own document instead of writing over the other order's line."""
+    here, far = rig.device(), rig.device(rig.there)
+    waiter = rig.person("waiter")
+    far_check, here_check = uuid4(), uuid4()
+    taken = rig.line(far, far_check, waiter)
+    theirs = rig.order(far, waiter, [taken], check=far_check, location_id=rig.there)
+    copied = taken.model_copy(update={"check_id": here_check, "device_id": here})
+    mine = rig.order(here, waiter, [copied], check=here_check)
+
+    with (
+        backend(db_url) as other,
+        backend(db_url) as conn,
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        other.execute(
+            "select app.pos_push_write_order(%s, %s)",
+            (far, Jsonb(theirs.model_dump(mode="json"))),
+        )  # not committed yet: the line id is taken, and no one else sees it
+        outcome = pool.submit(rig.push, here, orders=[mine], location=rig.here, conn=conn)
+        wait_until_blocked(db_url, conn.info.backend_pid, outcome)
+        other.commit()
+        answer = outcome.result(timeout=RESULT_TIMEOUT_S)
+
+    result = answer.results[0]
+    assert (result.outcome, result.code, result.message) == (
+        PushOutcome.rejected,
+        PushRejection.invalid,
+        _CLASH,
+    )
+    assert rig.stored(mine.id) is None
+    stored = rig.stored(theirs.id)
+    assert stored is not None and [x.check_id for x in stored.lines] == [far_check]
