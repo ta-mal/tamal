@@ -227,8 +227,9 @@ What the endpoints do with it:
   every location of the tenant in id order. A transaction that already holds one location's
   change number when a catalog trigger runs can still deadlock with another doing the reverse
   (Postgres aborts one with 40P01), so the caller of a catalog write must retry the
-  transaction on 40P01. Today only the confirmation backfill does (`confirm/backfill.py`);
-  `apply_pending_change` lets `DeadlockDetected` reach its caller (TODO in `confirm/apply.py`). A
+  transaction on 40P01. The confirmation backfill (`confirm/backfill.py`) and
+  `apply_pending_change` (`confirm/apply.py`, when it owns the transaction) do; inside a
+  caller's own transaction the caller retries. A
   writer no longer calls `app.record_sync_change` for them (calling it as well is harmless: one
   more row).
 - **Membership and tombstones** (TM-161). `app.pos_sync_members(tenant, location)` is the
