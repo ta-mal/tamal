@@ -306,8 +306,8 @@ select is(pg_temp.rpc(:OTHER_TENANT, format('api.compare_locations(%L, %L, %L)',
 select is(pg_temp.rpc(:OTHER_TENANT, format('api.get_menu_engineering(%L)', '"last_30d"')) #>> '{error,code}', 'no_data', 'get_menu_engineering: nothing');
 select is(pg_temp.rpc(:OTHER_TENANT, format('api.get_cost_alerts(%L)', '"last_30d"')) -> 'data',
           '{"price_moves": [], "breaches": [], "suggestions": []}', 'get_cost_alerts: no prices, dishes or suggestions of El Güero');
-select is(pg_temp.rpc('{}', format('api.get_cost_alerts(%L)', '"last_30d"')) -> 'data',
-          '{"price_moves": [], "breaches": [], "suggestions": []}', 'no claims, no alerts');
+select is(pg_temp.rpc('{}', format('api.get_cost_alerts(%L)', '"last_30d"')) #>> '{error,code}', 'forbidden',
+          'no claims: forbidden, not an empty alert list (TM-277)');
 
 -- PR #77 review fixes ---------------------------------------------------------------------
 -- H1: a day that reports the amount but not the count adds to neither; no count at all is no_data

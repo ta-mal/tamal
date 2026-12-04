@@ -25,7 +25,9 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- TM-121: the role check of the policies that carry a permission
                     'has_permission', 'role_permissions',
                     -- TM-265: what a PIN session never holds
-                    'pin_session_excluded_permissions'],
+                    'pin_session_excluded_permissions',
+                    -- TM-277: a read RPC refuses a token without the role it reads with
+                    'read_forbidden'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 select ok(has_schema_privilege('authenticated', 'app', 'usage'), 'authenticated has usage on app');
