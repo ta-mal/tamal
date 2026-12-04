@@ -11,8 +11,9 @@ import os
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -126,10 +127,14 @@ def apply_with_a_real_deadlock(url: str, change: UUID) -> ApplyResult:
     # deadlock_timeout is superuser-only: the local stack's supabase_admin sets it
     admin_url = url.replace("//postgres:", "//supabase_admin:", 1)
     try:
-        a = psycopg.connect(admin_url, options="-c deadlock_timeout=500ms")
+        # 2 s of slack: B must ask for the row lock before A's one deadlock check fires
+        a = psycopg.connect(admin_url, options="-c deadlock_timeout=2s")
     except psycopg.OperationalError:
+        if os.environ.get("CI"):
+            raise  # in CI the real-deadlock proof must run, never skip silently
         pytest.skip("needs a superuser connection (supabase_admin) to set deadlock_timeout")
     b = psycopg.connect(admin_url, options="-c deadlock_timeout=30s")
+    monitor = psycopg.connect(admin_url, autocommit=True)
     try:
         a_pid = a.info.backend_pid
         # B takes the first location's counter (A's commit locks them all, in id order)
@@ -146,15 +151,16 @@ def apply_with_a_real_deadlock(url: str, change: UUID) -> ApplyResult:
             def b_wants_the_change() -> None:
                 # A waits at commit once the apply has written: B then asks for A's row lock
                 deadline = time.monotonic() + 20
-                while time.monotonic() < deadline:
-                    waiting = scalar(
-                        url,
-                        "select count(*) from pg_stat_activity where pid = %s "
+                while True:
+                    row = monitor.execute(
+                        "select 1 from pg_stat_activity where pid = %s "
                         "and wait_event_type = 'Lock'",
-                        a_pid,
-                    )
-                    if waiting:
+                        (a_pid,),
+                    ).fetchone()
+                    if row:
                         break
+                    if time.monotonic() > deadline:
+                        raise AssertionError("A never waited for the counter lock")
                     time.sleep(0.02)
                 b.execute(
                     "update public.pending_change set expires_at = expires_at where id = %s",
@@ -169,6 +175,7 @@ def apply_with_a_real_deadlock(url: str, change: UUID) -> ApplyResult:
     finally:
         a.close()
         b.close()
+        monitor.close()
 
 
 def test_a_deadlock_at_commit_is_retried_and_the_change_applies(
@@ -210,20 +217,41 @@ def test_a_retried_apply_writes_once(url: str, price_change: UUID, sleeps: list[
     assert again.code is ApplyCode.already_applied
 
 
-def failing_with_deadlock(conn: psycopg.Connection[Any]) -> None:
-    conn.execute(
-        """create function pg_temp.deadlock() returns trigger language plpgsql as $$
-           begin raise exception 'deadlock' using errcode = '40P01'; end $$;
-           create trigger zz_deadlock after insert on public.menu_item_price
-             for each row execute function pg_temp.deadlock()"""
-    )
+@contextmanager
+def fault_on_price_insert(url: str, errcode: str) -> Iterator[str]:
+    """A trigger on menu_item_price that raises `errcode` only in a session that sets the
+    returned setting name to 'on'. Unique names and a guard keep other tests and parallel runs
+    unaffected; the schema (and the trigger with it) is dropped in a finally."""
+    tag = uuid4().hex[:12]
+    schema, setting = f"tm288_{tag}", f"tm288.fail_{tag}"
+    with psycopg.connect(url, autocommit=True) as ddl:
+        try:
+            ddl.execute(
+                f"""create schema {schema};
+                   create function {schema}.fault() returns trigger language plpgsql as $$
+                   begin
+                     if current_setting('{setting}', true) = 'on' then
+                       raise exception 'fault' using errcode = '{errcode}';
+                     end if;
+                     return null;
+                   end $$;
+                   create trigger zz_{schema} after insert on public.menu_item_price
+                     for each row execute function {schema}.fault()"""
+            )
+            yield setting
+        finally:
+            ddl.execute(f"drop trigger if exists zz_{schema} on public.menu_item_price")
+            ddl.execute(f"drop schema if exists {schema} cascade")
 
 
 def test_a_deadlock_that_keeps_coming_stops_after_a_few_tries(
     url: str, price_change: UUID, sleeps: list[float]
 ) -> None:
-    with psycopg.connect(url, autocommit=True) as c:
-        failing_with_deadlock(c)
+    with (
+        fault_on_price_insert(url, "40P01") as setting,
+        psycopg.connect(url, autocommit=True) as c,
+    ):
+        c.execute("select set_config(%s, 'on', false)", (setting,))
         with pytest.raises(psycopg.errors.DeadlockDetected):
             apply_pending_change(c, ApplyPendingChangeArgs(id=price_change, user_id=OWNER))
         assert len(sleeps) == APPLY_MAX_ATTEMPTS - 1
@@ -237,22 +265,22 @@ def test_a_deadlock_that_keeps_coming_stops_after_a_few_tries(
 def test_no_retry_inside_a_transaction_the_caller_holds(
     url: str, price_change: UUID, sleeps: list[float]
 ) -> None:
-    with psycopg.connect(url) as c:  # the first statement opens the caller's transaction
-        c.execute("select 1")
-        failing_with_deadlock(c)
+    with (
+        fault_on_price_insert(url, "40P01") as setting,
+        psycopg.connect(url) as c,  # the first statement opens the caller's transaction
+    ):
+        c.execute("select set_config(%s, 'on', false)", (setting,))
         with pytest.raises(psycopg.errors.DeadlockDetected):
             apply_pending_change(c, ApplyPendingChangeArgs(id=price_change, user_id=OWNER))
     assert sleeps == []
 
 
 def test_other_errors_are_not_retried(url: str, price_change: UUID, sleeps: list[float]) -> None:
-    with psycopg.connect(url, autocommit=True) as c:
-        c.execute(
-            """create function pg_temp.boom() returns trigger language plpgsql as $$
-               begin raise exception 'boom' using errcode = '55000'; end $$;
-               create trigger zz_boom after insert on public.menu_item_price
-                 for each row execute function pg_temp.boom()"""
-        )
+    with (
+        fault_on_price_insert(url, "55000") as setting,
+        psycopg.connect(url, autocommit=True) as c,
+    ):
+        c.execute("select set_config(%s, 'on', false)", (setting,))
         result = apply_pending_change(c, ApplyPendingChangeArgs(id=price_change, user_id=OWNER))
     assert result.code is ApplyCode.failed  # a business outcome, returned once
     assert sleeps == []
