@@ -216,5 +216,20 @@ select is(pg_temp.attempt('service_role', $$insert into public.pos_order_event (
                     'sent', now(), gen_random_uuid(), gen_random_uuid())$$), 'OK',
           'TM-121''s grants are unchanged');
 
+-- every refusal a document earns carries 42501 and the constraint name the push tells it apart by ---
+select is(pg_temp.refusal($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1',
+            pg_temp.doc('f3000000-0000-7000-8000-00000000a001', 'A-1', 'f3000000-0000-7000-8000-0000000000a2'))$$),
+          '42501 pos_document_refused', 'a document of another location is refused by name');
+select is(pg_temp.refusal($$select app.pos_push_write_pin_session('f3000000-0000-7000-8000-0000000000d1', jsonb_build_object(
+            'id', 'f3000000-0000-7000-8000-00000000f001', 'device_id', 'f3000000-0000-7000-8000-0000000000d2'))$$),
+          '42501 pos_document_refused', 'a PIN session of another device is refused by name');
+select is(pg_temp.refusal($$update public.pos_order set folio = 'A-9999' where id = 'f3000000-0000-7000-8000-00000000a001'$$),
+          '42501 pos_document_refused', 'a fixed column of an order (guard_fixed_columns) is refused by name');
+select is(pg_temp.refusal($$update public.pos_order_line set name = 'Otro' where id = 'f3000000-0000-7000-8000-00000000e001'$$),
+          '42501 pos_document_refused', 'a fact that cannot change (guard_fact_update) is refused by name');
+update public.pos_order_line set sent_at = '2026-12-03T20:00:00Z' where id = 'f3000000-0000-7000-8000-00000000e001';
+select is(pg_temp.refusal($$update public.pos_order_line set sent_at = '2026-12-03T20:05:00Z' where id = 'f3000000-0000-7000-8000-00000000e001'$$),
+          '42501 pos_document_refused', 'a later send than the one kept (guard_fact_update) is refused by name');
+
 select * from finish();
 rollback;

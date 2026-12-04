@@ -611,7 +611,7 @@ Everything else is stored and flagged:
 |---|---|---|
 | `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
-| `permission_missing` | describes | A void, discount, reopening, payment, shift opening or closing, or cash in or out without the permission or an authorizer. |
+| `permission_missing` | describes | A void, discount, reopening, payment, shift opening or closing, or a cash movement without the permission or an authorizer. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it, or an authorization has no valid proof (section 5.7). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
 | `shift_closed` | happened | Cash arrived that the count of an already closed shift could not have had. |
