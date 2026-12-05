@@ -7,6 +7,7 @@ from uuid import UUID
 
 import psycopg
 import pytest
+from push_rig import Rig
 
 Conn = psycopg.Connection[Any]
 
@@ -41,3 +42,22 @@ def place(conn: Conn) -> tuple[UUID, UUID, UUID]:
     conn.rollback()
     assert len(rows) == 2, "the seed has a tenant with two locations"
     return rows[0][0], rows[0][1], rows[1][1]
+
+
+@pytest.fixture
+def rig(conn: Conn, db_url: str, place: tuple[UUID, UUID, UUID]) -> Iterator[Rig]:
+    tenant, here, there = place
+    item = conn.execute(
+        """select id from public.menu_item
+           where tenant_id = %s and is_active and kind <> 'modifier'
+             and (location_id is null or location_id = %s)
+           order by id limit 1""",
+        (tenant, here),
+    ).fetchone()
+    conn.rollback()
+    assert item is not None, "the seed has a menu item at the location"
+    r = Rig(conn=conn, db_url=db_url, tenant=tenant, here=here, there=there, item=item[0])
+    try:
+        yield r
+    finally:
+        r.cleanup()

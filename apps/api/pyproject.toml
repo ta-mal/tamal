@@ -11,6 +11,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pyyaml>=6.0",
     "defusedxml>=0.7.1",
+    "tamal-contracts",
+    "tamal-pos-core",
 ]
 
 [dependency-groups]
@@ -23,6 +25,8 @@ dev = [
 
 [tool.uv.sources]
 mermia-contracts = { workspace = true }
+tamal-contracts = { workspace = true }
+tamal-pos-core = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

@@ -76,8 +76,10 @@ def _order_staff(order: Order) -> list[UUID | None]:
 
 
 def _order_has_permissions(order: Order, staff: Staff) -> bool:
-    """What `pos.void`, `pos.discount` and `pos.reopen` cover in the permission table."""
+    """What `pos.void`, `pos.discount`, `pos.reopen` and `pos.pay` cover in the permission
+    table. A payment has no authorizer: the person who took it needs `pos.pay`."""
     needs: list[tuple[Permission, UUID, UUID | None]] = []
+    needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
     for line in order.lines:
@@ -196,18 +198,30 @@ def clock_is_off(ctx: PushContext, stamped: dt.datetime) -> bool:
 
 
 def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
+    """Who opened and who closed it: known, and holding `pos.shift`. Worked out again on every
+    push, like an order's."""
+    if ctx.staff is None:
+        return set()
     people = [shift.opened_by, shift.close.by if shift.close is not None else None]
-    if ctx.staff is not None and not _known(people, ctx.staff):
-        return {SyncFlag.unknown_staff}
-    return set()
+    flags: set[SyncFlag] = set()
+    if not _known(people, ctx.staff):
+        flags.add(SyncFlag.unknown_staff)
+    if not all(_allowed(ctx.staff, Permission.pos_shift, who, None) for who in people if who):
+        flags.add(SyncFlag.permission_missing)
+    return flags
 
 
 def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
+    """Raised once, when the movement arrives (it is append-only). Its maker or its authorizer
+    needs `pos.cash_movement`."""
     flags: set[SyncFlag] = set()
-    if ctx.staff is not None and not _known(
-        [movement.created_by, movement.authorized_by], ctx.staff
-    ):
-        flags.add(SyncFlag.unknown_staff)
+    if ctx.staff is not None:
+        if not _known([movement.created_by, movement.authorized_by], ctx.staff):
+            flags.add(SyncFlag.unknown_staff)
+        if not _allowed(
+            ctx.staff, Permission.pos_cash_movement, movement.created_by, movement.authorized_by
+        ):
+            flags.add(SyncFlag.permission_missing)
     if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):
         flags.add(SyncFlag.shift_closed)
     if clock_is_off(ctx, movement.created_at):

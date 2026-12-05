@@ -47,6 +47,7 @@ explicit_package_bases = true
 mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/apps/api/src",
     "$MYPY_CONFIG_FILE_DIR/apps/api/tests/ingestion",
+    "$MYPY_CONFIG_FILE_DIR/apps/api/tests/pos",
     "$MYPY_CONFIG_FILE_DIR/apps/eval/src",
     "$MYPY_CONFIG_FILE_DIR/apps/mock-api/src",
     "$MYPY_CONFIG_FILE_DIR/apps/mock-rpc/src",
@@ -63,8 +64,14 @@ testpaths = ["apps", "packages"]
 addopts = ["--import-mode=importlib"]
 # Lets the CFDI tests share apps/api/tests/ingestion/_cfdi_builder.py, and the Tamal contract tests
 # share packages/api-contracts/tests/build_vectors.py, and the merge tests share
-# packages/pos-core/tests/pos_documents.py (importlib mode adds no paths).
-pythonpath = ["apps/api/tests/ingestion", "packages/api-contracts/tests", "packages/pos-core/tests"]
+# packages/pos-core/tests/pos_documents.py, and the POS database tests share
+# apps/api/tests/pos/push_rig.py (importlib mode adds no paths).
+pythonpath = [
+  "apps/api/tests/ingestion",
+  "apps/api/tests/pos",
+  "packages/api-contracts/tests",
+  "packages/pos-core/tests",
+]
 markers = [
   "db: needs the local Supabase database (MERMIA_DB_URL)",
   "rest: needs the local Supabase API (MERMIA_API_URL, MERMIA_JWT_SECRET, MERMIA_API_KEY)",

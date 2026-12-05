@@ -611,7 +611,7 @@ Everything else is stored and flagged:
 |---|---|---|
 | `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
-| `permission_missing` | describes | A void, discount or reopening without the permission or an authorizer. |
+| `permission_missing` | describes | A void, discount, reopening, payment, shift opening or closing, or a cash movement without the permission or an authorizer. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it, or an authorization has no valid proof (section 5.7). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
 | `shift_closed` | happened | Cash arrived that the count of an already closed shift could not have had. |
@@ -638,6 +638,11 @@ is right again, and it never depends on who arrived first. Exactly when each one
   `permission_missing` covers what the permission table gives to `pos.void` (the void of a
   line that was sent, a payment reversal, a `cancelled` event), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
+  It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
+  authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
+  shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
+  `authorized_by`, either one). A person the server does not know gets both `unknown_staff`
+  and `permission_missing`, as with a void.
   **Cancelling an order nothing came of needs no permission**: when no line of the order was
   ever sent to a station and it has no payment at all (live or reversed), its `cancelled`
   event asks for nothing, like taking back a line nobody sent. An order opened by mistake is

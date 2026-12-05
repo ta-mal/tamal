@@ -46,5 +46,6 @@ def test_migrations_are_timestamped_and_ordered() -> None:
         "read_rpcs_require_role.sql",
         "pos_sync_read.sql",
         "pos_sync_converge.sql",
+        "pos_push_apply.sql",
     ]
     assert all(n.split("_", 1)[0].isdigit() and len(n.split("_", 1)[0]) == 14 for n in names)
