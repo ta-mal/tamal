@@ -1,7 +1,8 @@
 """TM-161: what `GET /v1/pos/snapshot` and `GET /v1/pos/sync/pull` read from the database.
 
 docs/tamal/03-api-contract.md section 5.5; the SQL side is
-`supabase/migrations/20261204090000_pos_sync_read.sql`.
+`supabase/migrations/20261204090000_pos_sync_read.sql` and (TM-287)
+`supabase/migrations/20261204200000_pos_sync_converge.sql`.
 
 - `read_snapshot_scope`: which catalog rows and which documents a device at a location holds,
   and the cursor where that stands.
@@ -11,9 +12,17 @@ docs/tamal/03-api-contract.md section 5.5; the SQL side is
 
 Both read in one read-only `repeatable read` transaction, so the head, the rows and the cursor are
 one moment: a change that commits meanwhile waits for the next pull instead of being skipped.
+
+Before that, both record the day (TM-287): `app.record_sync_day` records, in a short transaction
+of its own, the menu items whose price or recipe a passed day changed at the location. Only the
+first read of a location's day writes and takes the location's lock (it may wait for a push that
+holds it); later ones read one row. The read then runs only if the day recorded is still the day
+it reads with (else, a day turned in between, it records again), so whatever a device reads on
+one day, every item the following days change is recorded above that read's head.
+
 Give them a connection with no transaction open, as a role that may run the `app.pos_sync_*`
-functions (service_role). The device token decides `tenant_id` and `location_id`; never take
-them from the request.
+and `app.record_sync_day` functions (service_role). The device token decides `tenant_id` and
+`location_id`; never take them from the request.
 
 This module answers ids, not documents. Turning the ids into `tamal_contracts` models (a
 `MenuItem` with this location's price in effect, an `Order` with its lines, checks, payments and
@@ -23,12 +32,13 @@ with the push (#162), which reads stored orders to merge them.
 
 import hashlib
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 from uuid import UUID
 
 import psycopg
+import psycopg.errors
 from psycopg.pq import TransactionStatus
 
 CatalogEntity = Literal[
@@ -53,11 +63,20 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 )
 MAX_PULL_LIMIT: Final = 500  # the contract's `limit` (le=500)
 _MAX_SEQ: Final = 9_223_372_036_854_775_807  # a bigint
+LOCK_TIMEOUT: Final = "5s"  # the record step waits this long for the lock
+STATEMENT_TIMEOUT: Final = "60s"  # and runs at most this long
+RECORD_ROLE: Final = "service_role"
+_DAY_TRIES: Final = 3  # a day turns between recording it and reading at most once in practice
 
 _CURSOR_VERSION: Final = "c1"
 _CURSOR = re.compile(r"c1\.(0|[1-9][0-9]{0,18})\.([0-9a-f]{8})", re.ASCII)
 
 Conn = psycopg.Connection[Any]
+
+
+class SyncDayBusy(Exception):
+    """Recording the location's day did not finish in time (another run holds its lock), or the
+    day kept turning. Retryable: the route answers 503 with Retry-After."""
 
 
 def _location_tag(location_id: UUID) -> str:
@@ -130,26 +149,66 @@ def _one(conn: Conn, sql: str, args: tuple[object, ...]) -> Any:
     return row[0]
 
 
+def _on_a_recorded_day[T](
+    conn: Conn, tenant_id: UUID, location_id: UUID, read: Callable[[], T]
+) -> T:
+    """Records the location's day, then runs `read` in a read-only `repeatable read` transaction
+    whose first statement checks that the day recorded is the day it reads with."""
+    _require_idle(conn)
+    # TODO: #148 rate-limits pulls per device at the route (each first read of a day may wait for
+    # the location's lock, up to LOCK_TIMEOUT, holding a connection).
+    for _ in range(_DAY_TRIES):
+        _record_day(conn, tenant_id, location_id)
+        with conn.transaction():
+            conn.execute("set transaction isolation level repeatable read, read only")
+            if _one(
+                conn,
+                "select app.sync_dated_through(%s, %s) is not distinct from app.business_today(%s)",
+                (tenant_id, location_id, location_id),
+            ):
+                return read()
+    raise SyncDayBusy(f"the day of location {location_id} kept changing while it was read")
+
+
+def _record_day(conn: Conn, tenant_id: UUID, location_id: UUID) -> None:
+    """`app.record_sync_day` in a short transaction of its own: at read committed whatever the
+    connection's default (the lock's re-check under repeatable read would fail with 40001), as
+    service_role (a write on a GET path never runs as a superuser), with lock and statement
+    timeouts as `costing/nightly.py`. A timeout raises SyncDayBusy: answer "try again later"."""
+    try:
+        with conn.transaction():
+            conn.execute("set transaction isolation level read committed")
+            conn.execute(f"set local role {RECORD_ROLE}")
+            conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+            conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+            conn.execute("select app.record_sync_day(%s, %s)", (tenant_id, location_id))
+    except (psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled) as error:
+        raise SyncDayBusy(f"the day of location {location_id} is being recorded: retry") from error
+
+
 def read_snapshot_scope(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
     """Everything a device at the location holds, and the cursor of that moment."""
-    _require_idle(conn)
-    with conn.transaction():
-        conn.execute("set transaction isolation level repeatable read, read only")
-        head: int = _one(conn, "select app.sync_head(%s, %s)", (tenant_id, location_id))
-        catalog: dict[CatalogEntity, list[UUID]] = {e: [] for e in CATALOG_ENTITIES}
-        for entity, entity_id in conn.execute(
-            "select entity_type, entity_id from app.pos_sync_members(%s, %s) "
-            "order by entity_type, entity_id",
-            (tenant_id, location_id),
-        ):
-            catalog[entity].append(entity_id)
-        documents: dict[SnapshotPart, list[UUID]] = {p: [] for p in SNAPSHOT_PARTS}
-        for part, entity_id in conn.execute(
-            "select part, entity_id from app.pos_snapshot_documents(%s, %s) "
-            "order by part, entity_id",
-            (tenant_id, location_id),
-        ):
-            documents[part].append(entity_id)
+    return _on_a_recorded_day(
+        conn, tenant_id, location_id, lambda: _snapshot(conn, tenant_id, location_id)
+    )
+
+
+def _snapshot(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
+    """The snapshot's read, inside the transaction of `_on_a_recorded_day`."""
+    head: int = _one(conn, "select app.sync_head(%s, %s)", (tenant_id, location_id))
+    catalog: dict[CatalogEntity, list[UUID]] = {e: [] for e in CATALOG_ENTITIES}
+    for entity, entity_id in conn.execute(
+        "select entity_type, entity_id from app.pos_sync_members(%s, %s) "
+        "order by entity_type, entity_id",
+        (tenant_id, location_id),
+    ):
+        catalog[entity].append(entity_id)
+    documents: dict[SnapshotPart, list[UUID]] = {p: [] for p in SNAPSHOT_PARTS}
+    for part, entity_id in conn.execute(
+        "select part, entity_id from app.pos_snapshot_documents(%s, %s) order by part, entity_id",
+        (tenant_id, location_id),
+    ):
+        documents[part].append(entity_id)
     # TODO: assemble the PosSnapshot documents from these ids (tamal_contracts models), in this
     # same transaction, and answer `encode_cursor(location_id, head)` as its cursor.
     # TODO: send only this location's staff_location.pin_lookup, and leave out the
@@ -165,21 +224,24 @@ def read_pull_page(
     """What changed at the location after `cursor`, at most `limit` things."""
     if not 1 <= limit <= MAX_PULL_LIMIT:
         raise ValueError(f"limit is 1 to {MAX_PULL_LIMIT}, not {limit}")
-    _require_idle(conn)
-    with conn.transaction():
-        conn.execute("set transaction isolation level repeatable read, read only")
-        head, floor = conn.execute(
-            "select app.sync_head(%s, %s), app.sync_floor(%s, %s)",
-            (tenant_id, location_id, tenant_id, location_id),
-        ).fetchone() or (0, 0)
-        after = cursor_position(decode_cursor(location_id, cursor), floor=floor, head=head)
-        if after is None:
-            return PullScope(cursor=cursor, has_more=False, reset_required=True)
-        rows = conn.execute(
-            "select seq, entity_type, entity_id, present "
-            "from app.pos_sync_page(%s, %s, %s, %s, %s)",
-            (tenant_id, location_id, after, head, limit + 1),
-        ).fetchall()
+    return _on_a_recorded_day(
+        conn, tenant_id, location_id, lambda: _pull(conn, tenant_id, location_id, cursor, limit)
+    )
+
+
+def _pull(conn: Conn, tenant_id: UUID, location_id: UUID, cursor: str, limit: int) -> PullScope:
+    """The pull's read, inside the transaction of `_on_a_recorded_day`."""
+    head, floor = conn.execute(
+        "select app.sync_head(%s, %s), app.sync_floor(%s, %s)",
+        (tenant_id, location_id, tenant_id, location_id),
+    ).fetchone() or (0, 0)
+    after = cursor_position(decode_cursor(location_id, cursor), floor=floor, head=head)
+    if after is None:
+        return PullScope(cursor=cursor, has_more=False, reset_required=True)
+    rows = conn.execute(
+        "select seq, entity_type, entity_id, present from app.pos_sync_page(%s, %s, %s, %s, %s)",
+        (tenant_id, location_id, after, head, limit + 1),
+    ).fetchall()
     page = rows[:limit]
     return _scope(location_id, after, page, has_more=len(rows) > limit)
 
@@ -233,6 +295,8 @@ def _scope(
 
 # TODO: when routes are wired (#148), tenant and location must come only from the device token: the
 # SQL runs as service_role, so this is the only isolation.
+# TODO: #148 route error mapping: SyncDayBusy -> 503 with a Retry-After header; P0002 (location
+# not in tenant, psycopg NoDataFound) -> 404.
 # TODO: route wiring waits for #148 (the /v1 skeleton, Arturo). `GET /v1/pos/snapshot` will take
 # tenant and location from the device token, open a service-role connection and call
 # read_snapshot_scope; `GET /v1/pos/sync/pull?cursor=&limit=` will call read_pull_page and answer

@@ -12,13 +12,13 @@ locations' counters keep the numbers taken (they only go up); the one test that 
 location's change rows and floor back afterwards.
 """
 
-import os
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
+import psycopg.errors
 import psycopg.types.json
 import pytest
 
@@ -35,7 +35,10 @@ Conn = psycopg.Connection[Any]
 
 
 # The rows each catalog document is made of, at one location: (table, id) -> digest. A device
-# holding an older digest missed a change.
+# holding an older digest missed a change. A menu item's digest also holds what its document
+# takes from the day and from the things it points at: the price in effect today, the recipes in
+# effect today (has_recipe), the groups it uses that are held (modifier_group_ids) and whether its
+# station is held (station_id), so a device that missed a day or an archived group differs too.
 def _row(table: str) -> str:
     return f"select r.id, md5(to_jsonb(r)::text) from public.{table} r where r.id = any(%(ids)s)"
 
@@ -51,7 +54,23 @@ DIGEST = {
           (select jsonb_agg(to_jsonb(g) order by g.id)::text from public.menu_item_modifier_group g
            where g.menu_item_id = i.id),
           (select jsonb_agg(to_jsonb(r) order by r.id)::text from public.recipe r
-           where r.menu_item_id = i.id)))
+           where r.menu_item_id = i.id),
+          'price ' || coalesce((select p.id::text from public.menu_item_price p
+           where p.menu_item_id = i.id and p.location_id = %(loc)s
+             and p.effective_from <= app.business_today(%(loc)s)
+             and (p.effective_to is null or p.effective_to >= app.business_today(%(loc)s))
+           order by p.effective_from desc, p.id limit 1), '-'),
+          'recipes ' || coalesce((select string_agg(r.id::text, ',' order by r.id)
+           from public.recipe r where r.menu_item_id = i.id
+             and (r.effective_from is null or r.effective_from <= app.business_today(%(loc)s))
+             and (r.effective_to is null or r.effective_to >= app.business_today(%(loc)s))), '-'),
+          'groups ' || coalesce((select string_agg(g.group_id::text, ',' order by g.group_id)
+           from public.menu_item_modifier_group g
+           join public.modifier_group mg on mg.id = g.group_id and mg.is_active
+           where g.menu_item_id = i.id), '-'),
+          'station ' || coalesce((select s.is_active::text from public.menu_item_location l
+           join public.prep_station s on s.id = l.station_id
+           where l.menu_item_id = i.id and l.location_id = %(loc)s), '-')))
         from public.menu_item i where i.id = any(%(ids)s)""",
     "modifier_group": """
         select g.id, md5(concat_ws('|', to_jsonb(g)::text,
@@ -174,38 +193,6 @@ class Scratch:
                     )
                 conn.execute(f"delete from public.{table} where id = any(%s)", (self.rows[table],))
         conn.commit()
-
-
-@pytest.fixture
-def db_url() -> str:
-    url = os.environ.get("MERMIA_DB_URL")
-    if not url:
-        pytest.skip("MERMIA_DB_URL is not set")
-    return url
-
-
-@pytest.fixture
-def conn(db_url: str) -> Iterator[Conn]:
-    with psycopg.connect(db_url) as c:
-        c.execute("set role service_role")
-        c.execute("set app.today = '2026-12-03'")  # which prices are in effect
-        c.commit()
-        yield c
-
-
-@pytest.fixture
-def place(conn: Conn) -> tuple[UUID, UUID, UUID]:
-    """A seeded tenant with two of its locations: (tenant, here, there)."""
-    rows = conn.execute(
-        """select l.tenant_id, l.id from public.location l
-           where l.tenant_id = (select tenant_id from public.location
-                                group by tenant_id having count(*) >= 2
-                                order by tenant_id limit 1)
-           order by l.id limit 2"""
-    ).fetchall()
-    conn.rollback()
-    assert len(rows) == 2, "the seed has a tenant with two locations"
-    return rows[0][0], rows[0][1], rows[1][1]
 
 
 @pytest.fixture
@@ -383,12 +370,36 @@ def test_an_old_cursor_follows_what_its_rows_hang_on(
         )  # fmt: skip
     area = scratch.add(conn, "dining_area", **t, location_id=here, name="Patio prueba")
     table = scratch.add(conn, "dining_table", **t, location_id=here, area_id=area, label="H1")
+    # TM-289: an item that uses a group, and one whose ticket prints at a station
+    group = scratch.add(conn, "modifier_group", **t, name="Archivar grupo prueba")
+    scratch.add(conn, "menu_item_modifier_group", **t, menu_item_id=with_recipe, group_id=group)
+    station = scratch.add(conn, "prep_station", **t, location_id=here, name="Archivar estación")
+    scratch.add(
+        conn, "menu_item_location", **t, location_id=here, menu_item_id=price_ends,
+        station_id=station,
+    )  # fmt: skip
     conn.commit()
 
     device = Device(tenant, here)
     device.snapshot(conn)
     held = {("menu_category", sub), ("menu_item", in_sub), ("table", table), ("area", area)}
     assert held | {("menu_item", with_recipe), ("menu_item", price_ends)} <= device.catalog.keys()
+
+    # archiving a group or a station changes the items that point at them (TM-289)
+    conn.execute("update public.modifier_group set is_active = false where id = %s", (group,))
+    conn.execute("update public.prep_station set is_active = false where id = %s", (station,))
+    conn.commit()
+    device.pull(conn, 500)
+    fresh = Device(tenant, here)
+    fresh.snapshot(conn)
+    assert device.catalog == fresh.catalog
+    assert {("modifier_group", group), ("station", station)}.isdisjoint(device.catalog)
+    conn.execute("update public.modifier_group set is_active = true where id = %s", (group,))
+    conn.execute("update public.prep_station set is_active = true where id = %s", (station,))
+    conn.commit()
+    device.pull(conn, 500)
+    fresh.snapshot(conn)
+    assert device.catalog == fresh.catalog
 
     conn.execute("update public.menu_category set is_active = false where id = %s", (top,))
     conn.commit()
@@ -410,6 +421,68 @@ def test_an_old_cursor_follows_what_its_rows_hang_on(
     gone = held | {("menu_category", top), ("menu_item", in_top), ("menu_item", price_ends)}
     assert not gone & device.catalog.keys()
     assert ("menu_item", with_recipe) in device.catalog
+
+
+def set_day(conn: Conn, day: str) -> None:
+    """Every location's business today, for this session (app.business_today)."""
+    conn.execute("select set_config('app.today', %s, false)", (day,))
+    conn.commit()
+
+
+@pytest.mark.parametrize("limit", [1, 500])
+def test_an_old_cursor_follows_the_day(
+    conn: Conn, place: tuple[UUID, UUID, UUID], scratch: Scratch, limit: int
+) -> None:
+    """TM-287: on the 3rd the owner approves "Pozole 35 -> 42 from the 5th"; an item is sold from
+    the 5th, another's price ends on the 4th, and a recipe starts on the 5th. Nothing is written
+    on the 5th. Devices that snapshot on the 3rd and pull on the 4th and the 5th end with what a
+    fresh snapshot of the 5th gives, at both locations."""
+    tenant, here, there = place
+    t = {"tenant_id": tenant}
+    category = scratch.add(conn, "menu_category", **t, name=f"Prueba días {uuid4()}")
+    pozole, starts, ends, recipe_item = (
+        scratch.add(conn, "menu_item", **t, name=name, category_id=category)
+        for name in ("Pozole prueba", "Desde el 5 prueba", "Hasta el 4 prueba", "Receta prueba")
+    )
+    for loc, item, price, start, end in (
+        (here, pozole, 3500, "2026-01-01", "2026-12-04"),
+        (here, pozole, 4200, "2026-12-05", None),
+        (here, starts, 3000, "2026-12-05", None),
+        (here, ends, 2000, "2026-01-01", "2026-12-04"),
+        (here, recipe_item, 2500, "2026-01-01", None),
+        (there, recipe_item, 2600, "2026-01-01", None),
+    ):
+        scratch.add(
+            conn, "menu_item_price", **t, location_id=loc, menu_item_id=item,
+            price_gross=price, effective_from=start, effective_to=end,
+        )  # fmt: skip
+    scratch.add(
+        conn, "recipe", **t, menu_item_id=recipe_item, recipe_version=1, status="confirmed",
+        effective_from="2026-12-05",
+    )  # fmt: skip
+    conn.commit()
+
+    devices = [Device(tenant, here), Device(tenant, there)]
+    for device in devices:
+        device.snapshot(conn)
+    first = dict(devices[0].catalog)
+    assert ("menu_item", starts) not in first and ("menu_item", ends) in first
+
+    set_day(conn, "2026-12-04")
+    for device in devices:
+        device.pull(conn, limit)
+    assert devices[0].catalog == first, "nothing changes on the 4th"
+
+    set_day(conn, "2026-12-05")
+    for device in devices:
+        device.pull(conn, limit)
+        fresh = Device(tenant, device.location)
+        fresh.snapshot(conn)
+        assert device.catalog == fresh.catalog
+    here_now = devices[0].catalog
+    assert ("menu_item", starts) in here_now and ("menu_item", ends) not in here_now
+    assert here_now[("menu_item", pozole)] != first[("menu_item", pozole)], "the new price"
+    assert here_now[("menu_item", recipe_item)] != first[("menu_item", recipe_item)]
 
 
 def test_an_order_opened_on_device_a_appears_in_device_b_next_pull(
