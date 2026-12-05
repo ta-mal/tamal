@@ -1,5 +1,4 @@
-"""The POS database tests' fixtures: a connection as the backend, a seeded tenant with two
-locations, and (TM-162) a rig of paired devices and people with PINs to push with."""
+"""Fixtures the pos database tests share: the database URL, a service_role connection, a place."""
 
 import os
 from collections.abc import Iterator

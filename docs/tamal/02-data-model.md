@@ -223,12 +223,14 @@ What the endpoints do with it:
   its ingredient effect records its group; a staff link records the person) at the locations it
   concerns, old and new. A category that is added, removed, archived, restored, moved to
   another location or under another parent also records every category under it and their
-  items; an area likewise records its tables. Before it records, it locks the sequence of
+  items; an area likewise records its tables, a modifier group the items that use it, and a
+  station the items that print there (TM-289). Before it records, it locks the sequence of
   every location of the tenant in id order. A transaction that already holds one location's
   change number when a catalog trigger runs can still deadlock with another doing the reverse
   (Postgres aborts one with 40P01), so the caller of a catalog write must retry the
-  transaction on 40P01. Today only the confirmation backfill does (`confirm/backfill.py`);
-  `apply_pending_change` lets `DeadlockDetected` reach its caller (TODO in `confirm/apply.py`). A
+  transaction on 40P01. The confirmation backfill (`confirm/backfill.py`) and
+  `apply_pending_change` (`confirm/apply.py`, when it owns the transaction) do; inside a
+  caller's own transaction the caller retries. A
   writer no longer calls `app.record_sync_change` for them (calling it as well is harmless: one
   more row).
 - **Membership and tombstones** (TM-161). `app.pos_sync_members(tenant, location)` is the
@@ -236,13 +238,14 @@ What the endpoints do with it:
   held, active modifier groups, active menu items in a held category with a price at the
   location in effect today (`app.business_today`; imported `modifier` items excluded), the
   location's active areas and stations, its active tables in an active area, and active people
-  with a POS role linked to it. A held thing never points at one that is not held, with one exception: archiving a modifier
-  group does not record the items that use it, so they keep pointing at it until they change
-  (see the TODO in the migration). The snapshot
+  with a POS role linked to it. A held thing never points at one that is not held: archiving
+  or restoring a modifier group also records the menu items that use it, and a station the
+  items that print there (TM-289), so a document built from them can leave out an archived
+  group or station and every device follows. The snapshot
   sends these; the pull sends a changed thing that is still a member as an upsert and one that
   is not (archived, deleted, moved, unlinked, its category or area archived) as a deleted id.
   Every row membership depends on records the things it decides, so membership cannot change
-  without a number, except by the day (below).
+  without a number; the day is recorded by the reads themselves (below).
 - **Read functions** (TM-161). `app.pos_sync_page(tenant, location, after, head, limit)`: each
   thing with a number in `(after, head]` once, at its last number, oldest first, with
   `present` false for a tombstone. `app.pos_snapshot_documents(tenant, location)`: the ids of
@@ -252,9 +255,19 @@ What the endpoints do with it:
   rows up to `through` (at most the head) and raises `sync_counter.pruned_through`, which only
   goes up; `app.sync_floor` reads it. A pull from a cursor below the floor, above the head, or
   not given for this location answers `reset_required`.
-- **Not yet recorded:** the day changes things without a write: a price or a recipe whose
+- **The day** (TM-287). The day changes things without a write: a price or a recipe whose
   `effective_from` or `effective_to` is crossed changes an item's price, whether it is held, or
-  its `has_recipe`. A daily job must record those items that day (TODO in the migration).
+  its `has_recipe`. `app.record_sync_day(tenant, location)` records, at the location, every
+  menu item with such a date between `sync_counter.dated_through` (the last day recorded there;
+  null: none, so the first run records every dated item up to today) and the location's
+  `app.business_today`, in either direction (a timezone change can move the day back), then sets
+  `dated_through` to today. It writes and takes the location's lock only on the first call of a
+  day. The snapshot and the pull call it in a transaction of their own before they read, and
+  read only when `app.sync_dated_through` equals the day they read with (else they record
+  again). So whatever a device read on one day, every item a later day changes is recorded with
+  a number above that read's head, and an old cursor still ends equal to a fresh snapshot. No
+  scheduled job is needed for it (none exists yet). `app.prune_sync_changes` is not scheduled
+  either (TODO in `app.pos_sync_page`).
 
 **From live orders to facts.** When an order closes, the server writes it to `sale_ticket`,
 `sale_line` and `payment` under the tenant's `mermia_pos` source, one live batch per location
