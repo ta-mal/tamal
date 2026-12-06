@@ -127,6 +127,34 @@ def test_stock_is_what_its_movements_add_up_to(conn: Conn) -> None:
     by_key = {t.ingredient_id(k): k for k in t.STOCK}
     below = {by_key[i] for i, qty in levels.items() if qty < t.STOCK[by_key[i]].min_qty}
     assert {"aguacate", "pina"} <= below and levels[t.ingredient_id("pina")] < 0
+    counted = dict(
+        _rows(
+            conn,
+            "select ingredient_id::text, last_counted_at from stock_level where location_id = %s",
+            t.location_id(),
+        )
+    )
+    assert counted == {str(s.ingredient_id): s.last_counted_at for s in d.STOCK}
+
+
+def test_replaying_a_sold_line_adds_nothing(conn: Conn) -> None:
+    line = next(x for x in d.CLOSED_ORDER.lines if not x.void)
+    moved = _rows(
+        conn,
+        """select ingredient_id, qty_delta from stock_movement
+           where source_type = 'order_line' and source_id = %s and source_line_id = %s""",
+        d.CLOSED_ORDER.id,
+        line.id,
+    )
+    assert moved
+    with conn.transaction(force_rollback=True), pytest.raises(psycopg.errors.UniqueViolation):
+        ingredient, qty = moved[0]
+        conn.execute(
+            """insert into stock_movement (tenant_id, location_id, ingredient_id, kind, qty_delta,
+                 occurred_at, business_date, source_type, source_id, source_line_id)
+               values (%s, %s, %s, 'sale', %s, now(), current_date, 'order_line', %s, %s)""",
+            (t.tenant_id(), t.location_id(), ingredient, qty, d.CLOSED_ORDER.id, line.id),
+        )
 
 
 def test_the_count_the_waste_and_the_sub_recipe(conn: Conn) -> None:

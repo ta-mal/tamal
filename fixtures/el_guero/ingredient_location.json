@@ -126,6 +126,15 @@
   "max_qty": "5000.000000"
  },
  {
+  "id": "7f31ef86-c408-5c1b-ab16-b512504e9dce",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "55f1c327-0de1-591c-bbaf-a5a164927de9",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "1000.000000",
+  "max_qty": "5000.000000"
+ },
+ {
   "id": "0340d181-d943-509a-9256-7b7dee62c5e1",
   "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
   "ingredient_id": "405d9377-6443-5ab1-85a2-5db694b6430c",

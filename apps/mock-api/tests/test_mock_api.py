@@ -250,7 +250,7 @@ def test_the_demo_adds_up() -> None:
     variance = client.get(f"/v1/inventory/counts/{demo.COUNT_ID}/variance").json()
     assert (
         variance["lines"][0]["name"] == "Bistec de res"
-        and variance["lines"][0]["difference_value"] == -2000 * demo.unit_cost("bistec") * 100
+        and variance["lines"][0]["difference_value"] == -42000  # 2 kg of bistec at $210/kg
     )
 
 

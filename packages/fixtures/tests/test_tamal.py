@@ -121,3 +121,9 @@ def test_purchases_and_expenses_point_at_real_things() -> None:
     for e in t.EXPENSES:
         assert e.category in categories and e.by in t.STAFF_BY_KEY
         assert e.cash_movement is None or e.cash_movement in moves
+
+
+def test_every_sold_line_takes_its_recipe_out_of_stock() -> None:
+    sold = {m.line for m in t.movements() if m.source == "order:closed"}
+    lines = {f"line:{x.key}" for x in t.CLOSED_ORDER.lines if not x.void and t.MENU[x.code].recipe}
+    assert sold == lines

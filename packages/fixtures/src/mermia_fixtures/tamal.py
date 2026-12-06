@@ -418,6 +418,7 @@ STOCK = {
     "cilantro": _s("900", "500", "2000"),
     "ajo": _s("700", "300", "1500"),
     "sal": _s("4200", "1000", "5000"),
+    "limon": _s("2500", "1000", "5000"),
     "corona": _s("131", "48", "240"),
     "arroz": _s("7000", "2000", "10000"),
     "leche": _s("6000", "4000", "12000"),
@@ -429,6 +430,13 @@ LAST_COUNTED_AT = at(8, 0, DAY - dt.timedelta(days=2))
 # This morning's count of the kitchen fridge, with a planted shortage: 2 kg of bistec missing.
 # Closing it set stock to what was counted (a count_adjustment each). Piña was not counted.
 COUNT_STARTED_AT, COUNT_CLOSED_AT = at(8, 0), at(8, 40)
+
+
+def last_counted_at(key: str) -> dt.datetime:
+    """This morning's count for what it covered, the count before for the rest."""
+    return COUNT_CLOSED_AT if key in COUNTED else LAST_COUNTED_AT
+
+
 COUNTED = {
     "pastor": Decimal("12400"),
     "bistec": Decimal("4300"),
@@ -787,6 +795,37 @@ class Movement:
     source: str  # pos_id key of what caused it
     by: str | None = None  # staff key
     note: str | None = None
+    line: str | None = None  # pos_id key of the order, purchase or count line it came from
+
+
+def _sales(order: Order, when: dt.datetime) -> list[Movement]:
+    """What an order's lines take out of stock: each dish's recipe plus its modifiers' effects,
+    times the quantity, one movement per line and ingredient. A voided line takes nothing."""
+    moves = []
+    for line in order.lines:
+        if line.void:
+            continue
+        used: dict[str, Decimal] = {}
+        for key, qty in MENU[line.code].recipe:
+            used[key] = used.get(key, Decimal(0)) + Decimal(qty)
+        for mod in line.mods:
+            for e in option_of(mod.group, mod.option).effects:
+                used[e.ingredient] = used.get(e.ingredient, Decimal(0)) + e.qty_delta
+        moves += [
+            Movement(
+                f"sale:{line.key}:{key}",
+                key,
+                "sale",
+                (-qty * line.qty).quantize(Decimal("0.000001")),  # numeric(18, 6)
+                when,
+                "order_line",
+                f"order:{order.key}",
+                line=f"line:{line.key}",
+            )
+            for key, qty in used.items()
+            if qty
+        ]
+    return moves
 
 
 def _story() -> list[Movement]:
@@ -818,8 +857,6 @@ def _story() -> list[Movement]:
         for key, counted in COUNTED.items()
         if counted != STOCK[key].on_hand
     ]
-    bistec = next(line for line in CLOSED_ORDER.lines if line.code == "P002")
-    per_order = Decimal(dict(MENU["P002"].recipe)["bistec"])
     purchase = PURCHASES[0].lines[0]
     moves.append(
         Movement(
@@ -831,6 +868,7 @@ def _story() -> list[Movement]:
             "purchase",
             "purchase:1",
             "marisol",
+            line="pl:1",
         )
     )
     moves += [
@@ -872,17 +910,7 @@ def _story() -> list[Movement]:
         )
         for w in WASTE
     ]
-    moves.append(
-        Movement(
-            "2",
-            "bistec",
-            "sale",
-            -bistec.qty * per_order,
-            at(12, 7),
-            "order_line",
-            f"line:{bistec.key}",
-        )
-    )
+    moves += _sales(CLOSED_ORDER, at(12, 7))
     return sorted(moves, key=lambda m: m.when)
 
 

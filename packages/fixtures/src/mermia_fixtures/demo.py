@@ -639,7 +639,7 @@ def _stock_item(key: str) -> inv.StockItem:
         min_qty=stock.min_qty,
         max_qty=stock.max_qty,
         status=status,
-        last_counted_at=t.LAST_COUNTED_AT,
+        last_counted_at=t.last_counted_at(key),
     )
 
 
@@ -1319,6 +1319,8 @@ _RISE_DISHES = [m.code for m in t.POS_MENU if t.PRICE_RISE in dict(m.recipe)]
 _REORDER = reorder().groups[0]
 _AGUACATE = t.STOCK["aguacate"]
 _AGUACATE_LINE = next(line for line in _REORDER.lines if line.ingredient_id == ING["aguacate"])
+# The seed has no alert rows: the alert job writes them (TM-212). Until then a reset database
+# answers GET /v1/alerts with none, and the mock with these two.
 ALERTS = [
     f.Alert(
         id=uid(f"alert:{t.PRICE_RISE}"),

@@ -22,6 +22,7 @@ from mermia_fixtures import demo as d
 from mermia_fixtures import restaurant as r
 from mermia_fixtures import tamal as t
 from mermia_fixtures.build import Row
+from tamal_contracts import inventory as inv
 
 Tables = dict[str, list[Row]]
 
@@ -389,10 +390,11 @@ def _after() -> Tables:
             "business_date": _iso(m.business_date),
             "source_type": "stock_count" if m.source.value == "count" else m.source.value,
             "source_id": str(m.source_id),
+            "source_line_id": _source_line(f, m),
             "created_by": str(m.created_by) if m.created_by else None,
             "note": m.note,
         }
-        for m in d.MOVEMENTS
+        for f, m in zip(t.movements(), d.MOVEMENTS, strict=True)
     ]
     void_line = next(
         line.id for o in d.ORDERS for line in o.lines if line.void and line.void.was_prepared
@@ -484,11 +486,23 @@ def _after() -> Tables:
     return out
 
 
+def _source_line(f: t.Movement, m: inv.StockMovement) -> str | None:
+    """The line a movement came from, so replaying that line (a sale, a purchase, a count) adds
+    nothing: the ledger's unique key is (source_type, source_line_id, kind, ingredient)."""
+    if f.line:
+        return t.pos_id(f.line)
+    if f.source_type == "stock_count":
+        return t.pos_id(f"count_line:{m.source_id}:{m.ingredient_id}")
+    return None
+
+
 def last_counted_sql() -> str:
-    """stock_level rows are made by the movements' trigger; when each was last counted is not."""
+    """stock_level rows are made by the movements' trigger; when each was last counted is not.
+    What this morning's count covered was counted at its close, the rest at the count before."""
+    where = f"where tenant_id = '{t.tenant_id()}' and location_id = '{t.location_id()}'"
     counted = ", ".join(f"'{t.ingredient_id(k)}'" for k in t.COUNTED)
     return (
-        f"update public.stock_level set last_counted_at = '{_iso(t.COUNT_CLOSED_AT)}'\n"
-        f"where tenant_id = '{t.tenant_id()}' and location_id = '{t.location_id()}'\n"
-        f"  and ingredient_id in ({counted});"
+        f"update public.stock_level set last_counted_at = case when ingredient_id in ({counted})\n"
+        f"  then '{_iso(t.COUNT_CLOSED_AT)}'::timestamptz else '{_iso(t.LAST_COUNTED_AT)}' end\n"
+        f"{where};"
     )
