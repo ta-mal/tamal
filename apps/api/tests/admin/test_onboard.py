@@ -333,14 +333,16 @@ def test_a_phone_of_another_tenants_user_with_another_name_is_refused(
     )
 
 
-def test_a_phone_of_another_tenants_user_with_the_same_name_needs_existing_user(
-    conn: psycopg.Connection[Any],
+@pytest.mark.parametrize("existing", [False, True])
+def test_a_member_of_another_tenant_is_refused(
+    conn: psycopg.Connection[Any], existing: bool
 ) -> None:
-    """Skeptic probe h2.yaml: a typo that hits another 'Rodrigo' must not go through."""
+    """An account belongs to one tenant (TM-148), with or without existing_user. Also covers
+    skeptic probe h2.yaml: a typo that hits another 'Rodrigo' must not go through."""
     users = [
-        {"name": "Rodrigo", "phone": RODRIGO_PHONE, "role": "owner", "email": "otro@example.com"}
+        {"name": "Rodrigo", "phone": RODRIGO_PHONE, "role": "owner", "existing_user": existing}
     ]
-    with pytest.raises(OnboardingError, match="existing_user: true"):
+    with pytest.raises(OnboardingError, match="belongs to one tenant"):
         apply(conn, make(users=users))
 
 
@@ -359,47 +361,6 @@ def test_existing_user_for_an_unknown_phone_is_refused(conn: psycopg.Connection[
     users = [{"name": "Rosa", "phone": "+525599990003", "role": "owner", "existing_user": True}]
     with pytest.raises(OnboardingError, match="no user has"):
         apply(conn, make(users=users))
-
-
-def test_a_shared_users_name_and_email_are_never_changed(conn: psycopg.Connection[Any]) -> None:
-    conn.execute(
-        "update public.app_user set email = 'rodrigo@elguero.mx' where phone_e164 = %s",
-        (RODRIGO_PHONE,),
-    )
-    users = [
-        {"name": "RODRIGO", "phone": RODRIGO_PHONE, "role": "owner", "existing_user": True,
-         "email": "otro@example.com"},
-    ]  # fmt: skip
-    s = apply(conn, make(users=users))
-    row = conn.execute(
-        "select name, email from public.app_user where phone_e164 = %s", (RODRIGO_PHONE,)
-    ).fetchone()
-    assert row == ("Rodrigo", "rodrigo@elguero.mx")
-    assert ("user", "unchanged") in {(c.entity, c.action) for c in s.changes}
-    assert any("email" in n and "not changed" in n for n in s.notes), s.notes
-    assert (
-        one(
-            conn,
-            """select count(*) from public.audit_log
-               where tenant_id = %s and entity_type = 'app_user'""",
-            EL_GUERO,
-        )
-        == 0
-    ), "nothing about El Güero's user is written to El Güero's audit"
-
-
-def test_the_same_person_can_join_a_second_tenant(conn: psycopg.Connection[Any]) -> None:
-    users = [{"name": "Rodrigo", "phone": RODRIGO_PHONE, "role": "owner", "existing_user": True}]
-    s = apply(conn, make(users=users))
-    rodrigo = user_id(conn, RODRIGO_PHONE)
-    tenants = {
-        r[0]
-        for r in conn.execute(
-            "select tenant_id from public.membership where user_id = %s", (rodrigo,)
-        )
-    }
-    assert tenants == {EL_GUERO, s.tenant_id}
-    assert any("other tenant" in n for n in s.notes)
 
 
 def test_a_location_of_another_tenant_cannot_be_pinned(conn: psycopg.Connection[Any]) -> None:

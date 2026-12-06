@@ -1,6 +1,11 @@
 from fastapi import FastAPI
 
-app = FastAPI(title="MermIA API")
+from mermia_api import v1
+from mermia_api.v1 import errors
+
+app = FastAPI(title="Tamal API")
+errors.install(app)
+app.include_router(v1.router)
 
 
 @app.get("/health")
