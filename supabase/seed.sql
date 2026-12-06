@@ -7,9 +7,9 @@ insert into public.tenant (id, name, rfc) values
 ('03299e41-28bd-5779-bcc6-0e5e76580fad', 'Taquería El Güero', 'TEG190415MX2');
 
 -- location: 2 rows
-insert into public.location (id, tenant_id, name, timezone, address, sr_version) values
-('705e8e51-376b-5785-adbb-405eff4e2a22', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Centro', 'America/Mexico_City', 'Av. Juárez 118, Centro, CDMX', '12'),
-('fdda5e3b-6bcd-5c48-a6de-f524be37463e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Polanco', 'America/Mexico_City', 'Av. Presidente Masaryk 240, Polanco, CDMX', '12');
+insert into public.location (id, tenant_id, name, timezone, address, sr_version, business_day_cutoff, closed_weekdays, receipt) values
+('705e8e51-376b-5785-adbb-405eff4e2a22', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Centro', 'America/Mexico_City', 'Av. Juárez 118, Centro, CDMX', '12', '05:00:00', '{}'::smallint[], '{"address": "Av. Juárez 118, Centro, CDMX", "footer": "¡Gracias por su visita!", "legal_name": "Taquería El Güero S.A. de C.V.", "phone": null, "place_of_issue": "06000", "rfc": "TEG190415MX2", "tax_regime": "601", "trade_name": "Taquería El Güero"}'::jsonb),
+('fdda5e3b-6bcd-5c48-a6de-f524be37463e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Polanco', 'America/Mexico_City', 'Av. Presidente Masaryk 240, Polanco, CDMX', '12', '05:00:00', '{}'::smallint[], '{}'::jsonb);
 
 -- app_user: 3 rows
 insert into public.app_user (id, name, phone_e164) values
@@ -260,56 +260,56 @@ insert into public.import_batch (id, tenant_id, source_id, location_id, parser, 
 ('8aa9aa14-d7a7-5fed-985a-192b4c438afb', '03299e41-28bd-5779-bcc6-0e5e76580fad', '5db82f2e-3177-507b-b191-65d5bdf8eb89', '705e8e51-376b-5785-adbb-405eff4e2a22', 'sr.cancelaciones@v1', '705e8e51-376b-5785-adbb-405eff4e2a22:sr.cancelaciones:2026-10-10:2026-10-10', 'applied', '{"lines": 17}'::jsonb, 'file', 'eb52f6ad-4d75-5b06-9881-9f68f4fb05a0', '2026-10-11T09:00:00-06:00');
 
 -- menu_category: 5 rows
-insert into public.menu_category (id, tenant_id, name) values
-('33589ce1-08e9-5064-ab33-b83cbe696c3b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tacos'),
-('29b56d1d-380e-5c60-beed-bc5ad33c3956', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Especialidades'),
-('d51afedf-b895-5810-852e-209224a851cc', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Bebidas'),
-('9e0802da-c71a-573c-86bb-27e0d24219cc', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Postres'),
-('052ecb26-8d67-567b-a180-d90edff8a848', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Extras');
+insert into public.menu_category (id, tenant_id, name, sort_order) values
+('33589ce1-08e9-5064-ab33-b83cbe696c3b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tacos', 1),
+('29b56d1d-380e-5c60-beed-bc5ad33c3956', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Especialidades', 2),
+('d51afedf-b895-5810-852e-209224a851cc', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Bebidas', 3),
+('9e0802da-c71a-573c-86bb-27e0d24219cc', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Postres', 4),
+('052ecb26-8d67-567b-a180-d90edff8a848', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Extras', 5);
 
 -- menu_item: 41 rows
-insert into public.menu_item (id, tenant_id, external_id, name, normalized_name, category_id, kind) values
-('f496f051-9f85-5f8a-a4b6-c1a814d37c73', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P001', 'Tacos al pastor (orden de 3)', 'tacos al pastor orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('f6fdf947-ec26-5cd9-90c2-4255b53ceae8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P002', 'Tacos de bistec (orden de 3)', 'tacos de bistec orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('78384b44-f9b6-59d0-88c6-e8a5ac27de63', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P003', 'Tacos de suadero (orden de 3)', 'tacos de suadero orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('a825d126-082a-5b37-a763-784cbb733ba2', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P004', 'Tacos campechanos (orden de 3)', 'tacos campechanos orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('f5fea202-65b8-55a9-81fe-f47369aad159', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P005', 'Tacos de longaniza (orden de 3)', 'tacos de longaniza orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('c6b15bb1-c30a-5aaa-89b0-dafc57ad6974', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P006', 'Tacos de lengua (orden de 3)', 'tacos de lengua orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('cf3d4151-31c2-5ac3-b1f2-c1866f4fb3f3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P007', 'Tacos de tripa (orden de 3)', 'tacos de tripa orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('f29b7642-a735-5d9e-935b-41c973aaafe8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P008', 'Tacos de cabeza (orden de 3)', 'tacos de cabeza orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('e6e3bfbc-32bd-5345-aa3b-de89839dd88f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P009', 'Gringa de pastor', 'gringa de pastor', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('0ff2f280-6ded-5c20-930d-3990303ecdc0', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P010', 'Volcán de pastor', 'volcan de pastor', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('dae5c370-12a2-52d9-97da-7841e565845e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P011', 'Taco de costilla', 'taco de costilla', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish'),
-('7724df82-1a06-5a9b-8bb9-6f56aeba7e37', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P020', 'Quesadilla de queso', 'quesadilla de queso', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('a11a23db-3424-5073-9c64-5465605cbad1', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P021', 'Quesadilla de flor de calabaza', 'quesadilla de flor de calabaza', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('4b0ed652-4bef-5511-bba9-2952b3810e83', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P022', 'Quesadilla de champiñón', 'quesadilla de champinon', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('81404715-16f4-518e-b9e7-07df075161eb', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P023', 'Alambre de res', 'alambre de res', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('16544bcb-7aa7-5dad-9708-adb3680e63e0', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P024', 'Alambre de pollo', 'alambre de pollo', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('6a076c57-be40-5ece-b48f-4ab124f4e65c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P025', 'Torta de pastor', 'torta de pastor', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('a88d57f4-0d46-5a47-84ca-be0d3f24e680', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P026', 'Huarache de bistec', 'huarache de bistec', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('43c7f151-02d1-5a6f-9cca-6760710b3bd4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P027', 'Sopes de chicharrón (orden de 2)', 'sopes de chicharron orden de 2', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('5b173856-fc01-5ae6-951a-95c551609843', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P028', 'Nopales asados', 'nopales asados', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('00aab2fe-5645-5fae-92ca-d263adb5936b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P029', 'Frijoles charros', 'frijoles charros', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('86d5db2b-7f85-51ab-9d06-49872ddfa200', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P030', 'Guacamole con totopos', 'guacamole con totopos', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('e8d89f5e-1edc-591a-9400-e9de9cb3555e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P031', 'Papa asada con chorizo', 'papa asada con chorizo', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish'),
-('13523ead-5ebf-552d-b723-0701a893c6e4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P040', 'Agua de horchata', 'agua de horchata', 'd51afedf-b895-5810-852e-209224a851cc', 'dish'),
-('88bab77a-1b10-5d6f-bd92-14f28fddb78d', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P041', 'Agua de jamaica', 'agua de jamaica', 'd51afedf-b895-5810-852e-209224a851cc', 'dish'),
-('fe1e8153-67eb-5ba5-bb08-c84a3d180d53', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P042', 'Agua de tamarindo', 'agua de tamarindo', 'd51afedf-b895-5810-852e-209224a851cc', 'dish'),
-('6ad0cd19-1e20-5d83-89d9-f35cb46afd05', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P043', 'Coca-Cola', 'coca-cola', 'd51afedf-b895-5810-852e-209224a851cc', 'drink'),
-('da887536-8f4f-5c71-9a9e-6227f1ae0a2f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P044', 'Coca-Cola Light', 'coca-cola light', 'd51afedf-b895-5810-852e-209224a851cc', 'drink'),
-('e5abc715-9d4d-5131-9c57-5a521cbf66c7', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P045', 'Sprite', 'sprite', 'd51afedf-b895-5810-852e-209224a851cc', 'drink'),
-('1ea4dd32-cfd7-50b4-bdb0-3fa128bb154a', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P046', 'Agua mineral', 'agua mineral', 'd51afedf-b895-5810-852e-209224a851cc', 'drink'),
-('65d78189-e3d0-514e-ac4f-9917f93ce4d2', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P047', 'Agua natural', 'agua natural', 'd51afedf-b895-5810-852e-209224a851cc', 'drink'),
-('b55371fc-3a78-55c0-8edc-ed56d117914d', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P048', 'Cerveza Corona', 'cerveza corona', 'd51afedf-b895-5810-852e-209224a851cc', 'drink'),
-('b01f86fa-2e25-5958-951d-e2a0b346deb4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P049', 'Cerveza Victoria', 'cerveza victoria', 'd51afedf-b895-5810-852e-209224a851cc', 'drink'),
-('20d2bbfa-a852-565f-a62c-1e09b7ecd826', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P050', 'Michelada', 'michelada', 'd51afedf-b895-5810-852e-209224a851cc', 'drink'),
-('824e6447-6259-5db4-9acd-4a1de7819568', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P051', 'Café de olla', 'cafe de olla', 'd51afedf-b895-5810-852e-209224a851cc', 'drink'),
-('5b32108b-bb50-5f0d-be50-20445b00b7bb', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P060', 'Flan napolitano', 'flan napolitano', '9e0802da-c71a-573c-86bb-27e0d24219cc', 'dish'),
-('d54c49ce-7ef2-568e-ba98-f4e32f30ad13', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P061', 'Arroz con leche', 'arroz con leche', '9e0802da-c71a-573c-86bb-27e0d24219cc', 'dish'),
-('0bd3aa2e-92eb-55a9-8078-addcf7fc4171', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P062', 'Churros (orden de 3)', 'churros orden de 3', '9e0802da-c71a-573c-86bb-27e0d24219cc', 'dish'),
-('8e78aef5-7af2-5722-b908-d6929161e6cf', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P070', 'Extra queso', 'extra queso', '052ecb26-8d67-567b-a180-d90edff8a848', 'modifier'),
-('1b376cec-616e-5aa4-8165-026eadf08c20', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P071', 'Extra aguacate', 'extra aguacate', '052ecb26-8d67-567b-a180-d90edff8a848', 'modifier'),
-('918dc21b-89f7-5abd-a1b9-3ae0c2ebe35b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P072', 'Orden de tortillas', 'orden de tortillas', '052ecb26-8d67-567b-a180-d90edff8a848', 'dish');
+insert into public.menu_item (id, tenant_id, external_id, name, normalized_name, category_id, kind, short_name, sort_order) values
+('f496f051-9f85-5f8a-a4b6-c1a814d37c73', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P001', 'Tacos al pastor (orden de 3)', 'tacos al pastor orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', 'PASTOR', 1),
+('f6fdf947-ec26-5cd9-90c2-4255b53ceae8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P002', 'Tacos de bistec (orden de 3)', 'tacos de bistec orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', 'BISTEC', 2),
+('78384b44-f9b6-59d0-88c6-e8a5ac27de63', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P003', 'Tacos de suadero (orden de 3)', 'tacos de suadero orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', 'SUADERO', 3),
+('a825d126-082a-5b37-a763-784cbb733ba2', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P004', 'Tacos campechanos (orden de 3)', 'tacos campechanos orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', null, 4),
+('f5fea202-65b8-55a9-81fe-f47369aad159', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P005', 'Tacos de longaniza (orden de 3)', 'tacos de longaniza orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', null, 5),
+('c6b15bb1-c30a-5aaa-89b0-dafc57ad6974', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P006', 'Tacos de lengua (orden de 3)', 'tacos de lengua orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', null, 6),
+('cf3d4151-31c2-5ac3-b1f2-c1866f4fb3f3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P007', 'Tacos de tripa (orden de 3)', 'tacos de tripa orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', null, 7),
+('f29b7642-a735-5d9e-935b-41c973aaafe8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P008', 'Tacos de cabeza (orden de 3)', 'tacos de cabeza orden de 3', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', null, 8),
+('e6e3bfbc-32bd-5345-aa3b-de89839dd88f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P009', 'Gringa de pastor', 'gringa de pastor', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', 'GRINGA', 9),
+('0ff2f280-6ded-5c20-930d-3990303ecdc0', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P010', 'Volcán de pastor', 'volcan de pastor', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', null, 10),
+('dae5c370-12a2-52d9-97da-7841e565845e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P011', 'Taco de costilla', 'taco de costilla', '33589ce1-08e9-5064-ab33-b83cbe696c3b', 'dish', null, 11),
+('7724df82-1a06-5a9b-8bb9-6f56aeba7e37', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P020', 'Quesadilla de queso', 'quesadilla de queso', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', 'QUESADILLA', 1),
+('a11a23db-3424-5073-9c64-5465605cbad1', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P021', 'Quesadilla de flor de calabaza', 'quesadilla de flor de calabaza', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 2),
+('4b0ed652-4bef-5511-bba9-2952b3810e83', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P022', 'Quesadilla de champiñón', 'quesadilla de champinon', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 3),
+('81404715-16f4-518e-b9e7-07df075161eb', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P023', 'Alambre de res', 'alambre de res', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 4),
+('16544bcb-7aa7-5dad-9708-adb3680e63e0', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P024', 'Alambre de pollo', 'alambre de pollo', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 5),
+('6a076c57-be40-5ece-b48f-4ab124f4e65c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P025', 'Torta de pastor', 'torta de pastor', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 6),
+('a88d57f4-0d46-5a47-84ca-be0d3f24e680', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P026', 'Huarache de bistec', 'huarache de bistec', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 7),
+('43c7f151-02d1-5a6f-9cca-6760710b3bd4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P027', 'Sopes de chicharrón (orden de 2)', 'sopes de chicharron orden de 2', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 8),
+('5b173856-fc01-5ae6-951a-95c551609843', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P028', 'Nopales asados', 'nopales asados', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 9),
+('00aab2fe-5645-5fae-92ca-d263adb5936b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P029', 'Frijoles charros', 'frijoles charros', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 10),
+('86d5db2b-7f85-51ab-9d06-49872ddfa200', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P030', 'Guacamole con totopos', 'guacamole con totopos', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 11),
+('e8d89f5e-1edc-591a-9400-e9de9cb3555e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P031', 'Papa asada con chorizo', 'papa asada con chorizo', '29b56d1d-380e-5c60-beed-bc5ad33c3956', 'dish', null, 12),
+('13523ead-5ebf-552d-b723-0701a893c6e4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P040', 'Agua de horchata', 'agua de horchata', 'd51afedf-b895-5810-852e-209224a851cc', 'dish', 'HORCHATA', 1),
+('88bab77a-1b10-5d6f-bd92-14f28fddb78d', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P041', 'Agua de jamaica', 'agua de jamaica', 'd51afedf-b895-5810-852e-209224a851cc', 'dish', null, 2),
+('fe1e8153-67eb-5ba5-bb08-c84a3d180d53', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P042', 'Agua de tamarindo', 'agua de tamarindo', 'd51afedf-b895-5810-852e-209224a851cc', 'dish', null, 3),
+('6ad0cd19-1e20-5d83-89d9-f35cb46afd05', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P043', 'Coca-Cola', 'coca-cola', 'd51afedf-b895-5810-852e-209224a851cc', 'drink', null, 4),
+('da887536-8f4f-5c71-9a9e-6227f1ae0a2f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P044', 'Coca-Cola Light', 'coca-cola light', 'd51afedf-b895-5810-852e-209224a851cc', 'drink', null, 5),
+('e5abc715-9d4d-5131-9c57-5a521cbf66c7', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P045', 'Sprite', 'sprite', 'd51afedf-b895-5810-852e-209224a851cc', 'drink', null, 6),
+('1ea4dd32-cfd7-50b4-bdb0-3fa128bb154a', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P046', 'Agua mineral', 'agua mineral', 'd51afedf-b895-5810-852e-209224a851cc', 'drink', null, 7),
+('65d78189-e3d0-514e-ac4f-9917f93ce4d2', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P047', 'Agua natural', 'agua natural', 'd51afedf-b895-5810-852e-209224a851cc', 'drink', null, 8),
+('b55371fc-3a78-55c0-8edc-ed56d117914d', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P048', 'Cerveza Corona', 'cerveza corona', 'd51afedf-b895-5810-852e-209224a851cc', 'drink', 'CORONA', 9),
+('b01f86fa-2e25-5958-951d-e2a0b346deb4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P049', 'Cerveza Victoria', 'cerveza victoria', 'd51afedf-b895-5810-852e-209224a851cc', 'drink', null, 10),
+('20d2bbfa-a852-565f-a62c-1e09b7ecd826', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P050', 'Michelada', 'michelada', 'd51afedf-b895-5810-852e-209224a851cc', 'drink', null, 11),
+('824e6447-6259-5db4-9acd-4a1de7819568', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P051', 'Café de olla', 'cafe de olla', 'd51afedf-b895-5810-852e-209224a851cc', 'drink', null, 12),
+('5b32108b-bb50-5f0d-be50-20445b00b7bb', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P060', 'Flan napolitano', 'flan napolitano', '9e0802da-c71a-573c-86bb-27e0d24219cc', 'dish', 'FLAN', 1),
+('d54c49ce-7ef2-568e-ba98-f4e32f30ad13', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P061', 'Arroz con leche', 'arroz con leche', '9e0802da-c71a-573c-86bb-27e0d24219cc', 'dish', null, 2),
+('0bd3aa2e-92eb-55a9-8078-addcf7fc4171', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P062', 'Churros (orden de 3)', 'churros orden de 3', '9e0802da-c71a-573c-86bb-27e0d24219cc', 'dish', null, 3),
+('8e78aef5-7af2-5722-b908-d6929161e6cf', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P070', 'Extra queso', 'extra queso', '052ecb26-8d67-567b-a180-d90edff8a848', 'modifier', null, 0),
+('1b376cec-616e-5aa4-8165-026eadf08c20', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P071', 'Extra aguacate', 'extra aguacate', '052ecb26-8d67-567b-a180-d90edff8a848', 'modifier', null, 0),
+('918dc21b-89f7-5abd-a1b9-3ae0c2ebe35b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'P072', 'Orden de tortillas', 'orden de tortillas', '052ecb26-8d67-567b-a180-d90edff8a848', 'dish', null, 1);
 
 -- menu_item_price: 82 rows
 insert into public.menu_item_price (id, tenant_id, location_id, menu_item_id, price_gross, tax_rate, effective_from, source) values
@@ -405,15 +405,15 @@ insert into public.modifier_link (id, tenant_id, menu_item_id, modifier_item_id,
 ('30202973-d74e-52b2-8261-ea182a5b2d0c', '03299e41-28bd-5779-bcc6-0e5e76580fad', '86d5db2b-7f85-51ab-9d06-49872ddfa200', '1b376cec-616e-5aa4-8165-026eadf08c20', 2000);
 
 -- staff: 8 rows
-insert into public.staff (id, tenant_id, location_id, display_name, role) values
-('17a9e69d-b08b-521a-af6d-b0759813d5da', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Ana', 'mesero'),
-('dbb718d9-4eb5-56a8-bce4-8f9a9be38fa0', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Luis', 'mesero'),
-('8bc4ea7d-9e26-5d03-8998-7f22411da5fe', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Marta', 'mesero'),
-('8cf4f013-5aa5-5f5c-aec4-7b265f5aeabf', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Pepe', 'mesero'),
-('6a2a7ce2-b8a6-5961-8953-89ed746ba468', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fdda5e3b-6bcd-5c48-a6de-f524be37463e', 'Sofía', 'mesero'),
-('25b36908-46be-538c-9f2e-72369cfbbdb8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fdda5e3b-6bcd-5c48-a6de-f524be37463e', 'Diego', 'mesero'),
-('2d9d7118-3839-5391-8837-aacf363c4cb4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fdda5e3b-6bcd-5c48-a6de-f524be37463e', 'Carla', 'mesero'),
-('6be0186a-ee7c-504d-ab3c-c0658ec79de1', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fdda5e3b-6bcd-5c48-a6de-f524be37463e', 'Toño', 'mesero');
+insert into public.staff (id, tenant_id, location_id, display_name, role, pos_role) values
+('17a9e69d-b08b-521a-af6d-b0759813d5da', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Ana', 'mesero', 'waiter'),
+('dbb718d9-4eb5-56a8-bce4-8f9a9be38fa0', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Luis', 'mesero', null),
+('8bc4ea7d-9e26-5d03-8998-7f22411da5fe', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Marta', 'mesero', null),
+('8cf4f013-5aa5-5f5c-aec4-7b265f5aeabf', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Pepe', 'mesero', null),
+('6a2a7ce2-b8a6-5961-8953-89ed746ba468', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fdda5e3b-6bcd-5c48-a6de-f524be37463e', 'Sofía', 'mesero', null),
+('25b36908-46be-538c-9f2e-72369cfbbdb8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fdda5e3b-6bcd-5c48-a6de-f524be37463e', 'Diego', 'mesero', null),
+('2d9d7118-3839-5391-8837-aacf363c4cb4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fdda5e3b-6bcd-5c48-a6de-f524be37463e', 'Carla', 'mesero', null),
+('6be0186a-ee7c-504d-ab3c-c0658ec79de1', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fdda5e3b-6bcd-5c48-a6de-f524be37463e', 'Toño', 'mesero', null);
 
 -- item_sales_agg: 4592 rows
 insert into public.item_sales_agg (id, tenant_id, location_id, source_id, external_id, batch_id, period_from, period_to, menu_item_id, units, gross, discount, net) values
@@ -5190,74 +5190,74 @@ insert into public.sale_line (id, tenant_id, location_id, source_id, batch_id, t
 ('dd2e8d57-11d1-5881-998c-b3c80cfa571c', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '5db82f2e-3177-507b-b191-65d5bdf8eb89', '8aa9aa14-d7a7-5fed-985a-192b4c438afb', '0ad067d3-d2e3-55c1-917a-3548f5ea3111', 'fe1e8153-67eb-5ba5-bb08-c84a3d180d53', '2.000000', 3500, 966, 7000, true, 'Platillo agotado', '8bc4ea7d-9e26-5d03-8998-7f22411da5fe');
 
 -- supplier: 3 rows
-insert into public.supplier (id, tenant_id, name, rfc, kind) values
-('54f37bf2-0d8d-5500-8e6b-69127b7e5362', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Carnes Selectas del Bajío', 'CSB150301AB1', 'cfdi'),
-('cb708dbd-29bf-5d69-a23a-d07bcac30dee', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Central de Abasto, Bodega 23', null, 'market'),
-('e3287b40-c0d7-5297-93e1-f7beb8943507', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Distribuidora de Bebidas del Valle', 'DBV180912KQ3', 'cfdi');
+insert into public.supplier (id, tenant_id, name, rfc, kind, delivery_days) values
+('54f37bf2-0d8d-5500-8e6b-69127b7e5362', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Carnes Selectas del Bajío', 'CSB150301AB1', 'cfdi', '{2,5}'::smallint[]),
+('cb708dbd-29bf-5d69-a23a-d07bcac30dee', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Central de Abasto, Bodega 23', null, 'market', '{}'::smallint[]),
+('e3287b40-c0d7-5297-93e1-f7beb8943507', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Distribuidora de Bebidas del Valle', 'DBV180912KQ3', 'cfdi', '{3}'::smallint[]);
 
 -- ingredient: 61 rows
-insert into public.ingredient (id, tenant_id, name, base_unit, category, default_yield_pct, yield_source) values
-('356dfff4-d912-542b-b8b0-8ae42068eb7e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Carne al pastor (adobada)', 'g', 'carnes', '92.0000', 'measured'),
-('087dcd5c-41dc-5c06-986e-6d558ac6e593', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Bistec de res', 'g', 'carnes', '88.0000', 'measured'),
-('02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Suadero', 'g', 'carnes', '85.0000', 'measured'),
-('fbec1c62-0a4e-5537-9b17-5f57eab8e610', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Longaniza', 'g', 'carnes', '90.0000', 'measured'),
-('0a7f7079-08bc-585b-8800-01e2b40ddb90', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chorizo', 'g', 'carnes', '90.0000', 'measured'),
-('2517481f-d12d-53bf-903f-f2126568e12e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Pechuga de pollo', 'g', 'carnes', '90.0000', 'measured'),
-('cb6b06f4-fbbb-5bb7-b12c-c12600d4c19c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Costilla de res', 'g', 'carnes', '70.0000', 'measured'),
-('2e957c8c-8bed-5e8b-815a-68d743c4ba7e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cabeza de res', 'g', 'carnes', '80.0000', 'measured'),
-('f90e5549-e6a0-5cbe-8421-19f13b72606e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tripa de res', 'g', 'carnes', '75.0000', 'measured'),
-('864b56bd-fd75-5ca4-b3cd-3f0f14504741', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Lengua de res', 'g', 'carnes', '80.0000', 'measured'),
-('e8c60d48-e84b-5822-b2e8-0e730af56a34', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chicharrón prensado', 'g', 'carnes', '100.0000', 'default'),
-('5268568b-3d45-535f-9197-4b2f1873700e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Queso Oaxaca', 'g', 'lácteos', '100.0000', 'default'),
-('affa5040-ab63-5092-b0a3-30bc0ef36e9b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Queso fresco', 'g', 'lácteos', '100.0000', 'default'),
-('7b040746-ab43-57dc-b6cc-bdb01f8ce4a4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Crema', 'ml', 'lácteos', '100.0000', 'default'),
-('8909ca22-343d-594f-beb4-71f74ba0b761', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Leche entera', 'ml', 'lácteos', '100.0000', 'default'),
-('ee6a58ea-5d52-52f8-8b8a-c4dd42d40664', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Huevo', 'pza', 'lácteos', '100.0000', 'default'),
-('67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Piña', 'g', 'fruta', '60.0000', 'measured'),
-('9342bb49-51d8-55b9-843f-f010e898da4f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cebolla blanca', 'g', 'verdura', '90.0000', 'measured'),
-('2818d398-da2f-5c39-af3b-d3e406add87a', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cilantro', 'g', 'verdura', '70.0000', 'measured'),
-('55f1c327-0de1-591c-bbaf-a5a164927de9', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Limón', 'g', 'fruta', '100.0000', 'default'),
-('d01b40d2-85f2-58c9-93b5-e4ab08393eba', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Aguacate Hass', 'g', 'fruta', '70.0000', 'measured'),
-('8c27e5de-1640-53f0-9fab-3466c4e78776', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Jitomate', 'g', 'verdura', '95.0000', 'measured'),
-('2529744b-b90f-57db-ac4a-eb149e332981', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chile serrano', 'g', 'verdura', '100.0000', 'default'),
-('2ca97cb8-4ef7-5ca7-a6c5-312498ca22d9', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chile jalapeño', 'g', 'verdura', '100.0000', 'default'),
-('ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tomate verde', 'g', 'verdura', '95.0000', 'measured'),
-('e997926d-dcbb-5923-92f6-46b200d936be', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Nopal', 'g', 'verdura', '85.0000', 'measured'),
-('54ff2f60-a54a-5c37-931e-8de4b2f85893', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Papa', 'g', 'verdura', '85.0000', 'measured'),
-('72477b66-a81f-59be-883e-30df73f0199f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Lechuga', 'g', 'verdura', '75.0000', 'measured'),
-('40174ca4-381e-57bd-96d5-e37e01ab90e0', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Rábano', 'g', 'verdura', '85.0000', 'measured'),
-('47da474e-1dcc-5606-a1ab-9415ea614f0a', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Pepino', 'g', 'verdura', '85.0000', 'measured'),
-('cab62455-739d-5ec2-8275-a309ff1d8f5c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Ajo', 'g', 'verdura', '85.0000', 'measured'),
-('9128b056-675f-543e-95ed-85ad474650f3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Champiñón', 'g', 'verdura', '90.0000', 'measured'),
-('ecfe604f-5b40-59f7-a7d3-1cc0657ebd94', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Flor de calabaza', 'g', 'verdura', '80.0000', 'measured'),
-('7b0e7a0a-a8e8-5ea5-ac11-34a7e67ac48e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chile guajillo', 'g', 'abarrotes', '100.0000', 'default'),
-('ca1fb78f-d95b-5355-8177-42033e80cf07', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chile de árbol', 'g', 'abarrotes', '100.0000', 'default'),
-('e87d09c0-72fa-54cc-bb9b-e0704866b6d3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Frijol negro', 'g', 'abarrotes', '100.0000', 'default'),
-('f747c253-9031-5db2-9e92-0b35fc01a882', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Arroz', 'g', 'abarrotes', '100.0000', 'default'),
-('7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tortilla de maíz', 'g', 'tortillería', '100.0000', 'default'),
-('315e696c-f493-569a-83e8-5d6a34493d55', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tortilla de harina', 'g', 'tortillería', '100.0000', 'default'),
-('e4c2d3c2-6d19-5e32-ba7d-af9cc7b2bfb5', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Pan telera', 'pza', 'panadería', '100.0000', 'default'),
-('c14e1bec-89df-5965-86f2-66bc0a8d7acf', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Totopos', 'g', 'tortillería', '100.0000', 'default'),
-('26099fe1-626d-504d-8ddb-90d5343f7d5b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Masa de maíz', 'g', 'tortillería', '100.0000', 'default'),
-('f9e587e5-4209-5899-b406-06ede6de6666', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Aceite vegetal', 'ml', 'abarrotes', '100.0000', 'default'),
-('bc7fdf07-bdac-5476-a080-91912ca41a7c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Manteca de cerdo', 'g', 'abarrotes', '100.0000', 'default'),
-('1fdb4337-7b5f-5479-bd3e-91dbb768d1ae', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Sal', 'g', 'abarrotes', '100.0000', 'default'),
-('31c9177d-9581-50c2-bed4-01574d0c7e74', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Azúcar', 'g', 'abarrotes', '100.0000', 'default'),
-('77f6ba37-c15c-50f5-8179-97228293e7ad', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Canela en raja', 'g', 'abarrotes', '100.0000', 'default'),
-('538b9bf6-509f-5e3a-aa92-a3b558dfe939', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Flor de jamaica', 'g', 'abarrotes', '100.0000', 'default'),
-('0ddbf198-43ef-5d07-ae1b-95a8bf8296b1', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tamarindo', 'g', 'abarrotes', '55.0000', 'measured'),
-('bd3c1e92-0067-5d57-9753-33a50b290a93', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Café molido', 'g', 'abarrotes', '100.0000', 'default'),
-('f4fbc176-37d8-5a07-9501-99a968d2b3d4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Piloncillo', 'g', 'abarrotes', '100.0000', 'default'),
-('08070855-cf5a-52cb-a16e-21d859a83272', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Leche condensada (397 g)', 'pza', 'abarrotes', '100.0000', 'default'),
-('8c83a82c-bff4-5d10-8b4e-b1cf466e76f2', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Coca-Cola 355 ml', 'pza', 'bebidas', '100.0000', 'default'),
-('44bf41b0-7b5c-5c56-bc54-9312d595d117', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Coca-Cola Light 355 ml', 'pza', 'bebidas', '100.0000', 'default'),
-('04919410-127d-5378-890f-2ee8c0dcfdb3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Sprite 355 ml', 'pza', 'bebidas', '100.0000', 'default'),
-('62698f5a-fb38-5b1d-837d-a03cd88da9cc', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Agua mineral 355 ml', 'pza', 'bebidas', '100.0000', 'default'),
-('54d78ad2-e6c4-5c46-bb07-e275d7918715', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Agua natural 600 ml', 'pza', 'bebidas', '100.0000', 'default'),
-('405d9377-6443-5ab1-85a2-5db694b6430c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cerveza Corona 355 ml', 'pza', 'bebidas', '100.0000', 'default'),
-('53a3bc76-13f3-5c6b-a16c-0f1159d7cbef', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cerveza Victoria 355 ml', 'pza', 'bebidas', '100.0000', 'default'),
-('230db20a-30e2-5a96-87a0-6e2a2e9eed6c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Clamato 946 ml', 'pza', 'bebidas', '100.0000', 'default'),
-('e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Salsa verde (preparada)', 'g', 'preparados', '100.0000', 'default');
+insert into public.ingredient (id, tenant_id, name, base_unit, category, default_yield_pct, yield_source, is_prepared, default_supplier_id) values
+('356dfff4-d912-542b-b8b0-8ae42068eb7e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Carne al pastor (adobada)', 'g', 'carnes', '92.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('087dcd5c-41dc-5c06-986e-6d558ac6e593', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Bistec de res', 'g', 'carnes', '88.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Suadero', 'g', 'carnes', '85.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('fbec1c62-0a4e-5537-9b17-5f57eab8e610', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Longaniza', 'g', 'carnes', '90.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('0a7f7079-08bc-585b-8800-01e2b40ddb90', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chorizo', 'g', 'carnes', '90.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('2517481f-d12d-53bf-903f-f2126568e12e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Pechuga de pollo', 'g', 'carnes', '90.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('cb6b06f4-fbbb-5bb7-b12c-c12600d4c19c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Costilla de res', 'g', 'carnes', '70.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('2e957c8c-8bed-5e8b-815a-68d743c4ba7e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cabeza de res', 'g', 'carnes', '80.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('f90e5549-e6a0-5cbe-8421-19f13b72606e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tripa de res', 'g', 'carnes', '75.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('864b56bd-fd75-5ca4-b3cd-3f0f14504741', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Lengua de res', 'g', 'carnes', '80.0000', 'measured', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('e8c60d48-e84b-5822-b2e8-0e730af56a34', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chicharrón prensado', 'g', 'carnes', '100.0000', 'default', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('5268568b-3d45-535f-9197-4b2f1873700e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Queso Oaxaca', 'g', 'lácteos', '100.0000', 'default', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('affa5040-ab63-5092-b0a3-30bc0ef36e9b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Queso fresco', 'g', 'lácteos', '100.0000', 'default', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('7b040746-ab43-57dc-b6cc-bdb01f8ce4a4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Crema', 'ml', 'lácteos', '100.0000', 'default', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('8909ca22-343d-594f-beb4-71f74ba0b761', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Leche entera', 'ml', 'lácteos', '100.0000', 'default', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('ee6a58ea-5d52-52f8-8b8a-c4dd42d40664', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Huevo', 'pza', 'lácteos', '100.0000', 'default', false, '54f37bf2-0d8d-5500-8e6b-69127b7e5362'),
+('67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Piña', 'g', 'fruta', '60.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('9342bb49-51d8-55b9-843f-f010e898da4f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cebolla blanca', 'g', 'verdura', '90.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('2818d398-da2f-5c39-af3b-d3e406add87a', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cilantro', 'g', 'verdura', '70.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('55f1c327-0de1-591c-bbaf-a5a164927de9', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Limón', 'g', 'fruta', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('d01b40d2-85f2-58c9-93b5-e4ab08393eba', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Aguacate Hass', 'g', 'fruta', '70.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('8c27e5de-1640-53f0-9fab-3466c4e78776', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Jitomate', 'g', 'verdura', '95.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('2529744b-b90f-57db-ac4a-eb149e332981', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chile serrano', 'g', 'verdura', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('2ca97cb8-4ef7-5ca7-a6c5-312498ca22d9', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chile jalapeño', 'g', 'verdura', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tomate verde', 'g', 'verdura', '95.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('e997926d-dcbb-5923-92f6-46b200d936be', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Nopal', 'g', 'verdura', '85.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('54ff2f60-a54a-5c37-931e-8de4b2f85893', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Papa', 'g', 'verdura', '85.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('72477b66-a81f-59be-883e-30df73f0199f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Lechuga', 'g', 'verdura', '75.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('40174ca4-381e-57bd-96d5-e37e01ab90e0', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Rábano', 'g', 'verdura', '85.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('47da474e-1dcc-5606-a1ab-9415ea614f0a', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Pepino', 'g', 'verdura', '85.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('cab62455-739d-5ec2-8275-a309ff1d8f5c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Ajo', 'g', 'verdura', '85.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('9128b056-675f-543e-95ed-85ad474650f3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Champiñón', 'g', 'verdura', '90.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('ecfe604f-5b40-59f7-a7d3-1cc0657ebd94', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Flor de calabaza', 'g', 'verdura', '80.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('7b0e7a0a-a8e8-5ea5-ac11-34a7e67ac48e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chile guajillo', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('ca1fb78f-d95b-5355-8177-42033e80cf07', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Chile de árbol', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('e87d09c0-72fa-54cc-bb9b-e0704866b6d3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Frijol negro', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('f747c253-9031-5db2-9e92-0b35fc01a882', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Arroz', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tortilla de maíz', 'g', 'tortillería', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('315e696c-f493-569a-83e8-5d6a34493d55', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tortilla de harina', 'g', 'tortillería', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('e4c2d3c2-6d19-5e32-ba7d-af9cc7b2bfb5', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Pan telera', 'pza', 'panadería', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('c14e1bec-89df-5965-86f2-66bc0a8d7acf', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Totopos', 'g', 'tortillería', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('26099fe1-626d-504d-8ddb-90d5343f7d5b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Masa de maíz', 'g', 'tortillería', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('f9e587e5-4209-5899-b406-06ede6de6666', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Aceite vegetal', 'ml', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('bc7fdf07-bdac-5476-a080-91912ca41a7c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Manteca de cerdo', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('1fdb4337-7b5f-5479-bd3e-91dbb768d1ae', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Sal', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('31c9177d-9581-50c2-bed4-01574d0c7e74', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Azúcar', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('77f6ba37-c15c-50f5-8179-97228293e7ad', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Canela en raja', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('538b9bf6-509f-5e3a-aa92-a3b558dfe939', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Flor de jamaica', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('0ddbf198-43ef-5d07-ae1b-95a8bf8296b1', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tamarindo', 'g', 'abarrotes', '55.0000', 'measured', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('bd3c1e92-0067-5d57-9753-33a50b290a93', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Café molido', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('f4fbc176-37d8-5a07-9501-99a968d2b3d4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Piloncillo', 'g', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('08070855-cf5a-52cb-a16e-21d859a83272', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Leche condensada (397 g)', 'pza', 'abarrotes', '100.0000', 'default', false, 'cb708dbd-29bf-5d69-a23a-d07bcac30dee'),
+('8c83a82c-bff4-5d10-8b4e-b1cf466e76f2', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Coca-Cola 355 ml', 'pza', 'bebidas', '100.0000', 'default', false, 'e3287b40-c0d7-5297-93e1-f7beb8943507'),
+('44bf41b0-7b5c-5c56-bc54-9312d595d117', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Coca-Cola Light 355 ml', 'pza', 'bebidas', '100.0000', 'default', false, 'e3287b40-c0d7-5297-93e1-f7beb8943507'),
+('04919410-127d-5378-890f-2ee8c0dcfdb3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Sprite 355 ml', 'pza', 'bebidas', '100.0000', 'default', false, 'e3287b40-c0d7-5297-93e1-f7beb8943507'),
+('62698f5a-fb38-5b1d-837d-a03cd88da9cc', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Agua mineral 355 ml', 'pza', 'bebidas', '100.0000', 'default', false, 'e3287b40-c0d7-5297-93e1-f7beb8943507'),
+('54d78ad2-e6c4-5c46-bb07-e275d7918715', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Agua natural 600 ml', 'pza', 'bebidas', '100.0000', 'default', false, 'e3287b40-c0d7-5297-93e1-f7beb8943507'),
+('405d9377-6443-5ab1-85a2-5db694b6430c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cerveza Corona 355 ml', 'pza', 'bebidas', '100.0000', 'default', false, 'e3287b40-c0d7-5297-93e1-f7beb8943507'),
+('53a3bc76-13f3-5c6b-a16c-0f1159d7cbef', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Cerveza Victoria 355 ml', 'pza', 'bebidas', '100.0000', 'default', false, 'e3287b40-c0d7-5297-93e1-f7beb8943507'),
+('230db20a-30e2-5a96-87a0-6e2a2e9eed6c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Clamato 946 ml', 'pza', 'bebidas', '100.0000', 'default', false, 'e3287b40-c0d7-5297-93e1-f7beb8943507'),
+('e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Salsa verde (preparada)', 'g', 'preparados', '100.0000', 'default', true, null);
 
 -- unit_conversion: 2 rows
 insert into public.unit_conversion (id, tenant_id, ingredient_id, from_unit, to_unit, factor) values
@@ -5265,84 +5265,84 @@ insert into public.unit_conversion (id, tenant_id, ingredient_id, from_unit, to_
 ('d490c4b2-817b-59de-b612-b0fb8dfa466d', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 'l', 'ml', '1000.0000000000');
 
 -- purchase_doc: 5 rows
-insert into public.purchase_doc (id, tenant_id, supplier_id, kind, cfdi_uuid, issued_at, subtotal, total) values
-('a5e3ca67-0220-5268-96a4-2167966e1131', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb708dbd-29bf-5d69-a23a-d07bcac30dee', 'nota_photo', null, '2026-08-01T08:30:00-06:00', 2466800, 2466800),
-('fa65ded0-b6f4-5735-9d1e-0b7c24797468', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e3287b40-c0d7-5297-93e1-f7beb8943507', 'cfdi', '7C93502D-6BD9-5D6D-B5F6-D582EC3FBC08', '2026-08-01T08:30:00-06:00', 652800, 757248),
-('6f24f2fa-a922-5a4b-bf2e-0f84d381b906', '03299e41-28bd-5779-bcc6-0e5e76580fad', '54f37bf2-0d8d-5500-8e6b-69127b7e5362', 'cfdi', 'D7BCEAB9-1124-5C58-88CB-A64B3FA86847', '2026-08-01T08:30:00-06:00', 2250400, 2610464),
-('7219369a-5eec-50ff-8f8e-a358ab9dc45e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '54f37bf2-0d8d-5500-8e6b-69127b7e5362', 'cfdi', 'B1FD974D-A834-5EB4-91B6-71971C6989D1', '2026-09-21T08:30:00-06:00', 195000, 226200),
-('826b9111-bfcd-5537-94e5-0fdb859a2728', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb708dbd-29bf-5d69-a23a-d07bcac30dee', 'nota_photo', null, '2026-09-28T08:30:00-06:00', 89000, 89000);
+insert into public.purchase_doc (id, tenant_id, supplier_id, kind, cfdi_uuid, issued_at, subtotal, total, status) values
+('a5e3ca67-0220-5268-96a4-2167966e1131', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb708dbd-29bf-5d69-a23a-d07bcac30dee', 'nota_photo', null, '2026-08-01T08:30:00-06:00', 2466800, 2466800, 'confirmed'),
+('fa65ded0-b6f4-5735-9d1e-0b7c24797468', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e3287b40-c0d7-5297-93e1-f7beb8943507', 'cfdi', '7C93502D-6BD9-5D6D-B5F6-D582EC3FBC08', '2026-08-01T08:30:00-06:00', 652800, 757248, 'confirmed'),
+('6f24f2fa-a922-5a4b-bf2e-0f84d381b906', '03299e41-28bd-5779-bcc6-0e5e76580fad', '54f37bf2-0d8d-5500-8e6b-69127b7e5362', 'cfdi', 'D7BCEAB9-1124-5C58-88CB-A64B3FA86847', '2026-08-01T08:30:00-06:00', 2250400, 2610464, 'confirmed'),
+('7219369a-5eec-50ff-8f8e-a358ab9dc45e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '54f37bf2-0d8d-5500-8e6b-69127b7e5362', 'cfdi', 'B1FD974D-A834-5EB4-91B6-71971C6989D1', '2026-09-21T08:30:00-06:00', 195000, 226200, 'confirmed'),
+('826b9111-bfcd-5537-94e5-0fdb859a2728', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb708dbd-29bf-5d69-a23a-d07bcac30dee', 'nota_photo', null, '2026-09-28T08:30:00-06:00', 89000, 89000, 'confirmed');
 
 -- purchase_line: 62 rows
-insert into public.purchase_line (id, tenant_id, purchase_doc_id, description, qty, unit, unit_price_net, ingredient_id) values
-('48eb96fb-5dd2-5b4c-80e5-b34f3f8b3b1b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PIÑA', '10.000000', 'KG', '22.000000', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3'),
-('ea962411-f364-512f-a2d0-e836ff8c3dc3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CEBOLLA BLANCA', '10.000000', 'KG', '24.000000', '9342bb49-51d8-55b9-843f-f010e898da4f'),
-('45e7ffe0-8b24-5fa9-9bd0-07314fd80b5e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CILANTRO', '10.000000', 'KG', '40.000000', '2818d398-da2f-5c39-af3b-d3e406add87a'),
-('e7422332-2f81-5535-92c7-15ed572563ea', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'LIMÓN', '10.000000', 'KG', '35.000000', '55f1c327-0de1-591c-bbaf-a5a164927de9'),
-('3dcd0c7d-ba94-57d1-b9a5-3b12cf154530', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'AGUACATE HASS', '10.000000', 'KG', '55.000000', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba'),
-('fa2754e4-83cb-55d7-a544-732d298a3d45', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'JITOMATE', '10.000000', 'KG', '28.000000', '8c27e5de-1640-53f0-9fab-3466c4e78776'),
-('02b00a6b-c623-50a1-8f69-463d074ee982', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHILE SERRANO', '10.000000', 'KG', '45.000000', '2529744b-b90f-57db-ac4a-eb149e332981'),
-('c7f581cf-e965-5c0f-933d-1d2eb299e26c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHILE JALAPEÑO', '10.000000', 'KG', '38.000000', '2ca97cb8-4ef7-5ca7-a6c5-312498ca22d9'),
-('ed64dd42-b3b8-54e2-bba7-fc615a95c432', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TOMATE VERDE', '10.000000', 'KG', '26.000000', 'ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e'),
-('59935df5-e2da-537e-a97e-9c6717c8959b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'NOPAL', '10.000000', 'KG', '18.000000', 'e997926d-dcbb-5923-92f6-46b200d936be'),
-('860bd94a-8d35-5707-821d-d7db380def46', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PAPA', '10.000000', 'KG', '22.000000', '54ff2f60-a54a-5c37-931e-8de4b2f85893'),
-('16207a5c-eda3-5bf9-8b9f-232466ab5553', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'LECHUGA', '10.000000', 'KG', '30.000000', '72477b66-a81f-59be-883e-30df73f0199f'),
-('cc10a2da-b441-541a-a836-02906909625f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'RÁBANO', '10.000000', 'KG', '20.000000', '40174ca4-381e-57bd-96d5-e37e01ab90e0'),
-('ad3a68c2-0261-582a-b215-7f988a69e0e4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PEPINO', '10.000000', 'KG', '18.000000', '47da474e-1dcc-5606-a1ab-9415ea614f0a'),
-('8e1b35ef-b67f-5fdc-ab34-350670fce352', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'AJO', '10.000000', 'KG', '90.000000', 'cab62455-739d-5ec2-8275-a309ff1d8f5c'),
-('131b39f7-1ded-581f-9695-9ef6bbcd81f2', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHAMPIÑÓN', '10.000000', 'KG', '70.000000', '9128b056-675f-543e-95ed-85ad474650f3'),
-('69eaa5d1-9e78-5699-91f8-49de0732c2fe', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'FLOR DE CALABAZA', '10.000000', 'KG', '120.000000', 'ecfe604f-5b40-59f7-a7d3-1cc0657ebd94'),
-('0609f211-61a8-58c2-8f8c-1ee6cc7bffe4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHILE GUAJILLO', '10.000000', 'KG', '160.000000', '7b0e7a0a-a8e8-5ea5-ac11-34a7e67ac48e'),
-('91cbdbb4-74d1-568e-aa3c-5d1e2b48f1f3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHILE DE ÁRBOL', '10.000000', 'KG', '220.000000', 'ca1fb78f-d95b-5355-8177-42033e80cf07'),
-('f0d8d2a1-0527-5870-803d-0777f55fd3b6', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'FRIJOL NEGRO', '10.000000', 'KG', '32.000000', 'e87d09c0-72fa-54cc-bb9b-e0704866b6d3'),
-('dff7a0cb-d4e5-5b0f-adb6-367697fd6a58', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'ARROZ', '10.000000', 'KG', '26.000000', 'f747c253-9031-5db2-9e92-0b35fc01a882'),
-('44d53180-fb50-578f-b30f-d3f507a5f555', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TORTILLA DE MAÍZ', '10.000000', 'KG', '22.000000', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae'),
-('f1b7e3cc-6094-5753-8985-39cd0e8731e8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TORTILLA DE HARINA', '10.000000', 'KG', '60.000000', '315e696c-f493-569a-83e8-5d6a34493d55'),
-('8b044d2e-7342-59c9-8ecc-e303da28526c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PAN TELERA', '48.000000', 'PZA', '4.000000', 'e4c2d3c2-6d19-5e32-ba7d-af9cc7b2bfb5'),
-('fe6688ce-3327-5d24-b56e-940f7f348f9a', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TOTOPOS', '10.000000', 'KG', '55.000000', 'c14e1bec-89df-5965-86f2-66bc0a8d7acf'),
-('707ea4da-c497-575e-9171-f52719599a69', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'MASA DE MAÍZ', '10.000000', 'KG', '18.000000', '26099fe1-626d-504d-8ddb-90d5343f7d5b'),
-('712857d6-f026-5dce-b937-9d77d136d136', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'ACEITE VEGETAL', '10.000000', 'L', '45.000000', 'f9e587e5-4209-5899-b406-06ede6de6666'),
-('5790a1d7-dd5f-5317-b19e-851741888cab', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'MANTECA DE CERDO', '10.000000', 'KG', '55.000000', 'bc7fdf07-bdac-5476-a080-91912ca41a7c'),
-('35fbbe5e-1325-5ea3-a4bf-929f0b1eee7b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'SAL', '10.000000', 'KG', '12.000000', '1fdb4337-7b5f-5479-bd3e-91dbb768d1ae'),
-('9b9dd0b6-6a83-53f7-8d6a-ba67d5ee74ba', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'AZÚCAR', '10.000000', 'KG', '28.000000', '31c9177d-9581-50c2-bed4-01574d0c7e74'),
-('f5d1e8aa-a3ba-515f-ba7e-d49acc29ee8e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CANELA EN RAJA', '10.000000', 'KG', '300.000000', '77f6ba37-c15c-50f5-8179-97228293e7ad'),
-('ff5a438a-5460-5998-8cb3-a6741199dd3b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'FLOR DE JAMAICA', '10.000000', 'KG', '180.000000', '538b9bf6-509f-5e3a-aa92-a3b558dfe939'),
-('b4997170-cb4e-5fb1-87ad-c794b967a5aa', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TAMARINDO', '10.000000', 'KG', '60.000000', '0ddbf198-43ef-5d07-ae1b-95a8bf8296b1'),
-('6526a005-bc41-51f1-b5d2-888351dfd335', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CAFÉ MOLIDO', '10.000000', 'KG', '280.000000', 'bd3c1e92-0067-5d57-9753-33a50b290a93'),
-('131c9ecb-303c-58e2-8eb7-b0102b72d964', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PILONCILLO', '10.000000', 'KG', '40.000000', 'f4fbc176-37d8-5a07-9501-99a968d2b3d4'),
-('1378f8f3-b751-58bb-b61d-91d9cc339235', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'LECHE CONDENSADA (397 G)', '48.000000', 'PZA', '32.000000', '08070855-cf5a-52cb-a16e-21d859a83272'),
-('cb639def-5aa9-545b-9c83-c41babf2f8bd', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'COCA-COLA 355 ML', '48.000000', 'PZA', '14.000000', '8c83a82c-bff4-5d10-8b4e-b1cf466e76f2'),
-('2d92f393-904f-588c-ad8d-162169ad239f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'COCA-COLA LIGHT 355 ML', '48.000000', 'PZA', '14.000000', '44bf41b0-7b5c-5c56-bc54-9312d595d117'),
-('5e9c8ee8-0a9c-5fe1-a538-52fa54101839', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'SPRITE 355 ML', '48.000000', 'PZA', '13.000000', '04919410-127d-5378-890f-2ee8c0dcfdb3'),
-('53c7969c-dd9d-5077-92dd-41093f14cbc8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'AGUA MINERAL 355 ML', '48.000000', 'PZA', '12.000000', '62698f5a-fb38-5b1d-837d-a03cd88da9cc'),
-('91fa00c7-af78-5133-ba0a-98ae6648811e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'AGUA NATURAL 600 ML', '48.000000', 'PZA', '6.000000', '54d78ad2-e6c4-5c46-bb07-e275d7918715'),
-('53e77690-9b0e-56e6-a82c-308b4a675544', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'CERVEZA CORONA 355 ML', '48.000000', 'PZA', '18.000000', '405d9377-6443-5ab1-85a2-5db694b6430c'),
-('fba0694b-1c3d-548b-917f-f315ef527c98', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'CERVEZA VICTORIA 355 ML', '48.000000', 'PZA', '17.000000', '53a3bc76-13f3-5c6b-a16c-0f1159d7cbef'),
-('efcb32bc-370f-52bd-9561-75998f799843', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'CLAMATO 946 ML', '48.000000', 'PZA', '42.000000', '230db20a-30e2-5a96-87a0-6e2a2e9eed6c'),
-('6cd964fc-1eec-502e-98fe-decbb17cd50e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CARNE AL PASTOR (ADOBADA)', '10.000000', 'KG', '170.000000', '356dfff4-d912-542b-b8b0-8ae42068eb7e'),
-('225c0fd3-a70a-502c-abda-ac693882f8e8', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'BISTEC DE RES', '10.000000', 'KG', '210.000000', '087dcd5c-41dc-5c06-986e-6d558ac6e593'),
-('77f8a0a6-8536-55fc-8699-ca463efa77d1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'SUADERO', '10.000000', 'KG', '185.000000', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53'),
-('48b87d3d-d051-5d5b-a05c-1941697e2a3e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'LONGANIZA', '10.000000', 'KG', '130.000000', 'fbec1c62-0a4e-5537-9b17-5f57eab8e610'),
-('f4316a52-9eaf-56d9-9246-a34f1b251898', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CHORIZO', '10.000000', 'KG', '120.000000', '0a7f7079-08bc-585b-8800-01e2b40ddb90'),
-('e4cc89e5-859b-5f39-889d-0703b28fc91b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'PECHUGA DE POLLO', '10.000000', 'KG', '115.000000', '2517481f-d12d-53bf-903f-f2126568e12e'),
-('d310ed53-4726-5b2f-bb0a-208a71247244', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'COSTILLA DE RES', '10.000000', 'KG', '240.000000', 'cb6b06f4-fbbb-5bb7-b12c-c12600d4c19c'),
-('f6f032dc-ecd6-57aa-9a40-22969622393f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CABEZA DE RES', '10.000000', 'KG', '150.000000', '2e957c8c-8bed-5e8b-815a-68d743c4ba7e'),
-('4878d8f6-7ff1-5c1e-8485-2d7ed874d66a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'TRIPA DE RES', '10.000000', 'KG', '140.000000', 'f90e5549-e6a0-5cbe-8421-19f13b72606e'),
-('178a1831-b6e7-5352-b459-2b353f61a751', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'LENGUA DE RES', '10.000000', 'KG', '260.000000', '864b56bd-fd75-5ca4-b3cd-3f0f14504741'),
-('e5e90baa-d7fb-5210-8595-6ecb421a5144', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CHICHARRÓN PRENSADO', '10.000000', 'KG', '180.000000', 'e8c60d48-e84b-5822-b2e8-0e730af56a34'),
-('6d0e7741-a3db-55d2-ad83-b1aba73e6ff5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'QUESO OAXACA', '10.000000', 'KG', '140.000000', '5268568b-3d45-535f-9197-4b2f1873700e'),
-('e8bb7a8a-8dcb-5a37-9f18-61edffc00369', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'QUESO FRESCO', '10.000000', 'KG', '110.000000', 'affa5040-ab63-5092-b0a3-30bc0ef36e9b'),
-('271e4a88-d303-5cb5-ad72-82ee1728eaa1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CREMA', '10.000000', 'L', '60.000000', '7b040746-ab43-57dc-b6cc-bdb01f8ce4a4'),
-('3ceec822-171b-5fdf-b022-0780252273ee', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'LECHE ENTERA', '10.000000', 'L', '26.000000', '8909ca22-343d-594f-beb4-71f74ba0b761'),
-('78647f97-c744-5b14-a4d4-5d5489757510', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'HUEVO', '48.000000', 'PZA', '3.000000', 'ee6a58ea-5d52-52f8-8b8a-c4dd42d40664'),
-('08291a3f-997a-5dad-92f2-d4dcef6e8a69', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7219369a-5eec-50ff-8f8e-a358ab9dc45e', 'CARNE AL PASTOR (ADOBADA)', '10.000000', 'KG', '195.000000', '356dfff4-d912-542b-b8b0-8ae42068eb7e'),
-('5e9760e4-7f9d-58ec-954e-562f051a8469', '03299e41-28bd-5779-bcc6-0e5e76580fad', '826b9111-bfcd-5537-94e5-0fdb859a2728', 'AGUACATE HASS', '10.000000', 'KG', '89.000000', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba');
+insert into public.purchase_line (id, tenant_id, purchase_doc_id, description, qty, unit, unit_price_net, ingredient_id, match) values
+('48eb96fb-5dd2-5b4c-80e5-b34f3f8b3b1b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PIÑA', '10.000000', 'KG', '22.000000', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', 'matched'),
+('ea962411-f364-512f-a2d0-e836ff8c3dc3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CEBOLLA BLANCA', '10.000000', 'KG', '24.000000', '9342bb49-51d8-55b9-843f-f010e898da4f', 'matched'),
+('45e7ffe0-8b24-5fa9-9bd0-07314fd80b5e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CILANTRO', '10.000000', 'KG', '40.000000', '2818d398-da2f-5c39-af3b-d3e406add87a', 'matched'),
+('e7422332-2f81-5535-92c7-15ed572563ea', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'LIMÓN', '10.000000', 'KG', '35.000000', '55f1c327-0de1-591c-bbaf-a5a164927de9', 'matched'),
+('3dcd0c7d-ba94-57d1-b9a5-3b12cf154530', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'AGUACATE HASS', '10.000000', 'KG', '55.000000', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', 'matched'),
+('fa2754e4-83cb-55d7-a544-732d298a3d45', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'JITOMATE', '10.000000', 'KG', '28.000000', '8c27e5de-1640-53f0-9fab-3466c4e78776', 'matched'),
+('02b00a6b-c623-50a1-8f69-463d074ee982', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHILE SERRANO', '10.000000', 'KG', '45.000000', '2529744b-b90f-57db-ac4a-eb149e332981', 'matched'),
+('c7f581cf-e965-5c0f-933d-1d2eb299e26c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHILE JALAPEÑO', '10.000000', 'KG', '38.000000', '2ca97cb8-4ef7-5ca7-a6c5-312498ca22d9', 'matched'),
+('ed64dd42-b3b8-54e2-bba7-fc615a95c432', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TOMATE VERDE', '10.000000', 'KG', '26.000000', 'ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e', 'matched'),
+('59935df5-e2da-537e-a97e-9c6717c8959b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'NOPAL', '10.000000', 'KG', '18.000000', 'e997926d-dcbb-5923-92f6-46b200d936be', 'matched'),
+('860bd94a-8d35-5707-821d-d7db380def46', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PAPA', '10.000000', 'KG', '22.000000', '54ff2f60-a54a-5c37-931e-8de4b2f85893', 'matched'),
+('16207a5c-eda3-5bf9-8b9f-232466ab5553', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'LECHUGA', '10.000000', 'KG', '30.000000', '72477b66-a81f-59be-883e-30df73f0199f', 'matched'),
+('cc10a2da-b441-541a-a836-02906909625f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'RÁBANO', '10.000000', 'KG', '20.000000', '40174ca4-381e-57bd-96d5-e37e01ab90e0', 'matched'),
+('ad3a68c2-0261-582a-b215-7f988a69e0e4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PEPINO', '10.000000', 'KG', '18.000000', '47da474e-1dcc-5606-a1ab-9415ea614f0a', 'matched'),
+('8e1b35ef-b67f-5fdc-ab34-350670fce352', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'AJO', '10.000000', 'KG', '90.000000', 'cab62455-739d-5ec2-8275-a309ff1d8f5c', 'matched'),
+('131b39f7-1ded-581f-9695-9ef6bbcd81f2', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHAMPIÑÓN', '10.000000', 'KG', '70.000000', '9128b056-675f-543e-95ed-85ad474650f3', 'matched'),
+('69eaa5d1-9e78-5699-91f8-49de0732c2fe', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'FLOR DE CALABAZA', '10.000000', 'KG', '120.000000', 'ecfe604f-5b40-59f7-a7d3-1cc0657ebd94', 'matched'),
+('0609f211-61a8-58c2-8f8c-1ee6cc7bffe4', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHILE GUAJILLO', '10.000000', 'KG', '160.000000', '7b0e7a0a-a8e8-5ea5-ac11-34a7e67ac48e', 'matched'),
+('91cbdbb4-74d1-568e-aa3c-5d1e2b48f1f3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CHILE DE ÁRBOL', '10.000000', 'KG', '220.000000', 'ca1fb78f-d95b-5355-8177-42033e80cf07', 'matched'),
+('f0d8d2a1-0527-5870-803d-0777f55fd3b6', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'FRIJOL NEGRO', '10.000000', 'KG', '32.000000', 'e87d09c0-72fa-54cc-bb9b-e0704866b6d3', 'matched'),
+('dff7a0cb-d4e5-5b0f-adb6-367697fd6a58', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'ARROZ', '10.000000', 'KG', '26.000000', 'f747c253-9031-5db2-9e92-0b35fc01a882', 'matched'),
+('44d53180-fb50-578f-b30f-d3f507a5f555', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TORTILLA DE MAÍZ', '10.000000', 'KG', '22.000000', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', 'matched'),
+('f1b7e3cc-6094-5753-8985-39cd0e8731e8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TORTILLA DE HARINA', '10.000000', 'KG', '60.000000', '315e696c-f493-569a-83e8-5d6a34493d55', 'matched'),
+('8b044d2e-7342-59c9-8ecc-e303da28526c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PAN TELERA', '48.000000', 'PZA', '4.000000', 'e4c2d3c2-6d19-5e32-ba7d-af9cc7b2bfb5', 'matched'),
+('fe6688ce-3327-5d24-b56e-940f7f348f9a', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TOTOPOS', '10.000000', 'KG', '55.000000', 'c14e1bec-89df-5965-86f2-66bc0a8d7acf', 'matched'),
+('707ea4da-c497-575e-9171-f52719599a69', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'MASA DE MAÍZ', '10.000000', 'KG', '18.000000', '26099fe1-626d-504d-8ddb-90d5343f7d5b', 'matched'),
+('712857d6-f026-5dce-b937-9d77d136d136', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'ACEITE VEGETAL', '10.000000', 'L', '45.000000', 'f9e587e5-4209-5899-b406-06ede6de6666', 'matched'),
+('5790a1d7-dd5f-5317-b19e-851741888cab', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'MANTECA DE CERDO', '10.000000', 'KG', '55.000000', 'bc7fdf07-bdac-5476-a080-91912ca41a7c', 'matched'),
+('35fbbe5e-1325-5ea3-a4bf-929f0b1eee7b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'SAL', '10.000000', 'KG', '12.000000', '1fdb4337-7b5f-5479-bd3e-91dbb768d1ae', 'matched'),
+('9b9dd0b6-6a83-53f7-8d6a-ba67d5ee74ba', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'AZÚCAR', '10.000000', 'KG', '28.000000', '31c9177d-9581-50c2-bed4-01574d0c7e74', 'matched'),
+('f5d1e8aa-a3ba-515f-ba7e-d49acc29ee8e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CANELA EN RAJA', '10.000000', 'KG', '300.000000', '77f6ba37-c15c-50f5-8179-97228293e7ad', 'matched'),
+('ff5a438a-5460-5998-8cb3-a6741199dd3b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'FLOR DE JAMAICA', '10.000000', 'KG', '180.000000', '538b9bf6-509f-5e3a-aa92-a3b558dfe939', 'matched'),
+('b4997170-cb4e-5fb1-87ad-c794b967a5aa', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'TAMARINDO', '10.000000', 'KG', '60.000000', '0ddbf198-43ef-5d07-ae1b-95a8bf8296b1', 'matched'),
+('6526a005-bc41-51f1-b5d2-888351dfd335', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'CAFÉ MOLIDO', '10.000000', 'KG', '280.000000', 'bd3c1e92-0067-5d57-9753-33a50b290a93', 'matched'),
+('131c9ecb-303c-58e2-8eb7-b0102b72d964', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'PILONCILLO', '10.000000', 'KG', '40.000000', 'f4fbc176-37d8-5a07-9501-99a968d2b3d4', 'matched'),
+('1378f8f3-b751-58bb-b61d-91d9cc339235', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a5e3ca67-0220-5268-96a4-2167966e1131', 'LECHE CONDENSADA (397 G)', '48.000000', 'PZA', '32.000000', '08070855-cf5a-52cb-a16e-21d859a83272', 'matched'),
+('cb639def-5aa9-545b-9c83-c41babf2f8bd', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'COCA-COLA 355 ML', '48.000000', 'PZA', '14.000000', '8c83a82c-bff4-5d10-8b4e-b1cf466e76f2', 'matched'),
+('2d92f393-904f-588c-ad8d-162169ad239f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'COCA-COLA LIGHT 355 ML', '48.000000', 'PZA', '14.000000', '44bf41b0-7b5c-5c56-bc54-9312d595d117', 'matched'),
+('5e9c8ee8-0a9c-5fe1-a538-52fa54101839', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'SPRITE 355 ML', '48.000000', 'PZA', '13.000000', '04919410-127d-5378-890f-2ee8c0dcfdb3', 'matched'),
+('53c7969c-dd9d-5077-92dd-41093f14cbc8', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'AGUA MINERAL 355 ML', '48.000000', 'PZA', '12.000000', '62698f5a-fb38-5b1d-837d-a03cd88da9cc', 'matched'),
+('91fa00c7-af78-5133-ba0a-98ae6648811e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'AGUA NATURAL 600 ML', '48.000000', 'PZA', '6.000000', '54d78ad2-e6c4-5c46-bb07-e275d7918715', 'matched'),
+('53e77690-9b0e-56e6-a82c-308b4a675544', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'CERVEZA CORONA 355 ML', '48.000000', 'PZA', '18.000000', '405d9377-6443-5ab1-85a2-5db694b6430c', 'matched'),
+('fba0694b-1c3d-548b-917f-f315ef527c98', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'CERVEZA VICTORIA 355 ML', '48.000000', 'PZA', '17.000000', '53a3bc76-13f3-5c6b-a16c-0f1159d7cbef', 'matched'),
+('efcb32bc-370f-52bd-9561-75998f799843', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'CLAMATO 946 ML', '48.000000', 'PZA', '42.000000', '230db20a-30e2-5a96-87a0-6e2a2e9eed6c', 'matched'),
+('6cd964fc-1eec-502e-98fe-decbb17cd50e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CARNE AL PASTOR (ADOBADA)', '10.000000', 'KG', '170.000000', '356dfff4-d912-542b-b8b0-8ae42068eb7e', 'matched'),
+('225c0fd3-a70a-502c-abda-ac693882f8e8', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'BISTEC DE RES', '10.000000', 'KG', '210.000000', '087dcd5c-41dc-5c06-986e-6d558ac6e593', 'matched'),
+('77f8a0a6-8536-55fc-8699-ca463efa77d1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'SUADERO', '10.000000', 'KG', '185.000000', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', 'matched'),
+('48b87d3d-d051-5d5b-a05c-1941697e2a3e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'LONGANIZA', '10.000000', 'KG', '130.000000', 'fbec1c62-0a4e-5537-9b17-5f57eab8e610', 'matched'),
+('f4316a52-9eaf-56d9-9246-a34f1b251898', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CHORIZO', '10.000000', 'KG', '120.000000', '0a7f7079-08bc-585b-8800-01e2b40ddb90', 'matched'),
+('e4cc89e5-859b-5f39-889d-0703b28fc91b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'PECHUGA DE POLLO', '10.000000', 'KG', '115.000000', '2517481f-d12d-53bf-903f-f2126568e12e', 'matched'),
+('d310ed53-4726-5b2f-bb0a-208a71247244', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'COSTILLA DE RES', '10.000000', 'KG', '240.000000', 'cb6b06f4-fbbb-5bb7-b12c-c12600d4c19c', 'matched'),
+('f6f032dc-ecd6-57aa-9a40-22969622393f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CABEZA DE RES', '10.000000', 'KG', '150.000000', '2e957c8c-8bed-5e8b-815a-68d743c4ba7e', 'matched'),
+('4878d8f6-7ff1-5c1e-8485-2d7ed874d66a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'TRIPA DE RES', '10.000000', 'KG', '140.000000', 'f90e5549-e6a0-5cbe-8421-19f13b72606e', 'matched'),
+('178a1831-b6e7-5352-b459-2b353f61a751', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'LENGUA DE RES', '10.000000', 'KG', '260.000000', '864b56bd-fd75-5ca4-b3cd-3f0f14504741', 'matched'),
+('e5e90baa-d7fb-5210-8595-6ecb421a5144', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CHICHARRÓN PRENSADO', '10.000000', 'KG', '180.000000', 'e8c60d48-e84b-5822-b2e8-0e730af56a34', 'matched'),
+('6d0e7741-a3db-55d2-ad83-b1aba73e6ff5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'QUESO OAXACA', '10.000000', 'KG', '140.000000', '5268568b-3d45-535f-9197-4b2f1873700e', 'matched'),
+('e8bb7a8a-8dcb-5a37-9f18-61edffc00369', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'QUESO FRESCO', '10.000000', 'KG', '110.000000', 'affa5040-ab63-5092-b0a3-30bc0ef36e9b', 'matched'),
+('271e4a88-d303-5cb5-ad72-82ee1728eaa1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'CREMA', '10.000000', 'L', '60.000000', '7b040746-ab43-57dc-b6cc-bdb01f8ce4a4', 'matched'),
+('3ceec822-171b-5fdf-b022-0780252273ee', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'LECHE ENTERA', '10.000000', 'L', '26.000000', '8909ca22-343d-594f-beb4-71f74ba0b761', 'matched'),
+('78647f97-c744-5b14-a4d4-5d5489757510', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'HUEVO', '48.000000', 'PZA', '3.000000', 'ee6a58ea-5d52-52f8-8b8a-c4dd42d40664', 'matched'),
+('08291a3f-997a-5dad-92f2-d4dcef6e8a69', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7219369a-5eec-50ff-8f8e-a358ab9dc45e', 'CARNE AL PASTOR (ADOBADA)', '10.000000', 'KG', '195.000000', '356dfff4-d912-542b-b8b0-8ae42068eb7e', 'matched'),
+('5e9760e4-7f9d-58ec-954e-562f051a8469', '03299e41-28bd-5779-bcc6-0e5e76580fad', '826b9111-bfcd-5537-94e5-0fdb859a2728', 'AGUACATE HASS', '10.000000', 'KG', '89.000000', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', 'matched');
 
--- ingredient_price: 62 rows
+-- ingredient_price: 63 rows
 insert into public.ingredient_price (id, tenant_id, ingredient_id, unit_price_net, effective_from, effective_to, source, source_ref, confidence) values
 ('d8968d8f-d10c-5280-848c-a2084c3e8e5f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '0.170000', '2026-08-01', '2026-09-20', 'cfdi', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'confirmed'),
 ('63ae86d5-bd13-5d50-b316-b40acc3c3518', '03299e41-28bd-5779-bcc6-0e5e76580fad', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '0.195000', '2026-09-21', null, 'cfdi', '7219369a-5eec-50ff-8f8e-a358ab9dc45e', 'confirmed'),
 ('f464853b-8707-5242-9859-8cd4999d1f22', '03299e41-28bd-5779-bcc6-0e5e76580fad', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '0.210000', '2026-08-01', null, 'cfdi', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'confirmed'),
-('ee460d3e-ebab-5bc4-94fe-a189f637e00a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '0.185000', '2026-08-01', null, 'cfdi', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'confirmed'),
+('ee460d3e-ebab-5bc4-94fe-a189f637e00a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '0.185000', '2026-08-01', '2026-11-30', 'cfdi', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'confirmed'),
 ('a87362d0-77ce-5c06-926f-1e1757c8eaab', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fbec1c62-0a4e-5537-9b17-5f57eab8e610', '0.130000', '2026-08-01', null, 'cfdi', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'confirmed'),
 ('4e67a65d-fc11-537f-b319-de155ddf111c', '03299e41-28bd-5779-bcc6-0e5e76580fad', '0a7f7079-08bc-585b-8800-01e2b40ddb90', '0.120000', '2026-08-01', null, 'cfdi', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'confirmed'),
 ('f2b4609b-d372-5df6-b507-00a48183575d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2517481f-d12d-53bf-903f-f2126568e12e', '0.115000', '2026-08-01', null, 'cfdi', '6f24f2fa-a922-5a4b-bf2e-0f84d381b906', 'confirmed'),
@@ -5400,7 +5400,8 @@ insert into public.ingredient_price (id, tenant_id, ingredient_id, unit_price_ne
 ('68002378-02e2-5e41-9e34-fed6c8199395', '03299e41-28bd-5779-bcc6-0e5e76580fad', '54d78ad2-e6c4-5c46-bb07-e275d7918715', '6.000000', '2026-08-01', null, 'cfdi', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'confirmed'),
 ('ea11cb2e-97bf-5020-a422-9ab944996e67', '03299e41-28bd-5779-bcc6-0e5e76580fad', '405d9377-6443-5ab1-85a2-5db694b6430c', '18.000000', '2026-08-01', null, 'cfdi', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'confirmed'),
 ('fef25300-e560-5d2c-a719-569d8ed59b89', '03299e41-28bd-5779-bcc6-0e5e76580fad', '53a3bc76-13f3-5c6b-a16c-0f1159d7cbef', '17.000000', '2026-08-01', null, 'cfdi', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'confirmed'),
-('9732a892-1de3-5cbe-8cba-3664832494d9', '03299e41-28bd-5779-bcc6-0e5e76580fad', '230db20a-30e2-5a96-87a0-6e2a2e9eed6c', '42.000000', '2026-08-01', null, 'cfdi', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'confirmed');
+('9732a892-1de3-5cbe-8cba-3664832494d9', '03299e41-28bd-5779-bcc6-0e5e76580fad', '230db20a-30e2-5a96-87a0-6e2a2e9eed6c', '42.000000', '2026-08-01', null, 'cfdi', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'confirmed'),
+('b9a323c1-3aac-58c3-a5a1-ad86aacda58b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '0.222000', '2026-12-01', null, 'manual', 'dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27', 'confirmed');
 
 -- ingredient_alias: 60 rows
 insert into public.ingredient_alias (id, tenant_id, supplier_id, source_text, ingredient_id) values
@@ -5467,94 +5468,383 @@ insert into public.ingredient_alias (id, tenant_id, supplier_id, source_text, in
 
 -- recipe: 16 rows
 insert into public.recipe (id, tenant_id, produces_ingredient_id, recipe_version, effective_from, yield_qty, status, menu_item_id) values
-('46faac9d-fc08-5876-af8d-6b3b958b52b3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', 1, '2026-08-17', '1000.000000', 'confirmed', null),
-('685360b3-e141-5c71-9180-a95eae3076e6', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', 'f496f051-9f85-5f8a-a4b6-c1a814d37c73'),
-('7f6d19fe-4a30-59d3-ada1-d753115a52ca', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', 'f6fdf947-ec26-5cd9-90c2-4255b53ceae8'),
-('75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', '78384b44-f9b6-59d0-88c6-e8a5ac27de63'),
-('2a508446-6ee2-54d6-9226-83018c571922', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', 'a825d126-082a-5b37-a763-784cbb733ba2'),
-('00b095a0-ac42-5b18-bed4-73eeb49e76f6', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', 'f5fea202-65b8-55a9-81fe-f47369aad159'),
-('277a0f98-2ce3-5b42-b9d7-506e65dc6168', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', 'e6e3bfbc-32bd-5345-aa3b-de89839dd88f'),
-('245cecde-3155-5538-94bf-487b8da72d36', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', '0ff2f280-6ded-5c20-930d-3990303ecdc0'),
-('cb8e8081-7fad-5959-9aae-c6fe479d92c2', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', '7724df82-1a06-5a9b-8bb9-6f56aeba7e37'),
-('c4f7f87c-35f5-500f-9b96-023031c447c4', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', '81404715-16f4-518e-b9e7-07df075161eb'),
-('8741b9b2-6027-50fd-b09b-9ccba0544897', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', '6a076c57-be40-5ece-b48f-4ab124f4e65c'),
-('07ce714f-e85a-53cf-9b35-43f8c2ba02fa', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', '13523ead-5ebf-552d-b723-0701a893c6e4'),
-('571b701b-0db8-5d52-a8b9-2d58e87a081a', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', '88bab77a-1b10-5d6f-bd92-14f28fddb78d'),
-('52294bde-c30b-50e3-a0f1-457e20d7d470', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', '6ad0cd19-1e20-5d83-89d9-f35cb46afd05'),
-('43e6b1f1-770e-58d8-91cd-689f09fdaeae', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', '1ea4dd32-cfd7-50b4-bdb0-3fa128bb154a'),
-('2e23fe10-0963-58f1-849b-63988a709d71', '03299e41-28bd-5779-bcc6-0e5e76580fad', null, 1, '2026-08-17', '1.000000', 'confirmed', 'b55371fc-3a78-55c0-8edc-ed56d117914d');
+('46faac9d-fc08-5876-af8d-6b3b958b52b3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', 1, '2026-08-17', '1000.000000', 'confirmed', default),
+('685360b3-e141-5c71-9180-a95eae3076e6', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', 'f496f051-9f85-5f8a-a4b6-c1a814d37c73'),
+('7f6d19fe-4a30-59d3-ada1-d753115a52ca', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', 'f6fdf947-ec26-5cd9-90c2-4255b53ceae8'),
+('75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', '78384b44-f9b6-59d0-88c6-e8a5ac27de63'),
+('2a508446-6ee2-54d6-9226-83018c571922', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', 'a825d126-082a-5b37-a763-784cbb733ba2'),
+('00b095a0-ac42-5b18-bed4-73eeb49e76f6', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', 'f5fea202-65b8-55a9-81fe-f47369aad159'),
+('277a0f98-2ce3-5b42-b9d7-506e65dc6168', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', 'e6e3bfbc-32bd-5345-aa3b-de89839dd88f'),
+('245cecde-3155-5538-94bf-487b8da72d36', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', '0ff2f280-6ded-5c20-930d-3990303ecdc0'),
+('cb8e8081-7fad-5959-9aae-c6fe479d92c2', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', '7724df82-1a06-5a9b-8bb9-6f56aeba7e37'),
+('c4f7f87c-35f5-500f-9b96-023031c447c4', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', '81404715-16f4-518e-b9e7-07df075161eb'),
+('8741b9b2-6027-50fd-b09b-9ccba0544897', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', '6a076c57-be40-5ece-b48f-4ab124f4e65c'),
+('07ce714f-e85a-53cf-9b35-43f8c2ba02fa', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', '13523ead-5ebf-552d-b723-0701a893c6e4'),
+('571b701b-0db8-5d52-a8b9-2d58e87a081a', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', '88bab77a-1b10-5d6f-bd92-14f28fddb78d'),
+('52294bde-c30b-50e3-a0f1-457e20d7d470', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', '6ad0cd19-1e20-5d83-89d9-f35cb46afd05'),
+('43e6b1f1-770e-58d8-91cd-689f09fdaeae', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', '1ea4dd32-cfd7-50b4-bdb0-3fa128bb154a'),
+('2e23fe10-0963-58f1-849b-63988a709d71', '03299e41-28bd-5779-bcc6-0e5e76580fad', default, 1, '2026-08-17', '1.000000', 'confirmed', 'b55371fc-3a78-55c0-8edc-ed56d117914d');
 
 -- recipe_line: 70 rows
 insert into public.recipe_line (id, tenant_id, recipe_id, ingredient_id, qty_base, sub_recipe_id) values
-('1870bbcb-2aa2-583f-babc-ba6ebb67687c', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', 'ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e', '700.000000', null),
-('25551ef3-39fb-571f-bd2e-aec7bb7a413a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', '2529744b-b90f-57db-ac4a-eb149e332981', '60.000000', null),
-('39458ba0-b1a0-580f-bad2-021f36e501c2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', '9342bb49-51d8-55b9-843f-f010e898da4f', '80.000000', null),
-('1dfe4427-2b71-57c6-84ba-1bc29362f887', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', '2818d398-da2f-5c39-af3b-d3e406add87a', '30.000000', null),
-('7f2f63cf-b39f-5b2e-95b0-9774f370ed31', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', 'cab62455-739d-5ec2-8275-a309ff1d8f5c', '10.000000', null),
-('dd0251da-b60f-59fe-82e4-5f2811553500', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', '1fdb4337-7b5f-5479-bd3e-91dbb768d1ae', '8.000000', null),
-('14863606-5b97-5d19-9a4f-ed8ac99edb30', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', null),
-('ed453e49-3632-5f99-9beb-1aa892093198', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '63.850000', null),
-('b416702a-5a18-5823-b988-aad106af7994', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', '28.000000', null),
-('af8eb402-c28f-5fbe-a8b9-f1c3471599ca', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', null),
-('b8481c91-bca6-57a0-8c5d-7a715a671681', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', null),
-('0e6176a4-042a-567c-be0b-e9431db60737', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', null, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
-('967de19b-72c8-5916-bdeb-b2e38f5c7889', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '55f1c327-0de1-591c-bbaf-a5a164927de9', '20.000000', null),
-('7646154f-9c34-5c0c-9a0a-df1cae84e48a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', null),
-('e194adff-ab36-5e94-9493-c9571b141783', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '90.000000', null),
-('a9d403f0-6e67-5568-874c-22d2340a13fe', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', null),
-('3b66def6-95be-577e-8005-5495aa6bcffa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', null),
-('44ea72da-cd9f-58a6-9b1f-c92cb8582437', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', null, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
-('884368a1-cff5-527f-a292-ea1260a8f215', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '55f1c327-0de1-591c-bbaf-a5a164927de9', '20.000000', null),
-('156edbd1-b037-5556-b927-f87380e622c6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', null),
-('48b502a1-89ab-56ef-9018-3a78a89d4063', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '90.000000', null),
-('83974027-ddd9-5984-b564-b9dac7f7f7bc', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', null),
-('bedbc115-9860-5463-b870-1f9b782b80fa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', null),
-('63d26997-dbf9-5858-8055-0e60e35ab969', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', null, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
-('d7e66758-2fa6-55af-a995-24f373579c92', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '55f1c327-0de1-591c-bbaf-a5a164927de9', '20.000000', null),
-('36506dbe-e32d-51db-9e8b-9fc6bc35a92e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', null),
-('b97f8176-d62a-546d-8a42-87729602e439', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '50.000000', null),
-('77b73dbd-fa10-5a49-b8bc-4ccff6a6414f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', 'fbec1c62-0a4e-5537-9b17-5f57eab8e610', '40.000000', null),
-('ca857cf0-5157-5e8d-ab7b-b4eb44adef10', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', null),
-('55185e61-3ce2-5351-9dd1-710dabd27b15', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', null),
-('d98c4ad6-3057-57c8-a2f5-2fffa6313507', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', null, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
-('0e72a437-f544-5d1d-be6d-10df8df7fddb', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', null),
-('000b17d7-f573-52cf-8241-4aee72d3c2fa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', 'fbec1c62-0a4e-5537-9b17-5f57eab8e610', '90.000000', null),
-('c2d92061-028d-52ed-93c7-d6f204471714', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', null),
-('e6baebb4-8e45-5e64-a2f6-0f674b670de1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', null),
-('5fe50c39-0fed-54a5-aefa-dd4a6ad1e6e0', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', null, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
-('efcbb7d2-52b2-5452-898f-c49515f70072', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', '315e696c-f493-569a-83e8-5d6a34493d55', '70.000000', null),
-('344d182f-098d-5c26-a07a-bd20aa6db5af', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '90.000000', null),
-('44560bf0-4077-5991-8dc2-1d5f98c36898', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', '5268568b-3d45-535f-9197-4b2f1873700e', '50.000000', null),
-('0a89b85b-ee1a-5d62-ba49-828e7592defa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', '20.000000', null),
-('986571fb-c851-5a47-a88b-692e881e2086', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', null, '20.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
-('2931bd30-ad7f-56d7-b41a-83def84a9956', '03299e41-28bd-5779-bcc6-0e5e76580fad', '245cecde-3155-5538-94bf-487b8da72d36', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '30.000000', null),
-('911f9972-6400-5cd6-ad9c-ce1e3e5399e2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '245cecde-3155-5538-94bf-487b8da72d36', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '45.000000', null),
-('69379789-3fc7-520b-88a8-3208decbc761', '03299e41-28bd-5779-bcc6-0e5e76580fad', '245cecde-3155-5538-94bf-487b8da72d36', '5268568b-3d45-535f-9197-4b2f1873700e', '30.000000', null),
-('6669b015-c21a-5b2b-a3ab-ccdd774da220', '03299e41-28bd-5779-bcc6-0e5e76580fad', '245cecde-3155-5538-94bf-487b8da72d36', 'f9e587e5-4209-5899-b406-06ede6de6666', '5.000000', null),
-('a579aa21-3617-5082-9653-3743ad7e7275', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb8e8081-7fad-5959-9aae-c6fe479d92c2', '26099fe1-626d-504d-8ddb-90d5343f7d5b', '90.000000', null),
-('0ec66659-90a5-5634-b7c0-4d3d26c8e026', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb8e8081-7fad-5959-9aae-c6fe479d92c2', '5268568b-3d45-535f-9197-4b2f1873700e', '60.000000', null),
-('f5a65c05-9dae-598e-a06b-1949e4c2f6a5', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb8e8081-7fad-5959-9aae-c6fe479d92c2', 'f9e587e5-4209-5899-b406-06ede6de6666', '10.000000', null),
-('3eec8397-9287-5582-963d-16a0c0da9826', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb8e8081-7fad-5959-9aae-c6fe479d92c2', null, '20.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
-('297dcc1c-44bf-55e3-afe1-3171daa61b35', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '180.000000', null),
-('c0712ad2-3380-5574-a49e-44b0e296e052', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '0a7f7079-08bc-585b-8800-01e2b40ddb90', '40.000000', null),
-('bcd612b9-2ce3-5d30-bb45-3566489d68ca', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '5268568b-3d45-535f-9197-4b2f1873700e', '60.000000', null),
-('3b7c60de-9855-56d7-9c88-1d80372be7f6', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '9342bb49-51d8-55b9-843f-f010e898da4f', '50.000000', null),
-('f350a52d-ac2b-5a60-9e87-6a902ddf33c0', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '2ca97cb8-4ef7-5ca7-a6c5-312498ca22d9', '30.000000', null),
-('0d226097-c8a1-5837-aeac-4e3c491d84ea', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '100.000000', null),
-('a3b43b3d-f550-5da5-a323-b993d4b06ae6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', 'e4c2d3c2-6d19-5e32-ba7d-af9cc7b2bfb5', '1.000000', null),
-('eca49bf5-4a6e-50b2-9f48-cb32936879b1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '110.000000', null),
-('696bcd7c-b424-5597-a8a5-dd0d83c0d960', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', '40.000000', null),
-('b3fccd17-7b46-5f89-a934-62c889cf5987', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', '8c27e5de-1640-53f0-9fab-3466c4e78776', '30.000000', null),
-('956e6a9a-25c2-5a05-8811-139d6a35135a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', null),
-('44bd3294-79a3-532e-a7ba-81c6f6221dfa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', 'e87d09c0-72fa-54cc-bb9b-e0704866b6d3', '25.000000', null),
-('36919e4b-6130-59be-ac70-1031ade985e8', '03299e41-28bd-5779-bcc6-0e5e76580fad', '07ce714f-e85a-53cf-9b35-43f8c2ba02fa', 'f747c253-9031-5db2-9e92-0b35fc01a882', '35.000000', null),
-('3ee6789f-c8e3-5954-aee5-2da13cdb3d5d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '07ce714f-e85a-53cf-9b35-43f8c2ba02fa', '8909ca22-343d-594f-beb4-71f74ba0b761', '120.000000', null),
-('fc7e07c6-d824-5763-a5af-f1330043ecf2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '07ce714f-e85a-53cf-9b35-43f8c2ba02fa', '31c9177d-9581-50c2-bed4-01574d0c7e74', '30.000000', null),
-('a7960154-d739-5397-b69a-4501d25cd0cb', '03299e41-28bd-5779-bcc6-0e5e76580fad', '07ce714f-e85a-53cf-9b35-43f8c2ba02fa', '77f6ba37-c15c-50f5-8179-97228293e7ad', '1.000000', null),
-('0a723ff5-5d36-5952-8b96-84a1438cc5ba', '03299e41-28bd-5779-bcc6-0e5e76580fad', '571b701b-0db8-5d52-a8b9-2d58e87a081a', '538b9bf6-509f-5e3a-aa92-a3b558dfe939', '12.000000', null),
-('2dc6bcea-9a22-5b7f-8c14-a10a1ed46087', '03299e41-28bd-5779-bcc6-0e5e76580fad', '571b701b-0db8-5d52-a8b9-2d58e87a081a', '31c9177d-9581-50c2-bed4-01574d0c7e74', '35.000000', null),
-('7d4557d5-312c-5a48-b33a-8c79784b6f48', '03299e41-28bd-5779-bcc6-0e5e76580fad', '52294bde-c30b-50e3-a0f1-457e20d7d470', '8c83a82c-bff4-5d10-8b4e-b1cf466e76f2', '1.000000', null),
-('a4b8cbfb-a005-58dc-90c0-df6b4f70f84e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '43e6b1f1-770e-58d8-91cd-689f09fdaeae', '62698f5a-fb38-5b1d-837d-a03cd88da9cc', '1.000000', null),
-('f6620bd1-27b0-5345-9825-26cce1011ac7', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2e23fe10-0963-58f1-849b-63988a709d71', '405d9377-6443-5ab1-85a2-5db694b6430c', '1.000000', null);
+('1870bbcb-2aa2-583f-babc-ba6ebb67687c', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', 'ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e', '700.000000', default),
+('25551ef3-39fb-571f-bd2e-aec7bb7a413a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', '2529744b-b90f-57db-ac4a-eb149e332981', '60.000000', default),
+('39458ba0-b1a0-580f-bad2-021f36e501c2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', '9342bb49-51d8-55b9-843f-f010e898da4f', '80.000000', default),
+('1dfe4427-2b71-57c6-84ba-1bc29362f887', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', '2818d398-da2f-5c39-af3b-d3e406add87a', '30.000000', default),
+('7f2f63cf-b39f-5b2e-95b0-9774f370ed31', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', 'cab62455-739d-5ec2-8275-a309ff1d8f5c', '10.000000', default),
+('dd0251da-b60f-59fe-82e4-5f2811553500', '03299e41-28bd-5779-bcc6-0e5e76580fad', '46faac9d-fc08-5876-af8d-6b3b958b52b3', '1fdb4337-7b5f-5479-bd3e-91dbb768d1ae', '8.000000', default),
+('14863606-5b97-5d19-9a4f-ed8ac99edb30', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', default),
+('ed453e49-3632-5f99-9beb-1aa892093198', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '63.850000', default),
+('b416702a-5a18-5823-b988-aad106af7994', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', '28.000000', default),
+('af8eb402-c28f-5fbe-a8b9-f1c3471599ca', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', default),
+('b8481c91-bca6-57a0-8c5d-7a715a671681', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', default),
+('0e6176a4-042a-567c-be0b-e9431db60737', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', default, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
+('967de19b-72c8-5916-bdeb-b2e38f5c7889', '03299e41-28bd-5779-bcc6-0e5e76580fad', '685360b3-e141-5c71-9180-a95eae3076e6', '55f1c327-0de1-591c-bbaf-a5a164927de9', '20.000000', default),
+('7646154f-9c34-5c0c-9a0a-df1cae84e48a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', default),
+('e194adff-ab36-5e94-9493-c9571b141783', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '90.000000', default),
+('a9d403f0-6e67-5568-874c-22d2340a13fe', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', default),
+('3b66def6-95be-577e-8005-5495aa6bcffa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', default),
+('44ea72da-cd9f-58a6-9b1f-c92cb8582437', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', default, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
+('884368a1-cff5-527f-a292-ea1260a8f215', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7f6d19fe-4a30-59d3-ada1-d753115a52ca', '55f1c327-0de1-591c-bbaf-a5a164927de9', '20.000000', default),
+('156edbd1-b037-5556-b927-f87380e622c6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', default),
+('48b502a1-89ab-56ef-9018-3a78a89d4063', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '90.000000', default),
+('83974027-ddd9-5984-b564-b9dac7f7f7bc', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', default),
+('bedbc115-9860-5463-b870-1f9b782b80fa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', default),
+('63d26997-dbf9-5858-8055-0e60e35ab969', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', default, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
+('d7e66758-2fa6-55af-a995-24f373579c92', '03299e41-28bd-5779-bcc6-0e5e76580fad', '75c687ec-a6ad-5c54-be29-71f1eb4ca13c', '55f1c327-0de1-591c-bbaf-a5a164927de9', '20.000000', default),
+('36506dbe-e32d-51db-9e8b-9fc6bc35a92e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', default),
+('b97f8176-d62a-546d-8a42-87729602e439', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '50.000000', default),
+('77b73dbd-fa10-5a49-b8bc-4ccff6a6414f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', 'fbec1c62-0a4e-5537-9b17-5f57eab8e610', '40.000000', default),
+('ca857cf0-5157-5e8d-ab7b-b4eb44adef10', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', default),
+('55185e61-3ce2-5351-9dd1-710dabd27b15', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', default),
+('d98c4ad6-3057-57c8-a2f5-2fffa6313507', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2a508446-6ee2-54d6-9226-83018c571922', default, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
+('0e72a437-f544-5d1d-be6d-10df8df7fddb', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '75.000000', default),
+('000b17d7-f573-52cf-8241-4aee72d3c2fa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', 'fbec1c62-0a4e-5537-9b17-5f57eab8e610', '90.000000', default),
+('c2d92061-028d-52ed-93c7-d6f204471714', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', default),
+('e6baebb4-8e45-5e64-a2f6-0f674b670de1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', '2818d398-da2f-5c39-af3b-d3e406add87a', '5.000000', default),
+('5fe50c39-0fed-54a5-aefa-dd4a6ad1e6e0', '03299e41-28bd-5779-bcc6-0e5e76580fad', '00b095a0-ac42-5b18-bed4-73eeb49e76f6', default, '30.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
+('efcbb7d2-52b2-5452-898f-c49515f70072', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', '315e696c-f493-569a-83e8-5d6a34493d55', '70.000000', default),
+('344d182f-098d-5c26-a07a-bd20aa6db5af', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '90.000000', default),
+('44560bf0-4077-5991-8dc2-1d5f98c36898', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', '5268568b-3d45-535f-9197-4b2f1873700e', '50.000000', default),
+('0a89b85b-ee1a-5d62-ba49-828e7592defa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', '20.000000', default),
+('986571fb-c851-5a47-a88b-692e881e2086', '03299e41-28bd-5779-bcc6-0e5e76580fad', '277a0f98-2ce3-5b42-b9d7-506e65dc6168', default, '20.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
+('2931bd30-ad7f-56d7-b41a-83def84a9956', '03299e41-28bd-5779-bcc6-0e5e76580fad', '245cecde-3155-5538-94bf-487b8da72d36', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '30.000000', default),
+('911f9972-6400-5cd6-ad9c-ce1e3e5399e2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '245cecde-3155-5538-94bf-487b8da72d36', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '45.000000', default),
+('69379789-3fc7-520b-88a8-3208decbc761', '03299e41-28bd-5779-bcc6-0e5e76580fad', '245cecde-3155-5538-94bf-487b8da72d36', '5268568b-3d45-535f-9197-4b2f1873700e', '30.000000', default),
+('6669b015-c21a-5b2b-a3ab-ccdd774da220', '03299e41-28bd-5779-bcc6-0e5e76580fad', '245cecde-3155-5538-94bf-487b8da72d36', 'f9e587e5-4209-5899-b406-06ede6de6666', '5.000000', default),
+('a579aa21-3617-5082-9653-3743ad7e7275', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb8e8081-7fad-5959-9aae-c6fe479d92c2', '26099fe1-626d-504d-8ddb-90d5343f7d5b', '90.000000', default),
+('0ec66659-90a5-5634-b7c0-4d3d26c8e026', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb8e8081-7fad-5959-9aae-c6fe479d92c2', '5268568b-3d45-535f-9197-4b2f1873700e', '60.000000', default),
+('f5a65c05-9dae-598e-a06b-1949e4c2f6a5', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb8e8081-7fad-5959-9aae-c6fe479d92c2', 'f9e587e5-4209-5899-b406-06ede6de6666', '10.000000', default),
+('3eec8397-9287-5582-963d-16a0c0da9826', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cb8e8081-7fad-5959-9aae-c6fe479d92c2', default, '20.000000', '46faac9d-fc08-5876-af8d-6b3b958b52b3'),
+('297dcc1c-44bf-55e3-afe1-3171daa61b35', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '180.000000', default),
+('c0712ad2-3380-5574-a49e-44b0e296e052', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '0a7f7079-08bc-585b-8800-01e2b40ddb90', '40.000000', default),
+('bcd612b9-2ce3-5d30-bb45-3566489d68ca', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '5268568b-3d45-535f-9197-4b2f1873700e', '60.000000', default),
+('3b7c60de-9855-56d7-9c88-1d80372be7f6', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '9342bb49-51d8-55b9-843f-f010e898da4f', '50.000000', default),
+('f350a52d-ac2b-5a60-9e87-6a902ddf33c0', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '2ca97cb8-4ef7-5ca7-a6c5-312498ca22d9', '30.000000', default),
+('0d226097-c8a1-5837-aeac-4e3c491d84ea', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c4f7f87c-35f5-500f-9b96-023031c447c4', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '100.000000', default),
+('a3b43b3d-f550-5da5-a323-b993d4b06ae6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', 'e4c2d3c2-6d19-5e32-ba7d-af9cc7b2bfb5', '1.000000', default),
+('eca49bf5-4a6e-50b2-9f48-cb32936879b1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '110.000000', default),
+('696bcd7c-b424-5597-a8a5-dd0d83c0d960', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', '40.000000', default),
+('b3fccd17-7b46-5f89-a934-62c889cf5987', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', '8c27e5de-1640-53f0-9fab-3466c4e78776', '30.000000', default),
+('956e6a9a-25c2-5a05-8811-139d6a35135a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', '9342bb49-51d8-55b9-843f-f010e898da4f', '15.000000', default),
+('44bd3294-79a3-532e-a7ba-81c6f6221dfa', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8741b9b2-6027-50fd-b09b-9ccba0544897', 'e87d09c0-72fa-54cc-bb9b-e0704866b6d3', '25.000000', default),
+('36919e4b-6130-59be-ac70-1031ade985e8', '03299e41-28bd-5779-bcc6-0e5e76580fad', '07ce714f-e85a-53cf-9b35-43f8c2ba02fa', 'f747c253-9031-5db2-9e92-0b35fc01a882', '35.000000', default),
+('3ee6789f-c8e3-5954-aee5-2da13cdb3d5d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '07ce714f-e85a-53cf-9b35-43f8c2ba02fa', '8909ca22-343d-594f-beb4-71f74ba0b761', '120.000000', default),
+('fc7e07c6-d824-5763-a5af-f1330043ecf2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '07ce714f-e85a-53cf-9b35-43f8c2ba02fa', '31c9177d-9581-50c2-bed4-01574d0c7e74', '30.000000', default),
+('a7960154-d739-5397-b69a-4501d25cd0cb', '03299e41-28bd-5779-bcc6-0e5e76580fad', '07ce714f-e85a-53cf-9b35-43f8c2ba02fa', '77f6ba37-c15c-50f5-8179-97228293e7ad', '1.000000', default),
+('0a723ff5-5d36-5952-8b96-84a1438cc5ba', '03299e41-28bd-5779-bcc6-0e5e76580fad', '571b701b-0db8-5d52-a8b9-2d58e87a081a', '538b9bf6-509f-5e3a-aa92-a3b558dfe939', '12.000000', default),
+('2dc6bcea-9a22-5b7f-8c14-a10a1ed46087', '03299e41-28bd-5779-bcc6-0e5e76580fad', '571b701b-0db8-5d52-a8b9-2d58e87a081a', '31c9177d-9581-50c2-bed4-01574d0c7e74', '35.000000', default),
+('7d4557d5-312c-5a48-b33a-8c79784b6f48', '03299e41-28bd-5779-bcc6-0e5e76580fad', '52294bde-c30b-50e3-a0f1-457e20d7d470', '8c83a82c-bff4-5d10-8b4e-b1cf466e76f2', '1.000000', default),
+('a4b8cbfb-a005-58dc-90c0-df6b4f70f84e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '43e6b1f1-770e-58d8-91cd-689f09fdaeae', '62698f5a-fb38-5b1d-837d-a03cd88da9cc', '1.000000', default),
+('f6620bd1-27b0-5345-9825-26cce1011ac7', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2e23fe10-0963-58f1-849b-63988a709d71', '405d9377-6443-5ab1-85a2-5db694b6430c', '1.000000', default);
+
+-- Tamal (TM-124): one ordinary Tuesday at Centro, the day the mock serves.
+
+-- staff: 3 rows
+insert into public.staff (id, tenant_id, location_id, display_name, role, pos_role) values
+('ae8d23a3-db90-5540-bae0-875918aa81f5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Marisol', null, 'manager'),
+('565e4a75-7913-5e04-9fa1-9de66a20a416', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Beto', null, 'cashier'),
+('d7619352-3ef9-5467-b999-da553fdadd05', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Chuy', null, 'kitchen');
+
+-- staff_location: 4 rows
+insert into public.staff_location (id, tenant_id, staff_id, location_id) values
+('fade1f27-366b-5fc2-8550-a74c1d14b924', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'ae8d23a3-db90-5540-bae0-875918aa81f5', '705e8e51-376b-5785-adbb-405eff4e2a22'),
+('b80ccf80-2e64-5480-b1f6-7de984f5c84f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '565e4a75-7913-5e04-9fa1-9de66a20a416', '705e8e51-376b-5785-adbb-405eff4e2a22'),
+('3b900239-2086-597a-a672-74495d0013c3', '03299e41-28bd-5779-bcc6-0e5e76580fad', '17a9e69d-b08b-521a-af6d-b0759813d5da', '705e8e51-376b-5785-adbb-405eff4e2a22'),
+('0cdd754e-782d-5172-abe2-f8fbfcea1c4d', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'd7619352-3ef9-5467-b999-da553fdadd05', '705e8e51-376b-5785-adbb-405eff4e2a22');
+
+-- prep_station: 2 rows
+insert into public.prep_station (id, tenant_id, location_id, name, kind) values
+('24a944ee-89aa-5bb2-9511-421b2896d74a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Cocina', 'kitchen'),
+('6525c0d6-6155-51f3-9c24-a059c6b1bb1f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Barra', 'bar');
+
+-- menu_item_location: 39 rows
+insert into public.menu_item_location (id, tenant_id, location_id, menu_item_id, station_id) values
+('2af6aef2-195a-533c-a412-83049a7389ce', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'f496f051-9f85-5f8a-a4b6-c1a814d37c73', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('0e465b30-a46d-5964-95e9-6d426ffb3fe3', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'f6fdf947-ec26-5cd9-90c2-4255b53ceae8', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('f00e5b16-a331-52bb-94c8-11dfc6169a5b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '78384b44-f9b6-59d0-88c6-e8a5ac27de63', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('ba42fd78-dae3-584d-851d-412e8630f704', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'a825d126-082a-5b37-a763-784cbb733ba2', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('7dc4f16d-4524-5fad-bc7a-fc1fc178d43d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'f5fea202-65b8-55a9-81fe-f47369aad159', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('9a2e208e-9a89-5f4f-88d8-fa631a878eb5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'c6b15bb1-c30a-5aaa-89b0-dafc57ad6974', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('53acca8b-4701-5ff5-813e-4afce959aba5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'cf3d4151-31c2-5ac3-b1f2-c1866f4fb3f3', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('104fa5b5-5b5a-588a-a33b-5be5d43e813f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'f29b7642-a735-5d9e-935b-41c973aaafe8', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('63be901a-0120-5899-a079-47bb0ef6133c', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'e6e3bfbc-32bd-5345-aa3b-de89839dd88f', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('23d85dce-efec-5182-bad2-aaa3584adaf8', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '0ff2f280-6ded-5c20-930d-3990303ecdc0', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('9c833f63-97f8-5d4d-9c24-361a8528044f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'dae5c370-12a2-52d9-97da-7841e565845e', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('fe5302f5-f1a9-567c-9555-fd2dec3beef1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7724df82-1a06-5a9b-8bb9-6f56aeba7e37', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('4bb64726-e39b-5dd0-9c75-75dc624e3f98', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'a11a23db-3424-5073-9c64-5465605cbad1', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('84d5687b-1470-5f5b-a083-c8b627143a52', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '4b0ed652-4bef-5511-bba9-2952b3810e83', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('354a7792-868f-5a9a-abae-f3b745ce8de4', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '81404715-16f4-518e-b9e7-07df075161eb', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('46f5679f-50ec-5bee-9aae-b4eccf5a450a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '16544bcb-7aa7-5dad-9708-adb3680e63e0', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('ddd606bd-57ad-5e27-b55a-4f8b2628d5e6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '6a076c57-be40-5ece-b48f-4ab124f4e65c', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('93a8721d-5ace-5179-8930-adde6c8c083b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'a88d57f4-0d46-5a47-84ca-be0d3f24e680', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('4067e294-06f2-56ef-a9ef-b7a5b2196760', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '43c7f151-02d1-5a6f-9cca-6760710b3bd4', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('af6ade37-cbc0-548a-ad96-74b86c499eda', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '5b173856-fc01-5ae6-951a-95c551609843', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('fae6bfbd-b27b-5da0-80e8-26a3ad28b784', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '00aab2fe-5645-5fae-92ca-d263adb5936b', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('0377c085-48a2-5ce5-a3da-3b96dde47e1a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '86d5db2b-7f85-51ab-9d06-49872ddfa200', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('633eac67-e14a-5e0d-ab25-d503c08e60b8', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'e8d89f5e-1edc-591a-9400-e9de9cb3555e', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('06c82440-ff17-5d81-9bb3-f75690bb56e1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '13523ead-5ebf-552d-b723-0701a893c6e4', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('7c46d792-2c70-51e4-80bd-ce1b7de96fb8', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '88bab77a-1b10-5d6f-bd92-14f28fddb78d', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('100d13aa-9b76-5f28-9fc9-1a0090ccd77f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'fe1e8153-67eb-5ba5-bb08-c84a3d180d53', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('1f5cafc2-e386-5a07-aece-c40209c44af1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '6ad0cd19-1e20-5d83-89d9-f35cb46afd05', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('2713d836-206e-50d7-9330-feae0d73e1d2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'da887536-8f4f-5c71-9a9e-6227f1ae0a2f', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('836d0bfb-c3a1-596a-8dd6-6fa92b508750', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'e5abc715-9d4d-5131-9c57-5a521cbf66c7', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('3039a085-2079-5326-a598-4faa3205c748', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '1ea4dd32-cfd7-50b4-bdb0-3fa128bb154a', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('e314e1e0-07f7-5fd2-93fe-338f45384d48', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '65d78189-e3d0-514e-ac4f-9917f93ce4d2', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('21f78ba6-2413-5ff5-8778-8f51f3c805cf', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'b55371fc-3a78-55c0-8edc-ed56d117914d', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('ac61deec-8d1c-5b98-a842-83e98d2efbdf', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'b01f86fa-2e25-5958-951d-e2a0b346deb4', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('11059c6e-c66c-5312-9d6c-0520183a8a92', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '20d2bbfa-a852-565f-a62c-1e09b7ecd826', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('01fc185f-0f98-543a-8b8d-659ba3f0c05b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '824e6447-6259-5db4-9acd-4a1de7819568', '6525c0d6-6155-51f3-9c24-a059c6b1bb1f'),
+('fc0fafd7-410a-5cb3-a54c-3a3cc456cf1b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '5b32108b-bb50-5f0d-be50-20445b00b7bb', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('e31889aa-292e-5e38-9a74-181887670e84', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'd54c49ce-7ef2-568e-ba98-f4e32f30ad13', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('39a6df95-251a-51da-91f5-35cb1323abcb', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '0bd3aa2e-92eb-55a9-8078-addcf7fc4171', '24a944ee-89aa-5bb2-9511-421b2896d74a'),
+('6cce6e48-316b-515e-aee1-37a84e56f675', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '918dc21b-89f7-5abd-a1b9-3ae0c2ebe35b', '24a944ee-89aa-5bb2-9511-421b2896d74a');
+
+-- dining_area: 2 rows
+insert into public.dining_area (id, tenant_id, location_id, name, sort_order) values
+('8fb8130b-887a-5018-8e30-cf11025fd1cc', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Salón', 1),
+('ddede3fc-6cb5-5337-b16e-4cc8c276d3e4', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Terraza', 2);
+
+-- dining_table: 9 rows
+insert into public.dining_table (id, tenant_id, location_id, area_id, label, seats, sort_order) values
+('7ad4b03f-7f34-5e7d-805a-1142e902c6d4', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '8fb8130b-887a-5018-8e30-cf11025fd1cc', '1', 4, 1),
+('30e3d788-0d44-592b-86b4-797b710fd773', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '8fb8130b-887a-5018-8e30-cf11025fd1cc', '2', 4, 2),
+('39e6bc2f-6111-5a3d-b694-1cd097af3933', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '8fb8130b-887a-5018-8e30-cf11025fd1cc', '3', 4, 3),
+('986c37e2-8ed1-5737-a1f0-8c36891d9b90', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '8fb8130b-887a-5018-8e30-cf11025fd1cc', '4', 4, 4),
+('5f41e017-6eca-57ae-8b0b-b53e0c9489ab', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '8fb8130b-887a-5018-8e30-cf11025fd1cc', '5', 4, 5),
+('584d26be-e752-52eb-9535-9ac5359b4737', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '8fb8130b-887a-5018-8e30-cf11025fd1cc', '6', 4, 6),
+('fcf85524-fef2-5975-9ecf-39c34e8126db', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'ddede3fc-6cb5-5337-b16e-4cc8c276d3e4', 'T1', 2, 1),
+('483927f6-aac3-5717-b0b6-4bbf21e36fd5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'ddede3fc-6cb5-5337-b16e-4cc8c276d3e4', 'T2', 2, 2),
+('7093b684-ab25-50bb-93f8-41a7550a38c3', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'ddede3fc-6cb5-5337-b16e-4cc8c276d3e4', 'T3', 2, 3);
+
+-- modifier_group: 3 rows
+insert into public.modifier_group (id, tenant_id, name, min_select, max_select) values
+('e8cf3610-a738-5b1b-a39b-23755f3d20a6', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tortilla', 1, 1),
+('60d95e75-9b0a-5de5-bd59-612e5313bcef', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Extras', 0, 3),
+('e1e03eb6-94e2-56e5-a883-9e1a7ebc2613', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Tamaño', 1, 1);
+
+-- modifier_option: 6 rows
+insert into public.modifier_option (id, tenant_id, group_id, name, price_delta, sort_order) values
+('b5ef6ae6-5623-5570-bdc3-f45072f5b431', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 'Maíz', 0, 1),
+('c7a87f51-90f1-5012-8b13-e0da8b86954e', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 'Harina', 500, 2),
+('c8dcf5f5-826d-5ce4-8914-f758343079ac', '03299e41-28bd-5779-bcc6-0e5e76580fad', '60d95e75-9b0a-5de5-bd59-612e5313bcef', 'Queso', 1500, 1),
+('202d2171-7ea5-5473-84e0-538c9a454d18', '03299e41-28bd-5779-bcc6-0e5e76580fad', '60d95e75-9b0a-5de5-bd59-612e5313bcef', 'Aguacate', 2000, 2),
+('fd8b201f-7af5-56b7-a2cb-df1595913a14', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e1e03eb6-94e2-56e5-a883-9e1a7ebc2613', 'Chica', 0, 1),
+('e205e942-505d-521a-aca8-ae3214377337', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e1e03eb6-94e2-56e5-a883-9e1a7ebc2613', 'Grande', 1000, 2);
+
+-- modifier_option_effect: 6 rows
+insert into public.modifier_option_effect (id, tenant_id, option_id, ingredient_id, qty_delta) values
+('8f751875-5147-553c-89d1-3b2dc72f5a6b', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c7a87f51-90f1-5012-8b13-e0da8b86954e', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '-75.000000'),
+('ba997255-3a1e-56b3-9d72-8760e6c455a2', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c7a87f51-90f1-5012-8b13-e0da8b86954e', '315e696c-f493-569a-83e8-5d6a34493d55', '70.000000'),
+('d81cada4-89f5-547c-98f3-c0cd2b3a5065', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c8dcf5f5-826d-5ce4-8914-f758343079ac', '5268568b-3d45-535f-9197-4b2f1873700e', '30.000000'),
+('386f1b1d-1279-58bd-953e-6f95da8406d9', '03299e41-28bd-5779-bcc6-0e5e76580fad', '202d2171-7ea5-5473-84e0-538c9a454d18', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', '40.000000'),
+('488fbbcb-b0ee-5040-a69f-ece8e00b2043', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e205e942-505d-521a-aca8-ae3214377337', '8909ca22-343d-594f-beb4-71f74ba0b761', '60.000000'),
+('34102242-3c93-50c8-bd4b-48ea95587855', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e205e942-505d-521a-aca8-ae3214377337', '31c9177d-9581-50c2-bed4-01574d0c7e74', '15.000000');
+
+-- menu_item_modifier_group: 16 rows
+insert into public.menu_item_modifier_group (id, tenant_id, menu_item_id, group_id, sort_order) values
+('397f9df5-dbab-5095-bae8-555f0f28c220', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'f496f051-9f85-5f8a-a4b6-c1a814d37c73', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 1),
+('ef83c3e4-d750-5a4d-90d6-94e3a3c044fb', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'f6fdf947-ec26-5cd9-90c2-4255b53ceae8', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 1),
+('f5231566-7c65-5c5b-a38c-7ade05d2f2a2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '78384b44-f9b6-59d0-88c6-e8a5ac27de63', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 1),
+('b671764c-6e48-5171-9da3-f2dc777050da', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'a825d126-082a-5b37-a763-784cbb733ba2', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 1),
+('e34ad28a-bccc-515d-ba9d-50981b9e0017', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'f5fea202-65b8-55a9-81fe-f47369aad159', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 1),
+('decaa124-b9ab-537b-9052-cd0bf4abd487', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'c6b15bb1-c30a-5aaa-89b0-dafc57ad6974', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 1),
+('0c34a5ec-c8be-5b06-8226-2a15da10f61c', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cf3d4151-31c2-5ac3-b1f2-c1866f4fb3f3', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 1),
+('720347cf-e013-53ab-9d1d-5170ef45f2a3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'f29b7642-a735-5d9e-935b-41c973aaafe8', 'e8cf3610-a738-5b1b-a39b-23755f3d20a6', 1),
+('3cf3acf6-a7b2-51d3-9eff-b8b778e6008d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7724df82-1a06-5a9b-8bb9-6f56aeba7e37', '60d95e75-9b0a-5de5-bd59-612e5313bcef', 1),
+('7395f288-91d2-565b-8f9b-51d61ed6ab3d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '81404715-16f4-518e-b9e7-07df075161eb', '60d95e75-9b0a-5de5-bd59-612e5313bcef', 1),
+('b2a498ec-d33a-587c-bb24-cb05c65fceb6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '16544bcb-7aa7-5dad-9708-adb3680e63e0', '60d95e75-9b0a-5de5-bd59-612e5313bcef', 1),
+('1d82a7d4-ed80-5296-9c77-2273598b51e6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '6a076c57-be40-5ece-b48f-4ab124f4e65c', '60d95e75-9b0a-5de5-bd59-612e5313bcef', 1),
+('c5ed05b0-cce1-5e0a-97da-1ba3fd6cc19d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '86d5db2b-7f85-51ab-9d06-49872ddfa200', '60d95e75-9b0a-5de5-bd59-612e5313bcef', 1),
+('2a6dc21b-ecb6-5147-8f4b-334fe48476c3', '03299e41-28bd-5779-bcc6-0e5e76580fad', '13523ead-5ebf-552d-b723-0701a893c6e4', 'e1e03eb6-94e2-56e5-a883-9e1a7ebc2613', 1),
+('fdc433bc-6513-5e7c-98eb-e836de415ace', '03299e41-28bd-5779-bcc6-0e5e76580fad', '88bab77a-1b10-5d6f-bd92-14f28fddb78d', 'e1e03eb6-94e2-56e5-a883-9e1a7ebc2613', 1),
+('b9f9ad81-6c75-53ec-a327-a4d3b9d18ceb', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'fe1e8153-67eb-5ba5-bb08-c84a3d180d53', 'e1e03eb6-94e2-56e5-a883-9e1a7ebc2613', 1);
+
+-- pos_device: 2 rows
+insert into public.pos_device (id, tenant_id, location_id, name, platform, app_version, folio_prefix, token_hash, paired_by, paired_at, last_seen_at) values
+('d926ad3f-bfe9-51ff-ab0e-478554b5c74a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Caja', 'windows', '0.1.0', 'A', 'dac4ccc7a50cf99df9f594411789331b2381a1568792af01149f2a8b3a2c00fa', '240e45f0-ef48-5654-a835-8fbc70de15bc', '2026-11-01T09:00:00-06:00', '2026-12-01T14:05:00-06:00'),
+('061b8958-3180-5441-a112-dadd9db29222', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Tablet meseros', 'android', '0.1.0', 'B', '9298a0e216fd75908603d576e4052b040d766beb41aeedfcc032e1d41b61dfa2', '240e45f0-ef48-5654-a835-8fbc70de15bc', '2026-11-01T09:00:00-06:00', '2026-12-01T14:06:00-06:00');
+
+-- storage_area: 3 rows
+insert into public.storage_area (id, tenant_id, location_id, name, kind, sort_order) values
+('57a98b1f-85f6-59ac-8077-8d2c918e9542', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Refrigerador de cocina', 'kitchen', 1),
+('df0dc26d-54ca-5f2c-9579-e9eb46f781c2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Barra', 'bar', 2),
+('ec4f353b-760f-5c3d-bd29-001f25856658', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Bodega', 'storeroom', 3);
+
+-- ingredient_location: 20 rows
+insert into public.ingredient_location (id, tenant_id, ingredient_id, location_id, storage_area_id, min_qty, max_qty) values
+('7e79c9f2-9cdb-5f88-bb54-5b96814db9e3', '03299e41-28bd-5779-bcc6-0e5e76580fad', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '5000.000000', '20000.000000'),
+('44ba950b-4b31-5263-b132-735f16a97507', '03299e41-28bd-5779-bcc6-0e5e76580fad', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '3000.000000', '15000.000000'),
+('e8941c73-522c-5ecd-9213-0fe5a436c5c9', '03299e41-28bd-5779-bcc6-0e5e76580fad', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '2000.000000', '15000.000000'),
+('7b94a79d-d5ef-5c0c-9219-2ef00bb436b5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '2000.000000', '8000.000000'),
+('cd0dd032-1faa-5758-beb6-c0485e2f5e7d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '315e696c-f493-569a-83e8-5d6a34493d55', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '600.000000', '2400.000000'),
+('aab6c854-92fe-5f9a-b4c0-584fb0117c48', '03299e41-28bd-5779-bcc6-0e5e76580fad', '5268568b-3d45-535f-9197-4b2f1873700e', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '2000.000000', '6000.000000'),
+('1f05ed31-a35f-58fe-bf5b-7d48722d1c9f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '3000.000000', '8000.000000'),
+('577c3926-3fb4-5cf4-96b3-d6aec7d9909f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '1500.000000', '5000.000000'),
+('e4ec596e-7bcb-5c50-a13d-54a34c9d5325', '03299e41-28bd-5779-bcc6-0e5e76580fad', '9342bb49-51d8-55b9-843f-f010e898da4f', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '2000.000000', '6000.000000'),
+('e1011fa1-9cfa-52a5-80b3-3374b36ff816', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '2000.000000', '8000.000000'),
+('090d3dea-5e28-5d4a-a4a2-a2f9cb65a94b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2529744b-b90f-57db-ac4a-eb149e332981', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '300.000000', '1500.000000'),
+('a751739a-a4a9-59c3-b4fc-7de7a835105f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2818d398-da2f-5c39-af3b-d3e406add87a', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '500.000000', '2000.000000'),
+('28a6ede9-11ea-5c95-a845-e2312f8d7b7d', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'cab62455-739d-5ec2-8275-a309ff1d8f5c', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '300.000000', '1500.000000'),
+('310cd9a6-5e1b-5cb6-8d2e-d1ab4be06c87', '03299e41-28bd-5779-bcc6-0e5e76580fad', '1fdb4337-7b5f-5479-bd3e-91dbb768d1ae', '705e8e51-376b-5785-adbb-405eff4e2a22', 'ec4f353b-760f-5c3d-bd29-001f25856658', '1000.000000', '5000.000000'),
+('7f31ef86-c408-5c1b-ab16-b512504e9dce', '03299e41-28bd-5779-bcc6-0e5e76580fad', '55f1c327-0de1-591c-bbaf-a5a164927de9', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '1000.000000', '5000.000000'),
+('0340d181-d943-509a-9256-7b7dee62c5e1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '405d9377-6443-5ab1-85a2-5db694b6430c', '705e8e51-376b-5785-adbb-405eff4e2a22', 'df0dc26d-54ca-5f2c-9579-e9eb46f781c2', '48.000000', '240.000000'),
+('7275bf0d-ebe4-5dfb-8444-8439a97493d3', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'f747c253-9031-5db2-9e92-0b35fc01a882', '705e8e51-376b-5785-adbb-405eff4e2a22', 'ec4f353b-760f-5c3d-bd29-001f25856658', '2000.000000', '10000.000000'),
+('3d773513-c9d7-5b7f-bb4a-f588d53d8ee7', '03299e41-28bd-5779-bcc6-0e5e76580fad', '8909ca22-343d-594f-beb4-71f74ba0b761', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '4000.000000', '12000.000000'),
+('6592b89b-a058-525a-aa9f-bfb06d0c80a4', '03299e41-28bd-5779-bcc6-0e5e76580fad', '31c9177d-9581-50c2-bed4-01574d0c7e74', '705e8e51-376b-5785-adbb-405eff4e2a22', 'ec4f353b-760f-5c3d-bd29-001f25856658', '2000.000000', '10000.000000'),
+('942b721e-2a70-5c10-a65d-bed8c8bc89ab', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', '705e8e51-376b-5785-adbb-405eff4e2a22', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '2000.000000', '6000.000000');
+
+-- expense_category: 4 rows
+insert into public.expense_category (id, tenant_id, name, kind) values
+('e74ff595-08d2-500b-b671-bdf509ea412f', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Renta', 'fixed'),
+('ac19c6d1-06ba-53f1-bec7-5ca9083a1d65', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Luz, agua y gas', 'fixed'),
+('a76de9e1-26d0-5ade-93a0-37312d0dc591', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Mantenimiento', 'variable'),
+('051c2291-34b4-503c-bd18-64eeedec0145', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'Insumos varios', 'variable');
+
+-- purchase_doc: 2 rows
+insert into public.purchase_doc (id, tenant_id, supplier_id, kind, cfdi_uuid, issued_at, subtotal, total, location_id, status, document_date, received_at, tax, created_by, confirmed_by, confirmed_at) values
+('dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27', '03299e41-28bd-5779-bcc6-0e5e76580fad', '54f37bf2-0d8d-5500-8e6b-69127b7e5362', 'manual', null, '2026-12-01T09:15:00-06:00', 222000, 222000, '705e8e51-376b-5785-adbb-405eff4e2a22', 'confirmed', '2026-12-01', '2026-12-01T09:15:00-06:00', 0, 'ae8d23a3-db90-5540-bae0-875918aa81f5', 'ae8d23a3-db90-5540-bae0-875918aa81f5', '2026-12-01T09:15:00-06:00'),
+('f3a6dae7-6e89-5a69-aa5a-9e813debf247', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'e3287b40-c0d7-5297-93e1-f7beb8943507', 'cfdi', '8F53C3FF-CC41-5FB5-A3F3-168687EE40CF', null, 444000, 515040, '705e8e51-376b-5785-adbb-405eff4e2a22', 'draft', '2026-12-01', null, 71040, 'ae8d23a3-db90-5540-bae0-875918aa81f5', null, null);
+
+-- purchase_line: 3 rows
+insert into public.purchase_line (id, tenant_id, purchase_doc_id, description, qty, unit, unit_price_net, ingredient_id, qty_base, line_total, match) values
+('c935111b-9d01-513d-82db-12cc27f23835', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27', 'Suadero', '10.000000', 'kg', '222.000000', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '10000.000000', 222000, 'matched'),
+('fae67995-2cc1-579b-b222-82af73eb38b7', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'f3a6dae7-6e89-5a69-aa5a-9e813debf247', 'CERVEZA CORONA 355ML C/24', '10.000000', 'caja', '432.000000', '405d9377-6443-5ab1-85a2-5db694b6430c', '240.000000', 432000, 'matched'),
+('2a1909e3-fa15-5099-8493-eb7fe1240e77', '03299e41-28bd-5779-bcc6-0e5e76580fad', 'f3a6dae7-6e89-5a69-aa5a-9e813debf247', 'HIELO BOLSA 5KG', '4.000000', 'pza', '30.000000', null, null, 12000, 'unmatched');
+
+-- The cash shift and its orders, written the way a device's push writes them.
+select app.pos_push_write_shift('d926ad3f-bfe9-51ff-ab0e-478554b5c74a', '{"business_date": "2026-12-01", "close": null, "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a", "flags": [], "id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff", "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22", "opened_at": "2026-12-01T11:30:00-06:00", "opened_by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "opening_float": 150000, "status": "open", "updated_at": "2026-12-01T11:30:00-06:00"}'::jsonb);
+select app.pos_push_write_cash_movement('d926ad3f-bfe9-51ff-ab0e-478554b5c74a', '{"amount": 350000, "authorization_proof": null, "authorized_by": null, "corrects_id": null, "created_at": "2026-12-01T12:30:00-06:00", "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a", "expense_category_id": null, "flags": [], "id": "42e1bf76-f8d5-52b2-b001-09c2c898fa32", "kind": "cash_out", "note": "Hielo (se capturó un cero de más)", "reason_code": "supplies", "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff"}'::jsonb);
+select app.pos_push_write_cash_movement('d926ad3f-bfe9-51ff-ab0e-478554b5c74a', '{"amount": 315000, "authorization_proof": null, "authorized_by": "ae8d23a3-db90-5540-bae0-875918aa81f5", "corrects_id": "42e1bf76-f8d5-52b2-b001-09c2c898fa32", "created_at": "2026-12-01T12:34:00-06:00", "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a", "expense_category_id": null, "flags": [], "id": "91bf3b4a-2db9-5c71-93d5-84fa4ef7a47b", "kind": "correction", "note": "Eran $350, no $3,500", "reason_code": "typo", "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff"}'::jsonb);
+select app.pos_push_write_order('061b8958-3180-5441-a112-dadd9db29222', '{"assigned_to": "17a9e69d-b08b-521a-af6d-b0759813d5da", "business_date": "2026-12-01", "cancelled_at": null, "changed_at": {"assigned_to": null, "channel": null, "discount": null, "guests": null, "note": null, "split": null, "table": null}, "channel": "dine_in", "checks": [{"equal_part": null, "fiscal_status": "none", "id": "9e14693a-73f0-523d-9674-c71290c3060d", "in_split": true, "label": null, "seq": 1, "status": "open", "totals": {"discount": 0, "due": 60000, "gross": 60000, "paid": 0, "subtotal": 51724, "tax": 8276, "tip": 0, "total": 60000}}], "closed_at": null, "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "events": [{"at": "2026-12-01T13:40:00-06:00", "authorization_proof": null, "authorized_by": null, "by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "data": {}, "device_id": "061b8958-3180-5441-a112-dadd9db29222", "id": "9bbcc293-4f8b-5a91-b598-06a80bd211f6", "kind": "opened", "note": null, "reason_code": null}, {"at": "2026-12-01T13:42:00-06:00", "authorization_proof": null, "authorized_by": null, "by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "data": {}, "device_id": "061b8958-3180-5441-a112-dadd9db29222", "id": "c4a3b8d0-aebf-5e1e-a0d5-3e7c4a5d9aff", "kind": "sent", "note": null, "reason_code": null}], "flags": [], "folio": "B-0017", "guests": 3, "id": "530cb29e-d30e-55b5-a543-2fb2fd72e607", "lines": [{"amounts": {"discount": 0, "gross": 26000, "net": 26000, "tax": 3586}, "changed_at": {"check": null, "discount": null}, "check_id": "9e14693a-73f0-523d-9674-c71290c3060d", "created_at": "2026-12-01T13:41:00-06:00", "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "id": "0bad6c15-14eb-5eb6-a38d-b94519459b7f", "menu_item_id": "f496f051-9f85-5f8a-a4b6-c1a814d37c73", "modifiers": [{"group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6", "name": "Maíz", "option_id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431", "price_delta": 0, "qty": 1}], "name": "Tacos al pastor (orden de 3)", "note": null, "price": 6500, "qty": "4", "replaces_line_id": null, "seat": null, "sent_at": "2026-12-01T13:42:00-06:00", "short_name": "PASTOR", "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a", "superseded_by": null, "tax_rate": "0.16", "void": null}, {"amounts": {"discount": 0, "gross": 16000, "net": 16000, "tax": 2207}, "changed_at": {"check": null, "discount": null}, "check_id": "9e14693a-73f0-523d-9674-c71290c3060d", "created_at": "2026-12-01T13:41:00-06:00", "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "id": "8af62e23-0d08-561c-ab01-82cd661f5835", "menu_item_id": "f6fdf947-ec26-5cd9-90c2-4255b53ceae8", "modifiers": [{"group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6", "name": "Harina", "option_id": "c7a87f51-90f1-5012-8b13-e0da8b86954e", "price_delta": 500, "qty": 1}], "name": "Tacos de bistec (orden de 3)", "note": "Sin cebolla", "price": 7500, "qty": "2", "replaces_line_id": null, "seat": null, "sent_at": "2026-12-01T13:42:00-06:00", "short_name": "BISTEC", "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a", "superseded_by": null, "tax_rate": "0.16", "void": null}, {"amounts": {"discount": 0, "gross": 13500, "net": 13500, "tax": 1862}, "changed_at": {"check": null, "discount": null}, "check_id": "9e14693a-73f0-523d-9674-c71290c3060d", "created_at": "2026-12-01T13:42:00-06:00", "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "id": "a2f14a18-4dde-5638-9d16-094105e1348a", "menu_item_id": "13523ead-5ebf-552d-b723-0701a893c6e4", "modifiers": [{"group_id": "e1e03eb6-94e2-56e5-a883-9e1a7ebc2613", "name": "Grande", "option_id": "e205e942-505d-521a-aca8-ae3214377337", "price_delta": 1000, "qty": 1}], "name": "Agua de horchata", "note": null, "price": 3500, "qty": "3", "replaces_line_id": null, "seat": null, "sent_at": "2026-12-01T13:43:00-06:00", "short_name": "HORCHATA", "station_id": "6525c0d6-6155-51f3-9c24-a059c6b1bb1f", "superseded_by": null, "tax_rate": "0.16", "void": null}, {"amounts": {"discount": 0, "gross": 4500, "net": 0, "tax": 0}, "changed_at": {"check": null, "discount": null}, "check_id": "9e14693a-73f0-523d-9674-c71290c3060d", "created_at": "2026-12-01T13:50:00-06:00", "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "id": "e20b7e15-e5fd-5e24-ac09-de77d938ed11", "menu_item_id": "b55371fc-3a78-55c0-8edc-ed56d117914d", "modifiers": [], "name": "Cerveza Corona", "note": null, "price": 4500, "qty": "1", "replaces_line_id": null, "seat": null, "sent_at": "2026-12-01T13:51:00-06:00", "short_name": "CORONA", "station_id": "6525c0d6-6155-51f3-9c24-a059c6b1bb1f", "superseded_by": null, "tax_rate": "0.16", "void": {"at": "2026-12-01T13:55:00-06:00", "authorization_proof": null, "authorized_by": "ae8d23a3-db90-5540-bae0-875918aa81f5", "by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "note": null, "reason_code": "customer_changed_mind", "was_prepared": true}}, {"amounts": {"discount": 0, "gross": 4500, "net": 4500, "tax": 621}, "changed_at": {"check": null, "discount": null}, "check_id": "9e14693a-73f0-523d-9674-c71290c3060d", "created_at": "2026-12-01T13:57:00-06:00", "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "id": "3dd558b3-8e34-5600-af39-5f127e467af1", "menu_item_id": "5b32108b-bb50-5f0d-be50-20445b00b7bb", "modifiers": [], "name": "Flan napolitano", "note": null, "price": 4500, "qty": "1", "replaces_line_id": null, "seat": null, "sent_at": null, "short_name": "FLAN", "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a", "superseded_by": null, "tax_rate": "0.16", "void": null}], "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22", "merged_into_order_id": null, "note": null, "opened_at": "2026-12-01T13:40:00-06:00", "opened_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "payments": [], "reopen_count": 0, "split_mode": "none", "status": "open", "table_id": "986c37e2-8ed1-5737-a1f0-8c36891d9b90", "table_label": "4", "totals": {"discount": 0, "due": 60000, "gross": 60000, "paid": 0, "subtotal": 51724, "tax": 8276, "tip": 0, "total": 60000}, "updated_at": "2026-12-01T13:58:00-06:00"}'::jsonb);
+select app.pos_push_write_order('061b8958-3180-5441-a112-dadd9db29222', '{"assigned_to": "17a9e69d-b08b-521a-af6d-b0759813d5da", "business_date": "2026-12-01", "cancelled_at": null, "changed_at": {"assigned_to": null, "channel": null, "discount": "2026-12-01T13:10:00-06:00", "guests": null, "note": null, "split": "2026-12-01T13:09:00-06:00", "table": null}, "channel": "dine_in", "checks": [{"equal_part": {"part": 1, "parts": 3}, "fiscal_status": "none", "id": "c204c234-f536-5d8e-b77e-9108f11383ec", "in_split": true, "label": null, "seq": 1, "status": "paid", "totals": {"discount": 3704, "due": 0, "gross": 37038, "paid": 33334, "subtotal": 28736, "tax": 4598, "tip": 5000, "total": 33334}}, {"equal_part": {"part": 2, "parts": 3}, "fiscal_status": "none", "id": "d451ed77-a6c2-509c-8cc5-0b241978d25d", "in_split": true, "label": null, "seq": 2, "status": "paid", "totals": {"discount": 3704, "due": 0, "gross": 37037, "paid": 33333, "subtotal": 28735, "tax": 4598, "tip": 3333, "total": 33333}}, {"equal_part": {"part": 3, "parts": 3}, "fiscal_status": "none", "id": "462e8c6c-fb40-59f3-b638-2b689b81509d", "in_split": true, "label": null, "seq": 3, "status": "paid", "totals": {"discount": 3703, "due": 0, "gross": 37036, "paid": 33333, "subtotal": 28736, "tax": 4597, "tip": 0, "total": 33333}}], "closed_at": "2026-12-01T13:20:00-06:00", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": {"amount": null, "at": "2026-12-01T13:10:00-06:00", "authorization_proof": null, "authorized_by": "ae8d23a3-db90-5540-bae0-875918aa81f5", "by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "kind": "percent", "note": null, "percent": "10", "reason_code": "promo"}, "events": [{"at": "2026-12-01T12:05:00-06:00", "authorization_proof": null, "authorized_by": null, "by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "data": {}, "device_id": "061b8958-3180-5441-a112-dadd9db29222", "id": "d5658f94-49fd-53ef-97aa-645820724433", "kind": "opened", "note": null, "reason_code": null}, {"at": "2026-12-01T13:09:00-06:00", "authorization_proof": null, "authorized_by": null, "by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "data": {"mode": "equal", "parts": 3}, "device_id": "061b8958-3180-5441-a112-dadd9db29222", "id": "bf007c31-3491-5945-8680-0c1fcb8f0e13", "kind": "split_changed", "note": null, "reason_code": null}, {"at": "2026-12-01T13:20:00-06:00", "authorization_proof": null, "authorized_by": null, "by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "data": {}, "device_id": "061b8958-3180-5441-a112-dadd9db29222", "id": "beb844b9-9060-5b66-b128-f5e12396f0dc", "kind": "closed", "note": null, "reason_code": null}], "flags": [], "folio": "B-0012", "guests": 3, "id": "17ba85a3-d3cc-533f-ba3d-be46cff26456", "lines": [{"amounts": {"discount": 3400, "gross": 34000, "net": 30600, "tax": 4221}, "changed_at": {"check": null, "discount": null}, "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec", "created_at": "2026-12-01T12:06:00-06:00", "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "id": "7e4209b6-9863-56a2-ac32-624edab4606b", "menu_item_id": "e6e3bfbc-32bd-5345-aa3b-de89839dd88f", "modifiers": [], "name": "Gringa de pastor", "note": null, "price": 8500, "qty": "4", "replaces_line_id": null, "seat": null, "sent_at": "2026-12-01T12:07:00-06:00", "short_name": "GRINGA", "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a", "superseded_by": null, "tax_rate": "0.16", "void": null}, {"amounts": {"discount": 3000, "gross": 30000, "net": 27000, "tax": 3724}, "changed_at": {"check": null, "discount": null}, "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec", "created_at": "2026-12-01T12:06:00-06:00", "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "id": "3c85d3b0-0c69-5001-99b8-7fce83ee921f", "menu_item_id": "f6fdf947-ec26-5cd9-90c2-4255b53ceae8", "modifiers": [{"group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6", "name": "Maíz", "option_id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431", "price_delta": 0, "qty": 1}], "name": "Tacos de bistec (orden de 3)", "note": null, "price": 7500, "qty": "4", "replaces_line_id": null, "seat": null, "sent_at": "2026-12-01T12:07:00-06:00", "short_name": "BISTEC", "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a", "superseded_by": null, "tax_rate": "0.16", "void": null}, {"amounts": {"discount": 1800, "gross": 18000, "net": 16200, "tax": 2234}, "changed_at": {"check": null, "discount": null}, "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec", "created_at": "2026-12-01T12:07:00-06:00", "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "id": "a2b5bbeb-8b41-5eb1-8937-4174875f6a6a", "menu_item_id": "b55371fc-3a78-55c0-8edc-ed56d117914d", "modifiers": [], "name": "Cerveza Corona", "note": null, "price": 4500, "qty": "4", "replaces_line_id": null, "seat": null, "sent_at": "2026-12-01T12:08:00-06:00", "short_name": "CORONA", "station_id": "6525c0d6-6155-51f3-9c24-a059c6b1bb1f", "superseded_by": null, "tax_rate": "0.16", "void": null}, {"amounts": {"discount": 2911, "gross": 29111, "net": 26200, "tax": 3614}, "changed_at": {"check": null, "discount": null}, "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec", "created_at": "2026-12-01T12:08:00-06:00", "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "device_id": "061b8958-3180-5441-a112-dadd9db29222", "discount": null, "id": "101f4510-0aba-5e8c-992f-1def7c9043d0", "menu_item_id": "f496f051-9f85-5f8a-a4b6-c1a814d37c73", "modifiers": [{"group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6", "name": "Maíz", "option_id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431", "price_delta": 0, "qty": 1}], "name": "Tacos al pastor (orden de 3)", "note": "Orden por peso", "price": 6500, "qty": "4.478616", "replaces_line_id": null, "seat": null, "sent_at": "2026-12-01T12:09:00-06:00", "short_name": "PASTOR", "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a", "superseded_by": null, "tax_rate": "0.16", "void": null}], "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22", "merged_into_order_id": null, "note": null, "opened_at": "2026-12-01T12:05:00-06:00", "opened_by": "17a9e69d-b08b-521a-af6d-b0759813d5da", "payments": [{"amount": 33334, "change": 1666, "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec", "created_at": "2026-12-01T13:15:00-06:00", "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a", "id": "775570ae-9cea-5975-b514-9d637ba46dec", "method": "cash", "reference": null, "reversal": null, "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff", "tendered": 40000, "tip": 5000}, {"amount": 33333, "change": null, "check_id": "d451ed77-a6c2-509c-8cc5-0b241978d25d", "created_at": "2026-12-01T13:17:00-06:00", "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a", "id": "af35ab9d-85ab-5fef-b0c7-805a6f4ecb1b", "method": "card", "reference": "4821", "reversal": null, "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff", "tendered": null, "tip": 3333}, {"amount": 20000, "change": 0, "check_id": "462e8c6c-fb40-59f3-b638-2b689b81509d", "created_at": "2026-12-01T13:18:00-06:00", "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a", "id": "f049e5d5-6d8b-59bd-8e27-f0d61c828913", "method": "cash", "reference": null, "reversal": null, "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff", "tendered": 20000, "tip": 0}, {"amount": 13333, "change": null, "check_id": "462e8c6c-fb40-59f3-b638-2b689b81509d", "created_at": "2026-12-01T13:19:00-06:00", "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416", "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a", "id": "ead620aa-444b-50fd-89ed-95677d798fad", "method": "transfer", "reference": "SPEI 0912", "reversal": null, "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff", "tendered": null, "tip": 0}], "reopen_count": 0, "split_mode": "equal", "status": "closed", "table_id": "30e3d788-0d44-592b-86b4-797b710fd773", "table_label": "2", "totals": {"discount": 11111, "due": 0, "gross": 111111, "paid": 100000, "subtotal": 86207, "tax": 13793, "tip": 8333, "total": 100000}, "updated_at": "2026-12-01T13:20:00-06:00"}'::jsonb);
+
+-- expense: 2 rows
+insert into public.expense (id, tenant_id, location_id, category_id, amount, business_date, payment_method, description, cash_movement_id, created_by) values
+('70ccbabe-0aa7-54d9-8dc8-0cd30dac3356', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '051c2291-34b4-503c-bd18-64eeedec0145', 35000, '2026-12-01', 'cash', 'Hielo', '42e1bf76-f8d5-52b2-b001-09c2c898fa32', '565e4a75-7913-5e04-9fa1-9de66a20a416'),
+('e54b86ec-ee5c-56ed-93a4-c188a29ba3ed', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'a76de9e1-26d0-5ade-93a0-37312d0dc591', 120000, '2026-11-30', 'transfer', 'Plomero: fuga en la tarja', null, 'ae8d23a3-db90-5540-bae0-875918aa81f5');
+
+-- recurring_expense: 2 rows
+insert into public.recurring_expense (id, tenant_id, location_id, category_id, name, amount, period, proration, starts_on) values
+('d13c682d-7341-5c1d-8c7d-ee603bce2786', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'e74ff595-08d2-500b-b671-bdf509ea412f', 'Renta del local', 3000000, 'monthly', 'open_days', '2026-01-01'),
+('e0cdd362-b779-55c8-b7ad-c80956c7b9bb', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'ac19c6d1-06ba-53f1-bec7-5ca9083a1d65', 'Luz', 650000, 'monthly', 'open_days', '2026-01-01');
+
+-- payroll_entry: 1 rows
+insert into public.payroll_entry (id, tenant_id, location_id, period_start, period_end, amount) values
+('97d7b361-fef2-59de-bc2c-fc83f7c3dfd3', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '2026-11-23', '2026-11-29', 2850000);
+
+-- stock_movement: 53 rows
+insert into public.stock_movement (id, tenant_id, location_id, ingredient_id, kind, qty_delta, unit_cost, value, occurred_at, business_date, source_type, source_id, source_line_id, created_by, note) values
+('57a22b1d-faf7-5f26-aa36-8d570091bf1c', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '356dfff4-d912-542b-b8b0-8ae42068eb7e', 'opening_balance', '12400.000000', '0.195000', 241800, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '33398f75-2722-52c8-9bda-5ffdd1a49d31', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('758833d9-f837-5d2f-ae1e-0f882abbe734', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '087dcd5c-41dc-5c06-986e-6d558ac6e593', 'opening_balance', '6300.000000', '0.210000', 132300, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', 'a4f635fb-35fb-55c1-80ea-bac7ad6b8b85', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('0404f631-b614-5ed4-b8f6-e76980b7d371', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', 'opening_balance', '3000.000000', '0.185000', 55500, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', 'a795afc0-641e-5271-ac7e-170dc6c1abdd', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('3a6eef4e-ce6a-5644-b371-51a77bde9297', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', 'opening_balance', '5400.000000', '0.022000', 11880, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', 'a9a68de5-019d-5ad7-ade4-c5b5fb545659', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('a5bcbf94-31ad-57e2-97fb-e36ab15903c1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '315e696c-f493-569a-83e8-5d6a34493d55', 'opening_balance', '1500.000000', '0.060000', 9000, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '2f39b105-3adb-50b5-8d43-7ad160a308ed', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('4b2d3780-ebc9-593e-9995-8ddcc7db9413', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '5268568b-3d45-535f-9197-4b2f1873700e', 'opening_balance', '3100.000000', '0.140000', 43400, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', 'dc3c658d-ee63-5d6b-83ee-37a0027ba264', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('5b7a76c6-5d0b-51ff-93ff-8cab38cdabd4', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', 'opening_balance', '1200.000000', '0.089000', 10680, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '4886b42e-8558-5b66-8460-f8108c209a60', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('f5cd743a-bf56-50e0-aab9-974c7f01f7a5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', 'opening_balance', '1200.000000', '0.022000', 2640, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', 'f88a13f5-c25c-5268-8ec4-0356cc5904fa', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('7bb4f3b0-d7f7-5d7f-987d-186a270ebace', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '9342bb49-51d8-55b9-843f-f010e898da4f', 'opening_balance', '3500.000000', '0.024000', 8400, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', 'a79d3050-8b43-5ac7-a434-959541fe6169', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('2384df96-218d-5863-b92a-1389d6018fb4', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e', 'opening_balance', '6200.000000', '0.026000', 16120, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', 'cb07ed45-0dad-5fff-a10b-5e614c693bb6', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('c1f12f0e-21bd-5321-8e0a-2f28ddd9813b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '2529744b-b90f-57db-ac4a-eb149e332981', 'opening_balance', '650.000000', '0.045000', 2925, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '836b3ec5-702e-5e78-b7e8-1ce07b3843aa', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('0d16e574-7e4a-585b-bd7e-6357cca6977b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '2818d398-da2f-5c39-af3b-d3e406add87a', 'opening_balance', '900.000000', '0.040000', 3600, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '9925d44d-aee1-5082-a6e9-ed2333af0128', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('bcd0a0a1-ad24-5191-a3fb-848f94fad326', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'cab62455-739d-5ec2-8275-a309ff1d8f5c', 'opening_balance', '700.000000', '0.090000', 6300, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '613f9a21-2779-593a-b09b-7f076505302e', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('9e79c93c-792e-5b5c-887f-aa39a822fb07', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '1fdb4337-7b5f-5479-bd3e-91dbb768d1ae', 'opening_balance', '4200.000000', '0.012000', 5040, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '9a5c516a-39dc-54e0-8292-af99896a00d9', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('c7be0b82-ac91-5332-ba49-fcc3e1784c0f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '55f1c327-0de1-591c-bbaf-a5a164927de9', 'opening_balance', '2500.000000', '0.035000', 8750, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', 'ff8767d6-9404-50f1-997e-f334d02b6f46', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('62903550-48ce-5c66-ab4b-8599fa877b8b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '405d9377-6443-5ab1-85a2-5db694b6430c', 'opening_balance', '131.000000', '18.000000', 235800, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '71b134f7-0f1c-5bca-9291-13f671310553', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('988774d8-db12-5a60-a2dd-c45a87a3fe18', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'f747c253-9031-5db2-9e92-0b35fc01a882', 'opening_balance', '7000.000000', '0.026000', 18200, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '5f03aa2a-cddb-56e5-8f75-481cd3b30cd0', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('8c0b2a98-f9fa-5c61-ab14-c03a06c152c1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '8909ca22-343d-594f-beb4-71f74ba0b761', 'opening_balance', '6000.000000', '0.026000', 15600, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '46eae28a-a25d-59f3-8f43-57639919aa8e', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('6a9e7efc-c7bc-549c-b4a7-8a614ace9999', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '31c9177d-9581-50c2-bed4-01574d0c7e74', 'opening_balance', '4500.000000', '0.028000', 12600, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '39daf1fb-c14a-52ae-bab3-6f5121aedbb1', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('cc87a2c4-dd8e-518e-b779-f71da16e34e3', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', 'opening_balance', '1500.000000', '0.026860', 4029, '2026-11-29T08:00:00-06:00', '2026-11-29', 'stock_count', '178c22c4-5599-5b49-aa23-0def9d960e90', '9bcfae1a-bed0-52c2-9490-b5aabd00e066', 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('8216536e-4959-5553-8b69-8ca743403f13', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', 'sale', '-1500.000000', '0.022000', -3300, '2026-11-30T21:00:00-06:00', '2026-11-30', 'order_line', '70c5ac98-4ee8-5f15-9bde-a4f24ff9215c', null, null, null),
+('baf024ab-a904-5dc2-9954-4638fa424d0a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '087dcd5c-41dc-5c06-986e-6d558ac6e593', 'count_adjustment', '-2000.000000', '0.210000', -42000, '2026-12-01T08:40:00-06:00', '2026-12-01', 'stock_count', '7f797c4b-cd2e-5e88-9454-165d8a00f621', '8b63e0d1-f30d-5497-ac28-9fd58424fb09', 'ae8d23a3-db90-5540-bae0-875918aa81f5', null),
+('de661f07-0239-540b-a170-1b7140b47d20', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', 'count_adjustment', '-50.000000', '0.022000', -110, '2026-12-01T08:40:00-06:00', '2026-12-01', 'stock_count', '7f797c4b-cd2e-5e88-9454-165d8a00f621', '9cc61e6d-5e23-53b6-b784-117e05a647b7', 'ae8d23a3-db90-5540-bae0-875918aa81f5', null),
+('5388ff2c-ae04-51f7-a541-7527eb35faec', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '5268568b-3d45-535f-9197-4b2f1873700e', 'count_adjustment', '-50.000000', '0.140000', -700, '2026-12-01T08:40:00-06:00', '2026-12-01', 'stock_count', '7f797c4b-cd2e-5e88-9454-165d8a00f621', '5fd88423-1604-5f4b-8360-9aac4eee72bf', 'ae8d23a3-db90-5540-bae0-875918aa81f5', null),
+('234e3b55-7f24-5387-80c7-d7b7712f1787', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', 'purchase', '10000.000000', '0.222000', 222000, '2026-12-01T09:15:00-06:00', '2026-12-01', 'purchase', 'dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27', 'c935111b-9d01-513d-82db-12cc27f23835', 'ae8d23a3-db90-5540-bae0-875918aa81f5', null),
+('88c0f27c-a58e-5650-ac9a-19d62641933b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e', 'production_out', '-2800.000000', '0.026000', -7280, '2026-12-01T10:00:00-06:00', '2026-12-01', 'production', '6d691fd1-e8ad-5d26-9f39-da84872bae35', null, 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('2f596831-53f3-5351-a5cc-fa0151eda6b6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '2529744b-b90f-57db-ac4a-eb149e332981', 'production_out', '-240.000000', '0.045000', -1080, '2026-12-01T10:00:00-06:00', '2026-12-01', 'production', '6d691fd1-e8ad-5d26-9f39-da84872bae35', null, 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('30c30123-470d-57d1-8c28-b6dcab102c8c', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '9342bb49-51d8-55b9-843f-f010e898da4f', 'production_out', '-320.000000', '0.024000', -768, '2026-12-01T10:00:00-06:00', '2026-12-01', 'production', '6d691fd1-e8ad-5d26-9f39-da84872bae35', null, 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('91c6c57e-3cc8-582f-9738-931b2abf7bc5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '2818d398-da2f-5c39-af3b-d3e406add87a', 'production_out', '-120.000000', '0.040000', -480, '2026-12-01T10:00:00-06:00', '2026-12-01', 'production', '6d691fd1-e8ad-5d26-9f39-da84872bae35', null, 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('ea0e2794-0147-5e01-a257-0970787556fc', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'cab62455-739d-5ec2-8275-a309ff1d8f5c', 'production_out', '-40.000000', '0.090000', -360, '2026-12-01T10:00:00-06:00', '2026-12-01', 'production', '6d691fd1-e8ad-5d26-9f39-da84872bae35', null, 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('cad8b888-3f56-5702-be39-6b12f97d94b8', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '1fdb4337-7b5f-5479-bd3e-91dbb768d1ae', 'production_out', '-32.000000', '0.012000', -38, '2026-12-01T10:00:00-06:00', '2026-12-01', 'production', '6d691fd1-e8ad-5d26-9f39-da84872bae35', null, 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('a248fbea-202f-5c45-a2ad-4c31a7b3de64', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', 'production_in', '3800.000000', '0.026860', 10207, '2026-12-01T10:00:00-06:00', '2026-12-01', 'production', '6d691fd1-e8ad-5d26-9f39-da84872bae35', null, 'd7619352-3ef9-5467-b999-da553fdadd05', null),
+('c52f96c0-6f63-55cc-ac73-4afc5bc1cbb9', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', 'waste', '-500.000000', '0.089000', -4450, '2026-12-01T10:20:00-06:00', '2026-12-01', 'waste', '238edbc8-f2b4-5998-8e4e-61e64d6319ac', null, 'd7619352-3ef9-5467-b999-da553fdadd05', 'Se pasó de maduro'),
+('59506170-300b-545e-882a-701259b90912', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '315e696c-f493-569a-83e8-5d6a34493d55', 'sale', '-280.000000', '0.060000', -1680, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '7e4209b6-9863-56a2-ac32-624edab4606b', null, null),
+('334d5a39-6841-5b1d-a5c6-c93b3247420a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '356dfff4-d912-542b-b8b0-8ae42068eb7e', 'sale', '-360.000000', '0.195000', -7020, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '7e4209b6-9863-56a2-ac32-624edab4606b', null, null),
+('4187ccb5-c8fa-56be-a628-808cf1b23b27', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '5268568b-3d45-535f-9197-4b2f1873700e', 'sale', '-200.000000', '0.140000', -2800, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '7e4209b6-9863-56a2-ac32-624edab4606b', null, null),
+('f5654a3a-df6c-5d10-98cb-3b631e26ddaf', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', 'sale', '-80.000000', '0.022000', -176, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '7e4209b6-9863-56a2-ac32-624edab4606b', null, null),
+('fe1363b4-bd1a-5937-87af-a5a7d9c988d7', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', 'sale', '-80.000000', '0.026860', -215, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '7e4209b6-9863-56a2-ac32-624edab4606b', null, null),
+('5af803df-4fd2-5c89-83b4-fe588d78fe88', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', 'sale', '-300.000000', '0.022000', -660, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '3c85d3b0-0c69-5001-99b8-7fce83ee921f', null, null),
+('60ad1620-3962-5216-b015-100911ef70cc', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '087dcd5c-41dc-5c06-986e-6d558ac6e593', 'sale', '-360.000000', '0.210000', -7560, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '3c85d3b0-0c69-5001-99b8-7fce83ee921f', null, null),
+('224a8f04-f8b2-5aa2-a363-ca38dd7fe7f7', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '9342bb49-51d8-55b9-843f-f010e898da4f', 'sale', '-60.000000', '0.024000', -144, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '3c85d3b0-0c69-5001-99b8-7fce83ee921f', null, null),
+('f4d44f95-56de-50ca-aac0-a7e2a87891bc', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '2818d398-da2f-5c39-af3b-d3e406add87a', 'sale', '-20.000000', '0.040000', -80, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '3c85d3b0-0c69-5001-99b8-7fce83ee921f', null, null),
+('e384f992-79cb-534e-bdea-129a8f5381f7', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', 'sale', '-120.000000', '0.026860', -322, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '3c85d3b0-0c69-5001-99b8-7fce83ee921f', null, null),
+('4f43eb57-eaf4-5b29-a5b8-b3e9eb1c0421', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '55f1c327-0de1-591c-bbaf-a5a164927de9', 'sale', '-80.000000', '0.035000', -280, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '3c85d3b0-0c69-5001-99b8-7fce83ee921f', null, null),
+('5703781d-dfea-599b-ba10-32d5033cc13e', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '405d9377-6443-5ab1-85a2-5db694b6430c', 'sale', '-4.000000', '18.000000', -7200, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', 'a2b5bbeb-8b41-5eb1-8937-4174875f6a6a', null, null),
+('b95704cc-5b90-579b-9112-8b2d2746b4d5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', 'sale', '-335.896200', '0.022000', -739, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '101f4510-0aba-5e8c-992f-1def7c9043d0', null, null),
+('4ba35d68-eb5d-5058-a75d-80096a5916a1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '356dfff4-d912-542b-b8b0-8ae42068eb7e', 'sale', '-285.959632', '0.195000', -5576, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '101f4510-0aba-5e8c-992f-1def7c9043d0', null, null),
+('ba284de9-5443-59bf-9848-e348ddb1899f', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3', 'sale', '-125.401248', '0.022000', -276, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '101f4510-0aba-5e8c-992f-1def7c9043d0', null, null),
+('1f769b7a-3595-5429-a101-f795f49885d1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '9342bb49-51d8-55b9-843f-f010e898da4f', 'sale', '-67.179240', '0.024000', -161, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '101f4510-0aba-5e8c-992f-1def7c9043d0', null, null),
+('1eecb0c1-6238-57aa-b1fb-873360767b3b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '2818d398-da2f-5c39-af3b-d3e406add87a', 'sale', '-22.393080', '0.040000', -90, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '101f4510-0aba-5e8c-992f-1def7c9043d0', null, null),
+('3856c6bf-55c9-5d86-b4c6-752359697d11', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', 'sale', '-134.358480', '0.026860', -361, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '101f4510-0aba-5e8c-992f-1def7c9043d0', null, null),
+('367c1c1d-bc7a-51e9-9f65-23013400aed4', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '55f1c327-0de1-591c-bbaf-a5a164927de9', 'sale', '-89.572320', '0.035000', -314, '2026-12-01T12:07:00-06:00', '2026-12-01', 'order_line', '17ba85a3-d3cc-533f-ba3d-be46cff26456', '101f4510-0aba-5e8c-992f-1def7c9043d0', null, null),
+('2a8ff046-b4ed-5aaf-b601-c2a033bc38af', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '405d9377-6443-5ab1-85a2-5db694b6430c', 'waste', '-1.000000', '18.000000', -1800, '2026-12-01T13:55:00-06:00', '2026-12-01', 'waste', 'bba5d615-af1a-5867-b630-6508176573e6', null, null, 'Línea anulada ya preparada');
+
+-- waste_entry: 2 rows
+insert into public.waste_entry (id, tenant_id, location_id, ingredient_id, menu_item_id, qty, unit, reason_code, note, value, occurred_at, business_date, created_by, source, order_line_id) values
+('bba5d615-af1a-5867-b630-6508176573e6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', null, 'b55371fc-3a78-55c0-8edc-ed56d117914d', '1.000000', 'pza', 'returned', null, 1800, '2026-12-01T13:55:00-06:00', '2026-12-01', null, 'void', 'e20b7e15-e5fd-5e24-ac09-de77d938ed11'),
+('238edbc8-f2b4-5998-8e4e-61e64d6319ac', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', null, '0.500000', 'kg', 'expired', 'Se pasó de maduro', 4450, '2026-12-01T10:20:00-06:00', '2026-12-01', 'd7619352-3ef9-5467-b999-da553fdadd05', 'erp', null);
+
+-- production_batch: 1 rows
+insert into public.production_batch (id, tenant_id, location_id, recipe_id, ingredient_id, produced_qty, expected_qty, unit_cost, produced_at, created_by) values
+('6d691fd1-e8ad-5d26-9f39-da84872bae35', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '46faac9d-fc08-5876-af8d-6b3b958b52b3', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', '3800.000000', '4000.000000', '0.026332', '2026-12-01T10:00:00-06:00', 'd7619352-3ef9-5467-b999-da553fdadd05');
+
+-- stock_count: 1 rows
+insert into public.stock_count (id, tenant_id, location_id, storage_area_ids, status, started_at, started_by, closed_at, closed_by) values
+('7f797c4b-cd2e-5e88-9454-165d8a00f621', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '{57a98b1f-85f6-59ac-8077-8d2c918e9542}'::uuid[], 'closed', '2026-12-01T08:00:00-06:00', 'd7619352-3ef9-5467-b999-da553fdadd05', '2026-12-01T08:40:00-06:00', 'ae8d23a3-db90-5540-bae0-875918aa81f5');
+
+-- stock_count_line: 6 rows
+insert into public.stock_count_line (id, tenant_id, location_id, count_id, ingredient_id, storage_area_id, counted_qty, entries, counted_by, counted_at) values
+('b771daa3-09ef-50a8-b7b6-85d937f55b7d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7f797c4b-cd2e-5e88-9454-165d8a00f621', '356dfff4-d912-542b-b8b0-8ae42068eb7e', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '12400.000000', '[{"qty": "12400", "unit": "g"}]'::jsonb, 'd7619352-3ef9-5467-b999-da553fdadd05', '2026-12-01T08:20:00-06:00'),
+('8b63e0d1-f30d-5497-ac28-9fd58424fb09', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7f797c4b-cd2e-5e88-9454-165d8a00f621', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '4300.000000', '[{"qty": "4300", "unit": "g"}]'::jsonb, 'd7619352-3ef9-5467-b999-da553fdadd05', '2026-12-01T08:20:00-06:00'),
+('9cc61e6d-5e23-53b6-b784-117e05a647b7', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7f797c4b-cd2e-5e88-9454-165d8a00f621', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '5350.000000', '[{"qty": "5350", "unit": "g"}]'::jsonb, 'd7619352-3ef9-5467-b999-da553fdadd05', '2026-12-01T08:20:00-06:00'),
+('26e4e8fb-1209-5a73-a415-36217de97f07', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7f797c4b-cd2e-5e88-9454-165d8a00f621', '315e696c-f493-569a-83e8-5d6a34493d55', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '1500.000000', '[{"qty": "1500", "unit": "g"}]'::jsonb, 'd7619352-3ef9-5467-b999-da553fdadd05', '2026-12-01T08:20:00-06:00'),
+('5fd88423-1604-5f4b-8360-9aac4eee72bf', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7f797c4b-cd2e-5e88-9454-165d8a00f621', '5268568b-3d45-535f-9197-4b2f1873700e', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '3050.000000', '[{"qty": "3050", "unit": "g"}]'::jsonb, 'd7619352-3ef9-5467-b999-da553fdadd05', '2026-12-01T08:20:00-06:00'),
+('b614e826-4aac-54e1-bfb8-64eca437a4a5', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '7f797c4b-cd2e-5e88-9454-165d8a00f621', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', '57a98b1f-85f6-59ac-8077-8d2c918e9542', '1200.000000', '[{"qty": "1200", "unit": "g"}]'::jsonb, 'd7619352-3ef9-5467-b999-da553fdadd05', '2026-12-01T08:20:00-06:00');
+
+-- stock_count_expected: 6 rows
+insert into public.stock_count_expected (id, tenant_id, location_id, count_line_id, expected_qty, unit_cost) values
+('4ed14cde-c5c2-56ed-8f03-1f2c3b6b93f2', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '8b63e0d1-f30d-5497-ac28-9fd58424fb09', '6300.000000', '0.210000'),
+('f61aedb0-4d7f-53b1-90b3-1351c09da313', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '5fd88423-1604-5f4b-8360-9aac4eee72bf', '3100.000000', '0.140000'),
+('08d7e11e-93df-5c1b-a479-7d25b0b17896', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '9cc61e6d-5e23-53b6-b784-117e05a647b7', '5400.000000', '0.022000'),
+('f4fb2e5c-1419-51e6-89c3-b626d0ec2df1', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'b771daa3-09ef-50a8-b7b6-85d937f55b7d', '12400.000000', '0.195000'),
+('456dd329-959b-5f79-b2d0-3f4497e63a03', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '26e4e8fb-1209-5a73-a415-36217de97f07', '1500.000000', '0.060000'),
+('5a5c8611-dc65-5609-ad4d-eae34cff3c3b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'b614e826-4aac-54e1-bfb8-64eca437a4a5', '1200.000000', '0.089000');
+
+-- capture_usage: 1 rows
+insert into public.capture_usage (id, tenant_id, period, kind, used) values
+('6561e9d3-5d2e-5499-9701-e6a9cb1f616d', '03299e41-28bd-5779-bcc6-0e5e76580fad', '2026-12', 'purchase_photo', 3);
+update public.stock_level set last_counted_at = case when ingredient_id in ('356dfff4-d912-542b-b8b0-8ae42068eb7e', '087dcd5c-41dc-5c06-986e-6d558ac6e593', '7b6c4dc1-74f9-5ffe-a630-221f9af958ae', '315e696c-f493-569a-83e8-5d6a34493d55', '5268568b-3d45-535f-9197-4b2f1873700e', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba')
+  then '2026-12-01T08:40:00-06:00'::timestamptz else '2026-11-29T08:00:00-06:00' end
+where tenant_id = '03299e41-28bd-5779-bcc6-0e5e76580fad' and location_id = '705e8e51-376b-5785-adbb-405eff4e2a22';
 
 commit;

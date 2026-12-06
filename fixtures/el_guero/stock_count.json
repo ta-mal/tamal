@@ -1,0 +1,15 @@
+[
+ {
+  "id": "7f797c4b-cd2e-5e88-9454-165d8a00f621",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_ids": [
+   "57a98b1f-85f6-59ac-8077-8d2c918e9542"
+  ],
+  "status": "closed",
+  "started_at": "2026-12-01T08:00:00-06:00",
+  "started_by": "d7619352-3ef9-5467-b999-da553fdadd05",
+  "closed_at": "2026-12-01T08:40:00-06:00",
+  "closed_by": "ae8d23a3-db90-5540-bae0-875918aa81f5"
+ }
+]

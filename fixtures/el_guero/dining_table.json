@@ -1,0 +1,83 @@
+[
+ {
+  "id": "7ad4b03f-7f34-5e7d-805a-1142e902c6d4",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "area_id": "8fb8130b-887a-5018-8e30-cf11025fd1cc",
+  "label": "1",
+  "seats": 4,
+  "sort_order": 1
+ },
+ {
+  "id": "30e3d788-0d44-592b-86b4-797b710fd773",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "area_id": "8fb8130b-887a-5018-8e30-cf11025fd1cc",
+  "label": "2",
+  "seats": 4,
+  "sort_order": 2
+ },
+ {
+  "id": "39e6bc2f-6111-5a3d-b694-1cd097af3933",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "area_id": "8fb8130b-887a-5018-8e30-cf11025fd1cc",
+  "label": "3",
+  "seats": 4,
+  "sort_order": 3
+ },
+ {
+  "id": "986c37e2-8ed1-5737-a1f0-8c36891d9b90",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "area_id": "8fb8130b-887a-5018-8e30-cf11025fd1cc",
+  "label": "4",
+  "seats": 4,
+  "sort_order": 4
+ },
+ {
+  "id": "5f41e017-6eca-57ae-8b0b-b53e0c9489ab",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "area_id": "8fb8130b-887a-5018-8e30-cf11025fd1cc",
+  "label": "5",
+  "seats": 4,
+  "sort_order": 5
+ },
+ {
+  "id": "584d26be-e752-52eb-9535-9ac5359b4737",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "area_id": "8fb8130b-887a-5018-8e30-cf11025fd1cc",
+  "label": "6",
+  "seats": 4,
+  "sort_order": 6
+ },
+ {
+  "id": "fcf85524-fef2-5975-9ecf-39c34e8126db",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "area_id": "ddede3fc-6cb5-5337-b16e-4cc8c276d3e4",
+  "label": "T1",
+  "seats": 2,
+  "sort_order": 1
+ },
+ {
+  "id": "483927f6-aac3-5717-b0b6-4bbf21e36fd5",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "area_id": "ddede3fc-6cb5-5337-b16e-4cc8c276d3e4",
+  "label": "T2",
+  "seats": 2,
+  "sort_order": 2
+ },
+ {
+  "id": "7093b684-ab25-50bb-93f8-41a7550a38c3",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "area_id": "ddede3fc-6cb5-5337-b16e-4cc8c276d3e4",
+  "label": "T3",
+  "seats": 2,
+  "sort_order": 3
+ }
+]

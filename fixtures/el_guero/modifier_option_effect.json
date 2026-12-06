@@ -1,0 +1,44 @@
+[
+ {
+  "id": "8f751875-5147-553c-89d1-3b2dc72f5a6b",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "option_id": "c7a87f51-90f1-5012-8b13-e0da8b86954e",
+  "ingredient_id": "7b6c4dc1-74f9-5ffe-a630-221f9af958ae",
+  "qty_delta": "-75.000000"
+ },
+ {
+  "id": "ba997255-3a1e-56b3-9d72-8760e6c455a2",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "option_id": "c7a87f51-90f1-5012-8b13-e0da8b86954e",
+  "ingredient_id": "315e696c-f493-569a-83e8-5d6a34493d55",
+  "qty_delta": "70.000000"
+ },
+ {
+  "id": "d81cada4-89f5-547c-98f3-c0cd2b3a5065",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "option_id": "c8dcf5f5-826d-5ce4-8914-f758343079ac",
+  "ingredient_id": "5268568b-3d45-535f-9197-4b2f1873700e",
+  "qty_delta": "30.000000"
+ },
+ {
+  "id": "386f1b1d-1279-58bd-953e-6f95da8406d9",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "option_id": "202d2171-7ea5-5473-84e0-538c9a454d18",
+  "ingredient_id": "d01b40d2-85f2-58c9-93b5-e4ab08393eba",
+  "qty_delta": "40.000000"
+ },
+ {
+  "id": "488fbbcb-b0ee-5040-a69f-ece8e00b2043",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "option_id": "e205e942-505d-521a-aca8-ae3214377337",
+  "ingredient_id": "8909ca22-343d-594f-beb4-71f74ba0b761",
+  "qty_delta": "60.000000"
+ },
+ {
+  "id": "34102242-3c93-50c8-bd4b-48ea95587855",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "option_id": "e205e942-505d-521a-aca8-ae3214377337",
+  "ingredient_id": "31c9177d-9581-50c2-bed4-01574d0c7e74",
+  "qty_delta": "15.000000"
+ }
+]

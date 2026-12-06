@@ -1,0 +1,16 @@
+[
+ {
+  "id": "8fb8130b-887a-5018-8e30-cf11025fd1cc",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "name": "Salón",
+  "sort_order": 1
+ },
+ {
+  "id": "ddede3fc-6cb5-5337-b16e-4cc8c276d3e4",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "name": "Terraza",
+  "sort_order": 2
+ }
+]

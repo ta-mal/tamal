@@ -1,0 +1,36 @@
+[
+ {
+  "id": "bba5d615-af1a-5867-b630-6508176573e6",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "ingredient_id": null,
+  "menu_item_id": "b55371fc-3a78-55c0-8edc-ed56d117914d",
+  "qty": "1.000000",
+  "unit": "pza",
+  "reason_code": "returned",
+  "note": null,
+  "value": 1800,
+  "occurred_at": "2026-12-01T13:55:00-06:00",
+  "business_date": "2026-12-01",
+  "created_by": null,
+  "source": "void",
+  "order_line_id": "e20b7e15-e5fd-5e24-ac09-de77d938ed11"
+ },
+ {
+  "id": "238edbc8-f2b4-5998-8e4e-61e64d6319ac",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "ingredient_id": "d01b40d2-85f2-58c9-93b5-e4ab08393eba",
+  "menu_item_id": null,
+  "qty": "0.500000",
+  "unit": "kg",
+  "reason_code": "expired",
+  "note": "Se pasó de maduro",
+  "value": 4450,
+  "occurred_at": "2026-12-01T10:20:00-06:00",
+  "business_date": "2026-12-01",
+  "created_by": "d7619352-3ef9-5467-b999-da553fdadd05",
+  "source": "erp",
+  "order_line_id": null
+ }
+]

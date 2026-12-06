@@ -3,13 +3,14 @@ name = "mermia-fixtures"
 version = "0.1.0"
 description = "MermIA fixture restaurant 'Taquería El Güero': SQL seed, JSON files and sample SR exports"
 requires-python = ">=3.12"
-dependencies = ["mermia-contracts", "openpyxl>=3.1"]
+dependencies = ["mermia-contracts", "openpyxl>=3.1", "pydantic>=2.11", "tamal-contracts"]
 
 [dependency-groups]
-dev = ["types-openpyxl"]
+dev = ["psycopg[binary]>=3.2", "types-openpyxl"]
 
 [tool.uv.sources]
 mermia-contracts = { workspace = true }
+tamal-contracts = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

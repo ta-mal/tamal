@@ -1120,10 +1120,13 @@ source = { editable = "packages/fixtures" }
 dependencies = [
     { name = "mermia-contracts" },
     { name = "openpyxl" },
+    { name = "pydantic" },
+    { name = "tamal-contracts" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "psycopg", extra = ["binary"] },
     { name = "types-openpyxl" },
 ]
 
@@ -1131,10 +1134,15 @@ dev = [
 requires-dist = [
     { name = "mermia-contracts", editable = "packages/contracts" },
     { name = "openpyxl", specifier = ">=3.1" },
+    { name = "pydantic", specifier = ">=2.11" },
+    { name = "tamal-contracts", editable = "packages/api-contracts" },
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "types-openpyxl" }]
+dev = [
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "types-openpyxl" },
+]
 
 [[package]]
 name = "mermia-mock-rpc"
@@ -1930,6 +1938,7 @@ version = "0.1.0"
 source = { editable = "apps/mock-api" }
 dependencies = [
     { name = "fastapi" },
+    { name = "mermia-fixtures" },
     { name = "python-multipart" },
     { name = "tamal-contracts" },
     { name = "tamal-pos-core" },
@@ -1944,6 +1953,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "mermia-fixtures", editable = "packages/fixtures" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "tamal-contracts", editable = "packages/api-contracts" },
     { name = "tamal-pos-core", editable = "packages/pos-core" },

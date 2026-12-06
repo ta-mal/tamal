@@ -1,0 +1,722 @@
+[
+ {
+  "write": "app.pos_push_write_shift",
+  "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+  "document": {
+   "id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff",
+   "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+   "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+   "business_date": "2026-12-01",
+   "opened_at": "2026-12-01T11:30:00-06:00",
+   "opened_by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+   "opening_float": 150000,
+   "status": "open",
+   "close": null,
+   "updated_at": "2026-12-01T11:30:00-06:00",
+   "flags": []
+  }
+ },
+ {
+  "write": "app.pos_push_write_cash_movement",
+  "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+  "document": {
+   "id": "42e1bf76-f8d5-52b2-b001-09c2c898fa32",
+   "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff",
+   "kind": "cash_out",
+   "amount": 350000,
+   "reason_code": "supplies",
+   "note": "Hielo (se capturó un cero de más)",
+   "expense_category_id": null,
+   "corrects_id": null,
+   "created_at": "2026-12-01T12:30:00-06:00",
+   "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+   "authorized_by": null,
+   "authorization_proof": null,
+   "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+   "flags": []
+  }
+ },
+ {
+  "write": "app.pos_push_write_cash_movement",
+  "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+  "document": {
+   "id": "91bf3b4a-2db9-5c71-93d5-84fa4ef7a47b",
+   "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff",
+   "kind": "correction",
+   "amount": 315000,
+   "reason_code": "typo",
+   "note": "Eran $350, no $3,500",
+   "expense_category_id": null,
+   "corrects_id": "42e1bf76-f8d5-52b2-b001-09c2c898fa32",
+   "created_at": "2026-12-01T12:34:00-06:00",
+   "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+   "authorized_by": "ae8d23a3-db90-5540-bae0-875918aa81f5",
+   "authorization_proof": null,
+   "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+   "flags": []
+  }
+ },
+ {
+  "write": "app.pos_push_write_order",
+  "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+  "document": {
+   "id": "530cb29e-d30e-55b5-a543-2fb2fd72e607",
+   "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+   "business_date": "2026-12-01",
+   "folio": "B-0017",
+   "channel": "dine_in",
+   "table_id": "986c37e2-8ed1-5737-a1f0-8c36891d9b90",
+   "table_label": "4",
+   "guests": 3,
+   "status": "open",
+   "split_mode": "none",
+   "reopen_count": 0,
+   "opened_at": "2026-12-01T13:40:00-06:00",
+   "opened_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+   "assigned_to": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+   "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+   "closed_at": null,
+   "cancelled_at": null,
+   "merged_into_order_id": null,
+   "note": null,
+   "discount": null,
+   "changed_at": {
+    "table": null,
+    "guests": null,
+    "assigned_to": null,
+    "note": null,
+    "channel": null,
+    "discount": null,
+    "split": null
+   },
+   "lines": [
+    {
+     "id": "0bad6c15-14eb-5eb6-a38d-b94519459b7f",
+     "menu_item_id": "f496f051-9f85-5f8a-a4b6-c1a814d37c73",
+     "name": "Tacos al pastor (orden de 3)",
+     "short_name": "PASTOR",
+     "qty": "4",
+     "price": 6500,
+     "tax_rate": "0.16",
+     "modifiers": [
+      {
+       "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+       "option_id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431",
+       "name": "Maíz",
+       "price_delta": 0,
+       "qty": 1
+      }
+     ],
+     "note": null,
+     "seat": null,
+     "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
+     "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
+     "created_at": "2026-12-01T13:41:00-06:00",
+     "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "sent_at": "2026-12-01T13:42:00-06:00",
+     "void": null,
+     "replaces_line_id": null,
+     "superseded_by": null,
+     "discount": null,
+     "changed_at": {
+      "check": null,
+      "discount": null
+     },
+     "amounts": {
+      "gross": 26000,
+      "discount": 0,
+      "net": 26000,
+      "tax": 3586
+     }
+    },
+    {
+     "id": "8af62e23-0d08-561c-ab01-82cd661f5835",
+     "menu_item_id": "f6fdf947-ec26-5cd9-90c2-4255b53ceae8",
+     "name": "Tacos de bistec (orden de 3)",
+     "short_name": "BISTEC",
+     "qty": "2",
+     "price": 7500,
+     "tax_rate": "0.16",
+     "modifiers": [
+      {
+       "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+       "option_id": "c7a87f51-90f1-5012-8b13-e0da8b86954e",
+       "name": "Harina",
+       "price_delta": 500,
+       "qty": 1
+      }
+     ],
+     "note": "Sin cebolla",
+     "seat": null,
+     "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
+     "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
+     "created_at": "2026-12-01T13:41:00-06:00",
+     "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "sent_at": "2026-12-01T13:42:00-06:00",
+     "void": null,
+     "replaces_line_id": null,
+     "superseded_by": null,
+     "discount": null,
+     "changed_at": {
+      "check": null,
+      "discount": null
+     },
+     "amounts": {
+      "gross": 16000,
+      "discount": 0,
+      "net": 16000,
+      "tax": 2207
+     }
+    },
+    {
+     "id": "a2f14a18-4dde-5638-9d16-094105e1348a",
+     "menu_item_id": "13523ead-5ebf-552d-b723-0701a893c6e4",
+     "name": "Agua de horchata",
+     "short_name": "HORCHATA",
+     "qty": "3",
+     "price": 3500,
+     "tax_rate": "0.16",
+     "modifiers": [
+      {
+       "group_id": "e1e03eb6-94e2-56e5-a883-9e1a7ebc2613",
+       "option_id": "e205e942-505d-521a-aca8-ae3214377337",
+       "name": "Grande",
+       "price_delta": 1000,
+       "qty": 1
+      }
+     ],
+     "note": null,
+     "seat": null,
+     "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
+     "station_id": "6525c0d6-6155-51f3-9c24-a059c6b1bb1f",
+     "created_at": "2026-12-01T13:42:00-06:00",
+     "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "sent_at": "2026-12-01T13:43:00-06:00",
+     "void": null,
+     "replaces_line_id": null,
+     "superseded_by": null,
+     "discount": null,
+     "changed_at": {
+      "check": null,
+      "discount": null
+     },
+     "amounts": {
+      "gross": 13500,
+      "discount": 0,
+      "net": 13500,
+      "tax": 1862
+     }
+    },
+    {
+     "id": "e20b7e15-e5fd-5e24-ac09-de77d938ed11",
+     "menu_item_id": "b55371fc-3a78-55c0-8edc-ed56d117914d",
+     "name": "Cerveza Corona",
+     "short_name": "CORONA",
+     "qty": "1",
+     "price": 4500,
+     "tax_rate": "0.16",
+     "modifiers": [],
+     "note": null,
+     "seat": null,
+     "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
+     "station_id": "6525c0d6-6155-51f3-9c24-a059c6b1bb1f",
+     "created_at": "2026-12-01T13:50:00-06:00",
+     "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "sent_at": "2026-12-01T13:51:00-06:00",
+     "void": {
+      "at": "2026-12-01T13:55:00-06:00",
+      "by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+      "authorized_by": "ae8d23a3-db90-5540-bae0-875918aa81f5",
+      "authorization_proof": null,
+      "reason_code": "customer_changed_mind",
+      "note": null,
+      "was_prepared": true
+     },
+     "replaces_line_id": null,
+     "superseded_by": null,
+     "discount": null,
+     "changed_at": {
+      "check": null,
+      "discount": null
+     },
+     "amounts": {
+      "gross": 4500,
+      "discount": 0,
+      "net": 0,
+      "tax": 0
+     }
+    },
+    {
+     "id": "3dd558b3-8e34-5600-af39-5f127e467af1",
+     "menu_item_id": "5b32108b-bb50-5f0d-be50-20445b00b7bb",
+     "name": "Flan napolitano",
+     "short_name": "FLAN",
+     "qty": "1",
+     "price": 4500,
+     "tax_rate": "0.16",
+     "modifiers": [],
+     "note": null,
+     "seat": null,
+     "check_id": "9e14693a-73f0-523d-9674-c71290c3060d",
+     "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
+     "created_at": "2026-12-01T13:57:00-06:00",
+     "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "sent_at": null,
+     "void": null,
+     "replaces_line_id": null,
+     "superseded_by": null,
+     "discount": null,
+     "changed_at": {
+      "check": null,
+      "discount": null
+     },
+     "amounts": {
+      "gross": 4500,
+      "discount": 0,
+      "net": 4500,
+      "tax": 621
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "9e14693a-73f0-523d-9674-c71290c3060d",
+     "seq": 1,
+     "label": null,
+     "equal_part": null,
+     "in_split": true,
+     "status": "open",
+     "fiscal_status": "none",
+     "totals": {
+      "gross": 60000,
+      "subtotal": 51724,
+      "discount": 0,
+      "tax": 8276,
+      "total": 60000,
+      "tip": 0,
+      "paid": 0,
+      "due": 60000
+     }
+    }
+   ],
+   "payments": [],
+   "events": [
+    {
+     "id": "9bbcc293-4f8b-5a91-b598-06a80bd211f6",
+     "kind": "opened",
+     "at": "2026-12-01T13:40:00-06:00",
+     "by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "reason_code": null,
+     "note": null,
+     "data": {}
+    },
+    {
+     "id": "c4a3b8d0-aebf-5e1e-a0d5-3e7c4a5d9aff",
+     "kind": "sent",
+     "at": "2026-12-01T13:42:00-06:00",
+     "by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "reason_code": null,
+     "note": null,
+     "data": {}
+    }
+   ],
+   "totals": {
+    "gross": 60000,
+    "subtotal": 51724,
+    "discount": 0,
+    "tax": 8276,
+    "total": 60000,
+    "tip": 0,
+    "paid": 0,
+    "due": 60000
+   },
+   "updated_at": "2026-12-01T13:58:00-06:00",
+   "flags": []
+  }
+ },
+ {
+  "write": "app.pos_push_write_order",
+  "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+  "document": {
+   "id": "17ba85a3-d3cc-533f-ba3d-be46cff26456",
+   "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+   "business_date": "2026-12-01",
+   "folio": "B-0012",
+   "channel": "dine_in",
+   "table_id": "30e3d788-0d44-592b-86b4-797b710fd773",
+   "table_label": "2",
+   "guests": 3,
+   "status": "closed",
+   "split_mode": "equal",
+   "reopen_count": 0,
+   "opened_at": "2026-12-01T12:05:00-06:00",
+   "opened_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+   "assigned_to": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+   "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+   "closed_at": "2026-12-01T13:20:00-06:00",
+   "cancelled_at": null,
+   "merged_into_order_id": null,
+   "note": null,
+   "discount": {
+    "kind": "percent",
+    "percent": "10",
+    "amount": null,
+    "reason_code": "promo",
+    "note": null,
+    "at": "2026-12-01T13:10:00-06:00",
+    "by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+    "authorized_by": "ae8d23a3-db90-5540-bae0-875918aa81f5",
+    "authorization_proof": null
+   },
+   "changed_at": {
+    "table": null,
+    "guests": null,
+    "assigned_to": null,
+    "note": null,
+    "channel": null,
+    "discount": "2026-12-01T13:10:00-06:00",
+    "split": "2026-12-01T13:09:00-06:00"
+   },
+   "lines": [
+    {
+     "id": "7e4209b6-9863-56a2-ac32-624edab4606b",
+     "menu_item_id": "e6e3bfbc-32bd-5345-aa3b-de89839dd88f",
+     "name": "Gringa de pastor",
+     "short_name": "GRINGA",
+     "qty": "4",
+     "price": 8500,
+     "tax_rate": "0.16",
+     "modifiers": [],
+     "note": null,
+     "seat": null,
+     "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec",
+     "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
+     "created_at": "2026-12-01T12:06:00-06:00",
+     "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "sent_at": "2026-12-01T12:07:00-06:00",
+     "void": null,
+     "replaces_line_id": null,
+     "superseded_by": null,
+     "discount": null,
+     "changed_at": {
+      "check": null,
+      "discount": null
+     },
+     "amounts": {
+      "gross": 34000,
+      "discount": 3400,
+      "net": 30600,
+      "tax": 4221
+     }
+    },
+    {
+     "id": "3c85d3b0-0c69-5001-99b8-7fce83ee921f",
+     "menu_item_id": "f6fdf947-ec26-5cd9-90c2-4255b53ceae8",
+     "name": "Tacos de bistec (orden de 3)",
+     "short_name": "BISTEC",
+     "qty": "4",
+     "price": 7500,
+     "tax_rate": "0.16",
+     "modifiers": [
+      {
+       "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+       "option_id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431",
+       "name": "Maíz",
+       "price_delta": 0,
+       "qty": 1
+      }
+     ],
+     "note": null,
+     "seat": null,
+     "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec",
+     "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
+     "created_at": "2026-12-01T12:06:00-06:00",
+     "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "sent_at": "2026-12-01T12:07:00-06:00",
+     "void": null,
+     "replaces_line_id": null,
+     "superseded_by": null,
+     "discount": null,
+     "changed_at": {
+      "check": null,
+      "discount": null
+     },
+     "amounts": {
+      "gross": 30000,
+      "discount": 3000,
+      "net": 27000,
+      "tax": 3724
+     }
+    },
+    {
+     "id": "a2b5bbeb-8b41-5eb1-8937-4174875f6a6a",
+     "menu_item_id": "b55371fc-3a78-55c0-8edc-ed56d117914d",
+     "name": "Cerveza Corona",
+     "short_name": "CORONA",
+     "qty": "4",
+     "price": 4500,
+     "tax_rate": "0.16",
+     "modifiers": [],
+     "note": null,
+     "seat": null,
+     "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec",
+     "station_id": "6525c0d6-6155-51f3-9c24-a059c6b1bb1f",
+     "created_at": "2026-12-01T12:07:00-06:00",
+     "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "sent_at": "2026-12-01T12:08:00-06:00",
+     "void": null,
+     "replaces_line_id": null,
+     "superseded_by": null,
+     "discount": null,
+     "changed_at": {
+      "check": null,
+      "discount": null
+     },
+     "amounts": {
+      "gross": 18000,
+      "discount": 1800,
+      "net": 16200,
+      "tax": 2234
+     }
+    },
+    {
+     "id": "101f4510-0aba-5e8c-992f-1def7c9043d0",
+     "menu_item_id": "f496f051-9f85-5f8a-a4b6-c1a814d37c73",
+     "name": "Tacos al pastor (orden de 3)",
+     "short_name": "PASTOR",
+     "qty": "4.478616",
+     "price": 6500,
+     "tax_rate": "0.16",
+     "modifiers": [
+      {
+       "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+       "option_id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431",
+       "name": "Maíz",
+       "price_delta": 0,
+       "qty": 1
+      }
+     ],
+     "note": "Orden por peso",
+     "seat": null,
+     "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec",
+     "station_id": "24a944ee-89aa-5bb2-9511-421b2896d74a",
+     "created_at": "2026-12-01T12:08:00-06:00",
+     "created_by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "sent_at": "2026-12-01T12:09:00-06:00",
+     "void": null,
+     "replaces_line_id": null,
+     "superseded_by": null,
+     "discount": null,
+     "changed_at": {
+      "check": null,
+      "discount": null
+     },
+     "amounts": {
+      "gross": 29111,
+      "discount": 2911,
+      "net": 26200,
+      "tax": 3614
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "c204c234-f536-5d8e-b77e-9108f11383ec",
+     "seq": 1,
+     "label": null,
+     "equal_part": {
+      "part": 1,
+      "parts": 3
+     },
+     "in_split": true,
+     "status": "paid",
+     "fiscal_status": "none",
+     "totals": {
+      "gross": 37038,
+      "subtotal": 28736,
+      "discount": 3704,
+      "tax": 4598,
+      "total": 33334,
+      "tip": 5000,
+      "paid": 33334,
+      "due": 0
+     }
+    },
+    {
+     "id": "d451ed77-a6c2-509c-8cc5-0b241978d25d",
+     "seq": 2,
+     "label": null,
+     "equal_part": {
+      "part": 2,
+      "parts": 3
+     },
+     "in_split": true,
+     "status": "paid",
+     "fiscal_status": "none",
+     "totals": {
+      "gross": 37037,
+      "subtotal": 28735,
+      "discount": 3704,
+      "tax": 4598,
+      "total": 33333,
+      "tip": 3333,
+      "paid": 33333,
+      "due": 0
+     }
+    },
+    {
+     "id": "462e8c6c-fb40-59f3-b638-2b689b81509d",
+     "seq": 3,
+     "label": null,
+     "equal_part": {
+      "part": 3,
+      "parts": 3
+     },
+     "in_split": true,
+     "status": "paid",
+     "fiscal_status": "none",
+     "totals": {
+      "gross": 37036,
+      "subtotal": 28736,
+      "discount": 3703,
+      "tax": 4597,
+      "total": 33333,
+      "tip": 0,
+      "paid": 33333,
+      "due": 0
+     }
+    }
+   ],
+   "payments": [
+    {
+     "id": "775570ae-9cea-5975-b514-9d637ba46dec",
+     "check_id": "c204c234-f536-5d8e-b77e-9108f11383ec",
+     "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff",
+     "method": "cash",
+     "amount": 33334,
+     "tip": 5000,
+     "tendered": 40000,
+     "change": 1666,
+     "reference": null,
+     "created_at": "2026-12-01T13:15:00-06:00",
+     "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+     "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+     "reversal": null
+    },
+    {
+     "id": "af35ab9d-85ab-5fef-b0c7-805a6f4ecb1b",
+     "check_id": "d451ed77-a6c2-509c-8cc5-0b241978d25d",
+     "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff",
+     "method": "card",
+     "amount": 33333,
+     "tip": 3333,
+     "tendered": null,
+     "change": null,
+     "reference": "4821",
+     "created_at": "2026-12-01T13:17:00-06:00",
+     "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+     "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+     "reversal": null
+    },
+    {
+     "id": "f049e5d5-6d8b-59bd-8e27-f0d61c828913",
+     "check_id": "462e8c6c-fb40-59f3-b638-2b689b81509d",
+     "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff",
+     "method": "cash",
+     "amount": 20000,
+     "tip": 0,
+     "tendered": 20000,
+     "change": 0,
+     "reference": null,
+     "created_at": "2026-12-01T13:18:00-06:00",
+     "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+     "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+     "reversal": null
+    },
+    {
+     "id": "ead620aa-444b-50fd-89ed-95677d798fad",
+     "check_id": "462e8c6c-fb40-59f3-b638-2b689b81509d",
+     "shift_id": "55daa798-dc5b-5474-baa8-c6cd9c2334ff",
+     "method": "transfer",
+     "amount": 13333,
+     "tip": 0,
+     "tendered": null,
+     "change": null,
+     "reference": "SPEI 0912",
+     "created_at": "2026-12-01T13:19:00-06:00",
+     "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+     "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+     "reversal": null
+    }
+   ],
+   "events": [
+    {
+     "id": "d5658f94-49fd-53ef-97aa-645820724433",
+     "kind": "opened",
+     "at": "2026-12-01T12:05:00-06:00",
+     "by": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "reason_code": null,
+     "note": null,
+     "data": {}
+    },
+    {
+     "id": "bf007c31-3491-5945-8680-0c1fcb8f0e13",
+     "kind": "split_changed",
+     "at": "2026-12-01T13:09:00-06:00",
+     "by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "reason_code": null,
+     "note": null,
+     "data": {
+      "mode": "equal",
+      "parts": 3
+     }
+    },
+    {
+     "id": "beb844b9-9060-5b66-b128-f5e12396f0dc",
+     "kind": "closed",
+     "at": "2026-12-01T13:20:00-06:00",
+     "by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+     "authorized_by": null,
+     "authorization_proof": null,
+     "device_id": "061b8958-3180-5441-a112-dadd9db29222",
+     "reason_code": null,
+     "note": null,
+     "data": {}
+    }
+   ],
+   "totals": {
+    "gross": 111111,
+    "subtotal": 86207,
+    "discount": 11111,
+    "tax": 13793,
+    "total": 100000,
+    "tip": 8333,
+    "paid": 100000,
+    "due": 0
+   },
+   "updated_at": "2026-12-01T13:20:00-06:00",
+   "flags": []
+  }
+ }
+]

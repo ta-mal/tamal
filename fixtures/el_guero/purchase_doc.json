@@ -7,7 +7,8 @@
   "cfdi_uuid": null,
   "issued_at": "2026-08-01T08:30:00-06:00",
   "subtotal": 2466800,
-  "total": 2466800
+  "total": 2466800,
+  "status": "confirmed"
  },
  {
   "id": "fa65ded0-b6f4-5735-9d1e-0b7c24797468",
@@ -17,7 +18,8 @@
   "cfdi_uuid": "7C93502D-6BD9-5D6D-B5F6-D582EC3FBC08",
   "issued_at": "2026-08-01T08:30:00-06:00",
   "subtotal": 652800,
-  "total": 757248
+  "total": 757248,
+  "status": "confirmed"
  },
  {
   "id": "6f24f2fa-a922-5a4b-bf2e-0f84d381b906",
@@ -27,7 +29,8 @@
   "cfdi_uuid": "D7BCEAB9-1124-5C58-88CB-A64B3FA86847",
   "issued_at": "2026-08-01T08:30:00-06:00",
   "subtotal": 2250400,
-  "total": 2610464
+  "total": 2610464,
+  "status": "confirmed"
  },
  {
   "id": "7219369a-5eec-50ff-8f8e-a358ab9dc45e",
@@ -37,7 +40,8 @@
   "cfdi_uuid": "B1FD974D-A834-5EB4-91B6-71971C6989D1",
   "issued_at": "2026-09-21T08:30:00-06:00",
   "subtotal": 195000,
-  "total": 226200
+  "total": 226200,
+  "status": "confirmed"
  },
  {
   "id": "826b9111-bfcd-5537-94e5-0fdb859a2728",
@@ -47,6 +51,43 @@
   "cfdi_uuid": null,
   "issued_at": "2026-09-28T08:30:00-06:00",
   "subtotal": 89000,
-  "total": 89000
+  "total": 89000,
+  "status": "confirmed"
+ },
+ {
+  "id": "dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362",
+  "kind": "manual",
+  "cfdi_uuid": null,
+  "issued_at": "2026-12-01T09:15:00-06:00",
+  "subtotal": 222000,
+  "total": 222000,
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "status": "confirmed",
+  "document_date": "2026-12-01",
+  "received_at": "2026-12-01T09:15:00-06:00",
+  "tax": 0,
+  "created_by": "ae8d23a3-db90-5540-bae0-875918aa81f5",
+  "confirmed_by": "ae8d23a3-db90-5540-bae0-875918aa81f5",
+  "confirmed_at": "2026-12-01T09:15:00-06:00"
+ },
+ {
+  "id": "f3a6dae7-6e89-5a69-aa5a-9e813debf247",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "supplier_id": "e3287b40-c0d7-5297-93e1-f7beb8943507",
+  "kind": "cfdi",
+  "cfdi_uuid": "8F53C3FF-CC41-5FB5-A3F3-168687EE40CF",
+  "issued_at": null,
+  "subtotal": 444000,
+  "total": 515040,
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "status": "draft",
+  "document_date": "2026-12-01",
+  "received_at": null,
+  "tax": 71040,
+  "created_by": "ae8d23a3-db90-5540-bae0-875918aa81f5",
+  "confirmed_by": null,
+  "confirmed_at": null
  }
 ]

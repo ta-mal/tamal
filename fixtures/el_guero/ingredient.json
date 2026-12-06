@@ -6,7 +6,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "92.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "087dcd5c-41dc-5c06-986e-6d558ac6e593",
@@ -15,7 +17,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "88.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "02e0d236-956a-5fb2-a6fb-c4d1f4630a53",
@@ -24,7 +28,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "85.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "fbec1c62-0a4e-5537-9b17-5f57eab8e610",
@@ -33,7 +39,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "90.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "0a7f7079-08bc-585b-8800-01e2b40ddb90",
@@ -42,7 +50,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "90.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "2517481f-d12d-53bf-903f-f2126568e12e",
@@ -51,7 +61,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "90.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "cb6b06f4-fbbb-5bb7-b12c-c12600d4c19c",
@@ -60,7 +72,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "70.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "2e957c8c-8bed-5e8b-815a-68d743c4ba7e",
@@ -69,7 +83,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "80.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "f90e5549-e6a0-5cbe-8421-19f13b72606e",
@@ -78,7 +94,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "75.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "864b56bd-fd75-5ca4-b3cd-3f0f14504741",
@@ -87,7 +105,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "80.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "e8c60d48-e84b-5822-b2e8-0e730af56a34",
@@ -96,7 +116,9 @@
   "base_unit": "g",
   "category": "carnes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "5268568b-3d45-535f-9197-4b2f1873700e",
@@ -105,7 +127,9 @@
   "base_unit": "g",
   "category": "lácteos",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "affa5040-ab63-5092-b0a3-30bc0ef36e9b",
@@ -114,7 +138,9 @@
   "base_unit": "g",
   "category": "lácteos",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "7b040746-ab43-57dc-b6cc-bdb01f8ce4a4",
@@ -123,7 +149,9 @@
   "base_unit": "ml",
   "category": "lácteos",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "8909ca22-343d-594f-beb4-71f74ba0b761",
@@ -132,7 +160,9 @@
   "base_unit": "ml",
   "category": "lácteos",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "ee6a58ea-5d52-52f8-8b8a-c4dd42d40664",
@@ -141,7 +171,9 @@
   "base_unit": "pza",
   "category": "lácteos",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "54f37bf2-0d8d-5500-8e6b-69127b7e5362"
  },
  {
   "id": "67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3",
@@ -150,7 +182,9 @@
   "base_unit": "g",
   "category": "fruta",
   "default_yield_pct": "60.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "9342bb49-51d8-55b9-843f-f010e898da4f",
@@ -159,7 +193,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "90.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "2818d398-da2f-5c39-af3b-d3e406add87a",
@@ -168,7 +204,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "70.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "55f1c327-0de1-591c-bbaf-a5a164927de9",
@@ -177,7 +215,9 @@
   "base_unit": "g",
   "category": "fruta",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "d01b40d2-85f2-58c9-93b5-e4ab08393eba",
@@ -186,7 +226,9 @@
   "base_unit": "g",
   "category": "fruta",
   "default_yield_pct": "70.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "8c27e5de-1640-53f0-9fab-3466c4e78776",
@@ -195,7 +237,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "95.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "2529744b-b90f-57db-ac4a-eb149e332981",
@@ -204,7 +248,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "2ca97cb8-4ef7-5ca7-a6c5-312498ca22d9",
@@ -213,7 +259,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e",
@@ -222,7 +270,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "95.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "e997926d-dcbb-5923-92f6-46b200d936be",
@@ -231,7 +281,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "85.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "54ff2f60-a54a-5c37-931e-8de4b2f85893",
@@ -240,7 +292,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "85.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "72477b66-a81f-59be-883e-30df73f0199f",
@@ -249,7 +303,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "75.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "40174ca4-381e-57bd-96d5-e37e01ab90e0",
@@ -258,7 +314,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "85.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "47da474e-1dcc-5606-a1ab-9415ea614f0a",
@@ -267,7 +325,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "85.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "cab62455-739d-5ec2-8275-a309ff1d8f5c",
@@ -276,7 +336,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "85.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "9128b056-675f-543e-95ed-85ad474650f3",
@@ -285,7 +347,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "90.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "ecfe604f-5b40-59f7-a7d3-1cc0657ebd94",
@@ -294,7 +358,9 @@
   "base_unit": "g",
   "category": "verdura",
   "default_yield_pct": "80.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "7b0e7a0a-a8e8-5ea5-ac11-34a7e67ac48e",
@@ -303,7 +369,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "ca1fb78f-d95b-5355-8177-42033e80cf07",
@@ -312,7 +380,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "e87d09c0-72fa-54cc-bb9b-e0704866b6d3",
@@ -321,7 +391,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "f747c253-9031-5db2-9e92-0b35fc01a882",
@@ -330,7 +402,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "7b6c4dc1-74f9-5ffe-a630-221f9af958ae",
@@ -339,7 +413,9 @@
   "base_unit": "g",
   "category": "tortillería",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "315e696c-f493-569a-83e8-5d6a34493d55",
@@ -348,7 +424,9 @@
   "base_unit": "g",
   "category": "tortillería",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "e4c2d3c2-6d19-5e32-ba7d-af9cc7b2bfb5",
@@ -357,7 +435,9 @@
   "base_unit": "pza",
   "category": "panadería",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "c14e1bec-89df-5965-86f2-66bc0a8d7acf",
@@ -366,7 +446,9 @@
   "base_unit": "g",
   "category": "tortillería",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "26099fe1-626d-504d-8ddb-90d5343f7d5b",
@@ -375,7 +457,9 @@
   "base_unit": "g",
   "category": "tortillería",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "f9e587e5-4209-5899-b406-06ede6de6666",
@@ -384,7 +468,9 @@
   "base_unit": "ml",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "bc7fdf07-bdac-5476-a080-91912ca41a7c",
@@ -393,7 +479,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "1fdb4337-7b5f-5479-bd3e-91dbb768d1ae",
@@ -402,7 +490,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "31c9177d-9581-50c2-bed4-01574d0c7e74",
@@ -411,7 +501,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "77f6ba37-c15c-50f5-8179-97228293e7ad",
@@ -420,7 +512,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "538b9bf6-509f-5e3a-aa92-a3b558dfe939",
@@ -429,7 +523,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "0ddbf198-43ef-5d07-ae1b-95a8bf8296b1",
@@ -438,7 +534,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "55.0000",
-  "yield_source": "measured"
+  "yield_source": "measured",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "bd3c1e92-0067-5d57-9753-33a50b290a93",
@@ -447,7 +545,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "f4fbc176-37d8-5a07-9501-99a968d2b3d4",
@@ -456,7 +556,9 @@
   "base_unit": "g",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "08070855-cf5a-52cb-a16e-21d859a83272",
@@ -465,7 +567,9 @@
   "base_unit": "pza",
   "category": "abarrotes",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "cb708dbd-29bf-5d69-a23a-d07bcac30dee"
  },
  {
   "id": "8c83a82c-bff4-5d10-8b4e-b1cf466e76f2",
@@ -474,7 +578,9 @@
   "base_unit": "pza",
   "category": "bebidas",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "e3287b40-c0d7-5297-93e1-f7beb8943507"
  },
  {
   "id": "44bf41b0-7b5c-5c56-bc54-9312d595d117",
@@ -483,7 +589,9 @@
   "base_unit": "pza",
   "category": "bebidas",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "e3287b40-c0d7-5297-93e1-f7beb8943507"
  },
  {
   "id": "04919410-127d-5378-890f-2ee8c0dcfdb3",
@@ -492,7 +600,9 @@
   "base_unit": "pza",
   "category": "bebidas",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "e3287b40-c0d7-5297-93e1-f7beb8943507"
  },
  {
   "id": "62698f5a-fb38-5b1d-837d-a03cd88da9cc",
@@ -501,7 +611,9 @@
   "base_unit": "pza",
   "category": "bebidas",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "e3287b40-c0d7-5297-93e1-f7beb8943507"
  },
  {
   "id": "54d78ad2-e6c4-5c46-bb07-e275d7918715",
@@ -510,7 +622,9 @@
   "base_unit": "pza",
   "category": "bebidas",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "e3287b40-c0d7-5297-93e1-f7beb8943507"
  },
  {
   "id": "405d9377-6443-5ab1-85a2-5db694b6430c",
@@ -519,7 +633,9 @@
   "base_unit": "pza",
   "category": "bebidas",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "e3287b40-c0d7-5297-93e1-f7beb8943507"
  },
  {
   "id": "53a3bc76-13f3-5c6b-a16c-0f1159d7cbef",
@@ -528,7 +644,9 @@
   "base_unit": "pza",
   "category": "bebidas",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "e3287b40-c0d7-5297-93e1-f7beb8943507"
  },
  {
   "id": "230db20a-30e2-5a96-87a0-6e2a2e9eed6c",
@@ -537,7 +655,9 @@
   "base_unit": "pza",
   "category": "bebidas",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": false,
+  "default_supplier_id": "e3287b40-c0d7-5297-93e1-f7beb8943507"
  },
  {
   "id": "e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028",
@@ -546,6 +666,8 @@
   "base_unit": "g",
   "category": "preparados",
   "default_yield_pct": "100.0000",
-  "yield_source": "default"
+  "yield_source": "default",
+  "is_prepared": true,
+  "default_supplier_id": null
  }
 ]
