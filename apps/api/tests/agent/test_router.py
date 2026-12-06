@@ -12,7 +12,7 @@ import pytest
 from mermia_api.agent.router import route
 from mermia_contracts.rpc import RPCS
 
-CASES = sorted((Path(__file__).parents[4] / "apps" / "eval" / "cases").glob("*.json"))
+CASES = sorted((Path(__file__).parents[4] / "legacy" / "eval" / "cases").glob("*.json"))
 CENTRO = "705e8e51-376b-5785-adbb-405eff4e2a22"
 POLANCO = "fdda5e3b-6bcd-5c48-a6de-f524be37463e"
 
