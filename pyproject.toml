@@ -5,9 +5,7 @@
 [tool.uv.workspace]
 members = [
     "apps/api",
-    "apps/eval",
     "apps/mock-api",
-    "apps/mock-rpc",
     "packages/api-contracts",
     "packages/contracts",
     "packages/fixtures",
@@ -26,6 +24,8 @@ line-length = 100
 target-version = "py312"
 # Lets isort treat workspace packages as first-party.
 src = ["apps/*/src", "packages/*/src"]
+# Parked code (see legacy/README.md) is not part of the checks.
+extend-exclude = ["legacy"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
@@ -48,9 +48,7 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/apps/api/src",
     "$MYPY_CONFIG_FILE_DIR/apps/api/tests/ingestion",
     "$MYPY_CONFIG_FILE_DIR/apps/api/tests/pos",
-    "$MYPY_CONFIG_FILE_DIR/apps/eval/src",
     "$MYPY_CONFIG_FILE_DIR/apps/mock-api/src",
-    "$MYPY_CONFIG_FILE_DIR/apps/mock-rpc/src",
     "$MYPY_CONFIG_FILE_DIR/packages/api-contracts/src",
     "$MYPY_CONFIG_FILE_DIR/packages/api-contracts/tests",
     "$MYPY_CONFIG_FILE_DIR/packages/contracts/src",

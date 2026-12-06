@@ -25,8 +25,8 @@ Python 3.12, `uv` workspace (`apps/*`, `packages/*`), FastAPI (one always-on ser
 - Install: `uv sync --all-packages --all-groups`
 - All checks: `.claude/skills/check/check.sh` (`/check`): ruff, ruff format, mypy strict, pytest, pgTAP
 - API: `uv run uvicorn mermia_api.main:app --reload`
-- Mock RPC: `uv run uvicorn mermia_mock_rpc.app:app`
-- Eval (paid calls): `uv run --env-file .env mermia-eval [--models provider:id,...] [--runs N]`
+- Mock RPC (parked, `legacy/mock-rpc`, see `legacy/README.md`): `uv run uvicorn mermia_mock_rpc.app:app`
+- Eval (parked, `legacy/eval`; paid calls): `uv run --env-file .env mermia-eval [--models provider:id,...] [--runs N]`
 - DB: `supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor`, `supabase db reset`, `supabase test db`
 - DB tests: `MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres uv run pytest -m db`
 - Regenerate models after a migration: `uv run python -m mermia_contracts.tools.gen_db_models` (`--check` fails if stale)
@@ -34,8 +34,8 @@ Python 3.12, `uv` workspace (`apps/*`, `packages/*`), FastAPI (one always-on ser
 ## Layout
 - `packages/contracts`: source of truth. C3 read RPCs (`rpc.py`), C4 the 12 agent tools (`agent_tools.py`), C5 pending changes (`pending.py`), C6 AgentRequest/AgentResponse (`agent.py`), NormalizedBatch (`batch.py`). `db/models.py` is generated: never edit it.
 - `apps/api`: the one FastAPI service (ingestion today; the agent, WhatsApp channel and confirmation service go here).
-- `apps/mock-rpc`: one fixed answer per RPC from `packages/contracts/tests/examples/rpc/`; it ignores the args.
-- `apps/eval`: Agno eval harness (tool / args / numbers scores, Langfuse traces).
+- `legacy/mock-rpc` (parked): one fixed answer per RPC from `packages/contracts/tests/examples/rpc/`; it ignores the args.
+- `legacy/eval` (parked): Agno eval harness (tool / args / numbers scores, Langfuse traces).
 - `supabase/`: migrations (append-only, never edit once merged) and pgTAP tests. A new table calls `app.finish_table(...)` and tags unit columns with `app.tag(...)` in the same migration; a table only some roles may read also calls `app.require_permission(...)` (`docs/tamal/02-data-model.md` §3.4).
 - `fixtures/`, `packages/fixtures`: the "Taquería El Güero" seed and synthetic SR exports.
 
