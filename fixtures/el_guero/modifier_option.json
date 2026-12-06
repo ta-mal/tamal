@@ -1,0 +1,50 @@
+[
+ {
+  "id": "b5ef6ae6-5623-5570-bdc3-f45072f5b431",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "name": "Maíz",
+  "price_delta": 0,
+  "sort_order": 1
+ },
+ {
+  "id": "c7a87f51-90f1-5012-8b13-e0da8b86954e",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "name": "Harina",
+  "price_delta": 500,
+  "sort_order": 2
+ },
+ {
+  "id": "c8dcf5f5-826d-5ce4-8914-f758343079ac",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "group_id": "60d95e75-9b0a-5de5-bd59-612e5313bcef",
+  "name": "Queso",
+  "price_delta": 1500,
+  "sort_order": 1
+ },
+ {
+  "id": "202d2171-7ea5-5473-84e0-538c9a454d18",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "group_id": "60d95e75-9b0a-5de5-bd59-612e5313bcef",
+  "name": "Aguacate",
+  "price_delta": 2000,
+  "sort_order": 2
+ },
+ {
+  "id": "fd8b201f-7af5-56b7-a2cb-df1595913a14",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "group_id": "e1e03eb6-94e2-56e5-a883-9e1a7ebc2613",
+  "name": "Chica",
+  "price_delta": 0,
+  "sort_order": 1
+ },
+ {
+  "id": "e205e942-505d-521a-aca8-ae3214377337",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "group_id": "e1e03eb6-94e2-56e5-a883-9e1a7ebc2613",
+  "name": "Grande",
+  "price_delta": 1000,
+  "sort_order": 2
+ }
+]

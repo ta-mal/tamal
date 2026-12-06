@@ -256,7 +256,8 @@ select is(pg_temp.rpc(:OWNER, 'api.get_data_status()', '2026-10-15') #> '{data,m
 select is(pg_temp.rpc(:OWNER, 'api.get_data_status()', '2026-10-15') #>> '{data,coverage,text}', '90.0%', 'coverage over the last 30 days (54 of 60 location-days)');
 select is(pg_temp.rpc(:OWNER, 'api.get_data_status()') #>> '{data,stale_costs}',
           (select count(*)::text from public.ingredient i where exists (select 1 from public.recipe_line rl where rl.ingredient_id = i.id)
-             and (select max(p.effective_from) from public.ingredient_price p where p.ingredient_id = i.id) < '2026-10-12'::date - 45),
+             and (select max(p.effective_from) from public.ingredient_price p
+                  where p.ingredient_id = i.id and p.effective_from <= '2026-10-12') < '2026-10-12'::date - 45),
           'stale costs: recipe ingredients whose newest price is over 45 days old');
 
 -- isolation -------------------------------------------------------------------------------

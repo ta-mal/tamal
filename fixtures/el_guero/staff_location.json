@@ -1,0 +1,26 @@
+[
+ {
+  "id": "fade1f27-366b-5fc2-8550-a74c1d14b924",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "staff_id": "ae8d23a3-db90-5540-bae0-875918aa81f5",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22"
+ },
+ {
+  "id": "b80ccf80-2e64-5480-b1f6-7de984f5c84f",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "staff_id": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22"
+ },
+ {
+  "id": "3b900239-2086-597a-a672-74495d0013c3",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "staff_id": "17a9e69d-b08b-521a-af6d-b0759813d5da",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22"
+ },
+ {
+  "id": "0cdd754e-782d-5172-abe2-f8fbfcea1c4d",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "staff_id": "d7619352-3ef9-5467-b999-da553fdadd05",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22"
+ }
+]

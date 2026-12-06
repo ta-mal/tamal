@@ -1,0 +1,24 @@
+[
+ {
+  "id": "d13c682d-7341-5c1d-8c7d-ee603bce2786",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "category_id": "e74ff595-08d2-500b-b671-bdf509ea412f",
+  "name": "Renta del local",
+  "amount": 3000000,
+  "period": "monthly",
+  "proration": "open_days",
+  "starts_on": "2026-01-01"
+ },
+ {
+  "id": "e0cdd362-b779-55c8-b7ad-c80956c7b9bb",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "category_id": "ac19c6d1-06ba-53f1-bec7-5ca9083a1d65",
+  "name": "Luz",
+  "amount": 650000,
+  "period": "monthly",
+  "proration": "open_days",
+  "starts_on": "2026-01-01"
+ }
+]

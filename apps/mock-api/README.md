@@ -13,8 +13,9 @@ signing secret are fixed and public, so it must never be deployed.
 
 What it does:
 
-- **Answers from `demo.py`.** Every example is built from the contract models, so an example
-  that breaks the contract fails at import. Order amounts come from the money rules.
+- **Answers from the demo restaurant** (`mermia_fixtures.demo`, built from the fixture in
+  `mermia_fixtures.tamal`; `supabase db reset` seeds the same restaurant, TM-124). Every example
+  is built from the contract models, so an example that breaks the contract fails at import. Order amounts come from the money rules.
 - **Pick a role with the token.** `Authorization: Bearer mock-waiter` (or `mock-owner`,
   `mock-manager`, `mock-cashier`, `mock-kitchen`) changes what `GET /v1/me` returns. No token
   means owner. No permission is actually checked.

@@ -1,0 +1,114 @@
+[
+ {
+  "id": "397f9df5-dbab-5095-bae8-555f0f28c220",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "f496f051-9f85-5f8a-a4b6-c1a814d37c73",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "sort_order": 1
+ },
+ {
+  "id": "ef83c3e4-d750-5a4d-90d6-94e3a3c044fb",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "f6fdf947-ec26-5cd9-90c2-4255b53ceae8",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "sort_order": 1
+ },
+ {
+  "id": "f5231566-7c65-5c5b-a38c-7ade05d2f2a2",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "78384b44-f9b6-59d0-88c6-e8a5ac27de63",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "sort_order": 1
+ },
+ {
+  "id": "b671764c-6e48-5171-9da3-f2dc777050da",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "a825d126-082a-5b37-a763-784cbb733ba2",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "sort_order": 1
+ },
+ {
+  "id": "e34ad28a-bccc-515d-ba9d-50981b9e0017",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "f5fea202-65b8-55a9-81fe-f47369aad159",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "sort_order": 1
+ },
+ {
+  "id": "decaa124-b9ab-537b-9052-cd0bf4abd487",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "c6b15bb1-c30a-5aaa-89b0-dafc57ad6974",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "sort_order": 1
+ },
+ {
+  "id": "0c34a5ec-c8be-5b06-8226-2a15da10f61c",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "cf3d4151-31c2-5ac3-b1f2-c1866f4fb3f3",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "sort_order": 1
+ },
+ {
+  "id": "720347cf-e013-53ab-9d1d-5170ef45f2a3",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "f29b7642-a735-5d9e-935b-41c973aaafe8",
+  "group_id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "sort_order": 1
+ },
+ {
+  "id": "3cf3acf6-a7b2-51d3-9eff-b8b778e6008d",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "7724df82-1a06-5a9b-8bb9-6f56aeba7e37",
+  "group_id": "60d95e75-9b0a-5de5-bd59-612e5313bcef",
+  "sort_order": 1
+ },
+ {
+  "id": "7395f288-91d2-565b-8f9b-51d61ed6ab3d",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "81404715-16f4-518e-b9e7-07df075161eb",
+  "group_id": "60d95e75-9b0a-5de5-bd59-612e5313bcef",
+  "sort_order": 1
+ },
+ {
+  "id": "b2a498ec-d33a-587c-bb24-cb05c65fceb6",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "16544bcb-7aa7-5dad-9708-adb3680e63e0",
+  "group_id": "60d95e75-9b0a-5de5-bd59-612e5313bcef",
+  "sort_order": 1
+ },
+ {
+  "id": "1d82a7d4-ed80-5296-9c77-2273598b51e6",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "6a076c57-be40-5ece-b48f-4ab124f4e65c",
+  "group_id": "60d95e75-9b0a-5de5-bd59-612e5313bcef",
+  "sort_order": 1
+ },
+ {
+  "id": "c5ed05b0-cce1-5e0a-97da-1ba3fd6cc19d",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "86d5db2b-7f85-51ab-9d06-49872ddfa200",
+  "group_id": "60d95e75-9b0a-5de5-bd59-612e5313bcef",
+  "sort_order": 1
+ },
+ {
+  "id": "2a6dc21b-ecb6-5147-8f4b-334fe48476c3",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "13523ead-5ebf-552d-b723-0701a893c6e4",
+  "group_id": "e1e03eb6-94e2-56e5-a883-9e1a7ebc2613",
+  "sort_order": 1
+ },
+ {
+  "id": "fdc433bc-6513-5e7c-98eb-e836de415ace",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "88bab77a-1b10-5d6f-bd92-14f28fddb78d",
+  "group_id": "e1e03eb6-94e2-56e5-a883-9e1a7ebc2613",
+  "sort_order": 1
+ },
+ {
+  "id": "b9f9ad81-6c75-53ec-a327-a4d3b9d18ceb",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "menu_item_id": "fe1e8153-67eb-5ba5-bb08-c84a3d180d53",
+  "group_id": "e1e03eb6-94e2-56e5-a883-9e1a7ebc2613",
+  "sort_order": 1
+ }
+]

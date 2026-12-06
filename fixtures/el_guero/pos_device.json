@@ -1,0 +1,28 @@
+[
+ {
+  "id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "name": "Caja",
+  "platform": "windows",
+  "app_version": "0.1.0",
+  "folio_prefix": "A",
+  "token_hash": "dac4ccc7a50cf99df9f594411789331b2381a1568792af01149f2a8b3a2c00fa",
+  "paired_by": "240e45f0-ef48-5654-a835-8fbc70de15bc",
+  "paired_at": "2026-11-01T09:00:00-06:00",
+  "last_seen_at": "2026-12-01T14:05:00-06:00"
+ },
+ {
+  "id": "061b8958-3180-5441-a112-dadd9db29222",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "name": "Tablet meseros",
+  "platform": "android",
+  "app_version": "0.1.0",
+  "folio_prefix": "B",
+  "token_hash": "9298a0e216fd75908603d576e4052b040d766beb41aeedfcc032e1d41b61dfa2",
+  "paired_by": "240e45f0-ef48-5654-a835-8fbc70de15bc",
+  "paired_at": "2026-11-01T09:00:00-06:00",
+  "last_seen_at": "2026-12-01T14:06:00-06:00"
+ }
+]

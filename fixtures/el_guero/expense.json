@@ -1,0 +1,26 @@
+[
+ {
+  "id": "70ccbabe-0aa7-54d9-8dc8-0cd30dac3356",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "category_id": "051c2291-34b4-503c-bd18-64eeedec0145",
+  "amount": 35000,
+  "business_date": "2026-12-01",
+  "payment_method": "cash",
+  "description": "Hielo",
+  "cash_movement_id": "42e1bf76-f8d5-52b2-b001-09c2c898fa32",
+  "created_by": "565e4a75-7913-5e04-9fa1-9de66a20a416"
+ },
+ {
+  "id": "e54b86ec-ee5c-56ed-93a4-c188a29ba3ed",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "category_id": "a76de9e1-26d0-5ade-93a0-37312d0dc591",
+  "amount": 120000,
+  "business_date": "2026-11-30",
+  "payment_method": "transfer",
+  "description": "Plomero: fuga en la tarja",
+  "cash_movement_id": null,
+  "created_by": "ae8d23a3-db90-5540-bae0-875918aa81f5"
+ }
+]

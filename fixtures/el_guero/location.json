@@ -5,7 +5,19 @@
   "name": "Centro",
   "timezone": "America/Mexico_City",
   "address": "Av. Juárez 118, Centro, CDMX",
-  "sr_version": "12"
+  "sr_version": "12",
+  "business_day_cutoff": "05:00:00",
+  "closed_weekdays": [],
+  "receipt": {
+   "trade_name": "Taquería El Güero",
+   "legal_name": "Taquería El Güero S.A. de C.V.",
+   "rfc": "TEG190415MX2",
+   "tax_regime": "601",
+   "place_of_issue": "06000",
+   "address": "Av. Juárez 118, Centro, CDMX",
+   "phone": null,
+   "footer": "¡Gracias por su visita!"
+  }
  },
  {
   "id": "fdda5e3b-6bcd-5c48-a6de-f524be37463e",
@@ -13,6 +25,9 @@
   "name": "Polanco",
   "timezone": "America/Mexico_City",
   "address": "Av. Presidente Masaryk 240, Polanco, CDMX",
-  "sr_version": "12"
+  "sr_version": "12",
+  "business_day_cutoff": "05:00:00",
+  "closed_weekdays": [],
+  "receipt": {}
  }
 ]

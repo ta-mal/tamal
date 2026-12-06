@@ -4,10 +4,10 @@
 begin;
 select * from no_plan();
 
--- El Güero: tenant, Centro, Carne al pastor
+-- El Güero: tenant, Centro, Longaniza (an ingredient the seed keeps no stock of)
 create temp table g (t uuid, loc uuid, ing uuid);
 insert into g values ('03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22',
-                      '356dfff4-d912-542b-b8b0-8ae42068eb7e');
+                      'fbec1c62-0a4e-5537-9b17-5f57eab8e610');
 grant select on g to authenticated;
 
 create function pg_temp.claims(app_role text, session text) returns text language sql as $$
@@ -32,7 +32,7 @@ select hasnt_column('public', 'alert', 'rule', 'alert no longer has `rule`');
 
 select lives_ok($$
   insert into public.alert (tenant_id, location_id, kind, ingredient_id, as_of, value, threshold, title_es, body_es)
-  select t, loc, 'low_stock', ing, current_date, 2, 5, 'Queda poco pastor', 'Quedan 2 kg; el mínimo es 5 kg.' from g
+  select t, loc, 'low_stock', ing, current_date, 2, 5, 'Queda poca longaniza', 'Quedan 2 kg; el mínimo es 5 kg.' from g
 $$, 'a low-stock alert names its ingredient and its location');
 
 select throws_ok($$
@@ -104,6 +104,10 @@ select throws_ok($$
 $$, '23505', null, 'replaying the same sale line cannot discount twice');
 
 -- A blind count: who counts does not see what is expected ---------------------------------------
+-- The counts below are of this file's own rows: set the seeded count aside (rolled back at the end).
+delete from public.stock_count_expected;
+delete from public.stock_count_line;
+delete from public.stock_count;
 insert into public.stock_count (tenant_id, location_id, status, started_at, started_by)
 select t, loc, 'open', now(), gen_random_uuid() from g;
 insert into public.stock_count_line (tenant_id, location_id, count_id, ingredient_id)
@@ -118,6 +122,7 @@ select is(pg_temp.seen(pg_temp.claims('manager', 'account'), 'stock_count_expect
           'a manager sees the expected quantities');
 
 -- Expenses and payroll are for finance.read, by account -----------------------------------------
+delete from public.expense;  -- the seeded ones, as above
 insert into public.expense_category (tenant_id, name, kind) select t, 'Gas', 'variable' from g;
 insert into public.expense (tenant_id, location_id, category_id, amount, business_date)
 select g.t, g.loc, c.id, 85000, current_date from g join public.expense_category c on c.tenant_id = g.t and c.name = 'Gas';

@@ -7,7 +7,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "22.000000",
-  "ingredient_id": "67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3"
+  "ingredient_id": "67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3",
+  "match": "matched"
  },
  {
   "id": "ea962411-f364-512f-a2d0-e836ff8c3dc3",
@@ -17,7 +18,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "24.000000",
-  "ingredient_id": "9342bb49-51d8-55b9-843f-f010e898da4f"
+  "ingredient_id": "9342bb49-51d8-55b9-843f-f010e898da4f",
+  "match": "matched"
  },
  {
   "id": "45e7ffe0-8b24-5fa9-9bd0-07314fd80b5e",
@@ -27,7 +29,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "40.000000",
-  "ingredient_id": "2818d398-da2f-5c39-af3b-d3e406add87a"
+  "ingredient_id": "2818d398-da2f-5c39-af3b-d3e406add87a",
+  "match": "matched"
  },
  {
   "id": "e7422332-2f81-5535-92c7-15ed572563ea",
@@ -37,7 +40,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "35.000000",
-  "ingredient_id": "55f1c327-0de1-591c-bbaf-a5a164927de9"
+  "ingredient_id": "55f1c327-0de1-591c-bbaf-a5a164927de9",
+  "match": "matched"
  },
  {
   "id": "3dcd0c7d-ba94-57d1-b9a5-3b12cf154530",
@@ -47,7 +51,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "55.000000",
-  "ingredient_id": "d01b40d2-85f2-58c9-93b5-e4ab08393eba"
+  "ingredient_id": "d01b40d2-85f2-58c9-93b5-e4ab08393eba",
+  "match": "matched"
  },
  {
   "id": "fa2754e4-83cb-55d7-a544-732d298a3d45",
@@ -57,7 +62,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "28.000000",
-  "ingredient_id": "8c27e5de-1640-53f0-9fab-3466c4e78776"
+  "ingredient_id": "8c27e5de-1640-53f0-9fab-3466c4e78776",
+  "match": "matched"
  },
  {
   "id": "02b00a6b-c623-50a1-8f69-463d074ee982",
@@ -67,7 +73,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "45.000000",
-  "ingredient_id": "2529744b-b90f-57db-ac4a-eb149e332981"
+  "ingredient_id": "2529744b-b90f-57db-ac4a-eb149e332981",
+  "match": "matched"
  },
  {
   "id": "c7f581cf-e965-5c0f-933d-1d2eb299e26c",
@@ -77,7 +84,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "38.000000",
-  "ingredient_id": "2ca97cb8-4ef7-5ca7-a6c5-312498ca22d9"
+  "ingredient_id": "2ca97cb8-4ef7-5ca7-a6c5-312498ca22d9",
+  "match": "matched"
  },
  {
   "id": "ed64dd42-b3b8-54e2-bba7-fc615a95c432",
@@ -87,7 +95,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "26.000000",
-  "ingredient_id": "ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e"
+  "ingredient_id": "ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e",
+  "match": "matched"
  },
  {
   "id": "59935df5-e2da-537e-a97e-9c6717c8959b",
@@ -97,7 +106,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "18.000000",
-  "ingredient_id": "e997926d-dcbb-5923-92f6-46b200d936be"
+  "ingredient_id": "e997926d-dcbb-5923-92f6-46b200d936be",
+  "match": "matched"
  },
  {
   "id": "860bd94a-8d35-5707-821d-d7db380def46",
@@ -107,7 +117,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "22.000000",
-  "ingredient_id": "54ff2f60-a54a-5c37-931e-8de4b2f85893"
+  "ingredient_id": "54ff2f60-a54a-5c37-931e-8de4b2f85893",
+  "match": "matched"
  },
  {
   "id": "16207a5c-eda3-5bf9-8b9f-232466ab5553",
@@ -117,7 +128,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "30.000000",
-  "ingredient_id": "72477b66-a81f-59be-883e-30df73f0199f"
+  "ingredient_id": "72477b66-a81f-59be-883e-30df73f0199f",
+  "match": "matched"
  },
  {
   "id": "cc10a2da-b441-541a-a836-02906909625f",
@@ -127,7 +139,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "20.000000",
-  "ingredient_id": "40174ca4-381e-57bd-96d5-e37e01ab90e0"
+  "ingredient_id": "40174ca4-381e-57bd-96d5-e37e01ab90e0",
+  "match": "matched"
  },
  {
   "id": "ad3a68c2-0261-582a-b215-7f988a69e0e4",
@@ -137,7 +150,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "18.000000",
-  "ingredient_id": "47da474e-1dcc-5606-a1ab-9415ea614f0a"
+  "ingredient_id": "47da474e-1dcc-5606-a1ab-9415ea614f0a",
+  "match": "matched"
  },
  {
   "id": "8e1b35ef-b67f-5fdc-ab34-350670fce352",
@@ -147,7 +161,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "90.000000",
-  "ingredient_id": "cab62455-739d-5ec2-8275-a309ff1d8f5c"
+  "ingredient_id": "cab62455-739d-5ec2-8275-a309ff1d8f5c",
+  "match": "matched"
  },
  {
   "id": "131b39f7-1ded-581f-9695-9ef6bbcd81f2",
@@ -157,7 +172,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "70.000000",
-  "ingredient_id": "9128b056-675f-543e-95ed-85ad474650f3"
+  "ingredient_id": "9128b056-675f-543e-95ed-85ad474650f3",
+  "match": "matched"
  },
  {
   "id": "69eaa5d1-9e78-5699-91f8-49de0732c2fe",
@@ -167,7 +183,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "120.000000",
-  "ingredient_id": "ecfe604f-5b40-59f7-a7d3-1cc0657ebd94"
+  "ingredient_id": "ecfe604f-5b40-59f7-a7d3-1cc0657ebd94",
+  "match": "matched"
  },
  {
   "id": "0609f211-61a8-58c2-8f8c-1ee6cc7bffe4",
@@ -177,7 +194,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "160.000000",
-  "ingredient_id": "7b0e7a0a-a8e8-5ea5-ac11-34a7e67ac48e"
+  "ingredient_id": "7b0e7a0a-a8e8-5ea5-ac11-34a7e67ac48e",
+  "match": "matched"
  },
  {
   "id": "91cbdbb4-74d1-568e-aa3c-5d1e2b48f1f3",
@@ -187,7 +205,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "220.000000",
-  "ingredient_id": "ca1fb78f-d95b-5355-8177-42033e80cf07"
+  "ingredient_id": "ca1fb78f-d95b-5355-8177-42033e80cf07",
+  "match": "matched"
  },
  {
   "id": "f0d8d2a1-0527-5870-803d-0777f55fd3b6",
@@ -197,7 +216,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "32.000000",
-  "ingredient_id": "e87d09c0-72fa-54cc-bb9b-e0704866b6d3"
+  "ingredient_id": "e87d09c0-72fa-54cc-bb9b-e0704866b6d3",
+  "match": "matched"
  },
  {
   "id": "dff7a0cb-d4e5-5b0f-adb6-367697fd6a58",
@@ -207,7 +227,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "26.000000",
-  "ingredient_id": "f747c253-9031-5db2-9e92-0b35fc01a882"
+  "ingredient_id": "f747c253-9031-5db2-9e92-0b35fc01a882",
+  "match": "matched"
  },
  {
   "id": "44d53180-fb50-578f-b30f-d3f507a5f555",
@@ -217,7 +238,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "22.000000",
-  "ingredient_id": "7b6c4dc1-74f9-5ffe-a630-221f9af958ae"
+  "ingredient_id": "7b6c4dc1-74f9-5ffe-a630-221f9af958ae",
+  "match": "matched"
  },
  {
   "id": "f1b7e3cc-6094-5753-8985-39cd0e8731e8",
@@ -227,7 +249,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "60.000000",
-  "ingredient_id": "315e696c-f493-569a-83e8-5d6a34493d55"
+  "ingredient_id": "315e696c-f493-569a-83e8-5d6a34493d55",
+  "match": "matched"
  },
  {
   "id": "8b044d2e-7342-59c9-8ecc-e303da28526c",
@@ -237,7 +260,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "4.000000",
-  "ingredient_id": "e4c2d3c2-6d19-5e32-ba7d-af9cc7b2bfb5"
+  "ingredient_id": "e4c2d3c2-6d19-5e32-ba7d-af9cc7b2bfb5",
+  "match": "matched"
  },
  {
   "id": "fe6688ce-3327-5d24-b56e-940f7f348f9a",
@@ -247,7 +271,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "55.000000",
-  "ingredient_id": "c14e1bec-89df-5965-86f2-66bc0a8d7acf"
+  "ingredient_id": "c14e1bec-89df-5965-86f2-66bc0a8d7acf",
+  "match": "matched"
  },
  {
   "id": "707ea4da-c497-575e-9171-f52719599a69",
@@ -257,7 +282,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "18.000000",
-  "ingredient_id": "26099fe1-626d-504d-8ddb-90d5343f7d5b"
+  "ingredient_id": "26099fe1-626d-504d-8ddb-90d5343f7d5b",
+  "match": "matched"
  },
  {
   "id": "712857d6-f026-5dce-b937-9d77d136d136",
@@ -267,7 +293,8 @@
   "qty": "10.000000",
   "unit": "L",
   "unit_price_net": "45.000000",
-  "ingredient_id": "f9e587e5-4209-5899-b406-06ede6de6666"
+  "ingredient_id": "f9e587e5-4209-5899-b406-06ede6de6666",
+  "match": "matched"
  },
  {
   "id": "5790a1d7-dd5f-5317-b19e-851741888cab",
@@ -277,7 +304,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "55.000000",
-  "ingredient_id": "bc7fdf07-bdac-5476-a080-91912ca41a7c"
+  "ingredient_id": "bc7fdf07-bdac-5476-a080-91912ca41a7c",
+  "match": "matched"
  },
  {
   "id": "35fbbe5e-1325-5ea3-a4bf-929f0b1eee7b",
@@ -287,7 +315,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "12.000000",
-  "ingredient_id": "1fdb4337-7b5f-5479-bd3e-91dbb768d1ae"
+  "ingredient_id": "1fdb4337-7b5f-5479-bd3e-91dbb768d1ae",
+  "match": "matched"
  },
  {
   "id": "9b9dd0b6-6a83-53f7-8d6a-ba67d5ee74ba",
@@ -297,7 +326,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "28.000000",
-  "ingredient_id": "31c9177d-9581-50c2-bed4-01574d0c7e74"
+  "ingredient_id": "31c9177d-9581-50c2-bed4-01574d0c7e74",
+  "match": "matched"
  },
  {
   "id": "f5d1e8aa-a3ba-515f-ba7e-d49acc29ee8e",
@@ -307,7 +337,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "300.000000",
-  "ingredient_id": "77f6ba37-c15c-50f5-8179-97228293e7ad"
+  "ingredient_id": "77f6ba37-c15c-50f5-8179-97228293e7ad",
+  "match": "matched"
  },
  {
   "id": "ff5a438a-5460-5998-8cb3-a6741199dd3b",
@@ -317,7 +348,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "180.000000",
-  "ingredient_id": "538b9bf6-509f-5e3a-aa92-a3b558dfe939"
+  "ingredient_id": "538b9bf6-509f-5e3a-aa92-a3b558dfe939",
+  "match": "matched"
  },
  {
   "id": "b4997170-cb4e-5fb1-87ad-c794b967a5aa",
@@ -327,7 +359,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "60.000000",
-  "ingredient_id": "0ddbf198-43ef-5d07-ae1b-95a8bf8296b1"
+  "ingredient_id": "0ddbf198-43ef-5d07-ae1b-95a8bf8296b1",
+  "match": "matched"
  },
  {
   "id": "6526a005-bc41-51f1-b5d2-888351dfd335",
@@ -337,7 +370,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "280.000000",
-  "ingredient_id": "bd3c1e92-0067-5d57-9753-33a50b290a93"
+  "ingredient_id": "bd3c1e92-0067-5d57-9753-33a50b290a93",
+  "match": "matched"
  },
  {
   "id": "131c9ecb-303c-58e2-8eb7-b0102b72d964",
@@ -347,7 +381,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "40.000000",
-  "ingredient_id": "f4fbc176-37d8-5a07-9501-99a968d2b3d4"
+  "ingredient_id": "f4fbc176-37d8-5a07-9501-99a968d2b3d4",
+  "match": "matched"
  },
  {
   "id": "1378f8f3-b751-58bb-b61d-91d9cc339235",
@@ -357,7 +392,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "32.000000",
-  "ingredient_id": "08070855-cf5a-52cb-a16e-21d859a83272"
+  "ingredient_id": "08070855-cf5a-52cb-a16e-21d859a83272",
+  "match": "matched"
  },
  {
   "id": "cb639def-5aa9-545b-9c83-c41babf2f8bd",
@@ -367,7 +403,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "14.000000",
-  "ingredient_id": "8c83a82c-bff4-5d10-8b4e-b1cf466e76f2"
+  "ingredient_id": "8c83a82c-bff4-5d10-8b4e-b1cf466e76f2",
+  "match": "matched"
  },
  {
   "id": "2d92f393-904f-588c-ad8d-162169ad239f",
@@ -377,7 +414,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "14.000000",
-  "ingredient_id": "44bf41b0-7b5c-5c56-bc54-9312d595d117"
+  "ingredient_id": "44bf41b0-7b5c-5c56-bc54-9312d595d117",
+  "match": "matched"
  },
  {
   "id": "5e9c8ee8-0a9c-5fe1-a538-52fa54101839",
@@ -387,7 +425,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "13.000000",
-  "ingredient_id": "04919410-127d-5378-890f-2ee8c0dcfdb3"
+  "ingredient_id": "04919410-127d-5378-890f-2ee8c0dcfdb3",
+  "match": "matched"
  },
  {
   "id": "53c7969c-dd9d-5077-92dd-41093f14cbc8",
@@ -397,7 +436,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "12.000000",
-  "ingredient_id": "62698f5a-fb38-5b1d-837d-a03cd88da9cc"
+  "ingredient_id": "62698f5a-fb38-5b1d-837d-a03cd88da9cc",
+  "match": "matched"
  },
  {
   "id": "91fa00c7-af78-5133-ba0a-98ae6648811e",
@@ -407,7 +447,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "6.000000",
-  "ingredient_id": "54d78ad2-e6c4-5c46-bb07-e275d7918715"
+  "ingredient_id": "54d78ad2-e6c4-5c46-bb07-e275d7918715",
+  "match": "matched"
  },
  {
   "id": "53e77690-9b0e-56e6-a82c-308b4a675544",
@@ -417,7 +458,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "18.000000",
-  "ingredient_id": "405d9377-6443-5ab1-85a2-5db694b6430c"
+  "ingredient_id": "405d9377-6443-5ab1-85a2-5db694b6430c",
+  "match": "matched"
  },
  {
   "id": "fba0694b-1c3d-548b-917f-f315ef527c98",
@@ -427,7 +469,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "17.000000",
-  "ingredient_id": "53a3bc76-13f3-5c6b-a16c-0f1159d7cbef"
+  "ingredient_id": "53a3bc76-13f3-5c6b-a16c-0f1159d7cbef",
+  "match": "matched"
  },
  {
   "id": "efcb32bc-370f-52bd-9561-75998f799843",
@@ -437,7 +480,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "42.000000",
-  "ingredient_id": "230db20a-30e2-5a96-87a0-6e2a2e9eed6c"
+  "ingredient_id": "230db20a-30e2-5a96-87a0-6e2a2e9eed6c",
+  "match": "matched"
  },
  {
   "id": "6cd964fc-1eec-502e-98fe-decbb17cd50e",
@@ -447,7 +491,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "170.000000",
-  "ingredient_id": "356dfff4-d912-542b-b8b0-8ae42068eb7e"
+  "ingredient_id": "356dfff4-d912-542b-b8b0-8ae42068eb7e",
+  "match": "matched"
  },
  {
   "id": "225c0fd3-a70a-502c-abda-ac693882f8e8",
@@ -457,7 +502,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "210.000000",
-  "ingredient_id": "087dcd5c-41dc-5c06-986e-6d558ac6e593"
+  "ingredient_id": "087dcd5c-41dc-5c06-986e-6d558ac6e593",
+  "match": "matched"
  },
  {
   "id": "77f8a0a6-8536-55fc-8699-ca463efa77d1",
@@ -467,7 +513,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "185.000000",
-  "ingredient_id": "02e0d236-956a-5fb2-a6fb-c4d1f4630a53"
+  "ingredient_id": "02e0d236-956a-5fb2-a6fb-c4d1f4630a53",
+  "match": "matched"
  },
  {
   "id": "48b87d3d-d051-5d5b-a05c-1941697e2a3e",
@@ -477,7 +524,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "130.000000",
-  "ingredient_id": "fbec1c62-0a4e-5537-9b17-5f57eab8e610"
+  "ingredient_id": "fbec1c62-0a4e-5537-9b17-5f57eab8e610",
+  "match": "matched"
  },
  {
   "id": "f4316a52-9eaf-56d9-9246-a34f1b251898",
@@ -487,7 +535,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "120.000000",
-  "ingredient_id": "0a7f7079-08bc-585b-8800-01e2b40ddb90"
+  "ingredient_id": "0a7f7079-08bc-585b-8800-01e2b40ddb90",
+  "match": "matched"
  },
  {
   "id": "e4cc89e5-859b-5f39-889d-0703b28fc91b",
@@ -497,7 +546,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "115.000000",
-  "ingredient_id": "2517481f-d12d-53bf-903f-f2126568e12e"
+  "ingredient_id": "2517481f-d12d-53bf-903f-f2126568e12e",
+  "match": "matched"
  },
  {
   "id": "d310ed53-4726-5b2f-bb0a-208a71247244",
@@ -507,7 +557,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "240.000000",
-  "ingredient_id": "cb6b06f4-fbbb-5bb7-b12c-c12600d4c19c"
+  "ingredient_id": "cb6b06f4-fbbb-5bb7-b12c-c12600d4c19c",
+  "match": "matched"
  },
  {
   "id": "f6f032dc-ecd6-57aa-9a40-22969622393f",
@@ -517,7 +568,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "150.000000",
-  "ingredient_id": "2e957c8c-8bed-5e8b-815a-68d743c4ba7e"
+  "ingredient_id": "2e957c8c-8bed-5e8b-815a-68d743c4ba7e",
+  "match": "matched"
  },
  {
   "id": "4878d8f6-7ff1-5c1e-8485-2d7ed874d66a",
@@ -527,7 +579,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "140.000000",
-  "ingredient_id": "f90e5549-e6a0-5cbe-8421-19f13b72606e"
+  "ingredient_id": "f90e5549-e6a0-5cbe-8421-19f13b72606e",
+  "match": "matched"
  },
  {
   "id": "178a1831-b6e7-5352-b459-2b353f61a751",
@@ -537,7 +590,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "260.000000",
-  "ingredient_id": "864b56bd-fd75-5ca4-b3cd-3f0f14504741"
+  "ingredient_id": "864b56bd-fd75-5ca4-b3cd-3f0f14504741",
+  "match": "matched"
  },
  {
   "id": "e5e90baa-d7fb-5210-8595-6ecb421a5144",
@@ -547,7 +601,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "180.000000",
-  "ingredient_id": "e8c60d48-e84b-5822-b2e8-0e730af56a34"
+  "ingredient_id": "e8c60d48-e84b-5822-b2e8-0e730af56a34",
+  "match": "matched"
  },
  {
   "id": "6d0e7741-a3db-55d2-ad83-b1aba73e6ff5",
@@ -557,7 +612,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "140.000000",
-  "ingredient_id": "5268568b-3d45-535f-9197-4b2f1873700e"
+  "ingredient_id": "5268568b-3d45-535f-9197-4b2f1873700e",
+  "match": "matched"
  },
  {
   "id": "e8bb7a8a-8dcb-5a37-9f18-61edffc00369",
@@ -567,7 +623,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "110.000000",
-  "ingredient_id": "affa5040-ab63-5092-b0a3-30bc0ef36e9b"
+  "ingredient_id": "affa5040-ab63-5092-b0a3-30bc0ef36e9b",
+  "match": "matched"
  },
  {
   "id": "271e4a88-d303-5cb5-ad72-82ee1728eaa1",
@@ -577,7 +634,8 @@
   "qty": "10.000000",
   "unit": "L",
   "unit_price_net": "60.000000",
-  "ingredient_id": "7b040746-ab43-57dc-b6cc-bdb01f8ce4a4"
+  "ingredient_id": "7b040746-ab43-57dc-b6cc-bdb01f8ce4a4",
+  "match": "matched"
  },
  {
   "id": "3ceec822-171b-5fdf-b022-0780252273ee",
@@ -587,7 +645,8 @@
   "qty": "10.000000",
   "unit": "L",
   "unit_price_net": "26.000000",
-  "ingredient_id": "8909ca22-343d-594f-beb4-71f74ba0b761"
+  "ingredient_id": "8909ca22-343d-594f-beb4-71f74ba0b761",
+  "match": "matched"
  },
  {
   "id": "78647f97-c744-5b14-a4d4-5d5489757510",
@@ -597,7 +656,8 @@
   "qty": "48.000000",
   "unit": "PZA",
   "unit_price_net": "3.000000",
-  "ingredient_id": "ee6a58ea-5d52-52f8-8b8a-c4dd42d40664"
+  "ingredient_id": "ee6a58ea-5d52-52f8-8b8a-c4dd42d40664",
+  "match": "matched"
  },
  {
   "id": "08291a3f-997a-5dad-92f2-d4dcef6e8a69",
@@ -607,7 +667,8 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "195.000000",
-  "ingredient_id": "356dfff4-d912-542b-b8b0-8ae42068eb7e"
+  "ingredient_id": "356dfff4-d912-542b-b8b0-8ae42068eb7e",
+  "match": "matched"
  },
  {
   "id": "5e9760e4-7f9d-58ec-954e-562f051a8469",
@@ -617,6 +678,46 @@
   "qty": "10.000000",
   "unit": "KG",
   "unit_price_net": "89.000000",
-  "ingredient_id": "d01b40d2-85f2-58c9-93b5-e4ab08393eba"
+  "ingredient_id": "d01b40d2-85f2-58c9-93b5-e4ab08393eba",
+  "match": "matched"
+ },
+ {
+  "id": "c935111b-9d01-513d-82db-12cc27f23835",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "purchase_doc_id": "dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27",
+  "description": "Suadero",
+  "qty": "10.000000",
+  "unit": "kg",
+  "unit_price_net": "222.000000",
+  "ingredient_id": "02e0d236-956a-5fb2-a6fb-c4d1f4630a53",
+  "qty_base": "10000.000000",
+  "line_total": 222000,
+  "match": "matched"
+ },
+ {
+  "id": "fae67995-2cc1-579b-b222-82af73eb38b7",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "purchase_doc_id": "f3a6dae7-6e89-5a69-aa5a-9e813debf247",
+  "description": "CERVEZA CORONA 355ML C/24",
+  "qty": "10.000000",
+  "unit": "caja",
+  "unit_price_net": "432.000000",
+  "ingredient_id": "405d9377-6443-5ab1-85a2-5db694b6430c",
+  "qty_base": "240.000000",
+  "line_total": 432000,
+  "match": "matched"
+ },
+ {
+  "id": "2a1909e3-fa15-5099-8493-eb7fe1240e77",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "purchase_doc_id": "f3a6dae7-6e89-5a69-aa5a-9e813debf247",
+  "description": "HIELO BOLSA 5KG",
+  "qty": "4.000000",
+  "unit": "pza",
+  "unit_price_net": "30.000000",
+  "ingredient_id": null,
+  "qty_base": null,
+  "line_total": 12000,
+  "match": "unmatched"
  }
 ]

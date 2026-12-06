@@ -1,0 +1,14 @@
+[
+ {
+  "id": "6d691fd1-e8ad-5d26-9f39-da84872bae35",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "recipe_id": "46faac9d-fc08-5876-af8d-6b3b958b52b3",
+  "ingredient_id": "e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028",
+  "produced_qty": "3800.000000",
+  "expected_qty": "4000.000000",
+  "unit_cost": "0.026332",
+  "produced_at": "2026-12-01T10:00:00-06:00",
+  "created_by": "d7619352-3ef9-5467-b999-da553fdadd05"
+ }
+]

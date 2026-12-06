@@ -36,7 +36,7 @@ end $$;
 select is((select business_day_cutoff from public.location where id = :A1), '05:00'::time, 'a location closes its business day at 05:00 unless told otherwise');
 select is((select receipt from public.location where id = :A1), '{}'::jsonb, 'a location starts with an empty receipt header');
 select throws_ok($$update public.location set receipt = '[]' where id = 'a1a1a1a1-0000-7000-8000-000000000001'$$, '23514', null, 'the receipt header is an object');
-select is((select count(*) from public.location where business_day_cutoff <> '05:00' or receipt <> '{}'), 0::bigint, 'the seeded locations took the defaults');
+select is((select array_agg(name) from public.location where business_day_cutoff <> '05:00' or receipt <> '{}'), array['Centro'], 'of the seeded locations only Centro has a receipt header (TM-124)');
 
 insert into public.menu_category (id, tenant_id, name) values ('ca700000-0000-7000-8000-000000000001', :TA, 'Tacos');
 select is((select sort_order::text || ':' || is_active::text from public.menu_category where id = 'ca700000-0000-7000-8000-000000000001'), '0:true', 'a category is active and unsorted by default');

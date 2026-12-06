@@ -100,7 +100,7 @@ def at(hour: int, minute: int = 0, day: dt.date = DAY) -> dt.datetime:
 
 TAX_RATE = r.TAX_RATE
 BUSINESS_DAY_CUTOFF = dt.time(5, 0)
-CLOSED_WEEKDAYS = (1,)  # closed on Mondays
+CLOSED_WEEKDAYS: tuple[int, ...] = ()  # open every day: the seed has sales on every weekday
 TARGET_FOOD_COST_PCT = Decimal("32")
 CARD_FEE_PCT = Decimal("3.5")
 VARIANCE_TOLERANCE_PCT = Decimal("3")
@@ -195,7 +195,7 @@ DEVICES = (
     Device("mesero", "Tablet meseros", "android", "B", at(14, 6)),
 )
 DEVICE_PAIRED_AT = at(9, day=DAY - dt.timedelta(days=30))
-DEVICE_PAIRED_BY = "marisol"
+DEVICE_PAIRED_BY = MANAGER_USER  # app_user key: a person with a login pairs devices
 APP_VERSION = "0.1.0"
 
 # --- floor and stations ----------------------------------------------------------------------
@@ -401,26 +401,33 @@ def _s(on_hand: str, low: str, high: str) -> Stock:
     return Stock(Decimal(on_hand), Decimal(low), Decimal(high))
 
 
-# On hand at Centro at 14:00, in base units. Ingredients not listed have no level set yet.
+# On hand at Centro when this morning's count started (8:00), in base units: what the count
+# expected. `on_hand` adds what moved since. Ingredients not listed have no level set yet.
 STOCK = {
     "pastor": _s("12400", "5000", "20000"),
-    "bistec": _s("6300", "4000", "15000"),
+    "bistec": _s("6300", "3000", "15000"),
+    "suadero": _s("3000", "2000", "15000"),
     "tortilla_maiz": _s("5400", "2000", "8000"),
     "tortilla_harina": _s("1500", "600", "2400"),
     "queso_oaxaca": _s("3100", "2000", "6000"),
     "aguacate": _s("1200", "3000", "8000"),  # below its minimum
     "pina": _s("-300", "1500", "5000"),  # below zero: sold more than was received
     "cebolla": _s("3500", "2000", "6000"),
-    "tomate_verde": _s("4200", "2000", "8000"),
+    "tomate_verde": _s("6200", "2000", "8000"),
+    "serrano": _s("650", "300", "1500"),
+    "cilantro": _s("900", "500", "2000"),
+    "ajo": _s("700", "300", "1500"),
+    "sal": _s("4200", "1000", "5000"),
     "corona": _s("131", "48", "240"),
     "arroz": _s("7000", "2000", "10000"),
     "leche": _s("6000", "4000", "12000"),
     "azucar": _s("4500", "2000", "10000"),
-    r.SALSA_VERDE: _s("3800", "2000", "6000"),
+    r.SALSA_VERDE: _s("1500", "2000", "6000"),  # below its minimum until the batch
 }
 LAST_COUNTED_AT = at(8, 0, DAY - dt.timedelta(days=2))
 
 # This morning's count of the kitchen fridge, with a planted shortage: 2 kg of bistec missing.
+# Closing it set stock to what was counted (a count_adjustment each). Piña was not counted.
 COUNT_STARTED_AT, COUNT_CLOSED_AT = at(8, 0), at(8, 40)
 COUNTED = {
     "pastor": Decimal("12400"),
@@ -429,7 +436,6 @@ COUNTED = {
     "tortilla_harina": Decimal("1500"),
     "queso_oaxaca": Decimal("3050"),
     "aguacate": Decimal("1200"),
-    "pina": Decimal("0"),
 }
 
 
@@ -469,6 +475,10 @@ PRODUCTION_BATCHES = Decimal("4")
 PRODUCED_QTY = Decimal("3800")
 PRODUCED_AT = at(10, 0)
 
+# Sold through the trompo since the last count, more piña than was on the shelf: the system
+# cannot know what was really there, so it says below zero until someone counts.
+SOLD_SINCE_COUNT = {"pina": Decimal("1500")}
+
 # --- purchasing ------------------------------------------------------------------------------
 
 
@@ -494,9 +504,10 @@ class Purchase:
     received_at: dt.datetime | None = None
 
 
-# The bistec went up 20 % this morning: $210 to $252 per kg (the alert, the price history and
-# the dish costs all follow from this one purchase).
-BISTEC_OLD_PRICE, BISTEC_NEW_PRICE = Decimal("210"), Decimal("252")
+# The suadero went up 20 % this morning: $185 to $222 per kg (the alert, the price history and
+# the dish costs all follow from this one purchase). Suadero because no older test invoice has it.
+PRICE_RISE = "suadero"
+OLD_PRICE, NEW_PRICE = INGREDIENTS[PRICE_RISE].price, Decimal("222")
 PURCHASES = (
     Purchase(
         "1",
@@ -507,11 +518,11 @@ PURCHASES = (
         (
             PurchaseLine(
                 "1",
-                "Bistec de res",
-                "bistec",
+                "Suadero",
+                PRICE_RISE,
                 Decimal("10"),
                 "kg",
-                BISTEC_NEW_PRICE,
+                NEW_PRICE,
                 Decimal("10000"),
             ),
         ),
@@ -760,3 +771,148 @@ RECURRING_SINCE = dt.date(2026, 1, 1)
 # Last week's payroll for Centro.
 PAYROLL_WEEK = (dt.date(2026, 11, 23), dt.date(2026, 11, 29))
 PAYROLL_AMOUNT = 2850000
+
+
+# --- stock movements -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Movement:
+    key: str
+    ingredient: str
+    kind: str  # app.stock_movement_kind
+    qty: Decimal  # base units, signed
+    when: dt.datetime
+    source_type: str  # order_line | purchase | production | waste | stock_count | adjustment
+    source: str  # pos_id key of what caused it
+    by: str | None = None  # staff key
+    note: str | None = None
+
+
+def _story() -> list[Movement]:
+    """What moved stock since the last count, besides the opening balances, in time order."""
+    yesterday = DAY - dt.timedelta(days=1)
+    moves = [
+        Movement(
+            f"sold:{key}",
+            key,
+            "sale",
+            -qty,
+            at(21, 0, yesterday),
+            "order_line",
+            f"sales:{yesterday}",
+        )
+        for key, qty in SOLD_SINCE_COUNT.items()
+    ]
+    moves += [
+        Movement(
+            f"count:{key}",
+            key,
+            "count_adjustment",
+            counted - STOCK[key].on_hand,
+            COUNT_CLOSED_AT,
+            "stock_count",
+            "count:1",
+            "marisol",
+        )
+        for key, counted in COUNTED.items()
+        if counted != STOCK[key].on_hand
+    ]
+    bistec = next(line for line in CLOSED_ORDER.lines if line.code == "P002")
+    per_order = Decimal(dict(MENU["P002"].recipe)["bistec"])
+    purchase = PURCHASES[0].lines[0]
+    moves.append(
+        Movement(
+            "1",
+            PRICE_RISE,
+            "purchase",
+            purchase.qty_base or Decimal(0),
+            PURCHASES[0].received_at or at(9),
+            "purchase",
+            "purchase:1",
+            "marisol",
+        )
+    )
+    moves += [
+        Movement(
+            f"p{n}",
+            key,
+            "production_out",
+            -Decimal(qty) * PRODUCTION_BATCHES,
+            PRODUCED_AT,
+            "production",
+            "prod:salsa_verde",
+            "chuy",
+        )
+        for n, (key, qty) in enumerate(r.SALSA_VERDE_RECIPE, 1)
+    ]
+    moves.append(
+        Movement(
+            "p_in",
+            r.SALSA_VERDE,
+            "production_in",
+            PRODUCED_QTY,
+            PRODUCED_AT,
+            "production",
+            "prod:salsa_verde",
+            "chuy",
+        )
+    )
+    moves += [
+        Movement(
+            f"waste:{w.key}",
+            w.subject if w.subject_kind == "ingredient" else "corona",
+            "waste",
+            -(w.qty * 1000 if w.unit in ("kg", "l") else w.qty),
+            w.when,
+            "waste",
+            f"waste:{w.key}",
+            w.by,
+            "Línea anulada ya preparada" if w.source == "void" else w.note,
+        )
+        for w in WASTE
+    ]
+    moves.append(
+        Movement(
+            "2",
+            "bistec",
+            "sale",
+            -bistec.qty * per_order,
+            at(12, 7),
+            "order_line",
+            f"line:{bistec.key}",
+        )
+    )
+    return sorted(moves, key=lambda m: m.when)
+
+
+def movements() -> list[Movement]:
+    """Every stock movement at Centro: an opening balance at the last count for each ingredient
+    with stock, then the story. What moved before this morning's count adds up to `STOCK`."""
+    story = _story()
+    openings = []
+    for key, stock in STOCK.items():
+        before = sum(
+            (m.qty for m in story if m.ingredient == key and m.when < COUNT_STARTED_AT),
+            Decimal(0),
+        )
+        opening = stock.on_hand - before
+        assert opening > 0, f"{key}: more went out before the count than there was"
+        openings.append(
+            Movement(
+                f"open:{key}",
+                key,
+                "opening_balance",
+                opening,
+                LAST_COUNTED_AT,
+                "stock_count",
+                "count:opening",
+                "chuy",
+            )
+        )
+    return openings + story
+
+
+def on_hand(key: str) -> Decimal:
+    """On hand now (14:00): the sum of its movements."""
+    return sum((m.qty for m in movements() if m.ingredient == key), Decimal(0))

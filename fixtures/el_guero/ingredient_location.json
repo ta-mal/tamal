@@ -1,0 +1,173 @@
+[
+ {
+  "id": "7e79c9f2-9cdb-5f88-bb54-5b96814db9e3",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "356dfff4-d912-542b-b8b0-8ae42068eb7e",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "5000.000000",
+  "max_qty": "20000.000000"
+ },
+ {
+  "id": "44ba950b-4b31-5263-b132-735f16a97507",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "087dcd5c-41dc-5c06-986e-6d558ac6e593",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "3000.000000",
+  "max_qty": "15000.000000"
+ },
+ {
+  "id": "e8941c73-522c-5ecd-9213-0fe5a436c5c9",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "02e0d236-956a-5fb2-a6fb-c4d1f4630a53",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "2000.000000",
+  "max_qty": "15000.000000"
+ },
+ {
+  "id": "7b94a79d-d5ef-5c0c-9219-2ef00bb436b5",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "7b6c4dc1-74f9-5ffe-a630-221f9af958ae",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "2000.000000",
+  "max_qty": "8000.000000"
+ },
+ {
+  "id": "cd0dd032-1faa-5758-beb6-c0485e2f5e7d",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "315e696c-f493-569a-83e8-5d6a34493d55",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "600.000000",
+  "max_qty": "2400.000000"
+ },
+ {
+  "id": "aab6c854-92fe-5f9a-b4c0-584fb0117c48",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "5268568b-3d45-535f-9197-4b2f1873700e",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "2000.000000",
+  "max_qty": "6000.000000"
+ },
+ {
+  "id": "1f05ed31-a35f-58fe-bf5b-7d48722d1c9f",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "d01b40d2-85f2-58c9-93b5-e4ab08393eba",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "3000.000000",
+  "max_qty": "8000.000000"
+ },
+ {
+  "id": "577c3926-3fb4-5cf4-96b3-d6aec7d9909f",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "1500.000000",
+  "max_qty": "5000.000000"
+ },
+ {
+  "id": "e4ec596e-7bcb-5c50-a13d-54a34c9d5325",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "9342bb49-51d8-55b9-843f-f010e898da4f",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "2000.000000",
+  "max_qty": "6000.000000"
+ },
+ {
+  "id": "e1011fa1-9cfa-52a5-80b3-3374b36ff816",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "ad1a9ba8-e842-5bc2-ad0e-a4a138c9f26e",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "2000.000000",
+  "max_qty": "8000.000000"
+ },
+ {
+  "id": "090d3dea-5e28-5d4a-a4a2-a2f9cb65a94b",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "2529744b-b90f-57db-ac4a-eb149e332981",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "300.000000",
+  "max_qty": "1500.000000"
+ },
+ {
+  "id": "a751739a-a4a9-59c3-b4fc-7de7a835105f",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "2818d398-da2f-5c39-af3b-d3e406add87a",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "500.000000",
+  "max_qty": "2000.000000"
+ },
+ {
+  "id": "28a6ede9-11ea-5c95-a845-e2312f8d7b7d",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "cab62455-739d-5ec2-8275-a309ff1d8f5c",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "300.000000",
+  "max_qty": "1500.000000"
+ },
+ {
+  "id": "310cd9a6-5e1b-5cb6-8d2e-d1ab4be06c87",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "1fdb4337-7b5f-5479-bd3e-91dbb768d1ae",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "ec4f353b-760f-5c3d-bd29-001f25856658",
+  "min_qty": "1000.000000",
+  "max_qty": "5000.000000"
+ },
+ {
+  "id": "0340d181-d943-509a-9256-7b7dee62c5e1",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "405d9377-6443-5ab1-85a2-5db694b6430c",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "df0dc26d-54ca-5f2c-9579-e9eb46f781c2",
+  "min_qty": "48.000000",
+  "max_qty": "240.000000"
+ },
+ {
+  "id": "7275bf0d-ebe4-5dfb-8444-8439a97493d3",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "f747c253-9031-5db2-9e92-0b35fc01a882",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "ec4f353b-760f-5c3d-bd29-001f25856658",
+  "min_qty": "2000.000000",
+  "max_qty": "10000.000000"
+ },
+ {
+  "id": "3d773513-c9d7-5b7f-bb4a-f588d53d8ee7",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "8909ca22-343d-594f-beb4-71f74ba0b761",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "4000.000000",
+  "max_qty": "12000.000000"
+ },
+ {
+  "id": "6592b89b-a058-525a-aa9f-bfb06d0c80a4",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "31c9177d-9581-50c2-bed4-01574d0c7e74",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "ec4f353b-760f-5c3d-bd29-001f25856658",
+  "min_qty": "2000.000000",
+  "max_qty": "10000.000000"
+ },
+ {
+  "id": "942b721e-2a70-5c10-a65d-bed8c8bc89ab",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "ingredient_id": "e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "min_qty": "2000.000000",
+  "max_qty": "6000.000000"
+ }
+]

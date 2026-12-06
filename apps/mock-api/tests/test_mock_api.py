@@ -83,7 +83,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/storage-areas/{demo.AREA_BAR}", {}),
     ("/v1/ingredients", {}),
     (f"/v1/ingredients/{demo.ING['bistec']}", {}),
-    (f"/v1/ingredients/{demo.ING['bistec']}/price-history", {}),
+    (f"/v1/ingredients/{demo.ING['suadero']}/price-history", {}),
     ("/v1/recipes", {}),
     (f"/v1/recipes/{demo.RECIPES[0].id}", {}),
     ("/v1/inventory/stock", {"location_id": LOC}),
@@ -250,7 +250,7 @@ def test_the_demo_adds_up() -> None:
     variance = client.get(f"/v1/inventory/counts/{demo.COUNT_ID}/variance").json()
     assert (
         variance["lines"][0]["name"] == "Bistec de res"
-        and variance["lines"][0]["difference_value"] == -2000 * 25200 // 1000
+        and variance["lines"][0]["difference_value"] == -2000 * demo.unit_cost("bistec") * 100
     )
 
 
