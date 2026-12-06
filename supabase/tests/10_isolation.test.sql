@@ -37,6 +37,7 @@ insert into pins values
   ('pos_pin_session', '{"proof": "repeat(''A'', 43) || ''=''"}'),
   ('pos_session_token', '{"token_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "expires_at": "now() + interval ''10 minutes''"}'),
   ('pos_push_key', '{"key_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "fingerprint": "repeat(''0'', 64)"}'),
+  ('api_idempotency_key', '{"key_hash": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')", "fingerprint": "repeat(''0'', 64)", "status": "201"}'),
   ('device_pairing_failure', '{"address": "encode(sha256(gen_random_uuid()::text::bytea), ''hex'')"}'),
   -- TM-122
   ('purchase_doc', '{"supplier_id": "gen_random_uuid()"}'),
@@ -226,7 +227,7 @@ select is((select count(*) from result where expected is distinct from actual), 
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
           'the matrix covers every table and every scenario');
-select is((select count(*) from cls), 79::bigint, 'the matrix has all 79 tables');
+select is((select count(*) from cls), 80::bigint, 'the matrix has all 80 tables');
 select is((select count(*) from scenario), 121::bigint,
           'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
 select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),

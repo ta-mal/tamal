@@ -176,7 +176,8 @@ class UserSpec(Model):
     role: MemberRole
     locations: Literal["all"] | Annotated[list[Text], Field(min_length=1)] | None = None
     can_approve: tuple[PendingKind, ...] | None = None
-    # The phone belongs to a person who is already a member of another tenant: add them here too.
+    # The phone must already belong to a user (a typo guard). A member of another tenant is
+    # refused all the same: an account belongs to one tenant (TM-148).
     existing_user: bool = False
 
     @field_validator("name")

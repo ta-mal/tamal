@@ -9,8 +9,8 @@ creates nothing twice:
 - location: its pinned id (must be in the tenant), or its normalized name in the tenant. Two
   spec entries that resolve to the same row are refused;
 - app_user: phone_e164 (unique, canonical). An existing phone under another name is refused
-  (most likely a typo). A user who is a member of another tenant joins only with
-  `existing_user: true`, and their name and email are never changed (they are shared);
+  (most likely a typo). A user who is a member of another tenant is refused: an account
+  belongs to one tenant (TM-148), so they need their own account for this one;
 - membership: (tenant_id, user_id) (unique); channel_identity: (whatsapp, wa_id) (unique);
 - source: one sr_report and one manual source per location (MR-25 decision 4), if missing.
 
@@ -325,17 +325,11 @@ def _user(
             f"{phone} already belongs to {name!r}; check the number (spec says {user.name!r})"
         )
     others, member_here = _tenants_of(conn, uid, tenant_id)
-    if others:
-        if not (user.existing_user or member_here):
-            raise OnboardingError(
-                f"{phone} is {name!r}, a member of {others} other tenant(s); if it is the same"
-                " person, set existing_user: true for them"
-            )
-        notes.append(f"{label} is also a member of {others} other tenant(s)")
-        if desired != {"name": name, **_given(email=email)}:
-            notes.append(f"{label}: name and email not changed (shared with another tenant)")
-        changes.append(Change("user", label, "unchanged", uid, phone))
-        return uid
+    if others and not member_here:
+        raise OnboardingError(
+            f"{phone} is {name!r}, a member of another tenant; an account belongs to one tenant,"
+            " so they need their own account (another phone) for this one"
+        )
     before, after = _sync(conn, "app_user", uid, {"name": name, "email": email}, desired)
     action: Action = "updated" if after else "unchanged"
     changes.append(

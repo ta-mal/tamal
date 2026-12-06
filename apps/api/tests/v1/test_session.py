@@ -1,0 +1,101 @@
+"""TM-148: the token check, the error body and the page cursor, without a database."""
+
+import datetime as dt
+from collections.abc import Iterator
+from uuid import UUID, uuid4
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.testclient import TestClient
+from v1_rig import ISSUER, KEY, VERIFIER, token
+
+from mermia_api.main import app
+from mermia_api.v1.errors import ApiError
+from mermia_api.v1.pages import after, page
+from mermia_api.v1.session import TokenVerifier, token_verifier
+
+SUB = uuid4()
+
+
+def test_a_supabase_token_gives_its_subject() -> None:
+    assert VERIFIER.subject(token(SUB)) == SUB
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"exp": dt.datetime.now(dt.UTC) - dt.timedelta(minutes=1)},
+        {"aud": "anon"},
+        {"iss": "http://elsewhere/auth/v1"},
+        {"sub": None},
+        {"sub": "not-a-uuid"},
+        {"exp": None},
+    ],
+    ids=["expired", "audience", "issuer", "no-sub", "bad-sub", "no-exp"],
+)
+def test_a_token_that_does_not_check_is_unauthenticated(bad: dict[str, object]) -> None:
+    with pytest.raises(ApiError) as e:
+        VERIFIER.subject(token(SUB, **bad))
+    assert (e.value.status, e.value.body.code) == (401, "unauthenticated")
+
+
+def test_another_key_is_unauthenticated() -> None:
+    other = TokenVerifier(lambda _t: ec.generate_private_key(ec.SECP256R1()).public_key(), ISSUER)
+    with pytest.raises(ApiError):
+        other.subject(token(SUB))
+
+
+def test_a_symmetric_token_is_refused() -> None:
+    """HS256 signed with anything: never accepted, whatever the key lookup returns."""
+    hs = jwt.encode(
+        {"sub": str(SUB), "aud": "authenticated", "iss": ISSUER, "exp": 4102444800},
+        "secret-of-at-least-thirty-two-bytes!!",
+        algorithm="HS256",
+    )
+    lax = TokenVerifier(lambda _t: "secret-of-at-least-thirty-two-bytes!!", ISSUER)
+    with pytest.raises(ApiError):
+        lax.subject(hs)
+    assert KEY  # the ES256 rig is not what refused it
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    app.dependency_overrides[token_verifier] = lambda: VERIFIER
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def test_no_token_answers_401_with_the_error_body(client: TestClient) -> None:
+    r = client.get("/v1/me")
+    assert r.status_code == 401
+    error = r.json()["error"]
+    assert error["code"] == "unauthenticated"
+    assert error["message_es"]
+    assert len(error["request_id"]) == 32
+
+
+def test_a_bad_token_answers_401(client: TestClient) -> None:
+    r = client.get("/v1/me", headers={"Authorization": "Bearer nonsense"})
+    assert (r.status_code, r.json()["error"]["code"]) == (401, "unauthenticated")
+
+
+def test_an_unknown_route_answers_the_error_body(client: TestClient) -> None:
+    r = client.get("/v1/nothing-here")
+    assert (r.status_code, r.json()["error"]["code"]) == (404, "not_found")
+
+
+def test_a_page_cursor_goes_round_trip() -> None:
+    ids = sorted(uuid4() for _ in range(3))
+    first = page(ids, 2, lambda x: x)
+    assert first.items == ids[:2]
+    assert first.next_cursor is not None
+    assert after(first.next_cursor) == ids[1]
+    assert page(ids, 3, lambda x: x).next_cursor is None
+    assert after(None) == UUID(int=0)
+
+
+def test_a_cursor_the_api_did_not_write_answers_422() -> None:
+    with pytest.raises(ApiError) as e:
+        after("!!")
+    assert e.value.status == 422
