@@ -15,7 +15,7 @@ build/
 !.env.example
 
 # Eval run dumps (replies to mock data; python -m mermia_eval.gate reads them)
-apps/eval/out/
+legacy/eval/out/
 
 # Supabase local state
 **/supabase/.branches/
