@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from mermia_fixtures import tamal as fixture
 from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.common import ErrorResponse
@@ -61,7 +62,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/menu/categories", {}),
     (f"/v1/menu/categories/{demo.CAT_TACOS}", {}),
     ("/v1/menu/items", {"q": "taco"}),
-    (f"/v1/menu/items/{demo.item_id('pastor')}", {}),
+    (f"/v1/menu/items/{demo.item_id('P001')}", {}),
     ("/v1/menu/modifier-groups", {}),
     (f"/v1/menu/modifier-groups/{demo.G_EXTRAS}", {}),
     ("/v1/floor/areas", {}),
@@ -81,8 +82,8 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/storage-areas", {}),
     (f"/v1/storage-areas/{demo.AREA_BAR}", {}),
     ("/v1/ingredients", {}),
-    (f"/v1/ingredients/{demo.ING['asada']}", {}),
-    (f"/v1/ingredients/{demo.ING['asada']}/price-history", {}),
+    (f"/v1/ingredients/{demo.ING['bistec']}", {}),
+    (f"/v1/ingredients/{demo.ING['bistec']}/price-history", {}),
     ("/v1/recipes", {}),
     (f"/v1/recipes/{demo.RECIPES[0].id}", {}),
     ("/v1/inventory/stock", {"location_id": LOC}),
@@ -99,7 +100,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/purchasing/capture-usage", {}),
     ("/v1/purchasing/reorder-suggestions", {"location_id": LOC}),
     ("/v1/costing/dishes", {"location_id": LOC}),
-    (f"/v1/costing/dishes/{demo.item_id('asada')}", {"location_id": LOC}),
+    (f"/v1/costing/dishes/{demo.item_id('P002')}", {"location_id": LOC}),
     ("/v1/finance/expense-categories", {}),
     (f"/v1/finance/expense-categories/{demo.EXP_RENT}", {}),
     ("/v1/finance/expenses", {}),
@@ -206,9 +207,9 @@ def test_creates_echo_what_they_would_save() -> None:
     )
     assert created.status_code == 201
     assert created.json()["price"] == 3200 and created.json()["tax_rate"] == "0.16"
-    patched = client.patch(f"/v1/menu/items/{demo.item_id('pastor')}", json={"price": 3000})
+    patched = client.patch(f"/v1/menu/items/{demo.item_id('P001')}", json={"price": 3000})
     assert patched.json()["price"] == 3000 and patched.json()["version"] == 2
-    assert client.delete(f"/v1/menu/items/{demo.item_id('pastor')}").status_code == 204
+    assert client.delete(f"/v1/menu/items/{demo.item_id('P001')}").status_code == 204
     group = client.patch(
         f"/v1/menu/modifier-groups/{demo.G_EXTRAS}",
         json={"options": [{"name": "Cebolla asada", "price_delta": 800}]},
@@ -248,8 +249,8 @@ def test_the_demo_adds_up() -> None:
     assert report["expected_cash"] == 150000 + (33334 + 5000) + 20000 - 350000 + 315000
     variance = client.get(f"/v1/inventory/counts/{demo.COUNT_ID}/variance").json()
     assert (
-        variance["lines"][0]["name"] == "Carne asada"
-        and variance["lines"][0]["difference_value"] == -33600
+        variance["lines"][0]["name"] == "Bistec de res"
+        and variance["lines"][0]["difference_value"] == -2000 * 25200 // 1000
     )
 
 
@@ -291,7 +292,7 @@ def _new_order() -> p.Order:
             device_id=demo.DEVICE_2,
             updated_at=now,
             checks=[p.Check(id=check_id, seq=1, status=p.CheckStatus.open, totals=zero)],
-            lines=[_line("pastor", "3", check_id, now)],
+            lines=[_line("P001", "3", check_id, now)],
             totals=zero,
         )
     )
@@ -313,12 +314,28 @@ def _push(*orders: p.Order) -> PushResponse:
     return PushResponse.model_validate(response.json())
 
 
+def test_the_snapshot_is_the_fixture_restaurant() -> None:
+    """TM-124: the mock serves the same restaurant `supabase db reset` loads. (The snapshot as
+    built, since other tests here edit the menu the running mock serves.)"""
+    snap = demo.snapshot()
+    assert snap.tenant.id == UUID(fixture.tenant_id())
+    assert snap.location.id == UUID(fixture.location_id())
+    assert {(m.id, m.name, m.price) for m in snap.menu_items} == {
+        (UUID(fixture.menu_item_id(m.code)), m.name, fixture.menu_price(m.code))
+        for m in fixture.POS_MENU
+    }
+    assert sorted(t.label for t in snap.tables) == sorted(
+        table.label for a in fixture.AREAS for table in a.tables
+    )
+    assert {s.display_name for s in snap.staff} == {person.name for person in fixture.STAFF}
+
+
 def test_snapshot_push_pull() -> None:
     snap = PosSnapshot.model_validate(
         client.get("/v1/pos/snapshot", params={"location_id": LOC}).json()
     )
     assert [o.folio for o in snap.open_orders if o.id == demo.OPEN_ORDER.id] == ["B-0017"]
-    assert snap.staff[0].pin is not None and len(snap.menu_items) == 7
+    assert snap.staff[0].pin is not None and len(snap.menu_items) == len(demo.MENU_ITEMS)
 
     order = _new_order()
     first = _push(order)
@@ -450,7 +467,7 @@ def test_two_devices_push_the_same_order() -> None:
     # Device A sends the tacos to the kitchen, adds a beer and seats the order at table 4.
     # The table is a fact with its own clock: A moves that clock.
     sent = tacos.model_copy(update={"sent_at": later(30)})
-    beer = _line("cerveza", "2", check_id, later(30))
+    beer = _line("P048", "2", check_id, later(30))
     a = compute_order(
         base.model_copy(
             update={
@@ -466,7 +483,7 @@ def test_two_devices_push_the_same_order() -> None:
     # alone, adds a horchata and writes a note. B writes last and still holds no table.
     void = p.LineVoid(at=later(60), by=demo.ANA, reason_code="wrong_item", was_prepared=False)
     voided = tacos.model_copy(update={"void": void})
-    horchata = _line("horchata", "1", check_id, later(60))
+    horchata = _line("P040", "1", check_id, later(60))
     b = compute_order(
         base.model_copy(
             update={
@@ -680,7 +697,7 @@ def test_the_demo_prints_without_looking_anything_up() -> None:
     snap = _snapshot()
     assert snap.location.receipt.trade_name == "Taquería El Güero"
     assert snap.location.receipt.tax_regime == "601"
-    assert snap.location.receipt.place_of_issue == "44100"
+    assert snap.location.receipt.place_of_issue == "06000"
     short = {m.id: m.short_name for m in snap.menu_items}
     demo_ids = {o.id for o in demo.ORDERS}
     for order in [*snap.open_orders, *snap.shift_orders]:
@@ -1121,7 +1138,7 @@ def test_two_devices_change_the_same_unsent_line_and_one_line_counts() -> None:
 
     def changed(qty: str, seconds: int) -> tuple[p.Order, p.OrderLine]:
         when = base.updated_at + dt.timedelta(seconds=seconds)
-        new = _line("pastor", qty, check_id, when).model_copy(update={"replaces_line_id": tacos.id})
+        new = _line("P001", qty, check_id, when).model_copy(update={"replaces_line_id": tacos.id})
         # what each device holds: its new line counts, the one it replaced does not
         old = tacos.model_copy(update={"superseded_by": new.id})
         order = compute_order(base.model_copy(update={"lines": [old, new], "updated_at": when}))

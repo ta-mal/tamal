@@ -1930,6 +1930,7 @@ version = "0.1.0"
 source = { editable = "apps/mock-api" }
 dependencies = [
     { name = "fastapi" },
+    { name = "mermia-fixtures" },
     { name = "python-multipart" },
     { name = "tamal-contracts" },
     { name = "tamal-pos-core" },
@@ -1944,6 +1945,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "mermia-fixtures", editable = "packages/fixtures" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "tamal-contracts", editable = "packages/api-contracts" },
     { name = "tamal-pos-core", editable = "packages/pos-core" },

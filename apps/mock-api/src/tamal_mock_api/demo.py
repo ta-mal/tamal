@@ -1,19 +1,25 @@
-"""The demo restaurant: 'Taquería El Güero', one location, one ordinary Tuesday.
+"""The demo restaurant: 'Taquería El Güero', Centro, one ordinary Tuesday.
 
-Every example the mock API returns is built here from the contract models, so an example that
-breaks the contract fails at import. Order amounts come from `tamal_contracts.money`, never
-typed by hand. Ids are stable (uuid5 of a name) so a client can hard-code them in a test.
+The restaurant itself lives in `mermia_fixtures` (`restaurant.py` for the menu, ingredients,
+suppliers and recipes the seed has always had, `tamal.py` for the floor, staff, stock, the
+cash shift and its orders), so the mock and `supabase db reset` show the same restaurant
+(TM-124). This module only turns those rows into contract models: an example that breaks the
+contract fails at import. Order amounts come from `tamal_contracts.money`, never typed by hand.
+Ids are stable, so a client can hard-code them in a test.
 
-Demo PINs (mock only): Marisol 1111 (manager), Beto 2222 (cashier), Ana 3333 (waiter),
-Chuy 4444 (kitchen).
+Demo PINs (mock and local seed only): Marisol 1111 (manager), Beto 2222 (cashier), Ana 3333
+(waiter), Chuy 4444 (kitchen).
 """
 
 import datetime as dt
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from uuid import UUID, uuid5
 
 from pydantic import JsonValue
 
+from mermia_fixtures import restaurant as r
+from mermia_fixtures import tamal as t
+from mermia_fixtures.build import base_unit_price, salsa_cost_per_g
 from tamal_contracts import catalog as c
 from tamal_contracts import finance as f
 from tamal_contracts import identity as i
@@ -25,83 +31,63 @@ from tamal_contracts.money import compute_order
 from tamal_contracts.permissions import Role, permissions_of
 from tamal_contracts.sync import PosSettings, PosSnapshot
 
-_NS = UUID("7a3a1e00-0000-4000-8000-000000000000")
-TZ = dt.timezone(dt.timedelta(hours=-6))
-TODAY = dt.date(2026, 12, 1)
+TZ = t.TZ
+TODAY = t.DAY
 D = Decimal
+at = t.at
 
 
 def uid(name: str) -> UUID:
-    return uuid5(_NS, name)
+    """An id of the mock's own: the same namespace as `tamal.pos_id`."""
+    return uuid5(t.POS_NAMESPACE, name)
 
 
-def at(hour: int, minute: int = 0, day: dt.date = TODAY) -> dt.datetime:
-    return dt.datetime(day.year, day.month, day.day, hour, minute, tzinfo=TZ)
+def _u(value: str) -> UUID:
+    return UUID(value)
 
 
-TENANT = i.TenantRef(id=uid("tenant"), name="Taquería El Güero")
-LOC = uid("loc:centro")
-DEVICE = uid("device:caja")
-DEVICE_2 = uid("device:mesero")
-OWNER_USER = i.UserRef(id=uid("user:owner"), name="Güero", email="dueno@example.com")
+TENANT = i.TenantRef(id=_u(t.tenant_id()), name=r.TENANT_NAME)
+LOC = _u(t.location_id())
+DEVICE, DEVICE_2 = (uid(f"device:{d.key}") for d in t.DEVICES)
+OWNER_USER = i.UserRef(id=_u(t.app_user_id(t.OWNER)), name="Rodrigo", email="dueno@example.com")
+MANAGER_USER = i.UserRef(id=_u(t.app_user_id(t.MANAGER_USER)), name="Lupita")
 
 # Settings ------------------------------------------------------------------------------------
 
 
-def _reasons(*pairs: tuple[str, str]) -> list[i.ReasonOption]:
+def _reasons(pairs: tuple[tuple[str, str], ...]) -> list[i.ReasonOption]:
     return [i.ReasonOption(code=code, label_es=label) for code, label in pairs]
 
 
 SETTINGS = i.TenantSettings(
-    default_tax_rate=D("0.16"),
-    target_food_cost_pct=D("32"),
-    card_fee_pct=D("3.5"),
-    tip_presets_pct=[D("10"), D("15"), D("20")],
-    variance_tolerance_pct=D("3"),
-    void_reasons=_reasons(
-        ("customer_changed_mind", "El cliente cambió de opinión"),
-        ("wrong_item", "Se capturó mal"),
-        ("out_of_stock", "Se acabó"),
-        ("quality", "Problema de calidad"),
-    ),
-    discount_reasons=_reasons(
-        ("house", "Cortesía de la casa"),
-        ("complaint", "Queja del cliente"),
-        ("staff_meal", "Comida de personal"),
-        ("promo", "Promoción"),
-    ),
-    cash_movement_reasons=_reasons(
-        ("supplier_payment", "Pago a proveedor"),
-        ("supplies", "Compra de insumos"),
-        ("tips_payout", "Reparto de propinas"),
-        ("bank_deposit", "Depósito al banco"),
-        ("change_fund", "Cambio"),
-        ("typo", "Error de captura"),
-    ),
-    waste_reasons=_reasons(
-        ("expired", "Caducó"),
-        ("dropped", "Se cayó"),
-        ("prep_error", "Error de preparación"),
-        ("returned", "Lo devolvió el cliente"),
-    ),
+    default_tax_rate=t.TAX_RATE,
+    target_food_cost_pct=t.TARGET_FOOD_COST_PCT,
+    card_fee_pct=t.CARD_FEE_PCT,
+    tip_presets_pct=list(t.TIP_PRESETS_PCT),
+    variance_tolerance_pct=t.VARIANCE_TOLERANCE_PCT,
+    void_reasons=_reasons(t.VOID_REASONS),
+    discount_reasons=_reasons(t.DISCOUNT_REASONS),
+    cash_movement_reasons=_reasons(t.CASH_MOVEMENT_REASONS),
+    waste_reasons=_reasons(t.WASTE_REASONS),
     version=1,
 )
 
+_CENTRO = next(lo for lo in r.LOCATIONS if lo.key == t.LOCATION)
 LOCATION = i.Location(
     id=LOC,
-    name="Centro",
-    timezone="America/Mexico_City",
-    address="Av. Juárez 123, Centro, Guadalajara, Jal.",
-    business_day_cutoff=dt.time(5, 0),
-    closed_weekdays=[1],
+    name=_CENTRO.name,
+    timezone=r.TIMEZONE,
+    address=_CENTRO.address,
+    business_day_cutoff=t.BUSINESS_DAY_CUTOFF,
+    closed_weekdays=list(t.CLOSED_WEEKDAYS),
     receipt=i.ReceiptHeader(
-        trade_name="Taquería El Güero",
-        legal_name="Taquería El Güero S.A. de C.V.",
-        rfc="TEG200101AAA",
-        tax_regime="601",
-        place_of_issue="44100",
-        address="Av. Juárez 123, Centro, Guadalajara, Jal.",
-        footer="¡Gracias por su visita!",
+        trade_name=t.RECEIPT.trade_name,
+        legal_name=t.RECEIPT.legal_name,
+        rfc=t.RECEIPT.rfc,
+        tax_regime=t.RECEIPT.tax_regime,
+        place_of_issue=t.RECEIPT.place_of_issue,
+        address=t.RECEIPT.address,
+        footer=t.RECEIPT.footer,
     ),
     version=1,
 )
@@ -113,81 +99,63 @@ POS_SETTINGS = PosSettings(
     discount_reasons=SETTINGS.discount_reasons,
     cash_movement_reasons=SETTINGS.cash_movement_reasons,
     waste_reasons=SETTINGS.waste_reasons,
-    min_app_version="0.1.0",
+    min_app_version=t.APP_VERSION,
 )
 
 # People and devices --------------------------------------------------------------------------
 
-_PEOPLE = [
-    ("marisol", "Marisol", Role.manager, "1111"),
-    ("beto", "Beto", Role.cashier, "2222"),
-    ("ana", "Ana", Role.waiter, "3333"),
-    ("chuy", "Chuy", Role.kitchen, "4444"),
-]
-MARISOL, BETO, ANA, CHUY = (uid(f"staff:{key}") for key, *_ in _PEOPLE)
-
-
-STAFF_KEYS = {key: uid(f"staff:{key}") for key, *_ in _PEOPLE}
-PINS = {uid(f"staff:{key}"): pin for key, _, _, pin in _PEOPLE}
-
+STAFF_KEYS = {person.key: _u(t.staff_id(person.key)) for person in t.STAFF}
+MARISOL, BETO, ANA, CHUY = (STAFF_KEYS[k] for k in ("marisol", "beto", "ana", "chuy"))
+PINS = {STAFF_KEYS[person.key]: person.pin for person in t.STAFF}
 
 STAFF = [
     i.Staff(
-        id=uid(f"staff:{key}"),
-        display_name=name,
-        role=role,
+        id=STAFF_KEYS[person.key],
+        display_name=person.name,
+        role=Role(person.role),
         location_ids=[LOC],
         is_active=True,
         has_pin=True,
         version=1,
     )
-    for key, name, role, _ in _PEOPLE
+    for person in t.STAFF
 ]
 POS_STAFF = [
     i.PosStaff(
-        id=uid(f"staff:{key}"),
-        display_name=name,
-        role=role,
-        permissions=permissions_of(role),
+        id=STAFF_KEYS[person.key],
+        display_name=person.name,
+        role=Role(person.role),
+        permissions=permissions_of(Role(person.role)),
         is_active=True,
         # A verifier is made for one device, with its key: `devices.pos_staff` fills it in.
         pin=None,
     )
-    for key, name, role, _ in _PEOPLE
+    for person in t.STAFF
 ]
 
 DEVICES = [
     i.Device(
-        id=DEVICE,
-        name="Caja",
+        id=uid(f"device:{d.key}"),
+        name=d.name,
         location_id=LOC,
-        platform=i.DevicePlatform.windows,
-        app_version="0.1.0",
-        folio_prefix="A",
-        paired_at=at(9, day=TODAY - dt.timedelta(days=30)),
-        paired_by=MARISOL,
-        last_seen_at=at(14, 5),
-    ),
-    i.Device(
-        id=DEVICE_2,
-        name="Tablet meseros",
-        location_id=LOC,
-        platform=i.DevicePlatform.android,
-        app_version="0.1.0",
-        folio_prefix="B",
-        paired_at=at(9, day=TODAY - dt.timedelta(days=30)),
-        paired_by=MARISOL,
-        last_seen_at=at(14, 6),
-    ),
+        platform=i.DevicePlatform(d.platform),
+        app_version=t.APP_VERSION,
+        folio_prefix=d.folio_prefix,
+        paired_at=t.DEVICE_PAIRED_AT,
+        paired_by=STAFF_KEYS[t.DEVICE_PAIRED_BY],
+        last_seen_at=d.last_seen,
+    )
+    for d in t.DEVICES
 ]
 
 
 def me(role: Role = Role.owner) -> i.Me:
     staff_id = next((s.id for s in STAFF if s.role is role), None)
+    user = {Role.owner: OWNER_USER, Role.manager: MANAGER_USER}.get(role) or i.UserRef(
+        id=uid(f"user:{role}"), name=role.title()
+    )
     return i.Me(
-        user=OWNER_USER
-        if role is Role.owner
-        else i.UserRef(id=uid(f"user:{role}"), name=role.title()),
+        user=user,
         tenant=TENANT,
         role=role,
         permissions=permissions_of(role),
@@ -197,226 +165,104 @@ def me(role: Role = Role.owner) -> i.Me:
     )
 
 
-# Menu ----------------------------------------------------------------------------------------
+# Floor and stations --------------------------------------------------------------------------
 
-KITCHEN, BAR = uid("station:cocina"), uid("station:barra")
+STATION = {s.key: uid(f"station:{s.key}") for s in t.STATIONS}
+KITCHEN, BAR = STATION["cocina"], STATION["barra"]
 STATIONS = [
-    c.Station(id=KITCHEN, location_id=LOC, name="Cocina", kind=c.StationKind.kitchen, version=1),
-    c.Station(id=BAR, location_id=LOC, name="Barra", kind=c.StationKind.bar, version=1),
+    c.Station(
+        id=STATION[s.key], location_id=LOC, name=s.name, kind=c.StationKind(s.kind), version=1
+    )
+    for s in t.STATIONS
 ]
 
 AREAS = [
-    c.Area(id=uid("area:salon"), location_id=LOC, name="Salón", sort_order=1, version=1),
-    c.Area(id=uid("area:terraza"), location_id=LOC, name="Terraza", sort_order=2, version=1),
+    c.Area(
+        id=uid(f"area:{a.key}"), location_id=LOC, name=a.name, sort_order=a.sort_order, version=1
+    )
+    for a in t.AREAS
 ]
 TABLES = [
     c.Table(
-        id=uid(f"table:{n}"),
-        area_id=uid("area:salon"),
-        label=str(n),
-        seats=4,
-        sort_order=n,
+        id=uid(table.key),
+        area_id=uid(f"area:{a.key}"),
+        label=table.label,
+        seats=table.seats,
+        sort_order=table.sort_order,
         version=1,
     )
-    for n in range(1, 7)
-] + [
-    c.Table(
-        id=uid(f"table:T{n}"),
-        area_id=uid("area:terraza"),
-        label=f"T{n}",
-        seats=2,
-        sort_order=n,
-        version=1,
-    )
-    for n in range(1, 4)
+    for a in t.AREAS
+    for table in a.tables
 ]
 
-CAT_TACOS, CAT_DRINKS, CAT_DESSERTS = uid("cat:tacos"), uid("cat:bebidas"), uid("cat:postres")
+# Menu ----------------------------------------------------------------------------------------
+
+CATEGORY = {name: _u(t.menu_category_id(name)) for name in t.CATEGORIES}
+CAT_TACOS, CAT_DRINKS, CAT_DESSERTS = CATEGORY["Tacos"], CATEGORY["Bebidas"], CATEGORY["Postres"]
 CATEGORIES = [
-    c.MenuCategory(id=CAT_TACOS, name="Tacos", sort_order=1, version=1),
-    c.MenuCategory(id=CAT_DRINKS, name="Bebidas", sort_order=2, version=1),
-    c.MenuCategory(id=CAT_DESSERTS, name="Postres", sort_order=3, version=1),
+    c.MenuCategory(id=CATEGORY[name], name=name, sort_order=n, version=1)
+    for n, name in enumerate(t.CATEGORIES, 1)
 ]
 
-ING = {
-    key: uid(f"ing:{key}")
-    for key in (
-        "pastor",
-        "asada",
-        "tortilla_maiz",
-        "tortilla_harina",
-        "queso",
-        "aguacate",
-        "pina",
-        "cerveza",
-        "horchata",
-        "arroz",
-        "leche",
-        "azucar",
-    )
-}
+# Every ingredient of the restaurant, the salsa verde (a prepared one) included.
+ING = {key: _u(t.ingredient_id(key)) for key in [*t.INGREDIENTS, r.SALSA_VERDE]}
+ING_KEY = {v: k for k, v in ING.items()}
 
-G_TORTILLA, G_EXTRAS, G_SIZE = uid("mod:tortilla"), uid("mod:extras"), uid("mod:tamano")
-O_MAIZ, O_HARINA = uid("opt:maiz"), uid("opt:harina")
-O_QUESO, O_AGUACATE = uid("opt:queso"), uid("opt:aguacate")
-O_CHICA, O_GRANDE = uid("opt:chica"), uid("opt:grande")
+GROUP = {g.key: uid(f"mod:{g.key}") for g in t.MODIFIER_GROUPS}
+OPTION = {(g.key, o.key): uid(f"opt:{o.key}") for g in t.MODIFIER_GROUPS for o in g.options}
+G_TORTILLA, G_EXTRAS, G_SIZE = GROUP["tortilla"], GROUP["extras"], GROUP["tamano"]
+O_MAIZ, O_HARINA = OPTION[("tortilla", "maiz")], OPTION[("tortilla", "harina")]
+O_QUESO, O_AGUACATE = OPTION[("extras", "queso")], OPTION[("extras", "aguacate")]
+O_CHICA, O_GRANDE = OPTION[("tamano", "chica")], OPTION[("tamano", "grande")]
 MODIFIER_GROUPS = [
     c.ModifierGroup(
-        id=G_TORTILLA,
-        name="Tortilla",
-        min_select=1,
-        max_select=1,
-        version=1,
-        options=[
-            c.ModifierOption(id=O_MAIZ, name="Maíz", sort_order=1),
-            c.ModifierOption(
-                id=O_HARINA,
-                name="Harina",
-                price_delta=500,
-                sort_order=2,
-                ingredient_effects=[
-                    c.IngredientEffect(ingredient_id=ING["tortilla_maiz"], qty_delta=D("-2")),
-                    c.IngredientEffect(ingredient_id=ING["tortilla_harina"], qty_delta=D("1")),
-                ],
-            ),
-        ],
-    ),
-    c.ModifierGroup(
-        id=G_EXTRAS,
-        name="Extras",
-        min_select=0,
-        max_select=3,
+        id=GROUP[g.key],
+        name=g.name,
+        min_select=g.min_select,
+        max_select=g.max_select,
         version=1,
         options=[
             c.ModifierOption(
-                id=O_QUESO,
-                name="Queso",
-                price_delta=1500,
-                sort_order=1,
+                id=OPTION[(g.key, o.key)],
+                name=o.name,
+                price_delta=o.price_delta,
+                sort_order=n,
                 ingredient_effects=[
-                    c.IngredientEffect(ingredient_id=ING["queso"], qty_delta=D("30"))
+                    c.IngredientEffect(ingredient_id=ING[e.ingredient], qty_delta=e.qty_delta)
+                    for e in o.effects
                 ],
-            ),
-            c.ModifierOption(
-                id=O_AGUACATE,
-                name="Aguacate",
-                price_delta=2000,
-                sort_order=2,
-                ingredient_effects=[
-                    c.IngredientEffect(ingredient_id=ING["aguacate"], qty_delta=D("40"))
-                ],
-            ),
+            )
+            for n, o in enumerate(g.options, 1)
         ],
-    ),
-    c.ModifierGroup(
-        id=G_SIZE,
-        name="Tamaño",
-        min_select=1,
-        max_select=1,
-        version=1,
-        options=[
-            c.ModifierOption(id=O_CHICA, name="Chica", sort_order=1),
-            c.ModifierOption(
-                id=O_GRANDE,
-                name="Grande",
-                price_delta=1000,
-                sort_order=2,
-                ingredient_effects=[
-                    c.IngredientEffect(ingredient_id=ING["horchata"], qty_delta=D("250"))
-                ],
-            ),
-        ],
-    ),
+    )
+    for g in t.MODIFIER_GROUPS
 ]
 
 
-def _item(
-    key: str,
-    name: str,
-    cat: UUID,
-    price: int,
-    station: UUID,
-    *,
-    kind: c.MenuItemKind = c.MenuItemKind.dish,
-    groups: tuple[UUID, ...] = (),
-    short: str | None = None,
-    recipe: bool = True,
-    order: int = 0,
-) -> c.MenuItem:
-    return c.MenuItem(
-        id=uid(f"item:{key}"),
-        name=name,
-        short_name=short,
-        category_id=cat,
-        kind=kind,
-        price=price,
-        tax_rate=D("0.16"),
-        station_id=station,
-        modifier_group_ids=list(groups),
-        sort_order=order,
-        has_recipe=recipe,
-        version=1,
-    )
+def item_id(code: str) -> UUID:
+    """A menu item by its code in the fixture ('P001' is the order of tacos al pastor)."""
+    return _u(t.menu_item_id(code))
 
 
 MENU_ITEMS = [
-    _item(
-        "pastor",
-        "Taco al pastor",
-        CAT_TACOS,
-        2800,
-        KITCHEN,
-        groups=(G_TORTILLA, G_EXTRAS),
-        short="PASTOR",
-        order=1,
-    ),
-    _item(
-        "asada",
-        "Taco de asada",
-        CAT_TACOS,
-        3500,
-        KITCHEN,
-        groups=(G_TORTILLA, G_EXTRAS),
-        short="ASADA",
-        order=2,
-    ),
-    _item(
-        "gringa", "Gringa", CAT_TACOS, 6500, KITCHEN, groups=(G_EXTRAS,), short="GRINGA", order=3
-    ),
-    _item(
-        "quesadilla", "Quesadilla", CAT_TACOS, 4500, KITCHEN, short="QUESA", recipe=False, order=4
-    ),
-    _item(
-        "horchata",
-        "Agua de horchata",
-        CAT_DRINKS,
-        3000,
-        BAR,
-        kind=c.MenuItemKind.drink,
-        groups=(G_SIZE,),
-        short="HORCH",
-        order=1,
-    ),
-    _item(
-        "cerveza",
-        "Cerveza",
-        CAT_DRINKS,
-        5500,
-        BAR,
-        kind=c.MenuItemKind.drink,
-        short="CERV",
-        order=2,
-    ),
-    _item(
-        "flan", "Flan napolitano", CAT_DESSERTS, 4800, KITCHEN, short="FLAN", recipe=False, order=1
-    ),
+    c.MenuItem(
+        id=item_id(m.code),
+        name=m.name,
+        short_name=t.SHORT_NAMES.get(m.code),
+        category_id=CATEGORY[m.category],
+        kind=c.MenuItemKind(m.kind),
+        price=t.menu_price(m.code),
+        tax_rate=t.TAX_RATE,
+        station_id=STATION[t.station_of(m.code)],
+        modifier_group_ids=[GROUP[g] for g in t.groups_of(m.code)],
+        sort_order=[x.code for x in t.POS_MENU if x.category == m.category].index(m.code) + 1,
+        has_recipe=bool(m.recipe),
+        version=1,
+    )
+    for m in t.POS_MENU
 ]
 ITEM = {m.id: m for m in MENU_ITEMS}
-
-
-def item_id(key: str) -> UUID:
-    return uid(f"item:{key}")
-
+_CODE = {item_id(m.code): m.code for m in t.POS_MENU}
 
 # Orders --------------------------------------------------------------------------------------
 
@@ -425,234 +271,166 @@ _ZERO = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0,
 _NO_AMOUNTS = p.LineAmounts(gross=0, discount=0, net=0, tax=0)
 
 
-def _line(
-    key: str,
-    item_key: str,
-    qty: str,
-    check: UUID,
-    minute: int,
-    *,
-    mods: tuple[tuple[UUID, UUID, str, int], ...] = (),
-    sent: bool = True,
-    void: p.LineVoid | None = None,
-    note: str | None = None,
-) -> p.OrderLine:
-    item = ITEM[item_id(item_key)]
+def _check_id(order: t.Order, seq: int) -> UUID:
+    return uid(f"check:{order.key}:{seq}")
+
+
+def _line(order: t.Order, line: t.Line) -> p.OrderLine:
+    item = ITEM[item_id(line.code)]
+    void = line.void
     return p.OrderLine(
-        id=uid(f"line:{key}"),
+        id=uid(f"line:{line.key}"),
         menu_item_id=item.id,
         name=item.name,
         short_name=item.short_name,
-        qty=D(qty),
+        qty=line.qty,
         price=item.price,
         tax_rate=item.tax_rate,
-        check_id=check,
+        check_id=_check_id(order, line.check),
         station_id=item.station_id,
-        note=note,
+        note=line.note,
         modifiers=[
-            p.LineModifier(group_id=g, option_id=o, name=n, price_delta=d) for g, o, n, d in mods
+            p.LineModifier(
+                group_id=GROUP[m.group],
+                option_id=OPTION[(m.group, m.option)],
+                name=t.option_of(m.group, m.option).name,
+                price_delta=t.option_of(m.group, m.option).price_delta,
+            )
+            for m in line.mods
         ],
-        created_at=at(13, minute),
+        created_at=at(order.hour, line.minute),
         created_by=ANA,
         device_id=DEVICE_2,
-        sent_at=at(13, minute + 1) if sent else None,
-        void=void,
+        sent_at=at(order.hour, line.minute + 1) if line.sent else None,
+        void=p.LineVoid(
+            at=void.when,
+            by=STAFF_KEYS[void.by],
+            authorized_by=STAFF_KEYS[void.authorized_by],
+            reason_code=void.reason,
+            was_prepared=void.was_prepared,
+        )
+        if void
+        else None,
         amounts=_NO_AMOUNTS,
     )
 
 
 def _event(
-    key: str,
+    order: t.Order,
+    name: str,
     kind: p.OrderEventKind,
     when: dt.datetime,
     by: UUID,
     data: dict[str, JsonValue] | None = None,
 ) -> p.OrderEvent:
     return p.OrderEvent(
-        id=uid(f"event:{key}"), kind=kind, at=when, by=by, device_id=DEVICE_2, data=data or {}
+        id=uid(f"event:{order.key}:{name}"),
+        kind=kind,
+        at=when,
+        by=by,
+        device_id=DEVICE_2,
+        data=data or {},
     )
 
 
-def _open_order() -> p.Order:
-    """Table 4: still eating. One line voided after the kitchen made it."""
-    check = uid("check:open:1")
-    return compute_order(
-        p.Order(
-            id=uid("order:open"),
-            location_id=LOC,
-            business_date=TODAY,
-            folio="B-0017",
-            channel=p.OrderChannel.dine_in,
-            table_id=uid("table:4"),
-            table_label="4",
-            guests=3,
-            status=p.OrderStatus.open,
-            opened_at=at(13, 40),
-            opened_by=ANA,
-            assigned_to=ANA,
-            device_id=DEVICE_2,
-            updated_at=at(13, 58),
-            checks=[p.Check(id=check, seq=1, status=p.CheckStatus.open, totals=_ZERO)],
-            lines=[
-                _line("open:1", "pastor", "4", check, 41, mods=((G_TORTILLA, O_MAIZ, "Maíz", 0),)),
-                _line(
-                    "open:2",
-                    "asada",
-                    "2",
-                    check,
-                    41,
-                    mods=(
-                        (G_TORTILLA, O_HARINA, "Harina", 500),
-                        (G_EXTRAS, O_QUESO, "Queso", 1500),
-                    ),
-                    note="Sin cebolla",
-                ),
-                _line(
-                    "open:3", "horchata", "3", check, 42, mods=((G_SIZE, O_GRANDE, "Grande", 1000),)
-                ),
-                _line(
-                    "open:4",
-                    "cerveza",
-                    "1",
-                    check,
-                    50,
-                    void=p.LineVoid(
-                        at=at(13, 55),
-                        by=ANA,
-                        authorized_by=MARISOL,
-                        reason_code="customer_changed_mind",
-                        was_prepared=True,
-                    ),
-                ),
-                _line("open:5", "flan", "1", check, 57, sent=False),
-            ],
-            events=[
-                _event("open:opened", p.OrderEventKind.opened, at(13, 40), ANA),
-                _event("open:sent", p.OrderEventKind.sent, at(13, 42), ANA),
-            ],
-            totals=_ZERO,
+def _events(order: t.Order, lines: list[p.OrderLine]) -> list[p.OrderEvent]:
+    events = [_event(order, "opened", p.OrderEventKind.opened, order.opened_at, ANA)]
+    sent = [line.sent_at for line in lines if line.sent_at is not None]
+    if sent and order.status == "open":
+        events.append(_event(order, "sent", p.OrderEventKind.sent, min(sent), ANA))
+    if order.split_at:
+        events.append(
+            _event(
+                order,
+                "split",
+                p.OrderEventKind.split_changed,
+                order.split_at,
+                BETO,
+                data={"mode": "equal", "parts": order.checks},
+            )
         )
-    )
+    if order.closed_at:
+        events.append(_event(order, "closed", p.OrderEventKind.closed, order.closed_at, BETO))
+    return events
 
 
-def _closed_order() -> p.Order:
-    """Table 2: $1,000.00 after a 10 % discount, split in 3 equal checks, paid cash and card
-    with tips. The three checks are 333.34 + 333.33 + 333.33."""
-    checks = [uid(f"check:closed:{n}") for n in (1, 2, 3)]
+def _order(order: t.Order) -> p.Order:
+    lines = [_line(order, line) for line in order.lines]
+    split = order.checks > 1
     draft = p.Order(
-        id=uid("order:closed"),
+        id=uid(f"order:{order.key}"),
         location_id=LOC,
         business_date=TODAY,
-        folio="B-0012",
+        folio=order.folio,
         channel=p.OrderChannel.dine_in,
-        table_id=uid("table:2"),
-        table_label="2",
-        guests=3,
-        status=p.OrderStatus.closed,
-        split_mode=p.SplitMode.equal,
-        opened_at=at(12, 5),
+        table_id=uid(f"table:{order.table}"),
+        table_label=order.table,
+        guests=order.guests,
+        status=p.OrderStatus(order.status),
+        split_mode=p.SplitMode.equal if split else p.SplitMode.none,
+        opened_at=order.opened_at,
         opened_by=ANA,
         assigned_to=ANA,
         device_id=DEVICE_2,
-        closed_at=at(13, 20),
-        updated_at=at(13, 20),
+        closed_at=order.closed_at,
+        updated_at=order.updated_at,
         # each fact that changed after the order was opened has its own clock
-        changed_at=p.OrderChangedAt(split=at(13, 9), discount=at(13, 10)),
+        changed_at=p.OrderChangedAt(split=order.split_at, discount=order.discount_at)
+        if order.split_at or order.discount_at
+        else p.OrderChangedAt(),
         discount=p.Discount(
             kind=p.DiscountKind.percent,
-            percent=D("10"),
+            percent=order.discount_pct,
             reason_code="promo",
-            at=at(13, 10),
+            at=order.discount_at,
             by=BETO,
             authorized_by=MARISOL,
-        ),
+        )
+        if order.discount_pct is not None and order.discount_at is not None
+        else None,
         checks=[
             p.Check(
-                id=cid,
+                id=_check_id(order, n),
                 seq=n,
-                status=p.CheckStatus.paid,
+                status=p.CheckStatus.paid if order.status == "closed" else p.CheckStatus.open,
                 totals=_ZERO,
-                equal_part=p.EqualPart(part=n, parts=3),
+                equal_part=p.EqualPart(part=n, parts=order.checks) if split else None,
             )
-            for n, cid in enumerate(checks, 1)
+            for n in range(1, order.checks + 1)
         ],
-        lines=[
-            _line("closed:1", "gringa", "8", checks[0], 6),
-            _line("closed:2", "asada", "10", checks[0], 6, mods=((G_TORTILLA, O_MAIZ, "Maíz", 0),)),
-            _line("closed:3", "cerveza", "4", checks[0], 7),
-            # 520.00 + 350.00 + 220.00 = 1,090.00; the next line brings it to 1,111.11
-            _line("closed:4", "pastor", "0.753929", checks[0], 8, note="Orden por peso (demo)"),
-        ],
-        events=[
-            _event("closed:opened", p.OrderEventKind.opened, at(12, 5), ANA),
-            _event(
-                "closed:split",
-                p.OrderEventKind.split_changed,
-                at(13, 9),
-                BETO,
-                data={"mode": "equal", "parts": 3},
-            ),
-            _event("closed:closed", p.OrderEventKind.closed, at(13, 20), BETO),
-        ],
+        lines=lines,
+        events=_events(order, lines),
         totals=_ZERO,
     )
     priced = compute_order(draft)
-    due = {check.id: check.totals.total for check in priced.checks}
-    payments = [
-        p.Payment(
-            id=uid("pay:1"),
-            check_id=checks[0],
-            shift_id=SHIFT,
-            method=p.PaymentMethod.cash,
-            amount=due[checks[0]],
-            tip=5000,
-            tendered=40000,
-            change=40000 - due[checks[0]] - 5000,
-            created_at=at(13, 15),
-            created_by=BETO,
-            device_id=DEVICE,
-        ),
-        p.Payment(
-            id=uid("pay:2"),
-            check_id=checks[1],
-            shift_id=SHIFT,
-            method=p.PaymentMethod.card,
-            amount=due[checks[1]],
-            tip=3333,
-            reference="4821",
-            created_at=at(13, 17),
-            created_by=BETO,
-            device_id=DEVICE,
-        ),
-        p.Payment(
-            id=uid("pay:3a"),
-            check_id=checks[2],
-            shift_id=SHIFT,
-            method=p.PaymentMethod.cash,
-            amount=20000,
-            tendered=20000,
-            change=0,
-            created_at=at(13, 18),
-            created_by=BETO,
-            device_id=DEVICE,
-        ),
-        p.Payment(
-            id=uid("pay:3b"),
-            check_id=checks[2],
-            shift_id=SHIFT,
-            method=p.PaymentMethod.transfer,
-            amount=due[checks[2]] - 20000,
-            reference="SPEI 0912",
-            created_at=at(13, 19),
-            created_by=BETO,
-            device_id=DEVICE,
-        ),
-    ]
+    if not order.payments:
+        return priced
+    due = {check.seq: check.totals.total for check in priced.checks}
+    payments: list[p.Payment] = []
+    for pay in order.payments:
+        paid = sum(x.amount for x in payments if x.check_id == _check_id(order, pay.check))
+        amount = pay.amount if pay.amount is not None else due[pay.check] - paid
+        payments.append(
+            p.Payment(
+                id=uid(f"pay:{pay.key}"),
+                check_id=_check_id(order, pay.check),
+                shift_id=SHIFT,
+                method=p.PaymentMethod(pay.method),
+                amount=amount,
+                tip=pay.tip,
+                tendered=pay.tendered,
+                change=pay.tendered - amount - pay.tip if pay.tendered is not None else None,
+                reference=pay.reference,
+                created_at=pay.when,
+                created_by=BETO,
+                device_id=DEVICE,
+            )
+        )
     return compute_order(priced.model_copy(update={"payments": payments}))
 
 
-OPEN_ORDER = _open_order()
-CLOSED_ORDER = _closed_order()
+OPEN_ORDER = _order(t.OPEN_ORDER)
+CLOSED_ORDER = _order(t.CLOSED_ORDER)
 ORDERS = [OPEN_ORDER, CLOSED_ORDER]
 
 
@@ -687,37 +465,27 @@ OPEN_SHIFT = p.Shift(
     location_id=LOC,
     device_id=DEVICE,
     business_date=TODAY,
-    opened_at=at(11, 30),
+    opened_at=t.SHIFT_OPENED_AT,
     opened_by=BETO,
-    opening_float=150000,
+    opening_float=t.OPENING_FLOAT,
     status=p.ShiftStatus.open,
-    updated_at=at(11, 30),
+    updated_at=t.SHIFT_OPENED_AT,
 )
 CASH_MOVEMENTS = [
     p.CashMovement(
-        id=uid("cash:1"),
+        id=uid(f"cash:{m.key}"),
         shift_id=SHIFT,
-        kind=p.CashMovementKind.cash_out,
-        amount=350000,
-        reason_code="supplies",
-        note="Hielo (se capturó un cero de más)",
-        created_at=at(12, 30),
+        kind=p.CashMovementKind(m.kind),
+        amount=m.amount,
+        reason_code=m.reason,
+        note=m.note,
+        corrects_id=uid(f"cash:{m.corrects}") if m.corrects else None,
+        created_at=m.when,
         created_by=BETO,
+        authorized_by=STAFF_KEYS[m.authorized_by] if m.authorized_by else None,
         device_id=DEVICE,
-    ),
-    p.CashMovement(
-        id=uid("cash:2"),
-        shift_id=SHIFT,
-        kind=p.CashMovementKind.correction,
-        amount=315000,
-        reason_code="typo",
-        note="Eran $350, no $3,500",
-        corrects_id=uid("cash:1"),
-        created_at=at(12, 34),
-        created_by=BETO,
-        authorized_by=MARISOL,
-        device_id=DEVICE,
-    ),
+    )
+    for m in t.CASH_MOVEMENTS
 ]
 
 
@@ -744,520 +512,325 @@ def snapshot() -> PosSnapshot:
 
 # Inventory -----------------------------------------------------------------------------------
 
-AREA_KITCHEN, AREA_BAR, AREA_STORE = (
-    uid("storage:cocina"),
-    uid("storage:barra"),
-    uid("storage:bodega"),
-)
+STORAGE = {a.key: uid(f"storage:{a.key}") for a in t.STORAGE_AREAS}
+AREA_KITCHEN, AREA_BAR, AREA_STORE = STORAGE["cocina"], STORAGE["barra"], STORAGE["bodega"]
 STORAGE_AREAS = [
     inv.StorageArea(
-        id=AREA_KITCHEN,
+        id=STORAGE[a.key],
         location_id=LOC,
-        name="Refrigerador de cocina",
-        kind=inv.StorageAreaKind.kitchen,
-        sort_order=1,
-        version=1,
-    ),
-    inv.StorageArea(
-        id=AREA_BAR,
-        location_id=LOC,
-        name="Barra",
-        kind=inv.StorageAreaKind.bar,
-        sort_order=2,
-        version=1,
-    ),
-    inv.StorageArea(
-        id=AREA_STORE,
-        location_id=LOC,
-        name="Bodega",
-        kind=inv.StorageAreaKind.storeroom,
-        sort_order=3,
-        version=1,
-    ),
-]
-
-SUP_MEAT, SUP_MARKET, SUP_BEER = uid("sup:carnes"), uid("sup:abastos"), uid("sup:cerveza")
-SUPPLIERS = [
-    pu.Supplier(
-        id=SUP_MEAT,
-        name="Carnes Don Chuy",
-        kind=pu.SupplierKind.cfdi,
-        rfc="CDC010101AAA",
-        contact_name="Chuy",
-        phone="+523312345678",
-        delivery_days=[2, 5],
-        version=1,
-    ),
-    pu.Supplier(
-        id=SUP_MARKET,
-        name="Mercado de Abastos",
-        kind=pu.SupplierKind.market,
-        delivery_days=[],
-        version=1,
-    ),
-    pu.Supplier(
-        id=SUP_BEER,
-        name="Distribuidora de Cerveza",
-        kind=pu.SupplierKind.cfdi,
-        delivery_days=[3],
-        version=1,
-    ),
-]
-
-# key: (name, unit, category, storage, supplier, cost per base unit, min, max, on hand,
-# purchase unit)
-_INGREDIENTS: dict[
-    str, tuple[str, BaseUnit, str, UUID, UUID | None, str, str, str, str, tuple[str, str] | None]
-] = {
-    "pastor": (
-        "Carne al pastor",
-        BaseUnit.g,
-        "Carnes",
-        AREA_KITCHEN,
-        SUP_MEAT,
-        "0.095",
-        "5000",
-        "20000",
-        "12400",
-        None,
-    ),
-    "asada": (
-        "Carne asada",
-        BaseUnit.g,
-        "Carnes",
-        AREA_KITCHEN,
-        SUP_MEAT,
-        "0.168",
-        "4000",
-        "15000",
-        "6300",
-        None,
-    ),
-    "tortilla_maiz": (
-        "Tortilla de maíz",
-        BaseUnit.pza,
-        "Tortillas",
-        AREA_KITCHEN,
-        SUP_MARKET,
-        "0.6",
-        "200",
-        "800",
-        "540",
-        ("paquete", "50"),
-    ),
-    "tortilla_harina": (
-        "Tortilla de harina",
-        BaseUnit.pza,
-        "Tortillas",
-        AREA_KITCHEN,
-        SUP_MARKET,
-        "1.5",
-        "60",
-        "240",
-        "96",
-        ("paquete", "12"),
-    ),
-    "queso": (
-        "Queso Oaxaca",
-        BaseUnit.g,
-        "Lácteos",
-        AREA_KITCHEN,
-        SUP_MARKET,
-        "0.16",
-        "2000",
-        "6000",
-        "3100",
-        None,
-    ),
-    "aguacate": (
-        "Aguacate",
-        BaseUnit.g,
-        "Frutas y verduras",
-        AREA_KITCHEN,
-        SUP_MARKET,
-        "0.085",
-        "3000",
-        "8000",
-        "1200",
-        None,
-    ),
-    "pina": (
-        "Piña",
-        BaseUnit.g,
-        "Frutas y verduras",
-        AREA_KITCHEN,
-        SUP_MARKET,
-        "0.028",
-        "1500",
-        "5000",
-        "-300",
-        None,
-    ),
-    "cerveza": (
-        "Cerveza (botella)",
-        BaseUnit.pza,
-        "Bebidas",
-        AREA_BAR,
-        SUP_BEER,
-        "17.5",
-        "48",
-        "240",
-        "131",
-        ("caja", "24"),
-    ),
-    "horchata": (
-        "Agua de horchata",
-        BaseUnit.ml,
-        "Preparados",
-        AREA_BAR,
-        None,
-        "0.012",
-        "4000",
-        "16000",
-        "9500",
-        None,
-    ),
-    "arroz": (
-        "Arroz",
-        BaseUnit.g,
-        "Abarrotes",
-        AREA_STORE,
-        SUP_MARKET,
-        "0.024",
-        "2000",
-        "10000",
-        "7000",
-        ("costal", "25000"),
-    ),
-    "leche": (
-        "Leche",
-        BaseUnit.ml,
-        "Lácteos",
-        AREA_STORE,
-        SUP_MARKET,
-        "0.026",
-        "4000",
-        "12000",
-        "6000",
-        ("caja", "12000"),
-    ),
-    "azucar": (
-        "Azúcar",
-        BaseUnit.g,
-        "Abarrotes",
-        AREA_STORE,
-        SUP_MARKET,
-        "0.03",
-        "2000",
-        "10000",
-        "4500",
-        None,
-    ),
-}
-
-
-def _ingredient(key: str) -> inv.Ingredient:
-    name, unit, category, storage, supplier, cost, low, high, _, pack = _INGREDIENTS[key]
-    return inv.Ingredient(
-        id=ING[key],
-        name=name,
-        category=category,
-        base_unit=unit,
-        purchase_units=[inv.PurchaseUnit(name=pack[0], qty_base=D(pack[1]), is_default=True)]
-        if pack
-        else [],
-        yield_pct=D("92") if key == "aguacate" else D("100"),
-        default_supplier_id=supplier,
-        is_prepared=key == "horchata",
-        current_cost=D(cost),
-        levels=[
-            inv.StockLevel(
-                location_id=LOC, storage_area_id=storage, min_qty=D(low), max_qty=D(high)
-            )
-        ],
+        name=a.name,
+        kind=inv.StorageAreaKind(a.kind),
+        sort_order=a.sort_order,
         version=1,
     )
+    for a in t.STORAGE_AREAS
+]
+
+SUPPLIER = {s.key: _u(t.supplier_id(s.key)) for s in r.SUPPLIERS}
+SUPPLIER_NAME = {s.key: s.name for s in r.SUPPLIERS}
+SUP_MEAT, SUP_MARKET, SUP_BEER = SUPPLIER["carnes"], SUPPLIER["abasto"], SUPPLIER["bebidas"]
+SUPPLIERS = [
+    pu.Supplier(
+        id=SUPPLIER[s.key],
+        name=s.name,
+        kind=pu.SupplierKind(s.kind),
+        rfc=s.rfc,
+        delivery_days=list(t.DELIVERY_DAYS[s.key]),
+        version=1,
+    )
+    for s in r.SUPPLIERS
+]
+
+_SIX = D("0.000001")
 
 
-INGREDIENTS = [_ingredient(key) for key in _INGREDIENTS]
+def _exact_cost(key: str, on: dt.date = TODAY) -> Decimal:
+    """Pesos per base unit on a day, unrounded. Today's bistec is this morning's purchase."""
+    if key == r.SALSA_VERDE:
+        return salsa_cost_per_g(on)
+    if key == "bistec" and on >= TODAY:
+        return t.BISTEC_NEW_PRICE * t.INGREDIENTS[key].per_base
+    return base_unit_price(key, on)
+
+
+def unit_cost(key: str, on: dt.date = TODAY) -> Decimal:
+    """Pesos per base unit on a day, as the API shows it."""
+    return _exact_cost(key, on).quantize(_SIX)
 
 
 def _value(qty: Decimal, cost: Decimal) -> int:
-    return int((qty * cost * 100).quantize(D(1)))
+    return int((qty * cost * 100).quantize(D(1), rounding=ROUND_HALF_UP))
+
+
+def _name(key: str) -> str:
+    return r.SALSA_VERDE_NAME if key == r.SALSA_VERDE else t.INGREDIENTS[key].name
+
+
+def _base(key: str) -> BaseUnit:
+    return BaseUnit.g if key == r.SALSA_VERDE else BaseUnit(t.INGREDIENTS[key].base_unit)
+
+
+def _yield(key: str) -> Decimal:
+    return D(100) if key == r.SALSA_VERDE else t.INGREDIENTS[key].yield_pct
+
+
+def _purchase_units(key: str) -> list[inv.PurchaseUnit]:
+    if key == r.SALSA_VERDE:
+        return []
+    if key in t.CASE_OF_24:
+        return [inv.PurchaseUnit(name="caja", qty_base=D(24), is_default=True)]
+    unit = t.INGREDIENTS[key].unit
+    if unit == "pza":
+        return []
+    return [inv.PurchaseUnit(name=unit, qty_base=D(1000), is_default=True)]
+
+
+def _levels(key: str) -> list[inv.StockLevel]:
+    stock = t.STOCK.get(key)
+    if stock is None:
+        return []
+    return [
+        inv.StockLevel(
+            location_id=LOC,
+            storage_area_id=STORAGE[t.storage_of(key)],
+            min_qty=stock.min_qty,
+            max_qty=stock.max_qty,
+        )
+    ]
+
+
+INGREDIENTS = [
+    inv.Ingredient(
+        id=ING[key],
+        name=_name(key),
+        category="preparados" if key == r.SALSA_VERDE else t.INGREDIENTS[key].category,
+        base_unit=_base(key),
+        purchase_units=_purchase_units(key),
+        yield_pct=_yield(key),
+        default_supplier_id=None if key == r.SALSA_VERDE else SUPPLIER[t.INGREDIENTS[key].supplier],
+        is_prepared=key == r.SALSA_VERDE,
+        current_cost=unit_cost(key),
+        levels=_levels(key),
+        version=1,
+    )
+    for key in ING
+]
 
 
 def _stock_item(key: str) -> inv.StockItem:
-    name, unit, _, storage, _, cost, low, high, on_hand, _ = _INGREDIENTS[key]
-    qty = D(on_hand)
+    stock = t.STOCK[key]
+    cost = unit_cost(key)
     status = (
         inv.StockStatus.negative
-        if qty < 0
+        if stock.on_hand < 0
         else inv.StockStatus.below_min
-        if qty < D(low)
+        if stock.on_hand < stock.min_qty
         else inv.StockStatus.ok
     )
     return inv.StockItem(
         ingredient_id=ING[key],
-        name=name,
-        base_unit=unit,
-        storage_area_id=storage,
-        on_hand=qty,
-        unit_cost=D(cost),
-        value=_value(qty, D(cost)),
-        min_qty=D(low),
-        max_qty=D(high),
+        name=_name(key),
+        base_unit=_base(key),
+        storage_area_id=STORAGE[t.storage_of(key)],
+        on_hand=stock.on_hand,
+        unit_cost=cost,
+        value=_value(stock.on_hand, cost),
+        min_qty=stock.min_qty,
+        max_qty=stock.max_qty,
         status=status,
-        last_counted_at=at(8, 0, TODAY - dt.timedelta(days=2)),
+        last_counted_at=t.LAST_COUNTED_AT,
     )
 
 
-STOCK = [_stock_item(key) for key in _INGREDIENTS]
+STOCK = [_stock_item(key) for key in t.STOCK]
 
 
-def _recipe_line(key: str, qty: str, unit: str, base: str) -> inv.RecipeLine:
-    cost = D(_INGREDIENTS[key][5])
+def _exact_line_cost(key: str, qty_base: Decimal, on: dt.date = TODAY) -> Decimal:
+    """What qty_base usable units cost in pesos, grossed up by the ingredient's yield."""
+    return qty_base * 100 / _yield(key) * _exact_cost(key, on)
+
+
+def _cents(pesos: Decimal) -> int:
+    return int((pesos * 100).quantize(D(1), rounding=ROUND_HALF_UP))
+
+
+def _recipe_line(target: str, key: str, qty: str) -> inv.RecipeLine:
     return inv.RecipeLine(
-        id=uid(f"rl:{key}:{qty}{unit}"),
+        id=_u(t.recipe_line_id(target, key)),
         ingredient_id=ING[key],
         qty=D(qty),
-        unit=unit,
-        qty_base=D(base),
-        cost=_value(D(base), cost),
+        unit=_base(key).value,
+        qty_base=D(qty),
+        cost=_cents(_exact_line_cost(key, D(qty))),
     )
+
+
+def _batch_cost(lines: tuple[tuple[str, str], ...], on: dt.date = TODAY) -> Decimal:
+    """Pesos for one batch; rounded once, by whoever shows it (money rule: round at the end)."""
+    return sum((_exact_line_cost(key, D(qty), on) for key, qty in lines), D(0))
 
 
 def _recipe(
-    key: str,
+    target: str,
     kind: inv.RecipeTargetKind,
-    target: UUID,
+    target_id: UUID,
     name: str,
-    yield_qty: str,
-    lines: list[inv.RecipeLine],
+    yield_qty: Decimal,
+    lines: tuple[tuple[str, str], ...],
 ) -> inv.Recipe:
-    total = sum(line.cost or 0 for line in lines)
+    recipe_lines = [_recipe_line(target, key, qty) for key, qty in lines]
     return inv.Recipe(
-        id=uid(f"recipe:{key}"),
+        id=_u(t.recipe_id(target)),
         target_kind=kind,
-        target_id=target,
+        target_id=target_id,
         target_name=name,
         recipe_version=1,
-        effective_from=dt.date(2026, 11, 1),
-        yield_qty=D(yield_qty),
+        effective_from=r.FIRST_DAY,
+        yield_qty=yield_qty,
         status=inv.RecipeStatus.confirmed,
-        lines=lines,
-        cost_per_yield_unit=(D(total) / 100 / D(yield_qty)).quantize(D("0.000001")),
+        lines=recipe_lines,
+        cost_per_yield_unit=(_batch_cost(lines) / yield_qty).quantize(_SIX),
         version=1,
     )
 
 
 RECIPES = [
+    _recipe(m.code, inv.RecipeTargetKind.menu_item, item_id(m.code), m.name, D(1), m.recipe)
+    for m in t.POS_MENU
+    if m.recipe
+] + [
     _recipe(
-        "pastor",
-        inv.RecipeTargetKind.menu_item,
-        item_id("pastor"),
-        "Taco al pastor",
-        "1",
-        [
-            _recipe_line("pastor", "60", "g", "60"),
-            _recipe_line("tortilla_maiz", "2", "pza", "2"),
-            _recipe_line("pina", "15", "g", "15"),
-        ],
-    ),
-    _recipe(
-        "asada",
-        inv.RecipeTargetKind.menu_item,
-        item_id("asada"),
-        "Taco de asada",
-        "1",
-        [_recipe_line("asada", "60", "g", "60"), _recipe_line("tortilla_maiz", "2", "pza", "2")],
-    ),
-    _recipe(
-        "gringa",
-        inv.RecipeTargetKind.menu_item,
-        item_id("gringa"),
-        "Gringa",
-        "1",
-        [
-            _recipe_line("pastor", "100", "g", "100"),
-            _recipe_line("tortilla_harina", "2", "pza", "2"),
-            _recipe_line("queso", "50", "g", "50"),
-            _recipe_line("pina", "20", "g", "20"),
-        ],
-    ),
-    _recipe(
-        "cerveza",
-        inv.RecipeTargetKind.menu_item,
-        item_id("cerveza"),
-        "Cerveza",
-        "1",
-        [_recipe_line("cerveza", "1", "pza", "1")],
-    ),
-    _recipe(
-        "horchata_vaso",
-        inv.RecipeTargetKind.menu_item,
-        item_id("horchata"),
-        "Agua de horchata",
-        "1",
-        [_recipe_line("horchata", "350", "ml", "350")],
-    ),
-    _recipe(
-        "horchata",
+        r.SALSA_VERDE,
         inv.RecipeTargetKind.ingredient,
-        ING["horchata"],
-        "Agua de horchata",
-        "4000",
-        [
-            _recipe_line("arroz", "0.4", "kg", "400"),
-            _recipe_line("leche", "1", "l", "1000"),
-            _recipe_line("azucar", "0.3", "kg", "300"),
-        ],
-    ),
+        ING[r.SALSA_VERDE],
+        r.SALSA_VERDE_NAME,
+        r.SALSA_VERDE_YIELD,
+        r.SALSA_VERDE_RECIPE,
+    )
 ]
+RECIPE_OF = {recipe.target_id: recipe for recipe in RECIPES}
 
+
+def _movement(
+    key: str,
+    ingredient: str,
+    kind: inv.MovementKind,
+    qty: Decimal,
+    when: dt.datetime,
+    source: inv.MovementSource,
+    source_id: UUID,
+    by: UUID | None,
+    note: str | None = None,
+) -> inv.StockMovement:
+    cost = unit_cost(ingredient)
+    return inv.StockMovement(
+        id=uid(f"mov:{key}"),
+        location_id=LOC,
+        ingredient_id=ING[ingredient],
+        kind=kind,
+        qty_delta=qty,
+        unit_cost=cost,
+        value=_value(qty, cost),
+        occurred_at=when,
+        business_date=TODAY,
+        source=source,
+        source_id=source_id,
+        created_by=by,
+        note=note,
+    )
+
+
+_BISTEC_PER_ORDER = D(dict(t.MENU["P002"].recipe)["bistec"])
+_CLOSED_BISTEC = next(line for line in t.CLOSED_ORDER.lines if line.code == "P002")
 MOVEMENTS = [
-    inv.StockMovement(
-        id=uid("mov:1"),
-        location_id=LOC,
-        ingredient_id=ING["asada"],
-        kind=inv.MovementKind.purchase,
-        qty_delta=D("10000"),
-        unit_cost=D("0.168"),
-        value=168000,
-        occurred_at=at(9, 15),
-        business_date=TODAY,
-        source=inv.MovementSource.purchase,
-        source_id=uid("purchase:1"),
-        created_by=MARISOL,
+    _movement(
+        "1",
+        "bistec",
+        inv.MovementKind.purchase,
+        t.PURCHASES[0].lines[0].qty_base or D(0),
+        t.PURCHASES[0].received_at or at(9),
+        inv.MovementSource.purchase,
+        uid("purchase:1"),
+        MARISOL,
     ),
-    inv.StockMovement(
-        id=uid("mov:2"),
-        location_id=LOC,
-        ingredient_id=ING["asada"],
-        kind=inv.MovementKind.sale,
-        qty_delta=D("-600"),
-        unit_cost=D("0.168"),
-        value=-10080,
-        occurred_at=at(12, 7),
-        business_date=TODAY,
-        source=inv.MovementSource.order_line,
-        source_id=uid("line:closed:2"),
+    _movement(
+        "2",
+        "bistec",
+        inv.MovementKind.sale,
+        -_CLOSED_BISTEC.qty * _BISTEC_PER_ORDER,
+        at(12, 7),
+        inv.MovementSource.order_line,
+        uid(f"line:{_CLOSED_BISTEC.key}"),
+        None,
     ),
-    inv.StockMovement(
-        id=uid("mov:3"),
-        location_id=LOC,
-        ingredient_id=ING["cerveza"],
-        kind=inv.MovementKind.waste,
-        qty_delta=D("-1"),
-        unit_cost=D("17.5"),
-        value=-1750,
-        occurred_at=at(13, 55),
-        business_date=TODAY,
-        source=inv.MovementSource.waste,
-        source_id=uid("waste:void"),
+    _movement(
+        "3",
+        "corona",
+        inv.MovementKind.waste,
+        D("-1"),
+        at(13, 55),
+        inv.MovementSource.waste,
+        uid("waste:void"),
+        None,
         note="Línea anulada ya preparada",
     ),
 ]
 
+
+def _waste_value(w: t.Waste) -> int:
+    if w.subject_kind == "menu_item":
+        return _cents(_batch_cost(t.MENU[w.subject].recipe) * w.qty)
+    per = D(1000) if w.unit in ("kg", "l") else D(1)
+    return _value(w.qty * per, unit_cost(w.subject))
+
+
 WASTE = [
     inv.WasteEntry(
-        id=uid("waste:void"),
+        id=uid(f"waste:{w.key}"),
         location_id=LOC,
-        subject_kind=inv.WasteSubjectKind.menu_item,
-        subject_id=item_id("cerveza"),
-        subject_name="Cerveza",
-        qty=D("1"),
-        unit="pza",
-        reason_code="returned",
-        value=1750,
-        occurred_at=at(13, 55),
+        subject_kind=inv.WasteSubjectKind(w.subject_kind),
+        subject_id=item_id(w.subject) if w.subject_kind == "menu_item" else ING[w.subject],
+        subject_name=t.MENU[w.subject].name if w.subject_kind == "menu_item" else _name(w.subject),
+        qty=w.qty,
+        unit=w.unit,
+        reason_code=w.reason,
+        note=w.note,
+        value=_waste_value(w),
+        occurred_at=w.when,
         business_date=TODAY,
-        created_by=None,
-        source=inv.WasteSource.void,
-    ),
-    inv.WasteEntry(
-        id=uid("waste:aguacate"),
-        location_id=LOC,
-        subject_kind=inv.WasteSubjectKind.ingredient,
-        subject_id=ING["aguacate"],
-        subject_name="Aguacate",
-        qty=D("0.5"),
-        unit="kg",
-        reason_code="expired",
-        note="Se pasó de maduro",
-        value=4250,
-        occurred_at=at(10, 20),
-        business_date=TODAY,
-        created_by=CHUY,
-        source=inv.WasteSource.erp,
-    ),
+        created_by=STAFF_KEYS[w.by] if w.by else None,
+        source=inv.WasteSource(w.source),
+    )
+    for w in t.WASTE
 ]
 
+_SALSA = RECIPE_OF[ING[r.SALSA_VERDE]]
+_CONSUMED = [
+    _movement(
+        f"p{n}",
+        ING_KEY[line.ingredient_id],
+        inv.MovementKind.production_out,
+        -line.qty_base * t.PRODUCTION_BATCHES,
+        t.PRODUCED_AT,
+        inv.MovementSource.production,
+        uid("prod:salsa_verde"),
+        CHUY,
+    )
+    for n, line in enumerate(_SALSA.lines, 1)
+]
 PRODUCTION = inv.ProductionBatch(
-    id=uid("prod:horchata"),
+    id=uid("prod:salsa_verde"),
     location_id=LOC,
-    recipe_id=uid("recipe:horchata"),
-    ingredient_id=ING["horchata"],
-    produced_qty=D("3800"),
-    expected_qty=D("4000"),
-    unit_cost=D("0.011711"),
-    produced_at=at(10, 0),
+    recipe_id=_SALSA.id,
+    ingredient_id=ING[r.SALSA_VERDE],
+    produced_qty=t.PRODUCED_QTY,
+    expected_qty=r.SALSA_VERDE_YIELD * t.PRODUCTION_BATCHES,
+    unit_cost=(D(-sum(m.value or 0 for m in _CONSUMED)) / 100 / t.PRODUCED_QTY).quantize(_SIX),
+    produced_at=t.PRODUCED_AT,
     created_by=CHUY,
-    consumed=[
-        inv.StockMovement(
-            id=uid("mov:p1"),
-            location_id=LOC,
-            ingredient_id=ING["arroz"],
-            kind=inv.MovementKind.production_out,
-            qty_delta=D("-400"),
-            unit_cost=D("0.024"),
-            value=-960,
-            occurred_at=at(10, 0),
-            business_date=TODAY,
-            source=inv.MovementSource.production,
-            source_id=uid("prod:horchata"),
-            created_by=CHUY,
-        ),
-        inv.StockMovement(
-            id=uid("mov:p2"),
-            location_id=LOC,
-            ingredient_id=ING["leche"],
-            kind=inv.MovementKind.production_out,
-            qty_delta=D("-1000"),
-            unit_cost=D("0.026"),
-            value=-2600,
-            occurred_at=at(10, 0),
-            business_date=TODAY,
-            source=inv.MovementSource.production,
-            source_id=uid("prod:horchata"),
-            created_by=CHUY,
-        ),
-        inv.StockMovement(
-            id=uid("mov:p3"),
-            location_id=LOC,
-            ingredient_id=ING["azucar"],
-            kind=inv.MovementKind.production_out,
-            qty_delta=D("-300"),
-            unit_cost=D("0.03"),
-            value=-900,
-            occurred_at=at(10, 0),
-            business_date=TODAY,
-            source=inv.MovementSource.production,
-            source_id=uid("prod:horchata"),
-            created_by=CHUY,
-        ),
-    ],
+    consumed=_CONSUMED,
 )
 
-# A closed count of the kitchen fridge with a planted shortage: 2 kg of carne asada are missing.
-_COUNTED = {
-    "pastor": "12400",
-    "asada": "4300",
-    "tortilla_maiz": "536",
-    "tortilla_harina": "96",
-    "queso": "3050",
-    "aguacate": "1200",
-    "pina": "0",
-}
 COUNT_ID = uid("count:1")
 
 
@@ -1265,24 +838,24 @@ def count() -> inv.Count:
     lines = [
         inv.CountLine(
             ingredient_id=ING[key],
-            name=_INGREDIENTS[key][0],
-            base_unit=_INGREDIENTS[key][1],
+            name=_name(key),
+            base_unit=_base(key),
             storage_area_id=AREA_KITCHEN,
-            counted_qty=D(qty),
-            entries=[inv.QtyInUnit(qty=D(qty), unit=_INGREDIENTS[key][1].value)],
+            counted_qty=qty,
+            entries=[inv.QtyInUnit(qty=qty, unit=_base(key).value)],
             counted_by=CHUY,
             counted_at=at(8, 20),
         )
-        for key, qty in _COUNTED.items()
+        for key, qty in t.COUNTED.items()
     ]
     return inv.Count(
         id=COUNT_ID,
         location_id=LOC,
         storage_area_ids=[AREA_KITCHEN],
         status=inv.CountStatus.closed,
-        started_at=at(8, 0),
+        started_at=t.COUNT_STARTED_AT,
         started_by=CHUY,
-        closed_at=at(8, 40),
+        closed_at=t.COUNT_CLOSED_AT,
         closed_by=MARISOL,
         progress=inv.CountProgress(total=len(lines), counted=len(lines)),
         lines=lines,
@@ -1292,25 +865,27 @@ def count() -> inv.Count:
 
 def variance() -> inv.Variance:
     tolerance = SETTINGS.variance_tolerance_pct
+    wasted = {w.subject: w.qty * 1000 for w in t.WASTE if w.subject_kind == "ingredient"}
     lines = []
-    for key, counted in _COUNTED.items():
-        name, unit, _, _, _, cost, _, _, expected, _ = _INGREDIENTS[key]
-        diff = D(counted) - D(expected)
-        over = D(expected) != 0 and abs(diff) / abs(D(expected)) * 100 > tolerance
+    for key, counted in t.COUNTED.items():
+        expected = t.STOCK[key].on_hand
+        cost = unit_cost(key)
+        diff = counted - expected
+        over = expected != 0 and abs(diff) / abs(expected) * 100 > tolerance
         lines.append(
             inv.VarianceLine(
                 ingredient_id=ING[key],
-                name=name,
-                base_unit=unit,
+                name=_name(key),
+                base_unit=_base(key),
                 storage_area_id=AREA_KITCHEN,
-                expected_qty=D(expected),
-                counted_qty=D(counted),
+                expected_qty=expected,
+                counted_qty=counted,
                 difference_qty=diff,
-                unit_cost=D(cost),
-                difference_value=_value(diff, D(cost)),
+                unit_cost=cost,
+                difference_value=_value(diff, cost),
                 tolerance_pct=tolerance,
                 over_tolerance=bool(over),
-                waste_qty=D("500") if key == "aguacate" else D("0"),
+                waste_qty=wasted.get(key, D(0)),
             )
         )
     lines.sort(key=lambda line: line.difference_value or 0)
@@ -1320,7 +895,7 @@ def variance() -> inv.Variance:
     return inv.Variance(
         count_id=COUNT_ID,
         location_id=LOC,
-        closed_at=at(8, 40),
+        closed_at=t.COUNT_CLOSED_AT,
         expected_value=expected_value,
         counted_value=expected_value + total,
         difference_value=total,
@@ -1328,7 +903,7 @@ def variance() -> inv.Variance:
         by_area=[
             inv.VarianceGroup(
                 storage_area_id=AREA_KITCHEN,
-                name="Refrigerador de cocina",
+                name=next(a.name for a in t.STORAGE_AREAS if a.key == "cocina"),
                 difference_value=total,
                 over_tolerance_value=over_total,
             )
@@ -1339,78 +914,58 @@ def variance() -> inv.Variance:
 
 # Purchasing ----------------------------------------------------------------------------------
 
-PURCHASES = [
-    pu.Purchase(
-        id=uid("purchase:1"),
+
+def _change_pct(line: t.PurchaseLine) -> Decimal | None:
+    if line.ingredient is None or line.qty_base is None:
+        return None
+    new = line.qty * line.unit_price / line.qty_base
+    old = unit_cost(line.ingredient, TODAY - dt.timedelta(days=1))
+    return ((new / old - 1) * 100).quantize(D("0.1"))
+
+
+def _purchase(purchase: t.Purchase) -> pu.Purchase:
+    lines = [
+        pu.PurchaseLine(
+            id=uid(f"pl:{line.key}"),
+            description=line.description,
+            ingredient_id=ING[line.ingredient] if line.ingredient else None,
+            match=pu.LineMatch.matched if line.ingredient else pu.LineMatch.unmatched,
+            qty=line.qty,
+            unit=line.unit,
+            unit_price=line.unit_price,
+            line_total=_cents(line.qty * line.unit_price),
+            qty_base=line.qty_base,
+            price_change_pct=_change_pct(line),
+        )
+        for line in purchase.lines
+    ]
+    subtotal = sum(line.line_total for line in lines)
+    tax = _cents(D(subtotal) / 100 * t.TAX_RATE) if purchase.with_iva else 0
+    confirmed = purchase.status == "confirmed"
+    cfdi = purchase.capture == "cfdi"
+    return pu.Purchase(
+        id=uid(f"purchase:{purchase.key}"),
         location_id=LOC,
-        supplier_id=SUP_MEAT,
-        supplier_name="Carnes Don Chuy",
-        status=pu.PurchaseStatus.confirmed,
-        capture=pu.CaptureMethod.manual,
+        supplier_id=SUPPLIER[purchase.supplier],
+        supplier_name=SUPPLIER_NAME[purchase.supplier],
+        status=pu.PurchaseStatus(purchase.status),
+        capture=pu.CaptureMethod(purchase.capture),
         document_date=TODAY,
-        received_at=at(9, 15),
-        subtotal=168000,
-        tax=0,
-        total=168000,
+        received_at=purchase.received_at,
+        cfdi_uuid=uid(f"cfdi:{purchase.key}") if cfdi else None,
+        file_id=uid("file:cfdi") if cfdi else None,
+        subtotal=subtotal,
+        tax=tax,
+        total=subtotal + tax,
         created_by=MARISOL,
-        confirmed_by=MARISOL,
-        confirmed_at=at(9, 15),
-        version=2,
-        lines=[
-            pu.PurchaseLine(
-                id=uid("pl:1"),
-                description="Arrachera para asar",
-                ingredient_id=ING["asada"],
-                match=pu.LineMatch.matched,
-                qty=D("10"),
-                unit="kg",
-                unit_price=D("168"),
-                line_total=168000,
-                qty_base=D("10000"),
-                price_change_pct=D("20"),
-            )
-        ],
-    ),
-    pu.Purchase(
-        id=uid("purchase:2"),
-        location_id=LOC,
-        supplier_id=SUP_BEER,
-        supplier_name="Distribuidora de Cerveza",
-        status=pu.PurchaseStatus.draft,
-        capture=pu.CaptureMethod.cfdi,
-        document_date=TODAY,
-        cfdi_uuid=uid("cfdi:1"),
-        file_id=uid("file:cfdi"),
-        subtotal=432000,
-        tax=69120,
-        total=501120,
-        created_by=MARISOL,
-        version=1,
-        lines=[
-            pu.PurchaseLine(
-                id=uid("pl:2"),
-                description="CERVEZA CLARA 355ML C/24",
-                ingredient_id=ING["cerveza"],
-                match=pu.LineMatch.matched,
-                qty=D("10"),
-                unit="caja",
-                unit_price=D("420"),
-                line_total=420000,
-                qty_base=D("240"),
-                price_change_pct=D("0"),
-            ),
-            pu.PurchaseLine(
-                id=uid("pl:3"),
-                description="HIELO BOLSA 5KG",
-                match=pu.LineMatch.unmatched,
-                qty=D("4"),
-                unit="pza",
-                unit_price=D("30"),
-                line_total=12000,
-            ),
-        ],
-    ),
-]
+        confirmed_by=MARISOL if confirmed else None,
+        confirmed_at=purchase.received_at if confirmed else None,
+        version=2 if confirmed else 1,
+        lines=lines,
+    )
+
+
+PURCHASES = [_purchase(purchase) for purchase in t.PURCHASES]
 
 
 def purchase_summary(purchase: pu.Purchase) -> pu.PurchaseSummary:
@@ -1426,51 +981,74 @@ def purchase_summary(purchase: pu.Purchase) -> pu.PurchaseSummary:
     )
 
 
+def _in_purchase_unit(key: str, qty: Decimal) -> str:
+    """'6.8 kg', '12 pza': how a person writes an order to a supplier."""
+    unit = t.INGREDIENTS[key].unit
+    shown = qty / 1000 if unit in ("kg", "l") else qty
+    return f"{shown.normalize():f} {unit}"
+
+
 def reorder() -> pu.ReorderSuggestions:
-    lines = []
-    for key in ("aguacate", "pina"):
-        name, _, _, _, _, cost, low, high, on_hand, _ = _INGREDIENTS[key]
-        need = D(high) - D(on_hand)
-        lines.append(
+    by_supplier: dict[str, list[pu.ReorderLine]] = {}
+    text: dict[str, list[str]] = {}
+    for key, stock in t.STOCK.items():
+        if key == r.SALSA_VERDE or stock.on_hand >= stock.min_qty:
+            continue
+        need = stock.max_qty - stock.on_hand
+        cost = unit_cost(key)
+        supplier = t.INGREDIENTS[key].supplier
+        by_supplier.setdefault(supplier, []).append(
             pu.ReorderLine(
                 ingredient_id=ING[key],
-                name=name,
-                on_hand=D(on_hand),
-                min_qty=D(low),
-                max_qty=D(high),
+                name=_name(key),
+                on_hand=stock.on_hand,
+                min_qty=stock.min_qty,
+                max_qty=stock.max_qty,
                 suggested_qty=need,
-                last_unit_price=D(cost),
-                estimated_cost=_value(need, D(cost)),
+                last_unit_price=cost,
+                estimated_cost=_value(need, cost),
             )
         )
+        text.setdefault(supplier, []).append(f"- {_name(key)}: {_in_purchase_unit(key, need)}")
+    header = f"Pedido {r.TENANT_NAME} ({LOCATION.name}):"
     return pu.ReorderSuggestions(
         location_id=LOC,
         generated_at=at(14, 0),
         groups=[
             pu.ReorderGroup(
-                supplier_id=SUP_MARKET,
-                supplier_name="Mercado de Abastos",
+                supplier_id=SUPPLIER[supplier],
+                supplier_name=SUPPLIER_NAME[supplier],
                 lines=lines,
                 estimated_total=sum(line.estimated_cost or 0 for line in lines),
-                share_text_es=(
-                    "Pedido Taquería El Güero (Centro):\n- Aguacate: 6.8 kg\n- Piña: 5.3 kg"
-                ),
+                share_text_es="\n".join([header, *text[supplier]]),
             )
+            for supplier, lines in by_supplier.items()
         ],
     )
 
 
-CAPTURE_USAGE = pu.CaptureUsage(period="2026-12", used=3, cap=30)
+CAPTURE_USAGE = pu.CaptureUsage(
+    period=TODAY.strftime("%Y-%m"), used=t.CAPTURES_USED, cap=t.CAPTURE_CAP
+)
 
 # Costing -------------------------------------------------------------------------------------
 
 
 def _net(price: int) -> int:
-    return int((D(price) / D("1.16")).quantize(D(1), rounding="ROUND_HALF_UP"))
+    return int((D(price) / (1 + t.TAX_RATE)).quantize(D(1), rounding=ROUND_HALF_UP))
+
+
+def _cost_on(code: str, on: dt.date = TODAY) -> int:
+    """One unit of a menu item in centavos, rounded once."""
+    return _cents(_batch_cost(t.MENU[code].recipe, on))
+
+
+def food_cost_pct(code: str, on: dt.date = TODAY) -> Decimal:
+    return (D(_cost_on(code, on)) / D(_net(t.menu_price(code))) * 100).quantize(D("0.1"))
 
 
 def dish_cost(item: c.MenuItem) -> f.DishCost:
-    recipe = next((r for r in RECIPES if r.target_id == item.id), None)
+    recipe = RECIPE_OF.get(item.id)
     target = SETTINGS.target_food_cost_pct
     net = _net(item.price)
     if recipe is None:
@@ -1484,11 +1062,12 @@ def dish_cost(item: c.MenuItem) -> f.DishCost:
             over_target=False,
             confidence=f.CostConfidence.missing,
         )
-    cost = sum(line.cost or 0 for line in recipe.lines)
+    cost = _cost_on(_CODE[item.id])
     pct = (D(cost) / D(net) * 100).quantize(D("0.1"))
     fee = int((D(item.price) * SETTINGS.card_fee_pct / 100).quantize(D(1)))
     suggested = (
-        int((D(cost) / (target / 100) * D("1.16") / 100).quantize(D(1), rounding="ROUND_UP")) * 100
+        int((D(cost) / (target / 100) * (1 + t.TAX_RATE) / 100).quantize(D(1), rounding=ROUND_UP))
+        * 100
     )
     return f.DishCost(
         menu_item_id=item.id,
@@ -1509,23 +1088,23 @@ def dish_cost(item: c.MenuItem) -> f.DishCost:
 
 def dish_cost_detail(item: c.MenuItem) -> f.DishCostDetail:
     base = dish_cost(item)
-    recipe = next((r for r in RECIPES if r.target_id == item.id), None)
+    recipe = RECIPE_OF.get(item.id)
     components = []
     for line in recipe.lines if recipe else []:
-        key = next(k for k, v in ING.items() if v == line.ingredient_id)
+        key = ING_KEY[line.ingredient_id]
         components.append(
             f.CostComponent(
                 ingredient_id=line.ingredient_id,
-                name=_INGREDIENTS[key][0],
+                name=_name(key),
                 qty_base=line.qty_base,
-                base_unit=_INGREDIENTS[key][1],
-                unit_cost=D(_INGREDIENTS[key][5]),
+                base_unit=_base(key),
+                unit_cost=unit_cost(key),
                 cost=line.cost,
                 share_pct=(D(line.cost or 0) / D(base.cost) * 100).quantize(D("0.1"))
                 if base.cost
                 else None,
-                price_changed_on=TODAY if key == "asada" else None,
-                is_prepared=key == "horchata",
+                price_changed_on=TODAY if key == "bistec" else None,
+                is_prepared=key == r.SALSA_VERDE,
             )
         )
     return f.DishCostDetail(
@@ -1538,103 +1117,86 @@ def dish_cost_detail(item: c.MenuItem) -> f.DishCostDetail:
 
 PRICE_HISTORY = [
     f.IngredientPricePoint(
-        effective_from=dt.date(2026, 11, 3),
-        unit_price=D("0.14"),
+        effective_from=r.FIRST_DAY - dt.timedelta(days=16),
+        unit_price=unit_cost("bistec", TODAY - dt.timedelta(days=1)),
         source=f.PriceSource.cfdi,
         supplier_id=SUP_MEAT,
-        supplier_name="Carnes Don Chuy",
+        supplier_name=SUPPLIER_NAME["carnes"],
     ),
     f.IngredientPricePoint(
         effective_from=TODAY,
-        unit_price=D("0.168"),
+        unit_price=unit_cost("bistec"),
         source=f.PriceSource.purchase,
         supplier_id=SUP_MEAT,
-        supplier_name="Carnes Don Chuy",
+        supplier_name=SUPPLIER_NAME["carnes"],
         purchase_id=uid("purchase:1"),
-        change_pct=D("20"),
+        change_pct=PURCHASES[0].lines[0].price_change_pct,
     ),
 ]
 
 # Finance -------------------------------------------------------------------------------------
+# The week's totals below are written by hand: the seed's sales end in October, and the income
+# statement and dashboard will compute them from orders (TM-196, TM-198).
 
+EXPENSE_CATEGORY = {k.key: uid(f"expcat:{k.key}") for k in t.EXPENSE_CATEGORIES}
 EXP_RENT, EXP_UTIL, EXP_MAINT, EXP_SUPPLIES = (
-    uid(f"expcat:{k}") for k in ("renta", "servicios", "mantenimiento", "insumos")
+    EXPENSE_CATEGORY[k] for k in ("renta", "servicios", "mantenimiento", "insumos")
 )
 EXPENSE_CATEGORIES = [
-    f.ExpenseCategory(id=EXP_RENT, name="Renta", kind=f.ExpenseKind.fixed, version=1),
-    f.ExpenseCategory(id=EXP_UTIL, name="Luz, agua y gas", kind=f.ExpenseKind.fixed, version=1),
-    f.ExpenseCategory(id=EXP_MAINT, name="Mantenimiento", kind=f.ExpenseKind.variable, version=1),
     f.ExpenseCategory(
-        id=EXP_SUPPLIES, name="Insumos varios", kind=f.ExpenseKind.variable, version=1
-    ),
+        id=EXPENSE_CATEGORY[k.key], name=k.name, kind=f.ExpenseKind(k.kind), version=1
+    )
+    for k in t.EXPENSE_CATEGORIES
 ]
 EXPENSES = [
     f.Expense(
-        id=uid("exp:hielo"),
+        id=uid(f"exp:{e.key}"),
         location_id=LOC,
-        category_id=EXP_SUPPLIES,
-        amount=35000,
-        business_date=TODAY,
-        payment_method=p.PaymentMethod.cash,
-        description="Hielo",
-        cash_movement_id=uid("cash:1"),
-        created_by=BETO,
-        created_at=at(12, 30),
+        category_id=EXPENSE_CATEGORY[e.category],
+        amount=e.amount,
+        business_date=e.day,
+        payment_method=p.PaymentMethod(e.method),
+        description=e.description,
+        cash_movement_id=uid(f"cash:{e.cash_movement}") if e.cash_movement else None,
+        created_by=STAFF_KEYS[e.by],
+        created_at=e.when,
         version=1,
-    ),
-    f.Expense(
-        id=uid("exp:plomero"),
-        location_id=LOC,
-        category_id=EXP_MAINT,
-        amount=120000,
-        business_date=TODAY - dt.timedelta(days=1),
-        payment_method=p.PaymentMethod.transfer,
-        description="Plomero: fuga en la tarja",
-        created_by=MARISOL,
-        created_at=at(17, 0, TODAY - dt.timedelta(days=1)),
-        version=1,
-    ),
+    )
+    for e in t.EXPENSES
 ]
 RECURRING = [
     f.RecurringExpense(
-        id=uid("rec:renta"),
+        id=uid(f"rec:{x.key}"),
         location_id=LOC,
-        category_id=EXP_RENT,
-        name="Renta del local",
-        amount=3000000,
+        category_id=EXPENSE_CATEGORY[x.category],
+        name=x.name,
+        amount=x.amount,
         period=f.RecurringPeriod.monthly,
         proration=f.Proration.open_days,
-        starts_on=dt.date(2026, 1, 1),
+        starts_on=t.RECURRING_SINCE,
         version=1,
-    ),
-    f.RecurringExpense(
-        id=uid("rec:luz"),
-        location_id=LOC,
-        category_id=EXP_UTIL,
-        name="Luz",
-        amount=650000,
-        period=f.RecurringPeriod.monthly,
-        proration=f.Proration.open_days,
-        starts_on=dt.date(2026, 1, 1),
-        version=1,
-    ),
+    )
+    for x in t.RECURRING
 ]
+WEEK_START, WEEK_END = t.PAYROLL_WEEK
 PAYROLL = [
     f.PayrollEntry(
         id=uid("payroll:w48"),
         location_id=LOC,
-        period_start=dt.date(2026, 11, 23),
-        period_end=dt.date(2026, 11, 29),
-        amount=2850000,
+        period_start=WEEK_START,
+        period_end=WEEK_END,
+        amount=t.PAYROLL_AMOUNT,
         version=1,
     ),
 ]
 
-WEEK_START, WEEK_END = dt.date(2026, 11, 23), dt.date(2026, 11, 29)
+_NO_RECIPE = [m.name for m in t.POS_MENU if not m.recipe]
 QUALITY = f.StatementQuality(
     cogs_basis=f.CogsBasis.theoretical,
     sales_without_recipe_pct=D("12.4"),
-    missing_es=["2 platillos vendidos no tienen receta: Quesadilla, Flan napolitano."],
+    missing_es=[
+        f"{len(_NO_RECIPE)} platillos del menú no tienen receta, como {', '.join(_NO_RECIPE[:2])}."
+    ],
 )
 
 
@@ -1653,14 +1215,17 @@ def _statement_lines(
     expenses = rent + utilities + maintenance
     gross = net_sales - cogs
     profit = gross - expenses - payroll - card_fees
+    names = {k.key: k.name for k in t.EXPENSE_CATEGORIES}
     return f.StatementLines(
         net_sales=net_sales,
         cost_of_goods=cogs,
         gross_profit=gross,
         expenses_by_category=[
-            f.CategoryAmount(category_id=EXP_RENT, name="Renta", amount=rent),
-            f.CategoryAmount(category_id=EXP_UTIL, name="Luz, agua y gas", amount=utilities),
-            f.CategoryAmount(category_id=EXP_MAINT, name="Mantenimiento", amount=maintenance),
+            f.CategoryAmount(category_id=EXP_RENT, name=names["renta"], amount=rent),
+            f.CategoryAmount(category_id=EXP_UTIL, name=names["servicios"], amount=utilities),
+            f.CategoryAmount(
+                category_id=EXP_MAINT, name=names["mantenimiento"], amount=maintenance
+            ),
         ],
         expenses=expenses,
         payroll=payroll,
@@ -1679,7 +1244,16 @@ def income_statement(granularity: f.Granularity = f.Granularity.total) -> f.Inco
         end=WEEK_END,
         quality=QUALITY,
         lines=_statement_lines(
-            18450000, 6280000, 692300, 150000, 120000, 2850000, 310000, 1620000, 215000, 86000
+            18450000,
+            6280000,
+            692300,
+            150000,
+            120000,
+            t.PAYROLL_AMOUNT,
+            310000,
+            1620000,
+            215000,
+            86000,
         ),
     )
     return f.IncomeStatement(
@@ -1692,34 +1266,19 @@ def income_statement(granularity: f.Granularity = f.Granularity.total) -> f.Inco
     )
 
 
+def _perf(code: str, units: str, net_sales: int, margin: int | None = None) -> f.ItemPerformance:
+    return f.ItemPerformance(
+        menu_item_id=item_id(code),
+        name=t.MENU[code].name,
+        units=D(units),
+        net_sales=net_sales,
+        margin=margin,
+        food_cost_pct=food_cost_pct(code) if margin is not None else None,
+    )
+
+
 def dashboard() -> f.Dashboard:
     lines = income_statement().total.lines
-    perf = [
-        f.ItemPerformance(
-            menu_item_id=item_id("pastor"),
-            name="Taco al pastor",
-            units=D("1840"),
-            net_sales=4441400,
-            margin=3098600,
-            food_cost_pct=D("30.2"),
-        ),
-        f.ItemPerformance(
-            menu_item_id=item_id("gringa"),
-            name="Gringa",
-            units=D("410"),
-            net_sales=2297400,
-            margin=1433900,
-            food_cost_pct=D("37.6"),
-        ),
-        f.ItemPerformance(
-            menu_item_id=item_id("cerveza"),
-            name="Cerveza",
-            units=D("620"),
-            net_sales=2939700,
-            margin=1854700,
-            food_cost_pct=D("36.9"),
-        ),
-    ]
     return f.Dashboard(
         location_id=LOC,
         start=WEEK_START,
@@ -1734,18 +1293,18 @@ def dashboard() -> f.Dashboard:
         ),
         tickets=f.CountMetric(value=1312, previous=1240),
         average_ticket=f.Metric(value=14062, previous=13806, change_pct=D("1.9")),
-        top_items=perf,
-        bottom_items=[
-            f.ItemPerformance(
-                menu_item_id=item_id("flan"), name="Flan napolitano", units=D("22"), net_sales=91000
-            )
+        top_items=[
+            _perf("P001", "613", 3434500, 2310600),
+            _perf("P009", "182", 1333600, 787100),
+            _perf("P048", "224", 868900, 466400),
         ],
-        open_alerts=2,
+        bottom_items=[_perf("P060", "22", 85300)],
+        open_alerts=len(ALERTS),
         detected_losses=f.DetectedLosses(
-            variance_over_tolerance=33600,
-            waste=86000,
+            variance_over_tolerance=-variance().over_tolerance_value,
+            waste=sum(w.value or 0 for w in WASTE),
             price_increases_caught=39600,
-            total=33600 + 86000 + 39600,
+            total=-variance().over_tolerance_value + sum(w.value or 0 for w in WASTE) + 39600,
             has_count=True,
         ),
         quality=QUALITY,
@@ -1755,22 +1314,22 @@ def dashboard() -> f.Dashboard:
 def sales_report(group_by: f.SalesGroupBy) -> f.SalesReport:
     rows = [
         f.SalesRow(
-            key=str(item_id("pastor")),
-            label="Taco al pastor",
-            units=D("1840"),
-            net_sales=5152000,
+            key=str(item_id("P001")),
+            label=t.MENU["P001"].name,
+            units=D("613"),
+            net_sales=3434500,
             discounts=60000,
             voids_count=6,
-            voids_amount=16800,
+            voids_amount=39000,
         ),
         f.SalesRow(
-            key=str(item_id("cerveza")),
-            label="Cerveza",
-            units=D("620"),
-            net_sales=3410000,
+            key=str(item_id("P048")),
+            label=t.MENU["P048"].name,
+            units=D("224"),
+            net_sales=868900,
             discounts=0,
             voids_count=3,
-            voids_amount=16500,
+            voids_amount=13500,
         ),
     ]
     return f.SalesReport(
@@ -1782,34 +1341,45 @@ def sales_report(group_by: f.SalesGroupBy) -> f.SalesReport:
         total=f.SalesRow(
             key="total",
             label="Total",
-            units=D("2460"),
+            units=D("837"),
             tickets=1312,
-            net_sales=8562000,
+            net_sales=4303400,
             discounts=60000,
             voids_count=9,
-            voids_amount=33300,
+            voids_amount=52500,
             tips=1620000,
         ),
     )
 
 
+def _pesos(value: Decimal) -> str:
+    return f"${value.normalize():f}"
+
+
+_BISTEC_DISHES = [m.code for m in t.POS_MENU if "bistec" in dict(m.recipe)]
+_REORDER = reorder().groups[0]
+_AGUACATE = t.STOCK["aguacate"]
+_AGUACATE_LINE = next(line for line in _REORDER.lines if line.ingredient_id == ING["aguacate"])
 ALERTS = [
     f.Alert(
-        id=uid("alert:asada"),
+        id=uid("alert:bistec"),
         location_id=LOC,
         kind=f.AlertKind.price_increase,
         severity=f.AlertSeverity.urgent,
         status=f.AlertStatus.open,
-        title_es="La carne asada subió 20 %",
-        body_es="Pasó de $140 a $168 por kg con Carnes Don Chuy. Afecta al Taco de asada: "
-        "su costo sube de 31.8 % a 37.4 % del precio.",
+        title_es=f"El bistec de res subió {PURCHASES[0].lines[0].price_change_pct} %",
+        body_es=f"Pasó de {_pesos(t.BISTEC_OLD_PRICE)} a {_pesos(t.BISTEC_NEW_PRICE)} por kg con "
+        f"{SUPPLIER_NAME['carnes']}. Afecta a {len(_BISTEC_DISHES)} platillos. En los "
+        f"{t.MENU['P002'].name.lower()} el costo sube de "
+        f"{food_cost_pct('P002', TODAY - dt.timedelta(days=1))} % a "
+        f"{food_cost_pct('P002')} % del precio.",
         subject_kind=f.AlertSubjectKind.ingredient,
-        subject_id=ING["asada"],
+        subject_id=ING["bistec"],
         data={
-            "old_unit_price": "0.14",
-            "new_unit_price": "0.168",
-            "change_pct": "20",
-            "affected_menu_item_ids": [str(item_id("asada"))],
+            "old_unit_price": str(unit_cost("bistec", TODAY - dt.timedelta(days=1)).normalize()),
+            "new_unit_price": str(unit_cost("bistec").normalize()),
+            "change_pct": str(PURCHASES[0].lines[0].price_change_pct),
+            "affected_menu_item_ids": [str(item_id(code)) for code in _BISTEC_DISHES],
         },
         first_seen_at=at(9, 16),
         last_seen_at=at(9, 16),
@@ -1821,10 +1391,17 @@ ALERTS = [
         severity=f.AlertSeverity.warning,
         status=f.AlertStatus.open,
         title_es="Queda poco aguacate",
-        body_es="Hay 1.2 kg y el mínimo es 3 kg. Sugerencia: pedir 6.8 kg al Mercado de Abastos.",
+        body_es=f"Hay {_in_purchase_unit('aguacate', _AGUACATE.on_hand)} y el mínimo es "
+        f"{_in_purchase_unit('aguacate', _AGUACATE.min_qty)}. Sugerencia: pedir "
+        f"{_in_purchase_unit('aguacate', _AGUACATE_LINE.suggested_qty)} a "
+        f"{_REORDER.supplier_name}.",
         subject_kind=f.AlertSubjectKind.ingredient,
         subject_id=ING["aguacate"],
-        data={"on_hand": "1200", "min_qty": "3000", "suggested_qty": "6800"},
+        data={
+            "on_hand": str(_AGUACATE.on_hand),
+            "min_qty": str(_AGUACATE.min_qty),
+            "suggested_qty": str(_AGUACATE_LINE.suggested_qty),
+        },
         first_seen_at=at(10, 21),
         last_seen_at=at(13, 0),
     ),
