@@ -55,6 +55,10 @@ How the POS stays fast: modules are loaded lazily, and a paired POS device start
 the POS module ("POS mode", T7). If the POS ever needs to ship separately, the modules are
 already separate.
 
+Name and identifiers: the product ships as **Tamal** on the domain `tamal.app`. The store
+bundle id, the same on iOS and Android, is **`app.tamal`**. It cannot change once the app is in
+the stores.
+
 ## T3. Client stack (decided by a spike)
 
 Requirement: installable on iOS, Android, macOS and Windows, usable in a browser, and "if the
