@@ -1,0 +1,47 @@
+# Data model
+
+Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model.md` sections 3 and 4).
+
+## Now
+
+- 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
+- 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299).
+- Next: income statement, dashboard and sales report are hand-written in the mock until TM-196 and TM-198; no alert rows seeded until TM-212.
+
+## Open questions
+
+1. **Unifying `batch.Quantity` and `PercentPoints` with `decimals`.** It would loosen the batch contract. Decides: both. Asked: 2026-12-02 (PR #270 "Not done").
+
+## Decisions
+
+### 2026-12-04 · Read RPCs and role-gated tables answer `forbidden` without a role
+
+- Status: active
+- Decided by: agent, approved by ERMO (PR #286)
+- Why: before this, a token with no `app_role` (or a role without the permission) got `no_data` or empty lists.
+- What it means: the 11 read RPCs run `app.read_forbidden(perms)` first, before argument and location checks, so nothing leaks. `get_dish_margin` also needs `reports.read`. Owner, admin, manager and support answer as before; `service_role` and `postgres` pass. Tables that only some roles may read call `app.require_permission(...)` (`docs/tamal/02-data-model.md` section 3.4). No role means no read; an unknown role or permission reads nothing.
+- Links: PR #286 (migration `20261203200000_read_rpcs_require_role.sql`), issue #277, PR #278 (commit c4fbcfd: main's cost, sales and purchase tables check the role's permission).
+
+### 2026-12-03 · Stock is an append-only ledger; the kitchen counts blind
+
+- Status: active
+- Decided by: agent, approved by Arturo (PR #279); design from T9
+- Why: the ledger can always explain itself, which makes "theoretical versus real" credible.
+- What it means: `stock_movement` is never updated or deleted; stock on hand is its sum; a replayed sale line cannot discount twice. `stock_count_expected` needs `inventory.write`, so the kitchen does not see expected quantities. Expenses and payroll are `finance.read`, never by PIN. The alert vocabulary is `kind: low_stock | price_increase | inventory_variance | margin_breach` and `status: open | acknowledged | resolved`; `price_jump` is renamed `price_increase`.
+- Links: PR #279, `docs/tamal/01-architecture.md` T9, `docs/tamal/02-data-model.md` section 4.
+
+### 2026-12-02 · Live orders have their own tables; closed sales feed the existing fact tables
+
+- Status: active
+- Decided by: both (T9 accepted in #119)
+- Why: keep the costing engine and metrics already written working unchanged.
+- What it means: live orders are mutable, merge-friendly `pos_*` documents. Closed sales project into `sale_ticket`, `sale_line` and `payment`. Every operational row carries `location_id`.
+- Links: `docs/tamal/01-architecture.md` T9, `docs/tamal/02-data-model.md` section 3, PR #278 (commit 7633928).
+
+### 2026-11-30 · Database conventions carry over
+
+- Status: active
+- Decided by: both (carried from MermIA; `CLAUDE.md`)
+- Why: the schema, costing engine and row-level security tests are reused (T1).
+- What it means: migrations are append-only: never edit one once merged; a rollback is a new migration. A new table calls `app.finish_table(...)` and tags unit columns with `app.tag(...)` in the same migration. Regenerate models after a migration (`gen_db_models`; `db/models.py` is generated, never edited). A new migration sorts after main's newest. RLS on every table, pgTAP tests.
+- Links: `CLAUDE.md` ("Layout", "Commands"), `docs/tamal/01-architecture.md` T1 and T4.
