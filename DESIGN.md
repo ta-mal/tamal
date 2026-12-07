@@ -407,3 +407,16 @@ Screens: 1 floor (tables by area: free, occupied with time and amount, asked for
 | Void a dish already sent | 3 plus a 4-digit PIN |
 
 **Error paths:** no internet is a yellow status chip, never a blocking dialog, and every sale is stored and synced later (contract §5). A kitchen printer that does not answer shows a banner on the order: the ticket is kept and retried, with a "print at the cashier" option.
+
+### Waiter devices (phone and portrait tablet)
+
+Same canvas, page "Meseros (celular y tableta)". Waiters use the same tiles, extras and notes as the cashier, so there is one way to take an order.
+- **Phone (390 wide):** 1 my tables (mine or all, free tables below, takeout and quick sale), 2 order and bill in one screen (menu with a "Ver cuenta" bar showing what is not sent yet; the bill sends to the kitchen and voids), 3 pay at the table (tip, equal parts to the centavo, card or cash with change), 4 void with manager PIN. Extras and notes open as bottom sheets.
+- **Portrait tablet (800 × 1280):** the waiter's tables in the cobalt top bar, menu tiles in 3 columns, the bill as a bottom panel with the total and the two large buttons.
+
+| Action on the phone | Taps |
+|---|---|
+| Add a dish | 2 (table, dish) |
+| Add a dish with one extra | 3 (table, + Extras, the extra) |
+| Send to kitchen | 2 (Ver cuenta, A cocina) |
+| Pay by card at the table | 3 (Cobrar, Tarjeta, Confirmar) |
