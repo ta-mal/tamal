@@ -1,3 +1,5 @@
+> **Deprecated (2026-12-07):** a snapshot from 2026-10-18, out of date. Use `docs/decisions/README.md`.
+
 # 02 - Conventions and decisions
 
 Tags: **[CODE]**, **[DOC]**, **[APPROVED]** decided by the owner in chat and recorded in the MR-10 spec (2026-10-18), **[HYP]**, **[UNK]**. See `00-overview-and-prompting.md`.
