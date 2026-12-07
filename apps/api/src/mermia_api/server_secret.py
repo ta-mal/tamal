@@ -1,0 +1,127 @@
+"""The server secret: what turns the database's salts and sealed values back into the keys the
+backend needs (docs/tamal/02-data-model.md section 3.6). It is never in the database.
+
+    verifier key = HMAC-SHA-256(secret vN, "tamal/verifier-key/v1" + device id + verifier_key_salt)
+    sealed pin key = version byte + 12-byte nonce + AES-256-GCM(pin key) under
+                     HMAC-SHA-256(secret vN, "tamal/pin-key-seal/v1"),
+                     with tenant id + staff id as associated data: 61 bytes
+
+The secret has versions. Each is 32 random bytes, base64, in the host's secret store as
+`TAMAL_SERVER_SECRET_V<n>` (n from 1 to 255). The newest seals new pin keys; an old one is kept
+while a device paired under it, or a pin key sealed with it, exists. A missing or malformed
+secret raises RuntimeError: the POS routes then answer 500 and read or store nothing.
+
+#157 (`PUT /v1/staff/{id}/pin`) seals with `seal_pin_key`; pairing (#141) answers
+`verifier_key(...)` as `PairResponse.verifier_key_b64`.
+"""
+
+import base64
+import binascii
+import hashlib
+import hmac
+import logging
+import os
+import re
+import secrets
+from collections.abc import Mapping
+from functools import cache
+from uuid import UUID
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from mermia_api.pos.push_store import PushDevice
+from tamal_contracts import pin
+
+log = logging.getLogger(__name__)
+
+SECRET_BYTES = 32
+NONCE_BYTES = 12
+_TAG_BYTES = 16
+SEALED_BYTES = 1 + NONCE_BYTES + pin.KEY_BYTES + _TAG_BYTES
+ENV_PREFIX = "TAMAL_SERVER_SECRET_V"
+_ENV_NAME = re.compile(r"TAMAL_SERVER_SECRET_V([0-9]+)")
+_VERIFIER_KEY_LABEL = b"tamal/verifier-key/v1"
+_SEAL_LABEL = b"tamal/pin-key-seal/v1"
+
+
+class ServerSecrets:
+    """Every version of the secret the backend holds."""
+
+    def __init__(self, versions: Mapping[int, bytes]) -> None:
+        if not versions:
+            raise RuntimeError(f"no server secret: set {ENV_PREFIX}1 (32 random bytes, base64)")
+        for version, secret in versions.items():
+            if not 1 <= version <= 255:
+                raise RuntimeError(f"a server secret version is 1 to 255, not {version}")
+            if len(secret) != SECRET_BYTES:
+                raise RuntimeError(f"server secret v{version} is not {SECRET_BYTES} bytes")
+        self._versions = dict(versions)
+        self.current = max(self._versions)
+
+    def _secret(self, version: int) -> bytes:
+        try:
+            return self._versions[version]
+        except KeyError:
+            raise LookupError(f"no server secret of version {version}") from None
+
+    def verifier_key(self, device_id: UUID, salt: bytes, version: int) -> bytes:
+        """The device's verifier key (`PairResponse.verifier_key_b64`)."""
+        message = _VERIFIER_KEY_LABEL + device_id.bytes + salt
+        return hmac.new(self._secret(version), message, hashlib.sha256).digest()
+
+    def _seal_key(self, version: int) -> AESGCM:
+        return AESGCM(hmac.new(self._secret(version), _SEAL_LABEL, hashlib.sha256).digest())
+
+    def seal_pin_key(self, tenant_id: UUID, staff_id: UUID, key: bytes) -> bytes:
+        """What `staff.pin_key_sealed` keeps of a person's pin key, with the newest version."""
+        if len(key) != pin.KEY_BYTES:
+            raise ValueError(f"a pin key is {pin.KEY_BYTES} bytes")
+        nonce = secrets.token_bytes(NONCE_BYTES)
+        box = self._seal_key(self.current).encrypt(nonce, key, tenant_id.bytes + staff_id.bytes)
+        return bytes([self.current]) + nonce + box
+
+    def open_pin_key(self, tenant_id: UUID, staff_id: UUID, sealed: bytes) -> bytes | None:
+        """The pin key, or None when it does not open: another person's or tenant's, changed,
+        of a version the server lacks, or not a sealed key at all."""
+        if len(sealed) != SEALED_BYTES or sealed[0] not in self._versions:
+            return None
+        nonce, box = sealed[1 : 1 + NONCE_BYTES], sealed[1 + NONCE_BYTES :]
+        try:
+            return self._seal_key(sealed[0]).decrypt(nonce, box, tenant_id.bytes + staff_id.bytes)
+        except InvalidTag:
+            return None
+
+    def proof_keys(self, device: PushDevice, sealed: Mapping[UUID, bytes]) -> dict[UUID, bytes]:
+        """`push_apply.ProofKeySource`: each person's proof key on the pushing device. A person
+        whose key does not open is left out, so their work is flagged `identity_unverified`."""
+        verifier_key = self.verifier_key(
+            device.device_id, device.verifier_key_salt, device.verifier_key_version
+        )
+        keys: dict[UUID, bytes] = {}
+        for staff_id, box in sealed.items():
+            key = self.open_pin_key(device.tenant_id, staff_id, box)
+            if key is None:
+                log.warning("pos: the sealed pin key of staff %s does not open", staff_id)
+                continue
+            keys[staff_id] = pin.proof_key(verifier_key, key)
+        return keys
+
+
+def from_env(environ: Mapping[str, str]) -> ServerSecrets:
+    versions: dict[int, bytes] = {}
+    for name, value in environ.items():
+        match = _ENV_NAME.fullmatch(name)
+        if match is None:
+            continue
+        try:
+            versions[int(match.group(1))] = base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError):
+            raise RuntimeError(f"{name} is not base64") from None
+    return ServerSecrets(versions)
+
+
+@cache
+def server_secrets() -> ServerSecrets:
+    """The process's secrets, read once from the environment."""
+    return from_env(os.environ)
