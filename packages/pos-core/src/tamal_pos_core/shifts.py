@@ -18,10 +18,8 @@ from tamal_contracts.pos import (
     Payment,
     PaymentMethod,
     Shift,
-    ShiftClose,
     SyncFlag,
 )
-from tamal_pos_core.shift_values import arrival
 
 
 def standing_float(shift: Shift) -> int:
@@ -30,32 +28,19 @@ def standing_float(shift: Shift) -> int:
     return shift.opening_float if shift.resolution is None else shift.resolution.opening_float
 
 
-def recounts_of(shift: Shift) -> list[ShiftClose]:
-    """The recounts the server received after the kept close, in the order the server
-    received them (its clock, not the devices'), latest last."""
-    if shift.close is None:
-        return []
-    kept = shift.close
-    found = [
-        r
-        for r in shift.received
-        if r.close is not None and r.close.recount_reason is not None and r.close.at > kept.at
-    ]
-    return [r.close for r in sorted(found, key=arrival) if r.close is not None]
-
-
 def standing_count(shift: Shift) -> int | None:
     """The count that stands: a resolution's count; else, while the shift is held
-    (`sync_conflict`), the kept close's; else the latest recount's, or the close's. A recount
-    that did not qualify held the shift when it arrived (`merge.merge_shift`), so every recount
-    of a shift that is not held, and never resolved with a count, stands."""
+    (`sync_conflict`), the kept close's; else the standing recount's (`Shift.recount`: the last
+    one that stood, in the order the server applied them), or the close's. A recount that did
+    not qualify held the shift when it arrived (`merge.merge_shift`)."""
     resolution = shift.resolution
     if resolution is not None and resolution.counted_cash is not None:
         return resolution.counted_cash
     if shift.close is None:
         return None
-    recounts = [] if SyncFlag.sync_conflict in shift.flags else recounts_of(shift)
-    return (recounts[-1] if recounts else shift.close).counted_cash
+    held = SyncFlag.sync_conflict in shift.flags
+    recount = None if held or shift.recount is None else shift.recount.close
+    return (recount or shift.close).counted_cash
 
 
 def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:

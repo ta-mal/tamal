@@ -208,3 +208,21 @@ def test_a_proven_recount_replaces_the_count_and_an_unproven_one_holds_it(
     outcome, flags = pushed(rig, other_tablet, again.model_copy(update={"close": later}))
     assert (outcome, flags) == ("merged", [CONFLICT, SyncFlag.identity_unverified])
     assert standing_count(stored_shift(rig, shift.id)) == 100500  # the kept close, while held
+
+
+def test_a_typed_count_needs_a_reason_when_the_shift_has_no_standing_recount(day: Day) -> None:
+    rig, shift = day.rig, day.shift
+    other = rig.device(shift.location_id)
+    assert (
+        CONFLICT
+        in rig.push(other, shifts=[closed(shift, 150, day.cashier, 0)], sent=SENT).results[0].flags
+    )
+    assert stored_shift(rig, shift.id).recount is None
+    seq = seq_of(rig, shift.id)
+    # a count no tablet sent, with no reason: refused (it used to clear, the comparison being NULL)
+    assert clear(rig, shift.id, seq, opening_float=100000, counted_cash=5).code == "reason_needed"
+    assert CONFLICT in stored_shift(rig, shift.id).flags
+    typed = clear(rig, shift.id, seq, opening_float=100000, counted_cash=5, reason="Recontado")
+    assert typed.code == "cleared"
+    ((_, after),) = audits(rig, shift.id, "pos_shift.conflict_cleared")
+    assert (after["counted_cash"], after["sent_by_a_device"]) == (5, False)

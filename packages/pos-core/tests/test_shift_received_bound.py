@@ -4,7 +4,8 @@
 A tablet that sends many values of one shift keeps only its first and its latest of each kind,
 so it can never push another tablet's value out: the honest close stays stored, visible and the
 shift held, in either order of arrival. A recount stands only from the person who closed the
-shift or from a person who may reopen (a manager); the latest is the latest the server received.
+shift or from a person who may reopen (a manager); the latest is the latest the server applied
+(since v0.8.1, `Shift.recount`; another person's recount over it holds: test_shift_recount_holds).
 """
 
 from dataclasses import replace
@@ -133,15 +134,17 @@ def test_another_cashiers_recount_holds_the_shift() -> None:
 def test_the_closers_or_a_managers_recount_stands() -> None:
     by_closer = merged(closed_by_cashier(), recount(30, 150100, CASHIER), ctx(OWNER_TABLET, 3))
     assert by_closer.flags == [] and standing_count(by_closer) == 150100
-    by_manager = merged(by_closer, recount(40, 150200, MANAGER), ctx(BACK_TABLET, 4))
+    by_manager = merged(closed_by_cashier(), recount(40, 150200, MANAGER), ctx(BACK_TABLET, 4))
     assert by_manager.flags == [] and standing_count(by_manager) == 150200
+    # another person's recount over a standing one holds: test_shift_recount_holds (#363)
 
 
-def test_the_latest_recount_is_the_latest_the_server_received_not_the_latest_clock() -> None:
-    # a recount stamped far in the future (`clock_skew`, not held), then a real one: it stands
+def test_the_latest_recount_is_the_latest_the_server_applied_not_the_latest_clock() -> None:
+    # a recount stamped far in the future (`clock_skew`, not held), then a real one by the
+    # same person from another tablet: it stands
     future = merged(closed_by_cashier(), recount(99_999, 150900, CASHIER), ctx(OWNER_TABLET, 3))
     assert future.flags == [SyncFlag.clock_skew] and standing_count(future) == 150900
-    real = merged(future, recount(40, 150200, MANAGER), ctx(BACK_TABLET, 4))
+    real = merged(future, recount(40, 150200, CASHIER), ctx(BACK_TABLET, 4))
     assert SyncFlag.sync_conflict not in real.flags and standing_count(real) == 150200
 
 

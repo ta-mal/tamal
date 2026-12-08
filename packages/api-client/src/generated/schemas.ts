@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.8.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.8.1).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1636,7 +1636,7 @@ export interface ShiftClose {
   /** As the device computed it; the server recomputes. */
   expected_cash: Centavos;
   note?: string | null;
-  /** Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8). */
+  /** Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by another person than the one who made the standing recount holds the shift). */
   recount_reason?: string | null;
 }
 
@@ -1689,7 +1689,7 @@ export interface ShiftReviewItem {
   /** The float that stands today: the last resolution's, else the kept one. */
   opening_float: Centavos;
   reason?: 'held';
-  /** Every opening and close the server received for the shift. */
+  /** Every opening and close the server received for the shift: its `received`, and its standing recount (`Shift.recount`, since v0.8.1) when `received` no longer has it. */
   received: ShiftReceived[];
   shift_id: string;
   status: ShiftStatus;
@@ -1938,6 +1938,8 @@ export interface Shift {
   opening_float: Centavos;
   /** The openings and closes the server received for this shift: from each device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings first, then by instant. Set by the server; ignored on push. */
   received?: ShiftReceived[];
+  /** The standing recount (since v0.8.1): the last recount that stood without a hold, in the order the server applied them, with the device that pushed it. It counts while the shift is neither held nor resolved with a count; while held, a person can pick it. Kept apart from `received`, so a later value from the same device never pushes it out. Set by the server; ignored on push. */
+  recount?: ShiftReceived | null;
   /** How a person cleared its `sync_conflict`. Set by the server; ignored on push. */
   resolution?: ShiftResolution | null;
   status: ShiftStatus;
@@ -2617,7 +2619,7 @@ export interface ShiftReport {
   by_method: MethodTotal[];
   cash_movements: CashMovement[];
   cashier_name: string;
-  /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the latest recount's, or the close's. Null: still open. */
+  /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open. */
   counted_cash?: Centavos | null;
   /** Centavos, >= 0. */
   courtesies: Centavos;

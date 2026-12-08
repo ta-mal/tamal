@@ -203,7 +203,9 @@ class ShiftReviewItem(Model):
         description="The count that stands today, the same way. Null: the shift is open."
     )
     received: list[ShiftReceived] = Field(
-        description="Every opening and close the server received for the shift."
+        description="Every opening and close the server received for the shift: its "
+        "`received`, and its standing recount (`Shift.recount`, since v0.8.1) when `received` "
+        "no longer has it."
     )
     change_seq: ChangeSeq
     action: Literal[ReviewAction.clear] = ReviewAction.clear

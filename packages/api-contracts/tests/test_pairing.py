@@ -113,7 +113,13 @@ def test_the_contract_is_v0_7_or_later() -> None:
 
 def test_the_contract_is_v0_8() -> None:
     """v0.8 (#293): another opening or close of a stored shift raises `sync_conflict`."""
-    assert API_VERSION == "0.8.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 8, 0)
+
+
+def test_the_contract_is_v0_8_1() -> None:
+    """v0.8.1 (#362, #363): the standing recount is `Shift.recount`, and a recount by another
+    person than the one who made it holds the shift."""
+    assert API_VERSION == "0.8.1"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

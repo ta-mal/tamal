@@ -39,8 +39,9 @@ def clear_conflict_in(
     """Inside the caller's transaction, as the backend (the route's `_backend`)."""
     # TODO: #349 wire shift holds into list and clear: `GET /v1/sales/review` lists the shifts
     # whose flags have `sync_conflict` as `ShiftReviewItem`s (`can_act` from `sales_rules`, with
-    # "took part" read from the staff in `received`), and `POST .../clear` with `shift` set
-    # calls this, through `writes.idempotent` like the order's clearance.
+    # "took part" read from the staff in `received`; its `received` is
+    # `tamal_pos_core.values_of(shift)`, the standing recount included), and `POST .../clear`
+    # with `shift` set calls this, through `writes.idempotent` like the order's clearance.
     row = conn.execute(
         "select app.pos_shift_clear_conflict(%s, %s, %s, %s, %s, %s, %s)",
         (

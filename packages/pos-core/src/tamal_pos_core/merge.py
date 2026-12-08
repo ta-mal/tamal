@@ -441,16 +441,17 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
 def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged[Shift]:
     """Merge a pushed shift. Its opening is fixed at creation; of two closes, the earliest
     stands. Each device's first and latest opening and close are kept in `received`
-    (`shift_values.with_received`). One never
-    seen before that differs from the kept one raises `sync_conflict`, which stays until a
-    person clears it (#293), unless it is a qualifying recount."""
+    (`shift_values.with_received`), and the standing recount apart in `recount` (#362). One
+    never seen before that differs from the kept one raises `sync_conflict`, which stays until
+    a person clears it (#293), unless it is a qualifying recount (#363)."""
     _same_id(stored, pushed)
     if pushed.location_id != ctx.location_id or (
         stored is not None and stored.location_id != ctx.location_id
     ):
         return Merged(None, _rejected(PushEntity.shift, pushed.id, _WRONG, _OTHER_LOCATION))
-    # `received` and `resolution` are the server's, like flags: what a device sends is ignored.
-    pushed = pushed.model_copy(update={"received": [], "resolution": None})
+    # `received`, `recount` and `resolution` are the server's, like flags: what a device sends
+    # is ignored.
+    pushed = pushed.model_copy(update={"received": [], "recount": None, "resolution": None})
     flags: set[SyncFlag] = set()
     if _unproven(new_acts_of_shift(stored, pushed), ctx):
         flags.add(SyncFlag.identity_unverified)
@@ -489,25 +490,28 @@ def _merge_stored_shift(
     close = pushed.close
     new_close = close is not None and not seen_close(stored, close)
     held = new_opening or SyncFlag.sync_conflict in stored.flags
+    stands = False
     if new_close and close is not None and stored.close is not None:
         # A close the stored shift does not have yet is checked by `new_acts_of_shift`.
         proven = not _unproven([Act(close.by, close.at)], ctx)
         if not proven:
             flags.add(SyncFlag.identity_unverified)
-        if not stands_as_recount(stored, close, ctx, held=held, proven=proven):
-            held = True
+        stands = stands_as_recount(stored, close, ctx, held=held, proven=proven)
+        held = held or not stands
     if held:
         flags.add(SyncFlag.sync_conflict)
     kept = stored.close if same_close(stored.close, close) else _earliest_fact(stored.close, close)
+    new = received_now(pushed, ctx, opening=new_opening, close=new_close)
+    # The standing recount is the last one that stood, in the order the server applied them
+    # (pushes of a location wait for its sync lock), never the order of the requests' clocks.
+    recount = next(r for r in new if r.close is not None) if stands else stored.recount
     return stored.model_copy(
         update={
             "close": kept,
             "status": ShiftStatus.open if kept is None else ShiftStatus.closed,
             "updated_at": max(stored.updated_at, pushed.updated_at),
-            "received": with_received(
-                stored.received,
-                received_now(pushed, ctx, opening=new_opening, close=new_close),
-            ),
+            "received": with_received(stored.received, new),
+            "recount": recount,
         }
     )
 

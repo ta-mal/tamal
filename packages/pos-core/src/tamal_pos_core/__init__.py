@@ -27,6 +27,7 @@ from tamal_pos_core.merge import (
     merge_shift,
 )
 from tamal_pos_core.push import CheckedPush, PushMerge, StoredDocuments, check_push, merge_push
+from tamal_pos_core.shift_values import values_of
 from tamal_pos_core.shifts import (
     expected_cash_of,
     kitchen_voids,
@@ -58,4 +59,5 @@ __all__ = [
     "orders_of_open_shifts",
     "standing_count",
     "standing_float",
+    "values_of",
 ]
