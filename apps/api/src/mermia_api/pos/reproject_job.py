@@ -75,6 +75,7 @@ from mermia_api.pos.sales_reproject import BEFORE_CUTOVER, Conn, Gap
 
 MAX_LOCATION_DAYS = 24
 """Location-days a tenant re-projects per run: one day of one location's orders each."""
+# TODO: #399 spend a whole-run budget on moves after every tenant's turn; warn on a stuck move
 MOVE_CHUNKS = 40
 """Chunks of a pending start-date re-count a location gets per run (#393): each holds the sync
 lock about `Chunk.seconds`, so about 10 s of re-count a location an hour (some 4,000 orders

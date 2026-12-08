@@ -119,6 +119,7 @@ def set_cutover(
         answer = set_cutover_in(conn, tenant_id, location_id, day, user_id=user_id)
     if answer.code == "unchanged":
         left = finish_cutover(conn, tenant_id, location_id, chunk=chunk)
+        # TODO: #400 `busy` with nothing pending reports a cut re-count
         if left.orders == 0 and left.outcome == "done":  # nothing was pending
             return answer
         return _approved(left, "unchanged")

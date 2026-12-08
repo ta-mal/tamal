@@ -237,6 +237,7 @@ def _apply(
     except psycopg.errors.ObjectNotInPrerequisiteState:
         refused = _after_cutover(conn, tenant_id, location_id, batch) if location_id else []
         if not refused:  # not the SR guard's refusal: a bug, not this race
+            # TODO: #400 the re-count may have just finished: reject with a generic issue instead
             raise
         conn.execute(
             """update public.import_batch set status = 'rejected', stats = stats || %s
