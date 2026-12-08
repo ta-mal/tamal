@@ -20,6 +20,7 @@ import psycopg
 import pytest
 from push_rig import Rig
 from reproject_rig import broken as _broken
+from reproject_rig import listed_days
 from reproject_rig import refused as _refused
 from sales_rig import OWNER, edited, found, gap, on, paid_order, ticket
 
@@ -254,6 +255,7 @@ def test_a_stop_request_ends_the_run_between_location_days(
     newer = _refused(rig, monkeypatch, DAY)
     stop = threading.Event()
     visits = _spy(monkeypatch)
+    listed = listed_days(rig)
     real = sales_reproject.reproject_in
 
     def then_stop(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
@@ -267,7 +269,7 @@ def test_a_stop_request_ends_the_run_between_location_days(
     run = result.tenants[rig.tenant]
     assert _mine(visits, rig, {DAY, DAY - dt.timedelta(days=2)}) == [(rig.here, (DAY, DAY))]
     assert (gap(rig, newer.id), gap(rig, older.id)) == (None, "refused")  # left for the next run
-    assert run.location_days == 1 and run.deferred >= 1 and run.failed == 0
+    assert (run.location_days, run.deferred, run.failed) == (1, listed - 1, 0)  # #370: exact
 
 
 def test_a_given_today_pins_the_reconcile_list_as_well_as_the_re_project(

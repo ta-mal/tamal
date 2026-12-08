@@ -17,11 +17,13 @@ the reports until something re-projects it. This job does, for every tenant:
   an older one out.
 - A location-day goes in chunks, one transaction each (#352): a transaction holds the location's
   sync lock (its pushes wait for it), so it commits after `Chunk.orders` orders or once it has
-  held the lock for `Chunk.seconds` (0.25 s), whichever comes first, well under a push's 10 s
-  lock wait. Each chunk first tries the location's cut-over lock (TM-316): when a date change or
-  an SR apply of the location holds it, the rest of the day waits for the next run (`busy`). A
-  chunk that fails (e.g. a push holds the sync lock past `LOCK_TIMEOUT`) is logged with its
-  SQLSTATE and the rest of the day is retried next run; the chunks before it stay committed.
+  held the lock for `Chunk.seconds` (0.25 s), whichever comes first (it stops before an order that
+  would pass it), well under a push's 10 s lock wait. A chunk lists and re-projects its orders
+  `LIST_ORDERS` a call and takes the sync lock once (#373). Each chunk first tries the location's
+  cut-over lock (TM-316): when a date change or an SR apply of the location holds it, the rest of
+  the day waits for the next run (`busy`). A chunk that fails (e.g. a push holds the sync lock
+  past `LOCK_TIMEOUT`) is logged with its SQLSTATE and the rest of the day is retried next run;
+  the chunks before it stay committed.
 - Idempotent: a re-project writes only what differs, and a healed row is no longer listed, so a
   run that finds nothing to heal writes nothing, and a day cut off between chunks is finished by
   the next run without writing the done orders again.
@@ -66,6 +68,11 @@ from mermia_api.pos.sales_reproject import BEFORE_CUTOVER, Conn, Gap
 MAX_LOCATION_DAYS = 24
 """Location-days a tenant re-projects per run: one day of one location's orders each."""
 CHUNK_ORDERS = 100
+LIST_ORDERS = 10
+"""Orders one call lists and re-projects (#373): the sync lock is taken once a transaction, so
+this only bounds how many stored documents are read ahead of the time check."""
+COMMIT_S = 0.005
+"""What a chunk leaves for its commit when it decides to take one more order."""
 CHUNK_SECONDS = 0.25
 """How long one transaction of the job holds a location's sync lock, at most (plus one order's
 re-project and the commit): far under a push's 10 s lock wait (`push_apply`). Locally a chunk
@@ -95,6 +102,25 @@ class Chunk:
     orders: int = CHUNK_ORDERS
     seconds: float = CHUNK_SECONDS
     clock: Callable[[], float] = field(default=time.perf_counter)
+
+
+class _Budget:
+    """A chunk's time: `more` is asked after each order and answers False once another order
+    (taken as 1.5 times the average one so far) and the commit (`COMMIT_S`) would take the
+    transaction past `chunk.seconds`, so the hold stays within it (the first order of a chunk
+    always runs). `over` stays set after that."""
+
+    def __init__(self, chunk: Chunk, began: float) -> None:
+        self._chunk, self._began = chunk, began
+        self.taken = 0
+        self.over = False
+
+    def more(self) -> bool:
+        # TODO: #375 count the next LIST_ORDERS list call in the prediction (0.279 s under load)
+        self.taken += 1
+        spent = self._chunk.clock() - self._began
+        self.over = spent + 1.5 * spent / self.taken + COMMIT_S >= self._chunk.seconds
+        return not self.over
 
 
 class Tried:
@@ -129,12 +155,14 @@ class TenantHeal:
     failed: int  # location-days a chunk of which failed (logged, the rest retried next run)
     stuck: int  # refused, missing or stale rows on orders unchanged for over a day
     longest_hold_s: float = 0.0  # the longest one transaction held a location's sync lock
+    stopped: bool = False  # a shutdown cut this tenant short (#370)
 
 
 @dataclass(frozen=True, slots=True)
 class HealResult:
     tenants: dict[UUID, TenantHeal]
     failed: dict[UUID, str]  # tenants that could not be read: SQLSTATE and class only
+    stopped: bool = False  # a shutdown cut the run short: location-days or tenants left (#370)
 
     def total(self, field: str) -> int:
         return sum(int(getattr(run, field)) for run in self.tenants.values())
@@ -170,8 +198,10 @@ def heal(
     tried.runs += 1
     tenants: dict[UUID, TenantHeal] = {}
     failed: dict[UUID, str] = {}
+    stopped = False
     for tenant in _tenants(conn, only):
         if stop is not None and stop.is_set():
+            stopped = True  # the tenants from here on are left out of the result
             break
         try:
             tenants[tenant] = _heal_tenant(
@@ -182,7 +212,9 @@ def heal(
                 raise
             failed[tenant] = failure_reason(error)
             log.error("pos sales re-project failed for tenant %s: %s", tenant, failed[tenant])
-    return HealResult(tenants=tenants, failed=failed)
+    return HealResult(
+        tenants=tenants, failed=failed, stopped=stopped or any(t.stopped for t in tenants.values())
+    )
 
 
 def _heal_tenant(
@@ -203,16 +235,19 @@ def _heal_tenant(
     skipped = len(listed) - sum(len(rows) for rows in days.values())
     order = tried.order(tenant, days)
     reached = min(cap, len(order))  # location-days this run gets to; the rest are deferred
+    cut_short = False
     still: dict[UUID, str] = {}
     done = healed = busy = failed = cut = 0
     longest = 0.0
     for n, (location, day) in enumerate(order[:cap]):
         if stop is not None and stop.is_set():  # the service shuts down: the rest wait (#355)
             reached = n
+            cut_short = True
             break
         rows = days[(location, day)]
         tried.mark(tenant, (location, day))
-        outcome, held = _heal_day(conn, tenant, location, day, today, chunk, stop)
+        again = frozenset(g.order_id for g in rows if g.reason == "refused")  # #369
+        outcome, held = _heal_day(conn, tenant, location, day, today, chunk, stop, again)
         longest = max(longest, held)
         done += outcome == "done"
         busy += outcome == "busy"
@@ -242,6 +277,7 @@ def _heal_tenant(
         failed=failed,
         stuck=stuck,
         longest_hold_s=longest,
+        stopped=cut_short or cut > 0,
     )
     log.info(
         "pos sales re-project: tenant %s, %d location-days (%d deferred, %d busy, %d failed),"
@@ -277,8 +313,11 @@ def _heal_day(
     today: dt.date | None,
     chunk: Chunk,
     stop: threading.Event | None,
+    known_refused: frozenset[UUID] = frozenset(),
 ) -> tuple[Outcome, float]:
-    """Re-projects every stored order of one location-day, a chunk a transaction (#352). Answers
+    """Re-projects every stored order of one location-day, a chunk a transaction (#352).
+    `known_refused` are the orders the reconcile listed as `refused` before this run: when the
+    database refuses them again the line is INFO, not ERROR (#369). Answers
     `done`, `busy` (a date change or an SR apply holds the cut-over lock: the rest of the day
     waits for the next run), `stopped` (`stop` was set: the service shuts down, #355, and the
     rest of the day waits) or `failed` (logged), and the longest a chunk held the sync lock.
@@ -293,26 +332,31 @@ def _heal_day(
         while at < len(ids):
             if at and stop is not None and stop.is_set():  # between chunks, never inside one
                 return "stopped", longest
-            with _transaction(conn, today):
-                if not _try_cutover_lock(conn, tenant, location):
-                    return "busy", longest
-                began = chunk.clock()  # the first re-project takes the sync lock
-                end = min(at + chunk.orders, len(ids))
-                while at < end:
-                    # TODO: #373 one call and two lock_sync upserts per order; list a chunk at once.
-                    sales_reproject.reproject_in(  # INFO: the job re-projects held orders hourly
-                        conn,
-                        tenant,
-                        order_id=ids[at],
-                        location_id=location,
-                        days=(day, day),
-                        held_level=logging.INFO,
-                    )
-                    at += 1
-                    if chunk.clock() - began >= chunk.seconds:
-                        break
-            # TODO: #372 a chunk that raises skips this line, so its hold is not measured.
-            longest = max(longest, chunk.clock() - began)  # the commit let the pushes in
+            began: float | None = None
+            try:
+                with _transaction(conn, today):
+                    if not _try_cutover_lock(conn, tenant, location):
+                        return "busy", longest
+                    began = chunk.clock()  # the first re-project takes the sync lock
+                    end = min(at + chunk.orders, len(ids))
+                    budget = _Budget(chunk, began)
+                    while at < end and not budget.over:
+                        # a few orders a call (#373): one list and, in this transaction, one lock
+                        batch = ids[at : min(at + LIST_ORDERS, end)]
+                        done = sales_reproject.reproject_in(  # INFO: held orders, hourly
+                            conn,
+                            tenant,
+                            order_ids=batch,
+                            location_id=location,
+                            days=(day, day),
+                            held_level=logging.INFO,
+                            known_refused=known_refused,
+                            more=budget.more,
+                        )
+                        at += done.orders if done.cut else len(batch)
+            finally:  # a chunk that fails counts too (#372): the commit or rollback let pushes in
+                if began is not None:
+                    longest = max(longest, chunk.clock() - began)
     except Exception as error:  # one bad location-day must not block the tenant's others
         if conn.broken or conn.closed:
             raise
@@ -423,11 +467,12 @@ def run_job(
     log.info(
         "pos sales re-project on %s: %d tenants (%d failed), %d location-days, %d healed,"
         " %d stayed, %d stuck, %d busy, %d deferred, %d failed days, longest lock hold %.2fs,"
-        " %.1fs",
+        " %.1fs%s",
         db_label(db_url), len(result.tenants), len(result.failed),
         result.total("location_days"), result.total("healed"), result.total("stayed"),
         result.total("stuck"), result.total("busy"), result.total("deferred"),
         result.total("failed"), result.longest_hold_s(), time.perf_counter() - start,
+        ", stopped early (shutdown)" if result.stopped else "",
     )  # fmt: skip
     return result
 

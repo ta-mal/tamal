@@ -48,6 +48,17 @@ def refused(rig: Rig, monkeypatch: pytest.MonkeyPatch, day: dt.date) -> p.Order:
     return order
 
 
+def listed_days(rig: Rig) -> int:
+    """The location-days the job would re-project now (the seed's tenant may list days of its own
+    besides the test's), so a test can pin `deferred` exactly."""
+    days = {
+        (g.location_id, g.business_date)
+        for g in sales_reproject.gaps(rig.conn, rig.tenant)
+        if reproject_job.heals(g.reason)
+    }
+    return len(days)
+
+
 Chunks = list[list[tuple[dt.date, UUID]]]
 
 
@@ -63,8 +74,10 @@ def chunks(monkeypatch: pytest.MonkeyPatch) -> Chunks:
         return try_lock(conn, tenant, location)
 
     def spy(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
-        seen[-1].append((kwargs["days"][0], kwargs["order_id"]))
-        return reproject_in(conn, tenant_id, **kwargs)
+        done = reproject_in(conn, tenant_id, **kwargs)
+        ids = list(kwargs["order_ids"])
+        seen[-1].extend((kwargs["days"][0], i) for i in (ids[: done.orders] if done.cut else ids))
+        return done
 
     monkeypatch.setattr(reproject_job, "_try_cutover_lock", trying)
     monkeypatch.setattr(sales_reproject, "reproject_in", spy)
