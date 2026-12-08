@@ -15,7 +15,8 @@ move of any size, and at any moment the days before the cursor's are all on the 
 days after it all on the old one; the sales readers count no day of the row until it is gone.
 Every chunk is whole and a re-project writes only what differs, so a crash, a failed
 chunk or a shutdown leaves the row for the next call: `sales_approvals.finish_cutover`, or the
-hourly job (`reproject_job`), which drains every pending row first.
+hourly job (`reproject_job`), which re-counts every pending row first, at most
+`reproject_job.MOVE_CHUNKS` chunks a location per run (#393: `max_chunks`).
 """
 
 from __future__ import annotations
@@ -38,15 +39,16 @@ from mermia_api.pos.sales_reproject import Conn
 
 log = logging.getLogger(__name__)
 
-Outcome = Literal["done", "busy", "stopped", "failed"]
+Outcome = Literal["done", "busy", "stopped", "failed", "deferred"]
 
 
 @dataclass(frozen=True, slots=True)
 class Drained:
     outcome: Outcome
     """`done` (nothing left: the row is gone, or there was none), `busy` (another holder of the
-    cut-over lock: the row waits), `stopped` (`stop` was set between chunks) or `failed` (a chunk
-    failed and was rolled back; logged)."""
+    cut-over lock: the row waits), `stopped` (`stop` was set between chunks), `failed` (a chunk
+    failed and was rolled back; logged) or `deferred` (`max_chunks` chunks committed and more is
+    left: the row waits for the next call, #393)."""
     orders: int
     """Orders re-counted by the chunks that committed."""
     chunks: int
@@ -65,11 +67,15 @@ def drain(
     today: dt.date | None = None,
     stop: threading.Event | None = None,
     held_level: int = logging.WARNING,
+    max_chunks: int | None = None,
 ) -> Drained:
-    """Re-counts the location's pending days until none is left, a chunk at a time. The
-    connection must be idle (no transaction open); `today` pins `app.today` in each chunk (tests,
-    the hourly job). An error in a chunk rolls it back and ends the call (`failed`, logged with
-    its class and SQLSTATE only) unless the connection broke, which raises."""
+    """Re-counts the location's pending days until none is left, a chunk at a time, or until
+    `max_chunks` chunks have committed (`deferred`; None: no cap). The connection must be idle
+    (no transaction open); `today` pins `app.today` in each chunk (tests, the hourly job). An error
+    in a chunk rolls it back and ends the call (`failed`, logged with its class and SQLSTATE only)
+    unless the connection broke, which raises."""
+    if max_chunks is not None and max_chunks < 1:
+        raise ValueError("max_chunks must be at least 1")
     chunk = Chunk() if chunk is None else chunk
     orders = chunks = 0
     longest = 0.0
@@ -81,6 +87,8 @@ def drain(
     while True:
         if chunks and stop is not None and stop.is_set():
             return result("stopped")
+        if max_chunks is not None and chunks >= max_chunks:  # the rest waits for the next call
+            return result("deferred")
         began: float | None = None
         try:
             with _transaction(conn, today):

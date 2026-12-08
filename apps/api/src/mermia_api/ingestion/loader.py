@@ -212,11 +212,41 @@ def _load(
     all_issues = [*issues, *reject, *review]
     _insert_issues(conn, tenant_id, batch_id, all_issues)
     if status == "parsed" and auto_apply:
-        # TODO: #392 catch 55000 here, reject with a Spanish issue; decide the copy
-        row = conn.execute("select (app.apply_batch(%s)).status::text", (batch_id,)).fetchone()
-        assert row is not None
-        status = str(row[0])
+        status, refused = _apply(conn, tenant_id, location_id, batch_id, batch)
+        _insert_issues(conn, tenant_id, batch_id, refused)
+        all_issues.extend(refused)
     return LoadResult(batch_id, status, False, tuple(all_issues))
+
+
+def _apply(
+    conn: psycopg.Connection[Any],
+    tenant_id: UUID,
+    location_id: UUID | None,
+    batch_id: UUID,
+    batch: NormalizedBatch,
+) -> tuple[str, list[IssueIn]]:
+    """Applies a clean batch (`app.apply_batch`) in a savepoint: its new status, and the issues
+    of a refusal. #392: a move of the location's Tamal start date can commit between
+    `_after_cutover`'s unlocked read and the apply; the SR guard then refuses it under the
+    cut-over lock (55000). That rejects the batch with the Spanish issue the check gives, read
+    again now that the move is visible, instead of escaping as an exception with the database's
+    English message. Any other 55000 is raised."""
+    try:
+        with conn.transaction():  # a savepoint: the refusal rolls back only the apply
+            row = conn.execute("select (app.apply_batch(%s)).status::text", (batch_id,)).fetchone()
+    except psycopg.errors.ObjectNotInPrerequisiteState:
+        refused = _after_cutover(conn, tenant_id, location_id, batch) if location_id else []
+        if not refused:  # not the SR guard's refusal: a bug, not this race
+            # TODO: #400 the re-count may have just finished: reject with a generic issue instead
+            raise
+        conn.execute(
+            """update public.import_batch set status = 'rejected', stats = stats || %s
+               where id = %s""",
+            (Jsonb({"db_error": "cutover_race"}), batch_id),
+        )
+        return "rejected", refused
+    assert row is not None
+    return str(row[0]), []
 
 
 def _insert_issues(
@@ -317,13 +347,14 @@ def _after_cutover(
     ).fetchone()
     if pending is None:
         return []
+    # no time promise (#392): a re-count the hourly job resumes can take up to an hour
     return [
         _issue(
             IssueSeverity.error,
             "period.cutover_pending",
             f"Estoy recalculando las ventas de esta sucursal del {pending[0]:%d/%m/%Y} al "
             f"{pending[1]:%d/%m/%Y} por el cambio de fecha de inicio de Tamal; no cargué el "
-            "reporte. Vuelve a subirlo en unos minutos.",
+            "reporte. Vuelve a subirlo en un rato.",
         )
     ]
 

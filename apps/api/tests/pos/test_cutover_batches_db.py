@@ -187,6 +187,7 @@ def test_a_move_over_30_busy_days_lets_a_push_in_within_its_wait(
         record_property("longest_hold_s", round(outcome[0].longest_hold_s, 3))
     assert refusals == 0, f"{refusals} pushes timed out; longest wait {max(waits):.2f}s"
     assert pushed and pushed[0][1] == "applied"
+    # TODO: #398 compare with a baseline push from the same run (flakes under load)
     assert pushed[0][0] < 1.0, f"the push took {pushed[0][0]:.2f}s"
     assert len(outcome) == 1 and isinstance(outcome[0], sales_approvals.Approval), outcome
     done = outcome[0]
