@@ -311,8 +311,9 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   earlier write than its merge (TM-339: `pos_order.ended_seq` < `merged_seq`, the location's
   change sequence of the write that first stored each), or, in the same write, when one device's
   `closed` or `cancelled` event comes strictly before its `merged_out` event on that device's
-  clock. A merge that came first, or in the same write without that (equal instants, two
-  devices, a missing event), is the merge of an open order: no ticket, no gap. In the same
+  clock (its latest end-or-reopen event before the merge, with no `reopened` event from any
+  device at or after it; a later duplicate end from any tablet is not read, #342). A merge that
+  came first, or in the same write without that (equal instants, two devices, a missing event), is the merge of an open order: no ticket, no gap. In the same
   write, a closed order that took a payment (since reversed) still keeps its voids. Such a
   ticket is `sale_ticket.voids_only` (TM-337): no reader counts it as a paid ticket (not in the
   day's tickets, guests or average ticket, nor in the staff, channel, hour or payment
