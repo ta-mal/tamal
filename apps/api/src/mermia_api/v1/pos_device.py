@@ -141,7 +141,20 @@ _TRANSIENT_WORDS = (
     "is shutting down",
     "is starting up",
     "terminating connection",
+    # TM-309: crash recovery and a standby or a restart that does not take connections yet
+    "is in recovery mode",
+    "not yet accepting connections",
+    "is not accepting connections",
+    # libpq: the server or a proxy dropped the connection while it opened
+    "server closed the connection unexpectedly",
+    # Supavisor full (supabase/supavisor lib/supavisor/errors/max_connections_error.ex):
+    # "max clients reached in session mode ...", "max client connections reached, limit: N"
+    # TODO: #309 confirm the wording a full pooler gives on staging.
+    "max clients reached",
+    "max client connections reached",
 )
+_QUOTED = re.compile(r'"[^"]*"')
+_ADDRESS = re.compile(r"\([0-9A-Fa-f:.%]+\)")
 
 
 def transient(error: psycopg.OperationalError) -> bool:
@@ -154,6 +167,19 @@ def transient(error: psycopg.OperationalError) -> bool:
         return error.sqlstate in _TRANSIENT_SQLSTATES
     text = str(error).lower()
     return any(word in text for word in _TRANSIENT_WORDS)
+
+
+def _cause(error: Exception) -> str:
+    """What a failed connect logs: libpq's message for an `OperationalError`, so on-call can tell
+    a wrong password from a full pooler, with every quoted name (host, user, database, socket)
+    and the host's address taken out. libpq never puts the password in it. Any other error (a
+    URL that does not parse, a missing setting) logs its class only: its message can quote the
+    URL."""
+    if not isinstance(error, psycopg.OperationalError):
+        return type(error).__name__
+    text = _ADDRESS.sub("(?)", _QUOTED.sub('"?"', str(error)))
+    sqlstate = f" [{error.sqlstate}]" if error.sqlstate else ""
+    return f"{type(error).__name__}{sqlstate}: {' '.join(text.split())}"
 
 
 @cache
@@ -185,18 +211,16 @@ def pos_connection() -> Iterator[Conn]:
         try:
             conn = psycopg.connect(db_url(), connect_timeout=CONNECT_TIMEOUT)
         except (psycopg.Error, RuntimeError) as e:
+            # One line per failure, without a traceback (it repeats the message, host and all).
             if isinstance(e, psycopg.OperationalError) and transient(e):
-                log.warning("pos: the database cannot be reached, answered 503", exc_info=True)
+                log.warning("pos: the database cannot be reached, answered 503: %s", _cause(e))
                 raise unavailable(RETRY_AFTER) from None
             # Login, database name, `pg_hba`, a bad or missing URL: a device retrying never
-            # fixes these, so they are the contract's 500 and an ERROR. The log carries the
-            # error's class and SQLSTATE only: never the message, which can name the host or
-            # user, and never the URL or the password.
+            # fixes these, so they are the contract's 500 and an ERROR. Never the URL or the
+            # password, nor the host or user (`_cause`).
             log.error(
-                "pos: cannot connect to the database (login or configuration), answered 500: "
-                "%s, sqlstate %s",
-                type(e).__name__,
-                getattr(e, "sqlstate", None),
+                "pos: cannot connect to the database (login or configuration), answered 500: %s",
+                _cause(e),
             )
             raise _not_configured() from None
         with conn:
