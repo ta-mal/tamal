@@ -199,12 +199,31 @@ def test_errors_share_one_body() -> None:
     assert "HTTPValidationError" not in SPEC["components"]["schemas"]
 
 
-def test_health_lists_exactly_the_contract_responses() -> None:
-    """Contract sections 2 and 5.8: health needs no token, no permission, has no body or id, is
-    never plan-limited and never answers `426`. Only the answer itself, `429` and `503` ("any
-    operation may answer them") are left."""
-    listed = set(SPEC["paths"]["/v1/health"]["get"]["responses"])
-    assert listed == {"200", "429", "503"}, f"health lists {sorted(listed)}"
+# What each route that takes no login may answer. Written out here from the contract, not read
+# from the mock, so the test checks the mock. Section 2: "Any operation may answer" `429` and
+# `503`; `401` needs a token, `403` a permission, `402` a plan limit, `404` an id in the path
+# (or a code, section 5.8). `426` is never listed for these: section 2 and 5.8's error table
+# do not give it to them (see the open question on pairing in the PR for #389).
+_NO_LOGIN_RESPONSES = {
+    # Sections 2 and 5.8: no token, permission, body or id; never plan-limited.
+    "get_health": {"200", "429", "503"},
+    # Section 5.8 table: `pairing_code_invalid` 404, `pairing_code_expired` 410,
+    # `pairing_code_used` 409 (pairing, and a look at a code another device used), `422`.
+    "look_up_pairing_code": {"200", "404", "409", "410", "422", "429", "503"},
+    # Section 5.8 table: the same, and `device_id_taken` 409 (only `pair` answers it).
+    "pair_device": {"201", "404", "409", "410", "422", "429", "503"},
+}
+
+
+def test_routes_without_a_login_list_exactly_the_contract_responses() -> None:
+    """A route that takes no login must not list `401`, `402`, `403`, or what the contract
+    does not give it."""
+    no_login = {
+        op["operationId"]: set(op["responses"]) for _, _, op in OPERATIONS if "security" not in op
+    }
+    assert set(no_login) == set(_NO_LOGIN_RESPONSES), "a route without a login has no entry here"
+    for operation, listed in no_login.items():
+        assert listed == _NO_LOGIN_RESPONSES[operation], f"{operation} lists {sorted(listed)}"
     # Every other route keeps the generic set.
     other = SPEC["paths"]["/v1/me"]["get"]["responses"]
     assert {"401", "402", "403", "404", "409", "422", "426"} <= set(other)
@@ -957,7 +976,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.10.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.10.1"
     assert health.min_app_version == "0.1.0"
 
 

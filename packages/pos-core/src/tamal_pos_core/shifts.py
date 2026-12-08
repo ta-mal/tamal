@@ -96,14 +96,15 @@ def _counted(shift: Shift, payment: Payment, known: dict[UUID, Shift]) -> bool:
     return close is not None and payment.created_at <= close.at < payment.reversal.at
 
 
-# TODO: #386 "reversed is in no money" holds only for a reversal before its drawer's close
 def counted(shift: Shift, payment: Payment, shifts: Iterable[Shift]) -> bool:
     """Whether a payment is in `shift`'s money (since v0.10, #377): its drawer is the shift's
     (`drawer_of`, with `shifts` the location's others), and it is live, or it was taken by the
     shift's close and reversed after it. So a closed shift's money is what its cashier counted:
     a refund after the close stays in it; a payment taken after the close and reversed is in
-    no money, since neither it nor its refund was counted (the report's `after_close` lists
-    them; contract 03 section 5.5 rule 3)."""
+    no money, since neither it nor its refund was counted, unless it went into the drawer of
+    the register's next shift and was reversed after that shift's close: that cashier counted
+    the cash, so it stays in that drawer's money (the report's `after_close` lists them;
+    contract 03 section 5.5 rule 3)."""
     return _counted(shift, payment, {s.id: s for s in shifts} | {shift.id: shift})
 
 

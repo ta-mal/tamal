@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.10)
 
-Date: 2026-12-02. Status: **proposed, v0.10** (`API_VERSION` 0.10.0; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.10.1** (`API_VERSION` 0.10.1; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
@@ -19,7 +19,10 @@ never moves, a closed shift keeps the money it counted and lists what changed af
 (`after_close`), an order with no payment of a shift of its location goes to a shift of a
 business date at most a day from its own, a payment taken after its shift's close is money of
 the register's next drawer (`paid_into_closed`), and a snapshot carries the closed shifts its
-orders' payments name (`payment_shifts`), section 5.5). The POS half was drafted
+orders' payments name (`payment_shifts`), section 5.5; v0.10.1, 2026-12-08: text only, a payment taken after a
+close into the register's next drawer and reversed after that drawer's count stays in that
+drawer's money, section 5.5 rule 3).
+The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
 
@@ -957,7 +960,11 @@ that took it:
    `after_close` has it (`paid`, with `drawer_shift_id` saying whose money it is), and the
    next shift's `paid_into_closed` has it. When it stays in the closed shift, that shift's
    difference changes by exactly that listed row, and a recount after it has it too. One taken
-   after the close and reversed is in no money: neither it nor its refund was counted.
+   after the close and reversed is in no money, except one that went into the drawer of the
+   register's next shift (it was open when the payment was taken) and was reversed after that
+   shift's close: it stays in that drawer's money, because its cashier counted that cash, as
+   rule 3 keeps any refund after a close. With no next shift, the drawer is the closed
+   shift, which cannot have counted a payment taken after its close: in no money.
    `tamal_pos_core.drawer_of` is the rule, and both the server and a tablet sum with it. So
    every peso of live cash taken into a shift of the location is in exactly one drawer's
    expected cash: the day's expected cash over its shifts is their floats, that cash (amount

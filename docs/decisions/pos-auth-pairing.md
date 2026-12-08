@@ -21,6 +21,10 @@ Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: con
 
 ## Open questions
 
+### 2026-12-08 · Does `426` apply to the two pairing routes?
+
+- Contract section 2 says the app sends its version on every request and the API answers `426` below the minimum, with push and health as the named exceptions; section 5.8's error table gives pairing no `426`. The mock (#389) follows the table and lists no `426` on `POST /v1/devices/pair` and `POST /v1/devices/pairing-codes/lookup`. Options: (a) keep it so (an old app can still pair, then updates at its first snapshot, which answers `426`); (b) answer `426` to pairing and say so in 5.8, so an old app updates before it spends a code. Proposed: (a). Decides: both (a contract change). Discussed: #389.
+
 ### 2026-12-08 · Renaming a device (nice-to-have): no endpoint in the contract
 
 - Not asked by #159, which asks to rename areas, tables and stations; its Devices item is "show a pairing code, list paired devices, un-pair". The idea came from ERMO's agent's brief for TM-159. Contract v0.5 has only `GET /v1/devices` and `DELETE /v1/devices/{id}`; a name is set only when the QR is made. Options: (a) add `PATCH /v1/devices/{id}` with `DeviceUpdate {name}` answering the `Device` (an optional new endpoint, safe under contract section 7; no `version`, since `Device` has none and a name is cosmetic, last write wins); (b) no rename: un-pair and pair again with a new QR, which keeps the device's id and folio prefix but gives it a new verifier key, so what it had not sent arrives flagged `identity_unverified`. The TM-159 device admin PR recommends (a), in its own contract PR, with the real route after it. Decides: both (a contract change). Discussed: #325.
