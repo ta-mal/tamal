@@ -6,10 +6,10 @@
 -- of the hardening migration took them away on five tables. TRUNCATE skips the row grants and
 -- the row triggers, and a trigger the backend created would run as the table owner inside the
 -- definer functions (for example app.record_catalog_change and the touch_sync triggers write
--- sync_change and sync_counter). No flow of the backend truncates a table or creates a trigger: a
--- grep over apps/, supabase/ and the seed finds neither outside tests, and the tests that create
--- triggers run on non-POS tables (recipe, recipe_line, dish_cost_*, ingredient_price,
--- menu_item_price) as the connection's superuser.
+-- sync_change and sync_counter). Nothing that runs as service_role truncates a table or creates a
+-- trigger. The migrations, the seed and the tests that do (some on POS tables, for example
+-- apps/api/tests/pos/test_push_refusals_db.py on pos_order, and pgTAP 41 and 48) run as postgres,
+-- so the revoke does not affect them.
 --
 -- Tables of 20261202100000_pos_tables.sql that still had both (the other ones, staff,
 -- staff_location, pos_device, the two pairing tables, pos_order_event, pos_cash_movement,
