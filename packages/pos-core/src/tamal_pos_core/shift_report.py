@@ -63,6 +63,7 @@ def shift_report(
     """The report of `shift`. `orders` and `cash_movements` may hold others: only the shift's own,
     of its own location, are counted. `names` gives each person's name as it is printed; a person
     it does not have is left out of `staff_names`."""
+    # TODO: #358 an order paid across two shifts counts its whole sale in each shift's report.
     sold = [
         order
         for order in orders
