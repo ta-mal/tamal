@@ -179,9 +179,9 @@ select throws_ok($$insert into public.pos_device (tenant_id, location_id, name, 
 select throws_ok($$insert into public.pos_device (tenant_id, location_id, name, platform, app_version, folio_prefix, token_hash, paired_by) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', 'Caja 3', 'web', '1.0.0', 'C', pg_temp.h('token-a3'), gen_random_uuid())$$,
   '23503', null, 'whoever paired it must be a user');
 
-insert into public.device_pairing_code (id, tenant_id, location_id, code_hash, expires_at, created_by) values
-  ('c0de0000-0000-7000-8000-000000000001', :TA, :A1, pg_temp.h('123456'), now() + interval '10 minutes', :U1);
-select throws_ok($$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by) values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', pg_temp.h('123456'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111')$$,
+insert into public.device_pairing_code (id, tenant_id, location_id, code_hash, expires_at, created_by, device_name) values
+  ('c0de0000-0000-7000-8000-000000000001', :TA, :A1, pg_temp.h('123456'), now() + interval '10 minutes', :U1, 'Caja');
+select throws_ok($$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, device_name) values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', pg_temp.h('123456'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111', 'Caja')$$,
   '23505', null, 'a code that can still be used is unique across tenants');
 -- TM-265: a used code remembers its device, which can pair with it again until it expires
 select throws_ok($$update public.device_pairing_code set used_at = now() where id = 'c0de0000-0000-7000-8000-000000000001'$$,
@@ -191,10 +191,10 @@ select throws_ok($$update public.device_pairing_code set used_at = now(), device
 select lives_ok($$update public.device_pairing_code set used_at = now(), device_id = 'de71ce00-0000-7000-8000-0000000000a1' where id = 'c0de0000-0000-7000-8000-000000000001'$$, 'a code is used by one device');
 select is((select count(*) from public.device_pairing_code where code_hash = pg_temp.h('123456') and device_id = 'de71ce00-0000-7000-8000-0000000000a1' and expires_at > now()), 1::bigint,
           'the same device finds its code again while it has not expired (a lost answer costs nothing)');
-select throws_ok($$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by) values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', pg_temp.h('123456'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111')$$,
+select throws_ok($$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, device_name) values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', pg_temp.h('123456'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111', 'Caja')$$,
   '23505', 'duplicate key value violates unique constraint "device_pairing_code_code_key"', 'a used code is still alive for its device, so its digits are not issued again');
 select lives_ok($$delete from public.device_pairing_code where id = 'c0de0000-0000-7000-8000-000000000001'$$, 'the backend deletes a code once it has expired');
-select lives_ok($$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by) values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', pg_temp.h('123456'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111')$$,
+select lives_ok($$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, device_name) values ('bbbbbbbb-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001', pg_temp.h('123456'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111', 'Caja')$$,
   'and then the same digits can be issued again');
 -- TM-265: of a device's verifier key the database keeps only the salt it is derived from
 select is((select count(*) from public.pos_device where octet_length(verifier_key_salt) <> 32 or verifier_key_version <> 1), 0::bigint, 'every device has a salt of 32 bytes, of the first version of the secret');

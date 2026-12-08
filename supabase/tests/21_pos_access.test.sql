@@ -248,8 +248,8 @@ select is(pg_temp.eval(:OWNER, $q$(select count(*) from public.device_pairing_fa
 select is(pg_temp.eval(:OWNER, $q$app.pairing_wait(encode(sha256('203.0.113.7'), 'hex'))$q$), 'ERR 42501', 'a session cannot ask about, or count, pairing tries');
 select is(pg_temp.eval('{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":["a1a1a1a1-0000-7000-8000-000000000001"],"session":"pin","app_role":"manager"}', $q$(select count(*) from public.pos_session_token)$q$),
           'ERR 42501', 'a PIN session cannot read the tokens of PIN sessions either');
-insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by)
-  values (:TA, :A1, encode(sha256('123456'), 'hex'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111');
+insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, device_name)
+  values (:TA, :A1, encode(sha256('123456'), 'hex'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111', 'Caja');
 select app.record_sync_change(:TA, :A1, 'menu_item', app.uuid_v7());
 select is(pg_temp.eval(:OWNER, $q$(select count(*) from public.device_pairing_code)$q$), 'ERR 42501', 'pairing codes are backend-only');
 select is(pg_temp.eval(:OWNER, $q$(select count(*) from public.sync_change)$q$), 'ERR 42501', 'the change feed is backend-only');
