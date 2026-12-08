@@ -28,7 +28,7 @@ Closes #
 
 ## Review
 
-<!-- Skeptic verdict (SHIP or not), the must-fix list, and where the report is (file path or comment link). /pr merge checks for "SHIP". -->
+<!-- Review summary, written here or in one PR comment titled "Review summary": verdict per round (SHIP or not), findings fixed, findings deferred with issue numbers, decisions left open. Never cite a local or untracked path. /pr merge checks for "SHIP". -->
 
 ## Follow-ups
 
