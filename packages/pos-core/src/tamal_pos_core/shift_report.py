@@ -101,6 +101,8 @@ def sale_shift_id(order: Order, shifts: Iterable[Shift]) -> UUID | None:
     None: an open order with no payment, or no such shift. Rules 1 and 2 need no `shifts`."""
     live = [pay for pay in order.payments if pay.reversal is None]
     paid = live or order.payments
+    # TODO: #377 an open order's or a refunded closing payment moves a sale past a shift's close
+    # TODO: #379 a stray closing payment leaves the sale in no shift report
     if paid:
         return max(paid, key=lambda pay: (pay.created_at, pay.id)).shift_id
     ended = _ended(order)
@@ -117,6 +119,7 @@ def sale_shift_id(order: Order, shifts: Iterable[Shift]) -> UUID | None:
     ]
     if not open_then:
         return None
+    # TODO: #378 bound the shift's business date on both sides: a stale open shift wins
     return min(open_then, key=lambda s: (s.device_id != device, s.opened_at, s.id)).id
 
 
