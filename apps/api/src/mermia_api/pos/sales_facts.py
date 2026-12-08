@@ -155,7 +155,7 @@ def project(order: Order) -> TicketFacts | None:
     """The facts of an order, or None when it has none: open, or merged into another and empty
     (no live line, no live payment). A merged-away order that still has either is projected by
     its status, so a payment taken on it is never lost: the database holds those facts until a
-    person clears them (TM-291 round 4, `held: merged_into`)."""
+    person clears them (TM-291 rounds 4 and 5, `held: merged_into`)."""
     if order.status is OrderStatus.open:
         return None
     computed = compute_order(order)  # the server's amounts, whatever the document carried

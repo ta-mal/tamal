@@ -2,10 +2,11 @@
 takes a payment.
 
 Tablet 1 merges open order A into B (A's lines are rung again on B). Tablet 2, offline, closes A
-and charges payment P. Whichever push arrives first, the facts end the same:
+and charges payment P. The hold keeps A's last clean facts, like every other hold (round 5):
 
-- while the merge-away is held, A has no facts (its lines may sit in B, so nothing counts
-  twice) and the reconcile lists A as `held: merged_into`, with its payments in the detail;
+- merge first: A never had facts, so B alone counts while the merge-away is held;
+- close first: A's paid ticket stays, so A's lines count in A and in B while held (the accepted
+  cost, a double count) and the reconcile lists A as `held: merged_into` with P in the detail;
 - clearing the hold projects A as it stands, payments included: P never drops out.
 """
 
@@ -86,21 +87,25 @@ def _outcome(rig: Rig, a: p.Order, b: p.Order, day: dt.date) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("merge_first", [True, False], ids=["merge-first", "close-first"])
-def test_a_merge_away_and_a_payment_converge_and_never_count_twice(
+def test_a_merge_away_and_a_payment_end_held_and_clear_to_the_same_facts(
     rig: Rig, merge_first: bool
 ) -> None:
     day = DAY + dt.timedelta(days=0 if merge_first else 1)
     a, b = _merged_away(rig, day, void_lines=False, merge_first=merge_first)
 
-    assert _outcome(rig, a, b, day) == {
-        "a_ticket": None,  # held: none of A's facts count while its lines may sit in B
-        "a_gap": "held: merged_into",
-        "payment_in_detail": True,  # P stays visible, with the order it went into
-        "b_total": 7300,
-        "day": ("ticket", 7300, 1),  # B alone: nothing counts twice
-    }
+    out = _outcome(rig, a, b, day)
+    assert out["a_gap"] == "held: merged_into"  # the reconcile shows it held either way
+    assert out["payment_in_detail"] is True  # P stays visible, with the order it went into
+    assert out["b_total"] == 7300
+    if merge_first:
+        assert out["a_ticket"] is None  # A never had facts
+        assert out["day"] == ("ticket", 7300, 1)  # B alone
+    else:
+        assert out["a_ticket"] is not None  # A's paid ticket stands while held
+        assert out["day"] == ("ticket", 14600, 2)  # accepted cost: counted in A and in B
 
     # a manager clears it: A is projected as it stands, P included
+    # TODO: #318 clearing a merge whose lines were not voided counts them in A and in B.
     seq = held_seq(rig, a.id)
     done = sales_approvals.clear_hold(rig.conn, rig.tenant, a.id, change_seq=seq, user_id=LUPITA)
     assert done.code == "cleared"
@@ -119,10 +124,14 @@ def test_clearing_a_merge_away_whose_lines_left_keeps_the_payment(
     day = DAY + dt.timedelta(days=2 if merge_first else 3)
     a, b = _merged_away(rig, day, void_lines=True, merge_first=merge_first)
 
-    assert ticket(rig, a.id) is None
     assert gap(rig, a.id) == "held: sync_conflict"
     assert f"{a.payments[0].amount}" in _detail(rig, a.id)
-    assert day_sales(rig, day) == ("ticket", 7300, 1)
+    if merge_first:
+        assert ticket(rig, a.id) is None  # A never had facts
+        assert day_sales(rig, day) == ("ticket", 7300, 1)
+    else:  # round 5: the hold keeps A's paid ticket; its lines also count in B until cleared
+        assert ticket(rig, a.id) is not None
+        assert day_sales(rig, day) == ("ticket", 14600, 2)
 
     seq = held_seq(rig, a.id)
     done = sales_approvals.clear_hold(rig.conn, rig.tenant, a.id, change_seq=seq, user_id=LUPITA)

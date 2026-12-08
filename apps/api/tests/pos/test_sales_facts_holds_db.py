@@ -21,6 +21,7 @@ from sales_rig import (
     LUPITA,
     OWNER,
     audited,
+    day_sales,
     edited,
     found,
     gap,
@@ -80,10 +81,9 @@ def test_a_cancel_after_payment_keeps_the_paid_ticket(rig: Rig) -> None:
     assert gap(rig, order.id) == "held: permission_missing"
 
 
-def test_merging_away_a_paid_order_holds_its_sale_in_the_reconcile(rig: Rig) -> None:
-    """Round 1 kept the ticket here; round 4 holds it with no facts, because the lines of a
-    merged-away order may also count in the order it went into. The sale is not lost: the
-    reconcile lists it with its money, and clearing it brings the ticket back."""
+def test_merging_away_a_paid_order_keeps_its_sale_and_lists_it_held(rig: Rig) -> None:
+    """Like every other hold, the order keeps its last clean facts (round 5): a tablet cannot take
+    a paid sale out of the reports by setting merged_into. The reconcile lists it as held."""
     tablet = rig.device()
     cashier = rig.person("cashier")
     order = paid_order(rig, tablet, cashier, on(DAY + dt.timedelta(days=2)), 2800)
@@ -93,14 +93,31 @@ def test_merging_away_a_paid_order_holds_its_sale_in_the_reconcile(rig: Rig) -> 
     merged = edited(order, merged_into_order_id=uuid4())  # no permission, no event, no flag
     rig.push(tablet, orders=[merged])
 
-    assert ticket(rig, order.id) is None
-    assert gap(rig, order.id) == "held: merged_into"
+    assert found(rig, order.id) == before  # the paid sale stays in the facts
+    assert gap(rig, order.id) == "held: merged_into"  # and the reconcile shows it held
     seq = held_seq(rig, order.id)
     done = sales_approvals.clear_hold(rig.conn, rig.tenant, order.id, change_seq=seq, user_id=OWNER)
     assert done.code == "cleared"
     got = found(rig, order.id)
     assert (got["status"], got["total"]) == (before["status"], before["total"])
     assert [y["amount"] for y in got["payments"]] == [y["amount"] for y in before["payments"]]
+
+
+def test_a_merge_into_a_nonexistent_order_never_removes_a_paid_sale(rig: Rig) -> None:
+    """Round 3 R3-1: a tablet with a valid PIN sets merged_into on a paid order, even to an order
+    that does not exist. The sale stays in the day's sales."""
+    tablet = rig.device()
+    cashier = rig.person("cashier")
+    day = DAY + dt.timedelta(days=5)
+    order = paid_order(rig, tablet, cashier, on(day), 2800, 4500)
+    rig.push(tablet, orders=[order])
+    assert day_sales(rig, day) == ("ticket", 7300, 1)
+
+    rig.push(tablet, orders=[edited(order, merged_into_order_id=uuid4())])
+
+    assert ticket(rig, order.id) is not None
+    assert day_sales(rig, day) == ("ticket", 7300, 1)
+    assert gap(rig, order.id) == "held: merged_into"
 
 
 def test_an_unproven_new_order_has_no_facts_until_a_manager_clears_it(rig: Rig) -> None:

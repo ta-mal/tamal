@@ -31,9 +31,9 @@
 --   flagged permission_missing, sync_conflict or identity_unverified (gap `held: <flag>`), until
 --   an owner, admin or manager clears it for the change_seq they reviewed
 --   (app.pos_sales_clear_hold, audit-logged; ERMO, 2026-12-07). A merge-away of an order that
---   still has live lines or payments is held with no facts at all, whatever it had: its lines may
---   also count in the order it went into, so nothing counts twice; the gap names the target and
---   the money (TM-291 round 4).
+--   still has live lines or payments is held the same way, so a tablet cannot take a paid sale
+--   out of the reports; its lines may count here and in the order it went into until it is
+--   cleared, and the gap names the target and the money (TM-291 round 5).
 -- - Held, never projected: a business date outside the location's window (its first pairing minus
 --   1 day to its business today plus 1 day), or facts past the plausibility bounds below. The
 --   facts the order had stay as they were.
@@ -403,9 +403,9 @@ begin
 
   -- A flagged change changes nothing until an owner, admin or manager clears it as it stands.
   -- An order with no facts to keep and none to write (open, never projected) holds nothing.
-  -- A merge-away of an order with live lines or payments is held with no facts at all, whatever
-  -- it had and whichever push came first: its lines may also count in the order it went into, so
-  -- nothing counts twice, and the gap keeps its money in sight (TM-291 round 4).
+  -- A merge-away of an order with live lines or payments is held like any other flagged change: it
+  -- keeps its last clean facts (none if it never had any), and the gap keeps its money in sight.
+  -- Its lines may also count in the order it went into until it is cleared (TM-291 round 5).
   held := app.pos_sales_hold(t, p_order_id);
   if cardinality(held) > 0
      and not exists (select 1 from public.pos_sales_hold_clear c
@@ -413,10 +413,13 @@ begin
     select coalesce(sum(y.amount), 0) into paid from public.pos_payment y
     where y.tenant_id = t and y.order_id = p_order_id and y.reversal_at is null;
     if 'merged_into' = any (held) then
-      perform app.pos_sales_remove(t, tid);
+      -- TODO: #317 a cleared merged-away order is held again on its next change.
+      -- The facts are not removed (like every other hold): a tablet could otherwise take a paid sale out
+      -- of the reports by setting merged_into. Accepted cost: while held, the lines may count here and in
+      -- the target order; the gap lists it (TM-291 round 5).
       perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'held: ' || held[1],
-        format('flagged %s; merged into order %s: none of its facts count until an owner, admin or manager clears it '
-               '(its lines may also count there); live payments %s of a total of %s centavos',
+        format('flagged %s; merged into order %s: its facts keep the last version until an owner, admin or manager '
+               'clears it (its lines may also count there); live payments %s of a total of %s centavos',
                array_to_string(held, ', '), target, paid, o_total));
       return 'held: ' || held[1];
     elsif p_facts is not null or exists (select 1 from public.sale_ticket s where s.tenant_id = t and s.id = tid) then
@@ -671,6 +674,7 @@ $$;
 -- (security review N1). `not_held` unless its gap says `held: ...`. Answers {code, location_id,
 -- flags}. The audit row carries what the order counted for before (its ticket's status, total
 -- and payments, or none) and what it is now (the order's status, total and live payments).
+-- TODO: #318 clearing a merge whose lines were not voided counts them in this order and in the target.
 create function app.pos_sales_clear_hold(p_tenant_id uuid, p_order_id uuid, p_change_seq bigint, p_user_id uuid)
 returns jsonb
 language plpgsql security definer set search_path = ''
@@ -845,8 +849,10 @@ create trigger pos_batch_stays_applied before update of status on public.import_
 -- lock app.pos_sales_set_cutover holds while it checks the SR batches and writes the date, so
 -- each sees the other's commit (security review N5, skeptic N3). The loader's own early check
 -- reads without the lock; this one decides. Lock order: the loader and app.apply_batch hold the
--- slice's advisory lock, then take this one; a push and a date change take only this one, so no
--- two wait on each other. SECURITY DEFINER: whoever applies a batch may lock the sequence.
+-- slice's advisory lock, then take this one; a push and a date change take only this one.
+-- TODO: #316 rare deadlock: an import that creates menu items holds this counter, then the deferred
+-- record_catalog_change locks every location's counter in id order, against a concurrent catalog write.
+-- SECURITY DEFINER: whoever applies a batch may lock the sequence.
 create function app.pos_sales_sr_guard() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
