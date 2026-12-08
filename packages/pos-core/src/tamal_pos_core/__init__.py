@@ -30,6 +30,7 @@ from tamal_pos_core.push import CheckedPush, PushMerge, StoredDocuments, check_p
 from tamal_pos_core.shift_values import values_of
 from tamal_pos_core.shifts import (
     counted_payments_of,
+    drawer_of,
     expected_cash_of,
     kitchen_voids,
     live_payments_of,
@@ -51,6 +52,7 @@ __all__ = [
     "business_date",
     "check_push",
     "counted_payments_of",
+    "drawer_of",
     "expected_cash_of",
     "kitchen_voids",
     "live_payments_of",

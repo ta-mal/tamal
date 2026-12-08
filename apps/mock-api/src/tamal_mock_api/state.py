@@ -174,8 +174,11 @@ class PosState:
         return [s for _, s in self.shifts.values() if s.status is ShiftStatus.open]
 
     def shift_orders(self) -> list[Order]:
-        """The orders that are no longer open and have a payment for an open shift."""
-        return orders_of_open_shifts((o for _, o in self.orders.values()), self.open_shifts())
+        """The orders that are no longer open and have a payment for an open shift, or in an
+        open shift's drawer (taken into a closed shift of its register after its close)."""
+        here = self.location[1].id
+        shifts = [s for _, s in self.shifts.values() if s.location_id == here]
+        return orders_of_open_shifts((o for _, o in self.orders.values()), shifts)
 
     def payment_shifts(self) -> list[Shift]:
         """The closed shifts the payments of the open orders and `shift_orders` name (#380)."""

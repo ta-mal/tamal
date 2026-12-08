@@ -160,7 +160,8 @@ def test_a_reopen_after_the_close_keeps_the_sale_and_is_listed() -> None:
         p.AfterClose(kind=p.AfterCloseKind.reopened, at=at(40), order_id=first.id,
                      folio=first.folio, amount=0),
         p.AfterClose(kind=p.AfterCloseKind.paid, at=at(45), order_id=first.id,
-                     folio=first.folio, payment_id=again.payments[1].id, amount=5000),
+                     folio=first.folio, payment_id=again.payments[1].id, amount=5000,
+                     shift_id=B.id, drawer_shift_id=B.id),
     ]  # fmt: skip
     b = _report(B, [again])
     assert (b.net_sales, b.paid_not_in_sales, b.orders_closed) == (0, 5000, 0)
@@ -201,7 +202,8 @@ def test_an_order_cancelled_unpaid_then_paid_in_another_shift_stays_where_it_fir
         p.AfterClose(kind=p.AfterCloseKind.reopened, at=at(40), order_id=paid.id,
                      folio=paid.folio),
         p.AfterClose(kind=p.AfterCloseKind.paid, at=at(45), order_id=paid.id,
-                     folio=paid.folio, payment_id=paid.payments[0].id, amount=5000),
+                     folio=paid.folio, payment_id=paid.payments[0].id, amount=5000,
+                     shift_id=B.id, drawer_shift_id=B.id),
     ]  # fmt: skip
     b = _report(B, [paid])
     assert (b.orders_closed, b.net_sales, b.paid_not_in_sales) == (0, 0, 5000)
@@ -238,9 +240,10 @@ def test_with_no_reopen_a_payment_stamped_after_the_end_is_a_clock_behind() -> N
     assert sale_shift_id(after_it, SHIFTS) == A.id
 
 
-def test_a_payment_into_a_closed_shift_after_its_close_is_listed_not_counted() -> None:
-    """3000 cash into A at 35, after A's count at 30, closed at 36. Contract 5.5 rule 3: the
-    difference never changes after the count. The cash is listed, not added to A's drawer."""
+def test_a_payment_into_a_closed_shift_with_no_next_shift_is_in_its_money_and_listed() -> None:
+    """3000 cash into A at 35 on device 0, after A's count at 30, closed at 36. No shift opened
+    on device 0 after A, so the register's drawer is still A's (review R2-M1, contract 5.5 rule
+    3): the cash is in A's money, and A's difference changes by exactly the listed row."""
     counted = _report(A, [])
     assert (counted.expected_cash, counted.difference) == (150000, 8000)
     late = _closed(
@@ -249,11 +252,13 @@ def test_a_payment_into_a_closed_shift_after_its_close_is_listed_not_counted() -
         0,
     )
     a = _report(A, [late])
-    assert (a.net_sales, a.expected_cash, a.difference) == (3000, 150000, 8000)
-    assert (a.by_method, a.tips, a.paid_not_in_sales, a.sales_paid_elsewhere) == ([], 0, 0, 3000)
+    assert (a.net_sales, a.expected_cash, a.difference) == (3000, 153000, 5000)
+    cash = p.MethodTotal(method=p.PaymentMethod.cash, count=1, amount=3000, tips=0)
+    assert (a.by_method, a.tips, a.paid_not_in_sales, a.sales_paid_elsewhere) == ([cash], 0, 0, 0)
     assert a.after_close == [
         p.AfterClose(kind=p.AfterCloseKind.paid, at=at(35), order_id=late.id, folio=late.folio,
-                     payment_id=late.payments[0].id, amount=3000),
+                     payment_id=late.payments[0].id, amount=3000, shift_id=A.id,
+                     drawer_shift_id=A.id),
         p.AfterClose(kind=p.AfterCloseKind.closed, at=at(36), order_id=late.id,
                      folio=late.folio),
     ]  # fmt: skip

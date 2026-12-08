@@ -20,8 +20,9 @@ open for 30 days on device 3. Orders (the sale's shift worked out by hand):
 8. Open, 30.00 cash into A at 15 -> no sale yet.
 9. 50.00 cancelled at 15 on device 0 with no payment; reopened at 40 on device 1, 50.00 cash
    into B at 45, closed at 46 -> A, where it first ended (review M1); the cash is B's.
-10. 30.00 cash into A at 35, after A's count at 30, closed at 36 on device 0 -> A's sale, but
-   not A's counted cash (review M2); listed, as its first end after the close is (#383).
+10. 30.00 cash into A at 35, after A's count at 30, closed at 36 on device 0 -> A's sale; no
+   shift opened on device 0 after A, so the register's drawer is still A's and the cash is in
+   A's money (review R2-M1); listed, as its first end after the close is (#383).
 
 Facts: 20000 + 10000 + 25000 + 0 + 20000 + 15000 + 4000 + 5000 + 3000 = 102000 in 9 tickets.
 Reports: A = 10000 + 25000 + 20000 + 5000 + 3000 = 63000 (5), B = 20000 + 0 + 15000 = 35000
@@ -143,15 +144,36 @@ def test_the_days_shift_reports_plus_the_exclusion_are_the_days_sales_facts() ->
         (p.AfterCloseKind.refunded, uid(9, 2)),
     ]  # fmt: skip
     # A's cash: 80.00 (1), 200.00 (3), 80.00 (5) and 30.00 (8); the refunded 100.00 was a card;
-    # not 10's 30.00, taken after the count, nor 9's 50.00, which B's drawer took
-    assert a.expected_cash == 150000 + 8000 + 20000 + 8000 + 3000
+    # and 10's 30.00, taken after the count, into the register's drawer, still A's (no next
+    # shift opened on device 0: review R2-M1), and listed; not 9's 50.00, B's drawer took it
+    assert a.expected_cash == 150000 + 8000 + 20000 + 8000 + 3000 + 3000
+    assert a.after_close[0].drawer_shift_id == A.id
     assert b.expected_cash == 150000 + 5000
     assert (a.sales_paid_elsewhere, b.paid_not_in_sales) == (
-        5000 + 12000 + 5000 + 3000,
+        5000 + 12000 + 5000,
         5000 + 5000,
     )
     card = p.MethodTotal(method=p.PaymentMethod.card, count=1, amount=10000, tips=0)
     assert card in a.by_method
+
+
+def test_the_days_expected_cash_is_every_peso_of_cash_taken() -> None:
+    """Review R2-M1: the day's drawers together expect the floats, every live cash payment
+    (amount and tip) into a shift of Centro, and the cash movements (none here): orders 9 and
+    10 included, so no peso falls out between a closed shift and the next."""
+    orders = _day()
+    known = {s.id for s in SHIFTS}
+    taken = [
+        pay
+        for o in orders
+        for pay in o.payments
+        if pay.method is p.PaymentMethod.cash and pay.reversal is None and pay.shift_id in known
+    ]
+    cash = sum(pay.amount + pay.tip for pay in taken)
+    # 80.00 (1), 200.00 (3), 80.00 (5), 30.00 (8), 50.00 (9), 30.00 (10)
+    assert cash == 8000 + 20000 + 8000 + 3000 + 5000 + 3000 == 47000
+    expected = sum(_report(s, orders, SHIFTS).expected_cash for s in SHIFTS)
+    assert expected == sum(s.opening_float for s in SHIFTS) + cash == 497000
 
 
 def test_a_tablet_that_starts_mid_shift_lists_no_false_stray() -> None:

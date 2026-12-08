@@ -651,9 +651,10 @@ def test_the_expected_cash_of_a_shift_comes_from_its_documents() -> None:
     ]
     assert [x.id for x in live_payments_of(mine, [paid])] == [uid(6, 1), uid(6, 2)]
     expected = 150000 + (20000 + 1500) + 30000 - 12000 - 40000 - 2000
-    assert expected_cash_of(mine, [paid], movements) == expected
-    assert expected_cash_of(other, [paid], movements) == 150000 + 5000 - 99999
-    assert expected_cash_of(mine, [], []) == 150000
+    both = [mine, other]
+    assert expected_cash_of(mine, [paid], movements, shifts=both) == expected
+    assert expected_cash_of(other, [paid], movements, shifts=both) == 150000 + 5000 - 99999
+    assert expected_cash_of(mine, [], [], shifts=both) == 150000
 
 
 def test_the_orders_a_snapshot_sends_for_its_open_shifts() -> None:

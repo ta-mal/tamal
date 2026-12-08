@@ -17,8 +17,9 @@ location's payments that name no shift of it (`stray_payments`), and `GET /v1/or
 by `table_id`, section 5.5; v0.10, 2026-12-08: a sale is decided when its order first ends and
 never moves, a closed shift keeps the money it counted and lists what changed after its close
 (`after_close`), an order with no payment of a shift of its location goes to a shift of a
-business date at most a day from its own, and a snapshot carries the closed shifts its orders'
-payments name (`payment_shifts`), section 5.5). The POS half was drafted
+business date at most a day from its own, a payment taken after its shift's close is money of
+the register's next drawer (`paid_into_closed`), and a snapshot carries the closed shifts its
+orders' payments name (`payment_shifts`), section 5.5). The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
 
@@ -890,7 +891,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 
 | Field | What |
 |---|---|
-| `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. |
+| `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was (its cash may be in the open shift's drawer, section 5.5 rule 3). |
 | `cash_movements` | Every cash movement of `open_shifts`. |
 | `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names. |
 
@@ -945,15 +946,27 @@ that took it:
 3. **The money** stays per payment: `tips`, `by_method` and `expected_cash` are the payments
    that name the shift, whatever shift their order's sale is in: the live ones, and (since
    v0.10) the ones reversed after the shift's close, because they were in the drawer the
-   cashier counted. Since v0.10 a closed shift's money holds only the payments taken by its
-   `close.at`: one taken after it (the `shift_closed` case of section 5.2) was not in the
-   drawer that was counted, so it is in none of that shift's money; `after_close` lists it.
-   So cash, tips and the difference are exact for every drawer, and no payment or refund
-   changes a closed shift's difference after its count.
+   cashier counted. **A drawer stays its shift's until the next shift opens on that
+   register** (since v0.10, review R2-M1 of #377). A payment that names a shift and was taken
+   after its `close.at` (the `shift_closed` case of section 5.2: a waiter tablet that has not
+   pulled the close yet, or the register itself after another tablet's earlier close) went
+   into the register's drawer, so it is money of the shift of the location opened on the
+   named shift's register (`Shift.device_id`) and open then (`opened_at <= created_at`, and
+   no close or `close.at >= created_at`; the latest opened, then the lowest id); with none,
+   it stays money of the closed shift. Either way it is listed: the closed shift's
+   `after_close` has it (`paid`, with `drawer_shift_id` saying whose money it is), and the
+   next shift's `paid_into_closed` has it. When it stays in the closed shift, that shift's
+   difference changes by exactly that listed row, and a recount after it has it too. One taken
+   after the close and reversed is in no money: neither it nor its refund was counted.
+   `tamal_pos_core.drawer_of` is the rule, and both the server and a tablet sum with it. So
+   every peso of live cash taken into a shift of the location is in exactly one drawer's
+   expected cash: the day's expected cash over its shifts is their floats, that cash (amount
+   and tip) and their cash movements.
 4. **What reconciles them.** `paid_not_in_sales` is what the shift took for sales that are not
    in its `net_sales` (closed in another shift, still open, or cancelled); `sales_paid_elsewhere`
    is what other shifts, or payments into no shift of the location, or (since v0.10) its own
-   payments taken after its close, took for the sales in its `net_sales`. When every order is paid exactly, `net_sales - sales_paid_elsewhere +
+   payments taken after its close that the register's next shift holds (rule 3), took for the
+   sales in its `net_sales`. When every order is paid exactly, `net_sales - sales_paid_elsewhere +
    paid_not_in_sales` is the sum of `by_method.amount`.
 5. **A payment that names no shift of the location** (another location's shift, or an id no
    shift has, #292) is in no number of any report. Its live payments are listed, by
@@ -963,20 +976,25 @@ that took it:
    `after_close`, what changed after its `close.at`: of an order whose sale is its own, a
    first end by `closed` after the close (`closed`: a sale paid by the count and closed after
    it), a reopen, cancel or kitchen void (`reopened`, `cancelled`, `voided`), and a payment
-   into any shift taken after the close (`paid`); a payment of its own reversed (`refunded`,
-   kept in its money by rule 3) or taken after the close (`paid`, the `shift_closed` case of
-   section 5.2, in none of its money by rule 3).
+   into any shift taken after the close (`paid`); a payment of its own taken after the close
+   (`paid`, the `shift_closed` case of section 5.2; `drawer_shift_id` is the shift whose money
+   holds it by rule 3); a payment in its drawer reversed after the close (`refunded`: kept in
+   its money by rule 3 when it was taken by the close). A shift's `paid_into_closed` lists,
+   by `at`, the payments in its money that name an earlier shift of its register (rule 3),
+   open or closed.
 
 **A closed shift's report is what its cashier counted.** It does not change when another
 shift closes, reopens or refunds an order it took a partial payment for: that sale was never
 its own (rule 0), and its money stays as counted (rule 3). An order whose sale is its own may
 still be reopened and changed later: the sale stays in it and follows the order, as the sales
 facts do (`docs/decisions/pos-sync.md`, open question "A late void or reversal changes a past
-day's sales"), and `after_close` says so; it never changes silently. An order that first
+day's sales"), and `after_close` says so; it never changes silently, but for the two known
+limits of section 8 (#383, "A sale can still move silently"). An order that first
 ended unpaid (cancelled, or a whole courtesy) and is reopened and paid in another shift keeps
 its sale here and its cash in the drawer that took it (rules 1 and 3). Where a refund's cash
-left is not known: a reversal names no shift; nor which drawer holds a payment that names a
-shift after its close (section 8). The proven models: Soft Restaurant counts
+left is not known: a reversal names no shift (section 8). A payment that names it and was
+taken after its close is in the register's next drawer, or, with none, in its own money and
+listed (rule 3). The proven models: Soft Restaurant counts
 a check in the turn of the station where it is charged, counts reopens in the cut ("la cantidad
 de reaperturas son archivadas y reflejadas en el corte") and can refuse to cancel a check of a
 closed turn; Toast counts a check's sales once on its own day, shows a payment taken another
@@ -1477,12 +1495,22 @@ server's answers change.
 - **A refund names no shift** (since v0.10): `PaymentReversal` has no `shift_id`, so the
   report of the shift whose payment was reversed after its close keeps it in its money and
   lists it in `after_close`, and no drawer's expected cash takes the refund out.
-- **A payment into a closed shift is in no drawer** (since v0.10): a payment that names a
-  shift and was taken after its close was not in the drawer its cashier counted, so that
-  shift's money leaves it out and lists it in `after_close` (`paid`), with the `shift_closed`
-  flag (section 5.2). The cash went into some drawer, but the payment names only the closed
-  shift, so no other shift's expected cash takes it in. A cash movement into a shift after its
-  close still counts in its expected cash, and is not listed.
+- **A payment into a closed shift is placed by its register** (since v0.10, review R2-M1 of
+  #377): a payment that names a shift and was taken after its close is money of the shift
+  opened next on that shift's register and open then, else of the closed shift (section 5.5
+  rule 3). It is right when the cash went into that register's drawer, which is where the
+  payment's shift points. Cash a tablet carried to another register's drawer is not known,
+  and that drawer's count shows it. A cash movement into a shift after its close still counts
+  in its expected cash, and is not listed.
+- **A sale can still move silently** (#383, open): two cases need a product choice and are
+  left as they are. (2) An end event pushed later with an earlier clock (a second tablet,
+  clock behind, that also ended the order offline) becomes the order's first end; for an
+  order with no payment into a shift of the location, rule 2 may then pick that tablet's
+  shift. (3) A payment into a shift the server has not received yet reads as a stray, so the
+  order goes by rule 2; when the shift arrives, the payment decides it by rule 1. Either way
+  the sale can leave a report after its count, and `after_close` does not list it. No cash or
+  tips move, and the day still counts each sale once. See
+  https://github.com/mermia-tech/tamal/issues/383.
 - **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
   USB webcam until #319 decides another way.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**

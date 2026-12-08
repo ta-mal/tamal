@@ -19,11 +19,12 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
   sales facts (#337).
 - **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
 - **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.
-- **Money** (`tips`, `by_method`, `expected_cash`): the counted payments that name the shift
-  (taken by its close, live or reversed after it: `shifts.counted`), of the location's
-  orders, whatever shift their sale is in, and its cash movements (`expected_cash_of`). A
-  payment taken after the close is in none of it (review M2 of #377). `paid_not_in_sales` and
-  `sales_paid_elsewhere` say how far the money and the sales differ.
+- **Money** (`tips`, `by_method`, `expected_cash`): the counted payments in the shift's drawer
+  (`shifts.drawer_of`, `shifts.counted`), of the location's orders, whatever shift their sale
+  is in, and its cash movements (`expected_cash_of`). A payment taken after its shift's close
+  is in the drawer of the shift opened next on that register and open then, else still the
+  closed shift's (review R2-M1 of #377); the next shift lists it in `paid_into_closed`.
+  `paid_not_in_sales` and `sales_paid_elsewhere` say how far the money and the sales differ.
 - **Strays** (`stray_payments`): the live payments of the location's orders of the shift's
   business date that name no shift the caller knows of the location (#292). In no number.
 - **After the close** (`after_close`): what changed since the cashier counted (#377).
@@ -55,6 +56,7 @@ from tamal_contracts.pos import (
 from tamal_pos_core.shifts import (
     counted,
     counted_payments_of,
+    drawer_of,
     expected_cash_of,
     kitchen_voids,
     standing_count,
@@ -181,11 +183,37 @@ def _strays(shift: Shift, orders: Iterable[Order], known: set[UUID]) -> list[Str
     ]  # fmt: skip
 
 
-def _after_close(shift: Shift, sold: list[Order], taken: list[Order]) -> list[AfterClose]:
+def _paid(o: Order, pay: Payment, known: Mapping[UUID, Shift]) -> AfterClose:
+    drawer = drawer_of(pay, known.values())
+    return AfterClose(
+        kind=AfterCloseKind.paid, at=pay.created_at, order_id=o.id, folio=o.folio,
+        payment_id=pay.id, amount=pay.amount, shift_id=pay.shift_id,
+        drawer_shift_id=drawer if drawer in known else None,
+    )  # fmt: skip
+
+
+def _paid_into_closed(
+    shift: Shift, taken: list[Order], known: Mapping[UUID, Shift]
+) -> list[AfterClose]:
+    """The payments in the shift's money that name another shift: taken into an earlier shift
+    of its register after that one's close (review R2-M1 of #377), by `at`."""
+    found = [
+        _paid(o, pay, known)
+        for o in taken
+        for pay in o.payments
+        if pay.shift_id != shift.id and counted(shift, pay, known.values())
+    ]
+    return sorted(found, key=lambda c: (c.at, c.order_id, str(c.payment_id)))
+
+
+def _after_close(
+    shift: Shift, sold: list[Order], taken: list[Order], known: Mapping[UUID, Shift]
+) -> list[AfterClose]:
     """What changed after the shift's close (#377), by `at`: of the orders whose sale is the
     shift's, a first close (#383), the reopens, cancels and kitchen voids, and the payments
-    into any shift taken after it; and the shift's own payments reversed or taken after it.
-    Nothing while the shift is open."""
+    into any shift taken after it; the shift's own payments taken after it; and the payments
+    in its drawer reversed after it. A `paid` row says whose money holds the payment
+    (`drawer_of`). Nothing while the shift is open."""
     if shift.close is None:
         return []
     closed = shift.close.at
@@ -216,13 +244,12 @@ def _after_close(shift: Shift, sold: list[Order], taken: list[Order]) -> list[Af
     for o in {o.id: o for o in [*sold, *taken]}.values():
         for pay in o.payments:
             if pay.created_at > closed and (pay.shift_id == shift.id or o.id in mine):
-                found.append(
-                    AfterClose(
-                        kind=AfterCloseKind.paid, at=pay.created_at, order_id=o.id,
-                        folio=o.folio, payment_id=pay.id, amount=pay.amount,
-                    )
-                )  # fmt: skip
-            if pay.shift_id == shift.id and counted(shift, pay) and pay.reversal is not None:
+                found.append(_paid(o, pay, known))
+            if (
+                pay.reversal is not None
+                and pay.reversal.at > closed
+                and drawer_of(pay, known.values()) == shift.id
+            ):
                 found.append(
                     AfterClose(
                         kind=AfterCloseKind.refunded, at=pay.reversal.at, order_id=o.id,
@@ -250,12 +277,19 @@ def shift_report(
     person it does not have is left out of `staff_names`."""
     known = {s.id: s for s in shifts if s.location_id == shift.location_id} | {shift.id: shift}
     ours = [order for order in orders if order.location_id == shift.location_id]
-    taken = [o for o in ours if any(pay.shift_id == shift.id for pay in o.payments)]
+    taken = [
+        o
+        for o in ours
+        if any(
+            pay.shift_id == shift.id or drawer_of(pay, known.values()) == shift.id
+            for pay in o.payments
+        )
+    ]
     sold = [o for o in ours if sale_shift_id(o, known.values()) == shift.id]
     tickets = [order for order in sold if counts_as_ticket(order)]
     closed = [order for order in tickets if order.status is OrderStatus.closed]
     in_sales = {order.id for order in closed}
-    payments = counted_payments_of(shift, taken)
+    payments = counted_payments_of(shift, taken, shifts=known.values())
     movements = sorted(
         (m for m in cash_movements if m.shift_id == shift.id),
         key=lambda m: (m.created_at, m.id),
@@ -271,7 +305,7 @@ def shift_report(
         for method in PaymentMethod
         if (mine := [pay for pay in payments if pay.method is method])
     ]
-    expected = expected_cash_of(shift, taken, movements)
+    expected = expected_cash_of(shift, taken, movements, shifts=known.values())
     count = standing_count(shift)
     in_money = {pay.id for pay in payments}
     people = {shift.opened_by, *(m.created_by for m in movements)}
@@ -311,7 +345,7 @@ def shift_report(
             pay.amount
             for o in taken
             if o.id not in in_sales
-            for pay in counted_payments_of(shift, [o])
+            for pay in counted_payments_of(shift, [o], shifts=known.values())
         ),
         sales_paid_elsewhere=sum(
             pay.amount
@@ -320,5 +354,6 @@ def shift_report(
             if pay.reversal is None and pay.id not in in_money
         ),
         stray_payments=_strays(shift, ours, set(known)),
-        after_close=_after_close(shift, sold, taken),
+        after_close=_after_close(shift, sold, taken, known),
+        paid_into_closed=_paid_into_closed(shift, taken, known),
     )
