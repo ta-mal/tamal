@@ -1,6 +1,7 @@
-# 03 - Tamal API contract (v0.4)
+# 03 - Tamal API contract (v0.5)
 
-Date: 2026-12-02. Status: **proposed, v0.4** (`API_VERSION` 0.4.0). The POS half was drafted
+Date: 2026-12-02. Status: **proposed, v0.5** (`API_VERSION` 0.5.0; v0.5, 2026-12-08: a device
+pairs by scanning a QR, section 5.8). The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
 
@@ -111,6 +112,7 @@ tenant's row answers `404`, not `403`.
 | 409 | `conflict` | A rule was broken (confirming a purchase with unmatched lines) |
 | 409 | `idempotency_conflict` | Same `Idempotency-Key`, different body (for a push: different documents) |
 | 409 | `pairing_code_used` | Another device already paired with this code |
+| 409 | `device_id_taken` | This device id is paired to another location or restaurant |
 | 410 | `pairing_code_expired` | The pairing code is too old |
 | 402 | `plan_limit_reached` | The plan's photo captures for the month are used up |
 | 413 | `payload_too_large` | A push over 1 MiB (section 5.2) |
@@ -232,7 +234,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 |---|---|---|---|
 | GET | `/v1/devices` | List paired devices | `devices.manage` |
 | POST | `/v1/devices/pair` | Trade a pairing code for a device token | `pairing code` |
-| POST | `/v1/devices/pairing-codes` | Create a code to pair a new device | `devices.manage` |
+| POST | `/v1/devices/pairing-codes` | Create a pairing QR for a new device | `devices.manage` |
 | POST | `/v1/devices/pairing-codes/lookup` | See what a pairing code is for, without spending it | `pairing code` |
 | DELETE | `/v1/devices/{id}` | Un-pair a device | `devices.manage` |
 | GET | `/v1/staff` | List staff | `staff.manage` |
@@ -1078,15 +1080,25 @@ default:
 
 ### 5.8 Pairing a device
 
-A manager creates a code in the back office (`POST /v1/devices/pairing-codes`): six digits,
-good for 10 minutes and for one device. The person holding the new device types it.
+A manager creates a pairing QR on their phone (`POST /v1/devices/pairing-codes`, with the
+location and the new device's name): a one-time token, good for 5 minutes and for one device,
+named on the phone. The new device scans it; nobody types it.
 
-1. **Look.** `POST /v1/devices/pairing-codes/lookup` with the code answers the restaurant
-   (`tenant`), the `location` and when the code expires, and spends nothing. The app shows
-   "Taquería El Güero, Centro" and the person confirms, or stops because it is the wrong
-   place.
+**The token and the QR.** The code is `tamal_pair_` + 43 base64url characters (32 random
+bytes), the same shape as a device token. The answer's `qr_text` is the exact text to draw:
+`https://tamal.app/p#<code>`. It carries no server address (the app keeps its own, so a printed
+fake QR cannot send a tablet to another server) and no location (the server knows it from the
+token). The token sits after `#`, which a phone's camera never sends to a server. The app's
+scanner accepts only this prefix and this shape, and anything else gets "Ese código no es de
+Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does not cancel an older one; each expires on its own.
+
+1. **Look (optional).** `POST /v1/devices/pairing-codes/lookup` with the code answers the
+   restaurant (`tenant`), the `location` and when the code expires, and spends nothing. The
+   app may show "Taquería El Güero, Centro" and ask to confirm, or show the place and pair at
+   once.
 2. **Pair.** `POST /v1/devices/pair` with the code, the id the device made for itself, its
-   name, platform and app version. The answer (`PairResponse`) has the `device` (with its
+   platform and app version. The device's name now comes from the code; `name` in the request
+   is optional and ignored. The answer (`PairResponse`) has the `device` (with its
    `folio_prefix`), the `tenant`, the `location`, the `device_token` and the
    `verifier_key_b64`. The token and the key go into the protected store.
 3. **Snapshot.** `GET /v1/pos/snapshot`, which also names the `tenant`.
@@ -1104,18 +1116,21 @@ Another `device_id` with that code gets `409 pairing_code_used`. This is why pai
 
 | Status | `code` | The app says |
 |---|---|---|
-| 404 | `pairing_code_invalid` | That code is not valid. |
+| 404 | `pairing_code_invalid` | That code is not valid: ask the manager for another. |
 | 410 | `pairing_code_expired` | That code is too old: ask for another. |
 | 409 | `pairing_code_used` | That code was already used: ask for another. |
+| 409 | `device_id_taken` | Nothing: this tablet was set up elsewhere, so the app makes a new `device_id` and tries again with the same code, which is not spent. No person is involved. Only `pair` answers it. |
 | 429 | `rate_limited` | Too many tries: wait (the answer's `Retry-After` says how long). |
-| 422 | `validation_error` | Not six digits, or the request is malformed: a bug in the app. |
+| 422 | `validation_error` | Not a Tamal pairing token, or the request is malformed: a bug in the app. |
 
-**A limit on wrong codes.** Six digits and no login would let anyone try them all. After 5
-wrong codes in 10 minutes from one network address, both calls answer `429` with
-`Retry-After` until the oldest of those failures is 10 minutes old, also for a right code.
-The real server adds a ceiling on wrong codes for all addresses together, so that many
-addresses cannot share the work. Five and ten minutes are the mock's `PAIRING_ATTEMPTS` and
-`PAIRING_WINDOW`.
+**A limit on wrong codes.** A token cannot be guessed (2^256 values). The limit bounds junk
+load and makes probing visible: after 5 unknown codes (`pairing_code_invalid`) in 10 minutes
+from one network address, both calls answer `429` with `Retry-After` until the oldest of those
+failures is 10 minutes old, also for a right code. Only unknown codes count: an expired or used
+one was a real token (a person scanning an old QR), and a malformed one is a `422` that is not
+counted. The real server adds a ceiling on wrong codes for all addresses together, which holds
+back only addresses that already have a wrong code. Five and ten minutes are the mock's
+`PAIRING_ATTEMPTS` and `PAIRING_WINDOW`.
 
 **The folio prefix** is 1 to 6 capital letters or digits (`^[A-Z0-9]{1,6}$`), unique in the
 location and never reused. The model enforces the form, so an app never has to refuse a
@@ -1161,8 +1176,10 @@ device stays in `GET /v1/devices` with `revoked_at` until then.
   ERP creates and updates echo and are forgotten.
 - The POS tables follow this contract (`02-data-model.md` section 3; the whole schema on one
   page in 3.7, how secrets are kept in 3.6). They include the stores of pairing tries, PIN
-  session tokens and push keys. The pairing, session, push, pull and snapshot endpoints are
-  not built; section 5.5 says what they do with the sync numbers.
+  session tokens and push keys. Pairing and PIN sessions are not built; section 5.5 says what
+  the sync endpoints do with the sync numbers.
+- **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
+  USB webcam until #319 decides another way.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**
   `import_purchase_cfdi`, `import_purchase_photo` and `upload_file` each create something and
   take no key, so a retry after a lost answer makes a second draft purchase, spends a second

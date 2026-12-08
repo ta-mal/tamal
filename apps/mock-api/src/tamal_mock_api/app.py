@@ -98,8 +98,9 @@ DEV_FLAG = "TAMAL_ENV"
 
 def require_development(environ: Mapping[str, str] = os.environ) -> None:
     """Refuse to serve outside development. The mock's device tokens, pairing codes
-    (`482913` always pairs) and signing secret are fixed and written in its source, so anyone
-    could act as any device of a mock that is reachable from outside a developer's machine."""
+    (`devices.ALWAYS_PAIRS` always pairs) and signing secret are fixed and written in its
+    source, so anyone could act as any device of a mock that is reachable from outside a
+    developer's machine."""
     if environ.get(DEV_FLAG) != "development":
         raise RuntimeError(
             f"The Tamal mock API runs only in development: start it with {DEV_FLAG}=development. "

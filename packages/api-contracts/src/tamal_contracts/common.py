@@ -159,6 +159,7 @@ class ErrorCode(StrEnum):
     pairing_code_invalid = "pairing_code_invalid"
     pairing_code_expired = "pairing_code_expired"
     pairing_code_used = "pairing_code_used"
+    device_id_taken = "device_id_taken"  # the device id is paired to another place
     unavailable = "unavailable"
     internal = "internal"
 

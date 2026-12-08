@@ -88,7 +88,7 @@ Every table has `id`, `tenant_id`, `created_at`, `updated_at`, `version` and a u
 | `modifier_option_effect` | T | `option_id`, `ingredient_id`, `qty_delta numeric(18,6)` (base unit, signed, not zero). Unique `(tenant_id, option_id, ingredient_id)`. |
 | `menu_item_modifier_group` | T | `menu_item_id`, `group_id`, `sort_order`. Unique `(tenant_id, menu_item_id, group_id)`. |
 | `pos_device` | L + `devices.manage` | `location_id`, `name`, `platform`, `app_version`, `folio_prefix` (1 to 6 capitals or digits; unique per location and never reused, not even after the device is un-paired), `token_hash` (SHA-256 of the bearer token, hex; unique across tenants because the backend finds the device by it), `paired_by` (to `app_user`), `paired_at`, `last_seen_at`, `revoked_at`, `verifier_key_salt` (32 bytes, new at each pairing with a new code) and `verifier_key_version`: what the device's verifier key is derived from; the key itself is not stored (3.6). `id` is the id the device generated. `token_hash` and the two `verifier_key_*` columns are not selectable by `authenticated`. `id`, `tenant_id` and `location_id` never change and the backend never deletes a device (un-pairing sets `revoked_at`; it has no TRUNCATE either), so a device id stays with the place it was first paired to; a tablet moved to another location pairs there under a new id (TM-274). |
-| `device_pairing_code` | X | `location_id`, `code_hash` (a keyed hash, hex: 3.6), `expires_at`, `used_at`, `device_id` (the device that used it, set with `used_at`; a device of the code's own location: the key is `(tenant_id, location_id, device_id)`), `created_by` (to `app_user`). Until it expires, the device that used a code can pair with it again (a lost answer) and no other can. So a used code stays alive, and every stored code is unique across tenants (pairing has only the code, no tenant): the backend deletes expired codes when it makes a new one, and picks another code when the insert still collides. |
+| `device_pairing_code` | X | `location_id`, `code_hash` (the SHA-256 of the pairing token, hex: 3.6; contract v0.5), `device_name` (the name the manager gives on the phone, up to 120 characters; the column comes with the pairing endpoints' migration), `expires_at`, `used_at`, `device_id` (the device that used it, set with `used_at`; a device of the code's own location: the key is `(tenant_id, location_id, device_id)`), `created_by` (to `app_user`). Until it expires, the device that used a code can pair with it again (a lost answer) and no other can. So a used code stays alive, and every stored code is unique across tenants (pairing has only the code, no tenant): the backend deletes expired codes when it makes a new one, and picks another code when the insert still collides. |
 | `device_pairing_failure` | X | `address` (a keyed hash of the caller's network address), `failed_at`. One row per wrong pairing code; no tenant, because a wrong code belongs to none. `app.pairing_wait(address)` answers how many seconds the address must wait (0: go) and locks the address until commit; `app.pairing_failed` and `app.pairing_succeeded` record the outcome. Five wrong codes in ten minutes per address. When all addresses together have 200 in the window, an address with any wrong code waits until its own leave the window or the count drops, and an address with none still goes: a flood cannot stop a restaurant from pairing (TM-272). The count of all addresses is read under a lock, one caller at a time. Each number is an argument with that default. |
 
 The existing `modifier_link` (an item used as a modifier of another item) stays for imported
@@ -365,7 +365,7 @@ server secret that is never in the database** turns them back into what the back
 |---|---|---|
 | A device's token (32 random bytes) | Only the device | `pos_device.token_hash`: its SHA-256. A new token replaces it when the device pairs again. |
 | A PIN session's token (32 random bytes, minutes long) | Only the device | `pos_session_token.token_hash`: its SHA-256, with `expires_at`. |
-| A pairing code (6 digits, 10 minutes) | The manager and the new device | `device_pairing_code.code_hash`: a keyed hash. A plain hash of six digits is undone by trying a million values. |
+| A pairing token (32 random bytes, 5 minutes, shown as a QR) | The manager's phone and the new device | `device_pairing_code.code_hash`: its SHA-256, like a device token. 32 random bytes cannot be found by trying values, so no key is needed. |
 | A device's **verifier key** (32 bytes) | The device, and the server each time it makes a verifier or checks a proof | Only `verifier_key_salt` and `verifier_key_version`. |
 | A person's **pin key** (PBKDF2 of the PIN, 32 bytes) | The server, for the same two things | `staff.pin_key_sealed`: the key encrypted by the backend. `pin_salt`, `pin_iterations` and `pin_digits` are in the clear; every paired device has them anyway. |
 | "Is this PIN already used here" | The server | `staff_location.pin_lookup`: a keyed hash of the PIN, keyed per location. |
@@ -414,7 +414,6 @@ and forms only.
 |---|---|
 | `staff.pin_key_sealed` | One version byte, a 12-byte nonce, then AES-256-GCM of the pin key under HMAC-SHA-256(secret, "tamal/pin-key-seal/v1"), with the tenant id and the staff id as associated data, so a sealed key copied to another person does not open: 61 bytes. The column refuses 32 bytes, the size of a bare key. |
 | `staff_location.pin_lookup` | HMAC-SHA-256(HMAC-SHA-256(secret, "tamal/pin-lookup/v1" + location id), the PIN's digits). |
-| `device_pairing_code.code_hash` | HMAC-SHA-256(HMAC-SHA-256(secret, "tamal/pairing-code/v1"), the code), in hex. |
 | `device_pairing_failure.address` | HMAC-SHA-256(HMAC-SHA-256(secret, "tamal/pairing-address/v1"), the address), in hex. |
 
 Sealing the pin key is OWASP's pepper, as encryption: "The pepper should be stored separately
@@ -434,9 +433,11 @@ check anyway that the device is still paired and the person still active: the ro
 check, and a signed token would add a signing key and could still only be ended by the same
 read. A device's token never expires (a founder's choice in the contract); un-pairing ends it.
 
-**The pairing code** is short, so it is single-use for all but its own device, expires, and
-wrong tries are limited: "Single use and expire after an appropriate period" and "Implement
-appropriate protection to prevent users from brute-forcing tokens ... such as rate limiting"
+**The pairing token** (contract v0.5) is 32 random bytes shown as a QR, so it cannot be
+guessed; it is still single-use for all but its own device, expires in 5 minutes, and unknown
+tokens are limited per address to bound junk and make probing visible: "Single use and expire
+after an appropriate period" and "Implement appropriate protection to prevent users from
+brute-forcing tokens ... such as rate limiting"
 ([Forgot Password Cheat
 Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)).
 
@@ -482,7 +483,7 @@ database.
 | `dining_area`, `dining_table` | The floor. | Session |
 | **Devices** | | |
 | `pos_device` | A paired tablet: its place, its folio prefix, the hash of its token, the salt of its verifier key. | Session with `devices.manage`, never by PIN, without the token hash and the salt |
-| `device_pairing_code` | A six-digit code to pair one device, as a keyed hash; remembers the device that used it. | Backend |
+| `device_pairing_code` | A one-time pairing token (a QR) for one named device, as a SHA-256; remembers the device that used it. | Backend |
 | `device_pairing_failure` | One row per wrong pairing code, to limit guessing. | Backend |
 | **Sales** | | |
 | `pos_order` | An order: folio, table, status, totals, flags, the clock of each fact that can change. | Session with `reports.read` |
