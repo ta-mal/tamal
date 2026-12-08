@@ -199,6 +199,15 @@ def test_errors_share_one_body() -> None:
     assert "HTTPValidationError" not in SPEC["components"]["schemas"]
 
 
+def test_health_lists_no_401_and_no_426() -> None:
+    """Contract sections 2 and 5.8: health needs no token and never answers `426`."""
+    listed = set(SPEC["paths"]["/v1/health"]["get"]["responses"])
+    assert not listed & {"401", "426"}, f"health lists {sorted(listed & {'401', '426'})}"
+    # Every other route keeps both.
+    other = SPEC["paths"]["/v1/me"]["get"]["responses"]
+    assert {"401", "426"} <= set(other)
+
+
 def test_me_follows_the_role() -> None:
     owner = client.get("/v1/me").json()
     waiter = client.get("/v1/me", headers={"Authorization": "Bearer mock-waiter"}).json()

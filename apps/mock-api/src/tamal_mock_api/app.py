@@ -92,6 +92,9 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 
+_NOT_FOR_HEALTH = ("401", "426")
+
+
 def _operation_id(route: APIRoute) -> str:
     return route.name
 
@@ -122,6 +125,11 @@ class _TamalApi(FastAPI):
     def openapi(self) -> dict[str, Any]:
         """The contract also carries the role table, so a client never copies it by hand."""
         schema = super().openapi()
+        # Health needs no token and never answers `426` (contract sections 2 and 5.8), so the
+        # generic responses every route gets must not list those two there.
+        health_responses = schema["paths"]["/v1/health"]["get"]["responses"]
+        for code in _NOT_FOR_HEALTH:
+            health_responses.pop(code, None)
         schema.setdefault(
             "x-role-permissions",
             {role.value: [p.value for p in permissions_of(role)] for role in Role},
