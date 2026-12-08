@@ -156,8 +156,8 @@ def _on_a_recorded_day[T](
     """Records the location's day, then runs `read` in a read-only `repeatable read` transaction
     whose first statement checks that the day recorded is the day it reads with."""
     _require_idle(conn)
-    # TODO: #148 rate-limits pulls per device at the route (each first read of a day may wait for
-    # the location's lock, up to LOCK_TIMEOUT, holding a connection).
+    # Each first read of a day may wait for the location's lock, up to LOCK_TIMEOUT, holding a
+    # connection: the route limits how often one tablet reads (`v1.pos_limits`, TM-330).
     for _ in range(_DAY_TRIES):
         _record_day(conn, tenant_id, location_id)
         with conn.transaction():
