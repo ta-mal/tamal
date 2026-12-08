@@ -131,7 +131,7 @@ def test_the_contract_is_v0_9() -> None:
 def test_the_contract_is_v0_10() -> None:
     """v0.10 (#377 to #380): a sale is decided when its order first ends, a closed shift lists
     what changed after its close, and a snapshot carries the shifts its payments name."""
-    assert API_VERSION == "0.10.1"
+    assert API_VERSION == "0.10.2"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

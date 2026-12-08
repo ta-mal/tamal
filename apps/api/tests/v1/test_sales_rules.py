@@ -43,10 +43,15 @@ def test_only_owner_admin_and_manager_act(who: WhoMay) -> None:
         assert r.act_refusal(role, pin=False, action=ACK, own=r.OWN_HOLD) is None
 
 
-@pytest.mark.parametrize("why", ["OWN_HOLD", "UNVERIFIED", "UNLINKED"])
-def test_who_may_clear_a_hold_the_manager_may_have_caused(who: WhoMay, why: str) -> None:
+@pytest.mark.parametrize(
+    ("why", "line"),
+    [("OWN_HOLD", "CANNOT_CLEAR_OWN_ES"), ("UNVERIFIED", "UNVERIFIED_ES"),
+     ("UNLINKED", "UNLINKED_ES")],
+)  # fmt: skip
+def test_who_may_clear_a_hold_the_manager_may_have_caused(who: WhoMay, why: str, line: str) -> None:
     own = getattr(r, why)
     assert own.code is ErrorCode.cannot_clear_own_hold
+    assert own.message_es == getattr(s, line)  # the contract's line (#347)
     mine = r.act_refusal(Role.manager, pin=False, action=CLEAR, own=own)
     assert mine is (own if who is WhoMay.ownerdate else None)
     assert r.act_refusal(Role.manager, pin=False, action=CLEAR, own=None) is None

@@ -98,29 +98,19 @@ ROLE_NOT_ALLOWED = Refusal(
 OWN_HOLD = Refusal(
     ErrorCode.cannot_clear_own_hold,
     "the hold came from a change the caller took part in",
-    # TODO: #347 the contract's reworded line ("una venta en la que participaste")
     s.CANNOT_CLEAR_OWN_ES,
     "own_hold",
-)
-# TODO: #347 move these two lines into the contract (tamal_contracts.sales_review).
-UNVERIFIED_ES = (
-    "No podemos confirmar quién hizo este cambio. Pide al dueño o a un administrador que lo "
-    "apruebe."
-)
-UNLINKED_ES = (
-    "No podemos confirmar si participaste en esta venta: tu cuenta todavía no está vinculada a "
-    "tu PIN de esta sucursal. Pide al dueño o a un administrador que la libere."
 )
 UNVERIFIED = Refusal(
     ErrorCode.cannot_clear_own_hold,
     "no PIN proves who did a change behind the hold: only an owner or admin clears it",
-    UNVERIFIED_ES,
+    s.UNVERIFIED_ES,
     "unverified",
 )
 UNLINKED = Refusal(
     ErrorCode.cannot_clear_own_hold,
     "the caller's account has no staff row at this location: taking part can't be ruled out",
-    UNLINKED_ES,
+    s.UNLINKED_ES,
     "unlinked",
 )
 DATE_OWNER_ONLY = Refusal(

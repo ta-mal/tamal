@@ -288,7 +288,8 @@ def _location(location_id: UUID | None) -> None:
 _FORBIDDEN_403 = (
     "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). "
     "`role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: "
-    "the hold came from the caller's own change. Who gets which is ERMO's open rule "
+    "the caller took part in the held order or cash shift, or that can't be ruled out (one "
+    "of the three lines of contract 5.9). Who gets which is ERMO's open rule "
     "(docs/decisions/pos-sync.md)."
 )
 _REVIEW_ERRORS: dict[int | str, dict[str, Any]] = {
