@@ -4,9 +4,10 @@ Date: 2026-12-02. Status: **proposed, v0.8** (`API_VERSION` 0.8.0; v0.5, 2026-12
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
-blank or over-long app version and a blank device name, section 5.8; v0.8, 2026-12-08: a push
-that brings another opening or another close of a stored shift raises `sync_conflict` on the
-shift, and the flag stays, sections 5.1 rule 6 and 5.2). The POS half was drafted
+blank or over-long app version and a blank device name, section 5.8; v0.8, 2026-12-08: a shift
+keeps every opening and close it received (`Shift.received`), one never seen before that
+differs holds the shift (`sync_conflict`) until a person clears it from the held list, and a
+cashier can recount, sections 5.1 rule 6, 5.2 and 5.9). The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
 
@@ -550,14 +551,31 @@ The details:
    events by `at`, then `id`; checks by `seq`. This is the line order the money rules use for
    ties. An id that appears twice in one document counts once (the first).
 6. **Shifts.** The opening (`device_id`, `opened_at`, `opened_by`, `opening_float`) is fixed
-   at creation: a later push of the shift with another opening keeps the first one and
-   raises `sync_conflict` on the shift. Of two closes the earliest stands; `status` follows
-   `close`. A later push that brings another close than the stored one (both have a close,
-   and they differ in anything) also raises `sync_conflict`, whichever close stands. A push
-   that still holds the shift open, or that brings the stored opening and close again, raises
-   nothing, and `business_date` is not compared (the server may have adjusted it). The flag
-   stays once raised (section 5.2). The cashier's count (`close`, with the expected cash the device computed)
-   is stored as sent; the server's own expected cash is in the shift report.
+   at creation: the first one is kept. Of two closes the earliest is kept; `status` follows
+   `close`. Since v0.8 nothing a device sends is lost: `received` (`ShiftReceived`, set by the
+   server, ignored on push) lists every opening and close the server received for the shift,
+   the kept ones too, each with the device whose push brought it (`device_id`; null for one
+   received before v0.8) and the server's clock (`received_at`); the amount is the opening's
+   `opening_float` or the close's `counted_cash`, in centavos. At most 20 are kept.
+   - A pushed opening or close that equals one already received is not new: a push that
+     still holds the shift open, or repeats what it had, raises nothing and is `unchanged`,
+     also after a person cleared the shift. Equal means the same facts: instants as instants,
+     `counted` in any order; `business_date` is not compared (the server may adjust it).
+   - A new one that differs from the kept one raises `sync_conflict` on the shift (section
+     5.2), whichever is kept, except a qualifying recount.
+   - **A recount**: after the close, a person with `pos.shift` counts the drawer again. The
+     device pushes the shift with a new close: a later `at`, that person in `by`, the new
+     count, and `recount_reason` (why; required). It stands, with no flag, only if that
+     person typed their PIN on the pushing device (section 5.7), holds `pos.shift`, and the
+     shift is neither held nor resolved with a count. Otherwise it is another close: it holds
+     the shift, and a person picks in the clearance (an unproven one also raises
+     `identity_unverified`). The kept close never changes: the recount is in `received`, and
+     the push's audit row shows it.
+   - **What stands** (the shift report, the held list): a person's `resolution` (section
+     5.9); else, while the shift is held, the kept opening and close; else the kept opening
+     and the latest recount, or the close. The cashier's count (`close`, with the expected cash
+     the device computed) is stored as sent; the server's own expected cash is in the shift
+     report.
 7. **Cash movements** are append-only: the first version of an id is the one, with the flags
    it got when it arrived. A mistake is a new `correction` that points at it.
 8. **Things that are not here yet.** A payment or a cash movement may point at a shift the
@@ -646,13 +664,13 @@ Everything else is stored and flagged:
 | `shift_closed` | happened | Cash arrived that the count of an already closed shift could not have had. |
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
-| `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order), or kept a shift's first opening and earliest close, and a person has to make it fit. |
+| `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
 is right again, and it never depends on who arrived first. One exception: `sync_conflict` on a
-shift stays like a flag that happened, because the stored shift cannot show the opening or
-the close it did not keep. Exactly when each one is raised:
+shift stays until a person clears it (section 5.9): a device that sends the kept value again
+does not make the other one go away. Exactly when each one is raised:
 
 - `totals_mismatch`: (a) the amounts on the pushed document are not what the money rules give
   for that same document. They are not compared with the merged document: a device that has
@@ -665,12 +683,13 @@ the close it did not keep. Exactly when each one is raised:
   `in_split: false`; two lines of one family that were both sent (section 5.1, rule 10).
   Each device may have been right about what it knew, and the money rules have nothing to
   report: this flag is for that.
-- `sync_conflict` on a shift: a push brought another opening, or another close, than the
-  stored shift (section 5.1, rule 6), in either order of arrival. The server keeps it once
-  raised (nothing in v0 clears it). The stored shift is held at its first opening and its
-  earliest close: a later push never rewrites them, and the shift report is summed from them
-  and carries the flag in `shift.flags`. A shift is no sales fact, so the flag holds no sales;
-  a manager compares the drawer with the report.
+- `sync_conflict` on a shift: a push brought an opening or a close the server had not
+  received, and it differs from the kept one (section 5.1, rule 6), in either order of
+  arrival; or a recount that does not qualify. The shift is held: it stays until a person
+  clears it from the held list (section 5.9), and the next new value holds it again. While
+  held, the report is summed from the last resolution, else from the kept opening and close,
+  and carries the flag in `shift.flags` and every value in `shift.received`. A shift is no
+  sales fact, so the flag holds no sales.
 - `unknown_menu_item`, `unknown_staff`, `permission_missing` look at the merged document.
   `permission_missing` covers what the permission table gives to `pos.void` (the void of a
   line that was sent, a payment reversal, a `cancelled` event), `pos.discount` (any discount)
@@ -1228,6 +1247,23 @@ Both answer `SalesReviewResult` (`outcome`, and `still_listed` when the order st
 for example `payments_differ` after a clearance). Both take an `Idempotency-Key`, so a retry
 after a lost answer gets the first answer instead of `409 not_held`. Both write an audit row,
 refusals too.
+
+**Held cash shifts** (since v0.8, #293). A shift held by `sync_conflict` (section 5.1 rule 6)
+is listed with the orders, by business date, as a `ShiftReviewItem`: `kind` `shift` (an
+order's row has `kind` `order`), `shift_id`, `status`, `reason` `held`, `held_because`
+`sync_conflict`, the `opening_float` and `counted_cash` that stand today, `received` (every
+opening and close the tablets sent, with the device and the time), `change_seq`, `action`
+`clear`, `can_act` / `cannot_act_es` and `why_es`. It is cleared through the same
+`POST /v1/sales/review/{order_id}/clear`, with the shift's id in the path and
+`{"change_seq": n, "shift": {"opening_float": 150000, "counted_cash": 150500, "reason": null}}`:
+the float and the count that stand from now on (`counted_cash` null for an open shift). Pick
+one a device sent, or enter another one with a `reason`; otherwise `422 validation_error`, as
+for a count on an open shift or none on a closed one. `shift` must be null for an order
+(`422`). The rest is as for an order: `409 version_conflict`, `409 not_held`, the same `403`s,
+the `Idempotency-Key`, and an audit row with both sides. The answer's `order_id` is the
+shift's id. The decision is stored in the shift's `resolution` and the flag goes; the next
+new value a device sends holds the shift again, and the resolution stands until the next
+clearance. No sales fact changes.
 
 **The Tamal start date** (cut-over date). Before it a location's Soft Restaurant data counts;
 from it on, its Tamal sales do. `GET /v1/sales/cutovers` lists every location's

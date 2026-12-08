@@ -105,6 +105,7 @@ import type {
   ModifierGroupUpdate,
   Order,
   PageAlert,
+  PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnotationNoneTypeRequiredTrueDiscriminatorKind,
   PageArea,
   PageCountSummary,
   PageDevice,
@@ -124,7 +125,6 @@ import type {
   PagePurchaseSummary,
   PageRecipe,
   PageRecurringExpense,
-  PageSalesReviewItem,
   PageShift,
   PageStaff,
   PageStation,
@@ -4295,7 +4295,7 @@ export type OperationTypes = {
     query: ListSalesReviewParams;
     body: never;
     headers: never;
-    response: PageSalesReviewItem;
+    response: PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnotationNoneTypeRequiredTrueDiscriminatorKind;
     error: ErrorResponse;
   };
   listShifts: {

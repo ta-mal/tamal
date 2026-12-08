@@ -26,10 +26,18 @@ def _fresh() -> Iterator[None]:
     REVIEW.reset()
 
 
-def _rows(headers: dict[str, str] = OWNER, **query: Any) -> list[s.SalesReviewItem]:
+def _items(headers: dict[str, str] = OWNER, **query: Any) -> list[s.ReviewItem]:
     answer = client.get("/v1/sales/review", params=query, headers=headers)
     assert answer.status_code == 200, answer.text
-    return Page[s.SalesReviewItem].model_validate(answer.json()).items
+    return Page[s.ReviewItem].model_validate(answer.json()).items
+
+
+def _rows(headers: dict[str, str] = OWNER, **query: Any) -> list[s.SalesReviewItem]:
+    return [row for row in _items(headers, **query) if isinstance(row, s.SalesReviewItem)]
+
+
+def _shifts(headers: dict[str, str] = OWNER, **query: Any) -> list[s.ShiftReviewItem]:
+    return [row for row in _items(headers, **query) if isinstance(row, s.ShiftReviewItem)]
 
 
 def _row(reason: s.ReviewReason, **query: Any) -> s.SalesReviewItem:
@@ -153,3 +161,52 @@ def test_setting_moving_and_removing_the_date() -> None:
             client.post(path, json={"change_seq": row.change_seq}, headers=OWNER)
     assert _set(None).status_code == 200
     assert _cutover().status is s.CutoverStatus.not_set
+
+
+# Held cash shifts (v0.8, #293) ------------------------------------------------------------------
+
+
+def _clear_shift(
+    row: s.ShiftReviewItem, shift: dict[str, Any] | None, seq: int | None = None
+) -> Any:
+    body = {"change_seq": row.change_seq if seq is None else seq, "shift": shift}
+    return client.post(f"/v1/sales/review/{row.shift_id}/clear", json=body, headers=OWNER)
+
+
+def test_a_held_shift_is_listed_with_every_value_the_tablets_sent() -> None:
+    (row,) = _shifts(location_id=LOC)
+    assert (row.kind, row.reason, row.held_because) == (
+        "shift",
+        s.ReviewReason.held,
+        s.HoldCause.sync_conflict,
+    )
+    assert row.action is s.ReviewAction.clear and row.can_act and row.why_es == s.WHY_SHIFT_ES
+    counts = {(r.device_id, r.close.counted_cash) for r in row.received if r.close}
+    assert len(counts) == 2 and len({device for device, _ in counts}) == 2
+    assert row.counted_cash in {count for _, count in counts}
+    manager = {"authorization": "Bearer mock-manager"}
+    assert _shifts(manager)[0].can_act  # a manager of the location may, as for an order (main)
+
+
+def test_a_held_shift_is_cleared_by_picking_a_value_or_entering_one_with_a_reason() -> None:
+    (row,) = _shifts()
+    honest = max(r.close.counted_cash for r in row.received if r.close)
+    pick = {"opening_float": row.opening_float, "counted_cash": honest}
+    assert _error(_clear_shift(row, None), 422) == "validation_error"  # an order's body
+    assert _error(_clear_shift(row, pick, row.change_seq + 1), 409) == "version_conflict"
+    entered = {**pick, "counted_cash": honest + 1}
+    assert _error(_clear_shift(row, entered), 422) == "validation_error"  # no reason
+    assert _error(_clear_shift(row, {**pick, "counted_cash": None}), 422) == "validation_error"
+    done = _clear_shift(row, {**entered, "reason": "Recontamos el cajón con el gerente."})
+    assert done.status_code == 200, done.text
+    answer = s.SalesReviewResult.model_validate(done.json())
+    assert (answer.order_id, answer.outcome) == (row.shift_id, s.ReviewOutcome.cleared)
+    assert _shifts() == []
+    assert _error(_clear_shift(row, pick), 409) == "not_held"
+
+
+def test_an_order_is_not_cleared_with_a_shift_decision() -> None:
+    held = _row(s.ReviewReason.held)
+    body = {"change_seq": held.change_seq, "shift": {"opening_float": 0, "counted_cash": 0}}
+    answer = client.post(f"/v1/sales/review/{held.order_id}/clear", json=body, headers=OWNER)
+    assert _error(answer, 422) == "validation_error"

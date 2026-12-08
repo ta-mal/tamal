@@ -36,7 +36,13 @@ from tamal_contracts.pos import (
     Shift,
     ShiftReport,
 )
-from tamal_pos_core.shifts import expected_cash_of, kitchen_voids, live_payments_of
+from tamal_pos_core.shifts import (
+    expected_cash_of,
+    kitchen_voids,
+    live_payments_of,
+    standing_count,
+    standing_float,
+)
 
 UNKNOWN_CASHIER = "?"
 """`cashier_name` of a person the server does not know (the mock prints the same)."""
@@ -89,6 +95,7 @@ def shift_report(
         if (mine := [pay for pay in payments if pay.method is method])
     ]
     expected = expected_cash_of(shift, sold, movements)
+    counted = standing_count(shift)
     people = {shift.opened_by, *(m.created_by for m in movements)}
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     if shift.close is not None:
@@ -118,7 +125,8 @@ def shift_report(
         voids_amount=voids_amount,
         by_method=by_method,
         cash_movements=movements,
+        opening_float=standing_float(shift),
         expected_cash=expected,
-        counted_cash=None if shift.close is None else shift.close.counted_cash,
-        difference=None if shift.close is None else shift.close.counted_cash - expected,
+        counted_cash=counted,
+        difference=None if counted is None else counted - expected,
     )

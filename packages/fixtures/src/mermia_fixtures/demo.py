@@ -470,6 +470,19 @@ OPEN_SHIFT = p.Shift(
     opening_float=t.OPENING_FLOAT,
     status=p.ShiftStatus.open,
     updated_at=t.SHIFT_OPENED_AT,
+    # What the server received (v0.8): the opening, from the shift's own tablet.
+    received=[
+        p.ShiftReceived(
+            device_id=DEVICE,
+            received_at=t.SHIFT_OPENED_AT,
+            opening=p.ShiftOpening(
+                device_id=DEVICE,
+                opened_at=t.SHIFT_OPENED_AT,
+                opened_by=BETO,
+                opening_float=t.OPENING_FLOAT,
+            ),
+        )
+    ],
 )
 CASH_MOVEMENTS = [
     p.CashMovement(

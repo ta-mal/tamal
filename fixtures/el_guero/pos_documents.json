@@ -13,7 +13,21 @@
    "status": "open",
    "close": null,
    "updated_at": "2026-12-01T11:30:00-06:00",
-   "flags": []
+   "flags": [],
+   "received": [
+    {
+     "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+     "received_at": "2026-12-01T11:30:00-06:00",
+     "opening": {
+      "device_id": "d926ad3f-bfe9-51ff-ab0e-478554b5c74a",
+      "opened_at": "2026-12-01T11:30:00-06:00",
+      "opened_by": "565e4a75-7913-5e04-9fa1-9de66a20a416",
+      "opening_float": 150000
+     },
+     "close": null
+    }
+   ],
+   "resolution": null
   }
  },
  {

@@ -51,6 +51,8 @@ from tamal_pos_core import (
     live_payments_of,
     merge_push,
     orders_of_open_shifts,
+    standing_count,
+    standing_float,
 )
 
 # What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
@@ -256,6 +258,7 @@ class PosState:
             if (mine := [pay for pay in payments if pay.method is method])
         ]
         expected = expected_cash_of(shift, orders, movements)
+        counted = standing_count(shift)  # since v0.8: a resolution or a recount may stand
         people = {shift.opened_by, *(m.created_by for m in movements)}
         people |= {m.authorized_by for m in movements if m.authorized_by is not None}
         if shift.close is not None:
@@ -277,9 +280,10 @@ class PosState:
             voids_amount=voids_amount,
             by_method=by_method,
             cash_movements=movements,
+            opening_float=standing_float(shift),
             expected_cash=expected,
-            counted_cash=None if shift.close is None else shift.close.counted_cash,
-            difference=None if shift.close is None else shift.close.counted_cash - expected,
+            counted_cash=counted,
+            difference=None if counted is None else counted - expected,
         )
 
 

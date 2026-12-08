@@ -2,8 +2,9 @@
 
 The mock serves a few example rows of the demo location, so a client can build the screens:
 a sale held for 1 centavo paid over its total, an order merged away while it still had a
-payment, its emptied twin to acknowledge, and a sale whose payments do not add up. Their
-orders are examples only (`GET /v1/orders/{id}` does not know them). It remembers what was
+payment, its emptied twin to acknowledge, a sale whose payments do not add up, and (v0.8)
+yesterday's cash shift that two tablets closed with different counts. Their orders and that
+shift are examples only (`GET /v1/orders/{id}` does not know them). It remembers what was
 cleared, acknowledged and set until it restarts.
 
 The two open rules (docs/decisions/pos-sync.md and data-model.md) are answered here as main
@@ -18,6 +19,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
+from tamal_contracts import pos as p
 from tamal_contracts import sales_review as s
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.identity import SessionKind
@@ -120,6 +122,35 @@ _BEFORE_CUTOVER = _Row(
 )
 
 
+def _received(device: UUID, minutes: int, counted: int | None) -> p.ShiftReceived:
+    at = dt.datetime.combine(_YESTERDAY, dt.time(23), tzinfo=dt.UTC) + dt.timedelta(minutes=minutes)
+    if counted is None:
+        opening = p.ShiftOpening(
+            device_id=device, opened_at=at, opened_by=demo.OPEN_SHIFT.opened_by,
+            opening_float=100000,
+        )  # fmt: skip
+        return p.ShiftReceived(device_id=device, received_at=at, opening=opening)
+    close = p.ShiftClose(
+        at=at, by=demo.OPEN_SHIFT.opened_by, counted_cash=counted, expected_cash=114600,
+        difference=counted - 114600,
+    )  # fmt: skip
+    return p.ShiftReceived(device_id=device, received_at=at, close=close)
+
+
+_OWN_TABLET, _OTHER_TABLET = demo.DEVICES[0].id, demo.DEVICES[-1].id
+# Yesterday's drawer: the other tablet sent an earlier close of 0.00, which is kept (the earliest
+# close), and the shift's own tablet the real count of 1,150.00.
+_HELD_SHIFT = (
+    demo.uid("review:shift"),
+    [
+        _received(_OWN_TABLET, 0, None),
+        _received(_OTHER_TABLET, 400, 0),
+        _received(_OWN_TABLET, 480, 115000),
+    ],
+)
+_SHIFT_SEQ = 12
+
+
 @dataclass
 class ReviewState:
     cutover: dt.date | None = None
@@ -199,6 +230,23 @@ def _item(row: _Row, caller: _Caller) -> s.SalesReviewItem:
     )
 
 
+def _shift_item(caller: _Caller) -> s.ShiftReviewItem:
+    shift_id, received = _HELD_SHIFT
+    return s.ShiftReviewItem(
+        shift_id=shift_id,
+        location_id=demo.LOC,
+        business_date=_YESTERDAY,
+        status=p.ShiftStatus.closed,
+        opening_float=100000,
+        counted_cash=0,  # the kept close, while it is held
+        received=received,
+        change_seq=_SHIFT_SEQ,
+        can_act=caller.may_act,
+        cannot_act_es=None if caller.may_act else caller.why_not_es,
+        why_es=s.WHY_SHIFT_ES,
+    )
+
+
 def _cutover(caller: _Caller) -> s.LocationCutover:
     day = REVIEW.cutover
     return s.LocationCutover(
@@ -250,6 +298,10 @@ _REVIEW_ERRORS: dict[int | str, dict[str, Any]] = {
         "show it again. `not_held` / `not_informational`: nothing to do with this row now "
         "(refresh the list).",
     },
+    422: {
+        "model": ErrorResponse,
+        "description": "`validation_error`: a shift's decision does not fit it (since v0.8).",
+    },
 }
 _CUTOVER_ERRORS: dict[int | str, dict[str, Any]] = {
     403: {"model": ErrorResponse, "description": _FORBIDDEN_403},
@@ -287,15 +339,23 @@ def list_sales_review(
     ] = False,
     limit: Limit = 100,
     cursor: CursorParam = None,
-) -> Page[s.SalesReviewItem]:
+) -> Page[s.ReviewItem]:
     _location(location_id)
+    rows: list[s.ReviewItem] = [_item(row, caller) for row in REVIEW.rows(include_before_cutover)]
+    if _HELD_SHIFT[0] not in REVIEW.done:
+        rows.append(_shift_item(caller))
     rows = [
-        _item(row, caller)
-        for row in REVIEW.rows(include_before_cutover)
+        row
+        for row in sorted(rows, key=_listed)
         if (start is None or row.business_date >= start)
         and (end is None or row.business_date <= end)
     ]
     return page(rows, limit, cursor)
+
+
+def _listed(row: s.ReviewItem) -> tuple[dt.date, UUID]:
+    """By business date, then id (an order's or a shift's)."""
+    return row.business_date, row.order_id if isinstance(row, s.SalesReviewItem) else row.shift_id
 
 
 def _row(order_id: UUID) -> _Row:
@@ -305,11 +365,50 @@ def _row(order_id: UUID) -> _Row:
     raise ApiError(404, ErrorCode.not_found, "order not found", "No lo encontramos.")
 
 
+def _invalid(message: str, message_es: str) -> ApiError:
+    return ApiError(422, ErrorCode.validation_error, message, message_es)
+
+
+def _clear_shift(body: s.SalesReviewDecision, caller: _Caller) -> s.SalesReviewResult:
+    """A held shift: the decision says which float and count stand (contract 5.9, v0.8)."""
+    shift_id, received = _HELD_SHIFT
+    _refuse_role(caller)
+    decision = body.shift
+    if decision is None:
+        raise _invalid("a shift is cleared with `shift`", "Elige el fondo y el corte que valen.")
+    if shift_id in REVIEW.done:
+        raise ApiError(
+            409, ErrorCode.not_held, "the shift is not held",
+            "Esta caja ya no está en revisión. Actualiza la lista.",
+        )  # fmt: skip
+    if body.change_seq != _SHIFT_SEQ:
+        raise ApiError(
+            409, ErrorCode.version_conflict, "the shift changed since it was listed",
+            "Esta caja cambió desde que la viste. Revísala otra vez.",
+        )  # fmt: skip
+    if decision.counted_cash is None:  # the example shift is closed
+        raise _invalid("a closed shift needs `counted_cash`", "Escribe el corte que vale.")
+    floats = {r.opening.opening_float for r in received if r.opening}
+    counts = {r.close.counted_cash for r in received if r.close}
+    sent = decision.opening_float in floats and decision.counted_cash in counts
+    if not sent and decision.reason is None:
+        raise _invalid(
+            "an amount no device sent needs `reason`",
+            "Ningún dispositivo mandó ese monto. Escribe por qué es el correcto.",
+        )
+    REVIEW.done.add(shift_id)
+    return s.SalesReviewResult(order_id=shift_id, outcome=s.ReviewOutcome.cleared)
+
+
 def _decide(
     order_id: UUID, body: s.SalesReviewDecision, caller: _Caller, action: s.ReviewAction
 ) -> s.SalesReviewResult:
+    if action is s.ReviewAction.clear and order_id == _HELD_SHIFT[0]:
+        return _clear_shift(body, caller)
     row = _row(order_id)
     _refuse_role(caller)
+    if body.shift is not None:
+        raise _invalid("`shift` is only for a shift", "Esta venta no es una caja.")
     if row.order_id in REVIEW.done or s.ACTION_OF.get(row.reason) is not action:
         if action is s.ReviewAction.clear:
             raise ApiError(
@@ -342,7 +441,10 @@ def _decide(
     "/review/{order_id}/clear",
     summary="Clear a held sale",
     description="Approves the order as the person saw it (`change_seq`); its sales are then "
-    "counted as it is now. The order's next flagged change is held again." + _ROLE_LINE,
+    "counted as it is now. The order's next flagged change is held again. Since v0.8 a held "
+    "cash shift (a `shift` row) is cleared here too: its id in the path and `shift` in the "
+    "body, the float and count that stand (`422 validation_error` when they do not fit the "
+    "shift, or an amount no device sent comes without a `reason`)." + _ROLE_LINE,
     responses=_REVIEW_ERRORS,
     **perm(P.reports_read),
 )

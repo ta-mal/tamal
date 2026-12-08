@@ -16,6 +16,7 @@ from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome, PushRequest, as_json
 from tamal_pos_core import StoredDocuments, business_date, merge_push, merge_shift
 from tamal_pos_core.shift_report import shift_report
+from tamal_pos_core.shift_values import opening_of
 
 CONFLICT = [SyncFlag.sync_conflict]
 OWNER_TABLET, HOSTILE_TABLET = UUID(int=20), UUID(int=21)
@@ -42,7 +43,11 @@ def test_another_opening_is_flagged_and_the_first_one_is_kept(other: dict[str, A
     merged = merge_shift(first, later, CTX)
     assert merged.result.outcome is PushOutcome.merged
     assert merged.result.flags == CONFLICT
-    assert merged.document == first.model_copy(update={"updated_at": at(10), "flags": CONFLICT})
+    kept = first.model_copy(update={"updated_at": at(10), "flags": CONFLICT})
+    assert merged.document is not None
+    assert merged.document.model_copy(update={"received": []}) == kept
+    # round 2: the other opening is not lost, it is in `received` (test_shift_values.py)
+    assert [r.opening for r in merged.document.received] == [opening_of(later)]
     # the other order of arrival: the other opening is kept, and the flag is the same
     assert _merged(later, first).flags == CONFLICT
 
@@ -52,7 +57,11 @@ def test_another_close_is_flagged_and_the_earliest_close_stands() -> None:
     late = shift(t=20, close=shift_close(20, 99999, by=MANAGER))
     one_way = _merged(_merged(None, early), late)
     other_way = _merged(_merged(None, late), early)
-    assert one_way == other_way
+    # the same shift and the same values received; who brought each first is not the point here
+    assert one_way.model_copy(update={"received": []}) == other_way.model_copy(
+        update={"received": []}
+    )
+    assert [r.close for r in one_way.received if r.close] == [early.close, late.close]
     assert one_way.close == early.close and one_way.flags == CONFLICT
     # a close at the same instant that differs only in the count is another close too
     recount = shift(t=10, close=shift_close(10, 150001))

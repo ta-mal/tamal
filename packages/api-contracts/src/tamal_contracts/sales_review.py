@@ -18,13 +18,14 @@ models carry either answer without a change:
 
 import datetime as dt
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import Field, model_validator
 
 from tamal_contracts.common import Model, NonNegativeCents
-from tamal_contracts.pos import OrderStatus
+from tamal_contracts.common import NoteText as Note
+from tamal_contracts.pos import OrderStatus, ShiftReceived, ShiftStatus
 
 ChangeSeq = Annotated[
     int,
@@ -113,10 +114,20 @@ def why_es(reason: ReviewReason, held_because: HoldCause | None = None) -> str:
     return WHY_ES[held_because if held_because is not None else reason]
 
 
+WHY_SHIFT_ES = (
+    "Las tabletas mandaron otro fondo inicial u otro corte para esta caja. Revisa los montos y "
+    "elige el correcto."
+)
+"""`why_es` of a `shift` row (since v0.8)."""
+
+
 class SalesReviewItem(Model):
     """One POS order whose sales facts are held, not whole, or worth a look
     (`GET /v1/sales/review`). Sorted by business date, then order id."""
 
+    kind: Literal["order"] = Field(
+        default="order", description="Since v0.8 the list also has `shift` rows."
+    )
     order_id: UUID
     location_id: UUID
     business_date: dt.date
@@ -172,10 +183,72 @@ class SalesReviewItem(Model):
         return self
 
 
+class ShiftReviewItem(Model):
+    """A cash shift held because devices sent another opening or close (`sync_conflict`,
+    since v0.8, #293). Listed with the orders in `GET /v1/sales/review`, by business date;
+    cleared through the same `clear`, with `SalesReviewDecision.shift`. Every value a device
+    sent is in `received`, with who pushed it and when."""
+
+    kind: Literal["shift"] = "shift"
+    shift_id: UUID
+    location_id: UUID
+    business_date: dt.date
+    status: ShiftStatus
+    reason: Literal[ReviewReason.held] = ReviewReason.held
+    held_because: Literal[HoldCause.sync_conflict] = HoldCause.sync_conflict
+    opening_float: NonNegativeCents = Field(
+        description="The float that stands today: the last resolution's, else the kept one."
+    )
+    counted_cash: NonNegativeCents | None = Field(
+        description="The count that stands today, the same way. Null: the shift is open."
+    )
+    received: list[ShiftReceived] = Field(
+        description="Every opening and close the server received for the shift."
+    )
+    change_seq: ChangeSeq
+    action: Literal[ReviewAction.clear] = ReviewAction.clear
+    can_act: bool = Field(description="As `SalesReviewItem.can_act`.")
+    cannot_act_es: SpanishText | None = Field(
+        default=None, description="Why the caller may not. Set exactly when `can_act` is false."
+    )
+    why_es: SpanishText = Field(description="Why it is in the list, in plain Spanish.")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if (self.cannot_act_es is not None) != (not self.can_act):
+            raise ValueError("cannot_act_es is set exactly when can_act is false")
+        if (self.status is ShiftStatus.open) != (self.counted_cash is None):
+            raise ValueError("counted_cash is null exactly when the shift is open")
+        return self
+
+
+ReviewItem = Annotated[SalesReviewItem | ShiftReviewItem, Field(discriminator="kind")]
+"""One row of `GET /v1/sales/review` (since v0.8): an order or a shift, told apart by `kind`."""
+
+
+class ShiftDecision(Model):
+    """What a person decides for a held shift: the float and the count that stand. Pick one
+    of the values in `ShiftReviewItem.received`, or enter another one with a `reason`."""
+
+    opening_float: NonNegativeCents
+    counted_cash: NonNegativeCents | None = Field(
+        description="Required for a closed shift; null for an open one (`422` otherwise)."
+    )
+    reason: Note | None = Field(
+        default=None,
+        description="Required when an amount is none a device sent (`422` otherwise).",
+    )
+
+
 class SalesReviewDecision(Model):
     """The body of a clear or an acknowledge: the version of the order the person saw."""
 
     change_seq: ChangeSeq
+    shift: ShiftDecision | None = Field(
+        default=None,
+        description="Since v0.8: set exactly to clear a `shift` row; the path then carries "
+        "the shift's id. Null for an order.",
+    )
 
 
 class ReviewOutcome(StrEnum):
