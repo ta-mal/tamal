@@ -55,16 +55,22 @@ def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
 
 
 def counted(shift: Shift, payment: Payment) -> bool:
-    """Whether a payment that names `shift` is in its money: it is live, or it was reversed
-    after the shift's close, so it was in the drawer the cashier counted (since v0.10, #377:
-    the refund is listed in the report's `after_close` instead)."""
+    """Whether a payment that names `shift` is in its money (since v0.10, #377): it was taken
+    by the shift's close, if it closed, and it is live or was reversed after that close. So a
+    closed shift's money is what its cashier counted: a refund after the close stays in it, a
+    payment taken after the close is in none of it (the report's `after_close` lists both;
+    contract 03 section 5.5 rule 3)."""
+    close = shift.close
+    if close is not None and payment.created_at > close.at:
+        return False
     if payment.reversal is None:
         return True
-    return shift.close is not None and payment.reversal.at > shift.close.at
+    return close is not None and payment.reversal.at > close.at
 
 
 def counted_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
-    """The payments in the shift's money: its live ones, and those reversed after its close."""
+    """The payments in the shift's money: those taken by its close (all, while it is open),
+    live or reversed after the close (`counted`)."""
     return [
         payment
         for order in orders
@@ -77,8 +83,9 @@ def expected_cash_of(
     shift: Shift, orders: Iterable[Order], cash_movements: Iterable[CashMovement]
 ) -> int:
     """What should be in the drawer: the opening float, plus the counted cash payments
-    (amount and tip; `counted_payments_of`), plus what came in, minus what went out and what
-    was withdrawn, plus the signed effect of the corrections. Orders and movements of other
+    (amount and tip; `counted_payments_of`: none taken after a close), plus what came in,
+    minus what went out and what was withdrawn, plus the signed effect of the corrections.
+    Orders and movements of other
     shifts are ignored."""
     cash = sum(
         payment.amount + payment.tip

@@ -704,11 +704,13 @@ class StrayPayment(Model):
 class AfterCloseKind(StrEnum):
     """What happened after a shift's close to what its report counts (since v0.10, #377)."""
 
+    closed = "closed"  # an order whose sale is the shift's first ended (closed) after the close
     reopened = "reopened"  # an order whose sale is the shift's was reopened
     cancelled = "cancelled"  # an order whose sale is the shift's was cancelled
     voided = "voided"  # a line of such an order was voided after a station got it
     refunded = "refunded"  # a payment of the shift was reversed; it stays in its money
-    paid = "paid"  # a payment into the shift was taken after its close
+    paid = "paid"  # a payment into the shift, or for a sale of the shift, taken after the close;
+    # in no money of the closed shift (contract 03 section 5.5 rule 3)
 
 
 class AfterClose(Model):
@@ -733,8 +735,8 @@ class ShiftReport(Model):
     shift a sale counts in"), while the money (tips, `by_method`, the expected cash) is each
     shift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference.
     Since v0.10 (#377) the sale is decided when the order first ends and never moves; a
-    payment reversed after the shift's close stays in its money, and `after_close` lists every
-    change after the close."""
+    payment reversed after the shift's close stays in its money, a payment taken after it is
+    in none of its money, and `after_close` lists every change after the close."""
 
     shift: Shift
     location_name: Name = Field(description="The location of the shift, as printed.")
@@ -777,12 +779,14 @@ class ShiftReport(Model):
         description="Since v0.9: live payments of this shift (`amount`, without tips) for "
         "orders whose sale is not in `net_sales`: closed in another shift, still open, or "
         "cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed "
-        "after the shift's close counts here and in the money as live.",
+        "after the shift's close counts here and in the money as live, and one taken after "
+        "the close does not.",
     )
     sales_paid_elsewhere: NonNegativeCents = Field(
         default=0,
         description="Since v0.9: live payments of other shifts (`amount`) for the orders in "
-        "`net_sales`. Not in `by_method` nor the expected cash.",
+        "`net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this "
+        "shift's own live payments taken after its close, which are in none of its money.",
     )
     stray_payments: list[StrayPayment] = Field(
         default=[],
@@ -792,8 +796,9 @@ class ShiftReport(Model):
     )
     after_close: list[AfterClose] = Field(
         default=[],
-        description="Since v0.10 (#377): what changed after the shift's close, by `at`: a "
-        "reopen, cancel or kitchen void of an order whose sale is the shift's, a payment of "
-        "the shift reversed (kept in the money above, as counted) or taken after the close. "
+        description="Since v0.10 (#377): what changed after the shift's close, by `at`: the "
+        "first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; "
+        "a payment of the shift reversed (kept in the money above, as counted); a payment "
+        "taken after the close into the shift or for one of its sales (in none of its money). "
         "Empty while the shift is open.",
     )

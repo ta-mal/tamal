@@ -158,24 +158,116 @@ def test_a_reopen_after_the_close_keeps_the_sale_and_is_listed() -> None:
     assert (a.expected_cash, a.sales_paid_elsewhere) == (before.expected_cash, 5000)
     assert a.after_close == [
         p.AfterClose(kind=p.AfterCloseKind.reopened, at=at(40), order_id=first.id,
-                     folio=first.folio, amount=0)
+                     folio=first.folio, amount=0),
+        p.AfterClose(kind=p.AfterCloseKind.paid, at=at(45), order_id=first.id,
+                     folio=first.folio, payment_id=again.payments[1].id, amount=5000),
     ]  # fmt: skip
     b = _report(B, [again])
     assert (b.net_sales, b.paid_not_in_sales, b.orders_closed) == (0, 5000, 0)
 
 
-def test_a_payment_into_a_closed_shift_after_its_close_is_listed() -> None:
+def _cancelled(doc: p.Order, t: float, device: int) -> p.Order:
+    """`doc` cancelled at second `t` on `device`."""
+    ending = event(50 + int(t), "cancelled", t=t, device=device)
+    return edit(
+        doc, t, status=p.OrderStatus.cancelled, cancelled_at=at(t), events=[*doc.events, ending]
+    )
+
+
+def _reopened_and_paid_into_b(doc: p.Order, amount: int, **changes: Any) -> p.Order:
+    """Device 1 reopens `doc` at 40, takes `amount` cash into B at 45 and closes it at 46."""
+    pay = payment(1, amount, method="cash", t=45, device=1, shift_id=B.id)
+    return _closed(
+        doc, 46, 1, event(2, "reopened", t=40, device=1),
+        payments=[*doc.payments, pay], reopen_count=doc.reopen_count + 1, **changes,
+    )  # fmt: skip
+
+
+def test_an_order_cancelled_unpaid_then_paid_in_another_shift_stays_where_it_first_ended() -> None:
+    """50.00 cancelled at 15 on device 0 (A's), with no payment; then reopened, paid 50.00 cash
+    into B at 45 and closed. Fixed when it first ended: A keeps the ticket, B keeps the cash."""
+    dropped = _cancelled(order([line(1, 5000)]), 15, 0)
+    assert sale_shift_id(dropped, SHIFTS) == A.id
+    before = _report(A, [dropped])
+    assert (before.orders_cancelled, before.orders_closed, before.after_close) == (1, 0, [])
+    paid = _reopened_and_paid_into_b(dropped, 5000)
+    assert sale_shift_id(paid, SHIFTS) == A.id  # not B: the payment came after the first end
+    a = _report(A, [paid])
+    assert (a.orders_cancelled, a.orders_closed, a.orders_reopened, a.net_sales) == (0, 1, 1, 5000)
+    # A's count stands: the 50.00 is B's cash, so it is paid elsewhere, and both are listed
+    assert (a.expected_cash, a.difference, a.by_method) == (150000, 8000, [])
+    assert a.sales_paid_elsewhere == 5000
+    assert a.after_close == [
+        p.AfterClose(kind=p.AfterCloseKind.reopened, at=at(40), order_id=paid.id,
+                     folio=paid.folio),
+        p.AfterClose(kind=p.AfterCloseKind.paid, at=at(45), order_id=paid.id,
+                     folio=paid.folio, payment_id=paid.payments[0].id, amount=5000),
+    ]  # fmt: skip
+    b = _report(B, [paid])
+    assert (b.orders_closed, b.net_sales, b.paid_not_in_sales) == (0, 0, 5000)
+    assert b.expected_cash == 150000 + 5000  # cash is physical: in the drawer that took it
+    assert sum(_report(s, [paid]).net_sales for s in SHIFTS) == 5000
+
+
+def test_a_whole_courtesy_reopened_and_paid_in_another_shift_stays_where_it_first_ended() -> None:
+    gift = _closed(_courtesy(1), 15, 0)  # total 0, a courtesy of 5000, in A
+    assert sale_shift_id(gift, SHIFTS) == A.id
+    paid = _reopened_and_paid_into_b(gift, 3000, lines=[*gift.lines, line(2, 3000, t=41, device=1)])
+    assert sale_shift_id(paid, SHIFTS) == A.id
+    a = _report(A, [paid])
+    assert (a.orders_closed, a.courtesies, a.net_sales, a.sales_paid_elsewhere) == (
+        1, 5000, 3000, 3000,
+    )  # fmt: skip
+    assert [c.kind for c in a.after_close] == [p.AfterCloseKind.reopened, p.AfterCloseKind.paid]
+    assert (_report(B, [paid]).net_sales, _report(B, [paid]).paid_not_in_sales) == (0, 3000)
+
+
+def test_with_no_reopen_a_payment_stamped_after_the_end_is_a_clock_behind() -> None:
+    """Closed at 15 on device 0, its only payment stamped 45 into B: no reopen came between,
+    so device 1's clock is behind and the payment closed it (the sale is B's). With a reopen
+    at 40, a payment stamped at 35 still did; one stamped at 45 did not."""
+    behind = _closed(order([line(1, 5000)], payments=[
+        payment(1, 5000, t=45, device=1, shift_id=B.id)]), 15, 0)  # fmt: skip
+    assert sale_shift_id(behind, SHIFTS) == B.id
+    reopen = event(2, "reopened", t=40, device=1)
+    before_it = _closed(order([line(1, 5000)], payments=[
+        payment(1, 5000, t=35, device=1, shift_id=B.id)], events=[reopen]), 15, 0)  # fmt: skip
+    assert sale_shift_id(before_it, SHIFTS) == B.id
+    after_it = _closed(order([line(1, 5000)], payments=[
+        payment(1, 5000, t=45, device=1, shift_id=B.id)], events=[reopen]), 15, 0)  # fmt: skip
+    assert sale_shift_id(after_it, SHIFTS) == A.id
+
+
+def test_a_payment_into_a_closed_shift_after_its_close_is_listed_not_counted() -> None:
+    """3000 cash into A at 35, after A's count at 30, closed at 36. Contract 5.5 rule 3: the
+    difference never changes after the count. The cash is listed, not added to A's drawer."""
+    counted = _report(A, [])
+    assert (counted.expected_cash, counted.difference) == (150000, 8000)
     late = _closed(
         order([line(1, 3000)], payments=[payment(1, 3000, method="cash", t=35, shift_id=A.id)]),
         36,
         0,
     )
     a = _report(A, [late])
-    assert (a.net_sales, a.expected_cash) == (3000, 150000 + 3000)
+    assert (a.net_sales, a.expected_cash, a.difference) == (3000, 150000, 8000)
+    assert (a.by_method, a.tips, a.paid_not_in_sales, a.sales_paid_elsewhere) == ([], 0, 0, 3000)
     assert a.after_close == [
         p.AfterClose(kind=p.AfterCloseKind.paid, at=at(35), order_id=late.id, folio=late.folio,
-                     payment_id=late.payments[0].id, amount=3000)
+                     payment_id=late.payments[0].id, amount=3000),
+        p.AfterClose(kind=p.AfterCloseKind.closed, at=at(36), order_id=late.id,
+                     folio=late.folio),
     ]  # fmt: skip
+
+
+def test_an_order_paid_before_the_close_and_first_closed_after_it_is_listed() -> None:
+    """#383 (1): 50.00 card into A at 25, A counted at 30, the order closed at 40 -> A's sale,
+    a ticket A did not have when it was counted, so it is listed."""
+    late = _closed(order([line(1, 5000)], payments=[payment(1, 5000, t=25, shift_id=A.id)]), 40, 0)
+    a = _report(A, [late])
+    assert (a.orders_closed, a.net_sales, a.expected_cash) == (1, 5000, 150000)
+    assert a.after_close == [
+        p.AfterClose(kind=p.AfterCloseKind.closed, at=at(40), order_id=late.id, folio=late.folio)
+    ]
 
 
 # #378 ---------------------------------------------------------------------------------------

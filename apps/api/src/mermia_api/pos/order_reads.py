@@ -91,7 +91,8 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 
 # What `tamal_pos_core.shift_report` needs of one shift (contract 03 section 5.5, v0.10), a
 # superset it decides on: the location's orders (1) with a payment into the shift, (2) with no
-# payment into a shift of the location (none at all, or only strays, #379), of a business date at
+# payment into a shift of the location (none at all, or only strays, #379), or with a reopen (it
+# may have first ended with none, and been paid after, review M1 of #377), of a business date at
 # most a day from the shift's on either side (`NO_PAYMENT_DAYS`, #378): whether one ended while
 # the shift was open, and on which device, is decided in Python from its first end, (3) of its
 # business date with a live payment that names no shift of the location (#292); the shift's cash
@@ -111,10 +112,13 @@ with s as (
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.location_id = s.location_id
     and o.business_date between s.business_date - 1 and s.business_date + 1
-    and not exists (select 1 from public.pos_payment y
-                    join public.pos_shift z on z.tenant_id = y.tenant_id and z.id = y.shift_id
-                    where y.tenant_id = o.tenant_id and y.order_id = o.id
-                      and z.location_id = o.location_id)
+    and (not exists (select 1 from public.pos_payment y
+                     join public.pos_shift z on z.tenant_id = y.tenant_id and z.id = y.shift_id
+                     where y.tenant_id = o.tenant_id and y.order_id = o.id
+                       and z.location_id = o.location_id)
+         or exists (select 1 from public.pos_order_event e
+                    where e.tenant_id = o.tenant_id and e.order_id = o.id
+                      and e.kind = 'reopened'))
   union
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.location_id = s.location_id and o.business_date = s.business_date

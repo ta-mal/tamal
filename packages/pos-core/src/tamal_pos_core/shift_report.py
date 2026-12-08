@@ -20,8 +20,9 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
 - **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
 - **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.
 - **Money** (`tips`, `by_method`, `expected_cash`): the counted payments that name the shift
-  (live, or reversed after its close: `shifts.counted`), of the location's orders, whatever
-  shift their sale is in, and its cash movements (`expected_cash_of`). `paid_not_in_sales` and
+  (taken by its close, live or reversed after it: `shifts.counted`), of the location's
+  orders, whatever shift their sale is in, and its cash movements (`expected_cash_of`). A
+  payment taken after the close is in none of it (review M2 of #377). `paid_not_in_sales` and
   `sales_paid_elsewhere` say how far the money and the sales differ.
 - **Strays** (`stray_payments`): the live payments of the location's orders of the shift's
   business date that name no shift the caller knows of the location (#292). In no number.
@@ -52,6 +53,7 @@ from tamal_contracts.pos import (
     StrayPayment,
 )
 from tamal_pos_core.shifts import (
+    counted,
     counted_payments_of,
     expected_cash_of,
     kitchen_voids,
@@ -80,26 +82,40 @@ def counts_as_ticket(order: Order) -> bool:
     return lines or paid
 
 
+def _first_end(order: Order) -> tuple[dt.datetime, UUID, OrderEventKind] | None:
+    events = [e for e in order.events if e.kind in _ENDS]
+    if events:
+        first = min(events, key=lambda e: (e.at, e.id))
+        return first.at, first.device_id, first.kind
+    if order.status is OrderStatus.closed and order.closed_at is not None:
+        return order.closed_at, order.device_id, OrderEventKind.closed
+    if order.status is OrderStatus.cancelled and order.cancelled_at is not None:
+        return order.cancelled_at, order.device_id, OrderEventKind.cancelled
+    return None
+
+
 def first_end(order: Order) -> tuple[dt.datetime, UUID] | None:
     """When the order first ended, and the device that ended it: its earliest `closed` or
     `cancelled` event (then the lowest id); with none, `closed_at` or `cancelled_at` and the
     order's own device. None: it never ended (an open order that was never closed)."""
-    events = [e for e in order.events if e.kind in _ENDS]
-    if events:
-        first = min(events, key=lambda e: (e.at, e.id))
-        return first.at, first.device_id
-    if order.status is OrderStatus.closed and order.closed_at is not None:
-        return order.closed_at, order.device_id
-    if order.status is OrderStatus.cancelled and order.cancelled_at is not None:
-        return order.cancelled_at, order.device_id
-    return None
+    ended = _first_end(order)
+    return None if ended is None else (ended[0], ended[1])
 
 
-def _closing_payment(payments: list[Payment], instant: dt.datetime) -> Payment:
+def _closing_payment(order: Order, payments: list[Payment], instant: dt.datetime) -> Payment | None:
     """The closing payment when the order first ended at `instant`: of the payments taken by
-    then (all of them, if none was: a device clock behind), the latest one not reversed by
-    then, else the latest; by `created_at`, then the highest id."""
-    taken = [pay for pay in payments if pay.created_at <= instant] or payments
+    then, the latest one not reversed by then, else the latest; by `created_at`, then the
+    highest id. With none taken by then, a payment stamped later closed it only when no
+    reopen came between (a device clock behind): of those before the first reopen after
+    `instant` (all of them, with no reopen). None: the order first ended with no payment
+    (review M1 of #377: a later payment after a reopen never moves the sale)."""
+    taken = [pay for pay in payments if pay.created_at <= instant]
+    if not taken:
+        reopens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
+        until = min((t for t in reopens if t > instant), default=instant) if reopens else None
+        taken = [pay for pay in payments if until is None or pay.created_at < until]
+    if not taken:
+        return None
     live = [pay for pay in taken if pay.reversal is None or pay.reversal.at > instant]
     return max(live or taken, key=lambda pay: (pay.created_at, pay.id))
 
@@ -111,7 +127,7 @@ def sale_shift_id(order: Order, shifts: Iterable[Shift]) -> UUID | None:
     1. the shift of its closing payment then (`_closing_payment`), among its payments that
        name a shift of its location in `shifts`; a stray payment is never the closing one
        (#379);
-    2. with no such payment, the shift of its location (among `shifts`) open at that instant,
+    2. with no closing payment, the shift of its location (among `shifts`) open at that instant,
        of a business date at most a day from the order's on either side (#378): the one opened
        on the device that ended it, else one of the order's own business date, else the one
        opened first (then the lowest id).
@@ -124,8 +140,9 @@ def sale_shift_id(order: Order, shifts: Iterable[Shift]) -> UUID | None:
     instant, device = ended
     known = {s.id for s in shifts}
     paid = [pay for pay in order.payments if pay.shift_id in known]
-    if paid:
-        return _closing_payment(paid, instant).shift_id
+    closing = _closing_payment(order, paid, instant)
+    if closing is not None:
+        return closing.shift_id
     open_then = [
         s
         for s in shifts
@@ -164,10 +181,11 @@ def _strays(shift: Shift, orders: Iterable[Order], known: set[UUID]) -> list[Str
     ]  # fmt: skip
 
 
-def _after_close(shift: Shift, sold: Iterable[Order], taken: Iterable[Order]) -> list[AfterClose]:
-    """What changed after the shift's close (#377), by `at`: the reopens, cancels and kitchen
-    voids of the orders whose sale is the shift's, and the shift's payments reversed or taken
-    after it. Nothing while the shift is open."""
+def _after_close(shift: Shift, sold: list[Order], taken: list[Order]) -> list[AfterClose]:
+    """What changed after the shift's close (#377), by `at`: of the orders whose sale is the
+    shift's, a first close (#383), the reopens, cancels and kitchen voids, and the payments
+    into any shift taken after it; and the shift's own payments reversed or taken after it.
+    Nothing while the shift is open."""
     if shift.close is None:
         return []
     closed = shift.close.at
@@ -179,6 +197,12 @@ def _after_close(shift: Shift, sold: Iterable[Order], taken: Iterable[Order]) ->
         for e in o.events
         if e.kind in kinds and e.at > closed
     ]
+    for o in sold:
+        ended = _first_end(o)
+        if ended is not None and ended[2] is OrderEventKind.closed and ended[0] > closed:
+            found.append(
+                AfterClose(kind=AfterCloseKind.closed, at=ended[0], order_id=o.id, folio=o.folio)
+            )
     found += [
         AfterClose(
             kind=AfterCloseKind.voided, at=line.void.at, order_id=o.id, folio=o.folio,
@@ -188,18 +212,17 @@ def _after_close(shift: Shift, sold: Iterable[Order], taken: Iterable[Order]) ->
         for line in o.lines
         if line.void is not None and line.sent_at is not None and line.void.at > closed
     ]  # fmt: skip
-    for o in taken:
+    mine = {o.id for o in sold}
+    for o in {o.id: o for o in [*sold, *taken]}.values():
         for pay in o.payments:
-            if pay.shift_id != shift.id:
-                continue
-            if pay.created_at > closed:
+            if pay.created_at > closed and (pay.shift_id == shift.id or o.id in mine):
                 found.append(
                     AfterClose(
                         kind=AfterCloseKind.paid, at=pay.created_at, order_id=o.id,
                         folio=o.folio, payment_id=pay.id, amount=pay.amount,
                     )
                 )  # fmt: skip
-            if pay.reversal is not None and pay.reversal.at > closed:
+            if pay.shift_id == shift.id and counted(shift, pay) and pay.reversal is not None:
                 found.append(
                     AfterClose(
                         kind=AfterCloseKind.refunded, at=pay.reversal.at, order_id=o.id,
@@ -249,7 +272,8 @@ def shift_report(
         if (mine := [pay for pay in payments if pay.method is method])
     ]
     expected = expected_cash_of(shift, taken, movements)
-    counted = standing_count(shift)
+    count = standing_count(shift)
+    in_money = {pay.id for pay in payments}
     people = {shift.opened_by, *(m.created_by for m in movements)}
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     if shift.close is not None:
@@ -281,8 +305,8 @@ def shift_report(
         cash_movements=movements,
         opening_float=standing_float(shift),
         expected_cash=expected,
-        counted_cash=counted,
-        difference=None if counted is None else counted - expected,
+        counted_cash=count,
+        difference=None if count is None else count - expected,
         paid_not_in_sales=sum(
             pay.amount
             for o in taken
@@ -293,7 +317,7 @@ def shift_report(
             pay.amount
             for o in closed
             for pay in o.payments
-            if pay.shift_id != shift.id and pay.reversal is None
+            if pay.reversal is None and pay.id not in in_money
         ),
         stray_payments=_strays(shift, ours, set(known)),
         after_close=_after_close(shift, sold, taken),

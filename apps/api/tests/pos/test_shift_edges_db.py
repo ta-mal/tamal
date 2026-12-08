@@ -17,11 +17,14 @@ shift left open since 30 days before (STALE):
   S2, the shift open on the tablet that ended it (#379);
 - V: 100.00, opened the day before (its business date), paid only into no shift of Centro at
   216 and closed then on the second tablet -> S2 (#379; v0.9's read never fetched it);
-- K: open, 30.00 cash into S1 at 140: the second tablet's snapshot carries S1 (#380).
+- K: open, 30.00 cash into S1 at 140: the second tablet's snapshot carries S1 (#380);
+- C: 50.00 cancelled at 145 on the Centro tablet with no payment; reopened at 230 on the second
+  tablet, 50.00 cash into S2 at 235, closed at 236 -> S1, where it first ended (review M1);
+  its cash is S2's.
 
-S1 = A 11600 + B 5800 + R 10000 + Z 20000 = 47400 (tax 1600 + 800 + 1379 + 2759 = 6538);
-S2 = H 20000 + Y 0 + W 15000 + V 10000 = 45000; STALE = 0. Centro's facts: 82400 in 7 tickets
-on T0, and V's 10000 the day before.
+S1 = A 11600 + B 5800 + R 10000 + Z 20000 + C 5000 = 52400 (tax without C 1600 + 800 + 1379 +
+2759 = 6538); S2 = H 20000 + Y 0 + W 15000 + V 10000 = 45000; STALE = 0. Centro's facts: 87400
+in 8 tickets on T0, and V's 10000 the day before.
 """
 
 import datetime as dt
@@ -158,7 +161,38 @@ def edges(world: tuple[Rig, Pairing]) -> Edges:
     r = edited(r, payments=[given_back], updated_at=at(250))
     answer = rig.push(centro, orders=[r], sent=SENT)
     assert all(x.code is None for x in answer.results), answer
-    return Edges(day, second, s2, stale, {"H": h, "R": r, "Y": y, "Z": z, "W": w, "V": v, "K": k})
+    c = _cancelled_then_paid_into(rig, s2.id, one(centro, 5000, 142), who, boss, second)
+    return Edges(
+        day, second, s2, stale,
+        {"H": h, "R": r, "Y": y, "Z": z, "W": w, "V": v, "K": k, "C": c},
+    )  # fmt: skip
+
+
+def _cancelled_then_paid_into(
+    rig: Rig, s2: UUID, made: tuple[p.Order, UUID], who: UUID, boss: UUID, second: UUID
+) -> p.Order:
+    """C: cancelled at 145 on Centro's tablet with no payment, pushed; then reopened at 230
+    on `second`, 50.00 cash into S2 at 235 and closed at 236, pushed. The manager cancels and
+    reopens it, so nothing holds its facts."""
+    c, check = made
+    centro = c.device_id
+    ending = p.OrderEvent(id=uuid4(), kind=p.OrderEventKind.cancelled, at=at(145), by=boss,
+                          device_id=centro)  # fmt: skip
+    c = edited(
+        c, status=p.OrderStatus.cancelled, cancelled_at=at(145), events=[*c.events, ending],
+        updated_at=at(145),
+    )  # fmt: skip
+    answer = rig.push(centro, orders=[c], sent=SENT)
+    assert all(x.code is None and not x.flags for x in answer.results), answer
+    reopen = p.OrderEvent(id=uuid4(), kind=p.OrderEventKind.reopened, at=at(230), by=boss,
+                          device_id=second)  # fmt: skip
+    c = _end(
+        edited(c, events=[*c.events, reopen], reopen_count=1), 236, second, who,
+        payments=[_pay(s2, check, 5000, 235, second, who, cash=True)],
+    )  # fmt: skip
+    answer = rig.push(second, orders=[c], sent=SENT)
+    assert all(x.code is None and not x.flags for x in answer.results), answer
+    return c
 
 
 def test_each_sale_lands_once_and_a_closed_shift_keeps_its_count(edges: Edges) -> None:
@@ -166,23 +200,34 @@ def test_each_sale_lands_once_and_a_closed_shift_keeps_its_count(edges: Edges) -
     s1 = _report(day, day.centro, day.shift.id)
     s2 = _report(day, edges.second, edges.s2.id)
     stale = _report(day, edges.second, edges.stale.id)
-    # S1: A, B, R and Z; none of H (open while S1 took its 80.00) nor K (still open)
-    assert (s1.orders_closed, s1.net_sales, s1.tax) == (4, 47400, 6538)
-    # its drawer as counted: R's 100.00 given back after the close stays in it
+    # S1: A, B, R, Z and C; none of H (open while S1 took its 80.00) nor K (still open)
+    c = o["C"]
+    assert (s1.orders_closed, s1.net_sales, s1.tax) == (5, 47400 + 5000, 6538 + c.totals.tax)
+    # its drawer as counted: R's 100.00 given back after the close stays in it; C's 50.00,
+    # taken after it into S2, is in S2's drawer
     assert s1.expected_cash == 114600 + 8000 + 10000 + 8000 + 3000
-    assert s1.after_close == [
-        p.AfterClose(kind=p.AfterCloseKind.refunded, at=at(250), order_id=o["R"].id,
-                     folio=o["R"].folio, payment_id=o["R"].payments[0].id, amount=10000)
+    z = o["Z"]
+    assert [(x.kind, x.order_id, x.at) for x in s1.after_close] == [
+        (p.AfterCloseKind.paid, z.id, at(212)), (p.AfterCloseKind.closed, z.id, at(213)),
+        (p.AfterCloseKind.reopened, c.id, at(230)), (p.AfterCloseKind.paid, c.id, at(235)),
+        (p.AfterCloseKind.refunded, o["R"].id, at(250)),
     ]  # fmt: skip
-    assert (s1.paid_not_in_sales, s1.sales_paid_elsewhere) == (8000 + 3000, 12000)
+    assert s1.after_close[-1] == p.AfterClose(
+        kind=p.AfterCloseKind.refunded, at=at(250), order_id=o["R"].id, folio=o["R"].folio,
+        payment_id=o["R"].payments[0].id, amount=10000,
+    )  # fmt: skip
+    assert (s1.paid_not_in_sales, s1.sales_paid_elsewhere) == (8000 + 3000, 12000 + 5000)
     assert [s.order_id for s in s1.stray_payments] == [o["Z"].id, o["W"].id]
     # S2: H, W and yesterday's V (only paid into no shift of Centro, ended on its tablet) and
     # the courtesy Y, not the stale shift
     assert (s2.orders_closed, s2.net_sales, s2.courtesies) == (4, 45000, 5000)
-    assert (s2.by_method, s2.sales_paid_elsewhere) == (
-        [p.MethodTotal(method=p.PaymentMethod.card, count=1, amount=12000, tips=0)],
-        8000 + 15000 + 10000,
-    )
+    assert sorted(s2.by_method, key=lambda m: m.method) == [
+        p.MethodTotal(method=p.PaymentMethod.card, count=1, amount=12000, tips=0),
+        p.MethodTotal(method=p.PaymentMethod.cash, count=1, amount=5000, tips=0),
+    ]
+    assert s2.sales_paid_elsewhere == 8000 + 15000 + 10000
+    # C's 50.00 is cash in S2's drawer, for a sale of S1
+    assert (s2.paid_not_in_sales, s2.expected_cash) == (5000, FLOAT + 5000)
     assert [s.order_id for s in s2.stray_payments] == [o["Z"].id, o["W"].id]
     assert (stale.orders_closed, stale.net_sales, stale.courtesies) == (0, 0, 0)
     assert stale.expected_cash == FLOAT and stale.stray_payments == []
@@ -197,15 +242,15 @@ def test_the_days_reports_add_up_to_the_days_sales_facts(edges: Edges) -> None:
     ]
     sold = sum(r.net_sales for r in reports)
     tickets = sum(r.orders_closed for r in reports)
-    assert (sold, tickets) == (92400, 8)
-    for name in ("H", "R", "Y", "Z", "W", "V"):
+    assert (sold, tickets) == (97400, 9)
+    for name in ("H", "R", "Y", "Z", "W", "V", "C"):
         order = edges.orders[name].id
         assert ticket(day.rig, order) is not None, (name, gap(day.rig, order))
     # T0's facts, plus V, which is yesterday's sale (its business date) counted in today's S2:
     # a sale's shift is of a business date at most a day from its order's (section 5.5)
     today = day_sales(day.rig, T0.date())
     before = day_sales(day.rig, (T0 - dt.timedelta(days=1)).date())
-    assert today is not None and today[1:] == (82400, 7), today
+    assert today is not None and today[1:] == (87400, 8), today
     assert before is not None and before[1:] == (10000, 1), before
     assert sold == today[1] + before[1] and tickets == today[2] + before[2]
 

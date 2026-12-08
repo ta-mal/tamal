@@ -12,14 +12,20 @@ open for 30 days on device 3. Orders (the sale's shift worked out by hand):
    45, closed at 46 -> A, 250.00 (#377).
 4. A 50.00 courtesy closed at 40 on device 0, which has no open shift then -> B, not the stale
    shift (#378).
-5. 200.00: 80.00 cash into A at 10, 120.00 into no shift of Centro at 50, closed at 51 -> A (#379).
+5. 200.00: 80.00 cash into A at 10, 120.00 into no shift of Centro at 50, closed at 51 -> A
+   (#379); both after A's count, so listed (#383).
 6. 150.00 into no shift of Centro at 50, closed at 51 on device 1 -> B, device 1's shift (#379).
 7. 40.00 into no shift of Centro, closed at -10, before any shift opened -> no report: the
    documented exclusion (the order list has it).
 8. Open, 30.00 cash into A at 15 -> no sale yet.
+9. 50.00 cancelled at 15 on device 0 with no payment; reopened at 40 on device 1, 50.00 cash
+   into B at 45, closed at 46 -> A, where it first ended (review M1); the cash is B's.
+10. 30.00 cash into A at 35, after A's count at 30, closed at 36 on device 0 -> A's sale, but
+   not A's counted cash (review M2); listed, as its first end after the close is (#383).
 
-Facts: 20000 + 10000 + 25000 + 0 + 20000 + 15000 + 4000 = 94000 in 7 tickets.
-Reports: A = 10000 + 25000 + 20000 = 55000 (3), B = 20000 + 0 + 15000 = 35000 (3), stale 0.
+Facts: 20000 + 10000 + 25000 + 0 + 20000 + 15000 + 4000 + 5000 + 3000 = 102000 in 9 tickets.
+Reports: A = 10000 + 25000 + 20000 + 5000 + 3000 = 63000 (5), B = 20000 + 0 + 15000 = 35000
+(3), stale 0.
 """
 
 import datetime as dt
@@ -92,7 +98,16 @@ def _day() -> list[p.Order]:
     six = _closed(_o(6, 15000, payment(61, 15000, t=50, device=1, shift_id=UNKNOWN)), 51, 1)
     seven = _closed(_o(7, 4000, payment(71, 4000, t=-12, shift_id=UNKNOWN)), -10, 0)
     eight = _o(8, 3000, payment(81, 3000, method="cash", t=15, shift_id=A.id))
-    return [one, two, three, four, five, six, seven, eight]
+    nine = edit(
+        _o(9, 5000), 15, status=p.OrderStatus.cancelled, cancelled_at=at(15),
+        events=[event(65, "cancelled", t=15, device=0)],
+    )  # fmt: skip
+    nine = _closed(
+        nine, 46, 1, event(3, "reopened", t=40, device=1), reopen_count=1,
+        payments=[payment(91, 5000, method="cash", t=45, device=1, shift_id=B.id)],
+    )  # fmt: skip
+    ten = _closed(_o(10, 3000, payment(101, 3000, method="cash", t=35, shift_id=A.id)), 36, 0)
+    return [one, two, three, four, five, six, seven, eight, nine, ten]
 
 
 def _report(s: p.Shift, orders: list[p.Order], shifts: list[p.Shift]) -> p.ShiftReport:
@@ -102,27 +117,39 @@ def _report(s: p.Shift, orders: list[p.Order], shifts: list[p.Shift]) -> p.Shift
 def test_the_days_shift_reports_plus_the_exclusion_are_the_days_sales_facts() -> None:
     orders = _day()
     facts = [o for o in orders if o.status is p.OrderStatus.closed and counts_as_ticket(o)]
-    assert (sum(o.totals.total for o in facts), len(facts)) == (94000, 7)
+    assert (sum(o.totals.total for o in facts), len(facts)) == (102000, 9)
     reports = {s.id: _report(s, orders, SHIFTS) for s in SHIFTS}
     a, b, stale = reports[A.id], reports[B.id], reports[STALE.id]
-    assert (a.net_sales, a.orders_closed) == (55000, 3)
+    assert (a.net_sales, a.orders_closed) == (63000, 5)
     assert (b.net_sales, b.orders_closed) == (35000, 3)
     assert (stale.net_sales, stale.orders_closed, stale.courtesies) == (0, 0, 0)
     # the one documented exclusion: no shift of Centro was open when it ended
     excluded = [o for o in facts if sale_shift_id(o, SHIFTS) is None]
     assert [o.id for o in excluded] == [uid(9, 7)]
     sold = sum(r.net_sales for r in reports.values())
-    assert sold + sum(o.totals.total for o in excluded) == 94000
+    assert sold + sum(o.totals.total for o in excluded) == 102000
     assert sum(r.orders_closed for r in reports.values()) + len(excluded) == len(facts)
     # each sale is in exactly one report
     for o in facts:
         holders = [s.id for s in SHIFTS if _report(s, [o], SHIFTS).orders_closed == 1]
         assert len(holders) == (0 if o in excluded else 1), o.folio
-    # A's count stands: the refund and the reopen after its close are listed, not hidden
+    # A's count stands: what changed after its close is listed, not hidden
     kinds = [(c.kind, c.order_id) for c in a.after_close]
-    assert kinds == [(p.AfterCloseKind.reopened, uid(9, 3)), (p.AfterCloseKind.refunded, uid(9, 2))]
-    # A's cash: 80.00 (1), 200.00 (3), 80.00 (5) and 30.00 (8); the refunded 100.00 was a card
+    assert kinds == [
+        (p.AfterCloseKind.paid, uid(9, 10)), (p.AfterCloseKind.closed, uid(9, 10)),
+        (p.AfterCloseKind.reopened, uid(9, 3)), (p.AfterCloseKind.reopened, uid(9, 9)),
+        (p.AfterCloseKind.paid, uid(9, 3)), (p.AfterCloseKind.paid, uid(9, 9)),
+        (p.AfterCloseKind.paid, uid(9, 5)), (p.AfterCloseKind.closed, uid(9, 5)),
+        (p.AfterCloseKind.refunded, uid(9, 2)),
+    ]  # fmt: skip
+    # A's cash: 80.00 (1), 200.00 (3), 80.00 (5) and 30.00 (8); the refunded 100.00 was a card;
+    # not 10's 30.00, taken after the count, nor 9's 50.00, which B's drawer took
     assert a.expected_cash == 150000 + 8000 + 20000 + 8000 + 3000
+    assert b.expected_cash == 150000 + 5000
+    assert (a.sales_paid_elsewhere, b.paid_not_in_sales) == (
+        5000 + 12000 + 5000 + 3000,
+        5000 + 5000,
+    )
     card = p.MethodTotal(method=p.PaymentMethod.card, count=1, amount=10000, tips=0)
     assert card in a.by_method
 
