@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 362a2f379eda9cf579477e63dd509a11ddaae5bdbe9e11dc941bdf023e116745
+migrations_sha256: ca5b6c6bb453e3343e984c749a4327f2d247943594ee04132369a7886557bec4
 """
 
 import datetime as dt
@@ -1263,6 +1263,49 @@ class PosPushKeyRow(RowModel):
     fingerprint: str
     response: JsonValue
     expires_at: AwareDatetime
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSalesCutoverRow(RowModel):
+    """Row of public.pos_sales_cutover. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    cutover_date: dt.date
+    set_by: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSalesGapRow(RowModel):
+    """Row of public.pos_sales_gap. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    business_date: dt.date
+    reason: str
+    detail: str
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSalesHoldClearRow(RowModel):
+    """Row of public.pos_sales_hold_clear. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    change_seq: int
+    flags: list[str]
+    cleared_by: UUID
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int

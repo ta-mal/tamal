@@ -19,17 +19,17 @@ push, as service_role, with a statement and a lock time limit:
    savepoint: one that the database refuses is answered `rejected` alone and the rest of the push
    is stored. Every row written takes the location's next sync number (TM-161's triggers), so
    the next pull of every device brings it.
-5. `duplicate_folio`, which needs the other orders of the day, is added after the writes.
+5. Each written order's sales facts (`sale_ticket`, `sale_line`, `payment`) follow it, in their
+   own savepoint (`sales_reproject.record`, TM-291): what the MermIA readers and the costing
+   engine count. Facts the database refuses or holds never refuse the sale: the order gets a
+   durable gap that `sales_reproject.gaps` lists and `sales_reproject.reproject` heals.
+6. `duplicate_folio`, which needs the other orders of the day, is added after the writes.
 
 The connection must have no transaction open, and its login must be allowed to `set role
 service_role` (the backend's is).
 
 The route (`mermia_api.v1.pos_push`) counts the bytes it reads and answers 413 over
 MAX_PUSH_BYTES before it parses the body.
-
-# TODO: the inventory events of a pushed sent or voided line (#182) and the projection of closed
-# orders into sale_ticket / sale_line / payment (02-data-model.md section 3.3) follow the writes
-# here; neither is built yet.
 """
 
 import datetime as dt
@@ -44,7 +44,7 @@ import psycopg
 from psycopg.pq import TransactionStatus
 from pydantic import BaseModel
 
-from mermia_api.pos import push_prepare, push_store
+from mermia_api.pos import push_prepare, push_store, sales_reproject
 from mermia_api.pos.push_store import Conn, PushDevice
 from tamal_contracts.pos import Order, SyncFlag
 from tamal_contracts.sync import (
@@ -343,6 +343,12 @@ def _merge_and_write(
                 exc.sqlstate,
                 exc.diag.constraint_name or exc.diag.message_primary,
             )
+            continue
+        if isinstance(doc, Order):
+            # TODO: #182 (Arturo) inventory events of this order go here: a line's first
+            # `sent_at` consumes its recipe; a void gives it back, or is waste when
+            # `was_prepared`. Idempotent per line (stock_movement's unique key).
+            _record_sales_facts(conn, device, doc)
     for (entity, doc_id), (code, _) in refused.items():
         log.warning("pos push: %s %s of device %s rejected: %s",
                     entity.value, doc_id, device.device_id, code.value)  # fmt: skip
@@ -355,6 +361,24 @@ def _merge_and_write(
     twins = push_store.flag_folio_twins(conn, device.device_id, new_orders)
     answers = [_answer(result, refused=refused, twins=twins) for result in merged.results]
     return push_prepare.in_push_order(request, docs.refused, answers)
+
+
+def _record_sales_facts(conn: Conn, device: PushDevice, order: Order) -> None:
+    """The sales facts of an order just written, in a savepoint of their own: the order is
+    stored whatever happens here. Facts the database refuses, holds (outside the window or the
+    bounds) or writes only in part leave the order a durable gap (`public.pos_sales_gap`), and
+    only `sales_reproject.reproject` writes them later: a re-push of the same order is
+    `unchanged` and projects nothing. A time limit or a lost connection fails the whole push,
+    as for any write."""
+    try:
+        sales_reproject.record(
+            conn,
+            device.tenant_id,
+            order,
+            lambda facts: push_store.project(conn, device.device_id, order.id, facts),
+        )
+    except psycopg.errors.NoDataFound as exc:  # un-paired while this push ran
+        raise push_store.DeviceRevoked(str(device.device_id)) from exc
 
 
 def _answer(

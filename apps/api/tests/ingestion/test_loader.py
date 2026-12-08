@@ -422,3 +422,51 @@ def test_two_locations_creating_the_same_dish_at_once_make_one() -> None:
             c.execute(
                 "delete from public.menu_item where normalized_name = %s", ("gringa de suadero",)
             )
+
+
+# TM-291 round 3 (ERMO, 2026-12-07): from a location's cut-over date on, its sales come from Tamal.
+
+
+def cutover(conn: psycopg.Connection[Any], day: str) -> None:
+    conn.execute(
+        """insert into public.pos_sales_cutover (tenant_id, location_id, cutover_date)
+           select tenant_id, id, %s from public.location where id = %s""",
+        (day, CENTRO),
+    )
+
+
+def test_an_sr_report_on_or_after_the_cut_over_date_is_refused(
+    conn: psycopg.Connection[Any],
+) -> None:
+    cutover(conn, "2026-10-12")
+    r = load(
+        conn, report("12/10/2026", PASTOR), source_id=CENTRO_ITEMS, expected_day=DAY(2026, 10, 12)
+    )
+    assert (r.status, [i.code for i in r.issues]) == ("rejected", ["period.after_cutover"])
+    assert "12/10/2026" in r.issues[0].message_es
+    assert item_net(conn, "2026-10-12") is None
+
+
+def test_an_sr_report_before_the_cut_over_date_still_applies(
+    conn: psycopg.Connection[Any],
+) -> None:
+    cutover(conn, "2026-10-13")
+    r = load(
+        conn, report("12/10/2026", PASTOR), source_id=CENTRO_ITEMS, expected_day=DAY(2026, 10, 12)
+    )
+    assert r.status == "applied"
+    assert item_net(conn, "2026-10-12") == 65000
+
+
+def test_an_sr_batch_waiting_for_review_cannot_be_applied_once_tamal_owns_its_day(
+    conn: psycopg.Connection[Any],
+) -> None:
+    r = load(
+        conn, report("12/10/2026", PASTOR), source_id=CENTRO_ITEMS, expected_day=DAY(2026, 10, 13)
+    )
+    assert r.status == "needs_review"
+    cutover(conn, "2026-10-12")  # set while the batch waited
+    with pytest.raises(psycopg.errors.ObjectNotInPrerequisiteState, match="cut-over"):
+        approve(conn, r.batch_id, LUPITA)
+    assert status(conn, r.batch_id) == "needs_review"
+    assert item_net(conn, "2026-10-12") is None

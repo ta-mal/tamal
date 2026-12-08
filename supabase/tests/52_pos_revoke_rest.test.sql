@@ -27,7 +27,9 @@ insert into pos_tables values
   ('modifier_group'), ('modifier_option'), ('modifier_option_effect'), ('menu_item_modifier_group'),
   ('pos_order'), ('pos_check'), ('pos_order_line'), ('pos_payment'), ('pos_order_event'),
   ('pos_shift'), ('pos_cash_movement'), ('sync_counter'), ('sync_change'),
-  ('pos_pin_session'), ('pos_session_token'), ('pos_push_key');
+  ('pos_pin_session'), ('pos_session_token'), ('pos_push_key'),
+  -- TM-291 (20261208200000_pos_sales_facts.sql part 7)
+  ('pos_sales_gap'), ('pos_sales_cutover'), ('pos_sales_hold_clear');
 grant select on pos_tables to service_role;
 
 -- every table of the POS migration is in the list above (a new POS table must be added here)

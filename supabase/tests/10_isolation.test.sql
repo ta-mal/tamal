@@ -45,7 +45,9 @@ insert into pins values
   ('waste_entry', '{"ingredient_id": "gen_random_uuid()", "reason_code": "''ok''", "unit": "''g''"}'),
   ('capture_usage', '{"period": "''2026-12''", "kind": "''photo''"}'),
   -- TM-161
-  ('sync_change', '{"entity_type": "''table''"}');
+  ('sync_change', '{"entity_type": "''table''"}'),
+  -- TM-291
+  ('pos_sales_gap', '{"reason": "''refused''"}');
 
 -- one generic row generator: required columns get type-based dummies, a few columns are pinned
 create function pg_temp.dummy_row(rel regclass, tenant uuid, loc uuid, row_id uuid, pins jsonb default '{}')
@@ -227,7 +229,7 @@ select is((select count(*) from result where expected is distinct from actual), 
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
           'the matrix covers every table and every scenario');
-select is((select count(*) from cls), 80::bigint, 'the matrix has all 80 tables');
+select is((select count(*) from cls), 83::bigint, 'the matrix has all 83 tables');
 select is((select count(*) from scenario), 121::bigint,
           'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
 select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),

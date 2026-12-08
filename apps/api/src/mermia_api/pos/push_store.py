@@ -16,6 +16,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ValidationError
 
+from mermia_api.pos.sales_facts import TicketFacts
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
 from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 from tamal_contracts.sync import PushResponse
@@ -224,6 +225,19 @@ def write(conn: Conn, device_id: UUID, document: BaseModel) -> None:
     raises `psycopg.errors.UniqueViolation` with the constraint `pos_push_id_elsewhere`; an id
     inside it that belongs to another document, the same with `pos_push_id_taken`."""
     conn.execute(_WRITE[type(document)], (device_id, Jsonb(document.model_dump(mode="json"))))
+
+
+def project(conn: Conn, device_id: UUID, order_id: UUID, facts: TicketFacts | None) -> str | None:
+    """Write the sales facts of one stored order of the device's location (TM-291): its ticket,
+    lines and payments, in the live batch of its location and business date; None removes them.
+    Writes only what differs and takes no sync number. Answers the order's gap reason
+    (`public.pos_sales_gap`: held, or written but not whole), or None when its facts are whole."""
+    row = conn.execute(
+        "select app.pos_project_order(%s, %s, %s)",
+        (device_id, order_id, None if facts is None else Jsonb(facts.as_json())),
+    ).fetchone()
+    assert row is not None
+    return None if row[0] is None else str(row[0])
 
 
 def flag_folio_twins(conn: Conn, device_id: UUID, order_ids: list[UUID]) -> set[UUID]:

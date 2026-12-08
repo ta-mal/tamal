@@ -277,6 +277,63 @@ TM-121; the tables allow it. Two things the projection must handle: `sale_line.m
 `sale_ticket.staff_id` are foreign keys, so a line whose item the server does not know cannot be
 projected as it is, and an unknown waiter projects as null.
 
+Built in TM-291 (`20261208200000_pos_sales_facts.sql`, `mermia_api.pos.sales_facts`). After the
+push writes an order, `app.pos_project_order` writes its facts, in a savepoint of their own (a
+refused fact is logged at ERROR, leaves the order a gap and never refuses the sale):
+
+- SR and POS meet at each location's **cut-over date**, its Tamal start (`pos_sales_cutover`,
+  backend only; ERMO, 2026-12-07). Before it, the location's SR data counts and its POS orders
+  project no facts (gap `before cut-over`); from it on, POS counts, the SR loader refuses a
+  report that reaches it (`period.after_cutover`) and no SR batch of those days becomes
+  `applied` (trigger `pos_sales_sr_guard`, which takes the location's sync lock). With no date,
+  no POS fact counts and SR works as before (open question in `docs/decisions/data-model.md`).
+  An owner, admin or manager of the location sets, moves or removes it
+  (`app.pos_sales_set_cutover`, audit-logged with what it removed; refused while SR sales are
+  applied on the new date or later, while a day it hands back to SR has a held order, or when
+  the re-project would read more than 2,000 orders), and
+  `mermia_api.pos.sales_approvals.set_cutover` re-projects the days it moved, up to the
+  location's business tomorrow.
+- A **flagged change holds the facts** (ERMO, 2026-12-07): while an order carries
+  `permission_missing`, `sync_conflict` or `identity_unverified`, nothing changes its facts.
+  They keep the order's last clean version (none for a new order), and the order's gap says
+  `held: <flag>`, with its live payments and total. An order merged into another while it still
+  has a live line or payment is held the same way: it keeps its last clean facts (none if it
+  never had any), so while held a sale paid before the merge also counts in the order it went
+  into (the gap names the target and the money), whichever push came first. An owner, admin or manager of the location
+  clears it (`app.pos_sales_clear_hold`, audit-logged; `sales_approvals.clear_hold`) for the
+  `change_seq` the reconcile showed them (`changed` if the order moved since), which approves the
+  order at that version (kept in `pos_sales_hold_clear`) and re-projects it. Its next change, if
+  still flagged, is held again.
+- A `closed` order is a `paid` ticket, a `cancelled` one a `cancelled` ticket; an `open` order
+  (also reopened) and an empty one merged into another have none, and lose any they had. The ticket's
+  `business_date` is the order's, so a late fact changes the ticket on the day the order was
+  opened, never on the day the fact arrived.
+- The discount is on the lines (their own plus their share of the order's), and the ticket's
+  `discount` is 0: the readers add the two, so a ticket day's line nets add up to its sales.
+- A superseded line is no fact. A voided line is `is_void`, worth its gross less its own
+  discount (what was voided). A reversed payment is no payment. A cancelled ticket is worth the
+  sum of its lines. `unit_price` is the line's `price` (modifiers are inside `net`).
+- Fact ids are `md5(tenant, kind, POS id)`: stable, so a re-push or a late fact rewrites the
+  same rows; `external_id` is the POS id. Only what differs is written, so projecting again
+  writes nothing, and nothing here takes a sync number.
+- A line whose menu item is unknown is left out (the ticket's total still counts it). A re-push
+  of the same order is `unchanged` and projects nothing, so it does not heal by itself: the order
+  gets a gap (below).
+- Only business dates from the day the location's first device was created (`created_at`, which
+  a re-pair never moves) minus 1 day to its business today plus 1 day are projected, and only facts within the plausibility bounds (a line's qty at most 9999,
+  a unit price at most 100,000.00 pesos, a line or a ticket at most 1,000,000.00, a
+  location-day's POS sales at most 10,000,000.00; provisional, waiting on ERMO). Otherwise the
+  order is stored and its facts are held (any it had stay).
+- An order whose facts do not count yet (before the cut-over), are refused by the database,
+  held, or written but not whole (a line left out; a paid ticket whose payments do not add up to
+  its total, as after a cleared hold of a payment reversed after the close) gets a row in
+  `pos_sales_gap` (backend only), which a whole projection
+  deletes. `mermia_api.pos.sales_reproject.gaps` lists those orders and every closed or
+  cancelled order whose ticket is missing or stale; `reproject` rebuilds the facts of an order,
+  a location-day or a range from the stored orders, writing only what differs.
+- The day's batch moves its `applied_at` to the last change of its facts (`meta.as_of`), and it
+  is never rolled back or superseded: its tickets follow their orders.
+
 ### 3.4 Who reads the POS tables
 
 - **A device never reaches the database.** `/v1/pos/*` checks the bearer token in the backend
@@ -514,7 +571,7 @@ What holds it together:
   device that pulls "everything after N" misses nothing.
 - **A reader of the database cannot act**: tokens are hashes, keys are derived or sealed (3.6).
 - Closed orders are copied into the existing sales facts (`sale_ticket`, `sale_line`,
-  `payment`) by the backend, so costing and reports work unchanged. That copy is not built yet.
+  `payment`) by the backend, so costing and reports work unchanged (TM-291, section 3.3).
 
 ## 4. ERP tables (owner: Arturo)
 
