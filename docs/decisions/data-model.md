@@ -4,12 +4,12 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 ## Now
 
-Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #<this PR>.
+Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315.
 
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
 - 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
 - 2026-12-07: with #307: `20261207090000_pos_name_limits.sql` caps the names a POS snapshot carries at 120 characters on the older shared tables (`tenant`, `location`, `menu_category`, `menu_item`, `staff`).
-- 2026-12-08: with #<this PR>: `20261208120000_pairing_pin_hardening.sql` (pairing and PIN hardening, #272, #273, #274). It was first written as `20261203120000` on a branch that was never pushed and is renamed to sort after main's newest; `20261208090000` is taken by Guillermo's unpushed TM-291 branch. pgTAP: `48_pairing_pin_hardening.test.sql` (47 is TM-291's).
+- 2026-12-08: with #315: `20261208120000_pairing_pin_hardening.sql` (pairing and PIN hardening, #272, #273, #274). It was first written as `20261203120000` on a branch that was never pushed and is renamed to sort after main's newest; `20261208090000` is taken by Guillermo's unpushed TM-291 branch. pgTAP: `48_pairing_pin_hardening.test.sql` (47 is TM-291's).
 - Next: income statement, dashboard and sales report are hand-written in the mock until TM-196 and TM-198; no alert rows seeded until TM-212.
 
 ## Open questions
@@ -23,7 +23,7 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
 ### 2026-12-08 · The backend writes PIN lookups and devices only in the ways that keep their limits
 
 - Status: active
-- Recorded by: PR #<this PR> (TM-272), author campolloram (Guillermo's agent); reviewed by a security agent in three rounds on the first branch (never pushed) and by <review of this PR>
+- Recorded by: PR #315 (TM-272), author campolloram (Guillermo's agent), merged by campolloram; reviewed by a security agent in three rounds on the first branch (never pushed) and by a security and skeptic review of this rebuild (no reviewer approval; p0sin requested for information)
 - Why: `service_role` had every privilege on `staff_location` and `pos_device`, so it could test a PIN uncounted (a 23505 on `staff_location_pin_key`), move a link or a device, or free a device id (issues #273, #274; round-3 security review).
 - What it means:
   - `staff_location`: `service_role` keeps select and delete, and inserts and updates every column except `pin_lookup`; `app.set_pin_lookups` writes it. `staff_id` and `location_id` never change (`guard_fixed_columns`, for every role). A direct re-activation of a person with a PIN lookup is refused (`app.staff_push_active`) unless it is the tables' owner, as in `app.reactivate_staff`.
