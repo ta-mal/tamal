@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 import psycopg
 import pytest
 from push_rig import Rig
-from reproject_rig import broken, broken_for, listed_days, refused
+from reproject_rig import broken, broken_for, days_of, listed_days, refused
 from sales_rig import gap, on, paid_order
 
 from mermia_api.pos import reproject_job, sales_facts, sales_reproject
@@ -130,7 +130,7 @@ def _calls(monkeypatch: pytest.MonkeyPatch) -> list[list[UUID]]:
 
     def spy(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
         done = real(conn, tenant_id, **kwargs)
-        if kwargs["days"] == (DAY, DAY):
+        if days_of(conn, kwargs["order_ids"]) == {DAY}:
             seen.append(
                 list(kwargs["order_ids"])[: done.orders] if done.cut else kwargs["order_ids"]
             )
@@ -146,8 +146,8 @@ def test_a_chunk_re_projects_its_orders_in_calls_of_several_orders_not_one_call_
     sick = [refused(rig, monkeypatch, DAY) for _ in range(12)]
     seen = _calls(monkeypatch)
 
-    # TODO: #375 pass seconds=60: the real 0.25 s clock could split the calls on a slow runner
-    result = reproject_job.heal(rig.conn, only=[rig.tenant], chunk=Chunk(orders=100))
+    # 60 s, not the real 0.25 s: a slow runner must not split the calls by time (#375)
+    result = reproject_job.heal(rig.conn, only=[rig.tenant], chunk=Chunk(orders=100, seconds=60))
 
     calls = [len(c) for c in seen]
     assert calls == [reproject_job.LIST_ORDERS, 12 - reproject_job.LIST_ORDERS]

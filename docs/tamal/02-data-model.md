@@ -290,10 +290,12 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   no POS fact counts and SR works as before (open question in `docs/decisions/data-model.md`).
   An owner, admin or manager of the location sets, moves or removes it
   (`app.pos_sales_set_cutover`, audit-logged with what it removed; refused while SR sales are
-  applied on the new date or later, while a day it hands back to SR has a held order, or when
-  the re-project would read more than 2,000 orders), and
+  applied on the new date or later, or while a day it hands back to SR has a held order), and
   `mermia_api.pos.sales_approvals.set_cutover` re-projects the days it moved, up to the
-  location's business tomorrow.
+  location's business tomorrow. Since TM-314 the date commits first, with the days left to
+  re-count in `pos_sales_cutover_pending` (backend only: the days and the last order done), and
+  the re-count runs in short chunks (`mermia_api.pos.cutover_drain`); until it is done its
+  orders are `cut-over pending` in the reconcile and no SR batch of those days applies.
 - A **flagged change holds the facts** (ERMO, 2026-12-07): while an order carries
   `permission_missing`, `sync_conflict` or `identity_unverified`, nothing changes its facts.
   They keep the order's last clean version (none for a new order), and the order's gap says

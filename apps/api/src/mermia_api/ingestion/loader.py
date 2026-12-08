@@ -288,23 +288,41 @@ def _after_cutover(
     conn: psycopg.Connection[Any], tenant_id: UUID, location_id: UUID, batch: NormalizedBatch
 ) -> list[IssueIn]:
     """TM-291 round 3 (ERMO, 2026-12-07): from a location's cut-over date (its Tamal start) on,
-    its sales come from Tamal, so an SR report that reaches that date is refused. This check reads
-    without a lock; the database decides under the location's sync lock (trigger
-    pos_sales_sr_guard), also for a date set meanwhile and for a batch staged before the date
-    was set."""
+    its sales come from Tamal, so an SR report that reaches that date is refused; so is one whose
+    days a move of the date is still re-counting (TM-314). This check reads without a lock; the
+    database decides under the location's cut-over lock (trigger pos_sales_sr_guard), also for a
+    date set meanwhile and for a batch staged before the date was set."""
     row = conn.execute(
         "select cutover_date from public.pos_sales_cutover"
         " where tenant_id = %s and location_id = %s",
         (tenant_id, location_id),
     ).fetchone()
-    if row is None or batch.period.to < row[0]:
+    if row is not None and batch.period.to >= row[0]:
+        return [
+            _issue(
+                IssueSeverity.error,
+                "period.after_cutover",
+                f"Desde el {row[0]:%d/%m/%Y} las ventas de esta sucursal vienen de Tamal; no "
+                f"cargué el reporte del {batch.period.from_:%d/%m/%Y} al "
+                f"{batch.period.to:%d/%m/%Y}.",
+            )
+        ]
+    # TM-314: after a move of the Tamal start date its days are re-counted in short steps; a day
+    # handed back to SR still has its POS sales until then, and both would count
+    pending = conn.execute(
+        "select from_date, to_date from public.pos_sales_cutover_pending"
+        " where tenant_id = %s and location_id = %s and from_date <= %s and to_date >= %s",
+        (tenant_id, location_id, batch.period.to, batch.period.from_),
+    ).fetchone()
+    if pending is None:
         return []
     return [
         _issue(
             IssueSeverity.error,
-            "period.after_cutover",
-            f"Desde el {row[0]:%d/%m/%Y} las ventas de esta sucursal vienen de Tamal; no cargué "
-            f"el reporte del {batch.period.from_:%d/%m/%Y} al {batch.period.to:%d/%m/%Y}.",
+            "period.cutover_pending",
+            f"Estoy recalculando las ventas de esta sucursal del {pending[0]:%d/%m/%Y} al "
+            f"{pending[1]:%d/%m/%Y} por el cambio de fecha de inicio de Tamal; no cargué el "
+            "reporte. Vuelve a subirlo en unos minutos.",
         )
     ]
 

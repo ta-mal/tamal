@@ -458,6 +458,42 @@ def test_an_sr_report_before_the_cut_over_date_still_applies(
     assert item_net(conn, "2026-10-12") == 65000
 
 
+def pending(conn: psycopg.Connection[Any], first: str, last: str) -> None:
+    """TM-314: a move of Centro's Tamal start date whose re-count of these days is not done."""
+    conn.execute(
+        """insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
+           select tenant_id, id, %s, %s from public.location where id = %s""",
+        (first, last, CENTRO),
+    )
+
+
+def test_an_sr_report_of_days_still_being_re_counted_is_refused(
+    conn: psycopg.Connection[Any],
+) -> None:
+    """The start date was removed (the days go back to SR), and the POS sales of 12 to 20 October
+    are still being taken out: SR must wait, or both would count."""
+    pending(conn, "2026-10-12", "2026-10-20")
+    r = load(
+        conn, report("12/10/2026", PASTOR), source_id=CENTRO_ITEMS, expected_day=DAY(2026, 10, 12)
+    )
+    assert (r.status, [i.code for i in r.issues]) == ("rejected", ["period.cutover_pending"])
+    assert "12/10/2026" in r.issues[0].message_es and "20/10/2026" in r.issues[0].message_es
+    assert item_net(conn, "2026-10-12") is None
+
+
+def test_an_sr_batch_waiting_for_review_cannot_apply_while_its_days_are_re_counted(
+    conn: psycopg.Connection[Any],
+) -> None:
+    r = load(
+        conn, report("12/10/2026", PASTOR), source_id=CENTRO_ITEMS, expected_day=DAY(2026, 10, 13)
+    )
+    assert r.status == "needs_review"
+    pending(conn, "2026-10-01", "2026-10-12")  # a move started while the batch waited
+    with pytest.raises(psycopg.errors.ObjectNotInPrerequisiteState, match="re-count"):
+        approve(conn, r.batch_id, LUPITA)
+    assert status(conn, r.batch_id) == "needs_review"
+
+
 def test_an_sr_batch_waiting_for_review_cannot_be_applied_once_tamal_owns_its_day(
     conn: psycopg.Connection[Any],
 ) -> None:
