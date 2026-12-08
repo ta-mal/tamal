@@ -146,7 +146,9 @@ def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> T
                 raise
             failed += 1
             still.update({g.order_id: g.reason for g in rows})
-            log.warning(  # class and SQLSTATE only, never the message
+            # database errors are often transient: WARNING; a Python error is a bug: ERROR
+            log.log(  # class and SQLSTATE only, never the message
+                logging.WARNING if isinstance(error, psycopg.Error) else logging.ERROR,
                 "pos sales re-project: tenant %s, location %s, day %s failed: %s",
                 tenant, location, day, failure_reason(error),
             )  # fmt: skip

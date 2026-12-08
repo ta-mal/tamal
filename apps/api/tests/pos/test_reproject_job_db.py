@@ -252,7 +252,7 @@ def test_a_held_order_stays_held_when_a_refused_one_on_its_day_is_healed(
 
 
 def test_a_python_error_on_one_location_day_does_not_block_the_others(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     bad = _refused(rig, monkeypatch, DAY)
     good = _refused(rig, monkeypatch, DAY - dt.timedelta(days=1))
@@ -265,8 +265,15 @@ def test_a_python_error_on_one_location_day_does_not_block_the_others(
 
     monkeypatch.setattr(sales_reproject, "reproject_in", explode)
 
+    caplog.set_level(logging.INFO, logger=reproject_job.__name__)
+
     result = reproject_job.heal(rig.conn, only=[rig.tenant])
 
     assert result.failed == {} and result.tenants[rig.tenant].failed >= 1
     assert gap(rig, bad.id) == "refused"
     assert gap(rig, good.id) is None
+    errors = [
+        r for r in caplog.records if r.levelno == logging.ERROR and r.name == reproject_job.__name__
+    ]
+    assert len(errors) == 1 and str(DAY) in errors[0].getMessage()
+    assert not any("2800" in r.getMessage() or "secret" in r.getMessage() for r in caplog.records)
