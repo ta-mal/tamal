@@ -29,8 +29,8 @@ def day(n: int) -> dt.datetime:
 
 def test_a_closed_order_becomes_a_paid_ticket_that_the_readers_count(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    order = paid_order(rig, tablet, waiter, day(0), 2800, 4500)
+    cashier = rig.person("cashier")
+    order = paid_order(rig, tablet, cashier, day(0), 2800, 4500)
     assert ticket(rig, order.id) is None
 
     assert [r.outcome.value for r in rig.push(tablet, orders=[order]).results] == ["applied"]
@@ -43,7 +43,7 @@ def test_a_closed_order_becomes_a_paid_ticket_that_the_readers_count(rig: Rig) -
     )  # fmt: skip
     assert (got["total"], got["tax"], got["tip"], got["discount"]) == (7300, 1007, 1000, 0)
     assert got["subtotal"] == 7300 - 1007
-    assert got["staff_id"] == str(waiter) and got["channel"] == "dine_in"
+    assert got["staff_id"] == str(cashier) and got["channel"] == "dine_in"
     assert sorted(x["net"] for x in got["lines"]) == [2800, 4500]
     assert {x["external_id"] for x in got["lines"]} == {str(x.id) for x in order.lines}
     assert [(y["method"], y["amount"], y["tip"], y["provider_ref"]) for y in got["payments"]] == [
@@ -68,8 +68,8 @@ def test_a_closed_order_becomes_a_paid_ticket_that_the_readers_count(rig: Rig) -
 
 def test_the_same_push_again_writes_no_fact(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    order = paid_order(rig, tablet, waiter, day(1), 2800)
+    cashier = rig.person("cashier")
+    order = paid_order(rig, tablet, cashier, day(1), 2800)
     rig.push(tablet, orders=[order])
     before = found(rig, order.id)
 
@@ -80,38 +80,46 @@ def test_the_same_push_again_writes_no_fact(rig: Rig) -> None:
 
 def test_late_facts_change_the_ticket_on_its_own_business_date(rig: Rig) -> None:
     a, b = rig.device(), rig.device()
-    waiter, manager = rig.person("waiter"), rig.person("manager")
-    order = paid_order(rig, a, waiter, day(2), 2800, 4500)
+    cashier, manager = rig.person("cashier"), rig.person("manager")
+    order = paid_order(rig, a, cashier, day(2), 2800, 4500)
     rig.push(a, orders=[order])
     first = found(rig, order.id)
 
-    # a late void of the 45.00 line, from another tablet
+    # a late void of the paid 45.00 line, alone, leaves the order paid more than it owes
+    # (`sync_conflict`): the facts keep their last clean version (round 3, decision 1)
     late = day(3)  # pushed the next day: the ticket stays on its own date
     gone = order.lines[1]
     void = p.LineVoid(at=late, by=manager, reason_code="cliente_cambio", was_prepared=True)
     voided = edited(order, lines=[order.lines[0], gone.model_copy(update={"void": void})])
     assert [r.outcome.value for r in rig.push(b, orders=[voided]).results] == ["merged"]
+    assert found(rig, order.id) == first
+    assert gap(rig, order.id) == "held: sync_conflict"
+
+    # the card is reversed and 28.00 taken in cash: the order is whole again, and its ticket
+    # changes on its own business date, with the void at what was voided
+    reversal = p.PaymentReversal(at=late, by=manager, reason_code="cobro_doble")
+    cash = order.payments[0].model_copy(
+        update={"id": uuid4(), "method": p.PaymentMethod.cash, "amount": 2800, "tip": 0,
+                "reference": None, "created_at": late, "created_by": manager}
+    )  # fmt: skip
+    settled = edited(
+        voided,
+        payments=[voided.payments[0].model_copy(update={"reversal": reversal}), cash],
+    )
+    rig.push(b, orders=[settled])
     got = found(rig, order.id)
     assert got["id"] == first["id"] and got["business_date"] == str(day(2).date())
-    assert got["total"] == 2800
+    assert (got["total"], got["tip"]) == (2800, 0)
     lines = {x["external_id"]: x for x in got["lines"]}
     assert lines[str(gone.id)]["is_void"] is True
     assert lines[str(gone.id)]["net"] == 4500  # what was voided
     assert lines[str(gone.id)]["void_reason"] == "cliente_cambio"
     assert lines[str(gone.id)]["voided_by"] == str(manager)
+    assert [(y["method"], y["amount"]) for y in got["payments"]] == [("cash", 2800)]
+    assert gap(rig, order.id) is None
 
-    # a late reversal of the payment: it is no payment
-    reversal = p.PaymentReversal(at=late, by=manager, reason_code="cobro_doble")
-    reversed_ = edited(
-        voided, payments=[voided.payments[0].model_copy(update={"reversal": reversal})]
-    )
-    rig.push(b, orders=[reversed_])
-    got = found(rig, order.id)
-    assert got["payments"] == [] and got["tip"] == 0
-    assert gap(rig, order.id) == "payments_differ"  # paid 0 of 28.00: a manager looks
-
-    # reopened: no facts; closed again: the facts are back
-    reopened = edited(reversed_, status=p.OrderStatus.open, reopen_count=1)
+    # reopened: no facts; closed again: the facts are back, on the same ticket
+    reopened = edited(settled, status=p.OrderStatus.open, reopen_count=1)
     rig.push(b, orders=[reopened])
     assert ticket(rig, order.id) is None
     assert gap(rig, order.id) is None  # an open order owes no facts
@@ -120,26 +128,27 @@ def test_late_facts_change_the_ticket_on_its_own_business_date(rig: Rig) -> None
     again = found(rig, order.id)
     assert again["id"] == first["id"] and again["total"] == 2800
     assert again["closed_at"] is not None
+    assert gap(rig, order.id) is None
 
 
-def _versions(rig: Rig, a: UUID, b: UUID, waiter: UUID, manager: UUID) -> list[p.Order]:
+def _versions(rig: Rig, a: UUID, b: UUID, cashier: UUID, manager: UUID) -> list[p.Order]:
     """Three versions of one new order, from two tablets offline: a opens it with two lines; b
     adds a line and voids a's first; a closes and is paid for what it knew."""
     check = uuid4()
-    first = rig.line(a, check, waiter, price=2800)
-    second = rig.line(a, check, waiter, price=4500, t=1)
+    first = rig.line(a, check, cashier, price=2800)
+    second = rig.line(a, check, cashier, price=4500, t=1)
     opened = rig.order(
-        a, waiter, [first, second], check=check, opened_at=day(5), business_date=day(5).date(),
+        a, cashier, [first, second], check=check, opened_at=day(5), business_date=day(5).date(),
         updated_at=day(5),
     )  # fmt: skip
     void = p.LineVoid(at=day(5), by=manager, reason_code="cliente_cambio", was_prepared=False)
     on_b = edited(
         opened,
-        lines=[first.model_copy(update={"void": void}), second, rig.line(b, check, waiter, t=2)],
+        lines=[first.model_copy(update={"void": void}), second, rig.line(b, check, cashier, t=2)],
     )
     pay = p.Payment(
         id=uuid4(), check_id=check, shift_id=uuid4(), method=p.PaymentMethod.cash,
-        amount=opened.totals.total, created_at=at(20), created_by=waiter, device_id=a,
+        amount=opened.totals.total, created_at=at(20), created_by=cashier, device_id=a,
     )  # fmt: skip
     closed = edited(opened, payments=[pay], status=p.OrderStatus.closed, closed_at=at(21))
     return [opened, on_b, closed]
@@ -161,10 +170,10 @@ def _shape(got: dict[str, Any]) -> Shape:
 
 def test_pushing_the_same_documents_in_any_order_gives_the_same_facts(rig: Rig) -> None:
     a, b = rig.device(), rig.device()
-    waiter, manager = rig.person("waiter"), rig.person("manager")
+    cashier, manager = rig.person("cashier"), rig.person("manager")
     shapes: list[Shape] = []
     for order_of_arrival in itertools.permutations(range(3)):
-        versions = _versions(rig, a, b, waiter, manager)
+        versions = _versions(rig, a, b, cashier, manager)
         devices = [a, b, a]
         for n in order_of_arrival:
             rig.push(devices[n], orders=[versions[n]])
@@ -178,8 +187,8 @@ def test_pushing_the_same_documents_in_any_order_gives_the_same_facts(rig: Rig) 
 
 def test_a_line_of_an_item_the_server_does_not_know_is_left_out(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    order = paid_order(rig, tablet, waiter, day(6), 2800, 4500)
+    cashier = rig.person("cashier")
+    order = paid_order(rig, tablet, cashier, day(6), 2800, 4500)
     stranger = order.lines[1].model_copy(update={"menu_item_id": uuid4()})
     order = edited(order, lines=[order.lines[0], stranger])
 
@@ -194,8 +203,8 @@ def test_a_line_of_an_item_the_server_does_not_know_is_left_out(rig: Rig) -> Non
 
 def test_the_facts_take_no_sync_number_and_projecting_again_writes_nothing(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    order = paid_order(rig, tablet, waiter, day(7), 2800)
+    cashier = rig.person("cashier")
+    order = paid_order(rig, tablet, cashier, day(7), 2800)
     rig.push(tablet, orders=[order])
     head, before = rig.head(), found(rig, order.id)
     facts = sales_facts.project(order)
@@ -226,8 +235,8 @@ def test_a_sales_ticket_imported_from_elsewhere_is_never_touched(rig: Rig) -> No
     if other is None:
         pytest.skip("the seed has no imported ticket for this tenant")
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    order = paid_order(rig, tablet, waiter, day(8), 2800).model_copy(update={"id": other[0]})
+    cashier = rig.person("cashier")
+    order = paid_order(rig, tablet, cashier, day(8), 2800).model_copy(update={"id": other[0]})
     rig.push(tablet, orders=[order])
 
     got = found(rig, order.id)

@@ -114,5 +114,76 @@ select throws_ok(
   $$select app.pos_project_order('f5000000-0000-7000-8000-0000000000d1', 'f5000000-0000-7000-8000-00000000a0ff', null)$$,
   '42501', null, 'an order the location does not hold has no facts to write');
 
+-- Round 3 (ERMO, 2026-12-08): holds a manager clears, and the cut-over date per location. -------
+select ok(has_function_privilege('service_role', 'app.pos_sales_clear_hold(uuid, uuid, uuid)', 'execute')
+          and has_function_privilege('service_role', 'app.pos_sales_set_cutover(uuid, uuid, date, uuid)', 'execute'),
+          'the backend clears a hold and sets a cut-over date for a person');
+select ok((select bool_and(prosecdef and proconfig @> array['search_path=""']) from pg_proc where oid in (
+             'app.pos_sales_clear_hold(uuid, uuid, uuid)'::regprocedure,
+             'app.pos_sales_set_cutover(uuid, uuid, date, uuid)'::regprocedure)),
+          'both are SECURITY DEFINER with an empty search_path');
+select ok(not has_function_privilege('service_role', 'app.pos_sales_approver(uuid, uuid, uuid)', 'execute')
+          and not has_function_privilege('service_role', 'app.pos_sales_hold(uuid, uuid)', 'execute')
+          and not has_function_privilege('service_role', 'app.pos_sales_sr_from(uuid, uuid, date)', 'execute'),
+          'who may approve, what holds an order and where SR data lies are reached only through the entry points');
+select ok(not has_table_privilege('authenticated', 'public.pos_sales_cutover', 'select')
+          and not has_table_privilege('authenticated', 'public.pos_sales_hold_clear', 'select')
+          and not has_table_privilege('authenticated', 'public.pos_sales_cutover', 'update')
+          and not has_table_privilege('anon', 'public.pos_sales_cutover', 'select'),
+          'no session reads or writes a cut-over date or a cleared hold: only the definers do');
+
+-- Only an owner, admin or manager of the location approves; support and the POS roles never do.
+insert into public.app_user (id, name) values
+  ('f5000000-0000-7000-8000-0000000000e1', 'Soporte'), ('f5000000-0000-7000-8000-0000000000e2', 'Cajero'),
+  ('f5000000-0000-7000-8000-0000000000e3', 'Admin'), ('f5000000-0000-7000-8000-0000000000e4', 'Gerente Dos');
+insert into public.membership (tenant_id, user_id, role, location_ids, all_locations, can_approve) values
+  ('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000e1', 'support', null, true, '{}'),
+  ('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000e2', 'cashier',
+   array['f5000000-0000-7000-8000-0000000000a1']::uuid[], false, '{}'),
+  ('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000e3', 'admin', null, true, '{}'),
+  ('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000e4', 'manager',
+   array['f5000000-0000-7000-8000-0000000000a2']::uuid[], false, '{}');
+select results_eq(
+  $$select u, app.pos_sales_set_cutover('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a1',
+                                        '2026-12-01', u) ->> 'code'
+    from unnest(array['f5000000-0000-7000-8000-0000000000e1', 'f5000000-0000-7000-8000-0000000000e2',
+                      'f5000000-0000-7000-8000-0000000000e4', 'f5000000-0000-7000-8000-0000000000ee']::uuid[]) with ordinality x(u, n)
+    order by n$$,
+  $$values ('f5000000-0000-7000-8000-0000000000e1'::uuid, 'forbidden'), ('f5000000-0000-7000-8000-0000000000e2', 'forbidden'),
+           ('f5000000-0000-7000-8000-0000000000e4', 'forbidden'), ('f5000000-0000-7000-8000-0000000000ee', 'not_found')$$,
+  'support, a cashier and another location''s manager are refused; a stranger is not found');
+select is((select count(*) from public.pos_sales_cutover where tenant_id = 'f5000000-0000-7000-8000-000000000000'),
+          0::bigint, 'no refused call sets a date');
+select is((select string_agg(after ->> 'reason', ',' order by ts, id) from public.audit_log
+           where tenant_id = 'f5000000-0000-7000-8000-000000000000' and action = 'pos_sales.cutover_refused'),
+          'role,role,location', 'each refusal of a member is audit-logged with why');
+select is(app.pos_sales_set_cutover('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a1',
+                                    '2026-12-01', 'f5000000-0000-7000-8000-0000000000e3') ->> 'code',
+          'set', 'an admin sets it');
+select results_eq(
+  $$select actor_user_id, actor_kind::text, before ->> 'cutover_date', after ->> 'cutover_date' from public.audit_log
+    where tenant_id = 'f5000000-0000-7000-8000-000000000000' and action = 'pos_sales.cutover_set'$$,
+  $$values ('f5000000-0000-7000-8000-0000000000e3'::uuid, 'user', null::text, '2026-12-01')$$,
+  'the change is audit-logged with its person, the date before and after');
+select is(app.pos_sales_clear_hold('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-00000000a0ff',
+                                   'f5000000-0000-7000-8000-0000000000e3') ->> 'code',
+          'not_found', 'no hold to clear on an order the tenant does not have');
+
+-- An SR batch never applies on or after its location's cut-over date; a POS batch does.
+insert into public.pos_sales_cutover (tenant_id, location_id, cutover_date)
+select l.tenant_id, l.id, '2026-10-11' from public.location l where l.id = '705e8e51-376b-5785-adbb-405eff4e2a22';
+insert into public.import_batch (id, tenant_id, source_id, location_id, parser, slice_key, status)
+select 'f5000000-0000-7000-8000-00000000bb01', b.tenant_id, b.source_id, b.location_id, b.parser,
+       replace(b.slice_key, '2026-10-11', '2026-10-30'), 'parsed'
+from public.import_batch b
+where b.location_id = '705e8e51-376b-5785-adbb-405eff4e2a22' and b.status = 'applied' and b.slice_key like '%:2026-10-11:2026-10-11'
+order by b.id limit 1;
+select throws_ok(
+  $$update public.import_batch set status = 'applied', applied_at = now() where id = 'f5000000-0000-7000-8000-00000000bb01'$$,
+  '55000', null, 'an SR batch on or after the cut-over date never applies');
+select lives_ok(
+  $$select app.pos_sales_batch(l.tenant_id, l.id, '2026-10-30') from public.location l where l.id = '705e8e51-376b-5785-adbb-405eff4e2a22'$$,
+  'a POS batch on that day is made applied');
+
 select * from finish();
 rollback;

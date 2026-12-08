@@ -25,9 +25,9 @@ PESOS_1M = 100_000_000
 
 def test_a_line_quantity_above_9999_is_held(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    edge = paid_order(rig, tablet, waiter, on(DAY), 100, qty="9999")
-    over = paid_order(rig, tablet, waiter, on(DAY), 100, qty="10000")
+    cashier = rig.person("cashier")
+    edge = paid_order(rig, tablet, cashier, on(DAY), 100, qty="9999")
+    over = paid_order(rig, tablet, cashier, on(DAY), 100, qty="10000")
 
     rig.push(tablet, orders=[edge, over])
 
@@ -38,9 +38,9 @@ def test_a_line_quantity_above_9999_is_held(rig: Rig) -> None:
 
 def test_a_unit_price_above_100_000_pesos_is_held(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    edge = paid_order(rig, tablet, waiter, on(DAY), PESOS_100K)
-    over = paid_order(rig, tablet, waiter, on(DAY), PESOS_100K + 1)
+    cashier = rig.person("cashier")
+    edge = paid_order(rig, tablet, cashier, on(DAY), PESOS_100K)
+    over = paid_order(rig, tablet, cashier, on(DAY), PESOS_100K + 1)
 
     rig.push(tablet, orders=[edge, over])
 
@@ -50,14 +50,15 @@ def test_a_unit_price_above_100_000_pesos_is_held(rig: Rig) -> None:
 
 def test_a_ticket_or_a_line_above_1_000_000_pesos_is_held(rig: Rig) -> None:
     tablet = rig.device()
-    waiter, manager = rig.person("waiter"), rig.person("manager")
-    edge = paid_order(rig, tablet, waiter, on(DAY), PESOS_100K, qty="10")
-    over = paid_order(rig, tablet, waiter, on(DAY), PESOS_100K, PESOS_100K, qty="5.5")
+    cashier, manager = rig.person("cashier"), rig.person("manager")
+    edge = paid_order(rig, tablet, cashier, on(DAY), PESOS_100K, qty="10")
+    over = paid_order(rig, tablet, cashier, on(DAY), PESOS_100K, PESOS_100K, qty="5.5")
     # a voided line counts in no total, but it is still a line of 1,100,000.00 pesos
-    big = paid_order(rig, tablet, waiter, on(DAY), 2800, PESOS_100K, qty="11")
+    big = paid_order(rig, tablet, cashier, on(DAY), 2800, PESOS_100K, qty="11")
     void = p.LineVoid(at=on(DAY), by=manager, reason_code="cliente_cambio", was_prepared=False)
     lines = [big.lines[0], big.lines[1].model_copy(update={"void": void})]
     big = edited(big, lines=lines)
+    big = edited(big, payments=[big.payments[0].model_copy(update={"amount": big.totals.total})])
 
     rig.push(tablet, orders=[edge, over, big])
 
@@ -68,13 +69,13 @@ def test_a_ticket_or_a_line_above_1_000_000_pesos_is_held(rig: Rig) -> None:
 
 def test_a_locations_pos_sales_of_a_day_stop_at_10_000_000_pesos(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
+    cashier = rig.person("cashier")
     day = DAY + dt.timedelta(days=1)
-    full = [paid_order(rig, tablet, waiter, on(day), PESOS_100K, qty="10") for _ in range(10)]
+    full = [paid_order(rig, tablet, cashier, on(day), PESOS_100K, qty="10") for _ in range(10)]
     rig.push(tablet, orders=full)
     assert all(gap(rig, o.id) is None for o in full)  # exactly 10,000,000.00: still counted
 
-    one_more = paid_order(rig, tablet, waiter, on(day), 100)
+    one_more = paid_order(rig, tablet, cashier, on(day), 100)
     rig.push(tablet, orders=[one_more])
 
     assert (ticket(rig, one_more.id), gap(rig, one_more.id)) == (None, "out_of_bounds")
@@ -82,14 +83,14 @@ def test_a_locations_pos_sales_of_a_day_stop_at_10_000_000_pesos(rig: Rig) -> No
 
 def test_the_pos_batch_shows_when_its_facts_last_changed(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
+    cashier = rig.person("cashier")
     day = DAY + dt.timedelta(days=2)
-    first = paid_order(rig, tablet, waiter, on(day, 9), 2800)
+    first = paid_order(rig, tablet, cashier, on(day, 9), 2800)
     rig.push(tablet, orders=[first])
     batch = found(rig, first.id)["batch_id"]
     was = _applied_at(rig, batch)
 
-    later = paid_order(rig, tablet, waiter, on(day, 22), 4500)
+    later = paid_order(rig, tablet, cashier, on(day, 22), 4500)
     rig.push(tablet, orders=[later])
     assert found(rig, later.id)["batch_id"] == batch
     moved = _applied_at(rig, batch)
@@ -110,8 +111,8 @@ def _applied_at(rig: Rig, batch: str) -> dt.datetime:
 
 def test_a_pos_days_batch_cannot_be_rolled_back(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    order = paid_order(rig, tablet, waiter, on(DAY + dt.timedelta(days=3)), 2800)
+    cashier = rig.person("cashier")
+    order = paid_order(rig, tablet, cashier, on(DAY + dt.timedelta(days=3)), 2800)
     rig.push(tablet, orders=[order])
     batch = found(rig, order.id)["batch_id"]
 
@@ -121,23 +122,22 @@ def test_a_pos_days_batch_cannot_be_rolled_back(rig: Rig) -> None:
     assert found(rig, order.id)["batch_status"] == "applied"
 
 
-def test_a_payment_reversed_after_the_close_keeps_the_sale_and_asks_for_a_look(rig: Rig) -> None:
+def test_a_payment_reversed_after_the_close_is_held_until_it_is_paid_again(rig: Rig) -> None:
     tablet = rig.device()
-    waiter, manager = rig.person("waiter"), rig.person("manager")
+    cashier, manager = rig.person("cashier"), rig.person("manager")
     day = DAY + dt.timedelta(days=4)
-    order = paid_order(rig, tablet, waiter, on(day), 2800, 4500)
+    order = paid_order(rig, tablet, cashier, on(day), 2800, 4500)
     rig.push(tablet, orders=[order])
     paid = order.payments[0]
+    before = found(rig, order.id)
 
-    # reversed after the close, with nothing in its place: the sale stands, its money does not
+    # reversed after the close, with nothing in its place: a closed order that owes its total is
+    # `sync_conflict`, so the facts keep their last clean version (round 3, decision 1)
     reversal = p.PaymentReversal(at=on(day, 23), by=manager, reason_code="cobro_doble")
     reversed_ = edited(order, payments=[paid.model_copy(update={"reversal": reversal})])
     rig.push(tablet, orders=[reversed_])
-    got = found(rig, order.id)
-    assert (got["status"], got["total"], got["tip"]) == ("paid", 7300, 0)
-    assert got["payments"] == []
-    assert sorted(x["net"] for x in got["lines"]) == [2800, 4500]  # the items still sold
-    assert gap(rig, order.id) == "payments_differ"
+    assert found(rig, order.id) == before
+    assert gap(rig, order.id) == "held: sync_conflict"
 
     # paid again in cash: the payments add up to the total and the gap goes away
     cash = paid.model_copy(

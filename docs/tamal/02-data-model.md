@@ -281,6 +281,22 @@ Built in TM-291 (`20261208090000_pos_sales_facts.sql`, `mermia_api.pos.sales_fac
 push writes an order, `app.pos_project_order` writes its facts, in a savepoint of their own (a
 refused fact is logged at ERROR, leaves the order a gap and never refuses the sale):
 
+- SR and POS meet at each location's **cut-over date**, its Tamal start (`pos_sales_cutover`,
+  backend only; ERMO, 2026-12-08). Before it, the location's SR data counts and its POS orders
+  project no facts (gap `before cut-over`); from it on, POS counts, the SR loader refuses a
+  report that reaches it (`period.after_cutover`) and no SR batch of those days becomes
+  `applied` (trigger `pos_sales_sr_guard`). With no date, no POS fact counts and SR works as
+  before. An owner, admin or manager of the location sets, moves or removes it
+  (`app.pos_sales_set_cutover`, audit-logged; refused while SR sales are applied on the new date
+  or later), and `mermia_api.pos.sales_approvals.set_cutover` re-projects the days it moved.
+- A **flagged change holds the facts** (ERMO, 2026-12-08): while an order carries
+  `permission_missing`, `sync_conflict` or `identity_unverified`, or names an order it was merged
+  into while it still has a live line or payment, nothing changes its facts. They keep the
+  order's last clean version (none for a new order), and the order's gap says
+  `held: <flag>`. An owner, admin or manager of the location clears it
+  (`app.pos_sales_clear_hold`, audit-logged; `sales_approvals.clear_hold`), which approves the
+  order as it stands (its `change_seq`, kept in `pos_sales_hold_clear`) and re-projects it. Its
+  next change, if still flagged, is held again.
 - A `closed` order is a `paid` ticket, a `cancelled` one a `cancelled` ticket; an `open` order
   (also reopened) and one merged into another have none, and lose any they had. The ticket's
   `business_date` is the order's, so a late fact changes the ticket on the day the order was
@@ -299,11 +315,12 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
 - Only business dates from the location's first pairing minus 1 day to its business today plus
   1 day are projected, and only facts within the plausibility bounds (a line's qty at most 9999,
   a unit price at most 100,000.00 pesos, a line or a ticket at most 1,000,000.00, a
-  location-day's POS sales at most 10,000,000.00; provisional). Otherwise the order is stored
-  and its facts are held (any it had stay).
-- An order whose facts are refused by the database, held, or written but not whole (a line left
-  out; a paid ticket whose payments do not add up to its total, as after a payment reversed
-  after the close) gets a row in `pos_sales_gap` (backend only), which a whole projection
+  location-day's POS sales at most 10,000,000.00; provisional, waiting on ERMO). Otherwise the
+  order is stored and its facts are held (any it had stay).
+- An order whose facts do not count yet (before the cut-over), are refused by the database,
+  held, or written but not whole (a line left out; a paid ticket whose payments do not add up to
+  its total, as after a cleared hold of a payment reversed after the close) gets a row in
+  `pos_sales_gap` (backend only), which a whole projection
   deletes. `mermia_api.pos.sales_reproject.gaps` lists those orders and every closed or
   cancelled order whose ticket is missing or stale; `reproject` rebuilds the facts of an order,
   a location-day or a range from the stored orders, writing only what differs.

@@ -96,4 +96,39 @@ def admin(rig: Rig, sql: str, *args: object) -> None:
     rig.conn.commit()
 
 
-__all__ = ["MX", "SALES_TODAY", "admin", "at", "edited", "found", "gap", "on", "paid_order"]
+# The seed's people of the rig's tenant (supabase/seed.sql): its owner (every location), the
+# manager of Centro (the rig's `here`) and the manager of Polanco (`there`).
+OWNER = UUID("eb52f6ad-4d75-5b06-9881-9f68f4fb05a0")
+LUPITA = UUID("240e45f0-ef48-5654-a835-8fbc70de15bc")
+IVAN = UUID("23f18862-2ab3-5684-be6f-db47265e5ff9")
+
+
+def audited(rig: Rig, action: str, entity_id: UUID) -> list[tuple[Any, ...]]:
+    """The audit rows of `action` on `entity_id`: (actor, actor kind, before, after), oldest
+    first."""
+    rows = rig.conn.execute(
+        """select actor_user_id, actor_kind::text, before, after from public.audit_log
+           where tenant_id = %s and action = %s and entity_id = %s order by ts, id""",
+        (rig.tenant, action, entity_id),
+    ).fetchall()
+    rig.conn.rollback()
+    return [tuple(r) for r in rows]
+
+
+def day_sales(rig: Rig, day: dt.date) -> tuple[Any, ...] | None:
+    """What `app.v_daily_sales` says of the rig's location on `day`: (grain, net sales,
+    tickets)."""
+    rig.conn.execute("set local role postgres")  # the readers' views, without a person's RLS
+    row = rig.conn.execute(
+        """select v.grain, v.net_sales, v.tickets from app.v_daily_sales v
+           where v.location_id = %s and v.business_date = %s""",
+        (rig.here, day),
+    ).fetchone()
+    rig.conn.rollback()
+    return None if row is None else tuple(row)
+
+
+__all__ = [
+    "IVAN", "LUPITA", "MX", "OWNER", "SALES_TODAY", "admin", "at", "audited", "day_sales",
+    "edited", "found", "gap", "on", "paid_order",
+]  # fmt: skip

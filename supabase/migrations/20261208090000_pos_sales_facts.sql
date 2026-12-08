@@ -4,7 +4,8 @@
 -- sale_ticket, sale_line and payment of `applied` batches; a closed order lands there.
 --
 -- What an order becomes is decided in Python (apps/api/src/mermia_api/pos/sales_facts.py: the money
--- rules live there); app.pos_sales_project writes it. Two ways in, both as the backend:
+-- rules live there); app.pos_sales_project decides whether it counts (cut-over, holds, window,
+-- bounds) and writes it. Two ways in, both as the backend:
 -- app.pos_project_order right after a push wrote the order (in the push's transaction, under the
 -- location's sync lock, in a savepoint of its own), and app.pos_reproject_order when
 -- mermia_api.pos.sales_reproject rebuilds the facts of stored orders (it takes the same lock).
@@ -21,6 +22,15 @@
 -- - Writes only what differs, and removes the lines and payments no longer in the facts (a line
 --   superseded, a payment reversed). Null facts (an open, reopened or merged-away order) remove the
 --   ticket. So projecting the same order twice writes nothing.
+-- - SR and POS meet at the location's cut-over date (its Tamal start; ERMO, 2026-12-08): before
+--   it, or when the location has none, an order projects no facts (gap `before cut-over`) and SR
+--   counts; from it on POS counts and no SR batch of those days applies. Owners, admins and
+--   managers set it (app.pos_sales_set_cutover, audit-logged); the backend then re-projects the
+--   days it moved.
+-- - Held, the facts kept at the order's last clean version (none for a new order): a change
+--   flagged permission_missing, sync_conflict or identity_unverified, or a merge-away of an order
+--   with live lines or payments (gap `held: <flag>`), until an owner, admin or manager clears it
+--   (app.pos_sales_clear_hold, audit-logged; ERMO, 2026-12-08).
 -- - Held, never projected: a business date outside the location's window (its first pairing minus
 --   1 day to its business today plus 1 day), or facts past the plausibility bounds below. The
 --   facts the order had stay as they were.
@@ -68,6 +78,10 @@ alter table public.daily_sales_agg add constraint daily_sales_agg_amounts_bounde
 -- - written but not whole or not balanced, for a person to look at: `unknown_item` (a line left
 --   out), `payments_differ` (a paid ticket whose payments do not add up to its total, e.g. a
 --   payment reversed after the close).
+-- - not projected because its location's SR data counts that day: `before cut-over` (section 2b);
+-- - held by a flagged change until an owner, admin or manager clears it: `held: <flag>` (the first
+--   of permission_missing, sync_conflict, identity_unverified, in the contract's order, or
+--   `held: merged_into`; section 2b).
 -- A projection that comes out whole deletes the row. Only the backend reads or writes it.
 
 create table public.pos_sales_gap (
@@ -77,7 +91,9 @@ create table public.pos_sales_gap (
   order_id uuid not null,
   business_date date not null,
   reason text not null constraint pos_sales_gap_reason
-    check (reason in ('refused', 'out_of_window', 'out_of_bounds', 'unknown_item', 'payments_differ')),
+    check (reason in ('refused', 'out_of_window', 'out_of_bounds', 'unknown_item', 'payments_differ',
+                      'before cut-over', 'held: permission_missing', 'held: sync_conflict',
+                      'held: identity_unverified', 'held: merged_into')),
   detail text not null check (char_length(detail) <= 300),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -101,6 +117,50 @@ as $$
   on conflict (tenant_id, order_id) do update set reason = excluded.reason, detail = excluded.detail
   where (g.reason, g.detail) is distinct from (excluded.reason, excluded.detail)
 $$;
+
+-- 2b. Cut-over dates and cleared holds (TM-291 round 3; ERMO, 2026-12-08) ---------------------------
+-- A location's cut-over date is its Tamal start date. Before it, its SR data counts and its POS
+-- orders project no facts (gap `before cut-over`); from it on, POS counts and no SR batch of those
+-- days applies (trigger pos_sales_sr_guard, section 6). No row: no POS fact counts at all.
+-- Written only by app.pos_sales_set_cutover, an owner's, admin's or manager's approval.
+create table public.pos_sales_cutover (
+  id uuid primary key default app.uuid_v7(),
+  tenant_id uuid not null references public.tenant (id) on delete restrict,
+  location_id uuid not null,
+  cutover_date date not null,
+  set_by uuid references public.app_user (id) on delete restrict,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  version int not null default 1,
+  unique (tenant_id, id),
+  unique (tenant_id, location_id),
+  foreign key (tenant_id, location_id) references public.location (tenant_id, id) on delete restrict
+);
+create index pos_sales_cutover_set_by_idx on public.pos_sales_cutover (set_by);
+select app.finish_table('public.pos_sales_cutover', 'backend');
+
+-- A hold an owner, admin or manager cleared: it approves the order as it stood (its change_seq,
+-- which every later change of the order moves), so the next flagged change is held again.
+-- Written only by app.pos_sales_clear_hold.
+create table public.pos_sales_hold_clear (
+  id uuid primary key default app.uuid_v7(),
+  tenant_id uuid not null references public.tenant (id) on delete restrict,
+  location_id uuid not null,
+  order_id uuid not null,
+  change_seq bigint not null,
+  flags text[] not null,
+  cleared_by uuid not null references public.app_user (id) on delete restrict,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  version int not null default 1,
+  unique (tenant_id, id),
+  unique (tenant_id, order_id),
+  foreign key (tenant_id, order_id, location_id) references public.pos_order (tenant_id, id, location_id)
+    on delete restrict
+);
+create index pos_sales_hold_clear_cleared_by_idx on public.pos_sales_hold_clear (cleared_by);
+select app.finish_table('public.pos_sales_hold_clear', 'backend');
+select app.tag('public.pos_sales_hold_clear', 'unit=sequence', array['change_seq']);
 
 -- 3. Helpers ------------------------------------------------------------------------------------------
 
@@ -208,14 +268,92 @@ as $$
   join public.menu_item m on m.tenant_id = p_tenant_id and m.id = (j ->> 'menu_item_id')::uuid
 $$;
 
+-- What holds a stored order's facts (ERMO, 2026-12-08, decision 1), whether or not a hold was
+-- cleared: its flags permission_missing, sync_conflict and identity_unverified, in the contract's
+-- order (a reopen or a cancel after payment without the permission, a closed order that owes or
+-- a cancelled one that was paid, work no PIN proves), then `merged_into` when it names an order
+-- it was merged into while it still has a live line or payment (the merge raises no flag for it:
+-- an order merged away is empty, contract 03 `merged_out`). Empty: nothing holds it.
+create function app.pos_sales_hold(p_tenant_id uuid, p_order_id uuid) returns text[]
+language sql stable set search_path = ''
+as $$
+  select array(select h.f from unnest(array['permission_missing', 'sync_conflict', 'identity_unverified'])
+                 with ordinality h(f, n) where h.f = any (o.flags) order by h.n)
+         || case when o.merged_into_order_id is not null and (
+                   exists (select 1 from public.pos_order_line l
+                           where l.tenant_id = o.tenant_id and l.order_id = o.id
+                             and l.void_at is null and l.superseded_by is null)
+                   or exists (select 1 from public.pos_payment y
+                              where y.tenant_id = o.tenant_id and y.order_id = o.id and y.reversal_at is null))
+              then array['merged_into'] else '{}'::text[] end
+  from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id
+$$;
+
+-- An applied SR (not POS) sales batch of the location covers `p_day` or a later day.
+create function app.pos_sales_sr_from(p_tenant_id uuid, p_location_id uuid, p_day date) returns boolean
+language sql stable set search_path = ''
+as $$
+  select exists (
+    select 1 from public.import_batch b
+    where b.tenant_id = p_tenant_id and b.location_id = p_location_id and b.status = 'applied'
+      and b.parser <> 'tamal_pos@v1'
+      and case when b.slice_key ~ '^[^:]+:[^:]+:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}$'
+               then split_part(b.slice_key, ':', 4)::date >= p_day end)
+$$;
+
+-- Why a person may not approve for a location (null: they may): `not_member` of the tenant, a
+-- `role` other than owner, admin or manager (an allow-list, as app.pending_change_denial), or a
+-- `location` outside their membership's.
+create function app.pos_sales_approver(p_tenant_id uuid, p_location_id uuid, p_user_id uuid) returns text
+language plpgsql stable set search_path = ''
+as $$
+declare
+  m public.membership;
+begin
+  select * into m from public.membership x where x.tenant_id = p_tenant_id and x.user_id = p_user_id;
+  if not found then
+    return 'not_member';
+  elsif m.role not in ('owner', 'admin', 'manager') then
+    return 'role';
+  elsif not (m.all_locations or p_location_id = any (coalesce(m.location_ids, '{}'))) then
+    return 'location';
+  end if;
+  return null;
+end
+$$;
+
+-- Remove a POS ticket's facts (none: nothing happens); the day's batch shows the change.
+create function app.pos_sales_remove(t uuid, tid uuid) returns void
+language plpgsql set search_path = ''
+as $$
+declare
+  b uuid;
+begin
+  select s.batch_id into b from public.sale_ticket s where s.tenant_id = t and s.id = tid;
+  if b is null then
+    return;
+  end if;
+  delete from public.payment y where y.tenant_id = t and y.ticket_id = tid;
+  delete from public.sale_line l where l.tenant_id = t and l.ticket_id = tid;
+  delete from public.sale_ticket s where s.tenant_id = t and s.id = tid;
+  update public.import_batch ib set applied_at = now() where ib.tenant_id = t and ib.id = b and ib.applied_at < now();
+end
+$$;
+
 -- 4. The projection -----------------------------------------------------------------------------------
 -- p_facts: TicketFacts.as_json() (sales_facts.py), or null for none. Answers the order's gap
--- reason, or null when its facts are whole. The caller holds the location's sync lock.
+-- reason, or null when its facts are whole. The caller holds the location's sync lock. In order:
+-- the cut-over date (before it, or with none, the order has no facts), a hold (nothing changes:
+-- the facts stay at the order's last clean version), then the window and the bounds, then the
+-- write.
 create function app.pos_sales_project(t uuid, loc uuid, p_order_id uuid, p_facts jsonb) returns text
 language plpgsql set search_path = ''
 as $$
 declare
   day date;
+  seq bigint;
+  cut date;
+  held text[];
   tid uuid;
   src uuid;
   b uuid;
@@ -228,7 +366,7 @@ declare
   broken text;
   paid numeric;
 begin
-  select o.business_date into day from public.pos_order o
+  select o.business_date, o.change_seq into day, seq from public.pos_order o
   where o.tenant_id = t and o.location_id = loc and o.id = p_order_id;
   if not found then
     raise exception 'pos facts: order % is not an order of this location', p_order_id
@@ -236,14 +374,35 @@ begin
   end if;
   tid := app.pos_sales_fact_id(t, 'order', p_order_id);
 
-  if p_facts is null then
-    select s.batch_id into b from public.sale_ticket s where s.tenant_id = t and s.id = tid;
-    delete from public.payment y where y.tenant_id = t and y.ticket_id = tid;
-    delete from public.sale_line l where l.tenant_id = t and l.ticket_id = tid;
-    delete from public.sale_ticket s where s.tenant_id = t and s.id = tid;
-    if b is not null then
-      update public.import_batch ib set applied_at = now() where ib.tenant_id = t and ib.id = b and ib.applied_at < now();
+  -- Before the location's cut-over date its SR data counts: no POS facts, whatever the order.
+  select c.cutover_date into cut from public.pos_sales_cutover c where c.tenant_id = t and c.location_id = loc;
+  if cut is null or day < cut then
+    perform app.pos_sales_remove(t, tid);
+    if p_facts is null then
+      delete from public.pos_sales_gap g where g.tenant_id = t and g.order_id = p_order_id;
+      return null;
     end if;
+    perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'before cut-over',
+      case when cut is null then 'the location has no cut-over date: its SR data counts on every day'
+           else format('business date %s is before the location''s cut-over date %s: its SR data counts that day', day, cut) end);
+    return 'before cut-over';
+  end if;
+
+  -- A flagged change changes nothing until an owner, admin or manager clears it as it stands.
+  -- An order with no facts to keep and none to write (open, never projected) holds nothing.
+  held := app.pos_sales_hold(t, p_order_id);
+  if cardinality(held) > 0
+     and not exists (select 1 from public.pos_sales_hold_clear c
+                     where c.tenant_id = t and c.order_id = p_order_id and c.change_seq = seq)
+     and (p_facts is not null or exists (select 1 from public.sale_ticket s where s.tenant_id = t and s.id = tid)) then
+    perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'held: ' || held[1],
+      format('flagged %s: the facts keep the order''s last clean version until an owner, admin or manager clears it',
+             array_to_string(held, ', ')));
+    return 'held: ' || held[1];
+  end if;
+
+  if p_facts is null then
+    perform app.pos_sales_remove(t, tid);
     delete from public.pos_sales_gap g where g.tenant_id = t and g.order_id = p_order_id;
     return null;
   end if;
@@ -469,6 +628,107 @@ as $$
   order by x.business_date, x.id
 $$;
 
+-- 5b. Approvals: clear a hold, set the cut-over date (TM-291 round 3; ERMO, 2026-12-08) -----------
+-- Called by the backend for a person it authenticated (as app.apply_pending_change is), with
+-- their user id. Only an owner, admin or manager of the location may (app.pos_sales_approver);
+-- a member who may not gets `forbidden` and an audit row with why, someone not in the tenant
+-- `not_found`. Each takes the location's sync lock, so no push moves the order or the day
+-- meanwhile; the caller re-projects in the same transaction (mermia_api.pos.sales_approvals).
+-- Neither goes through pending_change: it is a person's own decision on the spot, not an
+-- agent's proposal, and its kinds are the C5 contract's.
+
+-- Approves the order as it stands, so its held facts can be projected. `not_held` unless its
+-- gap says `held: ...`. Answers {code, location_id, flags}.
+create function app.pos_sales_clear_hold(p_tenant_id uuid, p_order_id uuid, p_user_id uuid) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  loc uuid;
+  seq bigint;
+  why text;
+  g record;
+  held text[];
+begin
+  select o.location_id into loc from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id;
+  if not found then
+    return jsonb_build_object('code', 'not_found');
+  end if;
+  why := app.pos_sales_approver(p_tenant_id, loc, p_user_id);
+  if why = 'not_member' then
+    return jsonb_build_object('code', 'not_found');
+  elsif why is not null then
+    insert into public.audit_log (tenant_id, actor_user_id, actor_kind, channel, action, entity_type, entity_id, after)
+    values (p_tenant_id, p_user_id, 'user', 'web', 'pos_sales.hold_refused', 'pos_order', p_order_id,
+            jsonb_build_object('reason', why));
+    return jsonb_build_object('code', 'forbidden', 'reason', why);
+  end if;
+  perform app.lock_sync(p_tenant_id, loc);
+  select o.change_seq into seq from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id;
+  select x.reason, x.detail into g from public.pos_sales_gap x where x.tenant_id = p_tenant_id and x.order_id = p_order_id;
+  if g.reason is null or g.reason not like 'held: %' then
+    return jsonb_build_object('code', 'not_held');
+  end if;
+  held := app.pos_sales_hold(p_tenant_id, p_order_id);
+  insert into public.pos_sales_hold_clear as c (tenant_id, location_id, order_id, change_seq, flags, cleared_by)
+  values (p_tenant_id, loc, p_order_id, seq, held, p_user_id)
+  on conflict (tenant_id, order_id) do update
+    set change_seq = excluded.change_seq, flags = excluded.flags, cleared_by = excluded.cleared_by;
+  insert into public.audit_log (tenant_id, actor_user_id, actor_kind, channel, action, entity_type, entity_id, before, after)
+  values (p_tenant_id, p_user_id, 'user', 'web', 'pos_sales.hold_cleared', 'pos_order', p_order_id,
+          jsonb_build_object('reason', g.reason, 'detail', g.detail),
+          jsonb_build_object('change_seq', seq, 'flags', to_jsonb(held)));
+  return jsonb_build_object('code', 'cleared', 'location_id', loc, 'flags', to_jsonb(held));
+end
+$$;
+
+-- Sets (null: removes) a location's cut-over date. Refused (`sr_sales_on_or_after`) when an
+-- applied SR sales batch of the location covers the new date or a later day: those days would
+-- count twice or lose their SR data. Answers {code, before, after}; `unchanged` writes nothing.
+create function app.pos_sales_set_cutover(p_tenant_id uuid, p_location_id uuid, p_cutover date, p_user_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  why text;
+  was date;
+begin
+  if not exists (select 1 from public.location l where l.tenant_id = p_tenant_id and l.id = p_location_id) then
+    return jsonb_build_object('code', 'not_found');
+  end if;
+  why := app.pos_sales_approver(p_tenant_id, p_location_id, p_user_id);
+  if why is null then
+    perform app.lock_sync(p_tenant_id, p_location_id);
+    select c.cutover_date into was from public.pos_sales_cutover c
+    where c.tenant_id = p_tenant_id and c.location_id = p_location_id;
+    if was is not distinct from p_cutover then
+      return jsonb_build_object('code', 'unchanged', 'before', was, 'after', was);
+    end if;
+    if p_cutover is not null and app.pos_sales_sr_from(p_tenant_id, p_location_id, p_cutover) then
+      why := 'sr_sales_on_or_after';
+    end if;
+  end if;
+  if why = 'not_member' then
+    return jsonb_build_object('code', 'not_found');
+  elsif why is not null then
+    insert into public.audit_log (tenant_id, actor_user_id, actor_kind, channel, action, entity_type, entity_id, after)
+    values (p_tenant_id, p_user_id, 'user', 'web', 'pos_sales.cutover_refused', 'location', p_location_id,
+            jsonb_build_object('reason', why, 'cutover_date', p_cutover));
+    return jsonb_build_object('code', case when why = 'sr_sales_on_or_after' then why else 'forbidden' end, 'reason', why);
+  end if;
+  if p_cutover is null then
+    delete from public.pos_sales_cutover c where c.tenant_id = p_tenant_id and c.location_id = p_location_id;
+  else
+    insert into public.pos_sales_cutover as c (tenant_id, location_id, cutover_date, set_by)
+    values (p_tenant_id, p_location_id, p_cutover, p_user_id)
+    on conflict (tenant_id, location_id) do update set cutover_date = excluded.cutover_date, set_by = excluded.set_by;
+  end if;
+  insert into public.audit_log (tenant_id, actor_user_id, actor_kind, channel, action, entity_type, entity_id, before, after)
+  values (p_tenant_id, p_user_id, 'user', 'web', 'pos_sales.cutover_set', 'location', p_location_id,
+          jsonb_build_object('cutover_date', was), jsonb_build_object('cutover_date', p_cutover));
+  return jsonb_build_object('code', 'set', 'before', was, 'after', p_cutover);
+end
+$$;
+
 -- 6. A POS day's batch follows its orders ------------------------------------------------------------
 -- Neither a rollback (an approved `import_batch.rollback`) nor an apply of another batch of its
 -- slice may take it out of `applied`: its tickets would vanish from the readers, and the next
@@ -486,17 +746,48 @@ create trigger pos_batch_stays_applied before update of status on public.import_
   for each row when (old.parser = 'tamal_pos@v1' and old.status = 'applied' and new.status is distinct from old.status)
   execute function app.pos_batch_stays_applied();
 
+-- From a location's cut-over date on its sales come from Tamal: no SR batch of those days becomes
+-- applied, whether the loader applies it, a manager approves one that waited for review, or a
+-- rollback restores an older one. The loader refuses such a report up front
+-- (mermia_api.ingestion.loader, `period.after_cutover`); this catches what was staged before the
+-- date was set.
+create function app.pos_sales_sr_guard() returns trigger
+language plpgsql set search_path = ''
+as $$
+declare
+  cut date;
+begin
+  if new.slice_key is null or new.slice_key !~ '^[^:]+:[^:]+:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}$' then
+    return new;
+  end if;
+  select c.cutover_date into cut from public.pos_sales_cutover c
+  where c.tenant_id = new.tenant_id and c.location_id = new.location_id;
+  if cut is not null and split_part(new.slice_key, ':', 4)::date >= cut then
+    raise exception 'batch % covers days on or after %, the location''s cut-over date: its sales come from Tamal, not SR', new.id, cut
+      using errcode = '55000';
+  end if;
+  return new;
+end
+$$;
+create trigger pos_sales_sr_guard before insert or update of status on public.import_batch
+  for each row when (new.status = 'applied' and new.parser <> 'tamal_pos@v1' and new.location_id is not null)
+  execute function app.pos_sales_sr_guard();
+
 revoke all on function
   app.pos_sales_gap_note(uuid, uuid, uuid, date, text, text), app.pos_sales_fact_id(uuid, text, uuid),
   app.pos_sales_window(uuid, uuid), app.pos_sales_bounds(uuid, uuid, date, uuid, jsonb),
   app.pos_sales_batch(uuid, uuid, date), app.pos_sales_lines(uuid, jsonb),
+  app.pos_sales_hold(uuid, uuid), app.pos_sales_sr_from(uuid, uuid, date),
+  app.pos_sales_approver(uuid, uuid, uuid), app.pos_sales_remove(uuid, uuid),
   app.pos_sales_project(uuid, uuid, uuid, jsonb), app.pos_project_order(uuid, uuid, jsonb),
   app.pos_reproject_order(uuid, uuid, jsonb), app.pos_sales_refused(uuid, uuid, text),
   app.pos_sales_orders(uuid, uuid, uuid, date, date), app.pos_sales_gaps(uuid, uuid, date, date),
-  app.pos_batch_stays_applied()
+  app.pos_sales_clear_hold(uuid, uuid, uuid), app.pos_sales_set_cutover(uuid, uuid, date, uuid),
+  app.pos_batch_stays_applied(), app.pos_sales_sr_guard()
   from public;
 grant execute on function
   app.pos_project_order(uuid, uuid, jsonb), app.pos_reproject_order(uuid, uuid, jsonb),
   app.pos_sales_refused(uuid, uuid, text), app.pos_sales_orders(uuid, uuid, uuid, date, date),
-  app.pos_sales_gaps(uuid, uuid, date, date)
+  app.pos_sales_gaps(uuid, uuid, date, date),
+  app.pos_sales_clear_hold(uuid, uuid, uuid), app.pos_sales_set_cutover(uuid, uuid, date, uuid)
   to service_role;

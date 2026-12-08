@@ -9,7 +9,8 @@ tenant always comes from the source row, never from the caller. One call is one 
 2. Checks the contract leaves to the loader (MR-10 spec 8.2, 03 B.5):
    - rejected: an unsupported grain, rows outside the period, totals that differ from the rows,
      no location (the MermIA recipe template may have none: recipes are tenant-wide; an SR
-     report always needs one), a value the database refuses;
+     report always needs one), a value the database refuses, a sales report that reaches its
+     location's cut-over date (from then on its sales come from Tamal; TM-291);
    - needs_review: a correction of an applied slice, a period other than the expected day, a
      location hint that names another location, an error-level issue from the parser.
 3. Stages the batch (status parsed / needs_review / rejected) with its issues and, unless
@@ -173,6 +174,8 @@ def _load(
             )
         )
     reject.extend(check_rows(batch))
+    if not proposes and location_id is not None:
+        reject.extend(_after_cutover(conn, tenant_id, location_id, batch))
     if purchase:
         rejected, warned = buyer_issues(conn, tenant_id, batch)
         reject.extend(rejected)
@@ -279,6 +282,30 @@ def _load_proposals(
     all_issues = [*issues, *reject, *review, *found.issues]
     _insert_issues(conn, tenant_id, batch_id, all_issues)
     return LoadResult(batch_id, status, False, tuple(all_issues), found.pending_change_ids)
+
+
+def _after_cutover(
+    conn: psycopg.Connection[Any], tenant_id: UUID, location_id: UUID, batch: NormalizedBatch
+) -> list[IssueIn]:
+    """TM-291 round 3 (ERMO, 2026-12-08): from a location's cut-over date (its Tamal start) on,
+    its sales come from Tamal, so an SR report that reaches that date is refused. The database
+    refuses to apply one too (trigger pos_sales_sr_guard), for a batch staged before the date
+    was set."""
+    row = conn.execute(
+        "select cutover_date from public.pos_sales_cutover"
+        " where tenant_id = %s and location_id = %s",
+        (tenant_id, location_id),
+    ).fetchone()
+    if row is None or batch.period.to < row[0]:
+        return []
+    return [
+        _issue(
+            IssueSeverity.error,
+            "period.after_cutover",
+            f"Desde el {row[0]:%d/%m/%Y} las ventas de esta sucursal vienen de Tamal; no cargué "
+            f"el reporte del {batch.period.from_:%d/%m/%Y} al {batch.period.to:%d/%m/%Y}.",
+        )
+    ]
 
 
 def _sales_rules(

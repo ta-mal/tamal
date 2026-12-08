@@ -26,6 +26,8 @@ from mermia_api.pos.push_store import PushDevice
 from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.sync import PushRequest, PushResponse, as_json
+from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
+from tamal_pos_core.identity import new_acts_of_order
 
 Conn = psycopg.Connection[Any]
 
@@ -34,6 +36,8 @@ ZERO = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, 
 NONE = p.LineAmounts(gross=0, discount=0, net=0, tax=0)
 PAIRED = T0 - dt.timedelta(days=30)
 """When the rig's devices were paired, unless a test says otherwise."""
+SESSION_SPAN = DEFAULT_PIN_SESSION_MAX - dt.timedelta(hours=1)
+"""How long the rig counts on one PIN session it pushes to stand behind later acts."""
 
 
 def at(minutes: float) -> dt.datetime:
@@ -62,6 +66,10 @@ class Rig:
     salts: dict[UUID, bytes] = field(default_factory=dict)
     pin_keys: dict[UUID, bytes] = field(default_factory=dict)
     staff: list[UUID] = field(default_factory=list)
+    prove: bool = False
+    """Before each push of orders, push the PIN sessions that stand behind every act in them
+    (one push of its own, so the answer under test is unchanged): the orders then carry no
+    `identity_unverified`, which holds their sales facts (TM-291)."""
 
     # Setup ------------------------------------------------------------------------------------
 
@@ -125,16 +133,33 @@ class Rig:
                     "select id from public.pos_order where device_id = any(%s)", (ids,)
                 )
             ]
-            # the sales facts of these orders and their gaps (TM-291), then the POS batches and
-            # source left empty
-            admin.execute("delete from public.pos_sales_gap where order_id = any(%s)", (orders,))
+            # The tenant's POS sales facts, gaps and cleared holds (TM-291), then the POS batches
+            # and source left empty. All of them, not only these orders': moving a cut-over date
+            # re-projects every stored order of the days it moves, the seed's demo orders too,
+            # and the seed itself holds none of these rows.
+            places = [self.here, self.there]
+            admin.execute("delete from public.pos_sales_gap where tenant_id = %s", (self.tenant,))
+            admin.execute(
+                "delete from public.pos_sales_hold_clear where tenant_id = %s", (self.tenant,)
+            )
+            # the locations' cut-over dates, and the audit rows of the approvals (round 3)
+            admin.execute(
+                "delete from public.pos_sales_cutover"
+                " where tenant_id = %s and location_id = any(%s)",
+                (self.tenant, places),
+            )
+            admin.execute(
+                """delete from public.audit_log where tenant_id = %s and action like 'pos_sales.%%'
+                     and entity_id = any(%s)""",
+                (self.tenant, [*orders, *places]),
+            )
             tickets = [
                 r[0]
                 for r in admin.execute(
                     """select t.id from public.sale_ticket t
                        join public.source s on s.id = t.source_id and s.kind = 'mermia_pos'
-                       where t.tenant_id = %s and t.external_id = any(%s)""",
-                    (self.tenant, [str(o) for o in orders]),
+                       where t.tenant_id = %s""",
+                    (self.tenant,),
                 )
             ]
             for table in ("payment", "sale_line"):
@@ -251,6 +276,9 @@ class Rig:
         conn: Conn | None = None,
     ) -> PushResponse:
         """One push from `device`, on the rig's connection or on `conn`."""
+        orders = list(orders)
+        if self.prove and orders:
+            self.push(device, sessions=self._sessions_behind(device, orders), sent=sent, conn=conn)
         request = PushRequest(
             device_id=device,
             location_id=location or self.location_of(device),
@@ -268,6 +296,24 @@ class Rig:
             proof_keys=proof_keys,
             idempotency_key=key,
         )
+
+    def _sessions_behind(self, device: UUID, orders: Sequence[p.Order]) -> list[p.PinSession]:
+        """PIN sessions on `device` of everyone who acts in `orders`: one starting a minute
+        before a person's first act, and a new one whenever the last is about to run out."""
+        acts = sorted(
+            (act.by, act.at)
+            for order in orders
+            for act in new_acts_of_order(None, order)
+            if act.by in self.pin_keys
+        )
+        sessions: list[p.PinSession] = []
+        last: dict[UUID, dt.datetime] = {}
+        for who, when in acts:
+            start = last.get(who)
+            if start is None or when > start + SESSION_SPAN:
+                last[who] = when - dt.timedelta(minutes=1)
+                sessions.append(self.session(device, who, last[who]))
+        return sessions
 
     def location_of(self, device: UUID) -> UUID:
         row = self.conn.execute(

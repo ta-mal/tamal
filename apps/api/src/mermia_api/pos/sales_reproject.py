@@ -6,8 +6,10 @@ projection that fails once would never be retried by itself. Nothing here loses 
 - `record` writes one order's facts in a savepoint of its own. When the database refuses them,
   the order is still stored, the push goes on, and the order gets a durable gap
   (`public.pos_sales_gap`, reason `refused`) besides the ERROR log line. The database also gives
-  a gap to an order whose facts it holds (`out_of_window`, `out_of_bounds`) or wrote only in part
-  or unbalanced (`unknown_item`, `payments_differ`); a whole projection clears it.
+  a gap to an order whose facts do not count (`before cut-over`), it holds (`held: <flag>`,
+  `out_of_window`, `out_of_bounds`) or wrote only in part or unbalanced (`unknown_item`,
+  `payments_differ`); a whole projection clears it. `sales_approvals` clears a hold or moves the
+  cut-over date, then re-projects.
 - `gaps` is the reconcile: those gaps, plus every closed or cancelled order whose ticket is
   missing (stored before the projection existed) or stale.
 - `reproject` rebuilds the facts of one order, a location-day or a range from the stored orders.
@@ -18,7 +20,8 @@ projection that fails once would never be retried by itself. Nothing here loses 
 
 import datetime as dt
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -38,6 +41,8 @@ Conn = psycopg.Connection[Any]
 Writer = Callable[[TicketFacts | None], str | None]
 """Writes one order's facts (None removes them) and answers its gap reason, or None."""
 
+BEFORE_CUTOVER = "before cut-over"
+"""The gap of an order whose location's SR data counts on its day (no cut-over date, or later)."""
 BACKEND_ROLE = "service_role"
 STATEMENT_TIMEOUT = "60s"
 LOCK_TIMEOUT = "10s"
@@ -58,8 +63,9 @@ class Gap:
     location_id: UUID
     business_date: dt.date
     reason: str
-    """`refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `payments_differ`, `missing`
-    or `stale`."""
+    """`refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `payments_differ`,
+    `before cut-over`, `held: <flag>` (permission_missing, sync_conflict, identity_unverified or
+    merged_into), `missing` or `stale`."""
     detail: str
 
 
@@ -96,9 +102,15 @@ def record(conn: Conn, tenant_id: UUID, order: Order, write: Writer) -> str | No
             detail += f", constraint {exc.diag.constraint_name}"
         conn.execute("select app.pos_sales_refused(%s, %s, %s)", (tenant_id, order.id, detail))
         return "refused"
-    if reason is not None:
+    if reason == BEFORE_CUTOVER:  # the location's SR data counts that day: as it should be
+        log.info("pos sales facts of order %s do not count: %s", order.id, reason)
+    elif reason is not None:
         log.warning("pos sales facts of order %s are held or not whole: %s", order.id, reason)
     return reason
+
+
+Days = tuple[dt.date | None, dt.date | None]
+"""Business dates, both ends inclusive; None leaves that end open."""
 
 
 def reproject(
@@ -107,44 +119,55 @@ def reproject(
     *,
     order_id: UUID | None = None,
     location_id: UUID | None = None,
-    days: tuple[dt.date, dt.date] | None = None,
+    days: Days | None = None,
 ) -> Reprojection:
     """Rebuild the facts of the tenant's stored orders: one (`order_id`), or those of a location
-    (every location when None) with a business date in `days` (inclusive; every date when None).
+    (every location when None) with a business date in `days` (every date when None).
     One transaction as service_role; the connection must have none open."""
-    _idle(conn)
-    held: dict[UUID, str] = {}
-    with conn.transaction():
-        _backend(conn)
-        rows = conn.execute(
-            "select id, document from app.pos_sales_orders(%s, %s, %s, %s, %s)",
-            (tenant_id, order_id, location_id, *(days or (None, None))),
-        ).fetchall()
-        for stored_id, document in rows:
-            try:
-                order = Order.model_validate_json(document)
-            except ValidationError:  # stored before a limit of the contract existed
-                conn.execute(
-                    "select app.pos_sales_refused(%s, %s, %s)",
-                    (tenant_id, stored_id, "the stored order is outside the contract's models"),
-                )
-                held[stored_id] = "refused"
-                continue
-
-            def write(facts: TicketFacts | None, order: Order = order) -> str | None:
-                payload = None if facts is None else Jsonb(facts.as_json())
-                row = conn.execute(
-                    "select app.pos_reproject_order(%s, %s, %s)", (tenant_id, order.id, payload)
-                ).fetchone()
-                assert row is not None
-                return None if row[0] is None else str(row[0])
-
-            reason = record(conn, tenant_id, order, write)
-            if reason is not None:
-                held[order.id] = reason
+    with backend(conn):
+        done = reproject_in(conn, tenant_id, order_id=order_id, location_id=location_id, days=days)
     # TODO: #291 run this from the hourly job (mermia_api.costing.nightly.run_job) for each
     # tenant's `gaps`, a location-day at a time, so held, refused and missing facts heal on
     # their own; today it is run by hand.
+    return done
+
+
+def reproject_in(
+    conn: Conn,
+    tenant_id: UUID,
+    *,
+    order_id: UUID | None = None,
+    location_id: UUID | None = None,
+    days: Days | None = None,
+) -> Reprojection:
+    """`reproject` inside a transaction the caller opened with `backend`."""
+    held: dict[UUID, str] = {}
+    rows = conn.execute(
+        "select id, document from app.pos_sales_orders(%s, %s, %s, %s, %s)",
+        (tenant_id, order_id, location_id, *(days or (None, None))),
+    ).fetchall()
+    for stored_id, document in rows:
+        try:
+            order = Order.model_validate_json(document)
+        except ValidationError:  # stored before a limit of the contract existed
+            conn.execute(
+                "select app.pos_sales_refused(%s, %s, %s)",
+                (tenant_id, stored_id, "the stored order is outside the contract's models"),
+            )
+            held[stored_id] = "refused"
+            continue
+
+        def write(facts: TicketFacts | None, order: Order = order) -> str | None:
+            payload = None if facts is None else Jsonb(facts.as_json())
+            row = conn.execute(
+                "select app.pos_reproject_order(%s, %s, %s)", (tenant_id, order.id, payload)
+            ).fetchone()
+            assert row is not None
+            return None if row[0] is None else str(row[0])
+
+        reason = record(conn, tenant_id, order, write)
+        if reason is not None:
+            held[order.id] = reason
     return Reprojection(orders=len(rows), held=held)
 
 
@@ -153,13 +176,11 @@ def gaps(
     tenant_id: UUID,
     *,
     location_id: UUID | None = None,
-    days: tuple[dt.date, dt.date] | None = None,
+    days: Days | None = None,
 ) -> list[Gap]:
     """The reconcile: the tenant's stored orders whose facts are held, refused, not whole,
     missing or stale, by business date."""
-    _idle(conn)
-    with conn.transaction():
-        _backend(conn)
+    with backend(conn):
         rows = conn.execute(
             "select order_id, location_id, business_date, reason, detail"
             " from app.pos_sales_gaps(%s, %s, %s, %s)",
@@ -168,12 +189,14 @@ def gaps(
     return [Gap(*row) for row in rows]
 
 
-def _idle(conn: Conn) -> None:
+@contextmanager
+def backend(conn: Conn) -> Iterator[None]:
+    """One transaction as service_role, with this module's time limits; it commits when the
+    block ends. The connection must not be autocommit and must have no transaction open."""
     if conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
         raise ValueError("needs a connection that is not autocommit and has no transaction open")
-
-
-def _backend(conn: Conn) -> None:
-    conn.execute(f"set local role {BACKEND_ROLE}")
-    conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
-    conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+    with conn.transaction():
+        conn.execute(f"set local role {BACKEND_ROLE}")
+        conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+        conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+        yield

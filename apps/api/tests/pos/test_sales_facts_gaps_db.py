@@ -32,8 +32,8 @@ def test_a_refused_projection_leaves_a_gap_and_re_projecting_writes_the_facts(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    order = paid_order(rig, tablet, waiter, on(DAY), 2800, 4500)
+    cashier = rig.person("cashier")
+    order = paid_order(rig, tablet, cashier, on(DAY), 2800, 4500)
     real = sales_facts.project
 
     def broken(document: p.Order) -> sales_facts.TicketFacts | None:
@@ -76,10 +76,10 @@ def test_the_reconcile_finds_missing_and_stale_facts_and_a_range_re_project_rest
     rig: Rig,
 ) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
+    cashier = rig.person("cashier")
     first, second = DAY + dt.timedelta(days=1), DAY + dt.timedelta(days=2)
-    gone = paid_order(rig, tablet, waiter, on(first), 2800)
-    stale = paid_order(rig, tablet, waiter, on(second), 4500)
+    gone = paid_order(rig, tablet, cashier, on(first), 2800)
+    stale = paid_order(rig, tablet, cashier, on(second), 4500)
     rig.push(tablet, orders=[gone, stale])
     want = found(rig, gone.id), found(rig, stale.id)
 
@@ -122,10 +122,10 @@ def _first_day(rig: Rig) -> dt.date:
 
 def test_no_facts_before_the_locations_first_pairing_minus_one_day(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
+    cashier = rig.person("cashier")
     first = _first_day(rig)
-    inside = paid_order(rig, tablet, waiter, on(first), 2800)
-    before = paid_order(rig, tablet, waiter, on(first - dt.timedelta(days=1)), 2800)
+    inside = paid_order(rig, tablet, cashier, on(first), 2800)
+    before = paid_order(rig, tablet, cashier, on(first - dt.timedelta(days=1)), 2800)
 
     answer = rig.push(tablet, orders=[inside, before])
 
@@ -138,10 +138,10 @@ def test_no_facts_before_the_locations_first_pairing_minus_one_day(rig: Rig) -> 
 
 def test_no_facts_after_the_locations_today_plus_one_day_until_that_day_comes(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
+    cashier = rig.person("cashier")
     tomorrow, later = SALES_TODAY + dt.timedelta(days=1), SALES_TODAY + dt.timedelta(days=2)
-    inside = paid_order(rig, tablet, waiter, on(tomorrow), 2800)
-    ahead = paid_order(rig, tablet, waiter, on(later), 2800)
+    inside = paid_order(rig, tablet, cashier, on(tomorrow), 2800)
+    ahead = paid_order(rig, tablet, cashier, on(later), 2800)
 
     rig.push(tablet, orders=[inside, ahead])
 
@@ -165,8 +165,8 @@ def _today(rig: Rig, day: dt.date) -> None:
 
 def test_re_project_reports_what_it_still_holds(rig: Rig) -> None:
     tablet = rig.device()
-    waiter = rig.person("waiter")
-    ahead = paid_order(rig, tablet, waiter, on(SALES_TODAY + dt.timedelta(days=5)), 2800)
+    cashier = rig.person("cashier")
+    ahead = paid_order(rig, tablet, cashier, on(SALES_TODAY + dt.timedelta(days=5)), 2800)
     rig.push(tablet, orders=[ahead])
 
     done = sales_reproject.reproject(rig.conn, rig.tenant, order_id=ahead.id)

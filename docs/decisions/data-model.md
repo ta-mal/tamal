@@ -4,13 +4,14 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 ## Now
 
-Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; POS orders into the sales facts in review (TM-291); SR next to POS on one day is open.
+Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; POS orders into the sales facts in review (TM-291), counting from each location's cut-over date (decided 2026-12-08).
 
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
 - 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
 - 2026-12-07: with #307: `20261207090000_pos_name_limits.sql` caps the names a POS snapshot carries at 120 characters on the older shared tables (`tenant`, `location`, `menu_category`, `menu_item`, `staff`).
 - 2026-12-07: TM-291 (in review): `20261208090000_pos_sales_facts.sql` projects closed POS orders into `sale_ticket`, `sale_line` and `payment` (entry "How a POS order maps onto the sales facts" below).
-- 2026-12-07: TM-291 round 2 (same migration, unmerged): a new backend table `pos_sales_gap` (81 tables now); every money column the sales readers sum is bounded to +-100,000,000.00 pesos per row; a POS day's batch is never rolled back and its `applied_at` follows its last change. Entries "Sales readers never overflow int8" and "A POS day's batch follows its orders" below. Open question "SR and POS sales on one location-day".
+- 2026-12-07: TM-291 round 2 (same migration, unmerged): a new backend table `pos_sales_gap` (81 tables now); every money column the sales readers sum is bounded to +-100,000,000.00 pesos per row; a POS day's batch is never rolled back and its `applied_at` follows its last change. Entries "Sales readers never overflow int8" and "A POS day's batch follows its orders" below. The open question "SR and POS sales on one location-day" was answered on 2026-12-08 (next bullet).
+- 2026-12-08: TM-291 round 3 (same migration, unmerged): two new backend tables, `pos_sales_cutover` (each location's Tamal start date) and `pos_sales_hold_clear` (the holds a manager cleared), 83 tables now; a trigger `pos_sales_sr_guard` on `import_batch` keeps SR batches from applying on or after the cut-over date. Entry "SR and POS meet at a cut-over date per location" below; holds are `pos-sync.md`, "Flagged changes hold the sales facts at their last clean version".
 - Next: income statement, dashboard and sales report are hand-written in the mock until TM-196 and TM-198; no alert rows seeded until TM-212.
 
 ## Open questions
@@ -19,11 +20,15 @@ Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables
 
 - It would loosen the batch contract. Decides: both. Discussed: PR #270 ("Not done").
 
-### 2026-12-07 · SR and POS sales on one location-day
-
-- The readers (`app.v_daily_sales`, `app.v_item_sales_daily`) switch a whole location-day to ticket grain as soon as it has one paid ticket of an applied batch. POS facts are paid tickets, so one Tamal ticket hides that day's SR aggregates (`daily_sales_agg`, `item_sales_agg`); with SR ticket-grain rows (seed, Phase 1b ERP push) the two add up and a sale recorded in both counts twice. A pilot that runs Tamal at the bar while SR runs the dining room, or one test order, would show only the Tamal sales for that day. The window entry in `pos-sync.md` ("POS sales facts only inside the location's window") stops backdating, not this. Options: (a) SR wins until a cut-over date set per location, POS after it; (b) POS wins from the device's pairing date on; (c) refuse to project POS facts onto a day that has an applied SR batch (gap `out_of_window`-like, so the reconcile lists them). Decides: ERMO. Discussed: TM-291 (#291), `handoffs/issue291-skeptic.md` finding 2, `handoffs/issue291-security.md` F3.
-
 ## Decisions
+
+### 2026-12-08 · SR and POS meet at a cut-over date per location
+
+- Status: active
+- Decided by: ERMO (in chat, recorded by his agent), 2026-12-08: "SR vs POS: cut-over date", option (a) of the open question "SR and POS sales on one location-day" (removed with this entry)
+- Why: the readers (`app.v_daily_sales`, `app.v_item_sales_daily`) switch a whole location-day to ticket grain as soon as it has one paid ticket, so one Tamal ticket hid that day's SR aggregates, and SR ticket-grain rows would add to the POS tickets and count a sale twice (skeptic review finding 2, security review F3).
+- What it means: each location may have one cut-over date, its Tamal start (`public.pos_sales_cutover`, backend only). Before it, its SR data counts: POS orders of those days project no facts and the reconcile lists them as `before cut-over`. From it on, POS counts: the SR loader rejects a report that reaches the date (issue `period.after_cutover`, "Desde el … las ventas de esta sucursal vienen de Tamal; no cargué el reporte …"), and a trigger (`pos_sales_sr_guard`) stops any SR batch of those days from becoming `applied`, also one staged for review before the date was set. Refusing was chosen over holding because the loader already has a clean rejected status with an issue for the manager, and a held SR batch would only wait for an approval that must never come. With no date, no POS fact counts and SR works as before: the safe default for a pilot. An owner, admin or manager of the location sets, moves or removes the date with `app.pos_sales_set_cutover` (through `mermia_api.pos.sales_approvals.set_cutover`), audit-logged, refusals too; it is refused (`sr_sales_on_or_after`) while an applied SR sales batch covers the new date or a later day. So no applied SR day ever lies on or after the date. Moving it re-projects the days between the old and the new date (from the date on when one side is none).
+- Links: `supabase/migrations/20261208090000_pos_sales_facts.sql` (sections 2b, 4, 5b and 6), `apps/api/src/mermia_api/pos/sales_approvals.py`, `apps/api/src/mermia_api/ingestion/loader.py` (`_after_cutover`), `apps/api/tests/pos/test_sales_facts_cutover_db.py`, `apps/api/tests/ingestion/test_loader.py`, `docs/tamal/02-data-model.md` section 3.3, `handoffs/issue291-skeptic.md` finding 2, `handoffs/issue291-security.md` F3, issue #291.
 
 ### 2026-12-07 · Sales readers never overflow int8
 

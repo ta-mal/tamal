@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: a1c0e18a51c5bb2768504bae7424111a19b2f0d50a1e1a580e3fa4a97f4af014
+migrations_sha256: 9d4bbb4fbf7a6e47b49787ce16d534a87bd35fd2a6679c12bff222c8989ae773
 """
 
 import datetime as dt
@@ -1267,6 +1267,19 @@ class PosPushKeyRow(RowModel):
     version: int
 
 
+class PosSalesCutoverRow(RowModel):
+    """Row of public.pos_sales_cutover. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    cutover_date: dt.date
+    set_by: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
 class PosSalesGapRow(RowModel):
     """Row of public.pos_sales_gap. rls_class=X."""
 
@@ -1277,6 +1290,21 @@ class PosSalesGapRow(RowModel):
     business_date: dt.date
     reason: str
     detail: str
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSalesHoldClearRow(RowModel):
+    """Row of public.pos_sales_hold_clear. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    change_seq: int
+    flags: list[str]
+    cleared_by: UUID
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int

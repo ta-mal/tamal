@@ -63,9 +63,23 @@ def rig(conn: Conn, db_url: str, place: tuple[UUID, UUID, UUID]) -> Iterator[Rig
         r.cleanup()
 
 
+CUTOVER = "2026-10-12"
+"""The Tamal start date the sales-facts tests give the rig's location: the day after the seed's
+last SR day there, before the location's window opens (its first pairing, 2026-11-01, minus 1)."""
+
+
 @pytest.fixture
-def sales_day(conn: Conn) -> None:
+def sales_day(conn: Conn, rig: Rig) -> None:
     """The sales-facts tests sell in 2027 (days no seed sells on): pin the business today after
-    them, so their days are inside the window the facts are projected in (TM-291)."""
+    them, so their days are inside the window the facts are projected in (TM-291). The location
+    gets a cut-over date (no POS fact counts without one), and every push carries the PIN
+    sessions behind its acts, so an order is held only when a test means it to be."""
     conn.execute("set app.today = '2027-06-30'")
+    conn.execute("set local role postgres")
+    conn.execute(
+        """insert into public.pos_sales_cutover (tenant_id, location_id, cutover_date)
+           values (%s, %s, %s)""",
+        (rig.tenant, rig.here, CUTOVER),
+    )
     conn.commit()
+    rig.prove = True
