@@ -23,7 +23,7 @@ orders' payments name (`payment_shifts`), section 5.5; v0.10.1, 2026-12-08: text
 close into the register's next drawer and reversed after that drawer's count stays in that
 drawer's money, section 5.5 rule 3; v0.10.2, 2026-12-08: text only, `cannot_clear_own_hold`
 also covers a hold the caller can't be shown not to have taken part in, with its three Spanish
-lines, sections 2 and 5.9).
+lines, and the mock answers the real API's shipped rule, sections 2 and 5.9).
 The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
@@ -1452,8 +1452,11 @@ server's answers change.
    other people's holds but not one they took part in or can't be shown not to have
    (`cannot_clear_own_hold`), and only an owner
    or admin sets or moves the date (`role_not_allowed`, `can_set` false for a manager).
-   Option `managersall`: an owner, admin or manager of the location does both. The mock
-   answers as main does today: the second.
+   Option `managersall`: an owner, admin or manager of the location does both. The real API
+   ships the first, as proposed (`mermia_api.pos.sales_rules`), and the mock answers the
+   same (#346): `mock-manager` is the demo manager with her PIN linked at the location,
+   `mock-manager-unlinked` a manager with no PIN linked yet (every manager on the real API
+   until the staff API links them, #157).
 2. *What a location with no date counts* (`data-model.md`, "What does a location with no
    Tamal start date count?"). Option `warn`: no POS sale counts, `status` `not_set`,
    `pos_counts_from` null and `warning_es` set. Option `autostart`: POS sales count from the

@@ -11,24 +11,24 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from mermia_api.main import app as real_app
 from mermia_api.pos import sales_rules
+from mermia_api.pos.sales_rules import NoDate, WhoMay
 from mermia_api.v1 import sales_review as real
 from mermia_api.v1 import sales_review_shifts as shifts
-from mermia_api.v1.errors import ApiError
+from mermia_api.v1.errors import ApiError, forbidden
 from mermia_api.v1.sales_review_data import Refused, Who
 from tamal_contracts import pos as p
 from tamal_contracts import sales_review as s
 from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
-from tamal_mock_api import sales_review as mock_review
+from tamal_mock_api import sales_review_rules as mock_rules
 from tamal_mock_api.app import app as mock_app
-from tamal_mock_api.kit import ApiError as MockError
 from tamal_mock_api.sales_review import REVIEW, SR_SALES_UNTIL
 
 OWNER = {"Authorization": "Bearer mock-owner"}
@@ -179,15 +179,97 @@ def test_the_real_api_describes_the_review_as_the_contract(path: str, method: st
     assert _operation(real_app.openapi(), path, method) == _operation(theirs, path, method)
 
 
-def test_a_pin_session_is_refused_as_the_mock_does() -> None:
-    """The mock has no PIN token for this module's example rows, so its refusal is asked
-    directly (the real one is `sales_rules.ACCOUNT_NEEDED`)."""
-    with pytest.raises(MockError) as refused:
-        mock_review._refuse_role(mock_review._Caller(role=Role.manager, pin=True))
-    e, r = refused.value.body.error, sales_rules.ACCOUNT_NEEDED
-    assert (refused.value.status, e.code, e.message, e.message_es) == (
-        403, r.code, r.message, r.message_es,
-    )  # fmt: skip
+def _words(r: sales_rules.Refusal | mock_rules.Refusal | None) -> tuple[str, str, str] | None:
+    return None if r is None else (r.code.value, r.message, r.message_es)
+
+
+_OWN = {
+    None: None,
+    "own": (sales_rules.OWN_HOLD, mock_rules.OWN_HOLD),
+    "unverified": (sales_rules.UNVERIFIED, mock_rules.UNVERIFIED),
+    "unlinked": (sales_rules.UNLINKED, mock_rules.UNLINKED),
+}
+
+
+@pytest.mark.parametrize("role", list(Role))
+@pytest.mark.parametrize("pin", [False, True])
+def test_the_mock_answers_the_shipped_rules_for_every_role(role: Role, pin: bool) -> None:
+    """#346: the mock's rules are the real API's shipped answer (`ownerdate`, `warn`), with the
+    same codes and words, for every role, a PIN session, each action and each reason a hold may
+    be the caller's."""
+    assert sales_rules.WHO_MAY is WhoMay.ownerdate and sales_rules.NO_DATE is NoDate.warn
+    theirs = mock_rules.Caller(role=role, pin=pin)
+    assert _words(theirs.set_refusal()) == _words(sales_rules.set_refusal(role, pin=pin))
+    for action in s.ReviewAction:
+        for pair in _OWN.values():
+            real_own, mock_own = pair if pair else (None, None)
+            assert _words(theirs.act_refusal(action, mock_own)) == _words(
+                sales_rules.act_refusal(role, pin=pin, action=action, own=real_own)
+            )
+
+
+MANAGER = {"Authorization": "Bearer mock-manager"}  # Marisol, her PIN linked at the location
+UNLINKED = {"Authorization": f"Bearer {mock_rules.UNLINKED_TOKEN}"}
+MERGED_PAID, UNVERIFIED = demo.uid("review:merged-paid"), demo.uid("review:unverified")
+
+
+def _why_not(mock: TestClient, headers: dict[str, str]) -> dict[Any, str | None]:
+    items = mock.get("/v1/sales/review", headers=headers).json()["items"]
+    return {UUID(i.get("order_id") or i["shift_id"]): i["cannot_act_es"] for i in items}
+
+
+def test_a_manager_sees_and_gets_the_real_apis_own_hold_refusals(mock: TestClient) -> None:
+    """#346: Marisol merged one example (she took part), another is held for an unproven PIN,
+    and a manager with no PIN linked can't be shown not to have taken part in any hold."""
+    own, unverified, unlinked = (r.message_es for r in _OWN_REFUSALS)
+    assert _why_not(mock, MANAGER) == {
+        HELD: None, MERGED_PAID: own, MERGED_AWAY: None, UNVERIFIED: unverified,
+        demo.uid("review:payments"): None, SHIFT: None,
+    }  # fmt: skip
+    assert _why_not(mock, UNLINKED) == {
+        HELD: unlinked, MERGED_PAID: unlinked, MERGED_AWAY: None, UNVERIFIED: unverified,
+        demo.uid("review:payments"): None, SHIFT: unlinked,
+    }  # fmt: skip
+    review = "/v1/sales/review"
+
+    def clear(order: UUID, seq: int, headers: dict[str, str], **body: Any) -> Any:
+        return mock.post(
+            f"{review}/{order}/clear", json={"change_seq": seq, **body}, headers=headers
+        )
+
+    want = [(403, r.code.value, r.message, r.message_es) for r in _OWN_REFUSALS]
+    assert said(clear(MERGED_PAID, 4, MANAGER)) == want[0]
+    assert said(clear(UNVERIFIED, 5, MANAGER)) == want[1]
+    assert said(clear(HELD, 7, UNLINKED)) == want[2]
+    picked = {"opening_float": 100000, "counted_cash": 115000}
+    assert said(clear(SHIFT, 12, UNLINKED, shift=picked)) == want[2]
+    assert said(clear(MERGED_PAID, 3, MANAGER)) == ours("changed")  # checked at its version only
+    assert mock.post(f"{review}/{MERGED_AWAY}/acknowledge", json={"change_seq": 3},
+                     headers=UNLINKED).status_code == 200  # fmt: skip
+    assert clear(HELD, 7, MANAGER).status_code == 200
+    assert clear(SHIFT, 12, MANAGER, shift=picked).status_code == 200
+
+
+_OWN_REFUSALS = (sales_rules.OWN_HOLD, sales_rules.UNVERIFIED, sales_rules.UNLINKED)
+
+
+def test_a_manager_may_not_set_the_start_date_as_the_real_api_says(mock: TestClient) -> None:
+    path = f"/v1/sales/cutovers/{demo.LOC}"
+    r = sales_rules.DATE_OWNER_ONLY
+    assert sales_rules.set_refusal(Role.manager, pin=False) is r
+    row = mock.get(path, headers=MANAGER).json()
+    assert (row["can_set"], row["cannot_set_es"]) == (False, r.message_es)
+    later = (SR_SALES_UNTIL + dt.timedelta(days=1)).isoformat()
+    refused = mock.put(path, json={"cutover_date": later}, headers=MANAGER)
+    assert said(refused) == (403, r.code.value, r.message, r.message_es)
+    support = mock.get(path, headers=SUPPORT).json()
+    assert (support["can_set"], support["cannot_set_es"]) == (False, s.ROLE_NOT_ALLOWED_ES)
+    assert mock.get(path, headers=OWNER).json()["can_set"] is True
+
+
+def test_no_reports_read_is_refused_with_the_real_apis_words(mock: TestClient) -> None:
+    waiter = {"Authorization": "Bearer mock-waiter"}
+    assert said(mock.get("/v1/sales/review", headers=waiter)) == raised(forbidden())
 
 
 def test_the_start_date_refuses_as_the_mock_does(mock: TestClient) -> None:
