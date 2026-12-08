@@ -17,7 +17,7 @@ all their agents read it before starting and update it in the same PR as the cod
 5. **Dated titles, not numbers.** The two founders' agents never collide on an id.
 6. **Every entry links to where it was decided or recorded** (a PR, an issue, a doc). No link, no entry. Never invent a decision.
 7. **Every PR that changes a topic updates that topic's `## Now`** as it will read once the PR is merged (for example "on main: #<this PR>"), and adds an entry for each decision it makes or changes. The PR body's `## Decisions` section lists the entries, or says `none`.
-8. **Where sources disagree**: `docs/tamal/` wins over older MermIA text. If the log and `CLAUDE.md` or another doc disagree, do not pick one: add a bullet to `## Open questions`, ask your founder, and follow the older written rule until both founders agree.
+8. **Where sources disagree**: `docs/tamal/` wins over older MermIA text. If the log and `CLAUDE.md` or another doc disagree, do not pick one: add a bullet to `## Open questions`, ask your founder, and follow the older written rule until both founders agree. One exception: a founder's own PRs may follow a proposed rule he decided himself, as long as the log records it (today: ERMO's own contract PRs, see `process.md`). Everything else follows the older written rule.
 9. **Use `/pr`** (`.claude/skills/pr/SKILL.md`) to catch up, open and merge PRs.
 
 ## Topics

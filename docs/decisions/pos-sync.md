@@ -8,7 +8,7 @@ Status (2026-12-07): snapshot, pull and push data layers are merged; the routes 
 
 - 2026-12-07: on main: the merge engine (`tamal_pos_core`, in #278); snapshot and pull data layer (#284, 2026-12-04); pulls that catch dated price changes and archived modifier groups (#297, 2026-12-05); push apply data layer (#290, 2026-12-05); deadlock retry on `apply_pending_change` (#298, 2026-12-04).
 - Next (unblocked by #301; #148 is closed): route wiring and the 413 and 409 mappings. No open PR does it yet.
-- Open (Guillermo): real `ProofKeySource` (#141, #157), inventory events and closed orders into the sales tables (#162 step 5, #182), the conformance test (#150). Client side: outbox (PR #264) and local database (PR #256), open.
+- Open: real `ProofKeySource` (#141 Guillermo, #157 Arturo), inventory events and closed orders into the sales tables (#162 step 5 Guillermo, #182 Arturo), the conformance test (#150 Arturo). Client side: outbox (PR #264) and local database (PR #256), open.
 - The push route must not take real devices until #141 and #157 land.
 
 ## Open questions
