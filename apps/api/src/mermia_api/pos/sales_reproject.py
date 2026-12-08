@@ -82,10 +82,19 @@ class Reprojection:
     """The orders that still have a gap after the run, with its reason."""
 
 
-def record(conn: Conn, tenant_id: UUID, order: Order, write: Writer) -> str | None:
+def record(
+    conn: Conn,
+    tenant_id: UUID,
+    order: Order,
+    write: Writer,
+    *,
+    held_level: int = logging.WARNING,
+) -> str | None:
     """One stored order's facts, in a savepoint: the order stays stored whatever happens here.
     Answers its gap reason, or None when its facts are whole. A fact the database refuses is
-    logged at ERROR and marked; a time limit or a lost connection propagates."""
+    logged at ERROR and marked; a time limit or a lost connection propagates. Facts held or not
+    whole are logged at `held_level`: the hourly job passes INFO, since it re-projects the same
+    orders every hour and its own lines count them (#354)."""
     facts = sales_facts.project(order)  # through the module: tests swap it
     try:
         with conn.transaction():
@@ -96,6 +105,7 @@ def record(conn: Conn, tenant_id: UUID, order: Order, write: Writer) -> str | No
             and exc.diag.constraint_name != _REFUSED
         ):
             raise  # not the order's: a grant lost in a deploy fails the whole call
+        # TODO: #369 the hourly job repeats this ERROR every hour for an order that stays refused.
         log.error(
             "pos sales facts of order %s not written: %s %s",
             order.id,
@@ -110,8 +120,9 @@ def record(conn: Conn, tenant_id: UUID, order: Order, write: Writer) -> str | No
     if reason == BEFORE_CUTOVER:  # the location's SR data counts that day: as it should be
         log.info("pos sales facts of order %s do not count: %s", order.id, reason)
     elif reason is not None:
-        # TODO: #354 the hourly job repeats this line for the same order every hour.
-        log.warning("pos sales facts of order %s are held or not whole: %s", order.id, reason)
+        log.log(
+            held_level, "pos sales facts of order %s are held or not whole: %s", order.id, reason
+        )
     return reason
 
 
@@ -142,8 +153,10 @@ def reproject_in(
     order_id: UUID | None = None,
     location_id: UUID | None = None,
     days: Days | None = None,
+    held_level: int = logging.WARNING,
 ) -> Reprojection:
-    """`reproject` inside a transaction the caller opened with `backend`."""
+    """`reproject` inside a transaction the caller opened with `backend`. `held_level` is
+    `record`'s, for each order."""
     held: dict[UUID, str] = {}
     rows = conn.execute(
         "select id, document from app.pos_sales_orders(%s, %s, %s, %s, %s)",
@@ -168,7 +181,7 @@ def reproject_in(
             assert row is not None
             return None if row[0] is None else str(row[0])
 
-        reason = record(conn, tenant_id, order, write)
+        reason = record(conn, tenant_id, order, write, held_level=held_level)
         if reason is not None:
             held[order.id] = reason
     return Reprojection(orders=len(rows), held=held)

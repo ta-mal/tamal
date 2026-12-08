@@ -139,7 +139,9 @@ def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> T
                     busy += 1
                     still.update({g.order_id: g.reason for g in rows})
                     continue
-                sales_reproject.reproject_in(conn, tenant, location_id=location, days=(day, day))
+                sales_reproject.reproject_in(
+                    conn, tenant, location_id=location, days=(day, day), held_level=logging.INFO
+                )
                 after = _listed(conn, tenant, location, day)
         except Exception as error:  # one bad location-day must not block the tenant's others
             if conn.broken or conn.closed:

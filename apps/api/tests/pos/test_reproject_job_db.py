@@ -251,6 +251,25 @@ def test_a_held_order_stays_held_when_a_refused_one_on_its_day_is_healed(
     assert gap(rig, held.id) == "held: permission_missing"
 
 
+def test_an_order_that_stays_held_is_logged_at_info_by_the_job_not_warned_every_hour(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _refused(rig, monkeypatch, DAY)  # puts DAY on the job's list
+    held = _held(rig, DAY)  # re-projected with its day, and still held after
+    caplog.set_level(logging.INFO, logger=sales_reproject.__name__)
+    caplog.clear()
+
+    reproject_job.heal(rig.conn, only=[rig.tenant])
+
+    lines = [
+        r.levelno
+        for r in caplog.records
+        if r.name == sales_reproject.__name__ and str(held.id) in r.getMessage()
+    ]
+    assert lines == [logging.INFO]  # the job runs hourly: a WARNING would repeat every hour
+    assert gap(rig, held.id) == "held: permission_missing"
+
+
 def test_a_given_today_pins_the_reconcile_list_as_well_as_the_re_project(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
