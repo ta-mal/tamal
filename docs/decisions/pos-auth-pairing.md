@@ -4,14 +4,15 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 
 ## Now
 
-Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: contract v0.5 and the mock are on main (TM-141 contract PR); the real pairing endpoints are next; the pairing and PIN hardening (#272, #273, #274) is on main with #315; PR #263 is open (approved by p0sin) and moves to the scanner; the dated-price start is undecided.
+Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: contract v0.5 and the mock are on main (#320), and the real endpoints (create the QR, look it up, pair) are on main with the TM-141 endpoints PR; the pairing and PIN hardening (#272, #273, #274) is on main with #315; PR #263 is open (approved by p0sin) and moves to the scanner; the dated-price start is undecided.
 
 - 2026-12-07: on main: the contract for pairing and PIN proof (v0.4, #278) and the required device and proof keys on push (#283).
 - 2026-12-07: on main with #307: the server secret (`mermia_api.server_secret`: verifier keys, sealed pin keys, the real proof keys) and the device session of `/v1/pos/*` (token hash lookup, `401 device_revoked`, tenant and location from the device row). Pairing will issue tokens with `new_device_token()` and answer `verifier_key(...)`; #157 seals PINs with `seal_pin_key`. Deploy needs `TAMAL_SERVER_SECRET_V1` in the host's secret store.
 - 2026-12-07: in progress (Guillermo): PR #263 (TM-141, pairing and PIN login in the app, with `docs/tamal/08-pairing-and-login.md`) is open. It lists 13 gaps in the contract, among them (written against contract v0.3, recheck against v0.4, which has `409 pairing_code_used` and a 404/410/422/429 table in section 5.8): no error for a wrong, expired or used code; no "this device was un-paired" answer; the verifier does not say how many digits a PIN has.
 - 2026-12-08: on main with #315 (TM-272, `20261208120000_pairing_pin_hardening.sql`): the database half of #272, #273 and #274 (see the 2026-12-08 entries below and `data-model.md`). No route calls it yet.
 - 2026-12-08: on main with the TM-141 contract PR (branch `TM-141-qr-pairing-contract`): contract v0.5, pairing by QR (models, mock, OpenAPI, TS client, contract 5.8, data-model text). The code is a `tamal_pair_` token, the QR text is `https://tamal.app/p#<code>`, the device is named on the phone, `409 device_id_taken` is new, a QR lives 5 minutes. The mock's fixed demo tokens are in `apps/mock-api/README.md`. A contract change, merged under ERMO's proposed rule (`process.md`); Arturo (p0sin) requested as reviewer.
-- Next (Guillermo): the pairing endpoints with their own migration (`device_pairing_code.device_name`, SHA-256 `code_hash`); they answer `device_id_taken` for a tablet moved without being wiped (#274). PR #263 rebases on v0.5: the pairing screen becomes a camera scanner.
+- 2026-12-08: on main with the TM-141 endpoints PR (branch `TM-141-qr-pairing-endpoints`, migration `20261208140000_qr_pairing.sql`, pgTAP `49_qr_pairing.test.sql`): `POST /v1/devices/pairing-codes` (account session, `devices.manage`, a location in scope), `POST /v1/devices/pairing-codes/lookup` and `POST /v1/devices/pair` (no login) in `apps/api/src/mermia_api/v1/devices.py`. The code is stored as its SHA-256 with `device_name`; tenant and location come from the code's row; `pairing_wait` (#272) counts only unknown codes, logged as `pairing.code_unknown` with the keyed address and never the token; a moved tablet gets `409 device_id_taken` (#274); no server secret, no pairing (#295). A test compares the real answers with the mock's. See the 2026-12-08 entries below.
+- Next (Guillermo): `GET /v1/devices` and `DELETE /v1/devices/{id}` for the device admin screens (#159). PR #263 rebases on v0.5: the pairing screen becomes a camera scanner and runs against the real server once it is deployed.
 - Waiting on: #157 (Arturo, staff API with PINs: it must call `app.set_pin_lookups` and `app.reactivate_staff` with the session's user, commit right after `pin_taken` or `wait`, and insert `staff_location` without `pin_lookup`), #140 (account login), #151 (the pairing limit needs the tablet's real address behind Render's proxy).
 
 ## Open questions
@@ -25,6 +26,30 @@ Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: con
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-08 · The pairing endpoints: who may make a QR, and what pairing again does
+
+- Status: active
+- Recorded by: the TM-141 endpoints PR (branch `TM-141-qr-pairing-endpoints`), author campolloram (Guillermo's agent); choices made by ERMO's agent where contract 5.8 is silent, for the security and skeptic reviews that run before the PR opens
+- Why: contract v0.5 says what the three calls answer but not who exactly may make a QR, what a lost answer does after an un-pairing, how folio prefixes are picked, or how a new code treats a device already paired at its location.
+- What it means:
+  - Making a QR needs `devices.manage` in the session's claims (which a PIN session never has) and in the account's membership, and the location in the membership's scope; the database checks both, so a claim that says more than the membership gets `403` or `404`. Audit row `device.pairing_code_created` (location and device name, never the token).
+  - No `Idempotency-Key` on making a QR: the skeleton's replay keeps the whole answer, which would put the token in the database. A retry makes a second QR, which expires on its own.
+  - The same device with its spent code pairs again (a lost answer: new token, same salt, same verifier key) only while it is not un-paired; once un-paired that code answers `409 pairing_code_used` and only a new code brings it back.
+  - A device of the code's own location with a new code (un-paired or not) pairs again: new token, new salt (new verifier key), the new code's name, active again, and it keeps its folio prefix.
+  - A new device gets the location's next free folio prefix in the order A to Z, 0 to 9, then two characters (AA, AB, ...), counting every device the location ever had, un-paired included, under a lock per location.
+  - `device.paired` audit row, actor the account that made the QR, with `how`: `new`, `again` or `re-paired`.
+  - `PairRequest.app_version` over 64 characters is `422` before the database (the contract sets no bound).
+  - The wrong-code count is kept under `HMAC(HMAC(secret, "tamal/pairing-address/v1"), address)` with the newest secret version: a new version starts the counts afresh.
+- Links: `supabase/migrations/20261208140000_qr_pairing.sql`, `apps/api/src/mermia_api/v1/devices.py`, `supabase/tests/49_qr_pairing.test.sql`, `apps/api/tests/pos/test_pairing_route_db.py`, issues #141, #159, #274.
+
+### 2026-12-08 · No real device pairs without the server secret
+
+- Status: active
+- Recorded by: the TM-141 endpoints PR (branch `TM-141-qr-pairing-endpoints`), author campolloram (Guillermo's agent)
+- Why: #295 asked that no real device reach the push before the proof-key secret exists. #307 made the POS routes answer `500` without it; pairing is the only way a real device gets a token, so the rule is now enforced where devices are made.
+- What it means: `POST /v1/devices/pair` and `.../lookup` answer `500 internal` without `TAMAL_SERVER_SECRET_V<n>`, before any connection: nothing is read, spent or counted. A pairing whose key cannot be derived rolls back. Closes #295.
+- Links: `apps/api/src/mermia_api/v1/devices.py`, `apps/api/tests/v1/test_pairing_guards.py`, issues #295, PR #307.
 
 ### 2026-12-08 · Pairing by QR is contract v0.5: a one-time token, named on the phone
 
