@@ -1,8 +1,10 @@
 """TM-162: `POST /v1/pos/sync/push` against the database, with a device token and the server
 secret (contract 03 sections 2, 5 and 5.7)."""
 
+import time
 from collections.abc import Iterator
-from uuid import uuid4
+from typing import Any
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -10,7 +12,7 @@ from fastapi.testclient import TestClient
 from push_rig import Rig, at
 from route_rig import Clock, auth, client, give_token, push_body, seal_pins, session
 
-from mermia_api.pos import push_apply
+from mermia_api.pos import push_apply, push_store
 
 pytestmark = pytest.mark.db
 
@@ -156,3 +158,48 @@ def test_a_location_busy_past_the_lock_limit_is_503_with_retry_after(
     assert answer.headers["Retry-After"].isdigit()
     assert answer.json()["error"]["code"] == "unavailable"
     assert rig.stored(order.id) is None
+
+
+def test_a_push_past_its_time_cap_is_503_with_retry_after_and_stores_nothing(
+    rig: Rig, api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TM-294: the server ends a push that holds its location past `PUSH_TIMEOUT` (and its
+    connection with it); the device gets the retryable answer, never a 500."""
+    tablet = rig.device()
+    token = give_token(rig, tablet)
+    waiter = rig.person("waiter")
+    orders = [rig.order(tablet, waiter) for _ in range(2)]
+    monkeypatch.setattr(push_apply, "PUSH_TIMEOUT", "300ms")
+    write = push_store.write
+
+    def slow(conn: push_store.Conn, device_id: UUID, document: Any) -> None:
+        time.sleep(0.4)
+        write(conn, device_id, document)
+
+    monkeypatch.setattr(push_store, "write", slow)
+    answer = api.post(PUSH, json=push_body(tablet, rig.here, orders=orders), headers=auth(token))
+    assert answer.status_code == 503, answer.text
+    assert answer.headers["Retry-After"].isdigit()
+    assert answer.json()["error"]["code"] == "unavailable"
+    assert all(rig.stored(order.id) is None for order in orders)
+
+
+def test_a_second_push_of_a_device_while_its_first_runs_is_503_at_once(
+    rig: Rig, api: TestClient, db_url: str
+) -> None:
+    """TM-327: one push at a time per device."""
+    tablet = rig.device()
+    token = give_token(rig, tablet)
+    order = rig.order(tablet, rig.person("waiter"))
+    body = push_body(tablet, rig.here, orders=[order])
+    with psycopg.connect(db_url) as first:
+        push_store.begin(first, tablet, rig.token_hashes[tablet])  # still running
+        started = time.monotonic()
+        answer = api.post(PUSH, json=body, headers=auth(token))
+        waited = time.monotonic() - started
+        first.rollback()
+    assert answer.status_code == 503, answer.text
+    assert answer.headers["Retry-After"].isdigit()
+    assert waited < 2, "not after the location's lock limit"
+    assert rig.stored(order.id) is None
+    assert api.post(PUSH, json=body, headers=auth(token)).status_code == 200

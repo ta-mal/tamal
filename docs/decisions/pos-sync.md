@@ -4,12 +4,13 @@ Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-cont
 
 ## Now
 
-Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); the settings default, `ingredient_effects` and the reset-clock question are open.
+Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); a push has a time cap and runs one at a time per tablet (TM-294/TM-327 PR); the settings default, `ingredient_effects` and the reset-clock question are open.
 
 - 2026-12-07: on main: the merge engine (`tamal_pos_core`, in #278); snapshot and pull data layer (#284, 2026-12-04); pulls that catch dated price changes and archived modifier groups (#297, 2026-12-05); push apply data layer (#290, 2026-12-05); deadlock retry on `apply_pending_change` (#298, 2026-12-04).
 - 2026-12-07: on main with #307 (TM-161, TM-162): the three routes behind the device token, with whole documents; 401, 404, 409, 413, 426 and 503 mapped as contract 03 section 2 says; the server secret and the real `ProofKeySource` (#141's half of #295); a cap on POS database connections; names over 120 characters refused at write.
-- 2026-12-07: TM-161 follow-ups (open PR): a database that cannot be reached answers `503` + `Retry-After` only when the failure is transient (refused, timeout, too many connections, shutting down); a login or configuration failure answers the contract's `500` and logs at ERROR; `1.4` and `1.4.0` compare equal as app versions.
-- Next: `POST /v1/pos/sessions` and `GET /v1/pos/shifts/{id}/report`; per-device rate limits (#294); onboarding saves the POS settings (#305).
+- 2026-12-07: on main with #308 (TM-161 follow-ups): a database that cannot be reached answers `503` + `Retry-After` only when the failure is transient (refused, timeout, too many connections, shutting down); a login or configuration failure answers the contract's `500` and logs at ERROR; `1.4` and `1.4.0` compare equal as app versions.
+- 2026-12-07: on main with the push resilience PR (branch `TM-294-push-resilience`, #309, #294, #327; no migration): crash recovery, a connection dropped while it opens and a full Supavisor pooler are transient (`503`), and the connect log line names the cause without host or user; a push holds its location at most 8 s (`transaction_timeout`, `503` past it, nothing written); a tablet runs one push at a time, a second one answers `503` at once. See the two 2026-12-07 entries "A push holds its location at most 8 s" and "More connect failures are transient" below, and "A tablet runs one push at a time" in `pos-auth-pairing.md`.
+- Next: `POST /v1/pos/sessions` and `GET /v1/pos/shifts/{id}/report`; per-device rate limits at the route (#148); onboarding saves the POS settings (#305).
 - Open: sealing PINs through the staff API (#157 Arturo), pairing (#141, waits on "How does a tablet pair?" in `pos-auth-pairing.md`), the service's connection pool (#151 Arturo), inventory events and closed orders into the sales tables (#162 step 5 Guillermo, #182 Arturo), the conformance test (#150 Arturo). Client side: outbox (PR #264) and local database (PR #256), open.
 - Real devices still cannot sync: no PIN is sealed until #157 and no device is paired until #141. Until then only the seeded demo devices and test rows reach the routes.
 
@@ -32,6 +33,22 @@ Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - See `contracts-api.md`, "Do modifier options carry `ingredient_effects` to a device?". Decides: ERMO, then both devs if the contract changes.
 
 ## Decisions
+
+### 2026-12-07 · A push holds its location at most 8 s
+
+- Status: active
+- Recorded by: the push resilience PR (branch `TM-294-push-resilience`), author campolloram (Guillermo's agent); the value chosen by ERMO's agent, for the skeptic review that runs before the PR opens
+- Why: `statement_timeout` (15 s) limits one statement, and a push runs hundreds of them with merging in Python between them, all while it holds the location's sync lock. A hostile paired tablet could hold it for tens of seconds, and the location's other tablets time out on the 10 s lock limit (issue #294).
+- What it means: once `app.pos_push_begin` holds the locks, the push arms Postgres 17's `transaction_timeout` at 8 s (`push_apply.PUSH_TIMEOUT`); the wait for the lock does not count. Past it the server ends the transaction and the connection: nothing is written, the lock is free at once (even while Python is still busy), and the route answers `503` + `Retry-After` (`TransactionTimeout`, 25P04). 8 s sits below the push's 10 s lock limit, so one push alone never makes the next push of its location time out, and about 9 times the biggest push measured locally (200 orders, 1.4 MB, 0.9 s): a push the cap stops is sent again whole, so a cap a real push cannot meet would stop that tablet's sync. Needs Postgres 17 (local and cloud are). The connection a cap ends is closed, so the coming pool (#151) must drop it, not reuse it. Not done: deriving the proof keys before the lock, and per-device rate limits at the route (#148).
+- Links: `apps/api/src/mermia_api/pos/push_apply.py` (`PUSH_TIMEOUT`), `apps/api/src/mermia_api/v1/pos_push.py`, `apps/api/tests/pos/test_push_time_cap_db.py`, issue #294.
+
+### 2026-12-07 · More connect failures are transient; the log names the cause
+
+- Status: active
+- Recorded by: the push resilience PR (branch `TM-294-push-resilience`), author campolloram (Guillermo's agent), for the skeptic review that runs before the PR opens
+- Why: after a Postgres crash restart, a connection the server or a proxy dropped while it opened, or a full Supavisor pooler, every POS request answered `500` with no `Retry-After`, so devices stopped retrying; and every libpq connect failure logged the same ERROR line ("OperationalError, sqlstate None"), so on-call could not tell a bad password from a full pooler (issue #309).
+- What it means: these libpq messages are transient (`503` + `Retry-After: 2`, one WARNING): "is in recovery mode", "not yet accepting connections", "is not accepting connections", "server closed the connection unexpectedly", and Supavisor's "max clients reached" / "max client connections reached" (wording from Supavisor's source; `# TODO: #309` to confirm it on staging). An unknown message stays a `500`. Each connect failure logs one line, without a traceback, with libpq's message after every quoted name (host, user, database) and the host's address are replaced by `?`; libpq never puts the password in it. A URL that does not parse and a missing setting still log their class only. This amends the follow-up of "The POS routes hold a capped number of database connections" (class and SQLSTATE only).
+- Links: `apps/api/src/mermia_api/v1/pos_device.py` (`_TRANSIENT_WORDS`, `_cause`), `apps/api/tests/v1/test_pos_guards.py`, issue #309.
 
 ### 2026-12-07 · The push keeps its own Idempotency-Key, with the mock's bounds
 
