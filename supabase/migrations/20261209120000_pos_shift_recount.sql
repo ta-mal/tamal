@@ -188,13 +188,17 @@ begin
         or (s.status = 'open') <> (p_counted_cash is null) or char_length(reason) > 500 then
     return jsonb_build_object('code', 'invalid');
   end if;
-  sent := (p_opening_float = s.opening_float
-           or exists (select 1 from jsonb_array_elements(s.received) r
-                      where (r -> 'opening' ->> 'opening_float')::bigint = p_opening_float))
-      and (p_counted_cash is null or p_counted_cash = s.counted_cash
-           or p_counted_cash = (s.recount -> 'close' ->> 'counted_cash')::bigint
-           or exists (select 1 from jsonb_array_elements(s.received) r
-                      where (r -> 'close' ->> 'counted_cash')::bigint = p_counted_cash));
+  -- every comparison can be NULL (no standing recount, no stored count), and NULL would skip the reason
+  sent := coalesce(
+    (coalesce(p_opening_float = s.opening_float, false)
+     or exists (select 1 from jsonb_array_elements(s.received) r
+                where (r -> 'opening' ->> 'opening_float')::bigint = p_opening_float))
+    and (p_counted_cash is null
+         or coalesce(p_counted_cash = s.counted_cash, false)
+         or coalesce(p_counted_cash = (s.recount -> 'close' ->> 'counted_cash')::bigint, false)
+         or exists (select 1 from jsonb_array_elements(s.received) r
+                    where (r -> 'close' ->> 'counted_cash')::bigint = p_counted_cash)),
+    false);
   if not sent and reason is null then
     return jsonb_build_object('code', 'reason_needed');
   end if;
