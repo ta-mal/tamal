@@ -5682,8 +5682,8 @@ insert into public.menu_item_modifier_group (id, tenant_id, menu_item_id, group_
 
 -- pos_device: 2 rows
 insert into public.pos_device (id, tenant_id, location_id, name, platform, app_version, folio_prefix, token_hash, paired_by, paired_at, last_seen_at) values
-('d926ad3f-bfe9-51ff-ab0e-478554b5c74a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Caja', 'windows', '0.1.0', 'A', 'dac4ccc7a50cf99df9f594411789331b2381a1568792af01149f2a8b3a2c00fa', '240e45f0-ef48-5654-a835-8fbc70de15bc', '2026-11-01T09:00:00-06:00', '2026-12-01T14:05:00-06:00'),
-('061b8958-3180-5441-a112-dadd9db29222', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Tablet meseros', 'android', '0.1.0', 'B', '9298a0e216fd75908603d576e4052b040d766beb41aeedfcc032e1d41b61dfa2', '240e45f0-ef48-5654-a835-8fbc70de15bc', '2026-11-01T09:00:00-06:00', '2026-12-01T14:06:00-06:00');
+('d926ad3f-bfe9-51ff-ab0e-478554b5c74a', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Caja', 'windows', '0.1.0', 'A', 'd670cb89028089760dc43a74fef132f4cb785091e24a679a87573b01e3761ab7', '240e45f0-ef48-5654-a835-8fbc70de15bc', '2026-11-01T09:00:00-06:00', '2026-12-01T14:05:00-06:00'),
+('061b8958-3180-5441-a112-dadd9db29222', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'Tablet meseros', 'android', '0.1.0', 'B', '30f4c4954f31cc00571a364520507f9ce265b3f16305e763af553715a4416052', '240e45f0-ef48-5654-a835-8fbc70de15bc', '2026-11-01T09:00:00-06:00', '2026-12-01T14:06:00-06:00');
 
 -- storage_area: 3 rows
 insert into public.storage_area (id, tenant_id, location_id, name, kind, sort_order) values

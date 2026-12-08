@@ -195,8 +195,12 @@ def test_a_pull_outside_its_bounds_is_422(rig: Rig, api: TestClient, query: dict
     assert answer.json()["error"]["code"] == "validation_error"
 
 
+READS = [("/v1/pos/snapshot", {}), ("/v1/pos/sync/pull", {"cursor": "c1.0.0"})]
+
+
+@pytest.mark.parametrize(("path", "extra"), READS, ids=["snapshot", "pull"])
 def test_a_busy_day_record_is_503_with_retry_after(
-    rig: Rig, api: TestClient, monkeypatch: pytest.MonkeyPatch
+    rig: Rig, api: TestClient, monkeypatch: pytest.MonkeyPatch, path: str, extra: dict[str, str]
 ) -> None:
     token = give_token(rig, rig.device())
 
@@ -204,10 +208,23 @@ def test_a_busy_day_record_is_503_with_retry_after(
         raise sync_read.SyncDayBusy("test")
 
     monkeypatch.setattr(sync_read, "_record_day", busy)
-    answer = api.get("/v1/pos/snapshot", params={"location_id": str(rig.here)}, headers=auth(token))
+    answer = api.get(path, params={"location_id": str(rig.here), **extra}, headers=auth(token))
     assert answer.status_code == 503
     assert answer.headers["Retry-After"].isdigit()
     assert answer.json()["error"]["code"] == "unavailable"
+
+
+@pytest.mark.parametrize(("path", "extra"), READS, ids=["snapshot", "pull"])
+def test_an_unpaired_device_reads_nothing(
+    rig: Rig, api: TestClient, path: str, extra: dict[str, str]
+) -> None:
+    tablet = rig.device()
+    token = give_token(rig, tablet)
+    rig.conn.execute("update public.pos_device set revoked_at = now() where id = %s", (tablet,))
+    rig.conn.commit()
+    answer = api.get(path, params={"location_id": str(rig.here), **extra}, headers=auth(token))
+    assert answer.status_code == 401
+    assert answer.json()["error"]["code"] == "device_revoked"
 
 
 def test_after_a_push_a_first_of_day_pull_converges_with_a_fresh_snapshot(

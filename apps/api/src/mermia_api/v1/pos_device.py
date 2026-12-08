@@ -8,25 +8,42 @@ tenant and the location: nothing in a query or a body decides them. An un-paired
 server does not know answers `401 unauthenticated`.
 
 The POS SQL runs as `service_role` (the device has no account and no claims), so this lookup is
-the only thing that keeps a device to its own tenant and location.
+the only thing that keeps a device to its own tenant and location. The connection is
+`service_role` from the moment it opens, so a helper that forgets `set local role` still never
+runs as the login (a superuser locally).
+
+Before any database work (security review F1, F2):
+
+- **The token's shape.** The server issues `tamal_device_` + 43 base64url characters (32 random
+  bytes, `new_device_token`). Anything else is `401 unauthenticated` with no connection opened;
+  the push checks it before reading its body.
+- **A cap on connections.** The POS routes hold at most `TAMAL_POS_DB_CONNECTIONS` (default 10)
+  connections at once in this process; past it `503` with `Retry-After`, nothing opened.
 """
 
 import datetime as dt
 import hashlib
 import logging
+import re
+import secrets
+import threading
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cache
 from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security.utils import get_authorization_scheme_param
 
 from mermia_api.server_secret import ServerSecrets, server_secrets
 from tamal_contracts.common import ErrorCode
 
-from .errors import ApiError, unauthenticated
+from . import pos_config
+from .errors import ApiError, unauthenticated, unavailable
 from .session import db_url
 
 log = logging.getLogger(__name__)
@@ -34,6 +51,11 @@ log = logging.getLogger(__name__)
 Conn = psycopg.Connection[Any]
 
 BACKEND_ROLE = "service_role"
+TOKEN_PREFIX = "tamal_device_"
+_TOKEN = re.compile(rf"{TOKEN_PREFIX}[A-Za-z0-9_-]{{43}}")
+RETRY_AFTER = 2
+"""Seconds a device waits when every POS connection is in use: requests end in about that."""
+CONNECT_TIMEOUT = 5
 
 device_bearer = HTTPBearer(
     scheme_name="deviceAuth",
@@ -44,12 +66,47 @@ device_bearer = HTTPBearer(
 
 
 def device_revoked() -> ApiError:
-    return ApiError(
+    return ApiError(  # the mock's words (`tamal_mock_api.devices`)
         401,
         ErrorCode.device_revoked,
-        "This device was un-paired.",
-        "Este dispositivo ya no está vinculado. Pide a un gerente que lo vincule de nuevo.",
+        "this device was un-paired",
+        "Este dispositivo fue desvinculado. Hay que vincularlo de nuevo.",
     )
+
+
+def _not_configured() -> ApiError:
+    return ApiError(
+        500,
+        ErrorCode.internal,
+        "The server is not configured for POS devices.",
+        "El servidor no está listo para los dispositivos. Intenta más tarde.",
+    )
+
+
+def secret_version_missing(device: "PosDevice") -> ApiError:
+    """A device paired under a secret version the server no longer holds (a botched rotation):
+    the contract's 500, logged with what support needs and no secret."""
+    log.error(
+        "pos: device %s was paired under server secret v%d, which this server does not hold",
+        device.id,
+        device.verifier_key_version,
+    )
+    return _not_configured()
+
+
+def new_device_token() -> str:
+    """A device token as pairing issues it: the prefix and 32 random bytes in base64url."""
+    return TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+def well_formed(token: str) -> bool:
+    return _TOKEN.fullmatch(token) is not None
+
+
+def well_formed_header(authorization: str | None) -> bool:
+    """An `Authorization: Bearer <token>` header whose token has the issued shape."""
+    scheme, token = get_authorization_scheme_param(authorization)
+    return scheme.lower() == "bearer" and well_formed(token)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,11 +124,34 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+@cache
+def connection_slots() -> threading.BoundedSemaphore:
+    return threading.BoundedSemaphore(pos_config.max_connections())
+
+
+@contextmanager
+def connection_slot() -> Iterator[None]:
+    """One of the process's POS connections, or `503` at once when all are in use: a device
+    retries, and a flood of requests cannot take every connection of the database."""
+    slots = connection_slots()
+    if not slots.acquire(blocking=False):
+        log.warning("pos: every POS database connection is in use, answered 503")
+        raise unavailable(RETRY_AFTER)
+    try:
+        yield
+    finally:
+        slots.release()
+
+
 def pos_connection() -> Iterator[Conn]:
-    """A connection with no transaction open: the POS layers open their own transactions
-    (`sync_read` its two, `push_apply` one) and set their own role. Closed after the answer."""
-    # shortcut: one connection per request, no pool; add psycopg_pool with staging (TM-151).
-    with psycopg.connect(db_url()) as conn:
+    """A connection with no transaction open, as `service_role` from the start: the POS layers
+    open their own transactions (`sync_read` its two, `push_apply` one) and still `set local
+    role` in each. Closed after the answer."""
+    # TODO: #151 take the connection from the service's psycopg_pool (max size = this cap, a
+    # short acquire timeout answering 503) instead of one connection per request.
+    with connection_slot(), psycopg.connect(db_url(), connect_timeout=CONNECT_TIMEOUT) as conn:
+        conn.execute(f"set role {BACKEND_ROLE}")
+        conn.commit()
         yield conn
 
 
@@ -104,8 +184,8 @@ def find_device(conn: Conn, token: str) -> PosDevice:
 def device_token(
     auth: Annotated[HTTPAuthorizationCredentials | None, Depends(device_bearer)],
 ) -> str:
-    if auth is None:
-        raise unauthenticated()
+    if auth is None or not well_formed(auth.credentials):
+        raise unauthenticated()  # not a token the server issues: no connection is opened
     return auth.credentials
 
 
@@ -134,12 +214,7 @@ def pos_secrets() -> ServerSecrets:
         return server_secrets()
     except RuntimeError:
         log.exception("pos: the server secret is missing or malformed")
-        raise ApiError(
-            500,
-            ErrorCode.internal,
-            "The server is not configured for POS devices.",
-            "El servidor no está listo para los dispositivos. Intenta más tarde.",
-        ) from None
+        raise _not_configured() from None
 
 
 PosSecrets = Annotated[ServerSecrets, Depends(pos_secrets)]

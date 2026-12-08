@@ -18,7 +18,6 @@ does not have yet. TODO: `Access-Control-Expose-Headers: Retry-After` when the A
 for the web build (contract section 2).
 """
 
-import os
 from collections.abc import Callable, Sequence
 from typing import Annotated
 from uuid import UUID
@@ -29,35 +28,38 @@ from fastapi import APIRouter, Depends, Query, Request
 from mermia_api.pos import sync_read
 from mermia_api.pos.documents import Reader
 from mermia_api.pos.sync_read import CatalogEntity, PullScope, SnapshotScope
+from mermia_api.server_secret import UnknownSecretVersion
 from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.sync import Changes, PosSnapshot, PullChanges, PullResponse
 
 from .errors import ApiError, not_found, unavailable
-from .pos_device import PosClock, PosConnection, PosDevice, PosSecrets, ThisDevice
+from .pos_config import app_version, min_app_numbers, min_app_version
+from .pos_device import (
+    PosClock,
+    PosConnection,
+    PosDevice,
+    PosSecrets,
+    ThisDevice,
+    secret_version_missing,
+)
 
 RETRY_AFTER = 5
 """Seconds a device waits after a `503`: the day record's lock wait (`sync_read.LOCK_TIMEOUT`)."""
-DEFAULT_MIN_APP_VERSION = "0.1.0"
-
-
-def min_app_version() -> str:
-    """The least app version that may sync (`TAMAL_MIN_APP_VERSION`), also in `PosSettings`."""
-    return os.environ.get("TAMAL_MIN_APP_VERSION", DEFAULT_MIN_APP_VERSION)
-
-
-def _numbers(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in version.split(".") if part.isdigit())
 
 
 def current_app(request: Request) -> None:
-    """Below the minimum the app must update (`426`). Without the header the app is let in."""
-    version = request.headers.get("x-tamal-app-version")
-    least = min_app_version()
-    if version is not None and _numbers(version) < _numbers(least):
+    """Below the minimum the app must update (`426`), and so must an app whose version cannot be
+    read (`1.²`, letters): never a `500`. The header is not echoed. Without it the app is let in.
+    The words are the mock's, without the version it echoes."""
+    header = request.headers.get("x-tamal-app-version")
+    if header is None:
+        return
+    version = app_version(header)
+    if version is None or version < min_app_numbers():
         raise ApiError(
             426,
             ErrorCode.upgrade_required,
-            f"App version {version} is below {least}.",
+            f"this app version is below {min_app_version()}",
             "Hay que actualizar la app para seguir sincronizando.",
         )
 
@@ -76,7 +78,10 @@ LocationQuery = Annotated[UUID, Query(description="The device's own location.")]
 
 
 def _reader(conn: PosConnection, device: PosDevice, secrets: PosSecrets) -> Reader:
-    key = secrets.verifier_key(device.id, device.verifier_key_salt, device.verifier_key_version)
+    try:
+        key = secrets.verifier_key(device.id, device.verifier_key_salt, device.verifier_key_version)
+    except UnknownSecretVersion:
+        raise secret_version_missing(device) from None
     return Reader(conn, device.tenant_id, device.location_id, key, secrets)
 
 

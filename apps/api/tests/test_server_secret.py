@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 
 from mermia_api.pos.push_store import PushDevice
-from mermia_api.server_secret import SEALED_BYTES, ServerSecrets, from_env
+from mermia_api.server_secret import SEALED_BYTES, ServerSecrets, UnknownSecretVersion, from_env
 from tamal_contracts import pin
 
 V1, V2 = secrets.token_bytes(32), secrets.token_bytes(32)
@@ -118,9 +118,18 @@ def test_from_env_reads_every_version() -> None:
         {"TAMAL_SERVER_SECRET_V1": "not base64!"},
         {"TAMAL_SERVER_SECRET_V0": base64.b64encode(V1).decode()},
         {"TAMAL_SERVER_SECRET_V256": base64.b64encode(V1).decode()},
+        env(V01=V1),
+        env(V1=V1, V01=V2),
+        env(V1=V1, VX=V2),
     ],
-    ids=["missing", "short", "not-base64", "version-0", "version-256"],
+    ids=["missing", "short", "not-base64", "version-0", "version-256", "v01", "v1-and-v01", "vx"],
 )
-def test_from_env_refuses_a_missing_or_bad_secret(environ: dict[str, str]) -> None:
+def test_from_env_refuses_a_missing_bad_or_ambiguous_secret(environ: dict[str, str]) -> None:
+    """`V01` and `V1` would both be version 1, and the one listed last would win silently."""
     with pytest.raises(RuntimeError):
         from_env(environ)
+
+
+def test_a_missing_version_is_its_own_error_the_routes_can_answer() -> None:
+    with pytest.raises(UnknownSecretVersion):
+        ServerSecrets({1: V1}).verifier_key(DEVICE, SALT, 3)

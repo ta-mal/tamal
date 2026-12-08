@@ -25,7 +25,7 @@ What a device at the location sees of each thing:
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -98,8 +98,8 @@ class Reader:
     conn: Conn
     tenant_id: UUID
     location_id: UUID
-    verifier_key: bytes
-    secrets: ServerSecrets
+    verifier_key: bytes = field(repr=False)  # a device secret: never in a log or a dump
+    secrets: ServerSecrets = field(repr=False)
 
     def _rows(self, sql: str, ids: Sequence[UUID]) -> list[tuple[Any, ...]]:
         if not ids:

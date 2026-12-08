@@ -2,9 +2,10 @@
 
 The route puts `mermia_api.pos.push_apply` behind HTTP:
 
-- **413 on the bytes read.** `_ByteCountedRoute` reads the body itself before anything parses
-  it, and stops past `MAX_PUSH_BYTES`: a chunked body has no Content-Length, and a header can say
-  less than what follows. Nothing is stored.
+- **The token's shape first, then 413 on the bytes read.** `_ByteCountedRoute` answers `401` to
+  a token of another shape before it reads a byte (no buffering for strangers), then reads the
+  body itself before anything parses it, and stops past `MAX_PUSH_BYTES`: a chunked body has no
+  Content-Length, and a header can say less than what follows. Nothing is stored.
 - **The device is the token's.** `apply_push` gets the token's device id; its SQL finds tenant
   and location from the device row and takes the location's lock. The body's `device_id` and
   `location_id` are only compared (every document `wrong_device` / `wrong_location`).
@@ -14,7 +15,9 @@ The route puts `mermia_api.pos.push_apply` behind HTTP:
   `idempotent()`. A push key stands for the documents without `sent_at` (the skeleton's
   fingerprint is the whole body), it is kept per device (the skeleton's is per account, from the
   claims a device does not have), it is checked after the location lock inside the push's own
-  transaction (two retries in flight run one after the other), and a push answers 200.
+  transaction (two retries in flight run one after the other), and a push answers 200. The
+  header takes what the mock's `PushKey` takes: any string, empty or long (the contract sets no
+  bounds; the key is kept only as its SHA-256).
 - **Never 426**: what an old app sold must still arrive, so this route has no version check.
 - A lock or statement time limit, a deadlock or a serialization failure wrote nothing: `503`
   with `Retry-After`, and the device sends the same push again.
@@ -22,22 +25,41 @@ The route puts `mermia_api.pos.push_apply` behind HTTP:
 
 import logging
 from collections.abc import Callable, Coroutine
-from typing import Any
+from typing import Annotated, Any
 
 import psycopg
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Header, Request, Response
 from fastapi.routing import APIRoute
 from starlette.types import Message
 
 from mermia_api.pos import push_apply, push_store
+from mermia_api.server_secret import UnknownSecretVersion
 from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.sync import MAX_PUSH_BYTES, PushRequest, PushResponse
 
 from .errors import ApiError, unauthenticated, unavailable
-from .pos_device import PosClock, PosConnection, PosSecrets, ThisDevice, device_revoked
-from .writes import IdempotencyKey
+from .pos_device import (
+    PosClock,
+    PosConnection,
+    PosSecrets,
+    ThisDevice,
+    device_revoked,
+    secret_version_missing,
+    well_formed_header,
+)
 
 log = logging.getLogger(__name__)
+
+PushKey = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        description="One key for one set of documents: send the same key every time you try "
+        "to push the same documents. It stands for the documents, not for the bytes: "
+        "`sent_at` changes on every try and is not compared.",
+    ),
+]
+"""The mock's `PushKey` (`tamal_mock_api.kit`), not the skeleton's 1-to-255 `IdempotencyKey`."""
 
 RETRY_AFTER = 5
 """Seconds a device waits after a `503`: about the push lock's wait (`push_apply.LOCK_TIMEOUT`)."""
@@ -51,10 +73,10 @@ _BUSY = (
 
 
 def _too_large() -> ApiError:
-    return ApiError(
+    return ApiError(  # the mock's words, as every error here
         413,
         ErrorCode.payload_too_large,
-        f"A push is at most {MAX_PUSH_BYTES} bytes.",
+        f"a push is at most {MAX_PUSH_BYTES} bytes",
         "El envío es demasiado grande. Envía las órdenes en partes más pequeñas.",
     )
 
@@ -66,6 +88,8 @@ class _ByteCountedRoute(APIRoute):
         handler = super().get_route_handler()
 
         async def counted(request: Request) -> Response:
+            if not well_formed_header(request.headers.get("authorization")):
+                raise unauthenticated()  # before a byte is read: strangers buffer nothing
             declared = request.headers.get("content-length", "")
             if declared.isdigit() and int(declared) > MAX_PUSH_BYTES:
                 raise _too_large()  # said up front: no need to read it
@@ -93,7 +117,7 @@ def push_pos_changes(
     device: ThisDevice,
     conn: PosConnection,
     now: PosClock,
-    idempotency_key: IdempotencyKey = None,
+    idempotency_key: PushKey = None,
 ) -> PushResponse:
     """Whole documents, merged by id on the server. Safe to send twice, with or without a key.
     A sale that already happened is never refused: when something looks wrong the document is
@@ -116,9 +140,11 @@ def push_pos_changes(
         raise ApiError(
             409,
             ErrorCode.idempotency_conflict,
-            "This Idempotency-Key was used for other documents.",
-            "Este envío ya se hizo con otros datos.",
+            "this Idempotency-Key was used for other documents",
+            "No se pudo enviar. Se intentará de nuevo.",
         ) from None
+    except UnknownSecretVersion:  # its verifier key cannot be made: nothing was stored
+        raise secret_version_missing(device) from None
     except _BUSY as exc:
         log.warning("pos push: device %s: %s, answered 503", device.id, exc.sqlstate)
         raise unavailable(RETRY_AFTER) from None

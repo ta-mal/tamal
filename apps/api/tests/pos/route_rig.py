@@ -3,6 +3,7 @@ knows, the app gets the database of the test and a server secret of the test, an
 sealed the way the server seals it (`mermia_api.server_secret`)."""
 
 import datetime as dt
+import os
 import secrets
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
@@ -16,7 +17,13 @@ from push_rig import T0, Rig
 
 from mermia_api.main import app
 from mermia_api.server_secret import ServerSecrets
-from mermia_api.v1.pos_device import pos_clock, pos_connection, pos_secrets, token_hash
+from mermia_api.v1.pos_device import (
+    new_device_token,
+    pos_clock,
+    pos_connection,
+    pos_secrets,
+    token_hash,
+)
 from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.sync import PushRequest, as_json
@@ -27,7 +34,7 @@ TODAY = T0.date()
 
 def give_token(rig: Rig, device: UUID) -> str:
     """A fresh token for a rig device: the test's to send, the hash the database's."""
-    token = secrets.token_urlsafe(32)
+    token = new_device_token()
     rig.conn.execute(
         "update public.pos_device set token_hash = %s where id = %s", (token_hash(token), device)
     )
@@ -98,10 +105,12 @@ class Clock:
 
 @contextmanager
 def client(db_url: str, clock: Clock) -> Iterator[TestClient]:
-    """The app against the test database, with the test's secret and clock."""
+    """The app against the test database, with the test's secret and clock. The connection is the
+    app's own (`pos_connection`: the cap, `service_role` from the start) with the test's today."""
+    assert os.environ.get("MERMIA_DB_URL") == db_url, "the app reads the test's database"
 
     def connection() -> Iterator[psycopg.Connection[Any]]:
-        with psycopg.connect(db_url) as conn:
+        with contextmanager(pos_connection)() as conn:
             conn.execute("select set_config('app.today', %s, false)", (clock.today.isoformat(),))
             conn.commit()
             yield conn

@@ -40,9 +40,14 @@ NONCE_BYTES = 12
 _TAG_BYTES = 16
 SEALED_BYTES = 1 + NONCE_BYTES + pin.KEY_BYTES + _TAG_BYTES
 ENV_PREFIX = "TAMAL_SERVER_SECRET_V"
-_ENV_NAME = re.compile(r"TAMAL_SERVER_SECRET_V([0-9]+)")
+# No leading zero: `V01` and `V1` would both be version 1, and the one listed last would win.
+_ENV_NAME = re.compile(r"TAMAL_SERVER_SECRET_V([1-9][0-9]{0,2})")
 _VERIFIER_KEY_LABEL = b"tamal/verifier-key/v1"
 _SEAL_LABEL = b"tamal/pin-key-seal/v1"
+
+
+class UnknownSecretVersion(LookupError):
+    """A device was paired, or a pin key sealed, under a version the server no longer holds."""
 
 
 class ServerSecrets:
@@ -63,7 +68,7 @@ class ServerSecrets:
         try:
             return self._versions[version]
         except KeyError:
-            raise LookupError(f"no server secret of version {version}") from None
+            raise UnknownSecretVersion(f"no server secret of version {version}") from None
 
     def verifier_key(self, device_id: UUID, salt: bytes, version: int) -> bytes:
         """The device's verifier key (`PairResponse.verifier_key_b64`)."""
@@ -111,9 +116,13 @@ class ServerSecrets:
 def from_env(environ: Mapping[str, str]) -> ServerSecrets:
     versions: dict[int, bytes] = {}
     for name, value in environ.items():
+        if not name.startswith(ENV_PREFIX):
+            continue
         match = _ENV_NAME.fullmatch(name)
         if match is None:
-            continue
+            raise RuntimeError(
+                f"{name}: a version is a number from 1 to 255, without leading zeros"
+            )
         try:
             versions[int(match.group(1))] = base64.b64decode(value, validate=True)
         except (binascii.Error, ValueError):
