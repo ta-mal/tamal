@@ -29,6 +29,20 @@ def test_v1_health_answers_the_contract_without_a_token(monkeypatch: pytest.Monk
     assert abs(health.server_time - datetime.now(UTC)) < timedelta(minutes=1)
 
 
+def test_v1_health_needs_no_token_in_the_schema() -> None:
+    assert "security" not in app.openapi()["paths"]["/v1/health"]["get"]
+
+
+def test_v1_health_defaults_the_minimum_when_the_host_sets_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(pos_config.MIN_APP_VERSION_ENV, raising=False)
+
+    response = TestClient(app).get("/v1/health")
+
+    assert response.json()["min_app_version"] == pos_config.DEFAULT_MIN_APP_VERSION == "0.1.0"
+
+
 def test_v1_health_never_asks_an_old_app_to_update(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(pos_config.MIN_APP_VERSION_ENV, "2.0")
     client = TestClient(app)
