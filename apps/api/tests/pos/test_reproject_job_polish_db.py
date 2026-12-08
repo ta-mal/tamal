@@ -21,6 +21,7 @@ from reproject_rig import broken, broken_for, listed_days, refused
 from sales_rig import gap, on, paid_order
 
 from mermia_api.pos import reproject_job, sales_facts, sales_reproject
+from mermia_api.pos.reproject_job import Chunk
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
 
@@ -92,6 +93,31 @@ def test_the_pushes_own_refusal_is_still_logged_at_error(
     caplog.set_level(logging.INFO, logger=sales_reproject.__name__)
     order = refused(rig, monkeypatch, DAY)
     assert _levels(caplog, order.id) == [logging.ERROR]
+
+
+# --- #372: a chunk that fails still counts toward the longest hold -------------------------------
+
+
+def test_a_chunk_that_fails_after_a_long_hold_is_counted_in_the_longest_hold(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused(rig, monkeypatch, DAY)
+    now = [0.0]
+
+    def waits_then_fails(conn: Any, tenant_id: UUID, **kwargs: Any) -> Any:
+        now[0] += 7.0  # a statement waited on another lock while holding the sync lock
+        raise psycopg.errors.LockNotAvailable("lock timeout")
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", waits_then_fails)
+
+    result = reproject_job.heal(
+        rig.conn, only=[rig.tenant], chunk=Chunk(clock=lambda: now[0], seconds=0.25)
+    )
+
+    run = result.tenants[rig.tenant]
+    assert run.failed >= 1
+    assert run.longest_hold_s == 7.0
+    assert result.longest_hold_s() == 7.0
 
 
 # --- #370: a run a shutdown cut short says so ----------------------------------------------------

@@ -306,27 +306,30 @@ def _heal_day(
         while at < len(ids):
             if at and stop is not None and stop.is_set():  # between chunks, never inside one
                 return "stopped", longest
-            with _transaction(conn, today):
-                if not _try_cutover_lock(conn, tenant, location):
-                    return "busy", longest
-                began = chunk.clock()  # the first re-project takes the sync lock
-                end = min(at + chunk.orders, len(ids))
-                while at < end:
-                    # TODO: #373 one call and two lock_sync upserts per order; list a chunk at once.
-                    sales_reproject.reproject_in(  # INFO: the job re-projects held orders hourly
-                        conn,
-                        tenant,
-                        order_id=ids[at],
-                        location_id=location,
-                        days=(day, day),
-                        held_level=logging.INFO,
-                        known_refused=known_refused,
-                    )
-                    at += 1
-                    if chunk.clock() - began >= chunk.seconds:
-                        break
-            # TODO: #372 a chunk that raises skips this line, so its hold is not measured.
-            longest = max(longest, chunk.clock() - began)  # the commit let the pushes in
+            began: float | None = None
+            try:
+                with _transaction(conn, today):
+                    if not _try_cutover_lock(conn, tenant, location):
+                        return "busy", longest
+                    began = chunk.clock()  # the first re-project takes the sync lock
+                    end = min(at + chunk.orders, len(ids))
+                    while at < end:
+                        # TODO: #373 one call and two lock_sync upserts per order; list a chunk.
+                        sales_reproject.reproject_in(  # INFO: the job re-projects held hourly
+                            conn,
+                            tenant,
+                            order_id=ids[at],
+                            location_id=location,
+                            days=(day, day),
+                            held_level=logging.INFO,
+                            known_refused=known_refused,
+                        )
+                        at += 1
+                        if chunk.clock() - began >= chunk.seconds:
+                            break
+            finally:  # a chunk that fails counts too (#372): the commit or rollback let pushes in
+                if began is not None:
+                    longest = max(longest, chunk.clock() - began)
     except Exception as error:  # one bad location-day must not block the tenant's others
         if conn.broken or conn.closed:
             raise
