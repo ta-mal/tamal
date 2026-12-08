@@ -33,6 +33,48 @@ def one(conn: Conn, sql: str, args: tuple[Any, ...] = ()) -> Any:
     return row[0]
 
 
+def add_place(conn: Conn, tenant: UUID, location: UUID, staff: UUID) -> None:
+    """A location made for the test and a person linked to it."""
+    conn.execute(
+        "insert into public.location (tenant_id, id, name, timezone)"
+        " values (%s, %s, 'Sucursal de prueba', 'America/Mexico_City')",
+        (tenant, location),
+    )
+    conn.execute(
+        "insert into public.staff (id, tenant_id, display_name, pos_role)"
+        " values (%s, %s, 'Prueba', 'waiter')",
+        (staff, tenant),
+    )
+    conn.execute(
+        "insert into public.staff_location (tenant_id, staff_id, location_id) values (%s, %s, %s)",
+        (tenant, staff, location),
+    )
+
+
+def remove_places(conn: Conn, tenant: UUID, locations: list[UUID], staff: list[UUID]) -> None:
+    """Remove the test's locations, their links, the given people and any colleague a test linked
+    there. Triggers are off because sync_counter has no_row_delete and the foreign keys follow:
+    every row that names a location goes first."""
+    linked = [
+        r[0]
+        for r in conn.execute(
+            "select staff_id from public.staff_location where location_id = any(%s)", (locations,)
+        ).fetchall()
+    ]
+    people = [*staff, *linked]
+    conn.execute("set session_replication_role = replica")
+    conn.execute(
+        "delete from public.sync_change where tenant_id = %s"
+        " and (location_id = any(%s) or (entity_type = 'staff' and entity_id = any(%s)))",
+        (tenant, locations, people),
+    )
+    conn.execute("delete from public.sync_counter where location_id = any(%s)", (locations,))
+    conn.execute("delete from public.staff_location where location_id = any(%s)", (locations,))
+    conn.execute("delete from public.staff where tenant_id = %s and id = any(%s)", (tenant, people))
+    conn.execute("delete from public.location where id = any(%s)", (locations,))
+    conn.execute("set session_replication_role = origin")
+
+
 @pytest.fixture
 def addresses(db_url: str) -> Iterator[list[str]]:
     """Three keyed-hash addresses; their wrong codes are removed after the test."""
@@ -79,11 +121,14 @@ def person(db_url: str) -> Iterator[tuple[UUID, UUID, UUID, UUID]]:
     staff, user, location = uuid4(), uuid4(), uuid4()
     with psycopg.connect(db_url) as conn:
         tenant = one(conn, "select tenant_id from public.location order by tenant_id, id limit 1")
-        conn.execute(
-            "insert into public.location (tenant_id, id, name, timezone)"
-            " values (%s, %s, 'Sucursal de prueba', 'America/Mexico_City')",
-            (tenant, location),
-        )
+        # the counters the tenant has now: the ones the test makes are removed after it
+        counters_before = [
+            r[0]
+            for r in conn.execute(
+                "select location_id from public.sync_counter where tenant_id = %s", (tenant,)
+            ).fetchall()
+        ]
+        add_place(conn, tenant, location, staff)
         conn.execute(
             "insert into public.app_user (id, name) values (%s, 'Gerente de prueba')", (user,)
         )
@@ -92,45 +137,22 @@ def person(db_url: str) -> Iterator[tuple[UUID, UUID, UUID, UUID]]:
             " values (%s, %s, 'manager', null, true)",
             (tenant, user),
         )
-        conn.execute(
-            "insert into public.staff (id, tenant_id, display_name, pos_role)"
-            " values (%s, %s, 'Prueba', 'waiter')",
-            (staff, tenant),
-        )
-        conn.execute(
-            "insert into public.staff_location (tenant_id, staff_id, location_id)"
-            " values (%s, %s, %s)",
-            (tenant, staff, location),
-        )
     try:
         yield tenant, location, staff, user
     finally:
         with psycopg.connect(db_url) as conn:
-            # the fixture's person and any colleague a test linked to this location
-            linked = [
-                r[0]
-                for r in conn.execute(
-                    "select staff_id from public.staff_location where location_id = %s",
-                    (location,),
-                ).fetchall()
-            ]
-            people = [staff, *linked]
-            # The sync_catalog triggers recorded these people for the devices: a change row at
-            # every location of the tenant and a counter for the test's location. The counter is
-            # never deleted by design (no_row_delete), so the cleanup runs with triggers off (and
-            # with them the foreign keys: every row that names the location goes first).
+            remove_places(conn, tenant, [location], [staff])
+            # The sync_catalog triggers record a staff change at the person's linked location and
+            # make a counter at every location of the tenant. The counters are never deleted by
+            # design (no_row_delete), so they go with triggers off, like the places above: the
+            # ones the tenant did not have before the test would otherwise stay in the demo
+            # tenant after every run.
             conn.execute("set session_replication_role = replica")
             conn.execute(
-                "delete from public.sync_change where tenant_id = %s"
-                " and (location_id = %s or (entity_type = 'staff' and entity_id = any(%s)))",
-                (tenant, location, people),
+                "delete from public.sync_counter where tenant_id = %s"
+                " and location_id <> all(%s::uuid[])",
+                (tenant, counters_before),
             )
-            conn.execute("delete from public.sync_counter where location_id = %s", (location,))
-            conn.execute("delete from public.staff_location where location_id = %s", (location,))
-            conn.execute(
-                "delete from public.staff where tenant_id = %s and id = any(%s)", (tenant, people)
-            )
-            conn.execute("delete from public.location where id = %s", (location,))
             conn.execute("set session_replication_role = origin")
             conn.execute("delete from public.membership where user_id = %s", (user,))
             if not one(
@@ -139,10 +161,27 @@ def person(db_url: str) -> Iterator[tuple[UUID, UUID, UUID, UUID]]:
                 conn.execute("delete from public.app_user where id = %s", (user,))
 
 
+@pytest.fixture
+def elsewhere(db_url: str, person: tuple[UUID, UUID, UUID, UUID]) -> Iterator[tuple[UUID, UUID]]:
+    """A second location of the same tenant with its own person: (location, staff)."""
+    tenant = person[0]
+    location, staff = uuid4(), uuid4()
+    with psycopg.connect(db_url) as conn:
+        add_place(conn, tenant, location, staff)
+    try:
+        yield location, staff
+    finally:
+        with psycopg.connect(db_url) as conn:
+            remove_places(conn, tenant, [location], [staff])
+
+
 def test_one_managers_pin_tries_are_counted_one_at_a_time(
-    db_url: str, person: tuple[UUID, UUID, UUID, UUID]
+    db_url: str, person: tuple[UUID, UUID, UUID, UUID], elsewhere: tuple[UUID, UUID]
 ) -> None:
+    """The second call sets another person's PIN at another location, so the only thing the two
+    calls share is the manager: without the manager lock the second would not wait."""
     tenant, location, staff, user = person
+    other_location, other_staff = elsewhere
     set_pin = (
         "select outcome from app.set_pin_lookups(%s, %s, %s, array[%s]::uuid[], array[%s]::bytea[])"
     )
@@ -150,11 +189,11 @@ def test_one_managers_pin_tries_are_counted_one_at_a_time(
         assert one(a, set_pin, (tenant, staff, user, location, uuid4().bytes)) == "set"
 
         with pytest.raises(psycopg.errors.LockNotAvailable):
-            b.execute(set_pin, (tenant, staff, user, location, uuid4().bytes))
+            b.execute(set_pin, (tenant, other_staff, user, other_location, uuid4().bytes))
         b.rollback()
 
         a.rollback()
-        assert one(b, set_pin, (tenant, staff, user, location, uuid4().bytes)) == "set"
+        assert one(b, set_pin, (tenant, other_staff, user, other_location, uuid4().bytes)) == "set"
         b.rollback()
 
 

@@ -386,16 +386,20 @@ select is(pg_temp.lookups(:LUIS), '61,62', 'nothing was set while he waited');
 
 -- part 4: no TRUNCATE or TRIGGER for the backend, which would skip the row grants above
 select is((select string_agg(t || ':' || p, ' ' order by t, p)
-           from unnest(array['staff_location', 'pos_device', 'device_pairing_code', 'device_pairing_failure']) t,
+           from unnest(array['staff', 'staff_location', 'pos_device', 'device_pairing_code', 'device_pairing_failure']) t,
                 unnest(array['truncate', 'trigger']) p
            where has_table_privilege('service_role', ('public.' || t)::regclass, p)), null,
-          'service_role has neither TRUNCATE nor TRIGGER on staff_location, pos_device and the pairing tables');
+          'service_role has neither TRUNCATE nor TRIGGER on staff, staff_location, pos_device and the pairing tables');
 select is(pg_temp.attempt('service_role', 'truncate public.staff_location'),
           'ERR 42501 permission denied for table staff_location', 'the backend cannot wipe every link and PIN at once');
 select is(pg_temp.attempt('service_role', 'truncate public.pos_device'),
           'ERR 42501 permission denied for table pos_device', 'nor free every device id');
 select is(pg_temp.attempt('service_role', $$create trigger zz after insert on public.staff_location for each row execute function app.staff_push_active()$$),
           'ERR 42501 permission denied for table staff_location', 'nor add a trigger that would run inside the definer functions');
+select is(pg_temp.attempt('service_role', 'truncate public.staff'),
+          'ERR 42501 permission denied for table staff', 'nor wipe every person');
+select is(pg_temp.attempt('service_role', $$create trigger zz after update on public.staff for each row execute function app.staff_push_active()$$),
+          'ERR 42501 permission denied for table staff', 'nor add a trigger on staff that would run inside app.reactivate_staff');
 select is(pg_temp.lookups(:ANA), 'aa,-', 'the links are all still there');
 
 select * from finish();

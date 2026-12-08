@@ -407,8 +407,8 @@ create trigger guard_fixed_columns before update on public.staff_location
 -- A tablet moved to another location is paired there under a new device id.
 -- TODO: #274 a tablet moved to another location without being wiped pairs again with its old id
 -- and gets a raw database error (42501 'pos_document_refused' from guard_fixed_columns on an
--- upsert, 23503 on spending the code). POST /v1/devices/pair must answer it with its own error code that tells the app to
--- make a new device id and pair again.
+-- upsert, 23503 on spending the code). POST /v1/devices/pair must answer it with its own error
+-- code that tells the app to make a new device id and pair again.
 create trigger guard_fixed_columns before update on public.pos_device
   for each row execute function app.guard_fixed_columns('id', 'tenant_id', 'location_id');
 
@@ -425,9 +425,10 @@ revoke delete on public.pos_device from service_role;
 -- 4. No TRUNCATE or TRIGGER for the backend on these tables -------------------------------------------
 -- Supabase's default privileges give service_role TRUNCATE and TRIGGER on every public table.
 -- TRUNCATE skips the row grants above: on pos_device it frees device ids (part 3), on
--- staff_location it removes every link with its PIN at once, and on the two pairing tables it
--- wipes the wrong-code count or the codes. A trigger the backend made would run as the tables'
--- owner inside the definer functions of part 2. Neither is a flow of the backend.
--- TODO: the same sweep over every other POS table (follow-up issue to file with this PR).
-revoke truncate, trigger on public.staff_location, public.pos_device, public.device_pairing_code,
-  public.device_pairing_failure from service_role;
+-- staff_location it removes every link with its PIN at once, on staff it removes every person,
+-- and on the two pairing tables it wipes the wrong-code count or the codes. A trigger the backend
+-- made would run as the tables' owner inside the definer functions of part 2 (app.reactivate_staff
+-- writes staff). Neither is a flow of the backend.
+-- TODO: #311 the same sweep over every other POS table (sync_change and sync_counter included).
+revoke truncate, trigger on public.staff, public.staff_location, public.pos_device,
+  public.device_pairing_code, public.device_pairing_failure from service_role;

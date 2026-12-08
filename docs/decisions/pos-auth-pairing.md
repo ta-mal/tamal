@@ -34,7 +34,7 @@ Status (2026-12-08): a tablet will pair by scanning a QR on the manager's phone 
 - Status: active
 - Decided by: ERMO (in chat, recorded by his agent)
 - Why: answers the open question "How does a tablet pair?" (options `qrcode`, `longcode`, `shortcode`). Nobody reads out or types a code, and a one-time token in a QR cannot be guessed, unlike six digits.
-- What it means: the manager's phone asks the server for a one-time pairing QR for one device; the tablet scans it and calls `POST /v1/devices/pair` with no typing. It is a contract change (v0.4 to v0.5) and lands in its own PR, then the endpoints in another; until the v0.5 PR merges, contract 5.8 and the mock keep the six-digit code. The token's shape, lifetime and storage are decided in those PRs.
+- What it means: the manager's phone asks the server for a one-time pairing QR for one device; the tablet scans it and calls `POST /v1/devices/pair` with no typing. It is a contract change (v0.4 to v0.5) and lands in its own PR, then the endpoints in another; until the v0.5 PR merges, contract 5.8 and the mock keep the six-digit code, and the 2026-12-02 six-digit entry stays active (both founders decided it; the v0.5 contract PR supersedes it). The token's shape, lifetime and storage are decided in those PRs.
 - Links: `docs/tamal/03-api-contract.md` section 5.8, PR #263, issues #141, #159, #272, #274.
 
 ### 2026-12-08 · Wrong pairing codes hold back only the addresses that made them
@@ -87,7 +87,7 @@ Status (2026-12-08): a tablet will pair by scanning a QR on the manager's phone 
 
 ### 2026-12-02 · Pairing code: six digits, ten minutes, one device
 
-- Status: superseded by [2026-12-08 · A tablet pairs by scanning a QR shown on the manager's phone](#2026-12-08--a-tablet-pairs-by-scanning-a-qr-shown-on-the-managers-phone) (contract 5.8 keeps the code until the v0.5 contract PR)
+- Status: active
 - Decided by: both (contract v0.4)
 - Why: the code is the credential; neither pairing call takes a login. A lost answer is retried with the same `device_id` until the code expires.
 - What it means: `POST /v1/devices/pairing-codes`, `.../lookup` (spends nothing), `POST /v1/devices/pair`. Another `device_id` with the same code gets `409 pairing_code_used`.
