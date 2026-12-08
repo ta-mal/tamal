@@ -1,3 +1,5 @@
+> **Deprecated (2026-12-07):** a snapshot from 2026-10-18, out of date. Use `docs/decisions/README.md`.
+
 # 00 - Overview and prompting context
 
 AI context pack for MermIA. Snapshot **2026-10-18**, branch `MR-10-contracts-schema` @ `094fecd`, compared with `origin/main` @ `ca5bb10`. Written for ChatGPT as a planning companion to Claude Code. Nothing in the application, config or existing docs was changed; only this folder was added. Start here, then `01`.

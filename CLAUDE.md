@@ -57,3 +57,4 @@ Python 3.12, `uv` workspace (`apps/*`, `packages/*`), FastAPI (one always-on ser
 
 ## Claude Code workflow
 Project skills in `.claude/skills/`: `/start-ticket MR-<n>` to begin a ticket, `/check` for the checks, `/review` before opening a PR (built-in `/code-review`, then the `skeptic-reviewer` agent in `.claude/agents/`). Hooks in `.claude/settings.json` run `uv sync` at cloud session start, run `ruff format` on edited Python files, and block edits to `.env` and key files.
+Before starting, read `docs/decisions/README.md` and the topic file for the work; open and merge PRs with `/pr`.

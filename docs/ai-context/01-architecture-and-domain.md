@@ -1,3 +1,5 @@
+> **Deprecated (2026-12-07):** a snapshot from 2026-10-18, out of date. Use `docs/decisions/README.md`.
+
 # 01 - Architecture and domain
 
 Tags: **[CODE]** verified in repo, **[DOC]** documented decision, **[HYP]** needs confirmation, **[UNK]** unknown. See `00-overview-and-prompting.md`.

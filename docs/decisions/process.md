@@ -1,0 +1,93 @@
+# Process: tickets, branches, reviews, merging, languages
+
+Owner: both founders.
+
+## Now
+
+Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR rule is proposed by ERMO and waits on Arturo.
+
+- 2026-12-07: on main once this PR merges: the decision log, the `/pr` skill and the PR template (TM-decisions, this PR).
+- 2026-12-07: `docs/ai-context/` is deprecated (entry below). Its files carry a banner.
+- 2026-12-07: `CLAUDE.md`, `docs/tamal/03-api-contract.md` section 7 and `docs/process/ticket-guide.md` still say "both devs approve contract changes" and "the other dev reviews the same day". They stay in force until both founders agree otherwise.
+- Next: Arturo answers the two open questions below.
+
+## Open questions
+
+### 2026-12-07 · Does the merge rule cover PRs that change contracts?
+
+- Context: `CLAUDE.md` says "Both devs approve contract changes", and `docs/tamal/03-api-contract.md` section 7 says "Both devs approve" (CODEOWNERS lists both owners as alternatives). ERMO decided on 2026-12-05 (in chat) that each founder merges his own PRs also when they change contracts; Arturo has not confirmed.
+- Options: (a) keep "both approve" and drop the 2026-12-05 entry; (b) the author merges alone and the other founder is informed; (c) the other founder must approve contract PRs only.
+- Decides: Arturo and ERMO. Asked: 2026-12-07. Discussed: nowhere yet; ERMO relays it.
+- Until answered: ERMO's own PRs follow the proposed 2026-12-05 entry; everything else follows `CLAUDE.md`, contract section 7 and the ticket guide (both approve).
+
+### 2026-12-07 · The written branch rule says the other dev reviews the same day
+
+- Context: `docs/process/ticket-guide.md` ("Branch rules") says "the other dev reviews the same day". The 2026-12-03 entry below says each founder merges without waiting. In practice Arturo merged #299, #300, #301 and #302 with no review and ERMO merged #290 and #297 with none.
+- Decides: both founders. Asked: 2026-12-07. Until answered: merge as the 2026-12-03 entry says (ERMO reported it as agreed) and request the other founder as reviewer.
+
+## Decisions
+
+### 2026-12-07 · Decision log in the repo, and the `/pr` skill
+
+- Status: active
+- Decided by: ERMO and Arturo (ERMO reported in chat on 2026-12-07 that both want it; recorded by his agent). The details of the format are ERMO's agent's design, open to Arturo's changes.
+- Why: two founders each run their own agents and each merges his own PRs. Each side's agents need to know what the other side did and decided. A log in the repo is reviewed in the same PR as the code, every agent has it on checkout, and git keeps its history. A wiki, Discussions or a Projects board would not.
+- What it means: read `docs/decisions/README.md` and the topic file before starting. Update the topic in the PR that changes it. Open and merge PRs with `/pr`. The PR template has a "Decisions" section.
+- Links: this PR (TM-decisions), `.claude/skills/pr/SKILL.md`, `.github/pull_request_template.md`, `docs/decisions/README.md`.
+
+### 2026-12-07 · `docs/ai-context/` is deprecated
+
+- Status: deprecated since 2026-12-07 (removal: when nothing links to it; delete nothing now)
+- Recorded by: this PR, by ERMO's agent; not yet reviewed by Arturo
+- Why: it is a snapshot from 2026-10-18 (branch `MR-10-contracts-schema` at `094fecd`) written for ChatGPT as a planning companion. It predates the Tamal pivot of 2026-11-30 and most of what is on main.
+- What it means: do not use it as a source. Each file has a one-line banner pointing to `docs/decisions/README.md`. Use `docs/tamal/`, `CLAUDE.md` and this log.
+- Links: `docs/ai-context/00-overview-and-prompting.md` (states the snapshot date), `docs/tamal/00-roadmap.md` (the pivot).
+
+### 2026-12-05 · The merge rule also covers PRs that change contracts
+
+- Status: proposed (ERMO's PRs follow it; it waits on Arturo's confirmation). It does not override `CLAUDE.md`, contract section 7 or the ticket guide.
+- Decided by: ERMO (in chat, recorded by his agent). Arturo has not agreed.
+- Why: ERMO's reason is not recorded beyond the instruction that the 2026-12-03 rule holds for contract changes too.
+- What it means: for a PR that ERMO authors and that changes a contract, he merges it after the skeptic review and green CI, and requests Arturo as reviewer. Every other contract PR follows the written rule: both approve.
+- Links: PRs #290 and #284 asked for p0sin's approval of contract text (#284 got it, #290 merged without a review); `CLAUDE.md` ("Both devs approve contract changes"); `docs/tamal/03-api-contract.md` section 7; `.github/CODEOWNERS`. Open question above.
+
+### 2026-12-03 · Each founder merges his own PRs
+
+- Status: active
+- Decided by: ERMO (in chat, recorded by his agent); he reported it as agreed with Arturo. No written confirmation from Arturo.
+- Why: not recorded in a source beyond ERMO's report.
+- What it means: ERMO and Arturo each merge their own PRs without waiting for the other's review. ERMO's PRs need a skeptic review (`/review`) and green CI first. The other founder is requested as reviewer for information only. This does not settle the contract rule (see the 2026-12-05 entry).
+- Links: practice on main: Arturo merged #299, #300, #301 and #302 with no review; ERMO merged #290, #297 and #298 with no review. Recorded first in this log, in this PR, by ERMO's agent. Open question above on the ticket guide.
+
+### 2026-11-30 · Ticket and branch naming is `TM-<issue number>`
+
+- Status: active
+- Decided by: both (founders' planning meeting of 2026-11-30, as recorded in the ticket guide and `CLAUDE.md`)
+- Why: the pivot to Tamal. `MR-` tickets belong to the earlier plan and are closed.
+- What it means: branch `TM-<n>-slug`, commit `TM-<n>: <what changed>`, PR title like the issue, body `Closes #<n>`. Epics are issues labelled `epic` with stories as sub-issues. Squash merge, PRs under about 400 lines. The "Branch `MR-<n>-slug`" line lower in `CLAUDE.md` is the earlier plan's text.
+- Links: `CLAUDE.md` ("Tickets"), `docs/process/ticket-guide.md` (banner at the top).
+
+### 2026-11-30 · Languages
+
+- Status: active
+- Decided by: both (carried over from the MermIA conventions)
+- Why: customers are Mexican restaurants; the code and dev talk are English.
+- What it means: code, technical docs and dev communication in English. Everything customers see (UI text, reports, messages, marketing) in Mexican Spanish, in the "tú" voice. Every API error carries `message` and `message_es`.
+- Links: `CLAUDE.md` ("Conventions"), `PRODUCT.md` ("Brand Commitments"), `docs/tamal/03-api-contract.md` section 1 rule 7.
+
+### 2026-11-30 · Owners
+
+- Status: active
+- Decided by: both (meeting of 2026-11-30; the two open areas were assigned in the roadmap)
+- Why: not stated beyond the assignment; the roadmap says the POS endpoints went to Guillermo because the sync client and server are one problem.
+- What it means: Guillermo owns app platform and POS, including `/v1/pos/*`. Arturo owns design, API platform and ERP. A few read-only ERP screens go to Guillermo to balance the load.
+- Links: `CLAUDE.md` ("Owners"), `docs/tamal/00-roadmap.md` ("Who does what").
+
+### 2026-11-30 · The repo carries no customer names
+
+- Status: active
+- Decided by: both
+- Why: the interviews covered real restaurants and people (the roadmap names none).
+- What it means: never name an interviewed restaurant or person in code, docs, commits or tickets. The demo restaurant "Taquería El Güero" is fictional.
+- Links: `CLAUDE.md` ("Public repo"), `docs/tamal/00-roadmap.md`, `PRODUCT.md` ("Evidence on Hand").
+- Conflict: `CLAUDE.md` still says "Public repo", while PR #269 (2026-12-02) records the repo as private. The rule applies either way.
