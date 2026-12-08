@@ -69,6 +69,9 @@ class Limit:
 SNAPSHOT = Limit("snapshot", most=10, window_s=600)
 PULL = Limit("pull", most=300, window_s=60)
 PUSH = Limit("push", most=120, window_s=60)
+REPORT = Limit("report", most=30, window_s=60)
+"""TM-176: a shift report is read when a cashier closes or reprints a shift: a few a minute at
+most."""
 
 
 def rate_limited(retry_after: int) -> ApiError:
@@ -155,7 +158,7 @@ class DeviceLimiter:
             return len(self._tablets)
 
 
-_LIMITERS = {limit.name: DeviceLimiter(limit) for limit in (SNAPSHOT, PULL, PUSH)}
+_LIMITERS = {limit.name: DeviceLimiter(limit) for limit in (SNAPSHOT, PULL, PUSH, REPORT)}
 
 
 def reset() -> None:
@@ -197,3 +200,4 @@ def _limited_device(limit: Limit) -> Callable[..., PosDevice]:
 SnapshotDevice = Annotated[PosDevice, Depends(_limited_device(SNAPSHOT))]
 PullDevice = Annotated[PosDevice, Depends(_limited_device(PULL))]
 PushingDevice = Annotated[PosDevice, Depends(_limited_device(PUSH))]
+ReportDevice = Annotated[PosDevice, Depends(_limited_device(REPORT))]
