@@ -235,3 +235,50 @@ def test_no_secret_does_not_stop_the_service() -> None:
     """The POS routes then answer 500 and the rest of the API keeps serving."""
     pos_config.check_environment({})
     pos_config.check_environment({"TAMAL_SERVER_SECRET_V1": _secret(), "OTHER": "x"})
+
+
+@pytest.mark.parametrize(
+    ("setting", "app", "status"),
+    [("1.4", "1.4.0", 401), ("1.4.0", "1.4", 401), ("1.4.0", "1.3.9", 426), ("1.4", "1.3", 426)],
+)
+def test_the_minimum_and_the_app_compare_with_missing_parts_as_zero(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, setting: str, app: str, status: int
+) -> None:
+    monkeypatch.setenv(pos_config.MIN_APP_VERSION_ENV, setting)
+    answer = client.get(SNAPSHOT, headers={"X-Tamal-App-Version": app})
+    body_of(answer, status)  # 401: past the version, at the token
+
+
+# The database is down ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def database_down(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("MERMIA_DB_URL", "postgresql://nobody@127.0.0.1:1/none")
+
+    def refuse(*_: object, **__: object) -> None:
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr(psycopg, "connect", refuse)
+    pos_device.connection_slots.cache_clear()
+    app.dependency_overrides[pos_secrets] = lambda: ServerSecrets({1: secrets.token_bytes(32)})
+    try:
+        yield
+    finally:
+        app.dependency_overrides.clear()
+        pos_device.connection_slots.cache_clear()
+
+
+@pytest.mark.usefixtures("database_down")
+@pytest.mark.parametrize("path", [SNAPSHOT, PULL, PUSH])
+def test_an_unreachable_database_is_503_with_retry_after_and_gives_the_slot_back(
+    path: str,
+) -> None:
+    with TestClient(app) as c:
+        for _ in range(pos_config.max_connections() + 2):  # a leaked slot would run out here
+            if path == PUSH:
+                answer = c.post(PUSH, json=BODY, headers=bearer(GOOD))
+            else:
+                answer = c.get(path, headers=bearer(GOOD))
+            assert body_of(answer, 503)["code"] == "unavailable"
+            assert answer.headers["Retry-After"].isdigit()

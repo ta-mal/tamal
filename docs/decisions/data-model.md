@@ -22,10 +22,11 @@ Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables
 ### 2026-12-07 · Names a POS device reads are at most 120 characters, checked at write
 
 - Status: active
-- Recorded by: this PR (branch `TM-161-pos-routes`), by Guillermo's agent; not yet reviewed
+- Recorded by: PR #307, author campolloram (Guillermo's agent), merged by campolloram as 6d8a39f; reviewed by a skeptic agent and a security agent, rounds 1 and 2 (round 1: skeptic SHIP once the pre-PR steps were done, security SHIP with one condition (F1, the unauthenticated connections, fixed in round 2); round 2: both SHIP, no blocker, four minors tracked in TM-161 follow-ups); no review by Arturo (p0sin) yet
 - Why: the contract's `Name` is 1 to 120 characters. The POS tables check it, but `tenant.name`, `location.name`, `menu_category.name`, `menu_item.name` and `staff.display_name` did not, so one longer name (an SR import, an edit) made every snapshot and pull of its location answer 500 for every device (skeptic review of this PR).
 - What it means: those five columns check `char_length <= 120` (added `NOT VALID`, then validated). A longer name is refused where it is written, never cut in transit: the SR import answers it as a rejected batch (`batch.db_refused`); an API or onboarding write gets the database error. If a hosted database already holds a longer name, the migration fails on deploy until that row is shortened by hand.
 - Links: `supabase/migrations/20261207090000_pos_name_limits.sql`, `supabase/tests/46_pos_name_limits.test.sql`, `packages/api-contracts/src/tamal_contracts/common.py` (`Name`).
+- Correction (2026-12-07, found in the round-2 review of #307, recorded by TM-161 follow-ups): the migration's comment says `NOT VALID` "takes no long lock". That is wrong inside one migration transaction: `ADD CONSTRAINT` takes an ACCESS EXCLUSIVE lock on the table and keeps it until commit, so the `VALIDATE` scans run under that lock. It is harmless at today's table sizes. Merged migrations are append-only, so the comment stays; do not copy the pattern for a large table (add the constraint `NOT VALID` in one migration and `VALIDATE` it in a later one, which takes only a SHARE UPDATE EXCLUSIVE lock).
 
 ### 2026-12-04 · Read RPCs and role-gated tables answer `forbidden` without a role
 

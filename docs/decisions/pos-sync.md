@@ -35,7 +35,7 @@ Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 ### 2026-12-07 · The push keeps its own Idempotency-Key, with the mock's bounds
 
 - Status: active
-- Recorded by: this PR (branch `TM-161-pos-routes`), by Guillermo's agent; not yet reviewed
+- Recorded by: PR #307, author campolloram (Guillermo's agent), merged by campolloram as 6d8a39f; reviewed by a skeptic agent and a security agent, rounds 1 and 2 (round 1: skeptic SHIP once the pre-PR steps were done, security SHIP with one condition (F1, the unauthenticated connections, fixed in round 2); round 2: both SHIP, no blocker, four minors tracked in TM-161 follow-ups); no review by Arturo (p0sin) yet
 - Why: the contract's push key stands for the documents without `sent_at`, while the skeleton's `idempotent()` (#301) fingerprints the whole body; it is kept per device, while the skeleton's is per account from claims a device does not have; it must be checked after the location lock inside the push's own transaction, so two retries in flight run one after the other; and a push answers 200, not 201. The skeleton's header type allows 1 to 255 characters; the mock (`tamal_mock_api.kit.PushKey`) and contract section 2 set no bounds, so the real server answered 422 where the mock took the push.
 - What it means: `POST /v1/pos/sync/push` uses `app.pos_push_key_*` (#290), not `idempotent()`. Its `Idempotency-Key` takes any string, empty or long, as the mock does; an empty key is a key like any other (the same empty key with other documents answers 409). The key is stored only as its SHA-256.
 - Links: `apps/api/src/mermia_api/v1/pos_push.py`, `docs/tamal/03-api-contract.md` section 2 ("Retries"), PR #290, PR #301, issue #162.
@@ -43,7 +43,7 @@ Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 ### 2026-12-07 · Unsaved POS settings fall back to IVA 16 %, provisionally
 
 - Status: proposed (ERMO is deciding; open question "What a device gets when its tenant never saved POS settings")
-- Recorded by: this PR (branch `TM-161-pos-routes`), by Guillermo's agent; not yet reviewed
+- Recorded by: PR #307, author campolloram (Guillermo's agent), merged by campolloram as 6d8a39f; reviewed by a skeptic agent and a security agent, rounds 1 and 2 (round 1: skeptic SHIP once the pre-PR steps were done, security SHIP with one condition (F1, the unauthenticated connections, fixed in round 2); round 2: both SHIP, no blocker, four minors tracked in TM-161 follow-ups); no review by Arturo (p0sin) yet
 - Why: no settings API or onboarding step saves `tenant.settings` yet, and `PosSettings` needs a tax rate. 16 % matches the costing SQL's fallback (`20261108090000_read_rpcs_cost.sql`).
 - What it means: a tenant without saved settings gets IVA 16 % and empty pick lists, and the server logs `pos: tenant <id> has no saved POS settings` (tenant id and missing keys only). The demo seed saves the demo settings whole, so seeded devices can void and discount. Onboarding must save them before a device pairs (#305).
 - Links: `apps/api/src/mermia_api/pos/documents.py` (`_SETTINGS_DEFAULTS`), `packages/fixtures/src/mermia_fixtures/seed_tamal.py`, issue #305, contract 03 section 5.1 (a line's `tax_rate` is set once).
@@ -51,7 +51,7 @@ Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 ### 2026-12-07 · The POS routes hold a capped number of database connections
 
 - Status: active
-- Recorded by: this PR (branch `TM-161-pos-routes`), by Guillermo's agent; not yet reviewed
+- Recorded by: PR #307, author campolloram (Guillermo's agent), merged by campolloram as 6d8a39f; reviewed by a skeptic agent and a security agent, rounds 1 and 2 (round 1: skeptic SHIP once the pre-PR steps were done, security SHIP with one condition (F1, the unauthenticated connections, fixed in round 2); round 2: both SHIP, no blocker, four minors tracked in TM-161 follow-ups); no review by Arturo (p0sin) yet
 - Why: a device token is checked against the database, so without a cap anyone sending bearer tokens in parallel could open connections until the database refused every service (security review of this PR, F1).
 - What it means: a token not of the issued shape is refused before any connection (`pos-auth-pairing.md`, "Device tokens have one shape"). The POS routes hold at most `TAMAL_POS_DB_CONNECTIONS` connections per process (default 10, 1 to 500); past it they answer `503` with `Retry-After: 2` at once and open nothing. The connection is `service_role` from the moment it opens. When the service gets its pool (#151), the pool's max size replaces the cap (`# TODO: #151` in `pos_device.py`).
 - Links: `apps/api/src/mermia_api/v1/pos_device.py`, `apps/api/src/mermia_api/v1/pos_config.py`, issue #151.

@@ -149,10 +149,16 @@ def pos_connection() -> Iterator[Conn]:
     role` in each. Closed after the answer."""
     # TODO: #151 take the connection from the service's psycopg_pool (max size = this cap, a
     # short acquire timeout answering 503) instead of one connection per request.
-    with connection_slot(), psycopg.connect(db_url(), connect_timeout=CONNECT_TIMEOUT) as conn:
-        conn.execute(f"set role {BACKEND_ROLE}")
-        conn.commit()
-        yield conn
+    with connection_slot():
+        try:
+            conn = psycopg.connect(db_url(), connect_timeout=CONNECT_TIMEOUT)
+        except psycopg.OperationalError:
+            log.warning("pos: the database cannot be reached, answered 503", exc_info=True)
+            raise unavailable(RETRY_AFTER) from None
+        with conn:
+            conn.execute(f"set role {BACKEND_ROLE}")
+            conn.commit()
+            yield conn
 
 
 PosConnection = Annotated[Conn, Depends(pos_connection, scope="function")]
