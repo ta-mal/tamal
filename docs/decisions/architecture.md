@@ -9,6 +9,7 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 - 2026-12-07: T1 to T10 are accepted (#119, merged in #278 on 2026-12-03). T3 is conditional on the mid-range Android tablet check (H2).
 - 2026-12-07: the client stack spike (#138, PR #245) is open. `docs/tamal/04-client-stack.md` does not exist on main yet. No physical tablet or printer was used in the spike.
 - 2026-12-07: the domain `tamal.app` and the bundle id `app.tamal` are recorded in T2 (#302). Issue #130 is closed (2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo.
+- 2026-12-08: TM-313 (branch `TM-313-reproject-job`): scheduled jobs run in a background thread of the API service, off unless the host sets `TAMAL_HOURLY_JOBS=on`; Procrastinate (`docs/kickoff/09-architecture.md` section 7) is still not wired in. Proposed: entry "Hourly jobs run in the API service" below.
 - Waiting on: hardware checks (H2 and others) before T3 is final.
 
 ## Open questions
@@ -22,6 +23,15 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 - T1 says "decide on purpose whether it stays public". PR #269 (2026-12-02) records the repo as private, but `CLAUDE.md` (line 11), `docs/tamal/00-roadmap.md` (line 7), `docs/tamal/01-architecture.md` (T1) and `docs/process/ticket-guide.md` (banner) still say public. Decides: both. Found while seeding this log.
 
 ## Decisions
+
+### 2026-12-08 · Hourly jobs run in the API service
+
+- Status: proposed (active in code once the TM-313 PR merges; ERMO has not reviewed it)
+- Recorded by: TM-313 PR (branch `TM-313-reproject-job`, issue #313), author campolloram (Guillermo's agent); not decided by ERMO or Arturo. The lane's brief asked for the smallest runner that fits "one always-on service on Render" and no Procrastinate unless already wired in.
+- Why: nothing on main ran any scheduled job: the nightly dish costs (`mermia_api.costing.nightly.run_job`) and `app.prune_sync_changes` are CLI or SQL only, and the POS sales facts needed an hourly re-project (#313). The architecture names Procrastinate (`docs/kickoff/09-architecture.md` section 7), which is not installed, would add a schema and a worker, and is a bigger choice than one hourly loop. A Render Cron Job is a second service to deploy and pay for. pg_cron cannot run the Python projection.
+- What it means: `mermia_api.hourly.HourlyJobs` is a daemon thread started and stopped with the API (`main.py` lifespan) when `TAMAL_HOURLY_JOBS=on` (off or unset runs nothing; any other value, or on without `MERMIA_DB_URL`, stops the service at start). It runs each job once an hour, the first a minute after start; a job that raises is logged with its exception class only and the next one runs. Each job keeps its own session advisory lock, so a second instance or worker skips instead of running twice; `MERMIA_DB_URL` must be a direct or session-mode URL. Today it runs only the POS sales re-project; the job functions stay plain callables, so moving them to Procrastinate later changes only the trigger. Each job also has a CLI for a by-hand run. The API sets up no logging and uvicorn configures only its own loggers, so with the jobs on, the lifespan gives the job loggers (`mermia_api.hourly`, `mermia_api.pos.reproject_job`) an INFO handler on stderr (`hourly.configure_logging`); other modules' log volume does not change.
+- Not done: the dish-cost job and `app.prune_sync_changes` are not added to it (their own tickets decide when).
+- Links: `apps/api/src/mermia_api/hourly.py`, `apps/api/src/mermia_api/main.py`, `apps/api/tests/test_hourly.py`, issue #313, `pos-sync.md` "The hourly job heals the POS sales facts".
 
 ### 2026-12-06 · Domain `tamal.app` and bundle id `app.tamal`
 
