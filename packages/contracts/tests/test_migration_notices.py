@@ -67,5 +67,6 @@ def test_migrations_are_timestamped_and_ordered() -> None:
         "pos_cutover_batches.sql",
         "pos_autostart_cutover_lock.sql",
         "pos_shift_took_part.sql",
+        "pos_sales_fact_id_grant.sql",
     ]
     assert all(n.split("_", 1)[0].isdigit() and len(n.split("_", 1)[0]) == 14 for n in names)

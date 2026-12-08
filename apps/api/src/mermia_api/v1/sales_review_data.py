@@ -30,20 +30,18 @@ select x.* from (
   select g.order_id, g.location_id, g.business_date,
          case when g.reason = 'cut-over pending' then k.reason else g.reason end as reason,
          g.change_seq, o.folio, o.status::text, o.total, o.paid, o.merged_into_order_id,
-         t.total as counted_total
-  from app.pos_sales_gaps(%(tenant)s, %(location)s, %(start)s, %(end)s) g
+         (select t.total from public.sale_ticket t
+          where t.tenant_id = %(tenant)s
+            and t.id = app.pos_sales_fact_id(%(tenant)s, 'order', g.order_id)) as counted_total
+  from unnest(%(scope)s::uuid[]) as sc(id)
+  cross join lateral app.pos_sales_gaps(
+    %(tenant)s, sc.id, greatest(%(start)s::date, %(after_day)s::date), %(end)s::date
+  ) g
   join public.pos_order o on o.tenant_id = %(tenant)s and o.id = g.order_id
   left join public.pos_sales_gap k
     on g.reason = 'cut-over pending' and k.tenant_id = %(tenant)s and k.order_id = g.order_id
    and not (k.reason = 'merged_away' and k.acknowledged_seq is not distinct from o.change_seq)
-  left join lateral (
-    select t.total from public.sale_ticket t
-    join public.source so
-      on so.tenant_id = t.tenant_id and so.id = t.source_id and so.kind = 'mermia_pos'
-    where t.tenant_id = %(tenant)s and t.location_id = g.location_id
-      and t.external_id = g.order_id::text
-  ) t on true
-  where g.location_id = any(%(scope)s)
+  where (%(location)s::uuid is null or sc.id = %(location)s::uuid)
     and (%(order)s::uuid is null or g.order_id = %(order)s::uuid)
     and (g.business_date, g.order_id) > (%(after_day)s, %(after_id)s)
 ) x
@@ -54,7 +52,11 @@ limit %(limit)s
 """While a move of the start date is re-counted (TM-314) the reconcile lists the location's orders
 still to re-count as `cut-over pending`, a reason the contract does not have: each is listed by
 the reason it stored (`pos_sales_gap`; a hold stays a hold and can be cleared, an acknowledged
-`merged_away` stays out), and one with none is left out: its re-count decides, in seconds."""
+`merged_away` stays out), and one with none is left out: its re-count decides, in seconds.
+
+The reconcile is computed per location of the caller's scope (never for the tenant's other
+locations) and from the page's first day; the counted ticket is read by its key, as the reconcile
+reads it (#348)."""
 FIRST = (dt.date.min, UUID(int=0))
 """Before every row: the list's keyset, by business date then id (an order's or a shift's)."""
 
@@ -109,9 +111,6 @@ def rows(
     limit: int = 1000,
 ) -> list[s.SalesReviewItem]:
     """The reconcile rows of the caller's locations, by business date then order id."""
-    # TODO: #348 find the ticket by `app.pos_sales_fact_id` (needs a grant to service_role)
-    if location is None and len(scope) == 1:
-        location = scope[0]  # the reconcile then computes that one location only
     found = conn.execute(
         _ROWS,
         {

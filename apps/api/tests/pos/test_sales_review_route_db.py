@@ -64,6 +64,19 @@ def test_the_list_comes_in_pages_by_business_date(review: Review) -> None:
     assert keys == sorted(keys) and len(set(keys)) == len(keys)
 
 
+def test_the_counted_ticket_is_the_one_the_reconcile_reads(review: Review) -> None:
+    """#348: a row's counted ticket is found by its key (`app.pos_sales_fact_id`, as
+    `app.pos_sales_gaps` reads it), not by scanning the location's tickets for `external_id`."""
+    order, _ = review.permission_held()
+    review.admin.execute(
+        """update public.sale_ticket set external_id = 'renamed'
+           where tenant_id = %s and id = app.pos_sales_fact_id(%s, 'order', %s)""",
+        (review.rig.tenant, review.rig.tenant, order.id),
+    )
+    row = review.rows(OWNER, location_id=str(review.rig.here))[order.id]
+    assert row["counted_total"] == row["total"]  # the clean ticket it keeps
+
+
 def test_every_operation_covers_only_the_callers_locations(review: Review) -> None:
     order, seq = review.held()
     here, there = review.rig.here, review.rig.there

@@ -214,7 +214,7 @@ def _decide(
                 conn, who.tenant_id, order_id, change_seq=body.change_seq, user_id=who.user_id
             )
             _raise_for(done.code)
-            still = data.rows(conn, who, scope, order=order_id, before=True)
+            still = data.rows(conn, who, scope, location=location, order=order_id, before=True)
         outcome = (
             s.ReviewOutcome.cleared if action is s.ReviewAction.clear
             else s.ReviewOutcome.acknowledged
