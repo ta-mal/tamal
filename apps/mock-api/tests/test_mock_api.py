@@ -199,13 +199,15 @@ def test_errors_share_one_body() -> None:
     assert "HTTPValidationError" not in SPEC["components"]["schemas"]
 
 
-def test_health_lists_no_401_and_no_426() -> None:
-    """Contract sections 2 and 5.8: health needs no token and never answers `426`."""
+def test_health_lists_exactly_the_contract_responses() -> None:
+    """Contract sections 2 and 5.8: health needs no token, no permission, has no body or id, is
+    never plan-limited and never answers `426`. Only the answer itself, `429` and `503` ("any
+    operation may answer them") are left."""
     listed = set(SPEC["paths"]["/v1/health"]["get"]["responses"])
-    assert not listed & {"401", "426"}, f"health lists {sorted(listed & {'401', '426'})}"
-    # Every other route keeps both.
+    assert listed == {"200", "429", "503"}, f"health lists {sorted(listed)}"
+    # Every other route keeps the generic set.
     other = SPEC["paths"]["/v1/me"]["get"]["responses"]
-    assert {"401", "426"} <= set(other)
+    assert {"401", "402", "403", "404", "409", "422", "426"} <= set(other)
 
 
 def test_me_follows_the_role() -> None:
