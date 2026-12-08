@@ -346,14 +346,14 @@ def _after_cutover(
     ).fetchone()
     if pending is None:
         return []
-    # TODO: #392 ERMO decides this copy ("en unos minutos" is wrong when the hourly job resumes)
+    # no time promise (#392): a re-count the hourly job resumes can take up to an hour
     return [
         _issue(
             IssueSeverity.error,
             "period.cutover_pending",
             f"Estoy recalculando las ventas de esta sucursal del {pending[0]:%d/%m/%Y} al "
             f"{pending[1]:%d/%m/%Y} por el cambio de fecha de inicio de Tamal; no cargué el "
-            "reporte. Vuelve a subirlo en unos minutos.",
+            "reporte. Vuelve a subirlo en un rato.",
         )
     ]
 

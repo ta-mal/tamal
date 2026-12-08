@@ -83,6 +83,9 @@ def test_a_re_count_started_between_the_check_and_the_apply_rejects_the_batch(
 
     assert (r.status, [i.code for i in r.issues]) == ("rejected", ["period.cutover_pending"])
     assert "Estoy recalculando" in r.issues[0].message_es
+    # no time promise (#392): the hourly job may take up to an hour to finish the re-count
+    assert r.issues[0].message_es.endswith("Vuelve a subirlo en un rato.")
+    assert "minutos" not in r.issues[0].message_es
     assert status(conn, r.batch_id) == "rejected"
     assert item_net(conn, "2026-10-12") is None
 
