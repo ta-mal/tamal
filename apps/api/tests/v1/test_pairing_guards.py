@@ -61,6 +61,7 @@ def pair_body(code: str = GOOD, **extra: Any) -> dict[str, Any]:
         "device_id": str(uuid4()),
         "platform": "android",
         "app_version": "1.0.0",
+        "retry_secret": "r" * 43,
         **extra,
     }
 
@@ -115,6 +116,19 @@ def test_a_blank_app_version_is_422_without_a_connection(client: TestClient, ver
         "Revisa los datos e intenta de nuevo.",
     )
     assert [d["field"] for d in error["details"]] == ["app_version"]
+
+
+@pytest.mark.parametrize("secret", [None, "", "r" * 42, "r" * 44, "r" * 42 + "="])
+def test_a_missing_or_malformed_retry_secret_is_422_without_a_connection(
+    client: TestClient, secret: str | None
+) -> None:
+    """#321: every pairing carries the device's retry secret (32 random bytes, base64url)."""
+    body = pair_body(retry_secret=secret)
+    if secret is None:
+        del body["retry_secret"]
+    answer = client.post(PAIR, json=body)
+    assert answer.status_code == 422, answer.text
+    assert [d["field"] for d in answer.json()["error"]["details"]] == ["retry_secret"]
 
 
 @pytest.mark.parametrize("path", [PAIR, LOOKUP])

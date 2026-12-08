@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from tamal_contracts.common import Code, Model, Name, Pct, Rate
+from tamal_contracts.common import NOT_BLANK, Code, Model, Name, Pct, Rate
 from tamal_contracts.permissions import Permission, Role
 
 Pin = Annotated[str, Field(pattern=r"^[0-9]{4,6}$", description="4 to 6 digits. Write-only.")]
@@ -268,9 +268,43 @@ PairingToken = Annotated[
 ]
 
 
+RETRY_SECRET_PATTERN = r"^[A-Za-z0-9_-]{43}$"
+RetrySecret = Annotated[
+    str,
+    Field(
+        pattern=RETRY_SECRET_PATTERN,
+        description="32 random bytes as 43 base64url characters, made by the device for this "
+        "code and kept until an answer arrives. Every repeat of the request carries the same "
+        "one: the server keeps its SHA-256 when the code is spent, and pairs the same "
+        "`device_id` again only with the same secret. Never logged; never shown.",
+        examples=["Rk2vQ8xT1mWc9bYz3LpN7dHs5aJf0eUiKoG4tE6yX_w"],
+    ),
+]
+APP_VERSION_MAX = 64
+AppVersion = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=APP_VERSION_MAX,
+        pattern=NOT_BLANK,
+        description="The app's version: not blank, at most 64 characters.",
+        examples=["1.4.2"],
+    ),
+]
+DeviceName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=120,
+        pattern=NOT_BLANK,
+        description="Not blank, at most 120 characters.",
+    ),
+]
+
+
 class PairingCodeCreate(Model):
     location_id: UUID
-    device_name: Name = Field(
+    device_name: DeviceName = Field(
         description="The new device's name, chosen on the manager's phone ('Caja 2').",
         examples=["Caja 2"],
     )
@@ -313,10 +347,10 @@ class PairRequest(Model):
     code: PairingToken
     device_id: UUID = Field(
         description="Generated once by the device and kept forever. The same code from the "
-        "same `device_id` gets the same answer again until the code expires, so a lost "
-        "answer does not spend the code. A `device_id` paired to another location or "
-        "restaurant gets `409 device_id_taken`: the device makes a new id and tries again "
-        "with the same code."
+        "same `device_id` with the same `retry_secret` pairs again until the code expires, "
+        "so a lost answer does not spend the code. A `device_id` already paired (to another "
+        "location or restaurant, or still paired here) gets `409 device_id_taken`: the "
+        "device makes a new id and tries again with the same code."
     )
     name: Name | None = Field(
         default=None,
@@ -324,7 +358,8 @@ class PairRequest(Model):
         "(`PairingCodeCreate.device_name`).",
     )
     platform: DevicePlatform
-    app_version: str
+    app_version: AppVersion
+    retry_secret: RetrySecret
 
 
 class PairResponse(Model):
