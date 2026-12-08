@@ -3,8 +3,8 @@
 begin;
 
 -- tenant: 1 rows
-insert into public.tenant (id, name, rfc) values
-('03299e41-28bd-5779-bcc6-0e5e76580fad', 'Taquería El Güero', 'TEG190415MX2');
+insert into public.tenant (id, name, rfc, settings) values
+('03299e41-28bd-5779-bcc6-0e5e76580fad', 'Taquería El Güero', 'TEG190415MX2', '{"card_fee_pct": "3.5", "cash_movement_reasons": [{"code": "supplier_payment", "label_es": "Pago a proveedor"}, {"code": "supplies", "label_es": "Compra de insumos"}, {"code": "tips_payout", "label_es": "Reparto de propinas"}, {"code": "bank_deposit", "label_es": "Depósito al banco"}, {"code": "change_fund", "label_es": "Cambio"}, {"code": "typo", "label_es": "Error de captura"}], "currency": "MXN", "default_tax_rate": "0.16", "discount_reasons": [{"code": "house", "label_es": "Cortesía de la casa"}, {"code": "complaint", "label_es": "Queja del cliente"}, {"code": "staff_meal", "label_es": "Comida de personal"}, {"code": "promo", "label_es": "Promoción"}], "prices_include_tax": true, "target_food_cost_pct": "32", "tip_presets_pct": ["10", "15", "20"], "variance_tolerance_pct": "3", "void_reasons": [{"code": "customer_changed_mind", "label_es": "El cliente cambió de opinión"}, {"code": "wrong_item", "label_es": "Se capturó mal"}, {"code": "out_of_stock", "label_es": "Se acabó"}, {"code": "quality", "label_es": "Problema de calidad"}], "waste_reasons": [{"code": "expired", "label_es": "Caducó"}, {"code": "dropped", "label_es": "Se cayó"}, {"code": "prep_error", "label_es": "Error de preparación"}, {"code": "returned", "label_es": "Lo devolvió el cliente"}]}'::jsonb);
 
 -- location: 2 rows
 insert into public.location (id, tenant_id, name, timezone, address, sr_version, business_day_cutoff, closed_weekdays, receipt) values

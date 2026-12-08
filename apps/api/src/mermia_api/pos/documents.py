@@ -55,9 +55,11 @@ _SETTINGS_DEFAULTS: dict[str, Any] = {
     "cash_movement_reasons": [],
     "waste_reasons": [],
 }
-"""What a tenant whose settings were never saved answers (the seed's, a fresh onboarding's).
-TODO: onboarding (or the settings API) should write the tenant's settings whole; until then a
-device of such a tenant gets IVA 16 % and empty pick lists."""
+"""What a tenant whose settings were never saved answers (a fresh onboarding's), with a warning
+in the log. IVA 16 % is provisional: ERMO is deciding the default. A line's `tax_rate` never
+changes once sold, so a border-zone (8 %) tenant must have its settings saved before it sells, and
+with empty pick lists a cashier cannot void or discount.
+TODO: #305 onboarding saves the tenant's POS settings before any device pairs."""
 
 _MENU_ITEM = f"""
 select i.id, i.name, i.short_name, i.category_id, i.kind::text, pr.price_gross,
@@ -136,6 +138,14 @@ class Reader:
             "select coalesce(settings, '{}') from public.tenant where id = %s", (self.tenant_id,)
         ).fetchone()
         saved: dict[str, Any] = row[0] if row is not None else {}
+        missing = [k for k in _SETTINGS_DEFAULTS if k not in saved]
+        if missing:
+            log.warning(
+                "pos: tenant %s has no saved POS settings for %s; sending the defaults (IVA 16 %%, "
+                "empty pick lists)",
+                self.tenant_id,
+                ", ".join(missing),
+            )
         fields = {k: saved.get(k, default) for k, default in _SETTINGS_DEFAULTS.items()}
         return PosSettings.model_validate({**fields, "min_app_version": min_app_version})
 

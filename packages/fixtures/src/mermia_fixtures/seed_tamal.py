@@ -58,6 +58,11 @@ def extend(tables: Tables) -> tuple[Tables, list[str], Tables]:
 
 
 def _fill_old_tables(tables: Tables) -> None:
+    # The demo settings saved whole (IVA, tips, void, discount, cash and waste reasons), as
+    # onboarding will: a device of the demo tenant can void and discount.
+    for row in tables["tenant"]:
+        row["settings"] = d.SETTINGS.model_dump(mode="json", exclude={"version"})
+
     centro = t.location_id()
     for row in tables["location"]:
         mine = row["id"] == centro

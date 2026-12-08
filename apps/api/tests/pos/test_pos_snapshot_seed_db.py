@@ -1,9 +1,11 @@
 """TM-161: the real snapshot of the seeded demo restaurant is the mock's (TM-124: one seed for the
 mock API and the local database). What differs on purpose is left out: the cursor and the time
-(the server's), the settings (the seed saves none, see `documents._SETTINGS_DEFAULTS`) and the
-PIN verifiers (the seed sets no PIN: the server seals pin keys with its own secret)."""
+(the server's), the settings' `min_app_version` (the server's setting) and the PIN verifiers (the
+seed sets no PIN: the server seals pin keys with its own secret). The seed saves the demo
+settings whole, so voids and discounts have reasons to pick from."""
 
 from collections.abc import Iterator
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -56,5 +58,10 @@ def test_the_seeded_devices_snapshot_is_the_mocks(api: TestClient, key: str) -> 
         assert mine == theirs, field
     assert {o.id for o in real.shift_orders} == {o.id for o in mock.shift_orders}
     assert real.shift_orders
+    least = {"min_app_version": real.settings.min_app_version}
+    assert real.settings == mock.settings.model_copy(update=least)
+    assert real.settings.default_tax_rate == Decimal("0.16")
+    assert real.settings.void_reasons and real.settings.discount_reasons
+    assert real.settings.tip_presets_pct
     people = [p.model_copy(update={"pin": None}) for p in real.staff]
     assert sorted(people, key=lambda p: p.id) == sorted(mock.staff, key=lambda p: p.id)

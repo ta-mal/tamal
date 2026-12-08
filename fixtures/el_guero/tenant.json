@@ -2,6 +2,99 @@
  {
   "id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
   "name": "Taquería El Güero",
-  "rfc": "TEG190415MX2"
+  "rfc": "TEG190415MX2",
+  "settings": {
+   "currency": "MXN",
+   "default_tax_rate": "0.16",
+   "prices_include_tax": true,
+   "target_food_cost_pct": "32",
+   "card_fee_pct": "3.5",
+   "tip_presets_pct": [
+    "10",
+    "15",
+    "20"
+   ],
+   "variance_tolerance_pct": "3",
+   "void_reasons": [
+    {
+     "code": "customer_changed_mind",
+     "label_es": "El cliente cambió de opinión"
+    },
+    {
+     "code": "wrong_item",
+     "label_es": "Se capturó mal"
+    },
+    {
+     "code": "out_of_stock",
+     "label_es": "Se acabó"
+    },
+    {
+     "code": "quality",
+     "label_es": "Problema de calidad"
+    }
+   ],
+   "discount_reasons": [
+    {
+     "code": "house",
+     "label_es": "Cortesía de la casa"
+    },
+    {
+     "code": "complaint",
+     "label_es": "Queja del cliente"
+    },
+    {
+     "code": "staff_meal",
+     "label_es": "Comida de personal"
+    },
+    {
+     "code": "promo",
+     "label_es": "Promoción"
+    }
+   ],
+   "cash_movement_reasons": [
+    {
+     "code": "supplier_payment",
+     "label_es": "Pago a proveedor"
+    },
+    {
+     "code": "supplies",
+     "label_es": "Compra de insumos"
+    },
+    {
+     "code": "tips_payout",
+     "label_es": "Reparto de propinas"
+    },
+    {
+     "code": "bank_deposit",
+     "label_es": "Depósito al banco"
+    },
+    {
+     "code": "change_fund",
+     "label_es": "Cambio"
+    },
+    {
+     "code": "typo",
+     "label_es": "Error de captura"
+    }
+   ],
+   "waste_reasons": [
+    {
+     "code": "expired",
+     "label_es": "Caducó"
+    },
+    {
+     "code": "dropped",
+     "label_es": "Se cayó"
+    },
+    {
+     "code": "prep_error",
+     "label_es": "Error de preparación"
+    },
+    {
+     "code": "returned",
+     "label_es": "Lo devolvió el cliente"
+    }
+   ]
+  }
  }
 ]
