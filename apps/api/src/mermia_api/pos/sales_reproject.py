@@ -185,11 +185,24 @@ def gaps(
     missing or stale, by business date. A `merged_away` row a manager acknowledged
     (`sales_approvals.acknowledge`) is left out until the order changes again (TM-338)."""
     with backend(conn):
-        rows = conn.execute(
-            "select order_id, location_id, business_date, reason, detail, change_seq"
-            " from app.pos_sales_gaps(%s, %s, %s, %s)",
-            (tenant_id, location_id, *(days or (None, None))),
-        ).fetchall()
+        listed = gaps_in(conn, tenant_id, location_id=location_id, days=days)
+    return listed
+
+
+def gaps_in(
+    conn: Conn,
+    tenant_id: UUID,
+    *,
+    location_id: UUID | None = None,
+    days: Days | None = None,
+) -> list[Gap]:
+    """`gaps` inside a transaction the caller opened with `backend` (the hourly job pins
+    `app.today` in it first, #353)."""
+    rows = conn.execute(
+        "select order_id, location_id, business_date, reason, detail, change_seq"
+        " from app.pos_sales_gaps(%s, %s, %s, %s)",
+        (tenant_id, location_id, *(days or (None, None))),
+    ).fetchall()
     return [Gap(*row) for row in rows]
 
 

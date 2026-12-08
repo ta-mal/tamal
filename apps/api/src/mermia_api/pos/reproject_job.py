@@ -119,8 +119,8 @@ def heal(
 
 
 def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> TenantHeal:
-    # TODO: #353 the list runs without app.today, so --today pins only the re-project.
-    listed = sales_reproject.gaps(conn, tenant)
+    with _transaction(conn, today):  # the list reads under the same date as the re-project
+        listed = sales_reproject.gaps_in(conn, tenant)
     days: dict[Day, list[Gap]] = {}
     for row in listed:
         if heals(row.reason):

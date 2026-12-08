@@ -251,6 +251,29 @@ def test_a_held_order_stays_held_when_a_refused_one_on_its_day_is_healed(
     assert gap(rig, held.id) == "held: permission_missing"
 
 
+def test_a_given_today_pins_the_reconcile_list_as_well_as_the_re_project(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused = _refused(rig, monkeypatch, DAY)
+    pinned = dt.date(2027, 7, 1)  # not the session's app.today (2027-06-30, the sales_day fixture)
+    seen: list[str | None] = []
+    real = getattr(sales_reproject, "gaps_in", None)
+
+    def spy(conn: Any, tenant_id: UUID, **kwargs: Any) -> list[sales_reproject.Gap]:
+        row = conn.execute("select current_setting('app.today', true)").fetchone()
+        seen.append(None if row is None else row[0])
+        assert real is not None
+        listed: list[sales_reproject.Gap] = real(conn, tenant_id, **kwargs)
+        return listed
+
+    monkeypatch.setattr(sales_reproject, "gaps_in", spy, raising=False)
+
+    reproject_job.heal(rig.conn, only=[rig.tenant], today=pinned)
+
+    assert seen == [pinned.isoformat()]  # the list read under the same date as the re-project
+    assert gap(rig, refused.id) is None
+
+
 def test_a_python_error_on_one_location_day_does_not_block_the_others(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
