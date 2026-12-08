@@ -10,12 +10,14 @@
 
 import datetime as dt
 import logging
+import threading
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 from push_rig import Rig
-from reproject_rig import broken, broken_for, refused
+from reproject_rig import broken, broken_for, listed_days, refused
 from sales_rig import gap, on, paid_order
 
 from mermia_api.pos import reproject_job, sales_facts, sales_reproject
@@ -90,3 +92,88 @@ def test_the_pushes_own_refusal_is_still_logged_at_error(
     caplog.set_level(logging.INFO, logger=sales_reproject.__name__)
     order = refused(rig, monkeypatch, DAY)
     assert _levels(caplog, order.id) == [logging.ERROR]
+
+
+# --- #370: a run a shutdown cut short says so ----------------------------------------------------
+
+
+def _second_tenant(db_url: str) -> UUID:
+    """A tenant created after the seed's: the job takes it second."""
+    other = uuid4()
+    with psycopg.connect(db_url, autocommit=True) as admin:
+        admin.execute("insert into public.tenant (id, name) values (%s, 'Otra Taquería')", (other,))
+    return other
+
+
+def _drop_tenant(db_url: str, tenant: UUID) -> None:
+    with psycopg.connect(db_url, autocommit=True) as admin:
+        admin.execute("delete from public.tenant where id = %s", (tenant,))
+
+
+def _stop_in_first_chunk(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
+    stop = threading.Event()
+    real = sales_reproject.reproject_in
+
+    def then_stop(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
+        stop.set()  # the service shuts down while the first chunk runs
+        return real(conn, tenant_id, **kwargs)
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", then_stop)
+    return stop
+
+
+def test_a_stop_between_tenants_leaves_the_next_one_out_and_marks_the_result(
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    older = refused(rig, monkeypatch, DAY - dt.timedelta(days=2))
+    newer = refused(rig, monkeypatch, DAY)
+    other = _second_tenant(db_url)
+    try:
+        stop = _stop_in_first_chunk(monkeypatch)
+        listed = listed_days(rig)
+
+        result = reproject_job.heal(rig.conn, only=[rig.tenant, other], stop=stop)
+
+        assert list(result.tenants) == [rig.tenant]  # the second tenant was never reached
+        run = result.tenants[rig.tenant]
+        assert (gap(rig, newer.id), gap(rig, older.id)) == (None, "refused")
+        assert (run.location_days, run.deferred, run.failed, run.stopped) == (
+            1,
+            listed - 1,  # every listed day but the one done
+            0,
+            True,
+        )
+        assert result.stopped
+    finally:
+        _drop_tenant(db_url, other)
+
+
+def test_a_run_that_finishes_is_not_marked_stopped(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused(rig, monkeypatch, DAY)
+    stop = threading.Event()  # never set
+
+    result = reproject_job.heal(rig.conn, only=[rig.tenant], stop=stop)
+
+    assert not result.stopped and not result.tenants[rig.tenant].stopped
+
+
+def test_the_summary_line_says_when_the_run_was_cut_short_by_a_shutdown(
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    refused(rig, monkeypatch, DAY)
+    stop = _stop_in_first_chunk(monkeypatch)
+    caplog.set_level(logging.INFO, logger=reproject_job.__name__)
+
+    cut = reproject_job.run_job(db_url, stop, today=dt.date(2027, 6, 30))
+
+    assert cut is not None and cut.stopped
+    summary = [r.getMessage() for r in caplog.records if " on 127.0.0.1:" in r.getMessage()]
+    assert len(summary) == 1 and "stopped early (shutdown)" in summary[0]
+
+    caplog.clear()
+    full = reproject_job.run_job(db_url, today=dt.date(2027, 6, 30))
+    assert full is not None and not full.stopped
+    summary = [r.getMessage() for r in caplog.records if " on 127.0.0.1:" in r.getMessage()]
+    assert len(summary) == 1 and "stopped" not in summary[0]

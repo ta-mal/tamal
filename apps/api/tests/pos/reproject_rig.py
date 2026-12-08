@@ -48,6 +48,17 @@ def refused(rig: Rig, monkeypatch: pytest.MonkeyPatch, day: dt.date) -> p.Order:
     return order
 
 
+def listed_days(rig: Rig) -> int:
+    """The location-days the job would re-project now (the seed's tenant may list days of its own
+    besides the test's), so a test can pin `deferred` exactly."""
+    days = {
+        (g.location_id, g.business_date)
+        for g in sales_reproject.gaps(rig.conn, rig.tenant)
+        if reproject_job.heals(g.reason)
+    }
+    return len(days)
+
+
 Chunks = list[list[tuple[dt.date, UUID]]]
 
 

@@ -20,7 +20,7 @@ from uuid import UUID
 import psycopg
 import pytest
 from push_rig import Rig
-from reproject_rig import broken_for, chunks, on_day, refused
+from reproject_rig import broken_for, chunks, listed_days, on_day, refused
 from sales_rig import found, gap, on, paid_order
 
 from mermia_api.pos import reproject_job, sales_facts, sales_reproject
@@ -152,12 +152,18 @@ def test_a_stop_request_ends_the_run_after_the_chunk_in_progress(
         return real(conn, tenant_id, **kwargs)
 
     monkeypatch.setattr(sales_reproject, "reproject_in", then_stop)
+    listed = listed_days(rig)
 
     result = reproject_job.heal(rig.conn, only=[rig.tenant], chunk=Chunk(orders=1), stop=stop)
 
     run = result.tenants[rig.tenant]
     assert [gap(rig, o.id) for o in (first, second, third)] == [None, "refused", "refused"]
-    assert (run.location_days, run.healed, run.failed, run.deferred >= 1) == (0, 1, 0, True)
+    assert (run.location_days, run.healed, run.failed, run.deferred) == (
+        0,
+        1,
+        0,
+        listed,
+    )  # the cut day and the rest
 
 
 def test_a_day_that_never_heals_does_not_starve_an_older_one(
