@@ -163,12 +163,13 @@ def list_devices(
     "/devices/pairing-codes",
     tags=["Staff and devices"],
     status_code=201,
-    summary="Create a code to pair a new device",
+    summary="Create a pairing QR for a new device",
     **perm(P.devices_manage),
 )
 def create_pairing_code(body: i.PairingCodeCreate) -> i.PairingCode:
-    """Six digits, good for 10 minutes and for one device."""
-    return DEVICES.new_code(body.location_id)
+    """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
+    minutes and for one device, which gets the name chosen here. Nobody types it."""
+    return DEVICES.new_code(body)
 
 
 def _caller_address(request: Request) -> str:
@@ -179,6 +180,15 @@ _PAIRING_ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "`pairing_code_invalid`: no such code."},
     409: {"model": ErrorResponse, "description": "`pairing_code_used`: another device used it."},
     410: {"model": ErrorResponse, "description": "`pairing_code_expired`: ask for a new one."},
+}
+_PAIR_ERRORS: dict[int | str, dict[str, Any]] = {
+    **_PAIRING_ERRORS,
+    409: {
+        "model": ErrorResponse,
+        "description": "`pairing_code_used`: another device used it. `device_id_taken`: this "
+        "device id is paired to another location or restaurant; make a new id and try again "
+        "with the same code, which is not spent.",
+    },
 }
 
 
@@ -200,11 +210,12 @@ def look_up_pairing_code(body: i.PairingCodeLookup, request: Request) -> i.Pairi
     tags=["Staff and devices"],
     status_code=201,
     summary="Trade a pairing code for a device token",
-    description="No login: the code is the credential. It pairs one device and expires in "
-    "minutes. Safe to repeat: the same code from the same `device_id` gets the same answer "
-    "until the code expires, so a lost answer does not spend the code. After 5 wrong codes in "
-    "10 minutes the caller gets `429` with `Retry-After`.",
-    responses=_PAIRING_ERRORS,
+    description="No login: the code, scanned from the manager's QR, is the credential. It "
+    "pairs one device, which gets the name chosen with the code, and expires in 5 minutes. "
+    "Safe to repeat: the same code from the same `device_id` gets the same answer until the "
+    "code expires, so a lost answer does not spend the code. After 5 unknown codes in 10 "
+    "minutes the caller gets `429` with `Retry-After`.",
+    responses=_PAIR_ERRORS,
 )
 def pair_device(body: i.PairRequest, request: Request) -> i.PairResponse:
     return DEVICES.pair(body, _caller_address(request))

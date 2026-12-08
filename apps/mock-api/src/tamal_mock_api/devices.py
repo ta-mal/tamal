@@ -2,10 +2,12 @@
 
 Real enough to build the pairing screens and the PIN login against:
 
-- A pairing code a manager creates lives 10 minutes and pairs one device. The same device may
-  ask again with the same code and gets the same answer. A wrong, an expired and a used code
-  each have their own error, and after 5 failures in 10 minutes the caller waits (`429` with
-  `Retry-After`).
+- A pairing QR a manager creates (a `tamal_pair_` token, named for one device) lives 5 minutes
+  and pairs one device. The same device may ask again with the same code and gets the same
+  answer. A wrong, an expired and a used code each have their own error, and so does a device
+  id paired to another location (`device_id_taken`, which spends nothing). After 5 unknown
+  tokens in 10 minutes the caller waits (`429` with `Retry-After`); expired and used ones are
+  real tokens and do not count.
 - A paired device's token is `mock-device.<device id>`. Un-pairing it (`DELETE
   /v1/devices/{id}`) makes that token answer `401 device_revoked`.
 - The snapshot's PIN verifiers are made for the device that asks, with its verifier key.
@@ -15,8 +17,10 @@ Kinder than the real thing, for a developer's sake:
 - No token at all, or one the mock did not issue, is **the demo device** (the tablet of the
   demo's waiters). Its verifier key is public (`DEMO_VERIFIER_KEY`), and who did what on it is
   not checked.
-- Three codes always answer the same: `482913` pairs any device, `000001` is expired,
-  `000002` was used by another device.
+- Four tokens always answer the same, each `tamal_pair_` + a word padded with `_` to 43
+  characters: `demo-always-pairs` pairs any device, `demo-always-expired` is expired,
+  `demo-always-used` was used by another device, `demo-always-taken` answers
+  `device_id_taken` to any device.
 - A paired device's token and key come from its id, so they survive a restart of the mock.
 """
 
@@ -35,9 +39,9 @@ from tamal_contracts.pos import PinSession
 from tamal_mock_api import demo
 from tamal_mock_api.kit import ApiError
 
-CODE_MINUTES = 10
+CODE_MINUTES = 5
 PAIRING_ATTEMPTS = 5
-"""Failed tries at a pairing code allowed to one caller..."""
+"""Unknown pairing tokens allowed to one caller..."""
 PAIRING_WINDOW = dt.timedelta(minutes=10)
 """...in this long. Then `429`, until the oldest failure is this old."""
 STAFF_TOKEN_MINUTES = 10
@@ -46,7 +50,18 @@ PIN_SESSION_MAX = dt.timedelta(hours=12)
 PIN_FRESH = dt.timedelta(minutes=5)
 """A new PIN session must have started this close to the server's clock to get a token."""
 
-ALWAYS_PAIRS, ALWAYS_EXPIRED, ALWAYS_USED = "482913", "000001", "000002"
+
+def _demo_token(word: str) -> str:
+    return i.PAIRING_CODE_PREFIX + word.ljust(43, "_")
+
+
+ALWAYS_PAIRS = _demo_token("demo-always-pairs")
+ALWAYS_EXPIRED = _demo_token("demo-always-expired")
+ALWAYS_USED = _demo_token("demo-always-used")
+ALWAYS_TAKEN = _demo_token("demo-always-taken")
+_FIXED = (ALWAYS_PAIRS, ALWAYS_EXPIRED, ALWAYS_USED, ALWAYS_TAKEN)
+DEMO_DEVICE_NAME = "Tablet de prueba"
+"""The name a device paired with `ALWAYS_PAIRS` or `ALWAYS_TAKEN` gets."""
 DEMO_VERIFIER_KEY = hashlib.sha256(b"tamal mock: the demo device's verifier key").digest()
 # Fixed and public: the app refuses to start outside development (app.require_development).
 _MOCK_SECRET = b"tamal mock: not a secret"
@@ -108,6 +123,7 @@ class Caller:
 class _Code:
     location_id: UUID
     expires_at: dt.datetime
+    device_name: str
     answer: i.PairResponse | None = None
 
 
@@ -121,13 +137,18 @@ class DeviceState:
 
     # Pairing codes ------------------------------------------------------------------------
 
-    def new_code(self, location_id: UUID) -> i.PairingCode:
+    def new_code(self, body: i.PairingCodeCreate) -> i.PairingCode:
         code = ALWAYS_PAIRS
-        while code in self.codes or code in (ALWAYS_PAIRS, ALWAYS_EXPIRED, ALWAYS_USED):
-            code = f"{secrets.randbelow(1_000_000):06d}"
+        while code in self.codes or code in _FIXED:
+            code = i.PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
         expires = _now() + dt.timedelta(minutes=CODE_MINUTES)
-        self.codes[code] = _Code(location_id, expires)
-        return i.PairingCode(code=code, location_id=location_id, expires_at=expires)
+        self.codes[code] = _Code(body.location_id, expires, body.device_name)
+        return i.PairingCode(
+            code=code,
+            qr_text=i.PAIRING_QR_PREFIX + code,
+            location_id=body.location_id,
+            expires_at=expires,
+        )
 
     def _limited(self, caller: str) -> None:
         """Too many wrong codes from this caller: it waits, right code or not."""
@@ -143,30 +164,42 @@ class DeviceState:
                 headers={"Retry-After": str(max(1, int(wait.total_seconds())))},
             )
 
-    def _failed(self, caller: str, code: ErrorCode, status: int, es: str) -> ApiError:
-        self.failures.setdefault(caller, []).append(_now())
+    @staticmethod
+    def _refused(code: ErrorCode, status: int, es: str) -> ApiError:
         return ApiError(status, code, f"the pairing code is not good: {code.value}", es)
 
     def _code(self, code: str, caller: str, device_id: UUID | None) -> _Code:
-        """The code, if it can still pair `device_id` (None: anyone, for a look)."""
+        """The code, if it can still pair `device_id` (None: anyone, for a look). Only an
+        unknown token counts towards the caller's limit: an expired or used one was real."""
         self._limited(caller)
-        if code == ALWAYS_PAIRS:
-            return _Code(demo.LOC, _now() + dt.timedelta(minutes=CODE_MINUTES))
+        if code in (ALWAYS_PAIRS, ALWAYS_TAKEN):
+            return _Code(demo.LOC, _now() + dt.timedelta(minutes=CODE_MINUTES), DEMO_DEVICE_NAME)
         entry = self.codes.get(code)
         if code == ALWAYS_EXPIRED or (entry is not None and entry.expires_at <= _now()):
-            raise self._failed(
-                caller, ErrorCode.pairing_code_expired, 410, "Ese código ya venció. Pide otro."
+            raise self._refused(
+                ErrorCode.pairing_code_expired, 410, "Ese código ya venció. Pide otro."
             )
         used_by = None if entry is None or entry.answer is None else entry.answer.device.id
         if code == ALWAYS_USED or (used_by is not None and used_by != device_id):
-            raise self._failed(
-                caller, ErrorCode.pairing_code_used, 409, "Ese código ya se usó. Pide otro."
+            raise self._refused(
+                ErrorCode.pairing_code_used, 409, "Ese código ya se usó. Pide otro."
             )
         if entry is None:
-            raise self._failed(
-                caller, ErrorCode.pairing_code_invalid, 404, "Ese código no es válido."
-            )
+            self.failures.setdefault(caller, []).append(_now())
+            raise self._refused(ErrorCode.pairing_code_invalid, 404, "Ese código no es válido.")
         return entry
+
+    def _device_id_free(self, code: str, device_id: UUID, location_id: UUID) -> None:
+        """A device id stays with the place it was first paired to (#274). Spends nothing:
+        the device makes a new id and tries again with the same code."""
+        known = {d.id: d.location_id for d in [*demo.DEVICES, *self.paired.values()]}
+        if code == ALWAYS_TAKEN or known.get(device_id, location_id) != location_id:
+            raise ApiError(
+                409,
+                ErrorCode.device_id_taken,
+                "this device id is paired to another location or restaurant",
+                "Esta tablet estaba vinculada a otro lugar. Intenta de nuevo.",
+            )
 
     def look_up(self, code: str, caller: str) -> i.PairingCodeInfo:
         entry = self._code(code, caller, None)
@@ -180,11 +213,12 @@ class DeviceState:
         entry = self._code(body.code, caller, body.device_id)
         if entry.answer is not None:  # the same device asks again: the same answer
             return entry.answer
+        self._device_id_free(body.code, body.device_id, entry.location_id)
         taken = {d.folio_prefix for d in [*demo.DEVICES, *self.paired.values()]}
         prefix = next(p for p in (*"CDEFGHJKLMNPQRSTUVWXYZ", f"X{len(taken)}") if p not in taken)
         device = i.Device(
             id=body.device_id,
-            name=body.name,
+            name=entry.device_name,  # named on the manager's phone; `body.name` is ignored
             location_id=entry.location_id,
             platform=body.platform,
             app_version=body.app_version,
