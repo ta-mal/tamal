@@ -4,7 +4,16 @@ import os
 
 from fastapi import APIRouter
 
-from . import core, device_admin, devices, pos_config, pos_push, pos_sync
+from . import (
+    core,
+    device_admin,
+    devices,
+    orders_shifts,
+    pos_config,
+    pos_push,
+    pos_report,
+    pos_sync,
+)
 
 # At startup: a malformed POS setting or an ambiguous secret version stops the service here.
 pos_config.check_environment(os.environ)
@@ -15,3 +24,5 @@ router.include_router(devices.router)  # TM-141: pairing by QR (Guillermo's, mou
 router.include_router(device_admin.router)  # TM-159: list and un-pair devices
 router.include_router(pos_sync.router)
 router.include_router(pos_push.router)  # its own router: a push is never answered 426
+router.include_router(pos_report.router)  # TM-176: a tablet's shift report (no 426 either)
+router.include_router(orders_shifts.router)  # TM-176: the back office reads orders and shifts
