@@ -273,6 +273,7 @@ def _finish_moves(
     """Re-counts the days a move of a location's start date left pending (TM-314: a crash, a
     failed chunk or a busy cut-over lock), before the reconcile is read. Answers the locations
     finished and left, the longest lock hold and whether a shutdown cut it short."""
+    # TODO: #393 add a per-run time or chunk budget per location; leave the rest for the next run
     done = left = 0
     longest = 0.0
     for location in cutover_drain.pending_locations(conn, tenant, today):
