@@ -285,7 +285,8 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   backend only; ERMO, 2026-12-07). Before it, the location's SR data counts and its POS orders
   project no facts (gap `before cut-over`); from it on, POS counts, the SR loader refuses a
   report that reaches it (`period.after_cutover`) and no SR batch of those days becomes
-  `applied` (trigger `pos_sales_sr_guard`, which takes the location's sync lock). With no date,
+  `applied` (trigger `pos_sales_sr_guard`, which takes the location's cut-over lock, as a date
+  change does; TM-316). With no date,
   no POS fact counts and SR works as before (open question in `docs/decisions/data-model.md`).
   An owner, admin or manager of the location sets, moves or removes it
   (`app.pos_sales_set_cutover`, audit-logged with what it removed; refused while SR sales are
@@ -342,7 +343,8 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   `pos_sales_gap` (backend only), which a whole projection
   deletes. `mermia_api.pos.sales_reproject.gaps` lists those orders and every closed or
   cancelled order whose ticket is missing or stale; `reproject` rebuilds the facts of an order,
-  a location-day or a range from the stored orders, writing only what differs. A `merged_away`
+  a location-day or a range from the stored orders, writing only what differs; an hourly job
+  (`mermia_api.pos.reproject_job`, TM-313) runs it over the rows it can heal. A `merged_away`
   row is informational: once an owner, admin or manager of the location acknowledges it at the
   order's `change_seq` (`sales_approvals.acknowledge`, audit-logged; TM-338), `gaps` leaves it
   out until the order changes again.

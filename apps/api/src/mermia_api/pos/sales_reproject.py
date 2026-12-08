@@ -15,7 +15,8 @@ projection that fails once would never be retried by itself. Nothing here loses 
 - `reproject` rebuilds the facts of one order, a location-day or a range from the stored orders.
   It writes only what differs, so running it on facts that already match writes nothing. It
   holds the sync lock of each location it reads until it commits (pushes of those locations
-  wait), so keep each call to a few days.
+  wait), so keep each call to a few days. The hourly job (`reproject_job`, TM-313) runs it over
+  the gaps a re-project can heal, one location-day at a time.
 """
 
 import datetime as dt
@@ -130,11 +131,6 @@ def reproject(
     One transaction as service_role; the connection must have none open."""
     with backend(conn):
         done = reproject_in(conn, tenant_id, order_id=order_id, location_id=location_id, days=days)
-    # TODO: #313 run this from the hourly job (mermia_api.costing.nightly.run_job) for each
-    # tenant's `gaps`, a location-day at a time, skipping `before cut-over`, `held: ...`,
-    # `merged_away` and `payments_differ` rows (only a date, a person or a change of the order,
-    # which a push re-projects, changes those; TM-338), so refused, out-of-window, unknown-item
-    # and missing facts heal on their own; today it is run by hand.
     return done
 
 

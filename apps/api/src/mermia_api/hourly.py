@@ -1,0 +1,101 @@
+"""TM-313: the hourly jobs, run by the API service itself.
+
+The architecture is one always-on service on Render (`docs/kickoff/09-architecture.md` section 7);
+Procrastinate is planned there but not wired in. Until it is, the smallest runner that fits is a
+background thread in that service: `TAMAL_HOURLY_JOBS=on` starts it with the app (`main.py`'s
+lifespan) and it runs each job once an hour, the first one minute after the start; off or unset
+runs nothing (tests, local runs, the mock). Each job keeps its own database lock, so a second
+process or worker that also runs them does no harm: its run is skipped.
+
+A job that raises is logged at ERROR with its exception class only (a message can carry a
+connection string or a value) and the next job still runs; the next hour tries again.
+
+Jobs today: the POS sales-fact re-project (`mermia_api.pos.reproject_job.run_job`, on
+`MERMIA_DB_URL`, which must be a direct or session-mode URL).
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Callable, Mapping
+from functools import partial
+
+from mermia_api.pos import reproject_job
+
+ENV = "TAMAL_HOURLY_JOBS"
+EVERY_S = 3600.0
+FIRST_AFTER_S = 60.0
+STOP_WAIT_S = 30.0
+
+log = logging.getLogger(__name__)
+
+Job = Callable[[], object]
+
+
+class HourlyJobs:
+    """Runs `jobs` (name -> callable) one after another, every `every_s` seconds, on a daemon
+    thread, until `stop`."""
+
+    def __init__(
+        self,
+        jobs: Mapping[str, Job],
+        *,
+        every_s: float = EVERY_S,
+        first_after_s: float = FIRST_AFTER_S,
+    ) -> None:
+        self.jobs = dict(jobs)
+        self._every_s = every_s
+        self._first_after_s = first_after_s
+        self._stopping = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self) -> None:
+        if self.running:
+            return
+        self._stopping.clear()
+        self._thread = threading.Thread(target=self._loop, name="tamal-hourly", daemon=True)
+        self._thread.start()
+        log.info("hourly jobs started: %s", ", ".join(self.jobs))
+
+    def stop(self) -> None:
+        """Asks the thread to end and waits for the job it is running (at most STOP_WAIT_S)."""
+        self._stopping.set()
+        if self._thread is not None:
+            self._thread.join(timeout=STOP_WAIT_S)
+
+    def run_once(self) -> None:
+        for name, job in self.jobs.items():
+            if self._stopping.is_set():
+                return
+            try:
+                job()
+            except Exception as error:  # the thread must outlive any job's failure
+                log.error("hourly job %s failed: %s", name, type(error).__name__)
+
+    def _loop(self) -> None:
+        if self._stopping.wait(self._first_after_s):
+            return
+        while True:
+            self.run_once()
+            if self._stopping.wait(self._every_s):
+                return
+
+
+def from_env(environ: Mapping[str, str]) -> HourlyJobs | None:
+    """The service's hourly jobs, or None when `TAMAL_HOURLY_JOBS` is off or unset. A value other
+    than on or off, or on without `MERMIA_DB_URL`, raises ValueError: the service does not start
+    with a setting it would silently ignore."""
+    value = environ.get(ENV, "off")
+    if value == "off":
+        return None
+    if value != "on":
+        raise ValueError(f"{ENV} must be on or off")
+    db_url = environ.get("MERMIA_DB_URL")
+    if not db_url:
+        raise ValueError(f"{ENV}=on needs MERMIA_DB_URL")
+    return HourlyJobs({"pos sales re-project": partial(reproject_job.run_job, db_url)})
