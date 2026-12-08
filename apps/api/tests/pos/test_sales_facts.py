@@ -40,18 +40,23 @@ def facts(document: p.Order) -> TicketFacts:
     return projected
 
 
-def test_only_a_closed_or_cancelled_order_that_was_not_merged_away_has_facts() -> None:
+def test_only_a_closed_or_cancelled_order_has_facts_merged_away_or_not() -> None:
     base = order([line(1, 2800)])
     assert project(base) is None  # open
     reopened = edit(closed(base), 90, status=p.OrderStatus.open, reopen_count=1)
     assert project(reopened) is None
     assert project(closed(base)) is not None
-    # merged away and empty: no facts; merged away with a live line or payment: by its status,
-    # so the money taken on it is never lost (the database holds it; TM-291 round 4)
+    # merged away with a live line or payment: by its status, so the money taken on it is never
+    # lost (the database holds it; TM-291 round 4)
     merged_away = closed(base).model_copy(update={"merged_into_order_id": uid(9, 2)})
     assert facts(merged_away).status == "paid"
+    # merged away and empty: by its status too, its voids kept and no sale; the database writes
+    # them only when the order already had a ticket (TM-333)
     emptied = edit(base, 5, lines=with_line(base, base.lines[0].id, void=void(5)))
-    assert project(closed(emptied).model_copy(update={"merged_into_order_id": uid(9, 2)})) is None
+    gone = facts(closed(emptied).model_copy(update={"merged_into_order_id": uid(9, 2)}))
+    assert (gone.status, gone.total, gone.payments) == ("paid", 0, ())
+    assert [(x.is_void, x.net) for x in gone.lines] == [(True, 2800)]
+    assert project(emptied.model_copy(update={"merged_into_order_id": uid(9, 2)})) is None  # open
     cancelled = edit(base, 30, status=p.OrderStatus.cancelled, cancelled_at=at(30))
     assert facts(cancelled).status == "cancelled"
     assert facts(cancelled).closed_at == at(30)

@@ -3,8 +3,10 @@
 orders to facts"). Pure: the facts are a function of the order alone, so whatever the order in
 which devices pushed it, the same merged order gives the same facts.
 
-- A closed order is a `paid` ticket, a cancelled one a `cancelled` ticket. An open order (also a
-  reopened one) and an empty order merged into another have no facts.
+- A closed order is a `paid` ticket, a cancelled one a `cancelled` ticket, merged into another or
+  not. An open order (also a reopened one) has no facts. Whether a merged-away order's facts are
+  written is the database's call (`app.pos_sales_project`): held while it has a live line or
+  payment, kept with its voids when it is empty and already had a ticket, none otherwise.
 - The ticket's business date is the order's (`app.pos_project_order` reads it from the stored
   order): fixed when the order was first stored, from its opening and the 05:00 cutoff.
 - Amounts come from the one totals engine (`tamal_contracts.money`). The discount is on the lines
@@ -143,24 +145,16 @@ def _line_fact(line: OrderLine) -> LineFact:
     )
 
 
-def _has_live_parts(order: Order) -> bool:
-    """A line neither voided nor superseded, or a payment not reversed (as app.pos_sales_hold
-    reads the stored order)."""
-    return any(x.void is None and x.superseded_by is None for x in order.lines) or any(
-        x.reversal is None for x in order.payments
-    )
-
-
 def project(order: Order) -> TicketFacts | None:
-    """The facts of an order, or None when it has none: open, or merged into another and empty
-    (no live line, no live payment). A merged-away order that still has either is projected by
-    its status, so a payment taken on it is never lost: the database holds those facts until a
-    person clears them (TM-291 rounds 4 and 5, `held: merged_into`)."""
+    """The facts of an order, or None when it is open. A merged-away order is projected by its
+    status like any other: one that still has a live line or payment, so a payment taken on it
+    is never lost (the database holds those facts until a person clears them; TM-291 rounds 4
+    and 5, `held: merged_into`); an empty one, so its voids are never lost (no live sale, so
+    nothing counts twice with the order its lines went into; the database writes them only when
+    the order already had a ticket, TM-333)."""
     if order.status is OrderStatus.open:
         return None
     computed = compute_order(order)  # the server's amounts, whatever the document carried
-    if order.merged_into_order_id is not None and not _has_live_parts(computed):
-        return None
     lines = tuple(
         _line_fact(x) for x in sorted(computed.lines, key=lambda x: x.id) if x.superseded_by is None
     )

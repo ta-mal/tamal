@@ -64,6 +64,7 @@ class Gap:
     business_date: dt.date
     reason: str
     """`refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `payments_differ`,
+    `merged_away` (an emptied merged-away order whose ticket keeps its voids; TM-333),
     `before cut-over`, `held: <flag>` (permission_missing, sync_conflict, identity_unverified or
     merged_into), `missing` or `stale`."""
     detail: str
