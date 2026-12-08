@@ -1,6 +1,6 @@
-# 03 - Tamal API contract (v0.9)
+# 03 - Tamal API contract (v0.10)
 
-Date: 2026-12-02. Status: **proposed, v0.9** (`API_VERSION` 0.9.0; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.10** (`API_VERSION` 0.10.0; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
@@ -14,7 +14,11 @@ shift instead of replacing it, section 5.1 rule 6; v0.9, 2026-12-08: an order's 
 in one shift report, the shift of its closing payment (an order with no payment, the shift open
 on the device that ended it), each shift keeps its own payments' money, the report lists the
 location's payments that name no shift of it (`stray_payments`), and `GET /v1/orders` filters
-by `table_id`, section 5.5). The POS half was drafted
+by `table_id`, section 5.5; v0.10, 2026-12-08: a sale is decided when its order first ends and
+never moves, a closed shift keeps the money it counted and lists what changed after its close
+(`after_close`), an order with no payment of a shift of its location goes to a shift of a
+business date at most a day from its own, and a snapshot carries the closed shifts its orders'
+payments name (`payment_shifts`), section 5.5). The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
 
@@ -888,60 +892,91 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. |
 | `cash_movements` | Every cash movement of `open_shifts`. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
 order paid before it arrived. `tamal_pos_core.expected_cash_of` is that sum on the server's
-side. What a snapshot does not carry: an order closed with no payment at all (a courtesy), and
-anything of a shift that is already closed; the back office has those. From the snapshot's
-cursor on, pulls keep all of it up to date.
+side. With `payment_shifts` it also knows every shift its orders were paid into, so its own
+report lists no payment into a closed shift as a stray, and decides each sale as the server
+does (`tamal_pos_core.payment_shifts` is the same list). What a snapshot does not carry: an
+order with no payment into a shift of the location (a courtesy, a cancelled order, an order
+paid only into another location's shift), and anything else of a shift that is already closed;
+the back office has those. From the snapshot's cursor on, pulls keep all of it up to date.
 
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
 location. It is what a cashier prints at the end of a shift when there is a network; without
-one the device prints its own sum (`tamal_pos_core.shift_report`), which the two fields above
-make the same for every order with a payment. An order with no payment closed or cancelled on
-another device before this one's snapshot is not in it (see below), so the device's own sum
-can lack it; the server's report has it.
+one the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and
+`payment_shifts` as its `shifts`), which the fields above make the same for every order with a
+payment into a shift of the location. An order with none, closed or cancelled on another device
+before this one's snapshot, is not in it (see below), so the device's own sum can lack it and
+its stray payment; the server's report has them.
 
-**Which shift a sale counts in** (since v0.9, #358). An order can be paid in two shifts: half
+**Which shift a sale counts in** (since v0.9, #358; v0.10, #377 to #380). An order can be paid in two shifts: half
 in the afternoon drawer, the rest in the night drawer. Its sale counts in one shift report
 only, so the day's shift reports add up to the day's sales, and its money stays in each drawer
 that took it:
 
+0. **When it is decided** (since v0.10, #377). An order's sale is decided at its **first end**:
+   its earliest `closed` or `cancelled` event (then the lowest id), at that event's `at` and
+   on its device; with no such event, `closed_at` or `cancelled_at` and the order's
+   `device_id`. An order that never ended (open, never closed) is in no shift's sale yet,
+   whatever it was paid: its payments are money of their shifts (`paid_not_in_sales`). A
+   reopen, a refund or a payment after the first end never moves the sale to another shift.
 1. **The sale** of an order (it is a ticket of `orders_closed`, `orders_cancelled` or
    `orders_reopened`; its `net_sales`, `tax`, `discounts` and `courtesies`; its voids) counts
-   in the shift of its **closing payment**: its live payment with the latest `created_at`,
-   then the highest id. With no live payment, the shift of its latest payment, reversed (a
-   cancelled order whose money was given back).
-2. **An order with no payment at all** (a whole courtesy; a cancelled order, with or without
-   voids) counts, once it is closed or cancelled, in the shift of its location that was open
-   at that instant (`closed_at` or `cancelled_at`): the one opened on the device of its latest
-   `closed` or `cancelled` event (the order's `device_id` if it has none), else the one opened
-   first, then the lowest id; only a shift whose business date is at most one day after the
-   order's. With no such shift it is in no shift report, and the order list has it. An open
-   order with no payment is in none yet.
-3. **The money** stays per payment, as before: `tips`, `by_method` and `expected_cash` are
-   the live payments that name the shift, whatever shift their order's sale is in. So cash,
-   tips and the difference are exact for every drawer.
+   in the shift of its **closing payment**: of its payments into a shift of its location taken
+   by its first end (all of them if none was), the latest (`created_at`, then the highest id)
+   that was not reversed by then, else the latest of them. A payment that names no shift of the
+   location (rule 5) is never the closing payment (#379).
+2. **An order with no payment into a shift of its location** (a whole courtesy; a cancelled
+   order, with or without voids; an order paid only into another location's shift or an
+   unknown one, #379) counts in the shift of its location that was open at its first end: the
+   one opened on the device that ended it, else one of the order's own business date (#378),
+   else the one opened first, then the lowest id; only a shift whose business date is at most
+   one day from the order's, before or after it (#378: a shift left open for days takes no
+   order of today). With no such shift it is in no shift report, and the order list has it.
+3. **The money** stays per payment: `tips`, `by_method` and `expected_cash` are the payments
+   that name the shift, whatever shift their order's sale is in: the live ones, and (since
+   v0.10) the ones reversed after the shift's close, because they were in the drawer the
+   cashier counted. So cash, tips and the difference are exact for every drawer, and a closed
+   shift's difference does not change after its count.
 4. **What reconciles them.** `paid_not_in_sales` is what the shift took for sales that are not
    in its `net_sales` (closed in another shift, still open, or cancelled); `sales_paid_elsewhere`
-   is what other shifts took for the sales in its `net_sales`. When every order is paid
-   exactly, `net_sales - sales_paid_elsewhere + paid_not_in_sales` is the sum of
-   `by_method.amount`.
+   is what other shifts, or payments into no shift of the location, took for the sales in its
+   `net_sales`. When every order is paid exactly, `net_sales - sales_paid_elsewhere +
+   paid_not_in_sales` is the sum of `by_method.amount`.
 5. **A payment that names no shift of the location** (another location's shift, or an id no
    shift has, #292) is in no number of any report. Its live payments are listed, by
    `created_at`, in `stray_payments` of every report of the order's location's shifts of the
    order's business date.
+6. **After the close** (since v0.10, #377). A closed shift's report lists, by `at`, in
+   `after_close`, what changed after its `close.at`: a reopen, cancel or kitchen void of an
+   order whose sale is its own (`reopened`, `cancelled`, `voided`), a payment of its own
+   reversed (`refunded`, kept in its money by rule 3) or taken after the close (`paid`, the
+   `shift_closed` case of section 5.2).
 
-A report of a shift that is closed does not change when another shift later closes an order
-it took a partial payment for: that sale was never its own. It changes when a payment of its
-own is reversed, or when an order whose closing payment is its own is reopened: its total may
-change, and a payment taken in a later shift becomes its closing payment and moves the whole
-sale there. Soft Restaurant counts a check in the turn of the station where it
-is charged (`docs/decisions/pos-sync.md`, "A sale counts in the shift of its closing
-payment"), and Toast counts a check's sales once on its own day and shows a payment taken
-another day as "paid in" money, not sales; rule 4 is that "paid in" line, for shifts.
+**A closed shift's report is what its cashier counted.** It does not change when another
+shift closes, reopens or refunds an order it took a partial payment for: that sale was never
+its own (rule 0), and its money stays as counted (rule 3). An order whose sale is its own may
+still be reopened and changed later: the sale stays in it and follows the order, as the sales
+facts do (`docs/decisions/pos-sync.md`, open question "A late void or reversal changes a past
+day's sales"), and `after_close` says so; it never changes silently. Where a refund's cash left
+is not known: a reversal names no shift (section 8). The proven models: Soft Restaurant counts
+a check in the turn of the station where it is charged, counts reopens in the cut ("la cantidad
+de reaperturas son archivadas y reflejadas en el corte") and can refuse to cancel a check of a
+closed turn; Toast counts a check's sales once on its own day, shows a payment taken another
+day as "paid in" money, not sales (rule 4), and a refund only "on the day of the refund"
+(`docs/decisions/pos-sync.md`, "A closed shift's report is what its cashier counted").
+
+**The day reconciles.** Every closed order of the location counts in exactly one report, or
+in none when no shift of the location was open within a day of it (rule 2). So the location's
+shift reports plus the sales rule 2 leaves out are its sales facts, but for the two documented
+differences of section 5.9: a held order (its facts stay at their last clean version, the
+report reads it as it is now) and an order before the Tamal start date (no facts). A shift of
+one business date may hold a sale of the day before or after it (rule 2), so the sum is over
+the orders' business dates, not the shifts'.
 
 **What the endpoints do with the database.** The tables and their functions are in
 `02-data-model.md` section 3; this is the part a contract reader needs, and the two documents
@@ -1416,9 +1451,16 @@ server's answers change.
   `reports.read` plus the role rule of section 5.9; a permission of their own would need a
   migration (`app.role_permissions` copies the role table).
 - **A device that starts in the middle of a shift** (since v0.9): its snapshot carries the
-  orders with a payment for an open shift (`shift_orders`), not the orders with no payment
-  that other devices closed or cancelled before it arrived. Its own printed sum can lack their
-  courtesies, voids and cancellations; the server's report (section 5.5) has them.
+  orders with a payment for an open shift (`shift_orders`) and, since v0.10, the closed shifts
+  their payments name (`payment_shifts`), not the orders with no payment into a shift of the
+  location that other devices closed or cancelled before it arrived (a courtesy, a cancelled
+  order, an order paid only into another location's shift). Its own printed sum can lack their
+  sales, courtesies, voids and cancellations, and their stray payments; the server's report
+  (section 5.5) has them. An order pulled later with a payment into a shift closed before the
+  snapshot names a shift the device does not hold, and reads as a stray in its own sum.
+- **A refund names no shift** (since v0.10): `PaymentReversal` has no `shift_id`, so the
+  report of the shift whose payment was reversed after its close keeps it in its money and
+  lists it in `after_close`, and no drawer's expected cash takes the refund out.
 - **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
   USB webcam until #319 decides another way.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**

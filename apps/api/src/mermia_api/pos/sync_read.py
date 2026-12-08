@@ -45,7 +45,9 @@ from psycopg.pq import TransactionStatus
 CatalogEntity = Literal[
     "menu_category", "menu_item", "modifier_group", "area", "table", "station", "staff"
 ]
-SnapshotPart = Literal["open_orders", "open_shifts", "shift_orders", "cash_movements"]
+SnapshotPart = Literal[
+    "open_orders", "open_shifts", "shift_orders", "cash_movements", "payment_shifts"
+]
 
 CATALOG_ENTITIES: Final[tuple[CatalogEntity, ...]] = (
     "menu_category",
@@ -56,13 +58,25 @@ CATALOG_ENTITIES: Final[tuple[CatalogEntity, ...]] = (
     "station",
     "staff",
 )
-# TODO: #380 carry the shifts the snapshot's payments name, and open shifts' no-payment orders
 SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
     "open_orders",
     "open_shifts",
     "shift_orders",
     "cash_movements",
+    "payment_shifts",
 )
+
+# `payment_shifts` (contract v0.10, #380): the location's shifts that are not open and that a
+# payment of the snapshot's orders names (`tamal_pos_core.payment_shifts`). Read after
+# `app.pos_snapshot_documents`, in the same repeatable read transaction, so no migration replaces
+# that function; `pos_payment (tenant_id, order_id)` is indexed.
+_PAYMENT_SHIFTS = """
+select distinct z.id
+from public.pos_payment y
+join public.pos_shift z on z.tenant_id = y.tenant_id and z.id = y.shift_id
+where y.tenant_id = %(tenant)s and y.order_id = any(%(orders)s)
+  and z.location_id = %(location)s and z.status <> 'open'
+order by z.id"""
 MAX_PULL_LIMIT: Final = 500  # the contract's `limit` (le=500)
 _MAX_SEQ: Final = 9_223_372_036_854_775_807  # a bigint
 LOCK_TIMEOUT: Final = "5s"  # the record step waits this long for the lock
@@ -220,6 +234,9 @@ def _snapshot(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
         (tenant_id, location_id),
     ):
         documents[part].append(entity_id)
+    held = documents["open_orders"] + documents["shift_orders"]
+    params = {"tenant": tenant_id, "orders": held, "location": location_id}
+    documents["payment_shifts"] = [row[0] for row in conn.execute(_PAYMENT_SHIFTS, params)]
     # The documents of these ids: `documents.Reader`, through `read_snapshot`'s `build`.
     return SnapshotScope(
         cursor=encode_cursor(location_id, head), head=head, catalog=catalog, documents=documents

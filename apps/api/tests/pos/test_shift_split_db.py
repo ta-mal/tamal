@@ -140,7 +140,10 @@ def test_a_payment_naming_no_shift_of_the_location_is_listed_where_it_belongs(sp
             method=p.PaymentMethod.cash, amount=9000, tip=0, shift_id=day.shift.id,
         )
     ]  # fmt: skip
-    assert (polanco.net_sales, polanco.expected_cash, polanco.by_method) == (0, FLOAT, [])
+    # since v0.10 (#379) P's sale is Polanco's, in the shift open on the tablet that closed it;
+    # its money went into no Polanco drawer
+    assert (polanco.net_sales, polanco.expected_cash, polanco.by_method) == (9000, FLOAT, [])
+    assert polanco.sales_paid_elsewhere == 9000
     # S1 is a shift of Centro, and Centro's own orders name only its shifts
     assert _report(day, day.centro, day.shift.id).stray_payments == []
     assert _report(day, split.second, split.s2.id).stray_payments == []

@@ -4,7 +4,8 @@ The rule (contract 03 section 5.5, "Which shift a sale counts in"):
 
 - the sale of an order (its ticket, sales, tax, discounts, courtesies and voids) counts in one
   shift only: the shift of its closing payment, the live payment with the latest `created_at`
-  (then the highest id); with no live payment, its latest payment, reversed;
+  (then the highest id); with no live payment, its latest payment, reversed (since v0.10 as
+  they stood when the order first ended: `test_shift_edges.py`);
 - an order with no payment at all (a whole courtesy, a cancelled order) counts in the shift of
   its location that was open when it was closed or cancelled: the one opened on the device
   that closed or cancelled it, else the one opened first;
@@ -95,7 +96,7 @@ def test_a_split_order_counts_its_sale_once_in_the_shift_of_its_closing_payment(
 def test_the_first_shifts_report_does_not_change_once_another_shift_closes_the_order() -> None:
     half, paid = _split()
     before = _report(A, [half])
-    assert sale_shift_id(half, SHIFTS) == A.id  # open: no sale counts anywhere yet
+    assert sale_shift_id(half, SHIFTS) is None  # open: no sale counts anywhere yet (v0.10)
     assert (before.orders_closed, before.net_sales, before.paid_not_in_sales) == (0, 0, 8000)
     assert _report(A, [paid]) == before
 
@@ -119,19 +120,28 @@ def test_reversed_in_one_shift_and_paid_again_in_another() -> None:
 
 
 def test_the_closing_payment_is_the_latest_live_one_then_the_highest_id() -> None:
+    """Since v0.10 the closing payment is the one when the order first ended: a reversal
+    after that moves nothing (#377)."""
     doc = order([line(1, 20000)])
+
+    def closed_at(t: float, payments: list[p.Payment]) -> p.Order:
+        return _ended(edit(doc, t, payments=payments), p.OrderStatus.closed, t, device=0)
+
     same_time = [
         payment(1, 10000, t=10, shift_id=A.id),
         payment(2, 10000, t=10, shift_id=C.id),
     ]
-    assert sale_shift_id(edit(doc, 11, payments=same_time), SHIFTS) == C.id  # uid(6, 2) > uid(6, 1)
+    assert sale_shift_id(closed_at(11, same_time), SHIFTS) == C.id  # uid(6, 2) > uid(6, 1)
     later_reversed = [
         payment(1, 10000, t=10, shift_id=A.id),
         payment(2, 10000, t=40, shift_id=C.id).model_copy(update={"reversal": reversal(41)}),
     ]
-    assert sale_shift_id(edit(doc, 42, payments=later_reversed), SHIFTS) == A.id
+    assert sale_shift_id(closed_at(42, later_reversed), SHIFTS) == A.id  # reversed by then
     all_reversed = [x.model_copy(update={"reversal": reversal(50)}) for x in later_reversed]
-    assert sale_shift_id(edit(doc, 51, payments=all_reversed), SHIFTS) == C.id
+    assert sale_shift_id(closed_at(51, all_reversed), SHIFTS) == C.id
+    # reversed after it closed at 42: C's was the closing payment, and stays it
+    refunded = [later_reversed[0], later_reversed[1].model_copy(update={"reversal": reversal(60)})]
+    assert sale_shift_id(closed_at(42, refunded), SHIFTS) == C.id
 
 
 def _ended(doc: p.Order, status: p.OrderStatus, t: float, device: int) -> p.Order:

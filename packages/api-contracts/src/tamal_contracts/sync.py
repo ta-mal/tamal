@@ -80,6 +80,13 @@ class PosSnapshot(Model):
         "those shifts: enough to work out their expected cash, and to reprint a receipt."
     )
     cash_movements: list[CashMovement] = Field(description="Every cash movement of `open_shifts`.")
+    payment_shifts: list[Shift] = Field(
+        default=[],
+        description="Since v0.10 (#380): the location's shifts that are not open and that a "
+        "payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are "
+        "every shift those orders were paid into, so a device's own shift report lists no "
+        "false stray and decides each sale as the server does.",
+    )
 
 
 class Changes[T](Model):
