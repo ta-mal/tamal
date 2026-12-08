@@ -42,7 +42,7 @@ Run before pushing a PR.
    The README index holds only Topic, File and Owner: touch it only for a new topic. List the entries in the PR body's `## Decisions` section, or write `none` there.
 3. Mark each follow-up: file an issue, and put a one-line `# TODO: #<issue> <what>` at the spot in the code.
 4. Run `/check`, then `/review` (the skeptic review). Fix every must-fix and run `/check` again.
-5. Fill `.github/pull_request_template.md` completely. `/review` only replies in chat, so write its verdict (SHIP or FIX FIRST) and the must-fix list into the body's "Review" section, with where the full report is (a file path or a PR comment link).
+5. Fill `.github/pull_request_template.md` completely. `/review` only replies in chat, so write the review summary into the body's "Review" section (or one PR comment titled "Review summary" that the body links): the verdict per round (SHIP or FIX FIRST), findings fixed, findings deferred with issue numbers, and any decision left open. Never cite a local or untracked path (`handoffs/`, a scratch file): the other founder and his agents can't read it. A review file you want kept goes in the PR as a tracked file or in the comment.
 6. Open the PR and request the other founder as reviewer. This is for information; it does not block merging, except for the contract rule below.
 
 A decision entry:
@@ -68,7 +68,7 @@ Entries are append-only. Never delete or rewrite one. When one is superseded, ch
 Apply in order. Stop at the first step that fails and say which.
 
 1. Author check: `gh pr view <n> -R mermia-tech/tamal --json author --jq .author.login` must equal `gh api user -q .login`. If it does not, refuse: merging the other founder's PR is his job.
-2. Review: the PR body's "Review" section names the skeptic verdict SHIP and where the report is. Your own PRs (author = you) need it.
+2. Review: the PR body's "Review" section (or its "Review summary" comment) gives the skeptic verdict SHIP and the summary, with no local path. Your own PRs (author = you) need it.
 3. CI: `gh pr view <n> -R mermia-tech/tamal --json statusCheckRollup,mergeable,mergeStateStatus`. There is at least one check (an empty list, as right after a push, fails this step), every check is SUCCESS, and `mergeable` is MERGEABLE.
 4. Decision log: `gh pr diff <n> -R mermia-tech/tamal --name-only` includes a path under `docs/decisions/`, or the body's `## Decisions` section says `none`.
 5. Contract PRs (they change `packages/api-contracts` or `docs/tamal/03-api-contract.md`): the rule is open, see `docs/decisions/process.md`. The 2026-12-05 entry is `proposed`: a founder's own PRs may follow a proposed rule he decided himself (ERMO decided this one, and the log records it), so ERMO's own PRs may follow it (merge after steps 2 to 4). Any other contract PR needs the other founder's approval (`CLAUDE.md`, contract section 7). If in doubt, ask your founder.
