@@ -22,12 +22,14 @@ What it does:
 - **Pairs devices for real** (contract section 5.8). A QR from `POST
   /v1/devices/pairing-codes` (a `tamal_pair_` token in `qr_text`, named for one device) lives 5
   minutes and pairs one device; the lookup shows what it is for; the same device may ask
-  again; a wrong, an expired and a used code each have their error, and a device id paired to
-  another location gets `409 device_id_taken`; 5 unknown codes in 10 minutes answer `429` with
+  again with the same `retry_secret` (another secret is `409 pairing_code_used`); a wrong, an
+  expired and a used code each have their error, and a device id paired to another location,
+  or still paired here, gets `409 device_id_taken`; 5 unknown codes in 10 minutes answer `429` with
   `Retry-After`. `DELETE /v1/devices/{id}` un-pairs: that device's token then answers `401
   device_revoked`. Four tokens always answer the same (the QR text is
   `https://tamal.app/p#` + the token):
-  - `tamal_pair_demo-always-pairs__________________________` pairs any device;
+  - `tamal_pair_demo-always-pairs__________________________` pairs any device, one still
+    paired included;
   - `tamal_pair_demo-always-expired________________________` is expired;
   - `tamal_pair_demo-always-used___________________________` was used;
   - `tamal_pair_demo-always-taken__________________________` answers `device_id_taken`.

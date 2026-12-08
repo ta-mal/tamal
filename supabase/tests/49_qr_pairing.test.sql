@@ -57,19 +57,22 @@ begin
   end;
 end $$;
 
--- app.pair_device as the backend: '<outcome>' or 'ERR <sqlstate> <message>'
-create function pg_temp.pair(code text, dev uuid, tok text, addr text default 'here', key_version smallint default 1)
+-- app.pair_device as the backend: '<outcome>' or 'ERR <sqlstate> <message>'. The device's retry
+-- secret is 'retry:<device id>' unless the test names another.
+create function pg_temp.pair(code text, dev uuid, tok text, addr text default 'here', key_version smallint default 1,
+                             secret text default null)
 returns text language plpgsql as $$
 declare
   r record;
   code_hash constant text := pg_temp.h(code);
   address constant text := pg_temp.h(addr);
   token_hash constant text := pg_temp.h(tok);
+  retry_hash constant text := pg_temp.h(coalesce(secret, 'retry:' || dev));
 begin
   set local role service_role;
   begin
     select * into r from app.pair_device(code_hash, address, dev, 'android', '1.2.0', token_hash,
-                                         key_version, 'req-' || tok);
+                                         key_version, 'req-' || tok, retry_hash);
     reset role;
     return r.outcome;
   exception when others then
@@ -184,6 +187,23 @@ select is((select array[token_hash, folio_prefix] from public.pos_device where i
           'with a new token');
 select is((select verifier_key_salt from public.pos_device where id = :D1), (select salt from salt_before),
           'and the same salt: the same verifier key');
+-- #321: the repeat proves it is the first device with the retry secret of the request that spent the code
+select is((select retry_hash from public.device_pairing_code where code_hash = pg_temp.h('c1')), pg_temp.h('retry:' || :D1),
+          'the code keeps the SHA-256 of the retry secret that spent it');
+select is(pg_temp.pair('c1', :D1, 't-thief', 'here', 1::smallint, 'a guess'), 'retry_refused',
+          'the same device id with another retry secret does not pair again');
+select is((select token_hash from public.pos_device where id = :D1), pg_temp.h('t1-again'),
+          'and the real device keeps its token');
+select is(pg_temp.failures('here'), 0::bigint, 'nor is it a wrong code: the code was real');
+select is((select count(*) from public.audit_log where tenant_id = :TA and request_id = 'req-t-thief'), 0::bigint,
+          'nothing is written for it');
+insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, device_name)
+  values (:TA, :A1, pg_temp.h('bad-retry'), now() + interval '5 minutes', :OWN, 'Mala');
+select throws_ok($$update public.device_pairing_code set retry_hash = 'not a hash' where code_hash = encode(sha256('bad-retry'), 'hex')$$,
+                 '23514', null, 'a retry hash is a SHA-256 in hex');
+-- A code spent without a retry hash (before #321) pairs no one again: a repeat cannot prove anything.
+update public.device_pairing_code set used_at = now(), device_id = :D1 where code_hash = pg_temp.h('bad-retry');
+select is(pg_temp.pair('bad-retry', :D1, 't-no-hash'), 'retry_refused', 'a code spent with no retry hash pairs no one again');
 select is(pg_temp.pair('c1', :D2, 't-other'), 'used', 'another device cannot use a spent code');
 select is(pg_temp.look('c1'), 'used', 'and a look says it is used');
 select is((select count(*) from public.pos_device where id = :D2), 0::bigint, 'nothing was made for it');
@@ -259,12 +279,15 @@ select ok((select retry_after between 1 and 540 from app.pairing_code_lookup(pg_
 select ok(has_function_privilege('authenticated', 'app.create_pairing_code(uuid, text, text)', 'execute')
           and not has_function_privilege('anon', 'app.create_pairing_code(uuid, text, text)', 'execute'),
           'an account makes a pairing QR through its own function');
-select ok(has_function_privilege('service_role', 'app.pair_device(text, text, uuid, app.device_platform, text, text, smallint, text)', 'execute')
+select ok(has_function_privilege('service_role', 'app.pair_device(text, text, uuid, app.device_platform, text, text, smallint, text, text)', 'execute')
           and has_function_privilege('service_role', 'app.pairing_code_lookup(text, text)', 'execute')
-          and not has_function_privilege('authenticated', 'app.pair_device(text, text, uuid, app.device_platform, text, text, smallint, text)', 'execute')
+          and not has_function_privilege('authenticated', 'app.pair_device(text, text, uuid, app.device_platform, text, text, smallint, text, text)', 'execute')
           and not has_function_privilege('authenticated', 'app.pairing_code_lookup(text, text)', 'execute')
-          and not has_function_privilege('anon', 'app.pair_device(text, text, uuid, app.device_platform, text, text, smallint, text)', 'execute'),
+          and not has_function_privilege('anon', 'app.pair_device(text, text, uuid, app.device_platform, text, text, smallint, text, text)', 'execute'),
           'only the backend pairs and looks codes up');
+select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'app' and p.proname = 'pair_device'), 1::bigint,
+          'one pair_device: the one without a retry hash is gone (#321)');
 select ok(not has_function_privilege('service_role', 'app.pairing_code_check(text, text, uuid, boolean)', 'execute')
           and not has_function_privilege('authenticated', 'app.pairing_code_check(text, text, uuid, boolean)', 'execute'),
           'the shared check runs only inside the two functions');

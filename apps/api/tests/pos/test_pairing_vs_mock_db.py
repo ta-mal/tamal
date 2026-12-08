@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from pairing_rig import CENTRO, OWNER, POLANCO, Pairing, pairing, sha256
+from pairing_rig import CENTRO, OWNER, POLANCO, RETRY_SECRET, Pairing, pairing, sha256
 
 from tamal_mock_api import demo as mock_demo
 from tamal_mock_api import devices as mock_devices
@@ -43,6 +43,7 @@ def pair_body(code: str, device: str | None = None) -> dict[str, Any]:
         "device_id": device or str(uuid4()),
         "platform": "android",
         "app_version": "1.0.0",
+        "retry_secret": RETRY_SECRET,
     }
 
 
@@ -111,6 +112,30 @@ def test_a_device_id_of_another_place_says_what_the_mock_says(
     mine = real.pair(real.code(POLANCO), device)
     theirs = mock.post(PAIR, json=pair_body(mock_devices.ALWAYS_TAKEN))
     assert said(mine) == said(theirs)
+
+
+def test_a_still_paired_device_and_a_repeat_without_the_secret_say_what_the_mock_says(
+    real: Pairing, mock: TestClient
+) -> None:
+    """#321: a new QR naming a device that is still paired here is `device_id_taken`, and a
+    repeat with another retry secret is `pairing_code_used`, in both."""
+    device = uuid4()
+    used = real.code()
+    assert real.pair(used, device).status_code == 201
+    create = "/v1/devices/pairing-codes"
+    made = mock.post(create, json={"location_id": str(mock_demo.LOC), "device_name": "Caja"})
+    theirs_code = made.json()["code"]
+    assert mock.post(PAIR, json=pair_body(theirs_code, str(device))).status_code == 201
+    fresh = mock.post(create, json={"location_id": str(mock_demo.LOC), "device_name": "Otra"})
+    mine = real.pair(real.code(), device)
+    theirs = mock.post(PAIR, json=pair_body(fresh.json()["code"], str(device)))
+    assert said(mine) == said(theirs)
+    assert said(mine)[:2] == (409, "device_id_taken")
+    other_secret = {"retry_secret": "x" * 43}
+    mine = real.pair(used, device, **other_secret)
+    theirs = mock.post(PAIR, json={**pair_body(theirs_code, str(device)), **other_secret})
+    assert said(mine) == said(theirs)
+    assert said(mine)[:2] == (409, "pairing_code_used")
 
 
 def test_blank_text_is_422_as_in_the_mock(real: Pairing, mock: TestClient) -> None:

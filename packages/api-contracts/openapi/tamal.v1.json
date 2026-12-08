@@ -6516,6 +6516,13 @@
         "additionalProperties": false,
         "properties": {
           "app_version": {
+            "description": "The app's version: not blank, at most 64 characters.",
+            "examples": [
+              "1.4.2"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "\\S",
             "title": "App Version",
             "type": "string"
           },
@@ -6529,7 +6536,7 @@
             "type": "string"
           },
           "device_id": {
-            "description": "Generated once by the device and kept forever. The same code from the same `device_id` gets the same answer again until the code expires, so a lost answer does not spend the code. A `device_id` paired to another location or restaurant gets `409 device_id_taken`: the device makes a new id and tries again with the same code.",
+            "description": "Generated once by the device and kept forever. The same code from the same `device_id` with the same `retry_secret` pairs again until the code expires, so a lost answer does not spend the code. A `device_id` already paired (to another location or restaurant, or still paired here) gets `409 device_id_taken`: the device makes a new id and tries again with the same code.",
             "format": "uuid",
             "title": "Device Id",
             "type": "string"
@@ -6550,13 +6557,23 @@
           },
           "platform": {
             "$ref": "#/components/schemas/DevicePlatform"
+          },
+          "retry_secret": {
+            "description": "32 random bytes as 43 base64url characters, made by the device for this code and kept until an answer arrives. Every repeat of the request carries the same one: the server keeps its SHA-256 when the code is spent, and pairs the same `device_id` again only with the same secret. Never logged; never shown.",
+            "examples": [
+              "Rk2vQ8xT1mWc9bYz3LpN7dHs5aJf0eUiKoG4tE6yX_w"
+            ],
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Retry Secret",
+            "type": "string"
           }
         },
         "required": [
           "code",
           "device_id",
           "platform",
-          "app_version"
+          "app_version",
+          "retry_secret"
         ],
         "title": "PairRequest",
         "type": "object"
@@ -6648,6 +6665,7 @@
             ],
             "maxLength": 120,
             "minLength": 1,
+            "pattern": "\\S",
             "title": "Device Name",
             "type": "string"
           },
@@ -12787,7 +12805,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -13734,7 +13752,7 @@
     },
     "/v1/devices/pair": {
       "post": {
-        "description": "No login: the code, scanned from the manager's QR, is the credential. It pairs one device, which gets the name chosen with the code, and expires in 5 minutes. Safe to repeat: the same code from the same `device_id` gets the same answer until the code expires, so a lost answer does not spend the code. After 5 unknown codes in 10 minutes the caller gets `429` with `Retry-After`.",
+        "description": "No login: the code, scanned from the manager's QR, is the credential. It pairs one device, which gets the name chosen with the code, and expires in 5 minutes. Safe to repeat: the same code from the same `device_id` with the same `retry_secret` gets the same answer until the code expires, so a lost answer does not spend the code. After 5 unknown codes in 10 minutes the caller gets `429` with `Retry-After`.",
         "operationId": "pair_device",
         "requestBody": {
           "content": {
@@ -13805,7 +13823,7 @@
                 }
               }
             },
-            "description": "`pairing_code_used`: another device used it. `device_id_taken`: this device id is paired to another location or restaurant; make a new id and try again with the same code, which is not spent."
+            "description": "`pairing_code_used`: another device used it (or the same `device_id` with another `retry_secret`). `device_id_taken`: this device id is already paired, at another location or restaurant or still here; make a new id and try again with the same code, which is not spent."
           },
           "410": {
             "content": {

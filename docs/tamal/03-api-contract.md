@@ -1,8 +1,10 @@
-# 03 - Tamal API contract (v0.6)
+# 03 - Tamal API contract (v0.7)
 
-Date: 2026-12-02. Status: **proposed, v0.6** (`API_VERSION` 0.6.0; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.7** (`API_VERSION` 0.7.0; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
-POS sales and sets each location's Tamal start date, section 5.9). The POS half was drafted
+POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
+pairing proves it is the first device with a retry secret, and the pairing models refuse a
+blank or over-long app version and a blank device name, section 5.8). The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
 
@@ -116,7 +118,7 @@ tenant's row answers `404`, not `403`.
 | 409 | `conflict` | A rule was broken (confirming a purchase with unmatched lines) |
 | 409 | `idempotency_conflict` | Same `Idempotency-Key`, different body (for a push: different documents) |
 | 409 | `pairing_code_used` | Another device already paired with this code |
-| 409 | `device_id_taken` | This device id is paired to another location or restaurant |
+| 409 | `device_id_taken` | This device id is already paired: to another location or restaurant, or still here |
 | 409 | `not_held`, `not_informational` | Nothing to clear or acknowledge on that row now (section 5.9) |
 | 409 | `sr_sales_on_or_after`, `held_sales_in_range`, `too_many_orders` | The Tamal start date cannot move there (section 5.9) |
 | 410 | `pairing_code_expired` | The pairing code is too old |
@@ -860,9 +862,9 @@ say the same thing.
 - **Catalog changes** (menu, modifiers, floor, stations, staff), the location and the settings
   are recorded by triggers, whoever writes them. Something archived, deleted or moved away
   from the location arrives in `deleted_ids`.
-- **Blank text.** The POS documents refuse it in the models. The other models (staff, floor,
-  menu, modifiers, pairing) still accept a name of spaces, which the database refuses: an
-  endpoint answers that as `422`, never `500`.
+- **Blank text.** The POS documents and the pairing models (since v0.7) refuse it in the
+  models. The other models (staff, floor, menu, modifiers) still accept a name of spaces,
+  which the database refuses: an endpoint answers that as `422`, never `500`.
 - **A PIN session** is stored once, with the flags it got when it arrived, and takes no
   sequence number: no device ever pulls one.
 
@@ -1114,8 +1116,9 @@ Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does 
    app may show "Taquería El Güero, Centro" and ask to confirm, or show the place and pair at
    once.
 2. **Pair.** `POST /v1/devices/pair` with the code, the id the device made for itself, its
-   platform and app version. The device's name now comes from the code; `name` in the request
-   is optional and ignored. The answer (`PairResponse`) has the `device` (with its
+   platform, its app version (not blank, at most 64 characters) and a retry secret (below).
+   The device's name now comes from the code; `name` in the request is optional and ignored.
+   The answer (`PairResponse`) has the `device` (with its
    `folio_prefix`), the `tenant`, the `location`, the `device_token` and the
    `verifier_key_b64`. The token and the key go into the protected store.
 3. **Snapshot.** `GET /v1/pos/snapshot`, which also names the `tenant`.
@@ -1123,11 +1126,21 @@ Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does 
 Neither call takes a login: the code is the credential.
 
 **A lost answer.** If the device never receives the answer, it sends the same request again.
-The same code from the same `device_id` pairs again until the code expires, and the device
-keeps the last answer it received. The mock returns the very same token; a server that only
-keeps a hash of the token gives a new one and forgets the first, which nobody received.
-Another `device_id` with that code gets `409 pairing_code_used`. This is why pairing takes no
-`Idempotency-Key`.
+The same code from the same `device_id` with the same `retry_secret` pairs again until the
+code expires, and the device keeps the last answer it received. The mock returns the very
+same token; a server that only keeps a hash of the token gives a new one and forgets the
+first, which nobody received. Another `device_id` with that code gets `409
+pairing_code_used`. This is why pairing takes no `Idempotency-Key`.
+
+**The retry secret** (since v0.7, #321). Device ids are not secret: every order and shift
+names one. So the code and the id alone would let someone who photographed the QR take the
+new tablet's place during those 5 minutes. Before its first pairing request with a code, the
+device makes 32 random bytes (`retry_secret`, 43 base64url characters) and keeps them until
+an answer arrives; every repeat of that request carries the same secret. The server keeps
+only the secret's SHA-256, stored when the code is spent. A repeat with the same `device_id`
+and another secret is `409 pairing_code_used`, as for another device: it spends and counts
+nothing, and the paired device keeps its token. The secret travels in the body, never in a
+log. A new code means a new secret.
 
 **The errors have names:**
 
@@ -1136,7 +1149,7 @@ Another `device_id` with that code gets `409 pairing_code_used`. This is why pai
 | 404 | `pairing_code_invalid` | That code is not valid: ask the manager for another. |
 | 410 | `pairing_code_expired` | That code is too old: ask for another. |
 | 409 | `pairing_code_used` | That code was already used: ask for another. |
-| 409 | `device_id_taken` | Nothing: this tablet was set up elsewhere, so the app makes a new `device_id` and tries again with the same code, which is not spent. No person is involved. Only `pair` answers it. |
+| 409 | `device_id_taken` | Nothing: this `device_id` is already paired, to another location or restaurant or still here (a QR adds a device; it never takes over one that works), so the app makes a new `device_id` and tries again with the same code, which is not spent. No person is involved. Only `pair` answers it. |
 | 429 | `rate_limited` | Too many tries: wait (the answer's `Retry-After` says how long). |
 | 422 | `validation_error` | Not a Tamal pairing token, or the request is malformed: a bug in the app. |
 
@@ -1271,8 +1284,10 @@ server's answers change.
   ERP creates and updates echo and are forgotten.
 - The POS tables follow this contract (`02-data-model.md` section 3; the whole schema on one
   page in 3.7, how secrets are kept in 3.6). They include the stores of pairing tries, PIN
-  session tokens and push keys. Pairing and PIN sessions are not built; section 5.5 says what
-  the sync endpoints do with the sync numbers.
+  session tokens and push keys. Pairing is built (`POST /v1/devices/pairing-codes`,
+  `.../lookup` and `POST /v1/devices/pair`, #324) and the push checks pushed PIN sessions
+  (#307); only the PIN-session token route (`POST /v1/pos/sessions`) is not built yet.
+  Section 5.5 says what the sync endpoints do with the sync numbers.
 - **Held sales and the start date** (since v0.6) are in the contract and the mock only: the
   real routes come next (#312). The mock's held rows are examples, unknown to
   `GET /v1/orders/{id}`, and it never answers `too_many_orders`. Approvals ride on
