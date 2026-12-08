@@ -47,8 +47,8 @@ def at_least(version: tuple[int, ...], least: tuple[int, ...]) -> bool:
 
 
 def min_app_version(environ: Mapping[str, str] | None = None) -> str:
-    """The least app version that may sync, also sent in `PosSettings.min_app_version`."""
-    # TODO: #306 `GET /v1/health` answers this same value as `min_app_version`.
+    """The least app version that may sync, also sent in `PosSettings.min_app_version` and
+    `GET /v1/health`."""
     value = (os.environ if environ is None else environ).get(MIN_APP_VERSION_ENV)
     if value is None:
         return DEFAULT_MIN_APP_VERSION

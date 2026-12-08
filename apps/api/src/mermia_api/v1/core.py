@@ -1,18 +1,21 @@
-"""Session and settings: `GET /v1/me` and `GET /v1/locations/{id}`.
+"""Session and settings: `GET /v1/health`, `GET /v1/me` and `GET /v1/locations/{id}`.
 
 Signatures copied from apps/mock-api (`routes_core.py`); each later ticket adds its routes the
 same way, one module per domain.
 """
 
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter
 
+from tamal_contracts import API_VERSION
 from tamal_contracts import identity as i
 from tamal_contracts.permissions import Permission as P
 
 from .errors import not_found
+from .pos_config import min_app_version
 from .session import UserSession
 
 
@@ -38,6 +41,22 @@ def _location(row: tuple[Any, ...]) -> i.Location:
         closed_weekdays=list(row[5]),
         receipt=i.ReceiptHeader.model_validate(row[6]),
         version=row[7],
+    )
+
+
+@router.get(
+    "/health",
+    tags=["Session"],
+    summary="Is the server there",
+    description="Needs no token: for the app's own check that it reaches the server, also "
+    "before a device is paired and while it is locked.",
+)
+def get_health() -> i.Health:
+    """No database call and never `426`: this is how an old app learns it must update."""
+    return i.Health(
+        api_version=API_VERSION,
+        min_app_version=min_app_version(),
+        server_time=datetime.now(UTC),
     )
 
 
