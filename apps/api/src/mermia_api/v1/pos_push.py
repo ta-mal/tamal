@@ -149,6 +149,9 @@ def push_pos_changes(
         ) from None
     except UnknownSecretVersion:  # its verifier key cannot be made: nothing was stored
         raise secret_version_missing(device) from None
+    except push_store.PushInFlight:  # TM-327: one push at a time per device
+        log.warning("pos push: device %s: another push of it is running, answered 503", device.id)
+        raise unavailable(RETRY_AFTER) from None
     except _BUSY as exc:
         log.warning("pos push: device %s: %s, answered 503", device.id, exc.sqlstate)
         raise unavailable(RETRY_AFTER) from None
