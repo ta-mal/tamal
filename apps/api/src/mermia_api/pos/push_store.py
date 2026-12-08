@@ -115,6 +115,49 @@ def begin(conn: Conn, device_id: UUID, token_hash: str) -> PushDevice:
     )
 
 
+def identify(conn: Conn, device_id: UUID, token_hash: str) -> PushDevice:
+    """TM-330: who the device is, with no lock taken: a token that is not the device's is
+    `UnknownDevice` and an un-paired device `DeviceRevoked` before the push takes any lock, so
+    neither queues behind an un-pairing nor bounces off a push in flight. `begin` checks both
+    again under the locks (the device may be un-paired or paired again in between)."""
+    row = conn.execute(
+        """select dv.tenant_id, dv.location_id, dv.revoked_at, l.timezone, l.business_day_cutoff,
+                  dv.verifier_key_salt, dv.verifier_key_version
+           from public.pos_device dv
+           join public.location l on l.tenant_id = dv.tenant_id and l.id = dv.location_id
+           where dv.id = %s and dv.token_hash = %s""",
+        (device_id, token_hash),
+    ).fetchone()
+    if row is None:
+        raise UnknownDevice(str(device_id))
+    tenant_id, location_id, revoked_at, timezone, cutoff, salt, version = row
+    if revoked_at is not None:
+        raise DeviceRevoked(str(device_id))
+    return PushDevice(
+        device_id=device_id,
+        tenant_id=tenant_id,
+        location_id=location_id,
+        timezone=timezone,
+        business_day_cutoff=cutoff,
+        verifier_key_salt=bytes(salt),
+        verifier_key_version=version,
+    )
+
+
+def sealed_pin_keys(conn: Conn, device_id: UUID) -> dict[UUID, bytes]:
+    """The sealed pin keys of the device's location's people, as `load_known` reads them, with
+    no lock taken (TM-330: the proof keys are derived before the push takes its locks)."""
+    try:
+        rows = conn.execute(
+            """select id, value from app.pos_push_context(%s, '{}'::uuid[], null, null)
+               where kind = 'pin'""",
+            (device_id,),
+        ).fetchall()
+    except psycopg.errors.NoDataFound as exc:  # un-paired since `identify`
+        raise DeviceRevoked(str(device_id)) from exc
+    return {row_id: base64.b64decode(value) for row_id, value in rows}
+
+
 def find_key(conn: Conn, device_id: UUID, key_hash: str) -> tuple[str, PushResponse] | None:
     """What a kept Idempotency-Key stood for (the fingerprint) and the answer it got."""
     row = conn.execute(

@@ -12,10 +12,11 @@ are one moment.
 - A location that is not the tenant's (P0002 from the database): `404`.
 - An app below `min_app_version` (`X-Tamal-App-Version`): `426`. The push never answers it.
 
-TODO: per-device rate limits on these reads (the first read of a day may wait for the location's
-lock up to `sync_read.LOCK_TIMEOUT`, holding a connection; #294); they need a limiter the API
-does not have yet. TODO: `Access-Control-Expose-Headers: Retry-After` when the API gets CORS
-for the web build (contract section 2).
+- Too many requests from one tablet (`pos_limits`, TM-330): `429` with `Retry-After`, before a
+  connection is opened once the tablet is over its limit.
+
+TODO: `Access-Control-Expose-Headers: Retry-After` when the API gets CORS for the web build
+(contract section 2).
 """
 
 from collections.abc import Callable, Sequence
@@ -39,9 +40,9 @@ from .pos_device import (
     PosConnection,
     PosDevice,
     PosSecrets,
-    ThisDevice,
     secret_version_missing,
 )
+from .pos_limits import PullDevice, SnapshotDevice
 
 RETRY_AFTER = 5
 """Seconds a device waits after a `503`: the day record's lock wait (`sync_read.LOCK_TIMEOUT`)."""
@@ -70,6 +71,7 @@ router = APIRouter(
     dependencies=[Depends(current_app)],  # first: an old app is answered before anything else
     responses={
         426: {"model": ErrorResponse, "description": "`upgrade_required`: update the app."},
+        429: {"model": ErrorResponse, "description": "`rate_limited`: wait `Retry-After`."},
         503: {"model": ErrorResponse, "description": "Nothing changed: retry after `Retry-After`."},
     },
 )
@@ -142,7 +144,7 @@ def _changes(reader: Reader, scope: PullScope) -> PullChanges:
 def get_pos_snapshot(
     location_id: LocationQuery,
     secrets: PosSecrets,  # before the device: without the secret nothing is read
-    device: ThisDevice,
+    device: SnapshotDevice,
     conn: PosConnection,
     clock: PosClock,
 ) -> PosSnapshot:
@@ -166,7 +168,7 @@ def pull_pos_changes(
     location_id: LocationQuery,
     cursor: Annotated[str, Query(description="From the snapshot or from the last pull.")],
     secrets: PosSecrets,
-    device: ThisDevice,
+    device: PullDevice,
     conn: PosConnection,
     clock: PosClock,
     limit: Annotated[

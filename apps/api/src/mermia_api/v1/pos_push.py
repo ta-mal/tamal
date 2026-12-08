@@ -6,6 +6,8 @@ The route puts `mermia_api.pos.push_apply` behind HTTP:
   a token of another shape before it reads a byte (no buffering for strangers), then reads the
   body itself before anything parses it, and stops past `MAX_PUSH_BYTES`: a chunked body has no
   Content-Length, and a header can say less than what follows. Nothing is stored.
+- **Too many pushes from one tablet** (`pos_limits`, TM-330): `429` with `Retry-After`; a tablet
+  already over its limit is answered right after the token's shape, before its body is read.
 - **The device is the token's.** `apply_push` gets the token's device id; its SQL finds tenant
   and location from the device row and takes the location's lock. The body's `device_id` and
   `location_id` are only compared (every document `wrong_device` / `wrong_location`).
@@ -31,6 +33,7 @@ from typing import Annotated, Any
 import psycopg
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.routing import APIRoute
+from fastapi.security.utils import get_authorization_scheme_param
 from starlette.types import Message
 
 from mermia_api.pos import push_apply, push_store
@@ -38,18 +41,19 @@ from mermia_api.server_secret import UnknownSecretVersion
 from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.sync import MAX_PUSH_BYTES, PushRequest, PushResponse
 
+from . import pos_limits
 from .errors import ApiError, unauthenticated, unavailable
 from .pos_device import (
     PosClock,
     PosConnection,
     PosSecrets,
-    ThisDevice,
     device_revoked,
     device_token,
     secret_version_missing,
     token_hash,
     well_formed_header,
 )
+from .pos_limits import PushingDevice
 
 log = logging.getLogger(__name__)
 
@@ -92,8 +96,12 @@ class _ByteCountedRoute(APIRoute):
         handler = super().get_route_handler()
 
         async def counted(request: Request) -> Response:
-            if not well_formed_header(request.headers.get("authorization")):
+            authorization = request.headers.get("authorization")
+            if not well_formed_header(authorization):
                 raise unauthenticated()  # before a byte is read: strangers buffer nothing
+            # TM-330: a tablet over its push limit is answered before its body is read
+            token = get_authorization_scheme_param(authorization)[1]
+            pos_limits.refuse_if_over(pos_limits.PUSH, token)
             declared = request.headers.get("content-length", "")
             if declared.isdigit() and int(declared) > MAX_PUSH_BYTES:
                 raise _too_large()  # said up front: no need to read it
@@ -118,7 +126,7 @@ router = APIRouter(prefix="/pos", tags=["POS sync"])
 def push_pos_changes(
     body: PushRequest,
     secrets: PosSecrets,  # before the device: without the secret nothing is read
-    device: ThisDevice,
+    device: PushingDevice,
     token: Annotated[str, Depends(device_token)],  # the one `device` was found by (cached)
     conn: PosConnection,
     now: PosClock,
@@ -173,6 +181,7 @@ router.add_api_route(
             "model": ErrorResponse,
             "description": "`payload_too_large`: the body is over 1 MiB. Send fewer documents.",
         },
+        429: {"model": ErrorResponse, "description": "`rate_limited`: wait `Retry-After`."},
         503: {"model": ErrorResponse, "description": "Nothing stored: retry after `Retry-After`."},
     },
     route_class_override=_ByteCountedRoute,

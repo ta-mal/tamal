@@ -4,7 +4,7 @@ Owner: Guillermo. What must be true before the first POS tablet runs in a pilot 
 
 ## Now
 
-Status (2026-12-08): only un-pairing from the API (#326) is done. The cloud environment (#151) is not set up, so the deploy and staging items cannot be done.
+Status (2026-12-08): un-pairing from the API (#326) and per-tablet rate limits (#330) are done. The cloud environment (#151) is not set up, so the deploy and staging items cannot be done.
 
 Before deploy (cloud):
 
@@ -12,6 +12,7 @@ Before deploy (cloud):
 - [ ] #151: uvicorn runs with proxy headers and `--forwarded-allow-ips` set to the proxy only, never `*` (Arturo). The pairing brute-force limits depend on it: without it every tablet shares the proxy's address. Source: #151; #324 review.
 - [ ] The cloud Postgres version is 17 (`SHOW server_version`). On 16 or older, `transaction_timeout` fails and every push answers `500`. Local and CI run 17; the cloud version is unverified. Source: #329; `handoffs/push-resilience-review.md` finding 2.
 - [ ] Staging has the API and the database in one region. Time a max-size push (as many documents as fit under the 1 MiB body limit, up to the list limits: 200 orders, 200 cash movements, 50 shifts, 200 PIN sessions): it should finish in under about 4 s; if not, raise the cap or batch the writes before real tablets push. Then confirm a push past the cap answers `503` through the pooler, not `500`. Source: #329; `handoffs/push-resilience-review.md` findings 1 and 4.
+- [ ] The API runs as one instance. The per-tablet rate limits live in the process's memory; with more instances each keeps its own window and a tablet gets that many times its budget (a shared store first). Source: #330; `pos-sync.md` entry "Each tablet has its own rate limits on the POS routes".
 - [ ] `supabase/seed.sql` is never loaded into a hosted database, staging included: its demo devices' tokens can be derived from the repository. Source: #307 security review F8; `pos-auth-pairing.md` entry "Device tokens have one shape, checked before the database".
 
 Before the first tablet pairs:
@@ -25,6 +26,7 @@ Before the first tablet pairs:
 Already done:
 
 - [x] Un-pairing a lost or stolen tablet is available from the API: `DELETE /v1/devices/{id}`. Source: #326 (merged). The manager's screens for it (#159) wait for the client work (`pos-auth-pairing.md`).
+- [x] 2026-12-08: one stolen or misbehaving tablet cannot flood `/v1/pos/*` (per-tablet rate limits, `429` + `Retry-After`) nor hold a lock while its token fails. Source: #330; `pos-sync.md`.
 
 ## Open questions
 

@@ -4,6 +4,8 @@ sections 5.1, 5.2 and 5.5).
 `apply_push` is what the route will call with the device its token names. One transaction per
 push, as service_role, with a statement and a lock time limit:
 
+0. Before any lock (TM-330): the token must be the device's and the device paired
+   (`push_store.identify`), and the proof keys are derived (`_EarlyKeys`).
 1. `app.pos_push_begin`: the device's tenant and location (never the body's), and the location's
    sync lock, so two pushes of one location run one after the other, with their read, merge and
    write of the same order. An unknown or un-paired device raises before anything is read.
@@ -37,6 +39,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from functools import partial
 from uuid import UUID
 
@@ -128,6 +131,35 @@ def key_hash(idempotency_key: str) -> str:
     return hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
 
 
+def _derive(
+    proof_keys: ProofKeySource, device: PushDevice, sealed: Mapping[UUID, bytes]
+) -> Mapping[UUID, bytes]:
+    keys = proof_keys(device, sealed)
+    if not isinstance(keys, Mapping):  # UNCHECKED would turn every identity check off
+        raise TypeError("apply_push needs the proof keys: UNCHECKED is for the mock and tests")
+    return keys
+
+
+@dataclass(frozen=True, slots=True)
+class _EarlyKeys:
+    """TM-330: the proof keys, derived before the push takes any lock, so the time under the
+    location's lock and its cap (PUSH_TIMEOUT) covers only the reads, the merge and the writes,
+    and a server secret the device's key cannot be made with (`UnknownSecretVersion`) is raised
+    holding nothing. They stand only if what they came from is what the push reads under the
+    lock: the same pairing (salt and secret version) and the same sealed pin keys. A PIN set
+    while the push waited for its location makes them be derived again there."""
+
+    device: PushDevice
+    sealed: Mapping[UUID, bytes]
+    keys: Mapping[UUID, bytes]
+
+    def still_good(self, device: PushDevice, sealed: Mapping[UUID, bytes]) -> bool:
+        def made_of(d: PushDevice) -> tuple[object, ...]:
+            return d.device_id, d.tenant_id, d.verifier_key_salt, d.verifier_key_version
+
+        return made_of(self.device) == made_of(device) and dict(self.sealed) == dict(sealed)
+
+
 def apply_push(
     conn: Conn,
     device_id: UUID,
@@ -155,6 +187,10 @@ def apply_push(
         conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
         conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
         conn.execute("set local transaction_timeout = 0")  # a role's default would start it now
+        # TM-330: who sends it, and the proof keys, before any lock (see `_EarlyKeys`).
+        early = push_store.identify(conn, device_id, token_hash)
+        sealed = push_store.sealed_pin_keys(conn, device_id)
+        early_keys = _EarlyKeys(early, sealed, _derive(proof_keys, early, sealed))
         device = push_store.begin(conn, device_id, token_hash)
         # Armed only now, once the locks are held: the timer starts when the setting changes
         # inside a transaction that had none (Postgres 17, `assign_transaction_timeout`).
@@ -168,7 +204,7 @@ def apply_push(
                     raise IdempotencyConflict("this Idempotency-Key was used for other documents")
                 return kept[1]
         answer = PushResponse(
-            results=_merge_and_write(conn, device, request, received_at, proof_keys),
+            results=_merge_and_write(conn, device, request, received_at, proof_keys, early_keys),
             server_time=received_at,
         )
         if hashed is not None and fingerprint is not None:
@@ -232,6 +268,7 @@ def _merge_and_write(
     request: PushRequest,
     received_at: dt.datetime,
     proof_keys: ProofKeySource,
+    early: _EarlyKeys,
 ) -> list[PushResult]:
     docs = push_prepare.sort_out(request)
     orders, shifts = list(docs.orders.values()), list(docs.shifts.values())
@@ -271,9 +308,9 @@ def _merge_and_write(
         min(instants, default=received_at) - DEFAULT_PIN_SESSION_MAX,
         max(instants, default=received_at),
     )
-    keys = proof_keys(device, known.sealed_pin_keys)
-    if not isinstance(keys, Mapping):  # UNCHECKED would turn every identity check off
-        raise TypeError("apply_push needs the proof keys: UNCHECKED is for the mock and tests")
+    keys = early.keys
+    if not early.still_good(device, known.sealed_pin_keys):  # a PIN changed while it waited
+        keys = _derive(proof_keys, device, known.sealed_pin_keys)
     ctx = PushContext(
         location_id=device.location_id,
         device_id=device.device_id,
