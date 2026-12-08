@@ -9,6 +9,7 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - 2026-12-07: on main: the totals engine on the server and in the client with shared test cases, compared on random orders (#278).
 - 2026-12-07: TM-291 (on main with #332, 2026-12-08): the sales facts of a POS order take their amounts from the totals engine; the value of a voided line is computed with the same functions (entry below).
 - 2026-12-07: TM-291 round 2 (same branch): provisional plausibility bounds hold implausible POS orders out of the sales facts; a paid ticket whose payments do not add up to its total keeps its sale and is listed for a look (entries below). Follow-up: a line price is not checked against the menu price (#310).
+- 2026-12-08: TM-358 (branch `TM-358-shift-report-contract`, contract v0.9): an order paid in two shifts counts its sale once, in the shift of its closing payment, and each drawer keeps its own payments' cash and tips; no amount is split or rounded per shift. Proposed: `pos-sync.md`, "A sale counts in the shift of its closing payment".
 - 2026-12-07: TM-291 round 3 (same branch): a payment reversed after the close leaves the order `sync_conflict`, so its facts are held until the money is settled or a manager clears it (`pos-sync.md`, "Flagged changes hold the sales facts at their last clean version"); after a clearance the entry "A payment reversed after the close keeps the sale and asks for a look" applies.
 
 ## Open questions

@@ -11,12 +11,13 @@
 
 from collections.abc import Iterator
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from pairing_rig import CENTRO, MANAGER, OWNER, POLANCO, Pairing
-from push_rig import T0, Rig
-from shift_rig import Day, push_day, restaurant
+from push_rig import T0, Rig, at
+from sales_rig import edited
+from shift_rig import SENT, Day, push_day, restaurant
 
 from tamal_contracts import pos as p
 from tamal_contracts.common import Page
@@ -86,6 +87,22 @@ def test_the_filters_narrow_the_list(day: Day) -> None:
     # the rig's pushes carry no PIN session: every order is `identity_unverified` (held)
     assert mine <= set(orders(day, flagged="true", staff_id=str(day.cashier)))
     assert not mine & set(orders(day, flagged="false", staff_id=str(day.cashier)))
+
+
+def test_the_list_filters_by_table(day: Day) -> None:
+    """#176, contract v0.9: `table_id` lists the orders at that table, of the caller's locations."""
+    table, other = uuid4(), uuid4()
+    seated = edited(day.a, table_id=table, table_label="7")
+    seated = seated.model_copy(
+        update={"changed_at": seated.changed_at.model_copy(update={"table": at(250)})}
+    )
+    answer = day.rig.push(day.centro, orders=[seated], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    assert set(orders(day, table_id=str(table))) == {day.a.id}
+    assert orders(day, table_id=str(table))[day.a.id].table_label == "7"
+    assert orders(day, table_id=str(other)) == {}
+    assert orders(day, MANAGER, table_id=str(table), location_id=str(CENTRO)).keys() == {day.a.id}
+    assert orders(day, table_id=str(table), location_id=str(POLANCO)) == {}
 
 
 def test_the_list_comes_in_pages(day: Day) -> None:

@@ -15,7 +15,12 @@ def test_the_demo_shift_report_is_the_mocks() -> None:
     orders = [order for _, order in state.orders.values()]
     movements = [movement for _, movement in state.cash.values()]
     ours = shift_report(
-        shift, orders, movements, location_name=state.location[1].name, names=_STAFF_NAMES
+        shift,
+        orders,
+        movements,
+        location_name=state.location[1].name,
+        names=_STAFF_NAMES,
+        shifts=[s for _, s in state.shifts.values()],
     )
     assert ours == state.shift_report(demo.SHIFT)
     assert ours.net_sales > 0 and ours.by_method  # the demo shift sold something

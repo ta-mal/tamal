@@ -9,10 +9,14 @@ test. What a report counts (contract 03 sections 4 rule 14 and 5.2, "What counts
   with no live line and no live payment: it is kept only for its voids (#337);
 - sales, tax and discounts of the closed tickets; tips and the methods of the live payments;
 - the voids that a station received, of every order of the shift, the merged-away one too.
+
+Every order of this day is paid in one shift. An order paid across shifts, one with no payment,
+and payments that name no shift of the location (contract v0.9) are in `test_shift_split.py`.
 """
 
 import datetime as dt
 from decimal import Decimal
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -42,6 +46,8 @@ from tamal_pos_core.shift_report import counts_as_ticket, shift_report
 S = uid(8, 1)
 OTHER_SHIFT = uid(8, 2)
 NAMES = {CASHIER: "Ana", MANAGER: "Luis", WAITER: "Pedro"}
+_report = partial(shift_report, location_name="Centro", shifts=[shift(2)])
+"""The location's other shift (`OTHER_SHIFT`) is known, so a payment into it is no stray."""
 
 
 def _pay(n: int, amount: int, **fields: Any) -> p.Payment:
@@ -136,7 +142,7 @@ def _day() -> tuple[p.Shift, list[p.Order], list[p.CashMovement]]:
 
 def test_every_number_of_a_closed_shift_in_centavos() -> None:
     the_shift, orders, movements = _day()
-    report = shift_report(the_shift, orders, movements, location_name="Centro", names=NAMES)
+    report = _report(the_shift, orders, movements, names=NAMES)
     assert report.shift == the_shift
     assert report.location_name == "Centro"
     assert (report.orders_closed, report.orders_cancelled, report.orders_reopened) == (2, 1, 1)
@@ -159,7 +165,7 @@ def test_every_number_of_a_closed_shift_in_centavos() -> None:
 
 def test_names_are_the_people_of_the_report_only() -> None:
     the_shift, orders, movements = _day()
-    report = shift_report(the_shift, orders, movements, location_name="Centro", names=NAMES)
+    report = _report(the_shift, orders, movements, names=NAMES)
     assert report.cashier_name == "Ana"
     # opened by the cashier, closed by the manager; movements recorded by the cashier and one
     # authorized by the manager. The waiter sold, but a report names no seller.
@@ -169,7 +175,7 @@ def test_names_are_the_people_of_the_report_only() -> None:
 def test_an_unknown_cashier_is_a_question_mark_and_is_left_out_of_the_names() -> None:
     the_shift, orders, movements = _day()
     stranger = the_shift.model_copy(update={"opened_by": STRANGER})
-    report = shift_report(stranger, orders, movements, location_name="Centro", names=NAMES)
+    report = _report(stranger, orders, movements, names=NAMES)
     assert report.cashier_name == "?"
     assert STRANGER not in report.staff_names
 
@@ -177,7 +183,7 @@ def test_an_unknown_cashier_is_a_question_mark_and_is_left_out_of_the_names() ->
 def test_an_open_shift_has_no_count() -> None:
     the_shift, orders, movements = _day()
     still_open = the_shift.model_copy(update={"status": p.ShiftStatus.open, "close": None})
-    report = shift_report(still_open, orders, movements, location_name="Centro", names=NAMES)
+    report = _report(still_open, orders, movements, names=NAMES)
     assert (report.counted_cash, report.difference) == (None, None)
     assert report.expected_cash == 119100
 
@@ -187,8 +193,8 @@ def test_another_locations_payment_into_the_shift_changes_nothing() -> None:
     the_shift, orders, movements = _day()
     without = [o for o in orders if o.location_id == LOC]
     assert len(without) == len(orders) - 1
-    with_it = shift_report(the_shift, orders, movements, location_name="Centro", names=NAMES)
-    alone = shift_report(the_shift, without, movements, location_name="Centro", names=NAMES)
+    with_it = _report(the_shift, orders, movements, names=NAMES)
+    alone = _report(the_shift, without, movements, names=NAMES)
     assert with_it == alone
 
 
@@ -206,7 +212,7 @@ def test_an_emptied_merged_away_order_is_no_ticket_but_a_paid_one_still_is() -> 
 
 def test_a_report_with_nothing_sold_is_the_float_and_the_movements() -> None:
     the_shift, _, movements = _day()
-    report = shift_report(the_shift, [], movements, location_name="Centro", names={})
+    report = _report(the_shift, [], movements, names={})
     assert report.net_sales == report.tips == report.voids_amount == 0
     assert report.by_method == []
     assert report.expected_cash == 150000 + 10000 - 3000 - 50000 - 500
@@ -217,6 +223,6 @@ def test_the_business_date_never_matters() -> None:
     """A payment counts in the shift it names, whatever day its order is on."""
     the_shift, orders, movements = _day()
     moved = [o.model_copy(update={"business_date": dt.date(2026, 1, 1)}) for o in orders]
-    same = shift_report(the_shift, moved, movements, location_name="Centro", names=NAMES)
+    same = _report(the_shift, moved, movements, names=NAMES)
     assert same.net_sales == 29600 and same.expected_cash == 119100
     assert isinstance(same.shift.id, UUID)

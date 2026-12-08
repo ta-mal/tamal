@@ -166,7 +166,9 @@ def test_the_report_of_a_flagged_shift_sums_the_kept_opening_and_close() -> None
     kept = shift(t=10, opening_float=150000, close=shift_close(10, 150500))
     other = shift(t=20, opening_float=1, close=shift_close(20, 99999, by=MANAGER))
     flagged = _merged(kept, other)
-    report = shift_report(flagged, [], [], location_name="Centro", names={CASHIER: "Ana"})
+    report = shift_report(
+        flagged, [], [], location_name="Centro", names={CASHIER: "Ana"}, shifts=[]
+    )
     assert report.shift == flagged and report.shift.flags == CONFLICT
     assert report.cashier_name == "Ana"
     assert report.expected_cash == 150000

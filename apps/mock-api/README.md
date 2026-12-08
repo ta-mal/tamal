@@ -70,7 +70,9 @@ What it does:
   after the cursor, oldest first, in pages of `limit`, and the cursor of the last thing it
   sent; a push answers no cursor. A cursor from before a restart of the mock answers
   `reset_required`, and the device takes a snapshot again.
-- **Works a shift report out** from the documents it holds (`GET /v1/shifts/{id}`), and puts
+- **Works a shift report out** from the documents it holds (`GET /v1/shifts/{id}`) with the
+  real server's sum (`tamal_pos_core.shift_report`: since v0.9 a sale counts in the shift of
+  its closing payment, contract section 5.5), and puts
   what an open shift is made of in the snapshot, so a device that starts in the middle of a
   shift expects the same cash.
 - **Forgets everything else.** A create echoes what it would have saved; any other update

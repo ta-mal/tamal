@@ -5,24 +5,31 @@ The server answers it (`GET /v1/pos/shifts/{id}/report`, `GET /v1/shifts/{id}`) 
 prints the same sum of its own documents. Every number is a sum of integer centavos the totals
 engine already computed on the documents: nothing is divided or rounded here.
 
-What it counts:
+What it counts (since v0.9, #358):
 
-- **The shift's orders**: those of the shift's own location with a payment (live or reversed)
-  that names the shift. A payment of another location's order that names it is in no number
-  (#292): the cash went into another drawer.
-- **Tickets** (`orders_closed`, `orders_cancelled`, `orders_reopened`): every such order but one
-  merged into another with no line and no payment left (`counts_as_ticket`): it is kept only for
-  its voids, as `sale_ticket.voids_only` is in the sales facts (#337).
-- **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): the closed tickets' totals.
-- **Money** (`tips`, `by_method`, `expected_cash`): the live payments that name the shift, and its
-  cash movements (`expected_cash_of`).
-- **Voids**: the lines voided after a station got them, of every order of the shift.
+- **Whose sale** (`sale_shift_id`): an order's sale counts in one shift only, the shift of its
+  closing payment; an order with no payment, in the shift of its location open on the device
+  that closed or cancelled it. Only orders of the shift's own location count: a payment of
+  another location's order that names the shift is in no number (#292).
+- **Tickets** (`orders_closed`, `orders_cancelled`, `orders_reopened`): every order whose sale
+  is the shift's but one merged into another with no line and no payment left
+  (`counts_as_ticket`): it is kept only for its voids, as `sale_ticket.voids_only` is in the
+  sales facts (#337).
+- **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
+- **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.
+- **Money** (`tips`, `by_method`, `expected_cash`): the live payments that name the shift, of the
+  location's orders, whatever shift their sale is in, and its cash movements
+  (`expected_cash_of`). `paid_not_in_sales` and `sales_paid_elsewhere` say how far the money and
+  the sales differ.
+- **Strays** (`stray_payments`): the live payments of the location's orders of the shift's
+  business date that name no shift the caller knows of the location (#292). In no number.
 
 Held orders and orders before the location's Tamal start date are counted like any other: the
 report is the drawer, and their cash is in it. The sales facts leave them out
 (`docs/decisions/pos-sync.md`).
 """
 
+import datetime as dt
 from collections.abc import Iterable, Mapping
 from uuid import UUID
 
@@ -31,10 +38,12 @@ from tamal_contracts.pos import (
     DiscountKind,
     MethodTotal,
     Order,
+    OrderEventKind,
     OrderStatus,
     PaymentMethod,
     Shift,
     ShiftReport,
+    StrayPayment,
 )
 from tamal_pos_core.shifts import (
     expected_cash_of,
@@ -47,6 +56,10 @@ from tamal_pos_core.shifts import (
 UNKNOWN_CASHIER = "?"
 """`cashier_name` of a person the server does not know (the mock prints the same)."""
 
+NO_PAYMENT_DAYS_BEFORE = dt.timedelta(days=1)
+"""An order with no payment is a shift's only when its business date is at most this long
+before the shift's (contract 03 section 5.5): what the server reads for a report is bounded."""
+
 
 def counts_as_ticket(order: Order) -> bool:
     """False for an order merged into another with no line that counts and no live payment: it
@@ -58,6 +71,76 @@ def counts_as_ticket(order: Order) -> bool:
     return lines or paid
 
 
+def _ended(order: Order) -> tuple[dt.datetime, UUID] | None:
+    """When a closed or cancelled order ended, and the device that ended it: its latest
+    `closed` or `cancelled` event's (the order's own device when it has none)."""
+    if order.status is OrderStatus.closed:
+        instant, kind = order.closed_at, OrderEventKind.closed
+    elif order.status is OrderStatus.cancelled:
+        instant, kind = order.cancelled_at, OrderEventKind.cancelled
+    else:
+        return None
+    if instant is None:  # the model requires it for both statuses
+        return None
+    events = [e for e in order.events if e.kind is kind]
+    device = max(events, key=lambda e: (e.at, e.id)).device_id if events else order.device_id
+    return instant, device
+
+
+def sale_shift_id(order: Order, shifts: Iterable[Shift]) -> UUID | None:
+    """The shift an order's sale counts in (contract 03 section 5.5, since v0.9):
+
+    1. the shift its closing payment names: its live payment with the latest `created_at`, then
+       the highest id;
+    2. with no live payment, the one its latest payment names, reversed;
+    3. with no payment at all, a closed or cancelled order counts in the shift of its location
+       (among `shifts`) that was open when it ended (`closed_at` or `cancelled_at`), of a
+       business date at most a day after the order's: the one opened on the device that ended
+       it, else the one opened first (then the lowest id).
+
+    None: an open order with no payment, or no such shift. Rules 1 and 2 need no `shifts`."""
+    live = [pay for pay in order.payments if pay.reversal is None]
+    paid = live or order.payments
+    # TODO: #377 an open order's or a refunded closing payment moves a sale past a shift's close
+    # TODO: #379 a stray closing payment leaves the sale in no shift report
+    if paid:
+        return max(paid, key=lambda pay: (pay.created_at, pay.id)).shift_id
+    ended = _ended(order)
+    if ended is None:
+        return None
+    instant, device = ended
+    open_then = [
+        s
+        for s in shifts
+        if s.location_id == order.location_id
+        and s.business_date - NO_PAYMENT_DAYS_BEFORE <= order.business_date
+        and s.opened_at <= instant
+        and (s.close is None or instant <= s.close.at)
+    ]
+    if not open_then:
+        return None
+    # TODO: #378 bound the shift's business date on both sides: a stale open shift wins
+    return min(open_then, key=lambda s: (s.device_id != device, s.opened_at, s.id)).id
+
+
+def _strays(shift: Shift, orders: Iterable[Order], known: set[UUID]) -> list[StrayPayment]:
+    found = [
+        (pay, order)
+        for order in orders
+        if order.location_id == shift.location_id and order.business_date == shift.business_date
+        for pay in order.payments
+        if pay.reversal is None and pay.shift_id not in known
+    ]
+    found.sort(key=lambda found_one: (found_one[0].created_at, found_one[0].id))
+    return [
+        StrayPayment(
+            order_id=order.id, folio=order.folio, payment_id=pay.id, method=pay.method,
+            amount=pay.amount, tip=pay.tip, shift_id=pay.shift_id,
+        )
+        for pay, order in found
+    ]  # fmt: skip
+
+
 def shift_report(
     shift: Shift,
     orders: Iterable[Order],
@@ -65,20 +148,22 @@ def shift_report(
     *,
     location_name: str,
     names: Mapping[UUID, str],
+    shifts: Iterable[Shift],
 ) -> ShiftReport:
-    """The report of `shift`. `orders` and `cash_movements` may hold others: only the shift's own,
-    of its own location, are counted. `names` gives each person's name as it is printed; a person
-    it does not have is left out of `staff_names`."""
-    # TODO: #358 an order paid across two shifts counts its whole sale in each shift's report.
-    sold = [
-        order
-        for order in orders
-        if order.location_id == shift.location_id
-        and any(payment.shift_id == shift.id for payment in order.payments)
-    ]
+    """The report of `shift`. `orders` and `cash_movements` may hold others: only what is the
+    shift's, of its own location, is counted. `shifts` are the location's other shifts the
+    caller holds: every one the payments of `orders` name (a payment into one it lacks reads as
+    a stray), and every one open while this one was (an order with no payment may be theirs).
+    `names` gives each person's name as it is printed; a person it does not have is left out
+    of `staff_names`."""
+    known = {s.id: s for s in shifts if s.location_id == shift.location_id} | {shift.id: shift}
+    ours = [order for order in orders if order.location_id == shift.location_id]
+    taken = [o for o in ours if any(pay.shift_id == shift.id for pay in o.payments)]
+    sold = [o for o in ours if sale_shift_id(o, known.values()) == shift.id]
     tickets = [order for order in sold if counts_as_ticket(order)]
     closed = [order for order in tickets if order.status is OrderStatus.closed]
-    payments = live_payments_of(shift, sold)
+    in_sales = {order.id for order in closed}
+    payments = live_payments_of(shift, taken)
     movements = sorted(
         (m for m in cash_movements if m.shift_id == shift.id),
         key=lambda m: (m.created_at, m.id),
@@ -94,7 +179,7 @@ def shift_report(
         for method in PaymentMethod
         if (mine := [pay for pay in payments if pay.method is method])
     ]
-    expected = expected_cash_of(shift, sold, movements)
+    expected = expected_cash_of(shift, taken, movements)
     counted = standing_count(shift)
     people = {shift.opened_by, *(m.created_by for m in movements)}
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
@@ -129,4 +214,18 @@ def shift_report(
         expected_cash=expected,
         counted_cash=counted,
         difference=None if counted is None else counted - expected,
+        paid_not_in_sales=sum(
+            pay.amount
+            for o in taken
+            if o.id not in in_sales
+            for pay in o.payments
+            if pay.shift_id == shift.id and pay.reversal is None
+        ),
+        sales_paid_elsewhere=sum(
+            pay.amount
+            for o in closed
+            for pay in o.payments
+            if pay.shift_id != shift.id and pay.reversal is None
+        ),
+        stray_payments=_strays(shift, ours, set(known)),
     )

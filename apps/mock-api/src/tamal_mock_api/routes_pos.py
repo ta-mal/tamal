@@ -272,10 +272,17 @@ def list_orders(
     status: Annotated[p.OrderStatus | None, Query()] = None,
     staff_id: Annotated[UUID | None, Query()] = None,
     flagged: Annotated[bool | None, Query(description="Only orders with sync flags.")] = None,
+    table_id: Annotated[
+        UUID | None, Query(description="Only orders at this table (since v0.9).")
+    ] = None,
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[p.OrderSummary]:
-    orders = [o for _, o in STATE.orders.values() if status is None or o.status is status]
+    orders = [
+        o
+        for _, o in STATE.orders.values()
+        if (status is None or o.status is status) and (table_id is None or o.table_id == table_id)
+    ]
     return page([demo.order_summary(o) for o in orders], limit, cursor)
 
 
