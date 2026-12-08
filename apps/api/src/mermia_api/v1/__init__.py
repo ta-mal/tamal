@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter
 
-from . import core
+from . import core, pos_push
 
 router = APIRouter(prefix="/v1")
 router.include_router(core.router)
+router.include_router(pos_push.router)

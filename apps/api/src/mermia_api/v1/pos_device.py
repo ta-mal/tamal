@@ -11,7 +11,9 @@ The POS SQL runs as `service_role` (the device has no account and no claims), so
 the only thing that keeps a device to its own tenant and location.
 """
 
+import datetime as dt
 import hashlib
+import logging
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -21,10 +23,13 @@ import psycopg
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from mermia_api.server_secret import ServerSecrets, server_secrets
 from tamal_contracts.common import ErrorCode
 
 from .errors import ApiError, unauthenticated
 from .session import db_url
+
+log = logging.getLogger(__name__)
 
 Conn = psycopg.Connection[Any]
 
@@ -96,13 +101,45 @@ def find_device(conn: Conn, token: str) -> PosDevice:
     )
 
 
-def this_device(
+def device_token(
     auth: Annotated[HTTPAuthorizationCredentials | None, Depends(device_bearer)],
-    conn: PosConnection,
-) -> PosDevice:
+) -> str:
     if auth is None:
         raise unauthenticated()
-    return find_device(conn, auth.credentials)
+    return auth.credentials
+
+
+def this_device(
+    token: Annotated[str, Depends(device_token)],  # first: no token, no connection opened
+    conn: PosConnection,
+) -> PosDevice:
+    return find_device(conn, token)
 
 
 ThisDevice = Annotated[PosDevice, Depends(this_device)]
+
+
+def pos_clock() -> dt.datetime:
+    """The server's clock: a push's `received_at` (`clock_skew`) and every `server_time`."""
+    return dt.datetime.now(dt.UTC)
+
+
+PosClock = Annotated[dt.datetime, Depends(pos_clock)]
+
+
+def pos_secrets() -> ServerSecrets:
+    """The server secret, or `500` before anything is read: without it no PIN verifier can be
+    made and no proof checked, so a push would store every document as unverified (#295)."""
+    try:
+        return server_secrets()
+    except RuntimeError:
+        log.exception("pos: the server secret is missing or malformed")
+        raise ApiError(
+            500,
+            ErrorCode.internal,
+            "The server is not configured for POS devices.",
+            "El servidor no está listo para los dispositivos. Intenta más tarde.",
+        ) from None
+
+
+PosSecrets = Annotated[ServerSecrets, Depends(pos_secrets)]

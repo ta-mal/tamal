@@ -23,12 +23,25 @@ class ApiError(Exception):
         message: str,
         message_es: str,
         details: list[ErrorDetail] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
         self.body = ErrorBody(
             code=code, message=message, message_es=message_es, details=details or []
         )
+        self.headers = headers or {}
+
+
+def unavailable(retry_after: int) -> ApiError:
+    """`503`: nothing was stored; send the same request again after `retry_after` seconds."""
+    return ApiError(
+        503,
+        ErrorCode.unavailable,
+        f"The server cannot answer now. Retry in {retry_after} seconds.",
+        "El servidor está ocupado. Se intentará de nuevo en unos segundos.",
+        headers={"Retry-After": str(retry_after)},
+    )
 
 
 def unauthenticated() -> ApiError:
@@ -59,9 +72,13 @@ def request_id(request: Request) -> str:
     return rid
 
 
-def _answer(request: Request, status: int, body: ErrorBody) -> JSONResponse:
+def _answer(
+    request: Request, status: int, body: ErrorBody, headers: dict[str, str] | None = None
+) -> JSONResponse:
     body = body.model_copy(update={"request_id": request_id(request)})
-    return JSONResponse(ErrorResponse(error=body).model_dump(mode="json"), status_code=status)
+    return JSONResponse(
+        ErrorResponse(error=body).model_dump(mode="json"), status_code=status, headers=headers
+    )
 
 
 def install(app: FastAPI) -> None:
@@ -76,7 +93,7 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
-        return _answer(request, exc.status, exc.body)
+        return _answer(request, exc.status, exc.body, exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

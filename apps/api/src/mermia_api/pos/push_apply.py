@@ -24,9 +24,9 @@ push, as service_role, with a statement and a lock time limit:
 The connection must have no transaction open, and its login must be allowed to `set role
 service_role` (the backend's is).
 
-# TODO: the route counts the bytes it reads and answers 413 over MAX_PUSH_BYTES before it parses
-# the body (contract section 5, "the server counts the bytes it reads"); the mock's version is
-# `_ByteCountedRoute` in apps/mock-api/src/tamal_mock_api/routes_pos.py (#271, #276).
+The route (`mermia_api.v1.pos_push`) counts the bytes it reads and answers 413 over
+MAX_PUSH_BYTES before it parses the body.
+
 # TODO: the inventory events of a pushed sent or voided line (#182) and the projection of closed
 # orders into sale_ticket / sale_line / payment (02-data-model.md section 3.3) follow the writes
 # here; neither is built yet.
@@ -79,11 +79,9 @@ ProofKeySource = Callable[[PushDevice, Mapping[UUID, bytes]], Mapping[UUID, byte
 device's verifier key material and each person's sealed pin key. Both need the server secret
 (docs/tamal/02-data-model.md section 3.6). A person left out has every proof fail:
 `identity_unverified`, never a refusal. It must answer a mapping: `apply_push` refuses
-`tamal_pos_core.UNCHECKED` (no identity checks), which is only for the mock and the merge tests."""
-# TODO(#141, #157): the real ProofKeySource (derive the verifier key with the server secret, open
-# the sealed pin keys). Until it exists the route (#148) must not take pushes from real devices:
-# a source that answers {} stores everything flagged identity_unverified, and a low role can name
-# a manager in `authorized_by` with nothing to prove it.
+`tamal_pos_core.UNCHECKED` (no identity checks), which is only for the mock and the merge tests.
+The real one is `mermia_api.server_secret.ServerSecrets.proof_keys`, the only one the route
+passes."""
 
 
 class IdempotencyConflict(Exception):

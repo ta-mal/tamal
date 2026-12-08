@@ -2,22 +2,27 @@
 knows, the app gets the database of the test and a server secret of the test, and a PIN is
 sealed the way the server seals it (`mermia_api.server_secret`)."""
 
+import datetime as dt
 import secrets
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 from fastapi.testclient import TestClient
-from push_rig import Rig
+from push_rig import T0, Rig
 
 from mermia_api.main import app
-from mermia_api.server_secret import ServerSecrets, server_secrets
-from mermia_api.v1.pos_device import pos_connection, token_hash
+from mermia_api.server_secret import ServerSecrets
+from mermia_api.v1.pos_device import pos_clock, pos_connection, pos_secrets, token_hash
 from tamal_contracts import pin
+from tamal_contracts import pos as p
+from tamal_contracts.sync import PushRequest, as_json
 
 SECRETS = ServerSecrets({1: secrets.token_bytes(32)})
+TODAY = T0.date()
 
 
 def give_token(rig: Rig, device: UUID) -> str:
@@ -48,26 +53,68 @@ def proof_key(rig: Rig, device: UUID, person: UUID) -> bytes:
     return pin.proof_key(verifier_key(rig, device), rig.pin_keys[person])
 
 
+def session(rig: Rig, device: UUID, who: UUID, started: dt.datetime) -> p.PinSession:
+    """What `device` writes when `who` types their PIN on it, with the real verifier key."""
+    session_id = uuid4()
+    message = pin.session_message(session_id, who, device, started)
+    return p.PinSession(
+        id=session_id,
+        staff_id=who,
+        device_id=device,
+        started_at=started,
+        proof=pin.prove(proof_key(rig, device, who), message),
+    )
+
+
+def push_body(
+    device: UUID,
+    location: UUID,
+    *,
+    orders: Iterable[p.Order] = (),
+    sessions: Iterable[p.PinSession] = (),
+    sent: dt.datetime = T0,
+) -> dict[str, Any]:
+    return PushRequest(
+        device_id=device,
+        location_id=location,
+        sent_at=sent,
+        orders=as_json(orders),
+        pin_sessions=as_json(sessions),
+    ).model_dump(mode="json")
+
+
 def auth(token: str, **headers: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}", **headers}
 
 
+@dataclass
+class Clock:
+    """What the app's requests take as today: the business day every query reads (`app.today`)
+    and the server's clock. A test may change both between requests."""
+
+    today: dt.date = TODAY
+    now: dt.datetime = T0 + dt.timedelta(minutes=1)  # within the clock_skew tolerance of T0
+
+
 @contextmanager
-def client(db_url: str, today: list[str]) -> Iterator[TestClient]:
-    """The app against the test database. `today` is a one-item list the test may change: the
-    business day every request reads (`app.today`), so a test can turn the day."""
+def client(db_url: str, clock: Clock) -> Iterator[TestClient]:
+    """The app against the test database, with the test's secret and clock."""
 
     def connection() -> Iterator[psycopg.Connection[Any]]:
         with psycopg.connect(db_url) as conn:
-            conn.execute("select set_config('app.today', %s, false)", (today[0],))
+            conn.execute("select set_config('app.today', %s, false)", (clock.today.isoformat(),))
             conn.commit()
             yield conn
 
-    app.dependency_overrides[pos_connection] = connection
-    app.dependency_overrides[server_secrets] = lambda: SECRETS
+    overrides = {
+        pos_connection: connection,
+        pos_secrets: lambda: SECRETS,
+        pos_clock: lambda: clock.now,
+    }
+    app.dependency_overrides.update(overrides)
     try:
         with TestClient(app) as c:
             yield c
     finally:
-        app.dependency_overrides.pop(pos_connection, None)
-        app.dependency_overrides.pop(server_secrets, None)
+        for dependency in overrides:
+            app.dependency_overrides.pop(dependency, None)
