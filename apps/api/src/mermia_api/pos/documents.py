@@ -1,0 +1,304 @@
+"""TM-161: the ids of a snapshot or a pull (`sync_read`) as the contract's documents.
+
+Each reader takes ids a scope of `sync_read` answered for the device's location and returns the
+documents in the same order. They run inside the scope's read-only `repeatable read`
+transaction, as `service_role`, so the documents and the cursor are one moment. Every query is
+filtered by the tenant (and the location where a row has one) of the device: never by anything a
+request says.
+
+What a device at the location sees of each thing:
+
+- `MenuItem.price` and `tax_rate`: the location's price in effect today (the latest
+  `effective_from` that applies); the tax rate is the price's, else the tenant's default.
+  `station_id` and `is_available` are the location's (`menu_item_location`), and the station only
+  when it is an active station of this location; `modifier_group_ids` only the active groups, in
+  the order they are asked (TM-289: what a fresh snapshot leaves out, a pull leaves out too).
+  `has_recipe`: a confirmed recipe in effect today.
+- `ModifierGroup.options[].ingredient_effects`: always empty. Recipe quantities are costing data
+  a POS role may not read.
+- `PosStaff.pin`: a verifier made for the asking device (`verifier_hash(its verifier key, the
+  person's opened pin key)`). A person with no PIN, or whose sealed key does not open, has none.
+  `staff_location.pin_lookup` is never read.
+- Orders, shifts and cash movements: the documents `app.pos_*_document` build, as the push stores
+  them.
+"""
+
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from pydantic import BaseModel, ValidationError
+
+from mermia_api.server_secret import ServerSecrets
+from tamal_contracts import catalog as c
+from tamal_contracts import identity as i
+from tamal_contracts import pin
+from tamal_contracts.permissions import Role, permissions_of
+from tamal_contracts.pos import CashMovement, Order, Shift
+from tamal_contracts.sync import PosSettings
+
+log = logging.getLogger(__name__)
+
+Conn = psycopg.Connection[Any]
+
+# The ids asked for, numbered, so every reader answers in their order.
+_IDS = "unnest(%(ids)s::uuid[]) with ordinality as x(id, n)"
+
+_SETTINGS_DEFAULTS: dict[str, Any] = {
+    "default_tax_rate": "0.16",
+    "tip_presets_pct": [],
+    "void_reasons": [],
+    "discount_reasons": [],
+    "cash_movement_reasons": [],
+    "waste_reasons": [],
+}
+"""What a tenant whose settings were never saved answers (the seed's, a fresh onboarding's).
+TODO: onboarding (or the settings API) should write the tenant's settings whole; until then a
+device of such a tenant gets IVA 16 % and empty pick lists."""
+
+_MENU_ITEM = f"""
+select i.id, i.name, i.short_name, i.category_id, i.kind::text, pr.price_gross,
+       coalesce(pr.tax_rate, (t.settings ->> 'default_tax_rate')::numeric, 0.16),
+       st.id, i.sku, i.sort_order, i.is_active, coalesce(ml.is_available, true),
+       exists (select 1 from public.recipe r
+               where r.tenant_id = i.tenant_id and r.menu_item_id = i.id
+                 and r.status = 'confirmed'
+                 and (r.effective_from is null or r.effective_from <= h.today)
+                 and (r.effective_to is null or r.effective_to >= h.today)),
+       i.version,
+       array(select g.id from public.menu_item_modifier_group mg
+             join public.modifier_group g on g.tenant_id = mg.tenant_id and g.id = mg.group_id
+             where mg.tenant_id = i.tenant_id and mg.menu_item_id = i.id and g.is_active
+             order by mg.sort_order, g.id)
+from {_IDS}
+join public.menu_item i on i.tenant_id = %(tenant)s and i.id = x.id
+join public.tenant t on t.id = i.tenant_id
+cross join (select app.business_today(%(location)s) as today) h
+left join lateral (
+  select p.price_gross, p.tax_rate from public.menu_item_price p
+  where p.tenant_id = i.tenant_id and p.location_id = %(location)s and p.menu_item_id = i.id
+    and p.effective_from <= h.today and (p.effective_to is null or p.effective_to >= h.today)
+  order by p.effective_from desc, p.id desc limit 1
+) pr on true
+left join public.menu_item_location ml
+  on ml.tenant_id = i.tenant_id and ml.location_id = %(location)s and ml.menu_item_id = i.id
+left join public.prep_station st
+  on st.tenant_id = i.tenant_id and st.id = ml.station_id and st.location_id = %(location)s
+     and st.is_active
+order by x.n"""
+
+
+@dataclass(frozen=True, slots=True)
+class Reader:
+    """Reads documents for one device: its tenant, its location and its verifier key."""
+
+    conn: Conn
+    tenant_id: UUID
+    location_id: UUID
+    verifier_key: bytes
+    secrets: ServerSecrets
+
+    def _rows(self, sql: str, ids: Sequence[UUID]) -> list[tuple[Any, ...]]:
+        if not ids:
+            return []
+        args = {"ids": list(ids), "tenant": self.tenant_id, "location": self.location_id}
+        return self.conn.execute(sql, args).fetchall()
+
+    # The place ----------------------------------------------------------------------------------
+
+    def tenant(self) -> i.TenantRef:
+        row = self.conn.execute(
+            "select id, name from public.tenant where id = %s", (self.tenant_id,)
+        ).fetchone()
+        assert row is not None  # a paired device's tenant exists (a foreign key)
+        return i.TenantRef(id=row[0], name=row[1])
+
+    def location(self) -> i.Location:
+        row = self.conn.execute(
+            """select id, name, timezone, address, business_day_cutoff,
+                      coalesce(closed_weekdays, '{}'), coalesce(receipt, '{}'), version
+               from public.location where tenant_id = %s and id = %s""",
+            (self.tenant_id, self.location_id),
+        ).fetchone()
+        if row is None:
+            raise psycopg.errors.NoDataFound("location not found in tenant")
+        return i.Location(
+            id=row[0], name=row[1], timezone=row[2], address=row[3],
+            business_day_cutoff=row[4], closed_weekdays=list(row[5]),
+            receipt=i.ReceiptHeader.model_validate(row[6]), version=row[7],
+        )  # fmt: skip
+
+    def settings(self, min_app_version: str) -> PosSettings:
+        row = self.conn.execute(
+            "select coalesce(settings, '{}') from public.tenant where id = %s", (self.tenant_id,)
+        ).fetchone()
+        saved: dict[str, Any] = row[0] if row is not None else {}
+        fields = {k: saved.get(k, default) for k, default in _SETTINGS_DEFAULTS.items()}
+        return PosSettings.model_validate({**fields, "min_app_version": min_app_version})
+
+    # The catalog --------------------------------------------------------------------------------
+
+    def menu_categories(self, ids: Sequence[UUID]) -> list[c.MenuCategory]:
+        rows = self._rows(
+            f"""select m.id, m.name, m.parent_id, m.sort_order, m.is_active, m.version
+                from {_IDS} join public.menu_category m on m.tenant_id = %(tenant)s and m.id = x.id
+                order by x.n""",
+            ids,
+        )
+        return [
+            c.MenuCategory(id=r[0], name=r[1], parent_id=r[2], sort_order=r[3], is_active=r[4],
+                           version=r[5])
+            for r in rows
+        ]  # fmt: skip
+
+    def menu_items(self, ids: Sequence[UUID]) -> list[c.MenuItem]:
+        return [
+            c.MenuItem(
+                id=r[0], name=r[1], short_name=r[2], category_id=r[3], kind=c.MenuItemKind(r[4]),
+                price=r[5], tax_rate=r[6], station_id=r[7], sku=r[8], sort_order=r[9],
+                is_active=r[10], is_available=r[11], has_recipe=r[12], version=r[13],
+                modifier_group_ids=list(r[14]),
+            )
+            for r in self._rows(_MENU_ITEM, ids)
+        ]  # fmt: skip
+
+    def modifier_groups(self, ids: Sequence[UUID]) -> list[c.ModifierGroup]:
+        rows = self._rows(
+            f"""select g.id, g.name, g.min_select, g.max_select, g.is_active, g.version,
+                       coalesce((select jsonb_agg(jsonb_build_object(
+                                   'id', o.id, 'name', o.name, 'price_delta', o.price_delta,
+                                   'sort_order', o.sort_order, 'is_active', o.is_active)
+                                 order by o.sort_order, o.id)
+                                 from public.modifier_option o
+                                 where o.tenant_id = g.tenant_id and o.group_id = g.id), '[]')
+                from {_IDS} join public.modifier_group g on g.tenant_id = %(tenant)s and g.id = x.id
+                order by x.n""",
+            ids,
+        )
+        return [
+            c.ModifierGroup(
+                id=r[0], name=r[1], min_select=r[2], max_select=r[3], is_active=r[4],
+                version=r[5], options=[c.ModifierOption.model_validate(o) for o in r[6]],
+            )
+            for r in rows
+        ]  # fmt: skip
+
+    def areas(self, ids: Sequence[UUID]) -> list[c.Area]:
+        rows = self._rows(
+            f"""select a.id, a.location_id, a.name, a.sort_order, a.is_active, a.version
+                from {_IDS} join public.dining_area a
+                  on a.tenant_id = %(tenant)s and a.location_id = %(location)s and a.id = x.id
+                order by x.n""",
+            ids,
+        )
+        return [
+            c.Area(id=r[0], location_id=r[1], name=r[2], sort_order=r[3], is_active=r[4],
+                   version=r[5])
+            for r in rows
+        ]  # fmt: skip
+
+    def tables(self, ids: Sequence[UUID]) -> list[c.Table]:
+        rows = self._rows(
+            f"""select t.id, t.area_id, t.label, t.seats, t.sort_order, t.is_active, t.version
+                from {_IDS} join public.dining_table t
+                  on t.tenant_id = %(tenant)s and t.location_id = %(location)s and t.id = x.id
+                order by x.n""",
+            ids,
+        )
+        return [
+            c.Table(id=r[0], area_id=r[1], label=r[2], seats=r[3], sort_order=r[4],
+                    is_active=r[5], version=r[6])
+            for r in rows
+        ]  # fmt: skip
+
+    def stations(self, ids: Sequence[UUID]) -> list[c.Station]:
+        rows = self._rows(
+            f"""select s.id, s.location_id, s.name, s.kind::text, s.is_active, s.version
+                from {_IDS} join public.prep_station s
+                  on s.tenant_id = %(tenant)s and s.location_id = %(location)s and s.id = x.id
+                order by x.n""",
+            ids,
+        )
+        return [
+            c.Station(id=r[0], location_id=r[1], name=r[2], kind=c.StationKind(r[3]),
+                      is_active=r[4], version=r[5])
+            for r in rows
+        ]  # fmt: skip
+
+    def staff(self, ids: Sequence[UUID]) -> list[i.PosStaff]:
+        rows = self._rows(
+            f"""select s.id, s.display_name, s.pos_role::text, s.is_active, s.pin_salt,
+                       s.pin_key_sealed, s.pin_iterations, s.pin_digits
+                from {_IDS} join public.staff s on s.tenant_id = %(tenant)s and s.id = x.id
+                where s.pos_role is not null
+                order by x.n""",
+            ids,
+        )
+        people = []
+        for r in rows:
+            role = Role(r[2])
+            people.append(
+                i.PosStaff(
+                    id=r[0],
+                    display_name=r[1],
+                    role=role,
+                    permissions=permissions_of(role),
+                    is_active=r[3],
+                    pin=self._verifier(r[0], r[4], r[5], r[6], r[7]),
+                )
+            )
+        return people
+
+    def _verifier(
+        self,
+        staff_id: UUID,
+        salt: bytes | None,
+        sealed: bytes | None,
+        iterations: int | None,
+        digits: int | None,
+    ) -> i.PinVerifier | None:
+        if salt is None or sealed is None or iterations is None or digits is None:
+            return None  # no PIN set (the database keeps all four or none)
+        key = self.secrets.open_pin_key(self.tenant_id, staff_id, bytes(sealed))
+        if key is None:
+            log.warning("pos: the sealed pin key of staff %s does not open", staff_id)
+            return None
+        return i.PinVerifier(
+            digits=digits,
+            iterations=iterations,
+            salt_b64=pin.b64(bytes(salt)),
+            hash_b64=pin.b64(pin.verifier_hash(self.verifier_key, key)),
+        )
+
+    # The documents ------------------------------------------------------------------------------
+
+    def _documents[T: BaseModel](
+        self, function: str, model: type[T], ids: Sequence[UUID]
+    ) -> list[T]:
+        rows = self._rows(
+            f"select x.id, app.{function}(%(tenant)s, x.id)::text from {_IDS} order by x.n", ids
+        )
+        documents: list[T] = []
+        for doc_id, text in rows:
+            if text is None:
+                continue
+            try:
+                documents.append(model.model_validate_json(text))
+            except ValidationError:
+                # Stored before a limit of contract section 4 existed (push_store.Stored.broken).
+                # Left out, so one old document does not stop every device of the location.
+                # TODO: surface these to a manager (the back office's flagged list).
+                log.error("pos: stored %s %s is outside the contract", model.__name__, doc_id)
+        return documents
+
+    def orders(self, ids: Sequence[UUID]) -> list[Order]:
+        return self._documents("pos_order_document", Order, ids)
+
+    def shifts(self, ids: Sequence[UUID]) -> list[Shift]:
+        return self._documents("pos_shift_document", Shift, ids)
+
+    def cash_movements(self, ids: Sequence[UUID]) -> list[CashMovement]:
+        return self._documents("pos_cash_movement_document", CashMovement, ids)
