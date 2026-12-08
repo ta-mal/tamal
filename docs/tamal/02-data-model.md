@@ -339,7 +339,10 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   `pos_sales_gap` (backend only), which a whole projection
   deletes. `mermia_api.pos.sales_reproject.gaps` lists those orders and every closed or
   cancelled order whose ticket is missing or stale; `reproject` rebuilds the facts of an order,
-  a location-day or a range from the stored orders, writing only what differs.
+  a location-day or a range from the stored orders, writing only what differs. A `merged_away`
+  row is informational: once an owner, admin or manager of the location acknowledges it at the
+  order's `change_seq` (`sales_approvals.acknowledge`, audit-logged; TM-338), `gaps` leaves it
+  out until the order changes again.
 - The day's batch moves its `applied_at` to the last change of its facts (`meta.as_of`), and it
   is never rolled back or superseded: its tickets follow their orders.
 

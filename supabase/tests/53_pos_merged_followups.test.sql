@@ -1,7 +1,7 @@
 -- TM-339. Layer: integrity. pos_order.ended_seq and merged_seq are the location's change_seq of the
 -- write that first stored the order's present end and its merge (20261208220000_pos_merge_order.sql),
 -- set only by the trigger touch_sync_steps: what a writer sends in them is ignored. Rows are written
--- as postgres, as in 41.
+-- as postgres, as in 41. TM-338 (access): who may acknowledge a merged_away reconcile row.
 begin;
 select * from no_plan();
 
@@ -57,6 +57,14 @@ select ok((select ended_seq = merged_seq and merged_seq = change_seq from public
 select ok(not has_function_privilege('service_role', 'app.pos_order_steps()', 'execute')
           and not has_function_privilege('authenticated', 'app.pos_order_steps()', 'execute'),
           'nobody but the owner runs the trigger function');
+
+-- TM-338: only the backend acknowledges a merged_away row
+select ok(has_function_privilege('service_role', 'app.pos_sales_acknowledge_gap(uuid, uuid, bigint, uuid)', 'execute')
+          and not has_function_privilege('authenticated', 'app.pos_sales_acknowledge_gap(uuid, uuid, bigint, uuid)', 'execute')
+          and not has_function_privilege('anon', 'app.pos_sales_acknowledge_gap(uuid, uuid, bigint, uuid)', 'execute'),
+          'only service_role may acknowledge a reconcile row');
+select ok((select prosecdef from pg_proc where oid = 'app.pos_sales_acknowledge_gap(uuid, uuid, bigint, uuid)'::regprocedure),
+          'it runs as its owner, so the backend needs no write grant on pos_sales_gap');
 
 select * from finish();
 rollback;

@@ -11,11 +11,15 @@
   and its POS orders project no facts; from it on, POS counts and no SR batch of those days
   applies. With none, no POS fact counts. Setting, moving or removing it re-projects the days
   it moved, up to the location's business tomorrow.
+- `acknowledge` (TM-338): a `merged_away` row is informational (the ticket keeps its voids and
+  counts no sale); once an owner, admin or manager of the location has seen it, at the order's
+  `change_seq`, the reconcile stops listing it until the order changes again. It writes no fact.
 
 Each is one transaction: the database checks the person (`app.pos_sales_clear_hold`,
-`app.pos_sales_set_cutover`: owner, admin or manager of the location; audit-logged, refusals
-too), takes the location's sync lock, and the re-project runs under it before the commit. The
-caller is the backend, for a person it authenticated, as with `confirm`'s pending changes.
+`app.pos_sales_set_cutover`, `app.pos_sales_acknowledge_gap`: owner, admin or manager of the
+location; audit-logged, refusals too), takes the location's sync lock, and the re-project runs
+under it before the commit. The caller is the backend, for a person it authenticated, as with
+`confirm`'s pending changes.
 """
 
 import datetime as dt
@@ -26,8 +30,9 @@ from uuid import UUID
 from mermia_api.pos.sales_reproject import Conn, Reprojection, backend, reproject_in
 
 # TODO: #312 the back office's route for a manager: list the held sales (`sales_reproject.gaps`,
-# with each order's change_seq), "clear" and "Tamal start date" actions that call these, and a
-# warning while a location has no start date; today only the backend calls them.
+# with each order's change_seq), "clear", "acknowledge" (merged_away rows) and "Tamal start date"
+# actions that call these, and a warning while a location has no start date; today only the
+# backend calls them.
 
 MAX_REPROJECT_ORDERS = 2000
 """A date change whose re-project would read more orders than this is refused
@@ -40,13 +45,14 @@ its pushes wait for all of it. At a few milliseconds an order, 2,000 keeps that 
 @dataclass(frozen=True, slots=True)
 class Approval:
     code: str
-    """`cleared` or `set` (done and re-projected); `unchanged` (the date was already that);
-    `changed` (the order moved since the person saw it: show it again); `not_held` (nothing to
-    clear); `not_found` (no such order or location, or the person is no member of the tenant);
-    `forbidden` (not an owner, admin or manager of the location); `sr_sales_on_or_after` (SR
-    sales already applied on the new date or later); `held_orders` (a day that would go back to
-    SR has a held order: clear or review it first); `too_many_orders` (the re-project would read
-    more than `MAX_REPROJECT_ORDERS` orders)."""
+    """`cleared` or `set` (done and re-projected); `acknowledged` (done, nothing to re-project);
+    `unchanged` (the date was already that); `changed` (the order moved since the person saw it:
+    show it again); `not_held` (nothing to clear); `not_informational` (only a `merged_away` row
+    can be acknowledged); `not_found` (no such order or location, or the person is no member of
+    the tenant); `forbidden` (not an owner, admin or manager of the location);
+    `sr_sales_on_or_after` (SR sales already applied on the new date or later); `held_orders` (a
+    day that would go back to SR has a held order: clear or review it first); `too_many_orders`
+    (the re-project would read more than `MAX_REPROJECT_ORDERS` orders)."""
     reprojection: Reprojection | None
     """What the re-project did, when the approval changed something."""
 
@@ -69,6 +75,24 @@ def clear_hold(
             return Approval(code=str(answer["code"]), reprojection=None)
         done = reproject_in(conn, tenant_id, order_id=order_id)
     return Approval(code="cleared", reprojection=done)
+
+
+def acknowledge(
+    conn: Conn, tenant_id: UUID, order_id: UUID, *, change_seq: int, user_id: UUID
+) -> Approval:
+    """`user_id` has seen the order's `merged_away` row (TM-338) as the reconcile listed it
+    (`change_seq`): `gaps` stops listing it until the order changes again. No fact is written,
+    so nothing is re-projected. Only `merged_away` rows (`not_informational` otherwise)."""
+    with backend(conn):
+        answer = _call(
+            conn,
+            "select app.pos_sales_acknowledge_gap(%s, %s, %s, %s)",
+            tenant_id,
+            order_id,
+            change_seq,
+            user_id,
+        )
+    return Approval(code=str(answer["code"]), reprojection=None)
 
 
 def set_cutover(

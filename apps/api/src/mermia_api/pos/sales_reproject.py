@@ -64,7 +64,8 @@ class Gap:
     business_date: dt.date
     reason: str
     """`refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `payments_differ`,
-    `merged_away` (an emptied merged-away order whose ticket keeps its voids; TM-333),
+    `merged_away` (an emptied merged-away order whose ticket keeps its voids; TM-333; listed
+    until a manager acknowledges it, TM-338),
     `before cut-over`, `held: <flag>` (permission_missing, sync_conflict, identity_unverified or
     merged_into), `missing` or `stale`."""
     detail: str
@@ -130,9 +131,10 @@ def reproject(
     with backend(conn):
         done = reproject_in(conn, tenant_id, order_id=order_id, location_id=location_id, days=days)
     # TODO: #313 run this from the hourly job (mermia_api.costing.nightly.run_job) for each
-    # tenant's `gaps`, a location-day at a time, skipping `before cut-over` and `held: ...`
-    # rows (only a date or a person changes those), so refused, out-of-window, unknown-item and
-    # missing facts heal on their own; today it is run by hand.
+    # tenant's `gaps`, a location-day at a time, skipping `before cut-over`, `held: ...`,
+    # `merged_away` and `payments_differ` rows (only a date, a person or a change of the order,
+    # which a push re-projects, changes those; TM-338), so refused, out-of-window, unknown-item
+    # and missing facts heal on their own; today it is run by hand.
     return done
 
 
@@ -183,8 +185,8 @@ def gaps(
     days: Days | None = None,
 ) -> list[Gap]:
     """The reconcile: the tenant's stored orders whose facts are held, refused, not whole,
-    missing or stale, by business date."""
-    # TODO: #338 `merged_away` (and `payments_differ`) rows never clear; filter or acknowledge them.
+    missing or stale, by business date. A `merged_away` row a manager acknowledged
+    (`sales_approvals.acknowledge`) is left out until the order changes again (TM-338)."""
     with backend(conn):
         rows = conn.execute(
             "select order_id, location_id, business_date, reason, detail, change_seq"
