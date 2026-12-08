@@ -431,7 +431,7 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
 
 def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged[Shift]:
     """Merge a pushed shift. Its opening is fixed at creation; of two closes, the earliest
-    stands."""
+    stands. Another opening or another close raises `sync_conflict`, which stays (#293)."""
     _same_id(stored, pushed)
     if pushed.location_id != ctx.location_id or (
         stored is not None and stored.location_id != ctx.location_id
@@ -458,6 +458,8 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
                 flags.add(SyncFlag.business_date_adjusted)
                 merged = merged.model_copy(update={"business_date": right})
     else:
+        if _shifts_disagree(stored, pushed) or SyncFlag.sync_conflict in stored.flags:
+            flags.add(SyncFlag.sync_conflict)
         close = _earliest_fact(stored.close, pushed.close)
         merged = stored.model_copy(
             update={
@@ -468,6 +470,21 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         )
     flags |= state_flags_of_shift(merged, ctx)
     return _finish(PushEntity.shift, stored, merged, flags, ctx, pushed.updated_at)
+
+
+_OPENING = ("device_id", "opened_at", "opened_by", "opening_float")
+"""What a shift's opening is (contract 03 section 5.1 rule 6). `business_date` is left out: the
+server may have adjusted the device's (`business_date_adjusted`)."""
+
+
+def _shifts_disagree(stored: Shift, pushed: Shift) -> bool:
+    """#293: the push brings another opening than the stored one, or another close when both
+    have one. Either way the stored shift keeps its first opening and its earliest close, and
+    `sync_conflict` is raised; once raised it stays (`merge_shift`), because the stored shift
+    cannot show what it did not keep. A push that still holds the shift open brings no close."""
+    if any(getattr(stored, name) != getattr(pushed, name) for name in _OPENING):
+        return True
+    return None not in (stored.close, pushed.close) and stored.close != pushed.close
 
 
 def merge_cash_movement(

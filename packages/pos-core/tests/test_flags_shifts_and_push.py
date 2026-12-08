@@ -339,10 +339,13 @@ def test_a_shifts_close_is_set_once() -> None:
 
 
 def test_a_shifts_opening_is_fixed_at_creation() -> None:
+    # another opening is not taken, and since v0.8 (#293) it is flagged: test_shift_conflict.py
     opened = shift()
     changed = shift(t=10, opening_float=1, opened_by=WAITER, business_date=dt.date(2020, 1, 1))
     merged = merge_shift(opened, changed, CTX)
-    assert merged.document == opened.model_copy(update={"updated_at": at(10)})
+    assert merged.document == opened.model_copy(
+        update={"updated_at": at(10), "flags": [SyncFlag.sync_conflict]}
+    )
 
 
 def test_pushing_the_same_shift_twice_changes_nothing() -> None:
