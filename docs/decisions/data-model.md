@@ -4,11 +4,12 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 ## Now
 
-Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main.
+Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; POS orders into the sales facts in review (TM-291).
 
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
 - 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
 - 2026-12-07: with #307: `20261207090000_pos_name_limits.sql` caps the names a POS snapshot carries at 120 characters on the older shared tables (`tenant`, `location`, `menu_category`, `menu_item`, `staff`).
+- 2026-12-07: TM-291 (in review): `20261208090000_pos_sales_facts.sql` projects closed POS orders into `sale_ticket`, `sale_line` and `payment` (entry "How a POS order maps onto the sales facts" below).
 - Next: income statement, dashboard and sales report are hand-written in the mock until TM-196 and TM-198; no alert rows seeded until TM-212.
 
 ## Open questions
@@ -18,6 +19,14 @@ Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables
 - It would loosen the batch contract. Decides: both. Discussed: PR #270 ("Not done").
 
 ## Decisions
+
+### 2026-12-07 · How a POS order maps onto the sales facts
+
+- Status: active
+- Recorded by: branch `TM-291-closed-orders-to-sales` (PR to come), author campolloram (Guillermo's agent); no review yet
+- Why: the MermIA readers (`app.v_ticket_days`, `app.v_item_sales_daily`, `app.cancellation_detail`, `app.discount_detail`) were written for SR rows. They add the ticket's discount to its lines' discounts, skip `is_void` lines for sales, and value a cancelled ticket by its `total`. POS amounts already carry the order discount on the lines (money rule 4), so a direct copy would count it twice.
+- What it means: a POS ticket's `discount` is 0 and its lines carry their own discount plus their share of the order's, so a ticket day's line nets add up to its sales. A superseded line is no row; a voided line is `is_void`, worth its gross less its own discount; a reversed payment is no row; a cancelled ticket's `total` is the sum of its lines; `unit_price` is the line's `price` without modifiers. Rows sit in the tenant's one `mermia_pos` source and one `applied` batch per location and business date (`slice_key` `mermia_pos:<location>:<date>`, parser `tamal_pos@v1`). Ids are `md5(tenant, kind, POS id)`, so a device can never aim one at an imported row or at another tenant's; `external_id` is the POS id. An unknown menu item leaves its line out, and an unknown waiter or voider is null.
+- Links: `supabase/migrations/20261208090000_pos_sales_facts.sql`, `apps/api/src/mermia_api/pos/sales_facts.py`, `docs/tamal/02-data-model.md` section 3.3, issue #291.
 
 ### 2026-12-07 · Names a POS device reads are at most 120 characters, checked at write
 

@@ -4,16 +4,24 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 ## Now
 
-Status (2026-12-07): integer centavos; prices include IVA; one totals engine; nothing in progress.
+Status (2026-12-07): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts (TM-291, in review).
 
 - 2026-12-07: on main: the totals engine on the server and in the client with shared test cases, compared on random orders (#278).
-- Nothing in progress on money rules.
+- 2026-12-07: TM-291 (in review): the sales facts of a POS order take their amounts from the totals engine; the value of a voided line is computed with the same functions (entry below).
 
 ## Open questions
 
 - None open. (Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".)
 
 ## Decisions
+
+### 2026-12-07 · A voided POS line is worth its gross less its own discount in the sales facts
+
+- Status: active
+- Recorded by: branch `TM-291-closed-orders-to-sales` (PR to come), author campolloram (Guillermo's agent); no review yet
+- Why: the totals engine gives a voided line `net` 0 (money rule 11), but cancellation reports value what was voided, as SR's voided lines carry it. A voided line no longer has a share of the order discount, since that share is spread over the lines that count.
+- What it means: in `sale_line`, a voided POS line has `net` = its gross (`money.line_gross`) less its own discount (`money.discount_amount`), and `tax` = `money.tax_included(net, tax_rate)`: centavos, rounded once, by the engine's own functions and never recomputed in SQL. A paid ticket's amounts are the engine's order totals as they are. Readers never count a void line as a sale.
+- Links: `apps/api/src/mermia_api/pos/sales_facts.py`, `apps/api/tests/pos/test_sales_facts.py`, issue #291.
 
 ### 2026-12-02 · Integer centavos, prices include IVA, one totals engine
 

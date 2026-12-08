@@ -4,13 +4,14 @@ Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-cont
 
 ## Now
 
-Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); the settings default, `ingredient_effects` and the reset-clock question are open.
+Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); closed orders reach the sales facts (TM-291, in review); the settings default, `ingredient_effects`, the reset-clock and the late-fact questions are open.
 
 - 2026-12-07: on main: the merge engine (`tamal_pos_core`, in #278); snapshot and pull data layer (#284, 2026-12-04); pulls that catch dated price changes and archived modifier groups (#297, 2026-12-05); push apply data layer (#290, 2026-12-05); deadlock retry on `apply_pending_change` (#298, 2026-12-04).
 - 2026-12-07: on main with #307 (TM-161, TM-162): the three routes behind the device token, with whole documents; 401, 404, 409, 413, 426 and 503 mapped as contract 03 section 2 says; the server secret and the real `ProofKeySource` (#141's half of #295); a cap on POS database connections; names over 120 characters refused at write.
 - 2026-12-07: TM-161 follow-ups (open PR): a database that cannot be reached answers `503` + `Retry-After` only when the failure is transient (refused, timeout, too many connections, shutting down); a login or configuration failure answers the contract's `500` and logs at ERROR; `1.4` and `1.4.0` compare equal as app versions.
+- 2026-12-07: TM-291 (#162 step 5, branch `TM-291-closed-orders-to-sales`, in review): every order a push writes also writes its sales facts (`sale_ticket`, `sale_line`, `payment`) on the order's business date, in a savepoint of their own; a re-push writes nothing and no fact takes a sync number. Entry "Closed orders become sales facts on their own business date" below.
 - Next: `POST /v1/pos/sessions` and `GET /v1/pos/shifts/{id}/report`; per-device rate limits (#294); onboarding saves the POS settings (#305).
-- Open: sealing PINs through the staff API (#157 Arturo), pairing (#141, waits on "How does a tablet pair?" in `pos-auth-pairing.md`), the service's connection pool (#151 Arturo), inventory events and closed orders into the sales tables (#162 step 5 Guillermo, #182 Arturo), the conformance test (#150 Arturo). Client side: outbox (PR #264) and local database (PR #256), open.
+- Open: sealing PINs through the staff API (#157 Arturo), pairing (#141, waits on "How does a tablet pair?" in `pos-auth-pairing.md`), the service's connection pool (#151 Arturo), inventory events of pushed lines (#182 Arturo; the hook is a `# TODO: #182` in `push_apply.py`), the conformance test (#150 Arturo). Client side: outbox (PR #264) and local database (PR #256), open.
 - Real devices still cannot sync: no PIN is sealed until #157 and no device is paired until #141. Until then only the seeded demo devices and test rows reach the routes.
 
 ## Open questions
@@ -31,7 +32,19 @@ Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 - See `contracts-api.md`, "Do modifier options carry `ingredient_effects` to a device?". Decides: ERMO, then both devs if the contract changes.
 
+### 2026-12-07 · A late void or reversal changes a past day's sales
+
+- The facts follow the order, and an order's business date never changes, so a void, a reversal or a reopening that arrives days later changes the sales of the day the order was opened (reports for that day change after the fact). Options: (a) keep it: the facts always match the order list; (b) post a correction on the day the late fact arrived, which needs a correction row the MermIA readers do not know yet. Recommendation: (a) until a pilot shows that owners close days in Tamal. Decides: ERMO. Discussed: TM-291 (#291), entry "Closed orders become sales facts on their own business date".
+
 ## Decisions
+
+### 2026-12-07 · Closed orders become sales facts on their own business date
+
+- Status: active
+- Recorded by: branch `TM-291-closed-orders-to-sales` (PR to come), author campolloram (Guillermo's agent); no review yet
+- Why: T9 and `02-data-model.md` section 3.3 (both founders) say closed sales feed `sale_ticket`, `sale_line` and `payment` under the tenant's `mermia_pos` source, one live batch per location and business date, so the costing engine and the MermIA reports work unchanged. A closed order never reached them (#291, found in the review of #290).
+- What it means: after a push writes an order, `app.pos_project_order` writes its facts in a savepoint of their own. A closed order is a paid ticket, a cancelled one a cancelled ticket; an open (or reopened) order, or one merged into another, has none and loses any it had. The ticket's business date is the order's (decided once, from its opening and the 05:00 cutoff), so a late fact changes it on that day (open question "A late void or reversal changes a past day's sales"). Fact ids are derived from tenant and POS id and only what differs is written: a re-push, or the same documents in any order, give the same rows; nothing takes a sync number. A fact the database refuses is logged at ERROR and never refuses the sale; a line of an unknown menu item is left out until the order's next push. Inventory events stay #182's (Arturo): a `# TODO: #182` marks the spot.
+- Links: `supabase/migrations/20261208090000_pos_sales_facts.sql`, `apps/api/src/mermia_api/pos/sales_facts.py`, `apps/api/src/mermia_api/pos/push_apply.py`, `apps/api/tests/pos/test_sales_facts_db.py`, issues #291, #162, #182.
 
 ### 2026-12-07 · The push keeps its own Idempotency-Key, with the mock's bounds
 

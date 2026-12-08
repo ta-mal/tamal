@@ -277,6 +277,25 @@ TM-121; the tables allow it. Two things the projection must handle: `sale_line.m
 `sale_ticket.staff_id` are foreign keys, so a line whose item the server does not know cannot be
 projected as it is, and an unknown waiter projects as null.
 
+Built in TM-291 (`20261208090000_pos_sales_facts.sql`, `mermia_api.pos.sales_facts`). After the
+push writes an order, `app.pos_project_order` writes its facts, in a savepoint of their own (a
+refused fact is logged at ERROR and never refuses the sale):
+
+- A `closed` order is a `paid` ticket, a `cancelled` one a `cancelled` ticket; an `open` order
+  (also reopened) and one merged into another have none, and lose any they had. The ticket's
+  `business_date` is the order's, so a late fact changes the ticket on the day the order was
+  opened, never on the day the fact arrived.
+- The discount is on the lines (their own plus their share of the order's), and the ticket's
+  `discount` is 0: the readers add the two, so a ticket day's line nets add up to its sales.
+- A superseded line is no fact. A voided line is `is_void`, worth its gross less its own
+  discount (what was voided). A reversed payment is no payment. A cancelled ticket is worth the
+  sum of its lines. `unit_price` is the line's `price` (modifiers are inside `net`).
+- Fact ids are `md5(tenant, kind, POS id)`: stable, so a re-push or a late fact rewrites the
+  same rows; `external_id` is the POS id. Only what differs is written, so projecting again
+  writes nothing, and nothing here takes a sync number.
+- A line whose menu item is unknown is left out (the ticket's total still counts it) until the
+  order's next push projects it again.
+
 ### 3.4 Who reads the POS tables
 
 - **A device never reaches the database.** `/v1/pos/*` checks the bearer token in the backend
@@ -513,7 +532,7 @@ What holds it together:
   device that pulls "everything after N" misses nothing.
 - **A reader of the database cannot act**: tokens are hashes, keys are derived or sealed (3.6).
 - Closed orders are copied into the existing sales facts (`sale_ticket`, `sale_line`,
-  `payment`) by the backend, so costing and reports work unchanged. That copy is not built yet.
+  `payment`) by the backend, so costing and reports work unchanged (TM-291, section 3.3).
 
 ## 4. ERP tables (owner: Arturo)
 
