@@ -56,6 +56,7 @@ def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
 
 
 def _drawer(payment: Payment, known: dict[UUID, Shift]) -> UUID:
+    # TODO: #385 bound the next-shift lookup as the server reads do, so no two reads disagree
     named = known.get(payment.shift_id)
     when = payment.created_at
     if named is None or named.close is None or when <= named.close.at:
@@ -95,6 +96,7 @@ def _counted(shift: Shift, payment: Payment, known: dict[UUID, Shift]) -> bool:
     return close is not None and payment.created_at <= close.at < payment.reversal.at
 
 
+# TODO: #386 "reversed is in no money" holds only for a reversal before its drawer's close
 def counted(shift: Shift, payment: Payment, shifts: Iterable[Shift]) -> bool:
     """Whether a payment is in `shift`'s money (since v0.10, #377): its drawer is the shift's
     (`drawer_of`, with `shifts` the location's others), and it is live, or it was taken by the
