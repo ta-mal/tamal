@@ -139,6 +139,27 @@ def test_a_day_cut_off_between_chunks_keeps_its_work_and_the_next_run_writes_not
     assert on_day(seen, DAY) == [] and again.tenants[rig.tenant].failed == 0
 
 
+def test_a_stop_request_ends_the_run_after_the_chunk_in_progress(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#355 with #352: a shutdown waits for one chunk, not the rest of a large day."""
+    first, second, third = sorted((refused(rig, monkeypatch, DAY) for _ in range(3)), key=_id)
+    stop = threading.Event()
+    real = sales_reproject.reproject_in
+
+    def then_stop(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
+        stop.set()  # the service shuts down while the day's first chunk runs
+        return real(conn, tenant_id, **kwargs)
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", then_stop)
+
+    result = reproject_job.heal(rig.conn, only=[rig.tenant], chunk=Chunk(orders=1), stop=stop)
+
+    run = result.tenants[rig.tenant]
+    assert [gap(rig, o.id) for o in (first, second, third)] == [None, "refused", "refused"]
+    assert (run.location_days, run.healed, run.failed, run.deferred >= 1) == (0, 1, 0, True)
+
+
 def test_a_day_that_never_heals_does_not_starve_an_older_one(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

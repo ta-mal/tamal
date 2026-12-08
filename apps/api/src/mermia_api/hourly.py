@@ -8,7 +8,9 @@ runs nothing (tests, local runs, the mock). Each job keeps its own database lock
 process or worker that also runs them does no harm: its run is skipped.
 
 A job that raises is logged at ERROR with its exception class only (a message can carry a
-connection string or a value) and the next job still runs; the next hour tries again.
+connection string or a value) and the next job still runs; the next hour tries again. Each job
+gets the thread's stop event and checks it between its steps, so a shutdown waits for one step,
+not a whole run (#355); the lifespan waits for it off the event loop.
 
 Jobs today: the POS sales-fact re-project (`mermia_api.pos.reproject_job.run_job`, on
 `MERMIA_DB_URL`, which must be a direct or session-mode URL).
@@ -31,7 +33,8 @@ STOP_WAIT_S = 30.0
 
 log = logging.getLogger(__name__)
 
-Job = Callable[[], object]
+Job = Callable[[threading.Event], object]
+"""Takes the stop event: set when the service shuts down, so the job ends after its step."""
 
 JOB_LOGGERS = (__name__, reproject_job.__name__)
 
@@ -94,9 +97,9 @@ class HourlyJobs:
         self._thread.start()
         log.info("hourly jobs started: %s", ", ".join(self.jobs))
 
-    # TODO: #355 stop() cannot interrupt a running job and blocks the event loop up to STOP_WAIT_S.
     def stop(self) -> None:
-        """Asks the thread to end and waits for the job it is running (at most STOP_WAIT_S)."""
+        """Asks the thread and its running job to end, and waits for the job's step in progress
+        (at most STOP_WAIT_S). It blocks: from async code, call it in a worker thread."""
         self._stopping.set()
         if self._thread is not None:
             self._thread.join(timeout=STOP_WAIT_S)
@@ -106,7 +109,7 @@ class HourlyJobs:
             if self._stopping.is_set():
                 return
             try:
-                job()
+                job(self._stopping)
             except Exception as error:  # the thread must outlive any job's failure
                 log.error("hourly job %s failed: %s", name, type(error).__name__)
 

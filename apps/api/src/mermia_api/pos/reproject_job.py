@@ -33,7 +33,9 @@ the reports until something re-projects it. This job does, for every tenant:
 Entry points: `heal(conn)` on an open service-role connection with no transaction open, and
 `run_job(db_url)`, the scheduled run (`mermia_api.hourly`), on its own connection as
 service_role, one run at a time (a session advisory lock: it needs a direct or session-mode URL,
-not the transaction pooler). CLI, exit 0 done or skipped, 1 a tenant failed, 2 bad arguments:
+not the transaction pooler). Both end after the chunk in progress once their stop event is set
+(the service shuts down, #355). CLI, exit 0 done or skipped, 1 a tenant failed, 2 bad
+arguments:
 
     uv run python -m mermia_api.pos.reproject_job [--today YYYY-MM-DD]
 """
@@ -45,6 +47,7 @@ import datetime as dt
 import logging
 import os
 import sys
+import threading
 import time
 from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
@@ -80,7 +83,7 @@ EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 log = logging.getLogger(__name__)
 
 Day = tuple[UUID, dt.date]  # (location, business date)
-Outcome = Literal["done", "busy", "failed"]
+Outcome = Literal["done", "busy", "stopped", "failed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +125,7 @@ class TenantHeal:
     stayed: int  # rows a re-project can change that are still listed after the run
     skipped: int  # rows left for a person, a date or the order's next change
     busy: int  # location-days stopped: a date change or an SR apply held the cut-over lock
-    deferred: int  # location-days past this run's cap, left to the next runs
+    deferred: int  # location-days past this run's cap or cut off by a shutdown: next runs
     failed: int  # location-days a chunk of which failed (logged, the rest retried next run)
     stuck: int  # refused, missing or stale rows on orders unchanged for over a day
     longest_hold_s: float = 0.0  # the longest one transaction held a location's sync lock
@@ -153,10 +156,13 @@ def heal(
     max_location_days: int = MAX_LOCATION_DAYS,
     chunk: Chunk | None = None,
     tried: Tried | None = None,
+    stop: threading.Event | None = None,
 ) -> HealResult:
     """Heal every tenant's facts (`only` narrows the tenants). `today` replaces every location's
     business today (`app.today`), as in tests or a rerun. `tried` is the memory of earlier runs
-    (none: newest first)."""
+    (none: newest first). Once `stop` is set (the service shuts down), the run ends after the
+    chunk in progress: the location-day it cut off and the rest count as deferred, and the
+    tenants not reached are left out of the result."""
     chunk = Chunk() if chunk is None else chunk
     if max_location_days < 1 or chunk.orders < 1 or not chunk.seconds > 0:
         raise ValueError("max_location_days and chunk.orders must be at least 1, seconds over 0")
@@ -165,8 +171,12 @@ def heal(
     tenants: dict[UUID, TenantHeal] = {}
     failed: dict[UUID, str] = {}
     for tenant in _tenants(conn, only):
+        if stop is not None and stop.is_set():
+            break
         try:
-            tenants[tenant] = _heal_tenant(conn, tenant, today, max_location_days, chunk, tried)
+            tenants[tenant] = _heal_tenant(
+                conn, tenant, today, max_location_days, chunk, tried, stop
+            )
         except Exception as error:  # one tenant's failure must not stop the others
             if conn.broken or conn.closed:
                 raise
@@ -176,27 +186,38 @@ def heal(
 
 
 def _heal_tenant(
-    conn: Conn, tenant: UUID, today: dt.date | None, cap: int, chunk: Chunk, tried: Tried
+    conn: Conn,
+    tenant: UUID,
+    today: dt.date | None,
+    cap: int,
+    chunk: Chunk,
+    tried: Tried,
+    stop: threading.Event | None,
 ) -> TenantHeal:
-    # TODO: #353 the list runs without app.today, so --today pins only the re-project.
-    listed = sales_reproject.gaps(conn, tenant)
+    with _transaction(conn, today):  # the list reads under the same date as the re-project
+        listed = sales_reproject.gaps_in(conn, tenant)
     days: dict[Day, list[Gap]] = {}
     for row in listed:
         if heals(row.reason):
             days.setdefault((row.location_id, row.business_date), []).append(row)
     skipped = len(listed) - sum(len(rows) for rows in days.values())
     order = tried.order(tenant, days)
-    still: dict[UUID, str] = {g.order_id: g.reason for d in order[cap:] for g in days[d]}
-    done = healed = busy = failed = 0
+    reached = min(cap, len(order))  # location-days this run gets to; the rest are deferred
+    still: dict[UUID, str] = {}
+    done = healed = busy = failed = cut = 0
     longest = 0.0
-    for location, day in order[:cap]:
+    for n, (location, day) in enumerate(order[:cap]):
+        if stop is not None and stop.is_set():  # the service shuts down: the rest wait (#355)
+            reached = n
+            break
         rows = days[(location, day)]
         tried.mark(tenant, (location, day))
-        outcome, held = _heal_day(conn, tenant, location, day, today, chunk)
+        outcome, held = _heal_day(conn, tenant, location, day, today, chunk, stop)
         longest = max(longest, held)
         done += outcome == "done"
         busy += outcome == "busy"
         failed += outcome == "failed"
+        cut += outcome == "stopped"  # cut off between chunks: deferred, the next loop ends
         after = _listed_after(conn, tenant, location, day, today)
         if after is None:  # unknown: the rows count as they were listed
             still.update({g.order_id: g.reason for g in rows})
@@ -209,6 +230,7 @@ def _heal_tenant(
                 still[g.order_id] = now
             else:  # now waits for a date, a person or the order (e.g. the date moved meanwhile)
                 skipped += 1
+    still.update({g.order_id: g.reason for d in order[reached:] for g in days[d]})
     stuck = _stuck(conn, tenant, today, [o for o, why in still.items() if why in ALERTED])
     run = TenantHeal(
         location_days=done,
@@ -216,7 +238,7 @@ def _heal_tenant(
         stayed=len(still),
         skipped=skipped,
         busy=busy,
-        deferred=max(0, len(order) - cap),
+        deferred=len(order) - reached + cut,
         failed=failed,
         stuck=stuck,
         longest_hold_s=longest,
@@ -248,12 +270,20 @@ def _tenants(conn: Conn, only: Collection[UUID] | None) -> list[UUID]:
 
 
 def _heal_day(
-    conn: Conn, tenant: UUID, location: UUID, day: dt.date, today: dt.date | None, chunk: Chunk
+    conn: Conn,
+    tenant: UUID,
+    location: UUID,
+    day: dt.date,
+    today: dt.date | None,
+    chunk: Chunk,
+    stop: threading.Event | None,
 ) -> tuple[Outcome, float]:
     """Re-projects every stored order of one location-day, a chunk a transaction (#352). Answers
     `done`, `busy` (a date change or an SR apply holds the cut-over lock: the rest of the day
-    waits for the next run) or `failed` (logged), and the longest a chunk held the sync lock.
-    The chunks committed before a `busy` or a `failed` stay: each order's re-project is whole."""
+    waits for the next run), `stopped` (`stop` was set: the service shuts down, #355, and the
+    rest of the day waits) or `failed` (logged), and the longest a chunk held the sync lock.
+    The chunks committed before a `busy`, `stopped` or `failed` stay: each order's re-project is
+    whole."""
     longest = 0.0
     try:
         # no lock here: an order a push adds meanwhile was projected by that push
@@ -261,14 +291,21 @@ def _heal_day(
             ids = _orders_of(conn, tenant, location, day)
         at = 0
         while at < len(ids):
+            if at and stop is not None and stop.is_set():  # between chunks, never inside one
+                return "stopped", longest
             with _transaction(conn, today):
                 if not _try_cutover_lock(conn, tenant, location):
                     return "busy", longest
                 began = chunk.clock()  # the first re-project takes the sync lock
                 end = min(at + chunk.orders, len(ids))
                 while at < end:
-                    sales_reproject.reproject_in(
-                        conn, tenant, order_id=ids[at], location_id=location, days=(day, day)
+                    sales_reproject.reproject_in(  # INFO: the job re-projects held orders hourly
+                        conn,
+                        tenant,
+                        order_id=ids[at],
+                        location_id=location,
+                        days=(day, day),
+                        held_level=logging.INFO,
                     )
                     at += 1
                     if chunk.clock() - began >= chunk.seconds:
@@ -354,12 +391,17 @@ def _transaction(conn: Conn, today: dt.date | None) -> Iterator[None]:
 
 
 def run_job(
-    db_url: str, *, today: dt.date | None = None, tried: Tried | None = None
+    db_url: str,
+    stop: threading.Event | None = None,
+    *,
+    today: dt.date | None = None,
+    tried: Tried | None = None,
 ) -> HealResult | None:
     """The scheduled run: every tenant, one run at a time; `tried` is the caller's memory of its
     earlier runs (`mermia_api.hourly` keeps one). None when another run holds the job lock.
-    Raises ServiceRoleError when the session cannot become service_role, and psycopg errors when
-    the database cannot be reached or the connection breaks."""
+    `stop` is the hourly thread's (`heal`'s). Raises ServiceRoleError when the session cannot
+    become service_role, and psycopg errors when the database cannot be reached or the
+    connection breaks."""
     start = time.perf_counter()
     with psycopg.connect(db_url, autocommit=False) as conn:
         try:
@@ -375,7 +417,7 @@ def run_job(
         if not (row and row[0]):
             log.warning("another pos sales re-project holds the job lock; skipping this run")
             return None
-        result = heal(conn, today=today, tried=tried)
+        result = heal(conn, today=today, tried=tried, stop=stop)
     log.info(
         "pos sales re-project on %s: %d tenants (%d failed), %d location-days, %d healed,"
         " %d stayed, %d stuck, %d busy, %d deferred, %d failed days, longest lock hold %.2fs,"
