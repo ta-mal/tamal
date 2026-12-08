@@ -17,11 +17,13 @@ the reports until something re-projects it. This job does, for every tenant:
   an older one out.
 - A location-day goes in chunks, one transaction each (#352): a transaction holds the location's
   sync lock (its pushes wait for it), so it commits after `Chunk.orders` orders or once it has
-  held the lock for `Chunk.seconds` (0.25 s), whichever comes first, well under a push's 10 s
-  lock wait. Each chunk first tries the location's cut-over lock (TM-316): when a date change or
-  an SR apply of the location holds it, the rest of the day waits for the next run (`busy`). A
-  chunk that fails (e.g. a push holds the sync lock past `LOCK_TIMEOUT`) is logged with its
-  SQLSTATE and the rest of the day is retried next run; the chunks before it stay committed.
+  held the lock for `Chunk.seconds` (0.25 s), whichever comes first (it stops before an order that
+  would pass it), well under a push's 10 s lock wait. A chunk lists and re-projects its orders
+  `LIST_ORDERS` a call and takes the sync lock once (#373). Each chunk first tries the location's
+  cut-over lock (TM-316): when a date change or an SR apply of the location holds it, the rest of
+  the day waits for the next run (`busy`). A chunk that fails (e.g. a push holds the sync lock
+  past `LOCK_TIMEOUT`) is logged with its SQLSTATE and the rest of the day is retried next run;
+  the chunks before it stay committed.
 - Idempotent: a re-project writes only what differs, and a healed row is no longer listed, so a
   run that finds nothing to heal writes nothing, and a day cut off between chunks is finished by
   the next run without writing the done orders again.
@@ -66,6 +68,11 @@ from mermia_api.pos.sales_reproject import BEFORE_CUTOVER, Conn, Gap
 MAX_LOCATION_DAYS = 24
 """Location-days a tenant re-projects per run: one day of one location's orders each."""
 CHUNK_ORDERS = 100
+LIST_ORDERS = 10
+"""Orders one call lists and re-projects (#373): the sync lock is taken once a transaction, so
+this only bounds how many stored documents are read ahead of the time check."""
+COMMIT_S = 0.005
+"""What a chunk leaves for its commit when it decides to take one more order."""
 CHUNK_SECONDS = 0.25
 """How long one transaction of the job holds a location's sync lock, at most (plus one order's
 re-project and the commit): far under a push's 10 s lock wait (`push_apply`). Locally a chunk
@@ -95,6 +102,24 @@ class Chunk:
     orders: int = CHUNK_ORDERS
     seconds: float = CHUNK_SECONDS
     clock: Callable[[], float] = field(default=time.perf_counter)
+
+
+class _Budget:
+    """A chunk's time: `more` is asked after each order and answers False once another order
+    (taken as 1.5 times the average one so far) and the commit (`COMMIT_S`) would take the
+    transaction past `chunk.seconds`, so the hold stays within it (the first order of a chunk
+    always runs). `over` stays set after that."""
+
+    def __init__(self, chunk: Chunk, began: float) -> None:
+        self._chunk, self._began = chunk, began
+        self.taken = 0
+        self.over = False
+
+    def more(self) -> bool:
+        self.taken += 1
+        spent = self._chunk.clock() - self._began
+        self.over = spent + 1.5 * spent / self.taken + COMMIT_S >= self._chunk.seconds
+        return not self.over
 
 
 class Tried:
@@ -313,20 +338,21 @@ def _heal_day(
                         return "busy", longest
                     began = chunk.clock()  # the first re-project takes the sync lock
                     end = min(at + chunk.orders, len(ids))
-                    while at < end:
-                        # TODO: #373 one call and two lock_sync upserts per order; list a chunk.
-                        sales_reproject.reproject_in(  # INFO: the job re-projects held hourly
+                    budget = _Budget(chunk, began)
+                    while at < end and not budget.over:
+                        # a few orders a call (#373): one list and, in this transaction, one lock
+                        batch = ids[at : min(at + LIST_ORDERS, end)]
+                        done = sales_reproject.reproject_in(  # INFO: held orders, hourly
                             conn,
                             tenant,
-                            order_id=ids[at],
+                            order_ids=batch,
                             location_id=location,
                             days=(day, day),
                             held_level=logging.INFO,
                             known_refused=known_refused,
+                            more=budget.more,
                         )
-                        at += 1
-                        if chunk.clock() - began >= chunk.seconds:
-                            break
+                        at += done.orders if done.cut else len(batch)
             finally:  # a chunk that fails counts too (#372): the commit or rollback let pushes in
                 if began is not None:
                     longest = max(longest, chunk.clock() - began)

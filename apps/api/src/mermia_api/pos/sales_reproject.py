@@ -16,12 +16,12 @@ projection that fails once would never be retried by itself. Nothing here loses 
   It writes only what differs, so running it on facts that already match writes nothing. It
   holds the sync lock of each location it reads until it commits (pushes of those locations
   wait), so keep each call to a few days. The hourly job (`reproject_job`, TM-313) runs it over
-  the gaps a re-project can heal, one order at a time, a few orders a transaction (#352).
+  the gaps a re-project can heal, a few orders a call and a few a transaction (#352, #373).
 """
 
 import datetime as dt
 import logging
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -80,6 +80,8 @@ class Reprojection:
     """The stored orders looked at."""
     held: dict[UUID, str]
     """The orders that still have a gap after the run, with its reason."""
+    cut: bool = False
+    """The call stopped before its last order (`reproject_in`'s `more` said so)."""
 
 
 def record(
@@ -157,16 +159,29 @@ def reproject_in(
     days: Days | None = None,
     held_level: int = logging.WARNING,
     known_refused: Collection[UUID] = (),
+    order_ids: Sequence[UUID] | None = None,
+    more: Callable[[], bool] | None = None,
 ) -> Reprojection:
     """`reproject` inside a transaction the caller opened with `backend`. `held_level` is
     `record`'s, for each order. A refusal of an order in `known_refused` (already refused before
-    this run) is logged at `held_level`, not ERROR: its first refusal was already logged (#369)."""
+    this run) is logged at `held_level`, not ERROR: its first refusal was already logged (#369).
+    `order_ids` lists exactly those orders in one call (instead of `order_id`, `location_id` and
+    `days`), under the sync lock taken once for the transaction (#373). `more` is asked after each
+    order: when it answers False the call stops there and `Reprojection.cut` says orders are left
+    (the caller takes them in its next call)."""
     held: dict[UUID, str] = {}
-    rows = conn.execute(
-        "select id, document from app.pos_sales_orders(%s, %s, %s, %s, %s)",
-        (tenant_id, order_id, location_id, *(days or (None, None))),
-    ).fetchall()
+    if order_ids is not None:
+        rows = conn.execute(
+            "select id, document from app.pos_sales_orders_of(%s, %s)", (tenant_id, list(order_ids))
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "select id, document from app.pos_sales_orders(%s, %s, %s, %s, %s)",
+            (tenant_id, order_id, location_id, *(days or (None, None))),
+        ).fetchall()
+    done = 0
     for stored_id, document in rows:
+        done += 1
         try:
             order = Order.model_validate_json(document)
         except ValidationError:  # stored before a limit of the contract existed
@@ -175,27 +190,29 @@ def reproject_in(
                 (tenant_id, stored_id, "the stored order is outside the contract's models"),
             )
             held[stored_id] = "refused"
-            continue
+        else:
 
-        def write(facts: TicketFacts | None, order: Order = order) -> str | None:
-            payload = None if facts is None else Jsonb(facts.as_json())
-            row = conn.execute(
-                "select app.pos_reproject_order(%s, %s, %s)", (tenant_id, order.id, payload)
-            ).fetchone()
-            assert row is not None
-            return None if row[0] is None else str(row[0])
+            def write(facts: TicketFacts | None, order: Order = order) -> str | None:
+                payload = None if facts is None else Jsonb(facts.as_json())
+                row = conn.execute(
+                    "select app.pos_reproject_order(%s, %s, %s)", (tenant_id, order.id, payload)
+                ).fetchone()
+                assert row is not None
+                return None if row[0] is None else str(row[0])
 
-        reason = record(
-            conn,
-            tenant_id,
-            order,
-            write,
-            held_level=held_level,
-            refused_level=held_level if order.id in known_refused else logging.ERROR,
-        )
-        if reason is not None:
-            held[order.id] = reason
-    return Reprojection(orders=len(rows), held=held)
+            reason = record(
+                conn,
+                tenant_id,
+                order,
+                write,
+                held_level=held_level,
+                refused_level=held_level if order.id in known_refused else logging.ERROR,
+            )
+            if reason is not None:
+                held[order.id] = reason
+        if more is not None and not more():
+            break
+    return Reprojection(orders=done, held=held, cut=done < len(rows))
 
 
 def gaps(

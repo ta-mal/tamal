@@ -120,6 +120,65 @@ def test_a_chunk_that_fails_after_a_long_hold_is_counted_in_the_longest_hold(
     assert result.longest_hold_s() == 7.0
 
 
+# --- #373: a chunk lists its orders in one call --------------------------------------------------
+
+
+def _calls(monkeypatch: pytest.MonkeyPatch) -> list[list[UUID]]:
+    """The order ids each `reproject_in` call of the job on DAY re-projected, in order."""
+    seen: list[list[UUID]] = []
+    real = sales_reproject.reproject_in
+
+    def spy(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
+        done = real(conn, tenant_id, **kwargs)
+        if kwargs["days"] == (DAY, DAY):
+            seen.append(
+                list(kwargs["order_ids"])[: done.orders] if done.cut else kwargs["order_ids"]
+            )
+        return done
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", spy)
+    return seen
+
+
+def test_a_chunk_re_projects_its_orders_in_calls_of_several_orders_not_one_call_each(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sick = [refused(rig, monkeypatch, DAY) for _ in range(12)]
+    seen = _calls(monkeypatch)
+
+    result = reproject_job.heal(rig.conn, only=[rig.tenant], chunk=Chunk(orders=100))
+
+    calls = [len(c) for c in seen]
+    assert calls == [reproject_job.LIST_ORDERS, 12 - reproject_job.LIST_ORDERS]
+    assert sorted(i for c in seen for i in c) == sorted(o.id for o in sick)  # each order once
+    assert result.tenants[rig.tenant].failed == 0
+    assert [gap(rig, o.id) for o in sick] == [None] * 12
+
+
+def test_a_chunk_ends_before_the_order_that_would_take_it_past_its_time(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sick = [refused(rig, monkeypatch, DAY) for _ in range(5)]
+    seen = _calls(monkeypatch)
+    now = [0.0]
+
+    def clock() -> float:
+        now[0] += 0.08  # every reading of the clock is 0.08 s later
+        return now[0]
+
+    # Each reading is 0.08 s later: after the first order the hold is 0.08 s and the next (1.5
+    # times as long, plus the commit) would end near 0.2 s, so it runs; after the second the hold
+    # is 0.16 s and a third would pass 0.25 s, so the chunk ends with two orders. (Stopping only
+    # once 0.25 s is passed would take four.)
+    result = reproject_job.heal(
+        rig.conn, only=[rig.tenant], chunk=Chunk(orders=100, seconds=0.25, clock=clock)
+    )
+
+    assert [len(c) for c in seen] == [2, 2, 1]
+    assert result.tenants[rig.tenant].failed == 0
+    assert [gap(rig, o.id) for o in sick] == [None] * 5
+
+
 # --- #370: a run a shutdown cut short says so ----------------------------------------------------
 
 

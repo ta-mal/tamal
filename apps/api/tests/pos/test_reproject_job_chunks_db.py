@@ -117,7 +117,7 @@ def test_a_day_cut_off_between_chunks_keeps_its_work_and_the_next_run_writes_not
     real = sales_reproject.reproject_in
 
     def cut(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
-        if kwargs["order_id"] == second.id:
+        if second.id in kwargs["order_ids"]:
             raise psycopg.errors.LockNotAvailable("a push holds the location")
         return real(conn, tenant_id, **kwargs)
 
