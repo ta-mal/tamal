@@ -147,6 +147,7 @@ class _Caller:
     role: Role
     pin: bool
 
+    # TODO: #346 answer the real API's shipped rules (ownerdate), with an own-hold example row
     @property
     def may_act(self) -> bool:
         """Today's rule on main: an owner, admin or manager, with their own account."""

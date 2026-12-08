@@ -7,6 +7,7 @@ cashier. Held, merged-away and plain orders are pushed through the push rig."""
 import datetime as dt
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -124,11 +125,63 @@ class Review:
         rig.push(tablet, orders=[out])
         return out, held_seq(rig, a.id)
 
-    def linked_staff(self, user: UUID) -> UUID:
-        """A POS person of `here` linked to the account `user` (their own PIN on a tablet)."""
-        person = self.rig.person("manager")
+    def permission_held(
+        self, day: dt.date = DAY, *, discount_by: UUID | None = None, on_line: bool = False
+    ) -> tuple[p.Order, int]:
+        """A paid order of `here`, every act PIN-proven, reopened by a waiter without
+        `pos.reopen`: held `permission_missing`, its clean ticket kept. With `discount_by`, that
+        person gave a 10 % discount on the order (`on_line`: on its first line) before it was
+        paid, and did nothing else on it."""
+        rig = self.rig
+        tablet = rig.device()
+        cashier, waiter = rig.person("cashier"), rig.person("waiter")
+        when = on(day)
+        order = paid_order(rig, tablet, cashier, when, 2800, 4500)
+        if discount_by is not None:
+            off = p.Discount(
+                kind=p.DiscountKind.percent, percent=Decimal("10"), reason_code="promo",
+                at=when + dt.timedelta(minutes=5), by=discount_by,
+            )  # fmt: skip
+            if on_line:
+                first = order.lines[0].model_copy(update={"discount": off})
+                order = edited(order, lines=[first, *order.lines[1:]])
+            else:
+                order = edited(order, discount=off)
+            pay = order.payments[0].model_copy(update={"amount": order.totals.total})
+            order = edited(order, payments=[pay])
+        rig.prove = True
+        rig.push(tablet, orders=[order])
+        later = on(day, 18)
+        reopen = p.OrderEvent(
+            id=uuid4(), kind=p.OrderEventKind.reopened, at=later, by=waiter, device_id=tablet
+        )
+        reopened = edited(
+            order, status=p.OrderStatus.open, reopen_count=1, events=[*order.events, reopen]
+        )
+        rig.push(tablet, orders=[reopened])
+        return reopened, held_seq(rig, order.id)
+
+    def linked_staff(self, user: UUID, location: UUID | None = None) -> UUID:
+        """A POS person linked to the account `user` (their own PIN on a tablet), at `location`
+        (here by default)."""
+        person = self.rig.person("manager", linked=location is None)
+        if location is not None:
+            self.admin.execute(
+                "insert into public.staff_location (tenant_id, staff_id, location_id)"
+                " values (%s, %s, %s)",
+                (self.rig.tenant, person, location),
+            )
         self.admin.execute("update public.staff set user_id = %s where id = %s", (user, person))
         return person
+
+    def audits(self, action: str, entity: UUID) -> list[tuple[Any, ...]]:
+        """(actor, before, after) of each audit row of `action` on `entity`, oldest first."""
+        rows = self.admin.execute(
+            """select actor_user_id, before, after from public.audit_log
+               where tenant_id = %s and action = %s and entity_id = %s order by ts, id""",
+            (self.rig.tenant, action, entity),
+        ).fetchall()
+        return [tuple(r) for r in rows]
 
     # Cleanup -----------------------------------------------------------------------------------
 

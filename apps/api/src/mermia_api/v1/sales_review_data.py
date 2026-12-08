@@ -34,7 +34,8 @@ left join lateral (
   select t.total from public.sale_ticket t
   join public.source so
     on so.tenant_id = t.tenant_id and so.id = t.source_id and so.kind = 'mermia_pos'
-  where t.tenant_id = %(tenant)s and t.external_id = g.order_id::text
+  where t.tenant_id = %(tenant)s and t.location_id = g.location_id
+    and t.external_id = g.order_id::text
 ) t on true
 where g.location_id = any(%(scope)s)
   and (%(before)s or g.reason <> 'before cut-over')
@@ -79,6 +80,9 @@ def rows(
     limit: int = 1000,
 ) -> list[s.SalesReviewItem]:
     """The reconcile rows of the caller's locations, by business date then order id."""
+    # TODO: #348 find the ticket by `app.pos_sales_fact_id` (needs a grant to service_role)
+    if location is None and len(scope) == 1:
+        location = scope[0]  # the reconcile then computes that one location only
     found = conn.execute(
         _ROWS,
         {
@@ -95,21 +99,21 @@ def rows(
         },
     ).fetchall()
     held = [r[0] for r in found if r[3].startswith(HELD)]
-    took = (
-        sales_rules.took_part(conn, who.tenant_id, who.user_id, held)
-        if sales_rules.needs_took_part(who.role)
-        else set()
+    own = (
+        sales_rules.own_holds(conn, who.tenant_id, who.user_id, held)
+        if sales_rules.needs_own_check(who.role)
+        else {}
     )
-    return [_item(r, who, r[0] in took) for r in found]
+    return [_item(r, who, own.get(r[0])) for r in found]
 
 
-def _item(r: tuple[Any, ...], who: Who, caused: bool) -> s.SalesReviewItem:
+def _item(r: tuple[Any, ...], who: Who, own: sales_rules.Refusal | None) -> s.SalesReviewItem:
     reason, cause = reason_of(r[3])
     action = s.ACTION_OF.get(reason)
     refusal = (
         None
         if action is None
-        else sales_rules.act_refusal(who.role, pin=who.pin, action=action, caused=caused)
+        else sales_rules.act_refusal(who.role, pin=who.pin, action=action, own=own)
     )
     merge = cause is s.HoldCause.merged_into or reason is s.ReviewReason.merged_away
     return s.SalesReviewItem(

@@ -6,9 +6,11 @@ no Tamal start date count?"). Each is one constant below, set to the stricter an
 route reads it only through this module, so his answer is a one-line change:
 
 1. `WHO_MAY`. `ownerdate`: an owner or admin clears any hold and sets the date; a manager clears
-   holds of their locations except one they caused (they took part in the order), and never sets
-   the date. `managersall`: an owner, admin or manager of the location does all of it (the
-   database's own check, `app.pos_sales_approver`, which still guards every write).
+   holds of their locations except one they caused (they took part in the order) or one where
+   that can't be known (`own_holds`: an unproven PIN behind it, or no staff row of theirs linked
+   at the location, which is every manager until #157), and never sets the date. `managersall`:
+   an owner, admin or manager of the location does all of it (the database's own check,
+   `app.pos_sales_approver`, which still guards every write).
 2. `NO_DATE`. `warn`: a location with no date counts no POS sale (`not_set`, with a warning).
    `autostart`: its POS sales count from its first pairing (`from_first_pairing`). The database
    counts POS sales from a `pos_sales_cutover` row only, so under `autostart` pairing the
@@ -20,6 +22,7 @@ under either answer. A PIN session never acts: an approval needs the person's ow
 """
 
 import datetime as dt
+import logging
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -27,10 +30,15 @@ from uuid import UUID
 
 import psycopg
 from psycopg.types.json import Jsonb
+from pydantic import ValidationError
 
 from tamal_contracts import sales_review as s
 from tamal_contracts.common import ErrorCode
 from tamal_contracts.permissions import Role
+from tamal_contracts.pos import Order
+from tamal_pos_core.flags import order_staff
+
+log = logging.getLogger(__name__)
 
 Conn = psycopg.Connection[Any]
 
@@ -83,8 +91,30 @@ ROLE_NOT_ALLOWED = Refusal(
 OWN_HOLD = Refusal(
     ErrorCode.cannot_clear_own_hold,
     "the hold came from a change the caller took part in",
+    # TODO: #347 the contract's reworded line ("una venta en la que participaste")
     s.CANNOT_CLEAR_OWN_ES,
     "own_hold",
+)
+# TODO: #347 move these two lines into the contract (tamal_contracts.sales_review).
+UNVERIFIED_ES = (
+    "No podemos confirmar quién hizo este cambio. Pide al dueño o a un administrador que lo "
+    "apruebe."
+)
+UNLINKED_ES = (
+    "No podemos confirmar si participaste en esta venta: tu cuenta todavía no está vinculada a "
+    "tu PIN de esta sucursal. Pide al dueño o a un administrador que la libere."
+)
+UNVERIFIED = Refusal(
+    ErrorCode.cannot_clear_own_hold,
+    "no PIN proves who did a change behind the hold: only an owner or admin clears it",
+    UNVERIFIED_ES,
+    "unverified",
+)
+UNLINKED = Refusal(
+    ErrorCode.cannot_clear_own_hold,
+    "the caller's account has no staff row at this location: taking part can't be ruled out",
+    UNLINKED_ES,
+    "unlinked",
 )
 DATE_OWNER_ONLY = Refusal(
     ErrorCode.role_not_allowed,
@@ -94,9 +124,12 @@ DATE_OWNER_ONLY = Refusal(
 )
 
 
-def act_refusal(role: Role, *, pin: bool, action: s.ReviewAction, caused: bool) -> Refusal | None:
+def act_refusal(
+    role: Role, *, pin: bool, action: s.ReviewAction, own: Refusal | None = None
+) -> Refusal | None:
     """Why this caller may not clear or acknowledge a row of a location in their scope (None:
-    they may). `caused`: they took part in the order (`took_part`)."""
+    they may). `own`: why the hold may be theirs (`own_holds`), which stops a manager under
+    `ownerdate` only."""
     if pin:
         return ACCOUNT_NEEDED
     if role not in APPROVERS:
@@ -105,9 +138,9 @@ def act_refusal(role: Role, *, pin: bool, action: s.ReviewAction, caused: bool) 
         action is s.ReviewAction.clear
         and WHO_MAY is WhoMay.ownerdate
         and role is Role.manager
-        and caused
+        and own is not None
     ):
-        return OWN_HOLD
+        return own
     return None
 
 
@@ -120,43 +153,69 @@ def set_refusal(role: Role, *, pin: bool) -> Refusal | None:
     return DATE_OWNER_ONLY if role in APPROVERS else ROLE_NOT_ALLOWED
 
 
-def needs_took_part(role: Role) -> bool:
-    """Whether the list must know which held orders the caller took part in."""
+def needs_own_check(role: Role) -> bool:
+    """Whether a held order's clear needs `own_holds` for this caller."""
     return WHO_MAY is WhoMay.ownerdate and role is Role.manager
 
 
-TOOK_PART = """
-with mine as (
-  select st.id from public.staff st where st.tenant_id = %(tenant)s and st.user_id = %(user)s
-)
-select o.id from public.pos_order o
-where o.tenant_id = %(tenant)s and o.id = any(%(orders)s)
-  and (o.opened_by in (select id from mine) or o.assigned_to in (select id from mine)
-    or exists (select 1 from public.pos_order_line l
-               where l.tenant_id = o.tenant_id and l.order_id = o.id
-                 and (l.created_by in (select id from mine) or l.void_by in (select id from mine)
-                      or l.void_authorized_by in (select id from mine)))
-    or exists (select 1 from public.pos_payment y
-               where y.tenant_id = o.tenant_id and y.order_id = o.id
-                 and (y.created_by in (select id from mine)
-                      or y.reversal_by in (select id from mine)
-                      or y.reversal_authorized_by in (select id from mine)))
-    or exists (select 1 from public.pos_order_event e
-               where e.tenant_id = o.tenant_id and e.order_id = o.id
-                 and (e.by in (select id from mine) or e.authorized_by in (select id from mine))))
+MINE = "select st.id from public.staff st where st.tenant_id = %(tenant)s and st.user_id = %(user)s"
+"""The caller's POS staff rows. `staff.user_id` is the only link from an account to them."""
+HELD_ORDERS = """
+select o.id, 'identity_unverified' = any(o.flags), app.pos_order_document(o.tenant_id, o.id)::text,
+       exists (select 1 from public.staff st
+               join public.staff_location sl on sl.tenant_id = st.tenant_id and sl.staff_id = st.id
+               where st.tenant_id = o.tenant_id and st.user_id = %(user)s
+                 and sl.location_id = o.location_id)
+from public.pos_order o where o.tenant_id = %(tenant)s and o.id = any(%(orders)s)
 """
+"""Per order: whether an unproven PIN holds it (the flag `app.pos_sales_hold` reads), the order as
+the push stores it, and whether the caller has a staff row linked at its location."""
 
 
-def took_part(conn: Conn, tenant_id: UUID, user_id: UUID, orders: list[UUID]) -> set[UUID]:
-    """The orders among `orders` that a staff member linked to `user_id` opened, served, sold
-    on, voided, took or reversed a payment of, or authorized any of it on. Under `ownerdate`
-    a manager may not clear their holds: "the hold they caused" is read as "an order they
-    worked on", which never lets a manager clear their own flagged change. Runs as the backend
-    (the caller's transaction must be in `service_role`)."""
+def own_holds(
+    conn: Conn, tenant_id: UUID, user_id: UUID, orders: list[UUID]
+) -> dict[UUID, Refusal]:
+    """The held orders among `orders` that a manager may not clear under `ownerdate`, and why.
+    "A hold they caused" is read as "an order they took part in": a staff row linked to their
+    account is one of the people the order names (`order_staff`, the list the flags that hold it
+    read: opening, serving, selling, discounts, voids, payments and their reversals, events, and
+    who authorized any of them). It fails safe where that can't be known:
+    - an unproven PIN holds it (`identity_unverified`): who did the change is unknown, so only an
+      owner or admin clears it;
+    - the caller has no staff row linked at the order's location: whether they took part is
+      unknown.
+    Runs as the backend (the caller's transaction must be in `service_role`)."""
     if not orders:
-        return set()
-    rows = conn.execute(TOOK_PART, {"tenant": tenant_id, "user": user_id, "orders": orders})
-    return {r[0] for r in rows.fetchall()}
+        return {}
+    args = {"tenant": tenant_id, "user": user_id, "orders": orders}
+    # TODO: #157 nothing sets staff.user_id until the staff API links accounts to staff rows:
+    # until then every manager is `unlinked` here, so only an owner or admin clears a hold.
+    mine = {r[0] for r in conn.execute(MINE, args).fetchall()}
+    found: dict[UUID, Refusal] = {}
+    for order_id, unverified, document, linked in conn.execute(HELD_ORDERS, args).fetchall():
+        why = _why_own(order_id, mine, document, unverified=unverified, linked=linked)
+        if why is not None:
+            found[order_id] = why
+    return found
+
+
+def _why_own(
+    order_id: UUID, mine: set[UUID], document: str | None, *, unverified: bool, linked: bool
+) -> Refusal | None:
+    try:
+        named = set(order_staff(Order.model_validate_json(document or "")))
+    except ValidationError:
+        log.error(
+            "sales review: stored order %s is outside the contract: owner clears it", order_id
+        )
+        return UNVERIFIED
+    if named & mine:
+        return OWN_HOLD
+    if unverified:
+        return UNVERIFIED
+    if not linked:
+        return UNLINKED
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,6 +281,8 @@ def start_on_pairing(conn: Conn, tenant_id: UUID, location_id: UUID) -> dt.date 
     sales are loaded on that day or later. Answers the date it wrote, with an audit row."""
     if NO_DATE is not NoDate.autostart:
         return None
+    # As `app.pos_sales_set_cutover` does: an SR batch applying meanwhile sees this date.
+    conn.execute("select app.lock_sync(%s, %s)", (tenant_id, location_id))
     first = one_date(conn, FIRST_PAIRED_ON, tenant_id, location_id)
     if (
         first is None

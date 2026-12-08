@@ -29,26 +29,30 @@ def no_date(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_a_pin_session_never_acts(who: WhoMay) -> None:
     for role in Role:
-        assert r.act_refusal(role, pin=True, action=CLEAR, caused=False) is r.ACCOUNT_NEEDED
+        assert r.act_refusal(role, pin=True, action=CLEAR, own=None) is r.ACCOUNT_NEEDED
         assert r.set_refusal(role, pin=True) is r.ACCOUNT_NEEDED
     assert r.ACCOUNT_NEEDED.code is ErrorCode.forbidden
 
 
 def test_only_owner_admin_and_manager_act(who: WhoMay) -> None:
     for role in (Role.support, Role.cashier, Role.waiter, Role.kitchen):
-        assert r.act_refusal(role, pin=False, action=ACK, caused=False) is r.ROLE_NOT_ALLOWED
+        assert r.act_refusal(role, pin=False, action=ACK, own=None) is r.ROLE_NOT_ALLOWED
         assert r.set_refusal(role, pin=False) is r.ROLE_NOT_ALLOWED
     for role in (Role.owner, Role.admin, Role.manager):
-        assert r.act_refusal(role, pin=False, action=ACK, caused=True) is None
+        assert r.act_refusal(role, pin=False, action=ACK, own=r.OWN_HOLD) is None
 
 
-def test_who_may_clear_a_hold_the_manager_worked_on(who: WhoMay) -> None:
-    mine = r.act_refusal(Role.manager, pin=False, action=CLEAR, caused=True)
-    assert mine is (r.OWN_HOLD if who is WhoMay.ownerdate else None)
-    assert r.act_refusal(Role.manager, pin=False, action=CLEAR, caused=False) is None
-    assert r.act_refusal(Role.owner, pin=False, action=CLEAR, caused=True) is None
-    assert r.needs_took_part(Role.manager) is (who is WhoMay.ownerdate)
-    assert r.needs_took_part(Role.owner) is False
+@pytest.mark.parametrize("why", ["OWN_HOLD", "UNVERIFIED", "UNLINKED"])
+def test_who_may_clear_a_hold_the_manager_may_have_caused(who: WhoMay, why: str) -> None:
+    own = getattr(r, why)
+    assert own.code is ErrorCode.cannot_clear_own_hold
+    mine = r.act_refusal(Role.manager, pin=False, action=CLEAR, own=own)
+    assert mine is (own if who is WhoMay.ownerdate else None)
+    assert r.act_refusal(Role.manager, pin=False, action=CLEAR, own=None) is None
+    assert r.act_refusal(Role.owner, pin=False, action=CLEAR, own=own) is None
+    assert r.act_refusal(Role.admin, pin=False, action=CLEAR, own=own) is None
+    assert r.needs_own_check(Role.manager) is (who is WhoMay.ownerdate)
+    assert r.needs_own_check(Role.owner) is r.needs_own_check(Role.admin) is False
 
 
 def test_who_may_set_the_date(who: WhoMay) -> None:
@@ -79,3 +83,27 @@ def test_what_a_removed_date_leaves(no_date: NoDate) -> None:
     assert r.removal_target(D, D - dt.timedelta(days=1)) == (D if auto else None)
     assert r.removal_target(D, D) is None  # SR already counts that day
     assert r.removal_target(None, None) is None  # no tablet paired yet
+
+
+class _Recorder:
+    """A connection that records what it is asked and finds nothing."""
+
+    def __init__(self) -> None:
+        self.sql: list[str] = []
+
+    def execute(self, sql: str, *args: object) -> "_Recorder":
+        self.sql.append(sql)
+        return self
+
+    def fetchone(self) -> None:
+        return None
+
+
+def test_autostart_takes_the_locations_sync_lock_before_it_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """As `app.pos_sales_set_cutover` does, so an SR batch applying meanwhile sees the date."""
+    monkeypatch.setattr(r, "NO_DATE", NoDate.autostart)
+    conn = _Recorder()
+    assert r.start_on_pairing(conn, uuid4(), uuid4()) is None  # type: ignore[arg-type]
+    assert "app.lock_sync" in conn.sql[0]

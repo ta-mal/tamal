@@ -16,8 +16,11 @@ from fastapi.testclient import TestClient
 from mermia_api.pos import sales_rules
 from mermia_api.v1 import sales_review as real
 from mermia_api.v1.errors import ApiError
+from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
+from tamal_mock_api import sales_review as mock_review
 from tamal_mock_api.app import app as mock_app
+from tamal_mock_api.kit import ApiError as MockError
 from tamal_mock_api.sales_review import REVIEW, SR_SALES_UNTIL
 
 OWNER = {"Authorization": "Bearer mock-owner"}
@@ -59,6 +62,17 @@ def test_clear_and_acknowledge_refuse_as_the_mock_does(mock: TestClient) -> None
     assert said(role) == ours("forbidden")
     r = sales_rules.ROLE_NOT_ALLOWED
     assert said(role) == (403, r.code.value, r.message, r.message_es)
+
+
+def test_a_pin_session_is_refused_as_the_mock_does() -> None:
+    """The mock has no PIN token for this module's example rows, so its refusal is asked
+    directly (the real one is `sales_rules.ACCOUNT_NEEDED`)."""
+    with pytest.raises(MockError) as refused:
+        mock_review._refuse_role(mock_review._Caller(role=Role.manager, pin=True))
+    e, r = refused.value.body.error, sales_rules.ACCOUNT_NEEDED
+    assert (refused.value.status, e.code, e.message, e.message_es) == (
+        403, r.code, r.message, r.message_es,
+    )  # fmt: skip
 
 
 def test_the_start_date_refuses_as_the_mock_does(mock: TestClient) -> None:

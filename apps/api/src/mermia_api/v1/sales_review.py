@@ -189,18 +189,20 @@ def _decide(
     def run() -> BaseModel:
         with _backend(s_):
             conn = s_.conn
-            if data.order_location(conn, who.tenant_id, order_id) not in scope:
+            location = data.order_location(conn, who.tenant_id, order_id)
+            if location is None or location not in scope:
                 raise not_found("order")
-            first = sales_rules.act_refusal(who.role, pin=who.pin, action=action, caused=False)
+            first = sales_rules.act_refusal(who.role, pin=who.pin, action=action)
             if first is not None:
                 raise refuse(first)
-            if (
-                action is s.ReviewAction.clear
-                and sales_rules.needs_took_part(who.role)
-                and data.held_at(conn, who.tenant_id, order_id, body.change_seq)
-                and sales_rules.took_part(conn, who.tenant_id, who.user_id, [order_id])
-            ):
-                raise refuse(sales_rules.OWN_HOLD)
+            if action is s.ReviewAction.clear and sales_rules.needs_own_check(who.role):
+                # The clear's own lock, taken first: no push changes the hold or who took part
+                # between this check and the clear (busy: 503).
+                conn.execute("select app.lock_sync(%s, %s)", (who.tenant_id, location))
+                if data.held_at(conn, who.tenant_id, order_id, body.change_seq):
+                    own = sales_rules.own_holds(conn, who.tenant_id, who.user_id, [order_id])
+                    if order_id in own:
+                        raise refuse(own[order_id])
             do = (
                 sales_approvals.clear_hold_in if action is s.ReviewAction.clear
                 else sales_approvals.acknowledge_in

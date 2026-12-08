@@ -44,7 +44,8 @@ def test_ownerdate_a_manager_never_clears_a_hold_on_an_order_they_worked_on(
     review: Review,
 ) -> None:
     mine, mine_seq = review.held(by=review.linked_staff(LUPITA))
-    theirs, theirs_seq = review.held(DAY + dt.timedelta(days=1))
+    # not `identity_unverified`, which is an owner's or admin's (test_sales_review_own_hold_db)
+    theirs, theirs_seq = review.permission_held(DAY + dt.timedelta(days=1))
     rows = review.rows(LUPITA)
     assert (rows[mine.id]["can_act"], rows[mine.id]["cannot_act_es"]) == (
         False, s.CANNOT_CLEAR_OWN_ES,
