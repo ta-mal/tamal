@@ -64,6 +64,7 @@ class Gap:
     business_date: dt.date
     reason: str
     """`refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `payments_differ`,
+    `merged_away` (an emptied merged-away order whose ticket keeps its voids; TM-333),
     `before cut-over`, `held: <flag>` (permission_missing, sync_conflict, identity_unverified or
     merged_into), `missing` or `stale`."""
     detail: str
@@ -183,6 +184,7 @@ def gaps(
 ) -> list[Gap]:
     """The reconcile: the tenant's stored orders whose facts are held, refused, not whole,
     missing or stale, by business date."""
+    # TODO: #338 `merged_away` (and `payments_differ`) rows never clear; filter or acknowledge them.
     with backend(conn):
         rows = conn.execute(
             "select order_id, location_id, business_date, reason, detail, change_seq"

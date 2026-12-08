@@ -305,7 +305,11 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   order at that version (kept in `pos_sales_hold_clear`) and re-projects it. Its next change, if
   still flagged, is held again.
 - A `closed` order is a `paid` ticket, a `cancelled` one a `cancelled` ticket; an `open` order
-  (also reopened) and an empty one merged into another have none, and lose any they had. The ticket's
+  (also reopened) has none, and loses any it had. An empty order merged into another (no live
+  line or payment) has none if it was merged while open (its `closed_at` is after its
+  `merged_out` event); if it was closed or cancelled before the merge (or has no `merged_out`
+  event), it has a ticket as the order stands (its voided lines, no sale, no payment), however
+  many pushes brought it, and the gap says `merged_away` (TM-333). The ticket's
   `business_date` is the order's, so a late fact changes the ticket on the day the order was
   opened, never on the day the fact arrived.
 - The discount is on the lines (their own plus their share of the order's), and the ticket's
