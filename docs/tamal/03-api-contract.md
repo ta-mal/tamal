@@ -1,7 +1,8 @@
-# 03 - Tamal API contract (v0.5)
+# 03 - Tamal API contract (v0.6)
 
-Date: 2026-12-02. Status: **proposed, v0.5** (`API_VERSION` 0.5.0; v0.5, 2026-12-08: a device
-pairs by scanning a QR, section 5.8). The POS half was drafted
+Date: 2026-12-02. Status: **proposed, v0.6** (`API_VERSION` 0.6.0; v0.5, 2026-12-08: a device
+pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
+POS sales and sets each location's Tamal start date, section 5.9). The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
 
@@ -11,7 +12,8 @@ that does not pass the models comes back `rejected` with code `invalid` while th
 merged (section 5.2); sync cursors, a snapshot for a device that starts in the middle of a
 shift, and a pull that carries a changed location (section 5.5); what printing needs (section
 5.6); who did it on a shared device, proven by the PIN typed (section 5.7); pairing (section
-5.8). Every whole number of a POS document that is not money stops at 9,999 (section 4).
+5.8); held sales and the Tamal start date (section 5.9). Every whole number of a POS document
+that is not money stops at 9,999 (section 4).
 
 | What | Where |
 |---|---|
@@ -106,6 +108,8 @@ tenant's row answers `404`, not `403`.
 | 401 | `device_revoked` | The device was un-paired |
 | 401 | `session_expired` | The PIN session token ran out, or the PIN session is over |
 | 403 | `forbidden` | Missing permission |
+| 403 | `role_not_allowed` | The role may not do this at this location (section 5.9) |
+| 403 | `cannot_clear_own_hold` | The held sale came from the caller's own change (section 5.9) |
 | 404 | `not_found` | Not there, or not yours |
 | 404 | `pairing_code_invalid` | No such pairing code |
 | 409 | `version_conflict` | You sent a `version` that is no longer current |
@@ -113,6 +117,8 @@ tenant's row answers `404`, not `403`.
 | 409 | `idempotency_conflict` | Same `Idempotency-Key`, different body (for a push: different documents) |
 | 409 | `pairing_code_used` | Another device already paired with this code |
 | 409 | `device_id_taken` | This device id is paired to another location or restaurant |
+| 409 | `not_held`, `not_informational` | Nothing to clear or acknowledge on that row now (section 5.9) |
+| 409 | `sr_sales_on_or_after`, `held_sales_in_range`, `too_many_orders` | The Tamal start date cannot move there (section 5.9) |
 | 410 | `pairing_code_expired` | The pairing code is too old |
 | 402 | `plan_limit_reached` | The plan's photo captures for the month are used up |
 | 413 | `payload_too_large` | A push over 1 MiB (section 5.2) |
@@ -187,6 +193,17 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/orders/{id}` | Read an order with its full trail | `reports.read` |
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
 | GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` |
+
+**Sales review** (section 5.9; the writes also follow the approval rule there)
+
+| Method | Path | What it does | Needs |
+|---|---|---|---|
+| GET | `/v1/sales/review` | POS sales held or not whole, to review | `reports.read` |
+| POST | `/v1/sales/review/{order_id}/clear` | Clear a held sale | `reports.read` + rule |
+| POST | `/v1/sales/review/{order_id}/acknowledge` | Mark a merged-away order as seen | `reports.read` + rule |
+| GET | `/v1/sales/cutovers` | Every location's Tamal start date | `reports.read` |
+| GET | `/v1/sales/cutovers/{location_id}` | Read a location's Tamal start date | `reports.read` |
+| PUT | `/v1/sales/cutovers/{location_id}` | Set, move or remove a location's Tamal start date | `reports.read` + rule |
 
 **Menu**
 
@@ -1147,6 +1164,84 @@ device stays in `GET /v1/devices` with `revoked_at` until then.
 `api_version`, `min_app_version` and `server_time`: enough for "does the server answer", for
 "must I update", and to notice a clock that is far off before selling with it.
 
+### 5.9 Held sales and the Tamal start date
+
+Since v0.6 (#312). A closed POS order becomes sales facts, the rows every report reads
+(`docs/decisions/pos-sync.md`). Two things keep a sale out of them on purpose, and the back
+office handles both. Models: `tamal_contracts.sales_review`.
+
+**Held sales.** An order whose change was flagged `permission_missing`, `sync_conflict` or
+`identity_unverified`, or merged into another while it still had lines or payments, keeps its
+last clean facts (none for a new order) until a person clears it. `GET /v1/sales/review` lists
+those rows with the rest of the reconcile, by business date, filtered by `location_id`,
+`start` and `end`. Each row (`SalesReviewItem`) says:
+
+- why it is there: `reason` (`held`, `merged_away`, `payments_differ`, `unknown_item`,
+  `refused`, `out_of_window`, `out_of_bounds`, `missing`, `stale`, `before_cutover`),
+  `held_because` for a hold, and `why_es`, a plain Spanish line for the screen;
+- the money: `total` and `paid` now, and `counted_total`, what the reports count for it today
+  (null: nothing);
+- `change_seq`, the version of the order the person is looking at;
+- `action`: `clear` for `held`, `acknowledge` for `merged_away`, null for every other reason
+  (a re-project, a push or support fixes those, never a click);
+- `can_act` and, when false, `cannot_act_es`: whether this caller may take the action. The
+  server works it out per row, so the app never copies the approval rule.
+
+`before_cutover` rows are left out unless `include_before_cutover=true`: with no start date
+every POS sale of the location is one.
+
+`POST /v1/sales/review/{order_id}/clear` with `{"change_seq": n}` approves the order as the
+person saw it and counts its sales as the order is now. If the order changed since the list
+showed it, the answer is `409 version_conflict` and nothing is approved: show it again. The
+order's next flagged change is held again. `POST .../acknowledge` does the same for a
+`merged_away` row: the list leaves it out until the order changes again, and no sale changes.
+Both answer `SalesReviewResult` (`outcome`, and `still_listed` when the order still has a row,
+for example `payments_differ` after a clearance). Both take an `Idempotency-Key`, so a retry
+after a lost answer gets the first answer instead of `409 not_held`. Both write an audit row,
+refusals too.
+
+**The Tamal start date** (cut-over date). Before it a location's Soft Restaurant data counts;
+from it on, its Tamal sales do. `GET /v1/sales/cutovers` lists every location's
+`LocationCutover`; `GET /v1/sales/cutovers/{location_id}` reads one. It says `status`,
+`cutover_date` (the date a person set), `pos_counts_from` (the first day whose POS sales
+count, or null), `first_paired_on`, `sr_sales_until` (the last day with Soft Restaurant sales
+loaded: a new date must come after it), `can_set` with `cannot_set_es`, and `warning_es`.
+`PUT /v1/sales/cutovers/{location_id}` with `{"cutover_date": "2026-12-01"}` sets or moves it,
+`{"cutover_date": null}` removes it; the same date again changes nothing. The days it moves
+are counted again before the answer. It answers `409`:
+
+| `code` | The app says |
+|---|---|
+| `sr_sales_on_or_after` | Ya hay ventas de Soft Restaurant cargadas hasta ese día: elige uno después. |
+| `held_sales_in_range` | Hay ventas en revisión en los días que volverían a Soft Restaurant: revísalas primero. |
+| `too_many_orders` | Ese cambio mueve demasiadas ventas de una vez: elige una fecha más cercana. |
+
+**Who may.** Reading needs `reports.read`. Clearing, acknowledging and setting the date: owner,
+admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). A PIN session may
+read but never act (`403 forbidden`): an approval needs the person's own account. A caller the
+rule refuses gets `403 role_not_allowed` (the role may not do this at this location) or
+`403 cannot_clear_own_hold` (the hold came from their own change), and the read models already
+say so in `can_act` and `can_set`. Every operation covers only the caller's own locations (as
+`GET /v1/me` lists them): the lists leave out the rest, and a `location_id` or an order of
+another location answers `404 not_found`, as another tenant's row does. The database functions
+behind these routes run as the backend and do not filter by location: the route does.
+
+**Open, decided by ERMO before the pilot.** The contract carries either answer; only the
+server's answers change.
+
+1. *Who may clear a hold or set the date* (`pos-sync.md`, "Who may clear a held sale, and who
+   may set or move a location's Tamal start date?"). Option `ownerdate`: a manager clears
+   other people's holds but not one they caused (`cannot_clear_own_hold`), and only an owner
+   or admin sets or moves the date (`role_not_allowed`, `can_set` false for a manager).
+   Option `managersall`: an owner, admin or manager of the location does both. The mock
+   answers as main does today: the second.
+2. *What a location with no date counts* (`data-model.md`, "What does a location with no
+   Tamal start date count?"). Option `warn`: no POS sale counts, `status` `not_set`,
+   `pos_counts_from` null and `warning_es` set. Option `autostart`: POS sales count from the
+   first pairing, `status` `from_first_pairing`, `pos_counts_from` = `first_paired_on`; a
+   location with no tablet paired yet is still `not_set`, since none of its POS sales exist.
+   The mock answers as main does today: the first.
+
 ## 6. Alert data
 
 `Alert.data` carries the figures behind the Spanish text, by kind:
@@ -1178,6 +1273,11 @@ device stays in `GET /v1/devices` with `revoked_at` until then.
   page in 3.7, how secrets are kept in 3.6). They include the stores of pairing tries, PIN
   session tokens and push keys. Pairing and PIN sessions are not built; section 5.5 says what
   the sync endpoints do with the sync numbers.
+- **Held sales and the start date** (since v0.6) are in the contract and the mock only: the
+  real routes come next (#312). The mock's held rows are examples, unknown to
+  `GET /v1/orders/{id}`, and it never answers `too_many_orders`. Approvals ride on
+  `reports.read` plus the role rule of section 5.9; a permission of their own would need a
+  migration (`app.role_permissions` copies the role table).
 - **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
   USB webcam until #319 decides another way.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**

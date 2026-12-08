@@ -45,8 +45,8 @@ def _pair(code: str, **extra: object) -> PairRequest:
     )
 
 
-def test_the_contract_is_v0_5() -> None:
-    assert API_VERSION == "0.5.0"
+def test_pairing_by_qr_is_in_the_contract_since_v0_5() -> None:
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 5, 0)
 
 
 def test_a_pairing_token_has_one_shape() -> None:

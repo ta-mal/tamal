@@ -1,0 +1,283 @@
+"""Held POS sales, the reconcile and each location's Tamal start date (contract v0.6, #312).
+
+The back office's half of TM-291: an order whose change was flagged keeps its last clean
+sales facts until a person clears it; a `merged_away` row is information a person marks as
+seen; and a location's POS sales count in reports only from its Tamal start date (the
+cut-over date). docs/tamal/03-api-contract.md section 5.9.
+
+Two rules are ERMO's open decisions (docs/decisions/pos-sync.md and data-model.md). These
+models carry either answer without a change:
+
+1. Who may clear a hold or set the date. Every row says whether the caller may act on it
+   (`can_act`, `can_set`) and, when not, why in Spanish; a refused call answers `403` with
+   `role_not_allowed` or `cannot_clear_own_hold`.
+2. What a location with no date counts. `CutoverStatus` has a value for each answer:
+   `not_set` (its POS sales do not count, with a warning) and `from_first_pairing` (they
+   count from the location's first pairing).
+"""
+
+import datetime as dt
+from enum import StrEnum
+from typing import Annotated, Self
+from uuid import UUID
+
+from pydantic import Field, model_validator
+
+from tamal_contracts.common import Model, NonNegativeCents
+from tamal_contracts.pos import OrderStatus
+
+ChangeSeq = Annotated[
+    int,
+    Field(
+        strict=True,
+        ge=0,
+        le=2**53 - 1,
+        description="The order's version as the list showed it. Send it back to clear or "
+        "acknowledge: if the order changed since, the answer is `409 version_conflict` and "
+        "nothing is approved unseen.",
+    ),
+]
+SpanishText = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class ReviewReason(StrEnum):
+    """Why an order is in the list. Only `held` and `merged_away` ask a person to act."""
+
+    held = "held"  # a flagged change: its facts keep the last clean version (`held_because`)
+    merged_away = "merged_away"  # emptied by a merge; its ticket keeps its voids, no sale
+    payments_differ = "payments_differ"  # its payments do not add up to its total
+    unknown_item = "unknown_item"  # a line of an item the menu does not have is left out
+    refused = "refused"  # the database refused its facts; a re-project retries
+    out_of_window = "out_of_window"  # its business date is outside the location's days
+    out_of_bounds = "out_of_bounds"  # a figure is past what the reports can hold
+    missing = "missing"  # a closed or cancelled order has no ticket yet
+    stale = "stale"  # its ticket does not say what the order says
+    before_cutover = "before_cutover"  # before the start date: that day the SR data counts
+
+
+class HoldCause(StrEnum):
+    """What holds a `held` order: the first of its flags, in this order, or the merge."""
+
+    permission_missing = "permission_missing"
+    sync_conflict = "sync_conflict"
+    identity_unverified = "identity_unverified"
+    merged_into = "merged_into"  # merged into another order while it still had lines or payments
+
+
+class ReviewAction(StrEnum):
+    clear = "clear"  # POST /v1/sales/review/{order_id}/clear
+    acknowledge = "acknowledge"  # POST /v1/sales/review/{order_id}/acknowledge
+
+
+ACTION_OF: dict[ReviewReason, ReviewAction] = {
+    ReviewReason.held: ReviewAction.clear,
+    ReviewReason.merged_away: ReviewAction.acknowledge,
+}
+"""The one action each reason takes. Every other reason heals by itself (a re-project, a
+push, a menu item) or needs support: no person's click changes it."""
+
+_SOON = "Si sigue aquí mañana, avisa a soporte."
+WHY_ES: dict[ReviewReason | HoldCause, str] = {
+    HoldCause.permission_missing: "Alguien hizo un cambio sin el permiso necesario. "
+    "No cuenta en tus reportes hasta que lo revises.",
+    HoldCause.sync_conflict: "Las tabletas no coinciden en esta cuenta o los pagos no "
+    "cuadran con el total. No cuenta en tus reportes hasta que la revises.",
+    HoldCause.identity_unverified: "No sabemos quién hizo este cambio: nadie escribió su PIN. "
+    "No cuenta en tus reportes hasta que lo revises.",
+    HoldCause.merged_into: "Esta cuenta se juntó con otra, pero todavía tiene productos o "
+    "pagos. Mientras no la revises, puede contarse dos veces.",
+    ReviewReason.merged_away: "Esta cuenta se juntó con otra. Solo guarda sus cancelaciones "
+    "y no suma ventas. Márcala como vista.",
+    ReviewReason.payments_differ: "Los pagos no suman lo mismo que el total de la cuenta. "
+    "Revisa los cobros en la tableta.",
+    ReviewReason.unknown_item: "Tiene productos que no están en tu menú. Esos productos no "
+    "cuentan en tus reportes.",
+    ReviewReason.refused: f"No pudimos sumar esta venta a tus reportes. Lo intentamos otra "
+    f"vez solos. {_SOON}",
+    ReviewReason.out_of_window: f"La fecha de esta venta está fuera de los días de la "
+    f"sucursal, así que no cuenta. {_SOON}",
+    ReviewReason.out_of_bounds: f"Esta venta trae cantidades demasiado grandes, así que no "
+    f"cuenta. {_SOON}",
+    ReviewReason.missing: f"Esta venta todavía no está en tus reportes. Lo intentamos otra "
+    f"vez solos. {_SOON}",
+    ReviewReason.stale: f"Tus reportes todavía no tienen el último cambio de esta venta. Lo "
+    f"intentamos otra vez solos. {_SOON}",
+    ReviewReason.before_cutover: "Es de antes de tu fecha de inicio en Tamal, o todavía no "
+    "eliges una. Ese día cuentan tus datos de Soft Restaurant, no las ventas de Tamal.",
+}
+"""The plain-Spanish line a row carries in `why_es`: a held row by its cause, any other by
+its reason. The real server and the mock say the same."""
+
+
+def why_es(reason: ReviewReason, held_because: HoldCause | None = None) -> str:
+    return WHY_ES[held_because if held_because is not None else reason]
+
+
+class SalesReviewItem(Model):
+    """One POS order whose sales facts are held, not whole, or worth a look
+    (`GET /v1/sales/review`). Sorted by business date, then order id."""
+
+    order_id: UUID
+    location_id: UUID
+    business_date: dt.date
+    folio: str
+    status: OrderStatus
+    reason: ReviewReason
+    held_because: HoldCause | None = Field(
+        default=None, description="Set exactly when `reason` is `held`."
+    )
+    merged_into_order_id: UUID | None = Field(
+        default=None,
+        description="The order it went into: set for `held_because` `merged_into` and for "
+        "`merged_away`, null otherwise.",
+    )
+    total: NonNegativeCents = Field(description="The order's total now, with IVA, no tip.")
+    paid: NonNegativeCents = Field(description="Its live payments now, without tips.")
+    counted_total: NonNegativeCents | None = Field(
+        description="What the reports count for it today (its last clean version). Null: "
+        "the reports do not have it at all."
+    )
+    change_seq: ChangeSeq
+    action: ReviewAction | None = Field(
+        description="What a person can do with this row: `clear` for `held`, `acknowledge` "
+        "for `merged_away`, null for every other reason (no click changes it)."
+    )
+    can_act: bool = Field(
+        description="Whether the caller may take `action` on this row. Who may is ERMO's "
+        "open decision (docs/decisions/pos-sync.md); the server answers it per row, so the "
+        "app greys the button out instead of guessing. Always false when `action` is null."
+    )
+    cannot_act_es: SpanishText | None = Field(
+        default=None,
+        description="Why the caller may not, in plain Spanish. Set exactly when `action` is "
+        "set and `can_act` is false.",
+    )
+    why_es: SpanishText = Field(description="Why it is in the list, in plain Spanish.")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if (self.reason is ReviewReason.held) != (self.held_because is not None):
+            raise ValueError("held_because is set exactly when reason is held")
+        merged = self.held_because is HoldCause.merged_into or (
+            self.reason is ReviewReason.merged_away
+        )
+        if merged != (self.merged_into_order_id is not None):
+            raise ValueError("merged_into_order_id is set exactly for a merge")
+        if self.action is not ACTION_OF.get(self.reason):
+            raise ValueError("action follows the reason (ACTION_OF)")
+        if self.action is None and self.can_act:
+            raise ValueError("can_act needs an action")
+        if (self.cannot_act_es is not None) != (self.action is not None and not self.can_act):
+            raise ValueError("cannot_act_es is set exactly when an action is refused")
+        return self
+
+
+class SalesReviewDecision(Model):
+    """The body of a clear or an acknowledge: the version of the order the person saw."""
+
+    change_seq: ChangeSeq
+
+
+class ReviewOutcome(StrEnum):
+    cleared = "cleared"  # its facts were re-projected from the order as it is now
+    acknowledged = "acknowledged"  # the list leaves it out until the order changes again
+
+
+class SalesReviewResult(Model):
+    order_id: UUID
+    outcome: ReviewOutcome
+    still_listed: SalesReviewItem | None = Field(
+        default=None,
+        description="The row the list shows for this order now, when it still has one (for "
+        "example `payments_differ` after a clearance). Null: it left the list.",
+    )
+
+
+class CutoverStatus(StrEnum):
+    """Which POS sales of a location count in reports. With no date, which of the two
+    unset values a server answers is ERMO's open decision (docs/decisions/data-model.md)."""
+
+    set = "set"  # a person set a date: POS sales count from `cutover_date` on
+    not_set = "not_set"  # no date: no POS sale counts (SR data only), and `warning_es` says so
+    # no date: POS counts from the first pairing (none paired yet: still `not_set`)
+    from_first_pairing = "from_first_pairing"
+
+
+class LocationCutover(Model):
+    """A location's Tamal start date (`GET /v1/sales/cutovers`): before it the location's
+    Soft Restaurant data counts; from it on, its Tamal sales do."""
+
+    location_id: UUID
+    status: CutoverStatus
+    cutover_date: dt.date | None = Field(
+        description="The date a person set. Null: none set (`status` says what counts)."
+    )
+    pos_counts_from: dt.date | None = Field(
+        description="The first business date whose POS sales count in reports. Null: none "
+        "count. Equals `cutover_date` when one is set."
+    )
+    first_paired_on: dt.date | None = Field(
+        description="The business date its first tablet was paired. Null: none yet."
+    )
+    sr_sales_until: dt.date | None = Field(
+        description="The last business date with Soft Restaurant sales loaded. A new date "
+        "must be after it (`409 sr_sales_on_or_after` otherwise). Null: none loaded."
+    )
+    can_set: bool = Field(
+        description="Whether the caller may set, move or remove it. Who may is ERMO's open "
+        "decision (docs/decisions/pos-sync.md); the server answers it."
+    )
+    cannot_set_es: SpanishText | None = Field(
+        default=None, description="Why not, in plain Spanish. Set exactly when `can_set` is false."
+    )
+    warning_es: SpanishText | None = Field(
+        default=None,
+        description="What the app shows while it matters, in plain Spanish: set when no "
+        "POS sale counts (`not_set`), or when they count from a date nobody chose.",
+    )
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if (self.status is CutoverStatus.set) != (self.cutover_date is not None):
+            raise ValueError("cutover_date is set exactly when status is set")
+        if self.status is CutoverStatus.set and self.pos_counts_from != self.cutover_date:
+            raise ValueError("a set date is where POS starts counting")
+        if (self.status is CutoverStatus.not_set) != (self.pos_counts_from is None):
+            raise ValueError("pos_counts_from is null exactly when no POS sale counts")
+        if self.status is CutoverStatus.not_set and self.warning_es is None:
+            raise ValueError("a location whose POS sales do not count carries a warning")
+        if (self.cannot_set_es is not None) != (not self.can_set):
+            raise ValueError("cannot_set_es is set exactly when can_set is false")
+        return self
+
+
+class CutoverUpdate(Model):
+    """`PUT /v1/sales/cutovers/{location_id}`. The same date again changes nothing."""
+
+    cutover_date: dt.date | None = Field(
+        description="The new Tamal start date; null removes it. Required: send null on purpose."
+    )
+
+
+WARNING_NOT_SET_ES = (
+    "Las ventas de Tamal de esta sucursal todavía no cuentan en tus reportes. Elige desde qué "
+    "día empiezan a contar."
+)
+WARNING_FROM_FIRST_PAIRING_ES = (
+    "Las ventas de Tamal cuentan desde el día en que se vinculó la primera tableta. Si antes "
+    "usabas Soft Restaurant, elige tu fecha de inicio."
+)
+CANNOT_SET_ES = "Solo el dueño o un administrador pueden cambiar la fecha de inicio."
+# Only for option `ownerdate` (a manager may not set the date): under any other answer a
+# manager may, so a refused caller gets ROLE_NOT_ALLOWED_ES instead.
+CANNOT_CLEAR_OWN_ES = (
+    "No puedes liberar una venta que cambiaste tú. Pide al dueño o a un administrador que la "
+    "revise."
+)
+# TODO: #344 a `sales.review` permission instead of `reports.read` plus the role rule.
+ROLE_NOT_ALLOWED_ES = (
+    "Tu puesto no permite hacer esto en esta sucursal. Pídeselo al dueño o a un administrador."
+)
+"""The Spanish lines the two open rules need, so whichever ERMO picks the text is ready."""
+ACCOUNT_NEEDED_ES = "Entra con tu cuenta para hacer esto, no con tu PIN."
+"""A PIN session reads the list but never clears, acknowledges or sets the date."""

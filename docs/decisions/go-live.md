@@ -17,7 +17,7 @@ Before deploy (cloud):
 
 Before the first tablet pairs:
 
-- [ ] #312: the back office can show and clear held sales and set each location's Tamal start date. It blocks a pilot. Open; TM-291 (not merged yet).
+- [ ] #312: the back office can show and clear held sales and set each location's Tamal start date. It blocks a pilot. Open: the contract (v0.6, section 5.9) and the mock are on main; the real routes and ERMO's two answers are not. Source: TM-291 (#332).
 - [ ] #305: onboarding saves the tenant's POS settings (IVA 16 % or 8 % border zone, void and discount reasons, tips). Until then every tenant gets IVA 16 % and empty reason lists. Source: #305; `pos-sync.md`.
 - [ ] Each pilot location has its cut-over date set. Source: TM-291 (#291).
 - [ ] #157 (Arturo): the staff API seals PINs, so staff can log in on a paired tablet. Until then real devices cannot sync. Source: `pos-sync.md` and `pos-auth-pairing.md` (`## Now`).

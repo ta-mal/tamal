@@ -1,8 +1,9 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.5.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.6.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
+  AcknowledgeSalesReviewHeaders,
   AdjustmentCreate,
   AdjustmentResult,
   Alert,
@@ -14,6 +15,7 @@ import type {
   BodyImportPurchasePhoto,
   BodyUploadFile,
   CaptureUsage,
+  ClearHeldSaleHeaders,
   Count,
   CountCreate,
   CountLinesSave,
@@ -36,6 +38,7 @@ import type {
   CreateSupplierHeaders,
   CreateTableHeaders,
   CreateWasteHeaders,
+  CutoverUpdate,
   Dashboard,
   DishCostDetail,
   ErrorResponse,
@@ -76,6 +79,7 @@ import type {
   ListPurchasesParams,
   ListRecipesParams,
   ListRecurringExpensesParams,
+  ListSalesReviewParams,
   ListShiftsParams,
   ListStaffParams,
   ListStationsParams,
@@ -87,6 +91,7 @@ import type {
   ListWasteParams,
   Location,
   LocationCreate,
+  LocationCutover,
   LocationUpdate,
   Me,
   MenuCategory,
@@ -109,6 +114,7 @@ import type {
   PageIngredient,
   PageIngredientPricePoint,
   PageLocation,
+  PageLocationCutover,
   PageMenuCategory,
   PageMenuItem,
   PageModifierGroup,
@@ -118,6 +124,7 @@ import type {
   PagePurchaseSummary,
   PageRecipe,
   PageRecurringExpense,
+  PageSalesReviewItem,
   PageShift,
   PageStaff,
   PageStation,
@@ -157,6 +164,8 @@ import type {
   RecurringExpenseUpdate,
   ReorderSuggestions,
   SalesReport,
+  SalesReviewDecision,
+  SalesReviewResult,
   ShiftReport,
   Staff,
   StaffCreate,
@@ -198,6 +207,35 @@ export const operations = {
       {
         name: 'id',
         key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  acknowledgeSalesReview: {
+    operationId: 'acknowledge_sales_review',
+    operationName: 'acknowledgeSalesReview',
+    method: 'POST',
+    path: '/v1/sales/review/{order_id}/acknowledge',
+    url: '/v1/sales/review/{order_id}/acknowledge',
+    route: 'POST /v1/sales/review/:orderId/acknowledge',
+    tag: 'sales-review',
+    tags: ['Sales review'],
+    pathParams: [
+      {
+        name: 'order_id',
+        key: 'orderId',
       },
     ],
     queryParams: [],
@@ -575,6 +613,35 @@ export const operations = {
       explodeOnly: true,
     },
     body: null,
+    mock: null,
+    deprecated: false,
+  },
+  clearHeldSale: {
+    operationId: 'clear_held_sale',
+    operationName: 'clearHeldSale',
+    method: 'POST',
+    path: '/v1/sales/review/{order_id}/clear',
+    url: '/v1/sales/review/{order_id}/clear',
+    route: 'POST /v1/sales/review/:orderId/clear',
+    tag: 'sales-review',
+    tags: ['Sales review'],
+    pathParams: [
+      {
+        name: 'order_id',
+        key: 'orderId',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
     mock: null,
     deprecated: false,
   },
@@ -1196,6 +1263,32 @@ export const operations = {
       {
         name: 'id',
         key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getCutover: {
+    operationId: 'get_cutover',
+    operationName: 'getCutover',
+    method: 'GET',
+    path: '/v1/sales/cutovers/{location_id}',
+    url: '/v1/sales/cutovers/{location_id}',
+    route: 'GET /v1/sales/cutovers/:locationId',
+    tag: 'sales-review',
+    tags: ['Sales review'],
+    pathParams: [
+      {
+        name: 'location_id',
+        key: 'locationId',
       },
     ],
     queryParams: [],
@@ -2060,6 +2153,27 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  listCutovers: {
+    operationId: 'list_cutovers',
+    operationName: 'listCutovers',
+    method: 'GET',
+    path: '/v1/sales/cutovers',
+    url: '/v1/sales/cutovers',
+    route: 'GET /v1/sales/cutovers',
+    tag: 'sales-review',
+    tags: ['Sales review'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   listDevices: {
     operationId: 'list_devices',
     operationName: 'listDevices',
@@ -2374,6 +2488,27 @@ export const operations = {
     tags: ['Finance'],
     pathParams: [],
     queryParams: ['limit', 'cursor', 'include_inactive'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  listSalesReview: {
+    operationId: 'list_sales_review',
+    operationName: 'listSalesReview',
+    method: 'GET',
+    path: '/v1/sales/review',
+    url: '/v1/sales/review',
+    route: 'GET /v1/sales/review',
+    tag: 'sales-review',
+    tags: ['Sales review'],
+    pathParams: [],
+    queryParams: ['location_id', 'start', 'end', 'include_before_cutover', 'limit', 'cursor'],
     serialization: {
       explode: [],
       arrayFormat: [],
@@ -2731,6 +2866,35 @@ export const operations = {
       {
         name: 'id',
         key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  setCutover: {
+    operationId: 'set_cutover',
+    operationName: 'setCutover',
+    method: 'PUT',
+    path: '/v1/sales/cutovers/{location_id}',
+    url: '/v1/sales/cutovers/{location_id}',
+    route: 'PUT /v1/sales/cutovers/:locationId',
+    tag: 'sales-review',
+    tags: ['Sales review'],
+    pathParams: [
+      {
+        name: 'location_id',
+        key: 'locationId',
       },
     ],
     queryParams: [],
@@ -3374,6 +3538,14 @@ export type OperationTypes = {
     response: Alert;
     error: ErrorResponse;
   };
+  acknowledgeSalesReview: {
+    pathParams: { orderId: string };
+    query: never;
+    body: SalesReviewDecision;
+    headers: AcknowledgeSalesReviewHeaders;
+    response: SalesReviewResult;
+    error: ErrorResponse;
+  };
   archiveArea: {
     pathParams: { id: string };
     query: never;
@@ -3484,6 +3656,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: void;
+    error: ErrorResponse;
+  };
+  clearHeldSale: {
+    pathParams: { orderId: string };
+    query: never;
+    body: SalesReviewDecision;
+    headers: ClearHeldSaleHeaders;
+    response: SalesReviewResult;
     error: ErrorResponse;
   };
   closeCount: {
@@ -3692,6 +3872,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Variance;
+    error: ErrorResponse;
+  };
+  getCutover: {
+    pathParams: { locationId: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: LocationCutover;
     error: ErrorResponse;
   };
   getDashboard: {
@@ -3974,6 +4162,14 @@ export type OperationTypes = {
     response: PageCountSummary;
     error: ErrorResponse;
   };
+  listCutovers: {
+    pathParams: never;
+    query: never;
+    body: never;
+    headers: never;
+    response: PageLocationCutover;
+    error: ErrorResponse;
+  };
   listDevices: {
     pathParams: never;
     query: ListDevicesParams;
@@ -4092,6 +4288,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: PageRecurringExpense;
+    error: ErrorResponse;
+  };
+  listSalesReview: {
+    pathParams: never;
+    query: ListSalesReviewParams;
+    body: never;
+    headers: never;
+    response: PageSalesReviewItem;
     error: ErrorResponse;
   };
   listShifts: {
@@ -4220,6 +4424,14 @@ export type OperationTypes = {
     body: CountLinesSave;
     headers: never;
     response: Count;
+    error: ErrorResponse;
+  };
+  setCutover: {
+    pathParams: { locationId: string };
+    query: never;
+    body: CutoverUpdate;
+    headers: never;
+    response: LocationCutover;
     error: ErrorResponse;
   };
   setStaffPin: {

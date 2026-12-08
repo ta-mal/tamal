@@ -142,6 +142,7 @@ class Flag(Model):
     message: str | None = None
 
 
+# TODO: #343 carry the count and amount of held POS sales for the period (contract 5.9).
 class Meta(Model):
     """`period_resolved` is the one range a single-period RPC answered for (null for none, and
     for compare_periods, which carries both ranges in its data)."""

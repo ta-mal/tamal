@@ -160,6 +160,15 @@ class ErrorCode(StrEnum):
     pairing_code_expired = "pairing_code_expired"
     pairing_code_used = "pairing_code_used"
     device_id_taken = "device_id_taken"  # the device id is paired to another place
+    # Held sales and the Tamal start date (contract 5.9). Which of the two 403s a server
+    # answers, and to whom, follows ERMO's open rule (docs/decisions/pos-sync.md).
+    role_not_allowed = "role_not_allowed"  # the role may not do this at this location
+    cannot_clear_own_hold = "cannot_clear_own_hold"  # the hold came from the caller's change
+    not_held = "not_held"  # nothing to clear: not held, or already cleared
+    not_informational = "not_informational"  # only a merged_away row can be acknowledged
+    sr_sales_on_or_after = "sr_sales_on_or_after"  # SR sales loaded on the new date or later
+    held_sales_in_range = "held_sales_in_range"  # a day going back to SR has a held sale
+    too_many_orders = "too_many_orders"  # the move would re-count too many orders at once
     unavailable = "unavailable"
     internal = "internal"
 

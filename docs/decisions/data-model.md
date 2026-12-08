@@ -4,7 +4,7 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 ## Now
 
-Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). No route sets the date or clears a hold yet (#312).
+Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). Contract v0.6 defines the routes that set the date and clear a hold; no real route serves them yet (#312).
 
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
 - 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
@@ -32,6 +32,7 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
 - Options: (a) keep SR-only as the default, and show a warning in the reconcile list and in reports that POS sales are not counted until a start date is set; (b) default the date to the location's first pairing when it has no SR batches; (c) block a device from pairing until the date is set (onboarding, #305).
 - Recommendation: (a), with the warning in the back office (#312) and the agent saying why it has no POS sales. Decides: ERMO, before the pilot.
 - 2026-12-08: TM-291 lands with today's default (no date: SR-only, no POS fact counts). ERMO's answer is applied in #312, before any route sets a date.
+- 2026-12-08: contract v0.6 (TM-312 contract PR, `pos-sync.md` entry "Held sales and the Tamal start date are contract v0.6") leaves this open: `LocationCutover.status` is `not_set` for option (a), called `warn` there (`pos_counts_from` null, `warning_es` set), or `from_first_pairing` for option (b), called `autostart` (`pos_counts_from` = `first_paired_on`). Option (c) needs no field: the date would always be set. The mock answers today's default, `not_set`.
 
 ## Decisions
 

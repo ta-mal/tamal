@@ -80,6 +80,9 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/pos/shifts/{demo.SHIFT}/report", {}),
     ("/v1/pos/sync/pull", {"location_id": LOC, "cursor": "0"}),
     ("/v1/orders", {}),
+    ("/v1/sales/review", {"location_id": LOC}),
+    ("/v1/sales/cutovers", {}),
+    (f"/v1/sales/cutovers/{LOC}", {}),
     (f"/v1/orders/{demo.OPEN_ORDER.id}", {}),
     ("/v1/shifts", {}),
     (f"/v1/shifts/{demo.SHIFT}", {}),
@@ -928,7 +931,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.5.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.6.0"
     assert health.min_app_version == "0.1.0"
 
 
@@ -992,6 +995,17 @@ def test_a_pin_session_can_call_what_its_role_allows() -> None:
     # what changes who can do what, and the money of the business, need her own account
     assert not {"staff.manage", "devices.manage", "finance.read"} & set(me["permissions"])
     assert not set(SPEC["x-pin-session-excluded-permissions"]) & set(me["permissions"])
+    # she may read the held sales, but clearing one needs her own account (contract 5.9)
+    pin_auth = {"Authorization": f"Bearer {staff.token}"}
+    listed = client.get("/v1/sales/review", headers=pin_auth).json()["items"]
+    held = next(row for row in listed if row["action"] == "clear")
+    assert held["can_act"] is False and held["cannot_act_es"]
+    refused = client.post(
+        f"/v1/sales/review/{held['order_id']}/clear",
+        json={"change_seq": held["change_seq"]},
+        headers=pin_auth,
+    )
+    assert _error(refused) == (403, "forbidden")
     # un-pairing the device ends the tokens given through it too (checked at the end)
     # asking again with the same session is fine: that is how the token is renewed
     again = client.post(
