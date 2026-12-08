@@ -56,6 +56,7 @@ CATALOG_ENTITIES: Final[tuple[CatalogEntity, ...]] = (
     "station",
     "staff",
 )
+# TODO: #380 carry the shifts the snapshot's payments name, and open shifts' no-payment orders
 SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
     "open_orders",
     "open_shifts",

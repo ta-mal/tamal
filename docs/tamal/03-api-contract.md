@@ -1,6 +1,6 @@
-# 03 - Tamal API contract (v0.8)
+# 03 - Tamal API contract (v0.9)
 
-Date: 2026-12-02. Status: **proposed, v0.8.1** (`API_VERSION` 0.8.1; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.9** (`API_VERSION` 0.9.0; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
@@ -10,7 +10,11 @@ differs holds the shift (`sync_conflict`) until a person clears it from the held
 cashier who closed it or a manager can recount, sections 5.1 rule 6, 5.2 and 5.9; v0.8.1,
 2026-12-08: the standing recount is kept apart (`Shift.recount`), so a tablet's next value
 never pushes it out, and a recount by another person than the one who made it holds the
-shift instead of replacing it, section 5.1 rule 6). The POS half was drafted
+shift instead of replacing it, section 5.1 rule 6; v0.9, 2026-12-08: an order's sale counts
+in one shift report, the shift of its closing payment (an order with no payment, the shift open
+on the device that ended it), each shift keeps its own payments' money, the report lists the
+location's payments that name no shift of it (`stray_payments`), and `GET /v1/orders` filters
+by `table_id`, section 5.5). The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
 
@@ -895,7 +899,49 @@ cursor on, pulls keep all of it up to date.
 **A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
 device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
 location. It is what a cashier prints at the end of a shift when there is a network; without
-one the device prints its own sum, which the two fields above make the same.
+one the device prints its own sum (`tamal_pos_core.shift_report`), which the two fields above
+make the same for every order with a payment. An order with no payment closed or cancelled on
+another device before this one's snapshot is not in it (see below), so the device's own sum
+can lack it; the server's report has it.
+
+**Which shift a sale counts in** (since v0.9, #358). An order can be paid in two shifts: half
+in the afternoon drawer, the rest in the night drawer. Its sale counts in one shift report
+only, so the day's shift reports add up to the day's sales, and its money stays in each drawer
+that took it:
+
+1. **The sale** of an order (it is a ticket of `orders_closed`, `orders_cancelled` or
+   `orders_reopened`; its `net_sales`, `tax`, `discounts` and `courtesies`; its voids) counts
+   in the shift of its **closing payment**: its live payment with the latest `created_at`,
+   then the highest id. With no live payment, the shift of its latest payment, reversed (a
+   cancelled order whose money was given back).
+2. **An order with no payment at all** (a whole courtesy; a cancelled order, with or without
+   voids) counts, once it is closed or cancelled, in the shift of its location that was open
+   at that instant (`closed_at` or `cancelled_at`): the one opened on the device of its latest
+   `closed` or `cancelled` event (the order's `device_id` if it has none), else the one opened
+   first, then the lowest id; only a shift whose business date is at most one day after the
+   order's. With no such shift it is in no shift report, and the order list has it. An open
+   order with no payment is in none yet.
+3. **The money** stays per payment, as before: `tips`, `by_method` and `expected_cash` are
+   the live payments that name the shift, whatever shift their order's sale is in. So cash,
+   tips and the difference are exact for every drawer.
+4. **What reconciles them.** `paid_not_in_sales` is what the shift took for sales that are not
+   in its `net_sales` (closed in another shift, still open, or cancelled); `sales_paid_elsewhere`
+   is what other shifts took for the sales in its `net_sales`. When every order is paid
+   exactly, `net_sales - sales_paid_elsewhere + paid_not_in_sales` is the sum of
+   `by_method.amount`.
+5. **A payment that names no shift of the location** (another location's shift, or an id no
+   shift has, #292) is in no number of any report. Its live payments are listed, by
+   `created_at`, in `stray_payments` of every report of the order's location's shifts of the
+   order's business date.
+
+A report of a shift that is closed does not change when another shift later closes an order
+it took a partial payment for: that sale was never its own. It changes when a payment of its
+own is reversed, or when an order whose closing payment is its own is reopened: its total may
+change, and a payment taken in a later shift becomes its closing payment and moves the whole
+sale there. Soft Restaurant counts a check in the turn of the station where it
+is charged (`docs/decisions/pos-sync.md`, "A sale counts in the shift of its closing
+payment"), and Toast counts a check's sales once on its own day and shows a payment taken
+another day as "paid in" money, not sales; rule 4 is that "paid in" line, for shifts.
 
 **What the endpoints do with the database.** The tables and their functions are in
 `02-data-model.md` section 3; this is the part a contract reader needs, and the two documents
@@ -1369,6 +1415,10 @@ server's answers change.
   `GET /v1/orders/{id}`, and it never answers `too_many_orders`. Approvals ride on
   `reports.read` plus the role rule of section 5.9; a permission of their own would need a
   migration (`app.role_permissions` copies the role table).
+- **A device that starts in the middle of a shift** (since v0.9): its snapshot carries the
+  orders with a payment for an open shift (`shift_orders`), not the orders with no payment
+  that other devices closed or cancelled before it arrived. Its own printed sum can lack their
+  courtesies, voids and cancellations; the server's report (section 5.5) has them.
 - **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
   USB webcam until #319 decides another way.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**

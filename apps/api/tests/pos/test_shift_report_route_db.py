@@ -80,6 +80,7 @@ def test_the_server_answers_what_the_tablet_prints(day: Day) -> None:
         [day.cash_in],
         location_name=served.location_name,
         names={day.cashier: "Prueba"},
+        shifts=[],
     )
     assert served.model_dump(exclude={"shift", "cash_movements"}) == printed.model_dump(
         exclude={"shift", "cash_movements"}

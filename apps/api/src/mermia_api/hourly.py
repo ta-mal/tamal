@@ -134,4 +134,5 @@ def from_env(environ: Mapping[str, str]) -> HourlyJobs | None:
     db_url = environ.get("MERMIA_DB_URL")
     if not db_url:
         raise ValueError(f"{ENV}=on needs MERMIA_DB_URL")
-    return HourlyJobs({"pos sales re-project": partial(reproject_job.run_job, db_url)})
+    tried = reproject_job.Tried()  # the re-project's memory between runs (#351)
+    return HourlyJobs({"pos sales re-project": partial(reproject_job.run_job, db_url, tried=tried)})

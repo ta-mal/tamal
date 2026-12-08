@@ -2,12 +2,12 @@
 
 `reproject_job.heal` reads each tenant's reconcile (`sales_reproject.gaps`) and re-projects the
 location-days of the rows a re-project can change (refused, out of window or bounds, an unknown
-item, missing or stale), one location-day per transaction, newest first, at most
-`max_location_days` a tenant per run. It leaves the rows only a date, a person or a change of the
-order changes (`before cut-over`, `held: ...`, `merged_away`, `payments_differ`). A location whose
-cut-over date is being changed is skipped (`busy`), not waited for. What stays is logged with
-counts only, and a refused or missing row whose order has not changed for over a day is logged at
-ERROR.
+item, missing or stale), newest first, at most `max_location_days` a tenant per run, in chunks
+of a few orders a transaction (`test_reproject_job_chunks_db.py`). It leaves the rows only a
+date, a person or a change of the order changes (`before cut-over`, `held: ...`, `merged_away`,
+`payments_differ`). A location whose cut-over date is being changed is skipped (`busy`), not
+waited for. What stays is logged with counts only, and a refused or missing row whose order has
+not changed for over a day is logged at ERROR.
 """
 
 import datetime as dt
@@ -19,6 +19,9 @@ from uuid import UUID, uuid4
 import psycopg
 import pytest
 from push_rig import Rig
+from reproject_rig import broken as _broken
+from reproject_rig import listed_days
+from reproject_rig import refused as _refused
 from sales_rig import OWNER, edited, found, gap, on, paid_order, ticket
 
 from mermia_api.pos import reproject_job, sales_facts, sales_reproject
@@ -28,32 +31,6 @@ pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
 
 DAY = dt.date(2027, 3, 1)
 Visit = tuple[UUID, tuple[dt.date | None, dt.date | None]]
-
-
-def _fields(facts: sales_facts.TicketFacts) -> dict[str, Any]:
-    return {name: getattr(facts, name) for name in sales_facts.TicketFacts.__slots__}
-
-
-def _broken(document: p.Order) -> sales_facts.TicketFacts | None:
-    """The facts the database refuses (a channel no ticket may have)."""
-    facts = _REAL_PROJECT(document)
-    if facts is None:  # an open order has none
-        return None
-    return sales_facts.TicketFacts(**{**_fields(facts), "channel": "not_a_channel"})
-
-
-_REAL_PROJECT = sales_facts.project
-
-
-def _refused(rig: Rig, monkeypatch: pytest.MonkeyPatch, day: dt.date) -> p.Order:
-    """A paid order of `day` whose facts the database refused at the push: gap `refused`."""
-    tablet = rig.device()
-    order = paid_order(rig, tablet, rig.person("cashier"), on(day), 2800)
-    with monkeypatch.context() as m:
-        m.setattr(sales_facts, "project", _broken)
-        rig.push(tablet, orders=[order])
-    assert gap(rig, order.id) == "refused"
-    return order
 
 
 def _held(rig: Rig, day: dt.date) -> p.Order:
@@ -113,7 +90,7 @@ def test_the_job_heals_refused_facts_and_leaves_what_only_a_person_or_a_date_cha
     assert result.failed == {}
     run = result.tenants[rig.tenant]
     mine = _mine(visits, rig, {DAY, DAY - dt.timedelta(days=1), early})
-    assert mine == [(rig.here, (DAY, DAY))]  # one location-day, one transaction
+    assert mine == [(rig.here, (DAY, DAY))]  # one location-day, of one order
     assert found(rig, refused.id)["total"] == 2800
     assert gap(rig, refused.id) is None
     assert (gap(rig, held.id), gap(rig, before.id)) == (
@@ -278,6 +255,7 @@ def test_a_stop_request_ends_the_run_between_location_days(
     newer = _refused(rig, monkeypatch, DAY)
     stop = threading.Event()
     visits = _spy(monkeypatch)
+    listed = listed_days(rig)
     real = sales_reproject.reproject_in
 
     def then_stop(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
@@ -291,7 +269,7 @@ def test_a_stop_request_ends_the_run_between_location_days(
     run = result.tenants[rig.tenant]
     assert _mine(visits, rig, {DAY, DAY - dt.timedelta(days=2)}) == [(rig.here, (DAY, DAY))]
     assert (gap(rig, newer.id), gap(rig, older.id)) == (None, "refused")  # left for the next run
-    assert run.location_days == 1 and run.deferred >= 1 and run.failed == 0
+    assert (run.location_days, run.deferred, run.failed) == (1, listed - 1, 0)  # #370: exact
 
 
 def test_a_given_today_pins_the_reconcile_list_as_well_as_the_re_project(

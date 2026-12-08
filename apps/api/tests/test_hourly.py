@@ -38,6 +38,21 @@ def test_on_runs_the_pos_sales_re_project() -> None:
     assert list(jobs.jobs) == ["pos sales re-project"]
 
 
+def test_the_re_project_keeps_one_memory_of_its_runs_from_hour_to_hour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#351: every run gets the same `Tried`, so a day tried last hour goes after one not tried."""
+    seen: list[object] = []
+    monkeypatch.setattr(
+        reproject_job, "run_job", lambda _url, _stop=None, *, tried: seen.append(tried)
+    )
+    jobs = hourly.from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
+    assert jobs is not None
+    jobs.run_once()
+    jobs.run_once()
+    assert len(seen) == 2 and seen[0] is seen[1] and isinstance(seen[0], reproject_job.Tried)
+
+
 def test_a_failing_job_is_logged_by_class_and_the_others_still_run(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -91,7 +106,11 @@ def test_stop_reaches_a_running_job_instead_of_waiting_for_it() -> None:
 
 def test_the_re_project_gets_the_threads_stop_event(monkeypatch: pytest.MonkeyPatch) -> None:
     got: list[tuple[str, object]] = []
-    monkeypatch.setattr(reproject_job, "run_job", lambda url, stop=None: got.append((url, stop)))
+    monkeypatch.setattr(
+        reproject_job,
+        "run_job",
+        lambda url, stop=None, *, tried=None: got.append((url, stop)),
+    )
     jobs = hourly.from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
     assert jobs is not None
 
