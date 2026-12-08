@@ -10137,6 +10137,17 @@
             "title": "Received",
             "type": "array"
           },
+          "recount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShiftReceived"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The standing recount (since v0.8.1): the last recount that stood without a hold, in the order the server applied them, with the device that pushed it. It counts while the shift is neither held nor resolved with a count; while held, a person can pick it. Kept apart from `received`, so a later value from the same device never pushes it out. Set by the server; ignored on push."
+          },
           "resolution": {
             "anyOf": [
               {
@@ -10239,7 +10250,7 @@
                 "type": "null"
               }
             ],
-            "description": "Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8).",
+            "description": "Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by another person than the one who made the standing recount holds the shift).",
             "title": "Recount Reason"
           }
         },
@@ -10423,7 +10434,7 @@
                 "type": "null"
               }
             ],
-            "description": "The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the latest recount's, or the close's. Null: still open.",
+            "description": "The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open.",
             "title": "Counted Cash"
           },
           "courtesies": {
@@ -10709,7 +10720,7 @@
             "type": "string"
           },
           "received": {
-            "description": "Every opening and close the server received for the shift.",
+            "description": "Every opening and close the server received for the shift: its `received`, and its standing recount (`Shift.recount`, since v0.8.1) when `received` no longer has it.",
             "items": {
               "$ref": "#/components/schemas/ShiftReceived"
             },
@@ -13205,7 +13216,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.8.0"
+    "version": "0.8.1"
   },
   "openapi": "3.1.0",
   "paths": {

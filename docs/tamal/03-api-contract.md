@@ -1,13 +1,16 @@
 # 03 - Tamal API contract (v0.8)
 
-Date: 2026-12-02. Status: **proposed, v0.8** (`API_VERSION` 0.8.0; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.8.1** (`API_VERSION` 0.8.1; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
 blank or over-long app version and a blank device name, section 5.8; v0.8, 2026-12-08: a shift
 keeps each tablet's first and latest opening and close (`Shift.received`), one never seen before that
 differs holds the shift (`sync_conflict`) until a person clears it from the held list, and the
-cashier who closed it or a manager can recount, sections 5.1 rule 6, 5.2 and 5.9). The POS half was drafted
+cashier who closed it or a manager can recount, sections 5.1 rule 6, 5.2 and 5.9; v0.8.1,
+2026-12-08: the standing recount is kept apart (`Shift.recount`), so a tablet's next value
+never pushes it out, and a recount by another person than the one who made it holds the
+shift instead of replacing it, section 5.1 rule 6). The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
 
@@ -573,15 +576,26 @@ The details:
      the drawer again. The device pushes the shift with a new close: an `at` later than the
      kept close and than every close that device sent before, that person in `by`, the new
      count, and `recount_reason` (why; required). It stands, with no flag, only if that
-     person typed their PIN on the pushing device (section 5.7) and the shift is neither held
-     nor resolved with a count; another cashier's recount does not stand. Otherwise it is
-     another close: it holds
+     person typed their PIN on the pushing device (section 5.7), the shift is neither held
+     nor resolved with a count, and no recount stands yet or the standing one is that same
+     person's (since v0.8.1); another cashier's recount does not stand. A recount by another
+     person than the one who made the standing recount (the closer after a manager, or a
+     manager after the closer) changes money someone already saw, so it never replaces it:
+     it holds the shift. Otherwise it is another close: it holds
      the shift, and a person picks in the clearance (an unproven one also raises
      `identity_unverified`). The kept close never changes: the recount is in `received`, and
      the push's audit row shows it.
+   - **The standing recount** (since v0.8.1, `recount`, a `ShiftReceived` set by the server
+     and ignored on push): the last recount that stood, in the order the server applied
+     them (the pushes of a location wait for its sync lock), not the order of the requests'
+     clocks. It is kept apart from `received`, so the next value from the same tablet (a
+     tablet several people share) never pushes it out; storage grows by one value per
+     shift at most. A later recount by the same person replaces it. A device that sends it
+     again sends nothing new. While the shift is held, a person can pick its count in the
+     clearance as one a device sent.
    - **What stands** (the shift report, the held list): a person's `resolution` (section
      5.9); else, while the shift is held, the kept opening and close; else the kept opening
-     and the latest recount the server received (its clock, not the device's), or the close. The cashier's count (`close`, with the expected cash
+     and the standing recount (`recount`), or the close. The cashier's count (`close`, with the expected cash
      the device computed) is stored as sent; the server's own expected cash is in the shift
      report.
 7. **Cash movements** are append-only: the first version of an id is the one, with the flags
@@ -693,7 +707,8 @@ does not make the other one go away. Exactly when each one is raised:
   report: this flag is for that.
 - `sync_conflict` on a shift: a push brought an opening or a close the server had not
   received, and it differs from the kept one (section 5.1, rule 6), in either order of
-  arrival; or a recount that does not qualify. The shift is held: it stays until a person
+  arrival; or a recount that does not qualify (since v0.8.1 also a recount by another person
+  than the one who made the standing recount). The shift is held: it stays until a person
   clears it from the held list (section 5.9), and the next new value holds it again. While
   held, the report is summed from the last resolution, else from the kept opening and close,
   and carries the flag in `shift.flags` and the values in `shift.received`. A shift is no
@@ -1260,7 +1275,8 @@ refusals too.
 is listed with the orders, by business date, as a `ShiftReviewItem`: `kind` `shift` (an
 order's row has `kind` `order`), `shift_id`, `status`, `reason` `held`, `held_because`
 `sync_conflict`, the `opening_float` and `counted_cash` that stand today, `received` (each
-tablet's first and latest opening and close, with the device and the time), `change_seq`, `action`
+tablet's first and latest opening and close, with the device and the time, and since v0.8.1
+the standing recount, `Shift.recount`, when `received` no longer has it), `change_seq`, `action`
 `clear`, `can_act` / `cannot_act_es` and `why_es`. It is cleared through the same
 `POST /v1/sales/review/{order_id}/clear`, with the shift's id in the path and
 `{"change_seq": n, "shift": {"opening_float": 150000, "counted_cash": 150500, "reason": null}}`:
