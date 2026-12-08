@@ -17,6 +17,7 @@ Jobs today: the POS sales-fact re-project (`mermia_api.pos.reproject_job.run_job
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 from collections.abc import Callable, Mapping
 from functools import partial
@@ -31,6 +32,37 @@ STOP_WAIT_S = 30.0
 log = logging.getLogger(__name__)
 
 Job = Callable[[], object]
+
+JOB_LOGGERS = (__name__, reproject_job.__name__)
+
+
+class _StderrHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """Writes to whatever `sys.stderr` is when a record is emitted."""
+
+    def __init__(self) -> None:
+        super().__init__(sys.stderr)
+
+    @property
+    def stream(self):  # type: ignore[no-untyped-def]
+        return sys.stderr
+
+    @stream.setter
+    def stream(self, _value: object) -> None:
+        pass
+
+
+def configure_logging() -> None:
+    """Lets the jobs' INFO lines (the hourly summary, one line a tenant, `hourly jobs started`)
+    reach stderr. The API sets up no logging and uvicorn configures only its own loggers, so
+    without this only WARNING and above show. Only the job loggers get a handler and the INFO
+    level: every other module logs as before. Safe to call again."""
+    for name in JOB_LOGGERS:
+        logger = logging.getLogger(name)
+        logger.setLevel(logging.INFO)
+        if not any(isinstance(h, _StderrHandler) for h in logger.handlers):
+            handler = _StderrHandler()
+            handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+            logger.addHandler(handler)
 
 
 class HourlyJobs:
@@ -62,6 +94,7 @@ class HourlyJobs:
         self._thread.start()
         log.info("hourly jobs started: %s", ", ".join(self.jobs))
 
+    # TODO: #355 stop() cannot interrupt a running job and blocks the event loop up to STOP_WAIT_S.
     def stop(self) -> None:
         """Asks the thread to end and waits for the job it is running (at most STOP_WAIT_S)."""
         self._stopping.set()

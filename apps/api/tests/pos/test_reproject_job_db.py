@@ -236,3 +236,37 @@ def test_run_job_heals_as_service_role_and_logs_one_summary_line(
     assert gap(rig, refused.id) is None
     summary = [r.getMessage() for r in caplog.records if " on 127.0.0.1:" in r.getMessage()]
     assert len(summary) == 1 and "healed" in summary[0] and "postgres:postgres" not in summary[0]
+
+
+def test_a_held_order_stays_held_when_a_refused_one_on_its_day_is_healed(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused = _refused(rig, monkeypatch, DAY)
+    held = _held(rig, DAY)
+
+    result = reproject_job.heal(rig.conn, only=[rig.tenant])
+
+    assert result.failed == {}
+    assert gap(rig, refused.id) is None
+    assert gap(rig, held.id) == "held: permission_missing"
+
+
+def test_a_python_error_on_one_location_day_does_not_block_the_others(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad = _refused(rig, monkeypatch, DAY)
+    good = _refused(rig, monkeypatch, DAY - dt.timedelta(days=1))
+    real = sales_reproject.reproject_in
+
+    def explode(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
+        if kwargs["days"] == (DAY, DAY):
+            raise ValueError("secret value 2800")
+        return real(conn, tenant_id, **kwargs)
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", explode)
+
+    result = reproject_job.heal(rig.conn, only=[rig.tenant])
+
+    assert result.failed == {} and result.tenants[rig.tenant].failed >= 1
+    assert gap(rig, bad.id) == "refused"
+    assert gap(rig, good.id) is None

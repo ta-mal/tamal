@@ -13,6 +13,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Starts the hourly jobs with the service when the host turns them on (TM-313)."""
     jobs = hourly.from_env(os.environ)
     if jobs is not None:
+        hourly.configure_logging()
         jobs.start()
     try:
         yield

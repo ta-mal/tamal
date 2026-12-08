@@ -119,18 +119,21 @@ def heal(
 
 
 def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> TenantHeal:
+    # TODO: #353 the list runs without app.today, so --today pins only the re-project.
     listed = sales_reproject.gaps(conn, tenant)
     days: dict[Day, list[Gap]] = {}
     for row in listed:
         if heals(row.reason):
             days.setdefault((row.location_id, row.business_date), []).append(row)
     skipped = len(listed) - sum(len(rows) for rows in days.values())
+    # TODO: #351 newest first plus the cap can starve older days that never heal; rotate.
     order = sorted(days, key=lambda d: (d[1], d[0]), reverse=True)  # newest first
     still: dict[UUID, str] = {g.order_id: g.reason for d in order[cap:] for g in days[d]}
     done = healed = busy = failed = 0
     for location, day in order[:cap]:
         rows = days[(location, day)]
         try:
+            # TODO: #352 no time limit on this hold of the sync lock; cap orders per transaction.
             with _transaction(conn, today):
                 if not _try_cutover_lock(conn, tenant, location):
                     busy += 1
@@ -138,12 +141,12 @@ def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> T
                     continue
                 sales_reproject.reproject_in(conn, tenant, location_id=location, days=(day, day))
                 after = _listed(conn, tenant, location, day)
-        except psycopg.Error as error:
+        except Exception as error:  # one bad location-day must not block the tenant's others
             if conn.broken or conn.closed:
                 raise
             failed += 1
             still.update({g.order_id: g.reason for g in rows})
-            log.warning(
+            log.warning(  # class and SQLSTATE only, never the message
                 "pos sales re-project: tenant %s, location %s, day %s failed: %s",
                 tenant, location, day, failure_reason(error),
             )  # fmt: skip

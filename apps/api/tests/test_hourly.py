@@ -6,12 +6,15 @@ with its exception class only, and the others still run.
 """
 
 import logging
+import logging.config
 import threading
+from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
 
 from mermia_api import hourly, main
+from mermia_api.pos import reproject_job
 
 URL = "postgresql://job@db.invalid:5432/postgres"
 
@@ -79,3 +82,34 @@ def test_the_api_starts_and_stops_the_jobs_with_the_service(
         assert calls == ["start"]
 
     assert calls == ["start", "stop"]
+
+
+@pytest.fixture
+def uvicorn_logging() -> Iterator[None]:
+    """Logging as `uvicorn mermia_api.main:app` leaves it: only the `uvicorn.*` loggers are set."""
+    from uvicorn.config import LOGGING_CONFIG
+
+    names = [hourly.__name__, reproject_job.__name__]
+    saved = [(n, logging.getLogger(n).handlers[:], logging.getLogger(n).level) for n in names]
+    logging.config.dictConfig(LOGGING_CONFIG)
+    yield
+    for name, handlers, level in saved:
+        logging.getLogger(name).handlers[:] = handlers
+        logging.getLogger(name).setLevel(level)
+
+
+def test_the_hourly_summary_is_emitted_under_the_services_logging(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], uvicorn_logging: None
+) -> None:
+    monkeypatch.setenv(hourly.ENV, "on")
+    monkeypatch.setenv("MERMIA_DB_URL", URL)
+    monkeypatch.setattr(hourly.HourlyJobs, "start", lambda self: None)
+    monkeypatch.setattr(hourly.HourlyJobs, "stop", lambda self: None)
+
+    with TestClient(main.app):
+        logging.getLogger(reproject_job.__name__).info("pos sales re-project on db: 0 tenants")
+        logging.getLogger("mermia_api.v1.pos_push").info("a route's chatter")
+
+    out = capsys.readouterr().err
+    assert "pos sales re-project on db: 0 tenants" in out
+    assert "a route's chatter" not in out  # other modules keep their volume

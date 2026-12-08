@@ -110,6 +110,7 @@ def record(conn: Conn, tenant_id: UUID, order: Order, write: Writer) -> str | No
     if reason == BEFORE_CUTOVER:  # the location's SR data counts that day: as it should be
         log.info("pos sales facts of order %s do not count: %s", order.id, reason)
     elif reason is not None:
+        # TODO: #354 the hourly job repeats this line for the same order every hour.
         log.warning("pos sales facts of order %s are held or not whole: %s", order.id, reason)
     return reason
 
