@@ -1,0 +1,147 @@
+"""The openings and closes a shift received (#293; contract 03 v0.8, section 5.1 rule 6).
+
+Two devices can send two openings or two closes of one shift. The shift keeps one of each
+(the first opening, the earliest close), and `Shift.received` keeps each device's first and
+latest of each kind, with the device that pushed it and when the server got it, so a person can
+see both values and pick (`app.pos_shift_clear_conflict`), and no device can push out another's.
+A value counts as seen when it equals the kept one or one in `received`; only a value never
+seen can hold the shift (`sync_conflict`). So a device that pushes what it had again, also
+after a person cleared the shift, changes nothing.
+
+Equal means the same facts: instants are compared as instants, and the counted denominations
+as a set, so a device that lists them in another order does not hold the shift.
+
+Nothing here touches a database: `merge.merge_shift` calls it.
+"""
+
+import datetime as dt
+from collections.abc import Iterable, Sequence
+from uuid import UUID
+
+from tamal_contracts.permissions import Permission
+from tamal_contracts.pos import (
+    SHIFT_RECEIVED_PER_DEVICE,
+    Shift,
+    ShiftClose,
+    ShiftOpening,
+    ShiftReceived,
+    SyncFlag,
+)
+from tamal_pos_core.context import PushContext
+
+
+def opening_of(shift: Shift) -> ShiftOpening:
+    return ShiftOpening(
+        device_id=shift.device_id,
+        opened_at=shift.opened_at,
+        opened_by=shift.opened_by,
+        opening_float=shift.opening_float,
+    )
+
+
+def _canonical(close: ShiftClose) -> ShiftClose:
+    counted = sorted(close.counted, key=lambda c: (c.denomination, c.count))
+    return close.model_copy(update={"counted": counted})
+
+
+def same_close(one: ShiftClose | None, other: ShiftClose | None) -> bool:
+    if one is None or other is None:
+        return one is other
+    return _canonical(one) == _canonical(other)
+
+
+def seen_opening(stored: Shift, opening: ShiftOpening) -> bool:
+    return opening == opening_of(stored) or any(r.opening == opening for r in stored.received)
+
+
+def seen_close(stored: Shift, close: ShiftClose) -> bool:
+    return same_close(stored.close, close) or any(
+        r.close is not None and same_close(r.close, close) for r in stored.received
+    )
+
+
+def _instant(value: ShiftReceived) -> dt.datetime:
+    if value.opening is not None:
+        return value.opening.opened_at
+    assert value.close is not None  # ShiftReceived holds exactly one
+    return value.close.at
+
+
+def _order(value: ShiftReceived) -> tuple[bool, dt.datetime, dt.datetime, str]:
+    return (value.opening is None, _instant(value), value.received_at, value.model_dump_json())
+
+
+def arrival(value: ShiftReceived) -> tuple[dt.datetime, dt.datetime, str]:
+    """The order the server received values in: its clock, never a device's (ties, from one
+    push, by the value's own instant)."""
+    return (value.received_at, _instant(value), value.model_dump_json())
+
+
+def _slot(value: ShiftReceived) -> tuple[UUID | None, bool]:
+    """Whose value, and of which kind: each device has its own room for openings and closes."""
+    return (value.device_id, value.opening is not None)
+
+
+def with_received(
+    had: Sequence[ShiftReceived], new: Iterable[ShiftReceived]
+) -> list[ShiftReceived]:
+    """What the server had plus the new values, sorted: openings first, then by instant. From
+    each device it keeps, of each kind, its first value and its latest
+    (`SHIFT_RECEIVED_PER_DEVICE`): a newer one replaces the device's latest, never its first nor
+    another device's value, so a tablet sending many values cannot push out another tablet's
+    (it still holds the shift each time: a reason to look, not to grow the document)."""
+    # TODO: #362 never evict the value that stands (a shared tablet's standing recount)
+    kept = list(had)
+    for value in new:
+        same = sorted((r for r in kept if _slot(r) == _slot(value)), key=arrival)
+        drop = same[1:][: max(0, len(same) + 1 - SHIFT_RECEIVED_PER_DEVICE)]
+        kept = [r for r in kept if not any(r is gone for gone in drop)]
+        kept.append(value)
+    return sorted(kept, key=_order)
+
+
+def received_now(
+    pushed: Shift, ctx: PushContext, *, opening: bool, close: bool
+) -> list[ShiftReceived]:
+    """The pushed opening and close as received values, by the pushing device, now. The
+    server's clock is `ctx.received_at`; a caller that has none (a test) gets the document's."""
+    when = ctx.received_at or pushed.updated_at
+    found: list[ShiftReceived] = []
+    if opening:
+        found.append(
+            ShiftReceived(device_id=ctx.device_id, received_at=when, opening=opening_of(pushed))
+        )
+    if close and pushed.close is not None:
+        found.append(ShiftReceived(device_id=ctx.device_id, received_at=when, close=pushed.close))
+    return found
+
+
+def stands_as_recount(
+    stored: Shift, close: ShiftClose, ctx: PushContext, *, held: bool, proven: bool
+) -> bool:
+    """A new close replaces the count without holding the shift only as a qualifying recount:
+    it says why (`recount_reason`); it is after the kept close and after every close the
+    pushing device sent before (an older one sent again is not a recount); its person is the
+    one who closed the shift, with `pos.shift`, or one who may reopen (`pos.reopen`: a manager,
+    owner or admin), and typed their PIN on the pushing device (`proven`); and no person has to
+    decide first: the shift is not held (`held`, also by this same push) and no resolution
+    fixed its count. Anything else is another close, which holds the shift."""
+    # TODO: #363 hold a recount that follows a standing recount by another person
+    if stored.close is None or close.recount_reason is None:
+        return False
+    resolved = stored.resolution is not None and stored.resolution.counted_cash is not None
+    own = [r.close.at for r in stored.received if r.close and r.device_id == ctx.device_id]
+    closer = close.by == stored.close.by and _may(ctx, close.by, Permission.pos_shift)
+    return (
+        close.at > max([stored.close.at, *own])
+        and not held
+        and SyncFlag.sync_conflict not in stored.flags
+        and not resolved
+        and proven
+        and (closer or _may(ctx, close.by, Permission.pos_reopen))
+    )
+
+
+def _may(ctx: PushContext, who: UUID, permission: Permission) -> bool:
+    """`ctx.staff` None: the caller checks nobody's permissions (a test)."""
+    return ctx.staff is None or permission in ctx.staff.get(who, ())

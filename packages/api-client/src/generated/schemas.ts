@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.7.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.8.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1571,6 +1571,141 @@ export interface PageAlert {
   next_cursor?: string | null;
 }
 
+export type ReviewAction = 'clear' | 'acknowledge';
+/**
+ * Why an order is in the list. Only `held` and `merged_away` ask a person to act.
+ */
+export type ReviewReason =
+  | 'held'
+  | 'merged_away'
+  | 'payments_differ'
+  | 'unknown_item'
+  | 'refused'
+  | 'out_of_window'
+  | 'out_of_bounds'
+  | 'missing'
+  | 'stale'
+  | 'before_cutover';
+/**
+ * One POS order whose sales facts are held, not whole, or worth a look
+ * (`GET /v1/sales/review`). Sorted by business date, then order id.
+ */
+export interface SalesReviewItem {
+  /** What a person can do with this row: `clear` for `held`, `acknowledge` for `merged_away`, null for every other reason (no click changes it). */
+  action: ReviewAction | null;
+  business_date: string;
+  /** Whether the caller may take `action` on this row. Who may is ERMO's open decision (docs/decisions/pos-sync.md); the server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
+  can_act: boolean;
+  /** Why the caller may not, in plain Spanish. Set exactly when `action` is set and `can_act` is false. */
+  cannot_act_es?: string | null;
+  /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
+  change_seq: Centavos;
+  /** What the reports count for it today (its last clean version). Null: the reports do not have it at all. */
+  counted_total: Centavos | null;
+  folio: string;
+  /** Set exactly when `reason` is `held`. */
+  held_because?: HoldCause | null;
+  /** Since v0.8 the list also has `shift` rows. */
+  kind?: 'order';
+  location_id: string;
+  /** The order it went into: set for `held_because` `merged_into` and for `merged_away`, null otherwise. */
+  merged_into_order_id?: string | null;
+  order_id: string;
+  /** Its live payments now, without tips. */
+  paid: Centavos;
+  reason: ReviewReason;
+  status: OrderStatus;
+  /** The order's total now, with IVA, no tip. */
+  total: Centavos;
+  /**
+   * Why it is in the list, in plain Spanish.
+   * @minLength 1
+   * @maxLength 300
+   */
+  why_es: string;
+}
+
+export interface ShiftClose {
+  at: string;
+  by: string;
+  counted?: DenominationCount[];
+  /** Centavos, >= 0. */
+  counted_cash: Centavos;
+  /** counted_cash - expected_cash. */
+  difference: Centavos;
+  /** As the device computed it; the server recomputes. */
+  expected_cash: Centavos;
+  note?: string | null;
+  /** Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8). */
+  recount_reason?: string | null;
+}
+
+/**
+ * What opened a shift: the fields of `Shift` that are fixed at creation.
+ */
+export interface ShiftOpening {
+  device_id: string;
+  opened_at: string;
+  opened_by: string;
+  /** Centavos, >= 0. */
+  opening_float: Centavos;
+}
+
+/**
+ * One opening or one close the server received for a shift (since v0.8, #293). Set by
+ * the server: who pushed it and when, so a person can see both values when two devices
+ * disagree. Exactly one of `opening` and `close`.
+ */
+export interface ShiftReceived {
+  close?: ShiftClose | null;
+  /** The device whose push brought it. Null: received before v0.8, when the server did not keep who pushed a close. */
+  device_id: string | null;
+  opening?: ShiftOpening | null;
+  /** The server's clock when it arrived. */
+  received_at: string;
+}
+
+export type ShiftStatus = 'open' | 'closed';
+/**
+ * A cash shift held because devices sent another opening or close (`sync_conflict`,
+ * since v0.8, #293). Listed with the orders in `GET /v1/sales/review`, by business date;
+ * cleared through the same `clear`, with `SalesReviewDecision.shift`. Every value a device
+ * sent is in `received`, with who pushed it and when.
+ */
+export interface ShiftReviewItem {
+  action?: 'clear';
+  business_date: string;
+  /** As `SalesReviewItem.can_act`. */
+  can_act: boolean;
+  /** Why the caller may not. Set exactly when `can_act` is false. */
+  cannot_act_es?: string | null;
+  /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
+  change_seq: Centavos;
+  /** The count that stands today, the same way. Null: the shift is open. */
+  counted_cash: Centavos | null;
+  held_because?: 'sync_conflict';
+  kind?: 'shift';
+  location_id: string;
+  /** The float that stands today: the last resolution's, else the kept one. */
+  opening_float: Centavos;
+  reason?: 'held';
+  /** Every opening and close the server received for the shift. */
+  received: ShiftReceived[];
+  shift_id: string;
+  status: ShiftStatus;
+  /**
+   * Why it is in the list, in plain Spanish.
+   * @minLength 1
+   * @maxLength 300
+   */
+  why_es: string;
+}
+
+export interface PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnotationNoneTypeRequiredTrueDiscriminatorKind {
+  items: (SalesReviewItem | ShiftReviewItem)[];
+  next_cursor?: string | null;
+}
+
 export interface PageArea {
   items: Area[];
   next_cursor?: string | null;
@@ -1770,77 +1905,23 @@ export interface PageRecurringExpense {
   next_cursor?: string | null;
 }
 
-export type ReviewAction = 'clear' | 'acknowledge';
 /**
- * Why an order is in the list. Only `held` and `merged_away` ask a person to act.
+ * How a person cleared a shift's `sync_conflict` (contract 03 section 5.9, since v0.8):
+ * the float and the count that stand. Set by the server.
  */
-export type ReviewReason =
-  | 'held'
-  | 'merged_away'
-  | 'payments_differ'
-  | 'unknown_item'
-  | 'refused'
-  | 'out_of_window'
-  | 'out_of_bounds'
-  | 'missing'
-  | 'stale'
-  | 'before_cutover';
-/**
- * One POS order whose sales facts are held, not whole, or worth a look
- * (`GET /v1/sales/review`). Sorted by business date, then order id.
- */
-export interface SalesReviewItem {
-  /** What a person can do with this row: `clear` for `held`, `acknowledge` for `merged_away`, null for every other reason (no click changes it). */
-  action: ReviewAction | null;
-  business_date: string;
-  /** Whether the caller may take `action` on this row. Who may is ERMO's open decision (docs/decisions/pos-sync.md); the server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
-  can_act: boolean;
-  /** Why the caller may not, in plain Spanish. Set exactly when `action` is set and `can_act` is false. */
-  cannot_act_es?: string | null;
-  /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
-  change_seq: Centavos;
-  /** What the reports count for it today (its last clean version). Null: the reports do not have it at all. */
-  counted_total: Centavos | null;
-  folio: string;
-  /** Set exactly when `reason` is `held`. */
-  held_because?: HoldCause | null;
-  location_id: string;
-  /** The order it went into: set for `held_because` `merged_into` and for `merged_away`, null otherwise. */
-  merged_into_order_id?: string | null;
-  order_id: string;
-  /** Its live payments now, without tips. */
-  paid: Centavos;
-  reason: ReviewReason;
-  status: OrderStatus;
-  /** The order's total now, with IVA, no tip. */
-  total: Centavos;
-  /**
-   * Why it is in the list, in plain Spanish.
-   * @minLength 1
-   * @maxLength 300
-   */
-  why_es: string;
-}
-
-export interface PageSalesReviewItem {
-  items: SalesReviewItem[];
-  next_cursor?: string | null;
-}
-
-export interface ShiftClose {
+export interface ShiftResolution {
+  /** The server's clock. */
   at: string;
+  /** The person's account (user id), not a staff id. */
   by: string;
-  counted?: DenominationCount[];
+  /** Null: the shift was still open when it was cleared. */
+  counted_cash: Centavos | null;
   /** Centavos, >= 0. */
-  counted_cash: Centavos;
-  /** counted_cash - expected_cash. */
-  difference: Centavos;
-  /** As the device computed it; the server recomputes. */
-  expected_cash: Centavos;
-  note?: string | null;
+  opening_float: Centavos;
+  /** Why, when the person entered an amount no device sent. */
+  reason?: string | null;
 }
 
-export type ShiftStatus = 'open' | 'closed';
 /**
  * One cashier's drawer from opening to count ('corte de caja').
  */
@@ -1855,6 +1936,10 @@ export interface Shift {
   opened_by: string;
   /** Centavos, >= 0. */
   opening_float: Centavos;
+  /** The openings and closes the server received for this shift: from each device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings first, then by instant. Set by the server; ignored on push. */
+  received?: ShiftReceived[];
+  /** How a person cleared its `sync_conflict`. Set by the server; ignored on push. */
+  resolution?: ShiftResolution | null;
   status: ShiftStatus;
   updated_at: string;
 }
@@ -2491,11 +2576,26 @@ export interface SalesReport {
 }
 
 /**
+ * What a person decides for a held shift: the float and the count that stand. Pick one
+ * of the values in `ShiftReviewItem.received`, or enter another one with a `reason`.
+ */
+export interface ShiftDecision {
+  /** Required for a closed shift; null for an open one (`422` otherwise). */
+  counted_cash: Centavos | null;
+  /** Centavos, >= 0. */
+  opening_float: Centavos;
+  /** Required when an amount is none a device sent (`422` otherwise). */
+  reason?: string | null;
+}
+
+/**
  * The body of a clear or an acknowledge: the version of the order the person saw.
  */
 export interface SalesReviewDecision {
   /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
   change_seq: Centavos;
+  /** Since v0.8: set exactly to clear a `shift` row; the path then carries the shift's id. Null for an order. */
+  shift?: ShiftDecision | null;
 }
 
 export interface SalesReviewResult {
@@ -2517,6 +2617,7 @@ export interface ShiftReport {
   by_method: MethodTotal[];
   cash_movements: CashMovement[];
   cashier_name: string;
+  /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the latest recount's, or the close's. Null: still open. */
   counted_cash?: Centavos | null;
   /** Centavos, >= 0. */
   courtesies: Centavos;
@@ -2533,6 +2634,8 @@ export interface ShiftReport {
   location_name: string;
   /** With IVA, after discounts, without tips. */
   net_sales: Centavos;
+  /** The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent. */
+  opening_float: Centavos;
   orders_cancelled: number;
   orders_closed: number;
   orders_reopened: number;

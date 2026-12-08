@@ -32,6 +32,8 @@ from tamal_pos_core.shifts import (
     kitchen_voids,
     live_payments_of,
     orders_of_open_shifts,
+    standing_count,
+    standing_float,
 )
 
 __all__ = [
@@ -54,4 +56,6 @@ __all__ = [
     "merge_push",
     "merge_shift",
     "orders_of_open_shifts",
+    "standing_count",
+    "standing_float",
 ]

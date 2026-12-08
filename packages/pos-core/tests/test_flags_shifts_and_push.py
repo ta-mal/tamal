@@ -323,26 +323,35 @@ def test_a_shifts_close_is_set_once() -> None:
     opened = shift()
     first = shift(t=10, close=shift_close(10, 150000))
     second = shift(t=20, close=shift_close(20, 99999))
+
+    def kept(document: p.Shift | None) -> p.Shift | None:
+        """The shift without what it received (since v0.8: test_shift_values.py)."""
+        return None if document is None else document.model_copy(update={"received": []})
+
     stored = merge_shift(None, opened, CTX)
-    assert stored.result.outcome is PushOutcome.applied and stored.document == opened
+    assert stored.result.outcome is PushOutcome.applied and kept(stored.document) == opened
     closed = merge_shift(stored.document, first, CTX)
-    assert closed.result.outcome is PushOutcome.merged and closed.document == first
+    assert closed.result.outcome is PushOutcome.merged and kept(closed.document) == first
     late = merge_shift(closed.document, second, CTX)
     assert late.document is not None and late.document.close == first.close
     assert late.document.updated_at == at(20)
     # of two closes the earliest stands, whichever arrives first
-    other_way = merge_shift(merge_shift(opened, second, CTX).document, first, CTX)
-    assert other_way.document == late.document
+    other_way = merge_shift(merge_shift(stored.document, second, CTX).document, first, CTX)
+    assert kept(other_way.document) == kept(late.document)
     # a device that still holds it open does not reopen it
     stale = merge_shift(closed.document, shift(t=30), CTX)
     assert stale.document is not None and stale.document.status is p.ShiftStatus.closed
 
 
 def test_a_shifts_opening_is_fixed_at_creation() -> None:
+    # another opening is not taken, and since v0.8 (#293) it is flagged: test_shift_conflict.py
     opened = shift()
     changed = shift(t=10, opening_float=1, opened_by=WAITER, business_date=dt.date(2020, 1, 1))
     merged = merge_shift(opened, changed, CTX)
-    assert merged.document == opened.model_copy(update={"updated_at": at(10)})
+    assert merged.document is not None
+    assert merged.document.model_copy(update={"received": []}) == opened.model_copy(
+        update={"updated_at": at(10), "flags": [SyncFlag.sync_conflict]}
+    )
 
 
 def test_pushing_the_same_shift_twice_changes_nothing() -> None:

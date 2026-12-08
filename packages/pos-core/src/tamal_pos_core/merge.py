@@ -74,6 +74,15 @@ from tamal_pos_core.identity import (
     session_is_proven,
 )
 from tamal_pos_core.replaced import with_superseded
+from tamal_pos_core.shift_values import (
+    opening_of,
+    received_now,
+    same_close,
+    seen_close,
+    seen_opening,
+    stands_as_recount,
+    with_received,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -431,12 +440,17 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
 
 def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged[Shift]:
     """Merge a pushed shift. Its opening is fixed at creation; of two closes, the earliest
-    stands."""
+    stands. Each device's first and latest opening and close are kept in `received`
+    (`shift_values.with_received`). One never
+    seen before that differs from the kept one raises `sync_conflict`, which stays until a
+    person clears it (#293), unless it is a qualifying recount."""
     _same_id(stored, pushed)
     if pushed.location_id != ctx.location_id or (
         stored is not None and stored.location_id != ctx.location_id
     ):
         return Merged(None, _rejected(PushEntity.shift, pushed.id, _WRONG, _OTHER_LOCATION))
+    # `received` and `resolution` are the server's, like flags: what a device sends is ignored.
+    pushed = pushed.model_copy(update={"received": [], "resolution": None})
     flags: set[SyncFlag] = set()
     if _unproven(new_acts_of_shift(stored, pushed), ctx):
         flags.add(SyncFlag.identity_unverified)
@@ -451,23 +465,51 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
                 update={"close": pushed.close.model_copy(update={"difference": difference})}
             )
     if stored is None:
-        merged = pushed
+        merged = pushed.model_copy(
+            update={"received": received_now(pushed, ctx, opening=True, close=True)}
+        )
         if ctx.business_date_of is not None:
             right = ctx.business_date_of(merged.opened_at)
             if merged.business_date != right:
                 flags.add(SyncFlag.business_date_adjusted)
                 merged = merged.model_copy(update={"business_date": right})
     else:
-        close = _earliest_fact(stored.close, pushed.close)
-        merged = stored.model_copy(
-            update={
-                "close": close,
-                "status": ShiftStatus.open if close is None else ShiftStatus.closed,
-                "updated_at": max(stored.updated_at, pushed.updated_at),
-            }
-        )
+        merged = _merge_stored_shift(stored, pushed, ctx, flags)
     flags |= state_flags_of_shift(merged, ctx)
     return _finish(PushEntity.shift, stored, merged, flags, ctx, pushed.updated_at)
+
+
+def _merge_stored_shift(
+    stored: Shift, pushed: Shift, ctx: PushContext, flags: set[SyncFlag]
+) -> Shift:
+    """Adds to `flags` what the push raises. The opening (`device_id`, `opened_at`,
+    `opened_by`, `opening_float`; not `business_date`, which the server may have adjusted) is
+    the first one; the close the earliest, or the stored one when the pushed is the same."""
+    new_opening = not seen_opening(stored, opening_of(pushed))
+    close = pushed.close
+    new_close = close is not None and not seen_close(stored, close)
+    held = new_opening or SyncFlag.sync_conflict in stored.flags
+    if new_close and close is not None and stored.close is not None:
+        # A close the stored shift does not have yet is checked by `new_acts_of_shift`.
+        proven = not _unproven([Act(close.by, close.at)], ctx)
+        if not proven:
+            flags.add(SyncFlag.identity_unverified)
+        if not stands_as_recount(stored, close, ctx, held=held, proven=proven):
+            held = True
+    if held:
+        flags.add(SyncFlag.sync_conflict)
+    kept = stored.close if same_close(stored.close, close) else _earliest_fact(stored.close, close)
+    return stored.model_copy(
+        update={
+            "close": kept,
+            "status": ShiftStatus.open if kept is None else ShiftStatus.closed,
+            "updated_at": max(stored.updated_at, pushed.updated_at),
+            "received": with_received(
+                stored.received,
+                received_now(pushed, ctx, opening=new_opening, close=new_close),
+            ),
+        }
+    )
 
 
 def merge_cash_movement(
