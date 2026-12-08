@@ -28,6 +28,7 @@ leaves unknown, or one with no linked staff row at its location may not (`own_sh
 
 import datetime as dt
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
@@ -172,20 +173,22 @@ select o.id, 'identity_unverified' = any(o.flags), app.pos_order_document(o.tena
        exists (select 1 from public.staff st
                join public.staff_location sl on sl.tenant_id = st.tenant_id and sl.staff_id = st.id
                where st.tenant_id = o.tenant_id and st.user_id = %(user)s
-                 and sl.location_id = o.location_id)
+                 and sl.location_id = o.location_id), '{}'::uuid[]
 from public.pos_order o where o.tenant_id = %(tenant)s and o.id = any(%(ids)s)
 """
 """Per order: whether an unproven PIN holds it (the flag `app.pos_sales_hold` reads), the order as
 the push stores it, and whether the caller has a staff row linked at its location."""
 HELD_SHIFTS = """
-select s.id, 'identity_unverified' = any(s.flags), app.pos_shift_document(s.tenant_id, s.id)::text,
+select s.id, 'identity_unverified' = any(s.flags) or s.took_part_overflow,
+       app.pos_shift_document(s.tenant_id, s.id)::text,
        exists (select 1 from public.staff st
                join public.staff_location sl on sl.tenant_id = st.tenant_id and sl.staff_id = st.id
                where st.tenant_id = s.tenant_id and st.user_id = %(user)s
-                 and sl.location_id = s.location_id)
+                 and sl.location_id = s.location_id), s.took_part
 from public.pos_shift s where s.tenant_id = %(tenant)s and s.id = any(%(ids)s)
 """
-"""The same per shift (#293): its flags, the shift as stored with `received`, and the link."""
+"""The same per shift (#293): its flags, the shift as stored, the link, and everyone any value of
+it ever named (`took_part`, append-only, #349 round 4; past its bound, as unproven)."""
 
 
 def own_holds(
@@ -215,7 +218,7 @@ def own_shift_holds(
 class _Why(Protocol):
     def __call__(
         self, held_id: UUID, mine: set[UUID], document: str | None, /, *, unverified: bool,
-        linked: bool,
+        linked: bool, seen: Sequence[UUID],
     ) -> Refusal | None: ...  # fmt: skip
 
 
@@ -229,8 +232,8 @@ def _own(
     # until then every manager is `unlinked` here, so only an owner or admin clears a hold.
     mine = {r[0] for r in conn.execute(MINE, args).fetchall()}
     found: dict[UUID, Refusal] = {}
-    for held_id, unverified, document, linked in conn.execute(sql, args).fetchall():
-        why = why_of(held_id, mine, document, unverified=unverified, linked=linked)
+    for held_id, unverified, document, linked, seen in conn.execute(sql, args).fetchall():
+        why = why_of(held_id, mine, document, unverified=unverified, linked=linked, seen=seen)
         if why is not None:
             found[held_id] = why
     return found
@@ -253,8 +256,9 @@ def shift_staff(shift: Shift) -> set[UUID]:
 
 
 def _why_own(
-    order_id: UUID, mine: set[UUID], document: str | None, *, unverified: bool, linked: bool
-) -> Refusal | None:
+    order_id: UUID, mine: set[UUID], document: str | None, *, unverified: bool, linked: bool,
+    seen: Sequence[UUID] = (),  # an order's people are all in its document
+) -> Refusal | None:  # fmt: skip
     try:
         named = set(order_staff(Order.model_validate_json(document or "")))
     except ValidationError:
@@ -266,11 +270,14 @@ def _why_own(
 
 
 def why_own_shift(
-    shift_id: UUID, mine: set[UUID], document: str | None, *, unverified: bool, linked: bool
-) -> Refusal | None:
-    """Why a manager may not clear this held shift under `ownerdate` (None: they may)."""
+    shift_id: UUID, mine: set[UUID], document: str | None, *, unverified: bool, linked: bool,
+    seen: Sequence[UUID] = (),
+) -> Refusal | None:  # fmt: skip
+    """Why a manager may not clear this held shift under `ownerdate` (None: they may). `seen`:
+    `pos_shift.took_part`, everyone a value of it ever named, also one a tablet's later value has
+    since pushed out of `received` (#362), so "took part" never loses a person."""
     try:
-        named = shift_staff(Shift.model_validate_json(document or ""))
+        named = shift_staff(Shift.model_validate_json(document or "")) | set(seen)
     except ValidationError:
         log.error(
             "sales review: stored shift %s is outside the contract: owner clears it", shift_id

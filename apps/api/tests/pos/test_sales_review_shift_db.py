@@ -8,7 +8,8 @@
   one) then `409 not_held`, `422` for a decision that does not fit, `404` for another location's
   shift, `403` for a role that may not.
 - Who may (`sales_rules`, under `ownerdate`): a manager who took part in the shift (opened or
-  closed it, in any value a tablet sent, or made the standing recount, v0.8.1), one whose PIN is
+  closed it, in any value a tablet sent, or made the standing recount, v0.8.1, or named in any
+  value since evicted, `pos_shift.took_part`), one whose PIN is
   unproven behind it, or one with no staff row linked at its location (every manager until
   #157) may not; under `managersall` they may.
 """
@@ -258,6 +259,35 @@ def test_a_manager_whose_recount_was_pushed_out_took_part(review: Review) -> Non
     answer = review.clear_shift(OWNER, shift.id, seq, **picked)
     assert answer.status_code == 200, answer.text
     assert not held(review, shift.id)
+
+
+def test_a_manager_whose_close_was_evicted_still_took_part(review: Review) -> None:
+    """#349 round 4: on a shared tablet Lupita's close is the tablet's latest, then the cashier's
+    next close takes that slot (#362 keeps a tablet's first and latest only). No stored value
+    names her any more, but `pos_shift.took_part` does: under `ownerdate` she is refused."""
+    rig = review.rig
+    tablet, mine = rig.device(), review.linked_staff(LUPITA)
+    cashier = rig.person("cashier")
+    rig.push(tablet, sessions=[rig.session(tablet, w, at(-40)) for w in (cashier, mine)])
+    shift = closed(opened(uuid4(), tablet, cashier, FLOAT, rig), 60, cashier, COUNTED)
+    assert pushed(rig, tablet, shift)[0] == "applied"
+    pushed(rig, tablet, closed(shift, 62, mine, COUNTED - 200))
+    pushed(rig, tablet, closed(shift, 64, cashier, COUNTED - 400))
+    stored = stored_shift(rig, shift.id)
+    assert held(review, shift.id)
+    assert mine not in sales_rules.shift_staff(stored)  # evicted from every stored value
+    assert mine in review.one("select took_part from public.pos_shift where id = %s", shift.id)
+    seq = seq_of(review, shift.id)
+
+    row = review.rows(LUPITA)[shift.id]
+    assert (row["can_act"], row["cannot_act_es"]) == (False, s.CANNOT_CLEAR_OWN_ES)
+    assert error(review.clear_shift(LUPITA, shift.id, seq, **PICKED)) == (
+        403,
+        OWN,
+        s.CANNOT_CLEAR_OWN_ES,
+    )
+    assert review.audit(REFUSED, shift.id) == [(LUPITA, {"reason": "own_hold"})]
+    assert held(review, shift.id)
 
 
 def test_a_linked_manager_clears_another_persons_shift(review: Review) -> None:

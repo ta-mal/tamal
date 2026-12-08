@@ -157,6 +157,16 @@ def test_a_standing_recount_pushed_out_of_received_still_took_part() -> None:
     assert why is r.OWN_HOLD
 
 
+def test_a_person_named_only_in_took_part_took_part() -> None:
+    """#349 round 4: `seen` (`pos_shift.took_part`) names one no stored value names any more."""
+    evicted = uuid4()
+    shift = _shift(uuid4(), uuid4(), _sent_close(uuid4()))
+    doc = shift.model_dump_json()
+    assert r.why_own_shift(shift.id, {evicted}, doc, unverified=False, linked=True) is None
+    why = r.why_own_shift(shift.id, {evicted}, doc, unverified=False, linked=True, seen=[evicted])
+    assert why is r.OWN_HOLD
+
+
 @pytest.mark.parametrize(
     ("named", "unverified", "linked", "expected"),
     [

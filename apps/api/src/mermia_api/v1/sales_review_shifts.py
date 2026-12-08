@@ -8,7 +8,10 @@ caller's locations (`scope`, read as the person under row-level security). The c
 """
 
 import datetime as dt
+import logging
 from uuid import UUID
+
+from pydantic import ValidationError
 
 from mermia_api.pos import sales_rules, shift_holds
 from mermia_api.pos.sales_reproject import Conn
@@ -20,8 +23,10 @@ from tamal_pos_core import standing_count, standing_float, values_of
 from .errors import ApiError, not_found
 from .sales_review_data import FIRST, Refused, Who, rule_refusal
 
+log = logging.getLogger(__name__)
+
 _ROWS = """
-select s.change_seq, app.pos_shift_document(s.tenant_id, s.id)::text
+select s.business_date, s.id, s.change_seq, app.pos_shift_document(s.tenant_id, s.id)::text
 from public.pos_shift s
 where s.tenant_id = %(tenant)s and 'sync_conflict' = any(s.flags)
   and s.location_id = any(%(scope)s)
@@ -53,21 +58,28 @@ def rows(
     after: tuple[dt.date, UUID] = FIRST,
     limit: int = 1000,
 ) -> list[s.ShiftReviewItem]:
-    """The held shifts of the caller's locations, by business date then shift id."""
-    found = conn.execute(
-        _ROWS,
-        {
-            "tenant": who.tenant_id,
-            "scope": scope,
-            "location": location,
-            "start": start,
-            "end": end,
-            "after_day": after[0],
-            "after_id": after[1],
-            "limit": limit,
-        },
-    ).fetchall()
-    shifts = [(int(seq), p.Shift.model_validate_json(doc)) for seq, doc in found]
+    """The held shifts of the caller's locations, by business date then shift id: the first
+    `limit` the contract can read. One it can't (a later contract tightening, a backfill) is left
+    off and logged at ERROR with its ids only; the read goes on past it, so a page of such rows
+    never ends the list early. `ShiftReviewItem` needs the shift's own fields, so a row can't be
+    listed degraded. Support clears it by hand."""
+    args = {"tenant": who.tenant_id, "scope": scope, "location": location, "start": start}
+    args |= {"end": end, "limit": limit}
+    shifts: list[tuple[int, p.Shift]] = []
+    while True:
+        found = conn.execute(_ROWS, args | {"after_day": after[0], "after_id": after[1]}).fetchall()
+        for day, shift_id, seq, doc in found:
+            after = (day, shift_id)
+            try:
+                shifts.append((int(seq), p.Shift.model_validate_json(doc)))
+            except ValidationError:
+                log.error(
+                    "sales review: held shift %s of tenant %s is outside the contract: left off "
+                    "the list", shift_id, who.tenant_id,
+                )  # fmt: skip
+        if len(found) < limit or len(shifts) >= limit:
+            break
+    shifts = shifts[:limit]
     own = (
         sales_rules.own_shift_holds(conn, who.tenant_id, who.user_id, [x.id for _, x in shifts])
         if sales_rules.needs_own_check(who.role)
@@ -183,5 +195,6 @@ def raise_for(code: str, *, counted: bool) -> None:
             raise _invalid("an open shift takes no `counted_cash`", NO_COUNT_ES)
         raise _invalid("a closed shift needs `counted_cash`", COUNT_NEEDED_ES)
     if code == "reason_needed":
+        # TODO: #368 re-picking a standing typed resolution's values should need no new reason
         raise _invalid("an amount no device sent needs `reason`", REASON_NEEDED_ES)
     raise RuntimeError(f"unexpected answer from the database: {code}")
