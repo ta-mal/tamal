@@ -299,6 +299,7 @@ def _heal_day(
                 began = chunk.clock()  # the first re-project takes the sync lock
                 end = min(at + chunk.orders, len(ids))
                 while at < end:
+                    # TODO: #373 one call and two lock_sync upserts per order; list a chunk at once.
                     sales_reproject.reproject_in(  # INFO: the job re-projects held orders hourly
                         conn,
                         tenant,
@@ -310,6 +311,7 @@ def _heal_day(
                     at += 1
                     if chunk.clock() - began >= chunk.seconds:
                         break
+            # TODO: #372 a chunk that raises skips this line, so its hold is not measured.
             longest = max(longest, chunk.clock() - began)  # the commit let the pushes in
     except Exception as error:  # one bad location-day must not block the tenant's others
         if conn.broken or conn.closed:
