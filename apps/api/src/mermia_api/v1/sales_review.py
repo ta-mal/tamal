@@ -11,6 +11,8 @@
 - Each write and each refusal leaves an audit row (the database's for its own refusals; ours,
   through `app.api_audit`, for the rules'). A refusal is answered without rolling back, so its
   audit row stays. Clear and acknowledge take an `Idempotency-Key`; `PUT` is idempotent itself.
+- Since contract v0.8 (#293) the list also has held cash shifts (`shift` rows) and `clear` takes
+  them: `sales_review_shifts`.
 """
 
 import datetime as dt
@@ -33,9 +35,12 @@ from tamal_contracts.identity import SessionKind
 from tamal_contracts.permissions import Permission as P
 
 from . import sales_review_data as data
+from . import sales_review_shifts as shifts
 from .core import perm
 from .errors import ApiError, not_found, unavailable
 from .pages import CursorParam, Limit
+from .sales_review_data import Refused
+from .sales_review_data import rule_refusal as _rule_refusal
 from .session import Session, UserSession
 from .writes import IdempotencyKey, audit, idempotent
 
@@ -64,17 +69,6 @@ def sr_sales_es(until: dt.date | None) -> str:
     )
 
 
-class Refused(Exception):
-    """A refusal answered with a commit: the audit row of the refusal stays."""
-
-    def __init__(
-        self, error: ApiError, record: tuple[str, str, UUID, dict[str, Any]] | None
-    ) -> None:
-        super().__init__(error.body.message)
-        self.error = error
-        self.record = record
-
-
 def _refused(s_: Session, exc: Refused) -> JSONResponse:
     s_.conn.execute("set local role authenticated")
     if exc.record is not None:
@@ -84,10 +78,6 @@ def _refused(s_: Session, exc: Refused) -> JSONResponse:
     return JSONResponse(
         ErrorResponse(error=body).model_dump(mode="json"), status_code=exc.error.status
     )
-
-
-def _rule_refusal(r: sales_rules.Refusal) -> ApiError:
-    return ApiError(403, r.code, r.message, r.message_es)
 
 
 def _who(s_: Session) -> data.Who:
@@ -128,6 +118,8 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
           "`cannot_clear_own_hold` (contract 5.9)."},
     404: {"model": ErrorResponse, "description": "`not_found`: not there, or not your location."},
     409: {"model": ErrorResponse, "description": "See contract 5.9."},
+    422: {"model": ErrorResponse, "description": "`validation_error`: a shift's decision does "
+          "not fit it, or `shift` on an order (since v0.8)."},
 }  # fmt: skip
 
 
@@ -145,22 +137,28 @@ def list_sales_review(
     include_before_cutover: Annotated[bool, Query()] = False,
     limit: Limit = 100,
     cursor: CursorParam = None,
-) -> Page[s.SalesReviewItem]:
+) -> Page[s.ReviewItem]:
+    """Orders and (since v0.8) held cash shifts, merged by business date then id: each kind is
+    read past the cursor up to `limit + 1`, so the first `limit + 1` of both are all there."""
     s_.require(P.reports_read)
     scope = _scope(s_)
     if location_id is not None and location_id not in scope:
         raise not_found("location")
     after = data.after_cursor(cursor)
+    who = _who(s_)
     with _backend(s_):
-        items = data.rows(
-            s_.conn, _who(s_), scope, location=location_id, start=start, end=end,
+        orders = data.rows(
+            s_.conn, who, scope, location=location_id, start=start, end=end,
             before=include_before_cutover, after=after, limit=limit + 1,
         )  # fmt: skip
+        held_shifts = shifts.rows(
+            s_.conn, who, scope, location=location_id, start=start, end=end, after=after,
+            limit=limit + 1,
+        )  # fmt: skip
+    items: list[s.ReviewItem] = sorted([*orders, *held_shifts], key=data.listed)
     more = len(items) > limit
     items = items[:limit]
-    return Page[s.SalesReviewItem](
-        items=items, next_cursor=data.cursor_of(items[-1]) if more else None
-    )
+    return Page[s.ReviewItem](items=items, next_cursor=data.cursor_of(items[-1]) if more else None)
 
 
 # Clear and acknowledge ------------------------------------------------------------------------
@@ -190,11 +188,17 @@ def _decide(
         with _backend(s_):
             conn = s_.conn
             location = data.order_location(conn, who.tenant_id, order_id)
+            if location is None and action is s.ReviewAction.clear:
+                at = shifts.location_of(conn, who.tenant_id, order_id)
+                if at is not None and at in scope:  # another location's: 404 as an unknown id
+                    return shifts.clear(conn, who, order_id, at, body)
             if location is None or location not in scope:
                 raise not_found("order")
             first = sales_rules.act_refusal(who.role, pin=who.pin, action=action)
             if first is not None:
                 raise refuse(first)
+            if body.shift is not None:
+                raise shifts.not_a_shift()
             if action is s.ReviewAction.clear and sales_rules.needs_own_check(who.role):
                 # The clear's own lock, taken first: no push changes the hold or who took part
                 # between this check and the clear (busy: 503).
@@ -250,7 +254,9 @@ def _raise_for(code: str) -> None:
     "/review/{order_id}/clear",
     summary="Clear a held sale",
     description="Approves the order as the person saw it (`change_seq`); its sales are then "
-    "counted as it is now. Who may: `mermia_api.pos.sales_rules` (ERMO's open rule).",
+    "counted as it is now. Since v0.8 a held cash shift (a `shift` row) is cleared here too: its "
+    "id in the path and `shift` in the body, the float and count that stand. Who may: "
+    "`mermia_api.pos.sales_rules` (ERMO's open rule).",
     response_model=s.SalesReviewResult,
     responses=_ERRORS,
     **perm(P.reports_read),

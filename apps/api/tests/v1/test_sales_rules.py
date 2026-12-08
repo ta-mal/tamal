@@ -1,12 +1,13 @@
 """#312: the two open rules as pure functions (`mermia_api.pos.sales_rules`), each answer."""
 
 import datetime as dt
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from mermia_api.pos import sales_rules as r
 from mermia_api.pos.sales_rules import NoDate, WhoMay
+from tamal_contracts import pos as p
 from tamal_contracts import sales_review as s
 from tamal_contracts.common import ErrorCode
 from tamal_contracts.permissions import Role
@@ -109,3 +110,65 @@ def test_autostart_takes_the_cutover_lock_then_the_sync_lock_before_it_reads(
     assert r.start_on_pairing(conn, uuid4(), uuid4()) is None  # type: ignore[arg-type]
     assert "app.pos_sales_lock_cutover" in conn.sql[0]
     assert "app.lock_sync" in conn.sql[1]
+
+
+# Held shifts (#293, contract v0.8) ------------------------------------------------------------
+
+T = dt.datetime(2027, 1, 5, 20, tzinfo=dt.UTC)
+
+
+def _shift(opener: UUID, closer: UUID, *received: p.ShiftReceived) -> p.Shift:
+    close = p.ShiftClose(at=T, by=closer, counted_cash=100, expected_cash=100, difference=0)
+    return p.Shift(
+        id=uuid4(), location_id=uuid4(), device_id=uuid4(), business_date=D, opened_at=T,
+        opened_by=opener, opening_float=100, status=p.ShiftStatus.closed, close=close,
+        updated_at=T, received=list(received),
+    )  # fmt: skip
+
+
+def _sent_close(by: UUID) -> p.ShiftReceived:
+    close = p.ShiftClose(at=T, by=by, counted_cash=0, expected_cash=100, difference=-100)
+    return p.ShiftReceived(device_id=uuid4(), received_at=T, close=close)
+
+
+def _sent_opening(by: UUID) -> p.ShiftReceived:
+    opening = p.ShiftOpening(device_id=uuid4(), opened_at=T, opened_by=by, opening_float=0)
+    return p.ShiftReceived(device_id=uuid4(), received_at=T, opening=opening)
+
+
+def test_a_shift_names_who_opened_and_closed_it_in_every_value_received() -> None:
+    """ "Took part" in a held shift: the kept opening and close, and every opening and close a
+    tablet sent (`received`: each tablet's first and latest)."""
+    opener, closer, other_closer, other_opener = uuid4(), uuid4(), uuid4(), uuid4()
+    shift = _shift(opener, closer, _sent_close(other_closer), _sent_opening(other_opener))
+    assert r.shift_staff(shift) == {opener, closer, other_closer, other_opener}
+
+
+@pytest.mark.parametrize(
+    ("named", "unverified", "linked", "expected"),
+    [
+        (True, False, True, "OWN_HOLD"),
+        (True, True, False, "OWN_HOLD"),
+        (False, True, True, "UNVERIFIED"),
+        (False, False, False, "UNLINKED"),
+        (False, False, True, None),
+    ],
+)
+def test_why_a_manager_may_not_clear_a_held_shift(
+    named: bool, unverified: bool, linked: bool, expected: str | None
+) -> None:
+    mine = uuid4()
+    shift = _shift(uuid4(), uuid4(), _sent_close(mine if named else uuid4()))
+    why = r.why_own_shift(
+        shift.id, {mine}, shift.model_dump_json(), unverified=unverified, linked=linked
+    )
+    assert why is (None if expected is None else getattr(r, expected))
+
+
+def test_a_stored_shift_outside_the_contract_is_for_an_owner(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Fail safe: who took part can't be read, so only an owner or admin clears it."""
+    why = r.why_own_shift(uuid4(), {uuid4()}, '{"id": 1}', unverified=False, linked=True)
+    assert why is r.UNVERIFIED
+    assert "outside the contract" in caplog.text

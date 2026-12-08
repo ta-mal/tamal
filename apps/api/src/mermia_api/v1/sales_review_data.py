@@ -44,7 +44,25 @@ where g.location_id = any(%(scope)s)
 order by g.business_date, g.order_id
 limit %(limit)s
 """
-_FIRST = (dt.date.min, UUID(int=0))
+FIRST = (dt.date.min, UUID(int=0))
+"""Before every row: the list's keyset, by business date then id (an order's or a shift's)."""
+
+
+class Refused(Exception):
+    """A refusal answered with a commit: the audit row of the refusal stays. `record`: the audit
+    row the route writes (action, entity type, entity id, after); None when the database wrote
+    its own."""
+
+    def __init__(
+        self, error: ApiError, record: tuple[str, str, UUID, dict[str, Any]] | None
+    ) -> None:
+        super().__init__(error.body.message)
+        self.error = error
+        self.record = record
+
+
+def rule_refusal(r: sales_rules.Refusal) -> ApiError:
+    return ApiError(403, r.code, r.message, r.message_es)
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +94,7 @@ def rows(
     end: dt.date | None = None,
     before: bool = False,
     order: UUID | None = None,
-    after: tuple[dt.date, UUID] = _FIRST,
+    after: tuple[dt.date, UUID] = FIRST,
     limit: int = 1000,
 ) -> list[s.SalesReviewItem]:
     """The reconcile rows of the caller's locations, by business date then order id."""
@@ -136,15 +154,23 @@ def _item(r: tuple[Any, ...], who: Who, own: sales_rules.Refusal | None) -> s.Sa
     )
 
 
-def cursor_of(item: s.SalesReviewItem) -> str:
-    raw = item.business_date.isoformat().encode() + item.order_id.bytes
+def listed(item: s.SalesReviewItem | s.ShiftReviewItem) -> tuple[dt.date, UUID]:
+    """Where a row sorts (and a page starts after): its business date, then its id. Postgres
+    orders uuids as their bytes, as Python's UUID does, so both kinds merge in one order."""
+    row_id = item.order_id if isinstance(item, s.SalesReviewItem) else item.shift_id
+    return item.business_date, row_id
+
+
+def cursor_of(item: s.SalesReviewItem | s.ShiftReviewItem) -> str:
+    day, row_id = listed(item)
+    raw = day.isoformat().encode() + row_id.bytes
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
 def after_cursor(cursor: str | None) -> tuple[dt.date, UUID]:
     """Where the page starts. A cursor the server did not write answers 422."""
     if cursor is None:
-        return _FIRST
+        return FIRST
     try:
         raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
         return dt.date.fromisoformat(raw[:10].decode()), UUID(bytes=raw[10:])

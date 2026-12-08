@@ -19,13 +19,18 @@ route reads it only through this module, so his answer is a one-line change:
 
 Acknowledging a `merged_away` row is information, not an approval: an owner, admin or manager may
 under either answer. A PIN session never acts: an approval needs the person's own account.
+
+A held cash shift (#293, contract v0.8) is cleared under the same `WHO_MAY`: under `ownerdate` a
+manager who opened or closed it (in any value a tablet sent, `shift_staff`), one an unproven PIN
+leaves unknown, or one with no linked staff row at its location may not (`own_shift_holds`).
+
 """
 
 import datetime as dt
 import logging
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID
 
 import psycopg
@@ -35,7 +40,7 @@ from pydantic import ValidationError
 from tamal_contracts import sales_review as s
 from tamal_contracts.common import ErrorCode
 from tamal_contracts.permissions import Role
-from tamal_contracts.pos import Order
+from tamal_contracts.pos import Order, Shift
 from tamal_pos_core.flags import order_staff
 
 log = logging.getLogger(__name__)
@@ -154,7 +159,8 @@ def set_refusal(role: Role, *, pin: bool) -> Refusal | None:
 
 
 def needs_own_check(role: Role) -> bool:
-    """Whether a held order's clear needs `own_holds` for this caller."""
+    """Whether a held order's or shift's clear needs `own_holds` / `own_shift_holds` for this
+    caller."""
     return WHO_MAY is WhoMay.ownerdate and role is Role.manager
 
 
@@ -166,10 +172,19 @@ select o.id, 'identity_unverified' = any(o.flags), app.pos_order_document(o.tena
                join public.staff_location sl on sl.tenant_id = st.tenant_id and sl.staff_id = st.id
                where st.tenant_id = o.tenant_id and st.user_id = %(user)s
                  and sl.location_id = o.location_id)
-from public.pos_order o where o.tenant_id = %(tenant)s and o.id = any(%(orders)s)
+from public.pos_order o where o.tenant_id = %(tenant)s and o.id = any(%(ids)s)
 """
 """Per order: whether an unproven PIN holds it (the flag `app.pos_sales_hold` reads), the order as
 the push stores it, and whether the caller has a staff row linked at its location."""
+HELD_SHIFTS = """
+select s.id, 'identity_unverified' = any(s.flags), app.pos_shift_document(s.tenant_id, s.id)::text,
+       exists (select 1 from public.staff st
+               join public.staff_location sl on sl.tenant_id = st.tenant_id and sl.staff_id = st.id
+               where st.tenant_id = s.tenant_id and st.user_id = %(user)s
+                 and sl.location_id = s.location_id)
+from public.pos_shift s where s.tenant_id = %(tenant)s and s.id = any(%(ids)s)
+"""
+"""The same per shift (#293): its flags, the shift as stored with `received`, and the link."""
 
 
 def own_holds(
@@ -185,18 +200,53 @@ def own_holds(
     - the caller has no staff row linked at the order's location: whether they took part is
       unknown.
     Runs as the backend (the caller's transaction must be in `service_role`)."""
-    if not orders:
+    return _own(conn, HELD_ORDERS, tenant_id, user_id, orders, _why_own)
+
+
+def own_shift_holds(
+    conn: Conn, tenant_id: UUID, user_id: UUID, shifts: list[UUID]
+) -> dict[UUID, Refusal]:
+    """As `own_holds`, for held cash shifts (#293, contract v0.8): "took part" is opening or
+    closing it (`shift_staff`), the same fail-safes. Runs as the backend."""
+    return _own(conn, HELD_SHIFTS, tenant_id, user_id, shifts, why_own_shift)
+
+
+class _Why(Protocol):
+    def __call__(
+        self, held_id: UUID, mine: set[UUID], document: str | None, /, *, unverified: bool,
+        linked: bool,
+    ) -> Refusal | None: ...  # fmt: skip
+
+
+def _own(
+    conn: Conn, sql: str, tenant_id: UUID, user_id: UUID, ids: list[UUID], why_of: _Why
+) -> dict[UUID, Refusal]:
+    if not ids:
         return {}
-    args = {"tenant": tenant_id, "user": user_id, "orders": orders}
+    args = {"tenant": tenant_id, "user": user_id, "ids": ids}
     # TODO: #157 nothing sets staff.user_id until the staff API links accounts to staff rows:
     # until then every manager is `unlinked` here, so only an owner or admin clears a hold.
     mine = {r[0] for r in conn.execute(MINE, args).fetchall()}
     found: dict[UUID, Refusal] = {}
-    for order_id, unverified, document, linked in conn.execute(HELD_ORDERS, args).fetchall():
-        why = _why_own(order_id, mine, document, unverified=unverified, linked=linked)
+    for held_id, unverified, document, linked in conn.execute(sql, args).fetchall():
+        why = why_of(held_id, mine, document, unverified=unverified, linked=linked)
         if why is not None:
-            found[order_id] = why
+            found[held_id] = why
     return found
+
+
+def shift_staff(shift: Shift) -> set[UUID]:
+    """Everyone a shift names: who opened and who closed it, kept or sent by any tablet (each
+    tablet's first and latest opening and close, `received`; a recount is a close)."""
+    named = {shift.opened_by}
+    if shift.close is not None:
+        named.add(shift.close.by)
+    for value in shift.received:
+        if value.opening is not None:
+            named.add(value.opening.opened_by)
+        if value.close is not None:
+            named.add(value.close.by)
+    return named
 
 
 def _why_own(
@@ -209,6 +259,26 @@ def _why_own(
             "sales review: stored order %s is outside the contract: owner clears it", order_id
         )
         return UNVERIFIED
+    return _why(named, mine, unverified=unverified, linked=linked)
+
+
+def why_own_shift(
+    shift_id: UUID, mine: set[UUID], document: str | None, *, unverified: bool, linked: bool
+) -> Refusal | None:
+    """Why a manager may not clear this held shift under `ownerdate` (None: they may)."""
+    try:
+        named = shift_staff(Shift.model_validate_json(document or ""))
+    except ValidationError:
+        log.error(
+            "sales review: stored shift %s is outside the contract: owner clears it", shift_id
+        )
+        return UNVERIFIED
+    return _why(set(named), mine, unverified=unverified, linked=linked)
+
+
+def _why(
+    named: set[UUID | None], mine: set[UUID], *, unverified: bool, linked: bool
+) -> Refusal | None:
     if named & mine:
         return OWN_HOLD
     if unverified:

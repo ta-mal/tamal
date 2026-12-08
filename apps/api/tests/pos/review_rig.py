@@ -67,9 +67,19 @@ class Review:
     def acknowledge(self, user: UUID, order: UUID, seq: int, key: str | None = None) -> Any:
         return self._decide(user, order, seq, "acknowledge", key)
 
-    def _decide(self, user: UUID, order: UUID, seq: int, what: str, key: str | None) -> Any:
+    def _decide(
+        self, user: UUID, order: UUID, seq: int, what: str, key: str | None, **body: Any
+    ) -> Any:
         headers = self.bearer(user, **({"Idempotency-Key": key} if key else {}))
-        return self.api.post(f"{REVIEW}/{order}/{what}", json={"change_seq": seq}, headers=headers)
+        return self.api.post(
+            f"{REVIEW}/{order}/{what}", json={"change_seq": seq, **body}, headers=headers
+        )
+
+    def clear_shift(
+        self, user: UUID, shift: UUID, seq: int, *, key: str | None = None, **decision: Any
+    ) -> Any:
+        """`clear` with a `shift` decision (v0.8); no decision sends `shift: null`."""
+        return self._decide(user, shift, seq, "clear", key, shift=decision or None)
 
     def put_date(self, user: UUID, location: UUID, day: dt.date | None) -> Any:
         body = {"cutover_date": None if day is None else day.isoformat()}
@@ -78,7 +88,7 @@ class Review:
     def rows(self, user: UUID, **params: Any) -> dict[UUID, dict[str, Any]]:
         answer = self.get(user, REVIEW, **params)
         assert answer.status_code == 200, answer.text
-        return {UUID(r["order_id"]): r for r in answer.json()["items"]}
+        return {UUID(r.get("order_id") or r["shift_id"]): r for r in answer.json()["items"]}
 
     def one(self, sql: str, *args: object) -> Any:
         row = self.admin.execute(sql, args).fetchone()
@@ -192,7 +202,8 @@ class Review:
             "delete from public.api_idempotency_key where user_id = any(%s)", (people,)
         )
         self.admin.execute(
-            """delete from public.audit_log where tenant_id = %s and action like 'pos_sales.%%'
+            """delete from public.audit_log where tenant_id = %s
+                 and (action like 'pos_sales.%%' or action like 'pos_shift.conflict_%%')
                  and ts > now() - interval '1 hour'""",
             (self.rig.tenant,),
         )
