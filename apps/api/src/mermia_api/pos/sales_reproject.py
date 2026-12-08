@@ -165,11 +165,15 @@ def reproject_in(
     """`reproject` inside a transaction the caller opened with `backend`. `held_level` is
     `record`'s, for each order. A refusal of an order in `known_refused` (already refused before
     this run) is logged at `held_level`, not ERROR: its first refusal was already logged (#369).
-    `order_ids` lists exactly those orders in one call (instead of `order_id`, `location_id` and
-    `days`), under the sync lock taken once for the transaction (#373). `more` is asked after each
-    order: when it answers False the call stops there and `Reprojection.cut` says orders are left
-    (the caller takes them in its next call)."""
+    `order_ids` lists exactly those orders in one call, under the sync lock taken once for the
+    transaction (#373); it takes no `order_id`, `location_id` or `days` (a ValueError: they would
+    be ignored, #375). `more` is asked after each order: when it answers False the call stops
+    there and `Reprojection.cut` says orders are left (the caller takes them in its next call)."""
     held: dict[UUID, str] = {}
+    if order_ids is not None and (
+        order_id is not None or location_id is not None or days is not None
+    ):
+        raise ValueError("order_ids lists exactly those orders: give no order_id, location or days")
     if order_ids is not None:
         rows = conn.execute(
             "select id, document from app.pos_sales_orders_of(%s, %s)", (tenant_id, list(order_ids))

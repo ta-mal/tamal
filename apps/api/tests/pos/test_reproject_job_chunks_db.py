@@ -15,7 +15,7 @@ import datetime as dt
 import threading
 import time
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -180,6 +180,85 @@ def test_a_day_that_never_heals_does_not_starve_an_older_one(
     reproject_job.heal(rig.conn, only=[rig.tenant], max_location_days=1, tried=tried)
     assert gap(rig, older.id) is None  # the next hour, the day not tried yet goes first
     assert gap(rig, never.id) == "refused"
+
+
+def test_the_first_call_of_a_chunk_takes_the_sync_lock_and_holds_it_to_the_commit(
+    rig: Rig, db_url: str
+) -> None:
+    """#375 (1): the once-a-transaction lock still locks on its first call. A push's wait for the
+    location (a short lock limit here) runs out while a chunk's transaction is open, after its
+    first call and after a second one, and goes through once it commits."""
+    tablet = rig.device()
+    order = paid_order(rig, tablet, rig.person("cashier"), on(DAY), 2800)
+    rig.push(tablet, orders=[order])
+
+    def a_push_gets_in(push: psycopg.Connection[Any]) -> bool:
+        try:
+            with push.transaction():
+                push.execute("set local lock_timeout = '200ms'")
+                push.execute("select app.lock_sync(%s, %s)", (rig.tenant, rig.here))
+        except psycopg.errors.LockNotAvailable:
+            return False
+        return True
+
+    with (
+        psycopg.connect(db_url) as chunk,
+        psycopg.connect(db_url, autocommit=True) as push,
+    ):
+        chunk.execute("set role service_role")
+        push.execute("set role service_role")
+        assert a_push_gets_in(push)
+        chunk.execute("select * from app.pos_sales_orders_of(%s, %s)", (rig.tenant, [order.id]))
+        assert not a_push_gets_in(push)  # the first call locked the location
+        chunk.execute("select * from app.pos_sales_orders_of(%s, %s)", (rig.tenant, [order.id]))
+        assert not a_push_gets_in(push)  # asked again: still held
+        chunk.commit()
+        assert a_push_gets_in(push)
+
+
+def test_a_chunk_counts_the_next_list_call_before_it_starts_one(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#375 (2): each call lists `LIST_ORDERS` stored documents before its first order. A chunk
+    whose orders are quick but whose list call is slow ends before the next list call would take
+    it past its time, not after."""
+    sick = [refused(rig, monkeypatch, DAY) for _ in range(2 * reproject_job.LIST_ORDERS)]
+    ours = {o.id for o in sick}
+    now = [0.0]
+    real = sales_reproject.reproject_in
+
+    def timed(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
+        if not set(kwargs["order_ids"]) <= ours:  # the seed's own listed days
+            return real(conn, tenant_id, **kwargs)
+        now[0] += 0.085  # the list call
+        more = kwargs.pop("more")
+
+        def order_then_more() -> bool:
+            now[0] += 0.01  # one order
+            return bool(more())
+
+        return real(conn, tenant_id, more=order_then_more, **kwargs)
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", timed)
+    chunk = Chunk(orders=100, seconds=0.25, clock=lambda: now[0])
+
+    result = reproject_job.heal(rig.conn, only=[rig.tenant], chunk=chunk)
+
+    run = result.tenants[rig.tenant]
+    assert run.failed == 0
+    assert [gap(rig, o.id) for o in sick] == [None] * len(sick)
+    # one list call and 10 orders take 0.185 s; the average order (0.0185 s) hides that the next
+    # step is a list call and an order (0.095 s): taking it would end at 0.28 s
+    assert run.longest_hold_s <= 0.25, f"a chunk held the lock {run.longest_hold_s:.3f}s"
+
+
+def test_a_call_with_order_ids_takes_no_location_or_days(rig: Rig) -> None:
+    """#375 (4): `reproject_in(order_ids=...)` lists exactly those orders; a location or days
+    given with them would be ignored, so the call refuses them."""
+    with sales_reproject.backend(rig.conn), pytest.raises(ValueError, match="order_ids"):
+        sales_reproject.reproject_in(
+            rig.conn, rig.tenant, order_ids=[uuid4()], location_id=rig.here, days=(DAY, DAY)
+        )
 
 
 def _id(order: Any) -> UUID:
