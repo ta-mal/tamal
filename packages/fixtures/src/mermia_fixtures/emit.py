@@ -36,7 +36,7 @@ SR_DIR = Path("fixtures/sr/synthetic")
 ARRAY_UUID = {"location_ids", "storage_area_ids"}
 ARRAY_TEXT = {"can_approve"}
 ARRAY_SMALLINT = {"closed_weekdays", "delivery_days"}
-JSONB = {"config", "stats", "payment_mix", "receipt", "entries"}
+JSONB = {"config", "stats", "payment_mix", "receipt", "entries", "settings"}
 
 # Sample exports: Centro, the last Sunday (item report) and the last week (daily report).
 SAMPLE_LOCATION = "L1"

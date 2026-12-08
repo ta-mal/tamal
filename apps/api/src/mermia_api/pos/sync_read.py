@@ -24,10 +24,11 @@ Give them a connection with no transaction open, as a role that may run the `app
 and `app.record_sync_day` functions (service_role). The device token decides `tenant_id` and
 `location_id`; never take them from the request.
 
-This module answers ids, not documents. Turning the ids into `tamal_contracts` models (a
-`MenuItem` with this location's price in effect, an `Order` with its lines, checks, payments and
-events, a `PosStaff` with the PIN verifier made for the asking device) is the next step, shared
-with the push (#162), which reads stored orders to merge them.
+This module answers ids. `read_snapshot` and `read_pull` hand them to a `build` that turns them
+into documents (`documents.Reader`) inside the same transaction; the routes are in
+`mermia_api.v1.pos_sync`, which takes tenant and location only from the device token (the SQL
+runs as service_role, so that is the only isolation) and maps `SyncDayBusy` to 503 with
+Retry-After and P0002 (a location not in the tenant) to 404.
 """
 
 import hashlib
@@ -161,6 +162,7 @@ def _on_a_recorded_day[T](
         _record_day(conn, tenant_id, location_id)
         with conn.transaction():
             conn.execute("set transaction isolation level repeatable read, read only")
+            conn.execute(f"set local role {RECORD_ROLE}")  # a read never runs as a superuser
             if _one(
                 conn,
                 "select app.sync_dated_through(%s, %s) is not distinct from app.business_today(%s)",
@@ -188,8 +190,16 @@ def _record_day(conn: Conn, tenant_id: UUID, location_id: UUID) -> None:
 
 def read_snapshot_scope(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
     """Everything a device at the location holds, and the cursor of that moment."""
+    return read_snapshot(conn, tenant_id, location_id, lambda scope: scope)
+
+
+def read_snapshot[T](
+    conn: Conn, tenant_id: UUID, location_id: UUID, build: Callable[[SnapshotScope], T]
+) -> T:
+    """`build` turns the scope into the answer (`documents.Reader`) in the same transaction, so
+    the documents are those of the cursor's moment."""
     return _on_a_recorded_day(
-        conn, tenant_id, location_id, lambda: _snapshot(conn, tenant_id, location_id)
+        conn, tenant_id, location_id, lambda: build(_snapshot(conn, tenant_id, location_id))
     )
 
 
@@ -209,10 +219,7 @@ def _snapshot(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
         (tenant_id, location_id),
     ):
         documents[part].append(entity_id)
-    # TODO: assemble the PosSnapshot documents from these ids (tamal_contracts models), in this
-    # same transaction, and answer `encode_cursor(location_id, head)` as its cursor.
-    # TODO: send only this location's staff_location.pin_lookup, and leave out the
-    # modifier_option_effect ingredient rows and quantities (recipe data POS roles may not read).
+    # The documents of these ids: `documents.Reader`, through `read_snapshot`'s `build`.
     return SnapshotScope(
         cursor=encode_cursor(location_id, head), head=head, catalog=catalog, documents=documents
     )
@@ -222,10 +229,25 @@ def read_pull_page(
     conn: Conn, tenant_id: UUID, location_id: UUID, cursor: str, limit: int
 ) -> PullScope:
     """What changed at the location after `cursor`, at most `limit` things."""
+    return read_pull(conn, tenant_id, location_id, cursor, limit, lambda scope: scope)
+
+
+def read_pull[T](
+    conn: Conn,
+    tenant_id: UUID,
+    location_id: UUID,
+    cursor: str,
+    limit: int,
+    build: Callable[[PullScope], T],
+) -> T:
+    """`build` turns the page into the answer in the same transaction, as `read_snapshot`."""
     if not 1 <= limit <= MAX_PULL_LIMIT:
         raise ValueError(f"limit is 1 to {MAX_PULL_LIMIT}, not {limit}")
     return _on_a_recorded_day(
-        conn, tenant_id, location_id, lambda: _pull(conn, tenant_id, location_id, cursor, limit)
+        conn,
+        tenant_id,
+        location_id,
+        lambda: build(_pull(conn, tenant_id, location_id, cursor, limit)),
     )
 
 
@@ -278,8 +300,6 @@ def _scope(
             (upserts if present else deleted)[entity].append(entity_id)
         else:  # the database refuses any other kind; a new one must be handled here first
             raise ValueError(f"unknown sync entity {entity!r}")
-    # TODO: assemble the PullChanges documents from these ids (the location and the settings whole
-    # when changed, catalog upserts, orders, shifts and cash movements as merged documents).
     return PullScope(
         cursor=encode_cursor(location_id, last),
         has_more=has_more,
@@ -291,13 +311,3 @@ def _scope(
         shifts=shifts,
         cash_movements=cash_movements,
     )
-
-
-# TODO: when routes are wired (#148), tenant and location must come only from the device token: the
-# SQL runs as service_role, so this is the only isolation.
-# TODO: #148 route error mapping: SyncDayBusy -> 503 with a Retry-After header; P0002 (location
-# not in tenant, psycopg NoDataFound) -> 404.
-# TODO: route wiring waits for #148 (the /v1 skeleton, Arturo). `GET /v1/pos/snapshot` will take
-# tenant and location from the device token, open a service-role connection and call
-# read_snapshot_scope; `GET /v1/pos/sync/pull?cursor=&limit=` will call read_pull_page and answer
-# PullResponse(cursor, has_more, reset_required, changes, server_time) from the PullScope.

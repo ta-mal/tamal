@@ -7,7 +7,7 @@
   "platform": "windows",
   "app_version": "0.1.0",
   "folio_prefix": "A",
-  "token_hash": "dac4ccc7a50cf99df9f594411789331b2381a1568792af01149f2a8b3a2c00fa",
+  "token_hash": "d670cb89028089760dc43a74fef132f4cb785091e24a679a87573b01e3761ab7",
   "paired_by": "240e45f0-ef48-5654-a835-8fbc70de15bc",
   "paired_at": "2026-11-01T09:00:00-06:00",
   "last_seen_at": "2026-12-01T14:05:00-06:00"
@@ -20,7 +20,7 @@
   "platform": "android",
   "app_version": "0.1.0",
   "folio_prefix": "B",
-  "token_hash": "9298a0e216fd75908603d576e4052b040d766beb41aeedfcc032e1d41b61dfa2",
+  "token_hash": "30f4c4954f31cc00571a364520507f9ce265b3f16305e763af553715a4416052",
   "paired_by": "240e45f0-ef48-5654-a835-8fbc70de15bc",
   "paired_at": "2026-11-01T09:00:00-06:00",
   "last_seen_at": "2026-12-01T14:06:00-06:00"

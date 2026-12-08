@@ -1,0 +1,237 @@
+"""TM-161 round 2: what guards `/v1/pos/*` before the database (security review F1-F3, F5).
+
+- A token that is not of the issued shape is `401` with no connection opened (F1), and on the
+  push before the body is read (F2).
+- The POS routes hold at most `TAMAL_POS_DB_CONNECTIONS` connections; past it `503` +
+  `Retry-After`, and no connection is opened (F1).
+- A crafted `X-Tamal-App-Version` is `426`, never a `500`, and is not echoed (F3).
+- A malformed setting or an ambiguous secret version stops the service at startup (F5).
+"""
+
+import base64
+import secrets
+from collections.abc import Iterator
+from typing import Any
+from uuid import uuid4
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from mermia_api.main import app
+from mermia_api.server_secret import ServerSecrets
+from mermia_api.v1 import pos_config, pos_device
+from mermia_api.v1.errors import unavailable
+from mermia_api.v1.pos_device import (
+    connection_slot,
+    new_device_token,
+    pos_connection,
+    pos_secrets,
+    well_formed,
+)
+from tamal_contracts.sync import MAX_PUSH_BYTES
+
+LOCATION = str(uuid4())
+SNAPSHOT = f"/v1/pos/snapshot?location_id={LOCATION}"
+PULL = f"/v1/pos/sync/pull?location_id={LOCATION}&cursor=c1.0.00000000"
+PUSH = "/v1/pos/sync/push"
+BODY = {"device_id": str(uuid4()), "location_id": str(uuid4()), "sent_at": "2026-12-03T14:00:00Z"}
+REACHED = 418  # what the stand-in connection answers: the request got as far as the database
+
+
+def _no_database() -> Iterator[object]:
+    raise AssertionError("this request must be answered before a connection is opened")
+    yield  # pragma: no cover
+
+
+def _reached() -> Iterator[object]:
+    error = unavailable(1)
+    error.status = REACHED
+    raise error
+    yield  # pragma: no cover
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    app.dependency_overrides[pos_connection] = _no_database
+    app.dependency_overrides[pos_secrets] = lambda: ServerSecrets({1: secrets.token_bytes(32)})
+    try:
+        with TestClient(app) as c:
+            yield c
+    finally:
+        app.dependency_overrides.clear()
+
+
+def raw(text: str) -> bytes:
+    """A header as a client may send it: Latin-1 where it can, else UTF-8 bytes (the server
+    decodes headers as Latin-1, so `²` arrives as `²`)."""
+    return text.encode("latin-1") if max(map(ord, text), default=0) < 256 else text.encode()
+
+
+def bearer(token: str) -> dict[str, Any]:
+    return {"Authorization": raw(f"Bearer {token}")}
+
+
+def body_of(response: Any, status: int) -> dict[str, Any]:
+    assert response.status_code == status, response.text
+    error: dict[str, Any] = response.json()["error"]
+    assert error["message_es"] and error["request_id"]
+    return error
+
+
+# The token's shape ------------------------------------------------------------------------------
+
+GOOD = new_device_token()
+BAD = [
+    "x",
+    GOOD[:-1],
+    GOOD + "A",
+    GOOD.replace("tamal_device_", "tamal_devicx_"),
+    GOOD[:20] + "+" + GOOD[21:],  # base64, not base64url
+    secrets.token_urlsafe(32),  # the right bytes without the prefix
+    "tamal_device_" + "é" * 43,
+]
+
+
+def test_an_issued_token_is_well_formed_and_new_each_time() -> None:
+    assert well_formed(GOOD) and len(GOOD) == len("tamal_device_") + 43
+    assert new_device_token() != new_device_token()
+
+
+@pytest.mark.parametrize("token", BAD)
+def test_a_token_of_another_shape_is_not_well_formed(token: str) -> None:
+    assert not well_formed(token)
+
+
+@pytest.mark.parametrize("path", [SNAPSHOT, PULL])
+@pytest.mark.parametrize("token", BAD)
+def test_a_malformed_token_is_401_without_a_connection(
+    client: TestClient, path: str, token: str
+) -> None:
+    assert body_of(client.get(path, headers=bearer(token)), 401)["code"] == "unauthenticated"
+
+
+@pytest.mark.parametrize("token", BAD)
+def test_a_malformed_token_on_a_push_is_401_without_a_connection(
+    client: TestClient, token: str
+) -> None:
+    error = body_of(client.post(PUSH, json=BODY, headers=bearer(token)), 401)
+    assert error["code"] == "unauthenticated"
+
+
+@pytest.mark.parametrize("path", [SNAPSHOT, PULL])
+def test_a_well_formed_token_goes_on_to_the_database(client: TestClient, path: str) -> None:
+    app.dependency_overrides[pos_connection] = _reached
+    assert client.get(path, headers=bearer(GOOD)).status_code == REACHED
+
+
+def test_a_push_is_refused_on_its_token_before_its_body_is_read(client: TestClient) -> None:
+    """Declared over 1 MiB and streamed: a bad token is answered first, so nothing is buffered."""
+    big = {"Content-Length": str(MAX_PUSH_BYTES + 1), **bearer("x")}
+    assert body_of(client.post(PUSH, content=b"{}", headers=big), 401)["code"] == "unauthenticated"
+
+    def chunks() -> Iterator[bytes]:
+        raise AssertionError("the body must not be read")
+        yield b""  # pragma: no cover
+
+    answer = client.post(PUSH, content=chunks(), headers=bearer("x"))
+    assert body_of(answer, 401)["code"] == "unauthenticated"
+
+
+# The connection cap -----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def one_connection(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv(pos_config.MAX_CONNECTIONS_ENV, "1")
+    monkeypatch.setenv("MERMIA_DB_URL", "postgresql://nobody@127.0.0.1:1/none")
+
+    def no_connect(*_: object, **__: object) -> None:
+        raise AssertionError("no connection may be opened past the cap")
+
+    monkeypatch.setattr(psycopg, "connect", no_connect)
+    pos_device.connection_slots.cache_clear()
+    try:
+        yield
+    finally:
+        pos_device.connection_slots.cache_clear()
+
+
+@pytest.mark.usefixtures("one_connection")
+@pytest.mark.parametrize("path", [SNAPSHOT, PULL, PUSH])
+def test_past_the_connection_cap_a_request_is_503_with_retry_after(path: str) -> None:
+    app.dependency_overrides[pos_secrets] = lambda: ServerSecrets({1: secrets.token_bytes(32)})
+    try:
+        with TestClient(app) as c, connection_slot():  # the only slot is taken
+            if path == PUSH:
+                answer = c.post(PUSH, json=BODY, headers=bearer(GOOD))
+            else:
+                answer = c.get(path, headers=bearer(GOOD))
+    finally:
+        app.dependency_overrides.clear()
+    assert body_of(answer, 503)["code"] == "unavailable"
+    assert answer.headers["Retry-After"].isdigit()
+
+
+@pytest.mark.usefixtures("one_connection")
+def test_a_slot_is_given_back_when_the_request_ends() -> None:
+    for _ in range(3):
+        with connection_slot():
+            pass
+    with connection_slot(), pytest.raises(Exception) as e, connection_slot():
+        pass  # pragma: no cover
+    assert getattr(e.value, "status", None) == 503
+
+
+# The app version --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("version", ["1.²", "1.٣", "9" * 5000, "abc", "", "1..2", "1.2.3.4.5"])
+@pytest.mark.parametrize("path", [SNAPSHOT, PULL])
+def test_a_crafted_app_version_is_426_and_not_echoed(
+    client: TestClient, path: str, version: str
+) -> None:
+    answer = client.get(path, headers={"X-Tamal-App-Version": raw(version), **bearer(GOOD)})
+    error = body_of(answer, 426)
+    assert error["code"] == "upgrade_required"
+    if version:
+        assert raw(version).decode("latin-1") not in error["message"]
+
+
+@pytest.mark.parametrize("version", ["0.1.0", "1.4.0-beta.2", "1.4.0+57", "10.0"])
+def test_a_current_app_version_passes(client: TestClient, version: str) -> None:
+    answer = client.get(SNAPSHOT, headers={"X-Tamal-App-Version": version})
+    assert body_of(answer, 401)["code"] == "unauthenticated"  # past the version, at the token
+
+
+# At startup -------------------------------------------------------------------------------------
+
+
+def _secret() -> str:
+    return base64.b64encode(secrets.token_bytes(32)).decode()
+
+
+@pytest.mark.parametrize(
+    "environ",
+    [
+        {"TAMAL_SERVER_SECRET_V01": _secret()},
+        {"TAMAL_SERVER_SECRET_V1": _secret(), "TAMAL_SERVER_SECRET_V01": _secret()},
+        {"TAMAL_SERVER_SECRET_V1": "short"},
+        {"TAMAL_MIN_APP_VERSION": "1.²"},
+        {"TAMAL_MIN_APP_VERSION": "latest"},
+        {"TAMAL_POS_DB_CONNECTIONS": "-3"},
+        {"TAMAL_POS_DB_CONNECTIONS": "9999"},
+        {"TAMAL_POS_DB_CONNECTIONS": "ten"},
+    ],
+)
+def test_a_malformed_pos_setting_stops_the_service_at_startup(environ: dict[str, str]) -> None:
+    with pytest.raises(RuntimeError) as e:
+        pos_config.check_environment(environ)
+    for value in environ.values():
+        assert value not in str(e.value)  # names only, never a value
+
+
+def test_no_secret_does_not_stop_the_service() -> None:
+    """The POS routes then answer 500 and the rest of the API keeps serving."""
+    pos_config.check_environment({})
+    pos_config.check_environment({"TAMAL_SERVER_SECRET_V1": _secret(), "OTHER": "x"})

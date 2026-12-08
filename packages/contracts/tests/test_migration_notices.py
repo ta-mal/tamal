@@ -48,5 +48,6 @@ def test_migrations_are_timestamped_and_ordered() -> None:
         "pos_sync_converge.sql",
         "pos_push_apply.sql",
         "api_platform.sql",
+        "pos_name_limits.sql",
     ]
     assert all(n.split("_", 1)[0].isdigit() and len(n.split("_", 1)[0]) == 14 for n in names)
