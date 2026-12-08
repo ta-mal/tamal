@@ -21,7 +21,7 @@ projection that fails once would never be retried by itself. Nothing here loses 
 
 import datetime as dt
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -89,12 +89,14 @@ def record(
     write: Writer,
     *,
     held_level: int = logging.WARNING,
+    refused_level: int = logging.ERROR,
 ) -> str | None:
     """One stored order's facts, in a savepoint: the order stays stored whatever happens here.
     Answers its gap reason, or None when its facts are whole. A fact the database refuses is
-    logged at ERROR and marked; a time limit or a lost connection propagates. Facts held or not
-    whole are logged at `held_level`: the hourly job passes INFO, since it re-projects the same
-    orders every hour and its own lines count them (#354)."""
+    logged at `refused_level` and marked; a time limit or a lost connection propagates. Facts held
+    or not whole are logged at `held_level`: the hourly job passes INFO, since it re-projects the
+    same orders every hour and its own lines count them (#354); it passes INFO as `refused_level`
+    for an order already refused before the run (#369)."""
     facts = sales_facts.project(order)  # through the module: tests swap it
     try:
         with conn.transaction():
@@ -105,8 +107,8 @@ def record(
             and exc.diag.constraint_name != _REFUSED
         ):
             raise  # not the order's: a grant lost in a deploy fails the whole call
-        # TODO: #369 the hourly job repeats this ERROR every hour for an order that stays refused.
-        log.error(
+        log.log(
+            refused_level,
             "pos sales facts of order %s not written: %s %s",
             order.id,
             exc.sqlstate,
@@ -154,9 +156,11 @@ def reproject_in(
     location_id: UUID | None = None,
     days: Days | None = None,
     held_level: int = logging.WARNING,
+    known_refused: Collection[UUID] = (),
 ) -> Reprojection:
     """`reproject` inside a transaction the caller opened with `backend`. `held_level` is
-    `record`'s, for each order."""
+    `record`'s, for each order. A refusal of an order in `known_refused` (already refused before
+    this run) is logged at `held_level`, not ERROR: its first refusal was already logged (#369)."""
     held: dict[UUID, str] = {}
     rows = conn.execute(
         "select id, document from app.pos_sales_orders(%s, %s, %s, %s, %s)",
@@ -181,7 +185,14 @@ def reproject_in(
             assert row is not None
             return None if row[0] is None else str(row[0])
 
-        reason = record(conn, tenant_id, order, write, held_level=held_level)
+        reason = record(
+            conn,
+            tenant_id,
+            order,
+            write,
+            held_level=held_level,
+            refused_level=held_level if order.id in known_refused else logging.ERROR,
+        )
         if reason is not None:
             held[order.id] = reason
     return Reprojection(orders=len(rows), held=held)

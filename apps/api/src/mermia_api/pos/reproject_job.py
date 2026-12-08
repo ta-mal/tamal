@@ -212,7 +212,8 @@ def _heal_tenant(
             break
         rows = days[(location, day)]
         tried.mark(tenant, (location, day))
-        outcome, held = _heal_day(conn, tenant, location, day, today, chunk, stop)
+        again = frozenset(g.order_id for g in rows if g.reason == "refused")  # #369
+        outcome, held = _heal_day(conn, tenant, location, day, today, chunk, stop, again)
         longest = max(longest, held)
         done += outcome == "done"
         busy += outcome == "busy"
@@ -277,8 +278,11 @@ def _heal_day(
     today: dt.date | None,
     chunk: Chunk,
     stop: threading.Event | None,
+    known_refused: frozenset[UUID] = frozenset(),
 ) -> tuple[Outcome, float]:
-    """Re-projects every stored order of one location-day, a chunk a transaction (#352). Answers
+    """Re-projects every stored order of one location-day, a chunk a transaction (#352).
+    `known_refused` are the orders the reconcile listed as `refused` before this run: when the
+    database refuses them again the line is INFO, not ERROR (#369). Answers
     `done`, `busy` (a date change or an SR apply holds the cut-over lock: the rest of the day
     waits for the next run), `stopped` (`stop` was set: the service shuts down, #355, and the
     rest of the day waits) or `failed` (logged), and the longest a chunk held the sync lock.
@@ -307,6 +311,7 @@ def _heal_day(
                         location_id=location,
                         days=(day, day),
                         held_level=logging.INFO,
+                        known_refused=known_refused,
                     )
                     at += 1
                     if chunk.clock() - began >= chunk.seconds:
