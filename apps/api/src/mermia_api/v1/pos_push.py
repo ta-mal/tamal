@@ -19,8 +19,9 @@ The route puts `mermia_api.pos.push_apply` behind HTTP:
   header takes what the mock's `PushKey` takes: any string, empty or long (the contract sets no
   bounds; the key is kept only as its SHA-256).
 - **Never 426**: what an old app sold must still arrive, so this route has no version check.
-- A lock or statement time limit, a deadlock or a serialization failure wrote nothing: `503`
-  with `Retry-After`, and the device sends the same push again.
+- A lock or statement time limit, the push's own time cap (TM-294), a deadlock or a
+  serialization failure wrote nothing: `503` with `Retry-After`, and the device sends the same
+  push again. So does a second push of a device while its first still runs (TM-327).
 """
 
 import logging
@@ -69,6 +70,7 @@ RETRY_AFTER = 5
 _BUSY = (
     psycopg.errors.LockNotAvailable,  # 55P03, the location lock past LOCK_TIMEOUT
     psycopg.errors.QueryCanceled,  # 57014, a statement past STATEMENT_TIMEOUT
+    psycopg.errors.TransactionTimeout,  # 25P04, the push held its location past PUSH_TIMEOUT
     psycopg.errors.DeadlockDetected,  # 40P01
     psycopg.errors.SerializationFailure,  # 40001
 )
@@ -149,6 +151,9 @@ def push_pos_changes(
         ) from None
     except UnknownSecretVersion:  # its verifier key cannot be made: nothing was stored
         raise secret_version_missing(device) from None
+    except push_store.PushInFlight:  # TM-327: one push at a time per device
+        log.warning("pos push: device %s: another push of it is running, answered 503", device.id)
+        raise unavailable(RETRY_AFTER) from None
     except _BUSY as exc:
         log.warning("pos push: device %s: %s, answered 503", device.id, exc.sqlstate)
         raise unavailable(RETRY_AFTER) from None

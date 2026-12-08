@@ -17,6 +17,7 @@ documents after it. With the device's lock (shared by its pushes, exclusive for 
 Each is made to contend for certain (the waiting side is seen waiting on a lock first).
 """
 
+import datetime as dt
 import json
 import threading
 import time
@@ -29,9 +30,19 @@ import psycopg
 import pytest
 from pairing_rig import CENTRO, MANAGER, OWNER, POLANCO, TENANT, sha256
 
+from mermia_api.pos import push_apply, push_store
+from mermia_api.pos.push_apply import apply_push
+from mermia_api.v1 import device_admin
+from tamal_contracts.sync import PushRequest
+
 pytestmark = pytest.mark.db
 
 Conn = psycopg.Connection[Any]
+NOW = dt.datetime(2026, 12, 3, 20, 0, tzinfo=dt.UTC)
+FLOOD = 8
+"""Connections the tablet pushes on at once: before TM-327, FLOOD * HOLD_S is past the
+un-pairing's 5 s."""
+HOLD_S = 1.0
 
 
 @contextmanager
@@ -222,3 +233,95 @@ def test_an_un_pairing_out_of_scope_never_waits_on_the_device(
             two.rollback()
             one.rollback()
         assert outcome == "not found"
+
+
+# TM-327: one push at a time per tablet ----------------------------------------------------------
+# Pushes of one location run one after the other (the sync lock), and each holds its device's
+# lock shared from its first statement. Without a cap per tablet, a tablet that keeps many pushes
+# begun makes an un-pairing wait for all of them, past its LOCK_TIMEOUT. With it, a second push
+# of the same tablet answers busy at once (the route's 503) and the un-pairing waits for one.
+
+
+def _empty_push(conn: Conn, device: UUID) -> None:
+    request = PushRequest(device_id=device, location_id=CENTRO, sent_at=NOW)
+    apply_push(conn, device, request, token_hash=sha256(str(device)), received_at=NOW,
+               proof_keys=lambda _device, _sealed: {})  # fmt: skip
+
+
+def test_a_second_push_of_a_tablet_is_busy_at_once_and_another_tablet_still_waits(
+    db_url: str, device: UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(push_apply, "LOCK_TIMEOUT", "1s")
+    with (
+        _paired(db_url, CENTRO) as other,
+        psycopg.connect(db_url) as one,
+        psycopg.connect(db_url) as two,
+    ):
+        with one.transaction():
+            push_store.begin(one, device, sha256(str(device)))  # the first push, running
+            started = time.monotonic()
+            with pytest.raises(push_store.PushInFlight):
+                _empty_push(two, device)
+            assert time.monotonic() - started < 0.5, "answered at once, not after a wait"
+            with pytest.raises(psycopg.errors.LockNotAvailable):  # waited for the location
+                _empty_push(two, other)
+        _empty_push(two, device)  # the first one ended: the tablet pushes again
+
+
+def test_a_tablet_pushing_nonstop_cannot_hold_off_its_un_pairing(
+    db_url: str, device: UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FLOOD connections push from the same tablet in a loop, each push holding its locks for
+    HOLD_S, so that before TM-327 the pushes begun add up past the un-pairing's limit. The
+    un-pairing runs with the route's own limits and must go through."""
+    begin = push_store.begin
+
+    def slow_begin(conn: Conn, device_id: UUID, token_hash: str) -> push_store.PushDevice:
+        found = begin(conn, device_id, token_hash)
+        time.sleep(HOLD_S)  # a heavy push, holding the tablet and the location
+        return found
+
+    monkeypatch.setattr(push_store, "begin", slow_begin)
+    stop = threading.Event()
+    done: list[str] = []
+    errors: list[BaseException] = []
+
+    def keep_pushing() -> None:
+        with psycopg.connect(db_url) as conn:
+            while not stop.is_set():
+                try:
+                    _empty_push(conn, device)
+                    done.append("pushed")
+                except push_store.DeviceRevoked:
+                    return
+                except psycopg.errors.LockNotAvailable:
+                    conn.rollback()
+                except push_store.PushInFlight:
+                    time.sleep(0.01)
+                except BaseException as exc:  # noqa: BLE001: reported below
+                    errors.append(exc)
+                    return
+
+    tablet = [threading.Thread(target=keep_pushing) for _ in range(FLOOD)]
+    for thread in tablet:
+        thread.start()
+    try:
+        time.sleep(1.5 * HOLD_S)  # every connection has a push going (or bounced)
+        with psycopg.connect(db_url) as manager:
+            manager.execute(f"set local lock_timeout = '{device_admin.LOCK_TIMEOUT}'")
+            manager.execute(f"set local statement_timeout = '{device_admin.STATEMENT_TIMEOUT}'")
+            started = time.monotonic()
+            try:
+                outcome = _revoke(manager, device)
+                manager.commit()
+            except psycopg.errors.LockNotAvailable:
+                outcome = "503: still waiting for the tablet's pushes"
+            waited = time.monotonic() - started
+    finally:
+        stop.set()
+        for thread in tablet:
+            thread.join(timeout=60)
+    assert not errors, errors
+    assert done, "the tablet was pushing"
+    assert outcome == "revoked"
+    assert waited < 2 * HOLD_S, "it waited for one push at most"

@@ -13,8 +13,9 @@ sections 2 and 5.8).
   and the device's name. Nothing on the device is deleted: what it had not sent arrives once it is
   paired again with a new QR, flagged `identity_unverified` (contract 5.7, its verifier key is new,
   and the PIN sessions it pushed before no longer stand behind anything). It waits for the
-  device's pushes in flight at most `LOCK_TIMEOUT`, then answers the retryable `503`; pushes that
-  start meanwhile wait behind it, so a tablet that keeps pushing cannot hold it off.
+  device's push in flight at most `LOCK_TIMEOUT`, then answers the retryable `503`. A device has
+  at most one push running (TM-327, `push_store.PushInFlight`), and pushes that start meanwhile
+  wait behind the un-pairing, so a tablet that keeps pushing makes it wait for one push only.
 
 The tenant and the location never come from a body: from the session, and the device's own row.
 """
@@ -43,8 +44,10 @@ router = APIRouter()
 TAG = "Staff and devices"
 
 LOCK_TIMEOUT = "5s"
-"""How long an un-pairing waits for the device's pushes in flight. Pushes that start later wait
-behind it (the device's lock), so only those already running count."""
+"""How long an un-pairing waits for the device's push in flight: one at most (TM-327). Pushes that
+start later wait behind it (the device's lock), so only the one already running counts. A normal
+push ends far inside it; one stretched toward `push_apply.PUSH_TIMEOUT` (8 s) can make an
+attempt answer 503, and each retry again waits for one push only."""
 STATEMENT_TIMEOUT = "10s"
 RETRY_AFTER = 5
 """Seconds the manager's phone waits after a `503`: about one push."""
