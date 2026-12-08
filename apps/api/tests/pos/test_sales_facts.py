@@ -1,0 +1,162 @@
+"""TM-291: what a stored POS order becomes in the sales facts (`sale_ticket`, `sale_line`,
+`payment`), short of the database. Pure: the same order gives the same facts.
+
+02-data-model section 3.3 ("From live orders to facts"); the readers are the MermIA views
+(`app.v_ticket_days`, `app.v_item_sales_daily`, `app.cancellation_detail`), which take sales from
+paid tickets and non-void lines, and add ticket and line discounts together.
+"""
+
+from decimal import Decimal as D
+from uuid import UUID
+
+from pos_documents import (
+    MANAGER,
+    WAITER,
+    at,
+    check,
+    discount,
+    edit,
+    line,
+    order,
+    payment,
+    reversal,
+    uid,
+    void,
+    with_line,
+)
+
+from mermia_api.pos.sales_facts import TicketFacts, project
+from tamal_contracts import pos as p
+from tamal_contracts.money import tax_included
+
+
+def closed(document: p.Order, t: float = 60) -> p.Order:
+    return edit(document, t, status=p.OrderStatus.closed, closed_at=at(t))
+
+
+def facts(document: p.Order) -> TicketFacts:
+    projected = project(document)
+    assert projected is not None
+    return projected
+
+
+def test_only_a_closed_or_cancelled_order_that_was_not_merged_away_has_facts() -> None:
+    base = order([line(1, 2800)])
+    assert project(base) is None  # open
+    reopened = edit(closed(base), 90, status=p.OrderStatus.open, reopen_count=1)
+    assert project(reopened) is None
+    assert project(closed(base)) is not None
+    merged_away = closed(base).model_copy(update={"merged_into_order_id": uid(9, 2)})
+    assert project(merged_away) is None
+    cancelled = edit(base, 30, status=p.OrderStatus.cancelled, cancelled_at=at(30))
+    assert facts(cancelled).status == "cancelled"
+    assert facts(cancelled).closed_at == at(30)
+
+
+def test_a_paid_ticket_carries_the_order_totals_and_its_lines_add_up_to_them() -> None:
+    base = order([line(1, 2800, qty="2"), line(2, 4500, t=1)], discount=discount("10"))
+    document = closed(base)
+    document = edit(document, 61, payments=[payment(1, document.totals.total, tip=1500)])
+    got = facts(document)
+
+    assert got.status == "paid"
+    assert (got.total, got.tax, got.subtotal, got.tip) == (
+        document.totals.total,
+        document.totals.tax,
+        document.totals.total - document.totals.tax,
+        1500,
+    )
+    # the discount lives on the lines (own + share of the order's): never on the ticket too
+    assert got.discount == 0
+    assert sum(x.discount for x in got.lines) == document.totals.discount > 0
+    assert sum(x.net for x in got.lines) == got.total
+    assert sum(x.tax for x in got.lines) == got.tax
+    assert [x.unit_price for x in got.lines] == [2800, 4500]  # with IVA, without modifiers
+    assert [x.qty for x in got.lines] == [D("2"), D("1")]
+    assert got.staff_id == WAITER
+    assert got.opened_at == document.opened_at and got.closed_at == at(60)
+
+
+def test_a_superseded_line_is_no_fact_and_a_voided_one_keeps_its_value() -> None:
+    first, second, gone = line(1, 2800), line(2, 3000, t=1), line(3, 5000, t=2)
+    replacement = line(4, 2800, qty="2", t=3).model_copy(update={"replaces_line_id": first.id})
+    base = order([first, second, gone, replacement])
+    discounted = with_line(base, gone.id, discount=discount("20"))
+    voided = with_line(
+        edit(base, 5, lines=discounted), gone.id, void=void(10, by=MANAGER, was_prepared=True)
+    )
+    document = closed(edit(base, 10, lines=voided))
+    got = facts(document)
+
+    by_id = {x.id: x for x in got.lines}
+    assert set(by_id) == {second.id, gone.id, replacement.id}  # `first` was superseded
+    v = by_id[gone.id]
+    assert v.is_void and v.void_reason == "wrong_item" and v.voided_by == MANAGER
+    assert (v.discount, v.net) == (1000, 4000)  # gross less its own discount
+    assert v.tax == tax_included(4000, D("0.16"))
+    live = [x for x in got.lines if not x.is_void]
+    assert sum(x.net for x in live) == got.total == document.totals.total == 3000 + 5600
+
+
+def test_a_reversed_payment_is_no_payment_and_its_tip_leaves_the_ticket() -> None:
+    base = order([line(1, 2800)])
+    kept, wrong = payment(1, 2800, tip=300), payment(2, 2800, tip=500, t=1, method="cash")
+    wrong = wrong.model_copy(update={"reversal": reversal(5)})
+    document = closed(edit(base, 6, payments=[wrong, kept]))
+    got = facts(document)
+
+    assert [(x.id, x.method, x.amount, x.tip) for x in got.payments] == [
+        (kept.id, "card", 2800, 300)
+    ]
+    assert got.tip == 300
+
+
+def test_a_cancelled_ticket_is_worth_what_was_cancelled() -> None:
+    a, b = line(1, 2800), line(2, 4500, t=1)
+    base = order([a, b])
+    voided = edit(base, 5, lines=with_line(base, a.id, void=void(5)))
+    document = edit(voided, 30, status=p.OrderStatus.cancelled, cancelled_at=at(30))
+    got = facts(document)
+
+    assert got.status == "cancelled"
+    assert got.total == 2800 + 4500  # the voided line at its value plus the live one
+    assert got.tax == sum(x.tax for x in got.lines)
+    assert got.subtotal == got.total - got.tax
+    assert got.discount == 0
+
+
+def test_the_ticket_takes_the_furthest_fiscal_status_of_its_checks() -> None:
+    base = order(
+        [line(1, 2800), line(2, 3000, check_n=2)],
+        checks=[check(1, fiscal_status=p.FiscalStatus.requested), check(2)],
+        split_mode=p.SplitMode.by_item,
+    )
+    assert facts(closed(base)).fiscal_status == "requested"
+    assert facts(closed(order([line(1, 2800)]))).fiscal_status == "none"
+
+
+def test_the_facts_do_not_depend_on_the_order_of_lines_and_payments() -> None:
+    lines = [line(1, 2800), line(2, 4500, t=1), line(3, 1000, t=2)]
+    pays = [payment(1, 5000), payment(2, 3300, t=1, method="cash")]
+    one = closed(order(lines, payments=pays))
+    other = one.model_copy(
+        update={"lines": list(reversed(one.lines)), "payments": list(reversed(one.payments))}
+    )
+    assert project(one) == project(other)
+    assert facts(one).as_json() == facts(other).as_json()
+
+
+def test_the_json_for_the_database_carries_every_column() -> None:
+    document = closed(order([line(1, 2800)], payments=[payment(1, 2800)]))
+    data = facts(document).as_json()
+    assert data["status"] == "paid"
+    assert data["staff_id"] == str(WAITER)
+    assert data["lines"][0]["qty"] == "1"  # decimals travel as text
+    assert data["lines"][0]["voided_by"] is None
+    assert data["payments"][0]["provider_ref"] is None
+    assert set(data) == {
+        "status", "opened_at", "closed_at", "channel", "table_label", "guests", "staff_id",
+        "subtotal", "discount", "tax", "tip", "total", "fiscal_status", "lines", "payments",
+    }  # fmt: skip
+    assert UUID(data["lines"][0]["id"]) == document.lines[0].id
+    assert UUID(data["payments"][0]["id"]) == document.payments[0].id

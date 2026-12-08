@@ -120,6 +120,32 @@ class Rig:
                     "select id from public.pos_order where device_id = any(%s)", (ids,)
                 )
             ]
+            # the sales facts of these orders (TM-291), then the POS batches and source left empty
+            tickets = [
+                r[0]
+                for r in admin.execute(
+                    """select t.id from public.sale_ticket t
+                       join public.source s on s.id = t.source_id and s.kind = 'mermia_pos'
+                       where t.tenant_id = %s and t.external_id = any(%s)""",
+                    (self.tenant, [str(o) for o in orders]),
+                )
+            ]
+            for table in ("payment", "sale_line"):
+                admin.execute(f"delete from public.{table} where ticket_id = any(%s)", (tickets,))
+            admin.execute("delete from public.sale_ticket where id = any(%s)", (tickets,))
+            admin.execute(
+                """delete from public.import_batch b
+                   using public.source s
+                   where s.id = b.source_id and s.kind = 'mermia_pos' and s.tenant_id = %s
+                     and not exists (select 1 from public.sale_ticket t where t.batch_id = b.id)""",
+                (self.tenant,),
+            )
+            admin.execute(
+                """delete from public.source s
+                   where s.tenant_id = %s and s.kind = 'mermia_pos' and not exists (
+                     select 1 from public.import_batch b where b.source_id = s.id)""",
+                (self.tenant,),
+            )
             for table in ("pos_order_event", "pos_payment", "pos_order_line", "pos_check"):
                 admin.execute(f"delete from public.{table} where order_id = any(%s)", (orders,))
             admin.execute("delete from public.pos_order where id = any(%s)", (orders,))
