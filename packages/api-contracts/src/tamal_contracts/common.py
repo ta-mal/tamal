@@ -169,6 +169,7 @@ class ErrorCode(StrEnum):
     not_informational = "not_informational"  # only a merged_away row can be acknowledged
     sr_sales_on_or_after = "sr_sales_on_or_after"  # SR sales loaded on the new date or later
     held_sales_in_range = "held_sales_in_range"  # a day going back to SR has a held sale
+    # TODO: #395 deprecate or remove too_many_orders (both devs approve)
     too_many_orders = "too_many_orders"  # the move would re-count too many orders at once
     unavailable = "unavailable"
     internal = "internal"
