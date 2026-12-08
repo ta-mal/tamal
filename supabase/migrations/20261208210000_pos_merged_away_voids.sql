@@ -1,4 +1,4 @@
--- TM-333: merging away an order that already has its facts never takes its voids with it.
+-- TM-333: merging away an order that was closed or cancelled never takes its voids with it.
 --
 -- A staff member who holds pos.void could void every line of a paid order and reverse its
 -- payments (whole again: no flag), then push merged_into_order_id. The order had no live line or
@@ -7,15 +7,17 @@
 -- TM-291, round 2, N10).
 --
 -- Now, an order merged into another with no live line or payment:
--- - that already has a ticket keeps one, projected as it stands: every voided line, no live sale
---   and no payment (sales_facts.project gives them), so nothing of it counts twice with the order
---   its lines went into; the reconcile lists it as `merged_away`, with the order it went into and
---   what its voids were worth;
--- - that never had one (the normal merge of two open tables, and an order closed after it was
---   merged) still has no facts, no gap and no flag.
+-- - that was closed or cancelled before the merge (its own closed_at or cancelled_at against its
+--   merged_out event; whether it already had a ticket, so how often the tablet pushed, does not
+--   matter) has a ticket projected as it stands: every voided line, no live sale and no payment
+--   (sales_facts.project gives them), so nothing of it counts twice with the order its lines went
+--   into; the reconcile lists it as `merged_away`, with the order it went into and what its voids
+--   were worth;
+-- - that was merged while open (the normal merge of two open tables, closed afterwards or not)
+--   has no facts, no gap and no flag.
 -- The hold of a merged-away order that still has a live line or payment (`held: merged_into`) and
 -- every other hold are unchanged, and come first. Decision: docs/decisions/pos-sync.md,
--- 2026-12-08 "A merged-away order keeps the voids of the ticket it had".
+-- 2026-12-08 "A closed or cancelled order merged away keeps its voids" (proposed).
 
 alter table public.pos_sales_gap drop constraint pos_sales_gap_reason;
 alter table public.pos_sales_gap add constraint pos_sales_gap_reason
@@ -47,8 +49,13 @@ declare
   o_total bigint;
   emptied boolean;
   voids record;
+  st app.order_status;
+  ended timestamptz;
+  merged_at timestamptz;
 begin
-  select o.business_date, o.change_seq, o.merged_into_order_id, o.total into day, seq, target, o_total
+  select o.business_date, o.change_seq, o.merged_into_order_id, o.total, o.status,
+         case o.status when 'cancelled' then o.cancelled_at when 'closed' then o.closed_at end
+    into day, seq, target, o_total, st, ended
   from public.pos_order o
   where o.tenant_id = t and o.location_id = loc and o.id = p_order_id;
   if not found then
@@ -57,13 +64,21 @@ begin
   end if;
   tid := app.pos_sales_fact_id(t, 'order', p_order_id);
 
-  -- TM-333 (1): an order merged away with no live line or payment has facts only when it already
-  -- had a ticket: then its voids stay (below). One that never had any is the normal merge, whose
-  -- lines count in the order they went into.
+  -- TM-333 (1): an order merged away with no live line or payment has facts only when it was closed
+  -- or cancelled before the merge, by the order's own instants (its closed_at or cancelled_at
+  -- against its last merged_out event, as contract 03 has the app write it): then its voids stay
+  -- (below), however many pushes brought the cancel, the voids and the merge. One merged while
+  -- open is the normal merge of two tables: its lines count in the order they went into, and
+  -- closing it afterwards gives it no facts. An emptied order with no merged_out event keeps its
+  -- facts too: its voids listed (merged_away) is the safe side, hidden is not.
+  -- TODO: #337 a 0-total paid ticket kept here counts as a ticket, with its guests.
   emptied := target is not null and not app.pos_order_live(t, p_order_id);
-  if emptied and p_facts is not null
-     and not exists (select 1 from public.sale_ticket s where s.tenant_id = t and s.id = tid) then
-    p_facts := null;
+  if emptied and p_facts is not null then
+    select max(e.at) into merged_at from public.pos_order_event e
+    where e.tenant_id = t and e.order_id = p_order_id and e.kind = 'merged_out';
+    if ended is null or ended > merged_at then
+      p_facts := null;
+    end if;
   end if;
 
   -- Before the location's cut-over date its SR data counts: no POS facts, whatever the order.
@@ -224,14 +239,15 @@ begin
     return 'payments_differ';
   end if;
   -- TM-333 (2): the ticket of an emptied merged-away order is whole, but a person should see that
-  -- its voids stay there while its lines count in the order it went into.
+  -- its voids stay there while its lines count in the order it went into. Until #170 says how the
+  -- app moves lines, the lines voided to move them are among these voids, so the detail says so.
   if emptied then
     select count(*) as n, coalesce(sum((j ->> 'net')::bigint), 0) as worth into voids
     from jsonb_array_elements(p_facts -> 'lines') j where (j ->> 'is_void')::boolean;
     perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'merged_away',
-      format('merged into order %s after its ticket was written: the ticket keeps its %s voided line(s), '
-             'worth %s centavos, and counts no sale (its lines count in the order they went into)',
-             target, voids.n, voids.worth));
+      format('merged into order %s after it was %s: the ticket keeps its %s voided line(s) (voids, or '
+             'lines moved there), worth %s centavos, and counts no sale',
+             target, st, voids.n, voids.worth));
     return 'merged_away';
   end if;
   delete from public.pos_sales_gap g where g.tenant_id = t and g.order_id = p_order_id;

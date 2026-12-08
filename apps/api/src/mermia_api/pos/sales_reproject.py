@@ -184,6 +184,7 @@ def gaps(
 ) -> list[Gap]:
     """The reconcile: the tenant's stored orders whose facts are held, refused, not whole,
     missing or stale, by business date."""
+    # TODO: #338 `merged_away` (and `payments_differ`) rows never clear; filter or acknowledge them.
     with backend(conn):
         rows = conn.execute(
             "select order_id, location_id, business_date, reason, detail, change_seq"

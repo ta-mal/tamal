@@ -151,7 +151,7 @@ def project(order: Order) -> TicketFacts | None:
     is never lost (the database holds those facts until a person clears them; TM-291 rounds 4
     and 5, `held: merged_into`); an empty one, so its voids are never lost (no live sale, so
     nothing counts twice with the order its lines went into; the database writes them only when
-    the order already had a ticket, TM-333)."""
+    the order was closed or cancelled before its merge, TM-333)."""
     if order.status is OrderStatus.open:
         return None
     computed = compute_order(order)  # the server's amounts, whatever the document carried
