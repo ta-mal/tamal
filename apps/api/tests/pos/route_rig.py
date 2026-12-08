@@ -17,6 +17,7 @@ from push_rig import T0, Rig
 
 from mermia_api.main import app
 from mermia_api.server_secret import ServerSecrets
+from mermia_api.v1.devices import pairing_connect
 from mermia_api.v1.pos_device import (
     new_device_token,
     pos_clock,
@@ -117,6 +118,7 @@ def client(db_url: str, clock: Clock) -> Iterator[TestClient]:
 
     overrides = {
         pos_connection: connection,
+        pairing_connect: lambda: contextmanager(connection),  # pairing opens it by itself
         pos_secrets: lambda: SECRETS,
         pos_clock: lambda: clock.now,
     }

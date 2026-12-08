@@ -41,6 +41,7 @@ from fastapi.security.utils import get_authorization_scheme_param
 
 from mermia_api.server_secret import ServerSecrets, server_secrets
 from tamal_contracts.common import ErrorCode
+from tamal_contracts.identity import PAIRING_CODE_PREFIX
 
 from . import pos_config
 from .errors import ApiError, unauthenticated, unavailable
@@ -97,6 +98,11 @@ def secret_version_missing(device: "PosDevice") -> ApiError:
 def new_device_token() -> str:
     """A device token as pairing issues it: the prefix and 32 random bytes in base64url."""
     return TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+def new_pairing_token() -> str:
+    """A pairing token (contract 5.8): the same shape rule as a device token, another prefix."""
+    return PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
 
 
 def well_formed(token: str) -> bool:

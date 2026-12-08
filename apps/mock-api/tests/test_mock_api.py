@@ -813,6 +813,20 @@ def test_pairing_survives_a_lost_answer_and_a_code_pairs_one_device() -> None:
     assert str(device_id) in {d["id"] for d in client.get("/v1/devices").json()["items"]}
 
 
+def test_a_blank_device_name_or_app_version_is_422() -> None:
+    """Contract section 5.5: the models let a blank through, the database would not; the
+    endpoint answers `422` (as the real one does), and a refused pairing spends nothing."""
+    made = client.post("/v1/devices/pairing-codes", json={"location_id": LOC, "device_name": " "})
+    assert _error(made) == (422, "validation_error")
+    assert [d["field"] for d in made.json()["error"]["details"]] == ["device_name"]
+    code = _new_code()
+    for version in ("", "  "):
+        refused = _pair(code, uuid4(), app_version=version)
+        assert _error(refused) == (422, "validation_error")
+        assert [d["field"] for d in refused.json()["error"]["details"]] == ["app_version"]
+    assert _pair(code, uuid4()).status_code == 201, "the code was not spent"
+
+
 def test_the_manager_gets_a_qr_for_one_named_device() -> None:
     before = dt.datetime.now(dt.UTC)
     made = client.post(

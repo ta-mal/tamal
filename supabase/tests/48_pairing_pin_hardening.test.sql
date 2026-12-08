@@ -87,10 +87,10 @@ select ok(not has_function_privilege('authenticated', 'app.pairing_wait(text, in
 -- 274: a device id stays where it was paired ---------------------------------------------------------
 insert into public.pos_device (id, tenant_id, location_id, name, platform, app_version, folio_prefix, token_hash, paired_by) values
   (:DEV, :TA, :A1, 'Caja 1', 'ios', '1.0.0', 'A', pg_temp.h('token-1'), :U1);
-insert into public.device_pairing_code (id, tenant_id, location_id, code_hash, expires_at, created_by) values
-  ('c0de0000-0000-7000-8000-0000000000a1', :TA, :A1, pg_temp.h('111111'), now() + interval '10 minutes', :U1),
-  ('c0de0000-0000-7000-8000-0000000000a2', :TA, :A2, pg_temp.h('222222'), now() + interval '10 minutes', :U1),
-  ('c0de0000-0000-7000-8000-0000000000b1', :TB, :B1, pg_temp.h('333333'), now() + interval '10 minutes', :U1);
+insert into public.device_pairing_code (id, tenant_id, location_id, code_hash, expires_at, created_by, device_name) values
+  ('c0de0000-0000-7000-8000-0000000000a1', :TA, :A1, pg_temp.h('111111'), now() + interval '10 minutes', :U1, 'Caja'),
+  ('c0de0000-0000-7000-8000-0000000000a2', :TA, :A2, pg_temp.h('222222'), now() + interval '10 minutes', :U1, 'Caja'),
+  ('c0de0000-0000-7000-8000-0000000000b1', :TB, :B1, pg_temp.h('333333'), now() + interval '10 minutes', :U1, 'Caja');
 select lives_ok($$update public.device_pairing_code set used_at = now(), device_id = 'de71ce00-0000-7000-8000-0000000000a1' where id = 'c0de0000-0000-7000-8000-0000000000a1'$$,
   'a code of the device''s own location pairs it');
 select throws_ok($$update public.device_pairing_code set used_at = now(), device_id = 'de71ce00-0000-7000-8000-0000000000a1' where id = 'c0de0000-0000-7000-8000-0000000000a2'$$,
@@ -119,8 +119,8 @@ create temp table salt_before as select verifier_key_salt as salt from public.po
 select lives_ok($$update public.pos_device set token_hash = pg_temp.h('token-2'), verifier_key_salt = default, revoked_at = null where id = 'de71ce00-0000-7000-8000-0000000000a1'$$,
   'a device un-paired at its location pairs there again');
 select isnt((select verifier_key_salt from public.pos_device where id = :DEV), (select salt from salt_before), 'with a new salt');
-select is(pg_temp.attempt('service_role', $$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, used_at, device_id)
-  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', encode(sha256('444444'::bytea), 'hex'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111', now(), 'de71ce00-0000-7000-8000-0000000000a1')$$),
+select is(pg_temp.attempt('service_role', $$insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, used_at, device_id, device_name)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', encode(sha256('444444'::bytea), 'hex'), now() + interval '10 minutes', '11111111-1111-4111-8111-111111111111', now(), 'de71ce00-0000-7000-8000-0000000000a1', 'Caja')$$),
   'OK', 'the backend writes a used code of the device''s own location');
 
 -- 273: PIN collisions --------------------------------------------------------------------------------
