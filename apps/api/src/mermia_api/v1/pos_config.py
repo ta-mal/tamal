@@ -40,6 +40,12 @@ def app_version(header: str) -> tuple[int, ...] | None:
     return _numbers(match.group(1)) if match else None
 
 
+def at_least(version: tuple[int, ...], least: tuple[int, ...]) -> bool:
+    """Whether `version` is `least` or newer, a missing part counting as 0: `1.4` is `1.4.0`."""
+    width = max(len(version), len(least))
+    return version + (0,) * (width - len(version)) >= least + (0,) * (width - len(least))
+
+
 def min_app_version(environ: Mapping[str, str] | None = None) -> str:
     """The least app version that may sync, also sent in `PosSettings.min_app_version`."""
     # TODO: #306 `GET /v1/health` answers this same value as `min_app_version`.

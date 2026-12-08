@@ -33,7 +33,7 @@ from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.sync import Changes, PosSnapshot, PullChanges, PullResponse
 
 from .errors import ApiError, not_found, unavailable
-from .pos_config import app_version, min_app_numbers, min_app_version
+from .pos_config import app_version, at_least, min_app_numbers, min_app_version
 from .pos_device import (
     PosClock,
     PosConnection,
@@ -55,7 +55,7 @@ def current_app(request: Request) -> None:
     if header is None:
         return
     version = app_version(header)
-    if version is None or version < min_app_numbers():
+    if version is None or not at_least(version, min_app_numbers()):
         raise ApiError(
             426,
             ErrorCode.upgrade_required,

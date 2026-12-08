@@ -124,6 +124,32 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+_TRANSIENT_SQLSTATES = frozenset({"53300", "57P01", "57P02", "57P03"})
+"""Too many connections, and the server shutting down, crashing or starting up."""
+_TRANSIENT_WORDS = (
+    "connection refused",
+    "timeout expired",
+    "timed out",
+    "too many clients",
+    "remaining connection slots",
+    "is shutting down",
+    "is starting up",
+    "terminating connection",
+)
+
+
+def transient(error: psycopg.OperationalError) -> bool:
+    """A failure to connect that goes away by itself: the database refuses, is slow, is full or
+    is restarting. psycopg raises a plain `OperationalError` for every libpq connect failure and
+    sets no SQLSTATE on it, so the words of libpq's message decide; an unknown message is not
+    transient (a loud 500 beats a quiet 503 that never ends). Authentication (`28P01`,
+    `28000`), an unknown database (`3D000`) and a bad URL are never transient."""
+    if error.sqlstate is not None:
+        return error.sqlstate in _TRANSIENT_SQLSTATES
+    text = str(error).lower()
+    return any(word in text for word in _TRANSIENT_WORDS)
+
+
 @cache
 def connection_slots() -> threading.BoundedSemaphore:
     return threading.BoundedSemaphore(pos_config.max_connections())
@@ -149,10 +175,28 @@ def pos_connection() -> Iterator[Conn]:
     role` in each. Closed after the answer."""
     # TODO: #151 take the connection from the service's psycopg_pool (max size = this cap, a
     # short acquire timeout answering 503) instead of one connection per request.
-    with connection_slot(), psycopg.connect(db_url(), connect_timeout=CONNECT_TIMEOUT) as conn:
-        conn.execute(f"set role {BACKEND_ROLE}")
-        conn.commit()
-        yield conn
+    with connection_slot():
+        try:
+            conn = psycopg.connect(db_url(), connect_timeout=CONNECT_TIMEOUT)
+        except (psycopg.Error, RuntimeError) as e:
+            if isinstance(e, psycopg.OperationalError) and transient(e):
+                log.warning("pos: the database cannot be reached, answered 503", exc_info=True)
+                raise unavailable(RETRY_AFTER) from None
+            # Login, database name, `pg_hba`, a bad or missing URL: a device retrying never
+            # fixes these, so they are the contract's 500 and an ERROR. The log carries the
+            # error's class and SQLSTATE only: never the message, which can name the host or
+            # user, and never the URL or the password.
+            log.error(
+                "pos: cannot connect to the database (login or configuration), answered 500: "
+                "%s, sqlstate %s",
+                type(e).__name__,
+                getattr(e, "sqlstate", None),
+            )
+            raise _not_configured() from None
+        with conn:
+            conn.execute(f"set role {BACKEND_ROLE}")
+            conn.commit()
+            yield conn
 
 
 PosConnection = Annotated[Conn, Depends(pos_connection, scope="function")]

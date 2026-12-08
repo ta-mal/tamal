@@ -4,10 +4,11 @@ Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-cont
 
 ## Now
 
-Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (this PR, branch `TM-161-pos-routes`); the settings default, `ingredient_effects` and the reset-clock question are open.
+Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); the settings default, `ingredient_effects` and the reset-clock question are open.
 
 - 2026-12-07: on main: the merge engine (`tamal_pos_core`, in #278); snapshot and pull data layer (#284, 2026-12-04); pulls that catch dated price changes and archived modifier groups (#297, 2026-12-05); push apply data layer (#290, 2026-12-05); deadlock retry on `apply_pending_change` (#298, 2026-12-04).
-- 2026-12-07: on main with this PR (TM-161, TM-162): the three routes behind the device token, with whole documents; 401, 404, 409, 413, 426 and 503 mapped as contract 03 section 2 says; the server secret and the real `ProofKeySource` (#141's half of #295); a cap on POS database connections; names over 120 characters refused at write.
+- 2026-12-07: on main with #307 (TM-161, TM-162): the three routes behind the device token, with whole documents; 401, 404, 409, 413, 426 and 503 mapped as contract 03 section 2 says; the server secret and the real `ProofKeySource` (#141's half of #295); a cap on POS database connections; names over 120 characters refused at write.
+- 2026-12-07: TM-161 follow-ups (open PR): a database that cannot be reached answers `503` + `Retry-After` only when the failure is transient (refused, timeout, too many connections, shutting down); a login or configuration failure answers the contract's `500` and logs at ERROR; `1.4` and `1.4.0` compare equal as app versions.
 - Next: `POST /v1/pos/sessions` and `GET /v1/pos/shifts/{id}/report`; per-device rate limits (#294); onboarding saves the POS settings (#305).
 - Open: sealing PINs through the staff API (#157 Arturo), pairing (#141, waits on "How does a tablet pair?" in `pos-auth-pairing.md`), the service's connection pool (#151 Arturo), inventory events and closed orders into the sales tables (#162 step 5 Guillermo, #182 Arturo), the conformance test (#150 Arturo). Client side: outbox (PR #264) and local database (PR #256), open.
 - Real devices still cannot sync: no PIN is sealed until #157 and no device is paired until #141. Until then only the seeded demo devices and test rows reach the routes.
@@ -35,7 +36,7 @@ Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 ### 2026-12-07 · The push keeps its own Idempotency-Key, with the mock's bounds
 
 - Status: active
-- Recorded by: this PR (branch `TM-161-pos-routes`), by Guillermo's agent; not yet reviewed
+- Recorded by: PR #307, author campolloram (Guillermo's agent), merged by campolloram as 6d8a39f; reviewed by a skeptic agent and a security agent, rounds 1 and 2 (round 1: skeptic SHIP once the pre-PR steps were done, security SHIP with one condition (F1, the unauthenticated connections, fixed in round 2); round 2: both SHIP, no blocker, four minors tracked in TM-161 follow-ups); no review by Arturo (p0sin) yet
 - Why: the contract's push key stands for the documents without `sent_at`, while the skeleton's `idempotent()` (#301) fingerprints the whole body; it is kept per device, while the skeleton's is per account from claims a device does not have; it must be checked after the location lock inside the push's own transaction, so two retries in flight run one after the other; and a push answers 200, not 201. The skeleton's header type allows 1 to 255 characters; the mock (`tamal_mock_api.kit.PushKey`) and contract section 2 set no bounds, so the real server answered 422 where the mock took the push.
 - What it means: `POST /v1/pos/sync/push` uses `app.pos_push_key_*` (#290), not `idempotent()`. Its `Idempotency-Key` takes any string, empty or long, as the mock does; an empty key is a key like any other (the same empty key with other documents answers 409). The key is stored only as its SHA-256.
 - Links: `apps/api/src/mermia_api/v1/pos_push.py`, `docs/tamal/03-api-contract.md` section 2 ("Retries"), PR #290, PR #301, issue #162.
@@ -43,7 +44,7 @@ Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 ### 2026-12-07 · Unsaved POS settings fall back to IVA 16 %, provisionally
 
 - Status: proposed (ERMO is deciding; open question "What a device gets when its tenant never saved POS settings")
-- Recorded by: this PR (branch `TM-161-pos-routes`), by Guillermo's agent; not yet reviewed
+- Recorded by: PR #307, author campolloram (Guillermo's agent), merged by campolloram as 6d8a39f; reviewed by a skeptic agent and a security agent, rounds 1 and 2 (round 1: skeptic SHIP once the pre-PR steps were done, security SHIP with one condition (F1, the unauthenticated connections, fixed in round 2); round 2: both SHIP, no blocker, four minors tracked in TM-161 follow-ups); no review by Arturo (p0sin) yet
 - Why: no settings API or onboarding step saves `tenant.settings` yet, and `PosSettings` needs a tax rate. 16 % matches the costing SQL's fallback (`20261108090000_read_rpcs_cost.sql`).
 - What it means: a tenant without saved settings gets IVA 16 % and empty pick lists, and the server logs `pos: tenant <id> has no saved POS settings` (tenant id and missing keys only). The demo seed saves the demo settings whole, so seeded devices can void and discount. Onboarding must save them before a device pairs (#305).
 - Links: `apps/api/src/mermia_api/pos/documents.py` (`_SETTINGS_DEFAULTS`), `packages/fixtures/src/mermia_fixtures/seed_tamal.py`, issue #305, contract 03 section 5.1 (a line's `tax_rate` is set once).
@@ -51,9 +52,10 @@ Status (2026-12-07): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 ### 2026-12-07 · The POS routes hold a capped number of database connections
 
 - Status: active
-- Recorded by: this PR (branch `TM-161-pos-routes`), by Guillermo's agent; not yet reviewed
+- Recorded by: PR #307, author campolloram (Guillermo's agent), merged by campolloram as 6d8a39f; reviewed by a skeptic agent and a security agent, rounds 1 and 2 (round 1: skeptic SHIP once the pre-PR steps were done, security SHIP with one condition (F1, the unauthenticated connections, fixed in round 2); round 2: both SHIP, no blocker, four minors tracked in TM-161 follow-ups); no review by Arturo (p0sin) yet
 - Why: a device token is checked against the database, so without a cap anyone sending bearer tokens in parallel could open connections until the database refused every service (security review of this PR, F1).
 - What it means: a token not of the issued shape is refused before any connection (`pos-auth-pairing.md`, "Device tokens have one shape"). The POS routes hold at most `TAMAL_POS_DB_CONNECTIONS` connections per process (default 10, 1 to 500); past it they answer `503` with `Retry-After: 2` at once and open nothing. The connection is `service_role` from the moment it opens. When the service gets its pool (#151), the pool's max size replaces the cap (`# TODO: #151` in `pos_device.py`).
+- Follow-up (TM-161 follow-ups, same day): only a transient connect failure answers `503` + `Retry-After: 2` (connection refused, timeout, too many connections, server shutting down or starting up). Anything else at connect (wrong password or role `28P01`/`28000`, unknown database `3D000`, `pg_hba` rejection, a bad or missing `MERMIA_DB_URL`) answers the contract's `500` and logs at ERROR with the error class and SQLSTATE only, never the message, URL or password. Why: psycopg raises a plain `OperationalError` for every connect failure, so the first version answered a rotated password with a quiet `503` that devices retried every 2 s forever and no error alert saw. psycopg sets no SQLSTATE on these, so libpq's message words decide, and an unknown message counts as not transient. Limit: libpq's own messages follow the server's locale; a localized refusal would show as a `500`, which is the loud side. Not covered: a database that drops mid-request (#151).
 - Links: `apps/api/src/mermia_api/v1/pos_device.py`, `apps/api/src/mermia_api/v1/pos_config.py`, issue #151.
 
 ### 2026-12-05 · Pulls record the day on the first pull of the day

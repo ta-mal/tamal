@@ -4,12 +4,12 @@ Owners: Arturo for the API platform and the ERP half of the contract; Guillermo 
 
 ## Now
 
-Status (2026-12-07): contract v0.4 is merged; the `/v1` skeleton is live (#301); the POS sync routes are wired with this PR; the ERP half is a first draft.
+Status (2026-12-07): contract v0.4 is merged; the `/v1` skeleton is live (#301); the POS sync routes are wired (#307); the ERP half is a first draft.
 
 - 2026-12-07: contract v0.4 is on main (#278, 2026-12-03): models, money rules, the mock API, the OpenAPI file and the generated TypeScript client. The doc header still says "proposed, v0.4".
 - 2026-12-07: the `/v1` service skeleton is on main (#301, Arturo, 2026-12-06): error body with `request_id`, keyset pages, `Idempotency-Key` replay, one audit row per write, account sessions checked locally against the JWKS, `GET /v1/me` and `GET /v1/locations/{id}`.
 - 2026-12-07: CI fails when the generated TypeScript client is stale (#282).
-- 2026-12-07: on main with this PR (branch `TM-161-pos-routes`, Guillermo): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull`, `POST /v1/pos/sync/push` (see `pos-sync.md`). **It changes Arturo's skeleton files:** `v1/errors.py` (`ApiError` carries `headers`; new `unavailable(retry_after)` for `503` + `Retry-After`) and `v1/__init__.py` (includes the POS routers and runs `pos_config.check_environment` at startup). The real server's POS error texts are the mock's.
+- 2026-12-07: on main with #307 (Guillermo): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull`, `POST /v1/pos/sync/push` (see `pos-sync.md`). **It changes Arturo's skeleton files:** `v1/errors.py` (`ApiError` carries `headers`; new `unavailable(retry_after)` for `503` + `Retry-After`) and `v1/__init__.py` (includes the POS routers and runs `pos_config.check_environment` at startup). The real server's POS error texts are the mock's.
 - Next: `GET /v1/health` with `min_app_version` (#306, Arturo; the real API has only `/health`). Also open: PIN sessions in `/me` (#141); local and CI ES256 signing key, pool and Render settings (#151, which replaces the POS connection cap with the pool); the conformance test (#150).
 - Waiting on: the contract-PR approval rule (`process.md`, "Does the merge rule cover PRs that change contracts?").
 
@@ -32,7 +32,7 @@ Status (2026-12-07): contract v0.4 is merged; the `/v1` skeleton is live (#301);
 ### 2026-12-07 · The minimum app version is a server setting, `TAMAL_MIN_APP_VERSION`
 
 - Status: active
-- Recorded by: this PR (branch `TM-161-pos-routes`), by Guillermo's agent; not yet reviewed
+- Recorded by: PR #307, author campolloram (Guillermo's agent), merged by campolloram as 6d8a39f; reviewed by a skeptic agent and a security agent, rounds 1 and 2 (round 1: skeptic SHIP once the pre-PR steps were done, security SHIP with one condition (F1, the unauthenticated connections, fixed in round 2); round 2: both SHIP, no blocker, four minors tracked in TM-161 follow-ups); no review by Arturo (p0sin) yet
 - Why: contract section 2 has snapshot and pull answer `426` below `min_app_version` and sends it in `PosSettings`, but does not say where the real server keeps it.
 - What it means: the host sets `TAMAL_MIN_APP_VERSION` (up to four dot-separated numbers, default `0.1.0`; a malformed value stops the service at startup). Snapshot and pull answer `426 upgrade_required` below it, and also to an `X-Tamal-App-Version` that is not a version (it is never echoed and never a `500`); a semver tag such as `-beta.2` or `+57` is allowed and not compared. No header: the app is let in. A push never answers `426`. `PosSettings.min_app_version` carries the same value, and `GET /v1/health` should too (#306).
 - Links: `apps/api/src/mermia_api/v1/pos_config.py`, `apps/api/src/mermia_api/v1/pos_sync.py`, `docs/tamal/03-api-contract.md` section 2 ("App version"), issue #306.
