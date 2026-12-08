@@ -148,15 +148,17 @@ begin
 
   -- TM-333 (1), decided as TM-339 says: an order merged away with no live line or payment has
   -- facts only when its close or cancel reached the server in an earlier write than its merge
-  -- (ended_seq < merged_seq); then its voids stay (below). A merge that came first or in the same
-  -- write is the normal merge of two tables: its lines count in the order they went into, and the
-  -- source has no facts, so they never count as its cancellation. In the same write, a closed
-  -- order that took a payment (now reversed) keeps its voids: a paid ticket's voids count as no
-  -- sale and no cancellation. A missing number gives no facts. A ticket kept here is voids_only
-  -- (TM-337): no reader counts it as a paid ticket.
+  -- (ended_seq < merged_seq), or in the same write when the same device's end event comes
+  -- strictly before its merged_out event; then its voids stay (below). A merge that came first,
+  -- or in the same write without that, is the normal merge of two tables: its lines count in the
+  -- order they went into, and the source has no facts, so they never count as its cancellation.
+  -- In the same write, a closed order that took a payment (now reversed) keeps its voids: a paid
+  -- ticket's voids count as no sale and no cancellation. A missing number gives no facts. A
+  -- ticket kept here is voids_only (TM-337): no reader counts it as a paid ticket.
   emptied := target is not null and not app.pos_order_live(t, p_order_id);
   if emptied and p_facts is not null then
-    ended_first := coalesce(e_seq < m_seq, false);
+    ended_first := coalesce(e_seq < m_seq, false)
+      or (coalesce(e_seq = m_seq, false) and app.pos_order_ended_before_merge_on_device(t, p_order_id, st));
     if not ended_first and not (coalesce(e_seq = m_seq, false) and st = 'closed'
                           and exists (select 1 from public.pos_payment y
                                       where y.tenant_id = t and y.order_id = p_order_id)) then

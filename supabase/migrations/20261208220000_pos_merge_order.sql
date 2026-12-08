@@ -13,12 +13,18 @@
 -- - ended_seq: the write that first stored the order's present end (closed or cancelled at its
 --   present reopen_count); null while it is open, a new one after a reopening.
 -- An emptied merged-away order keeps its facts only when ended_seq < merged_seq: the close or the
--- cancel reached the server in an earlier write than the merge. A merge that came first, or in the
--- same write (one push brought both), is the merge of an open order: no facts, no gap. Without
--- either number (a row this migration could not date) the same. One exception in the same write:
+-- cancel reached the server in an earlier write than the merge. A merge that came first is the
+-- merge of an open order: no facts, no gap. When one write (one push) brought both, the server's
+-- order says nothing, but one tablet's own events are in its own clock's order: the order keeps
+-- its facts when its latest closed or cancelled event and its first merged_out event come from
+-- the same device and the end is strictly earlier (app.pos_order_ended_before_merge_on_device).
+-- Two devices, equal instants or a missing event: the merge of an open order. Without either
+-- number (a row this migration could not date) the same. One more exception in the same write:
 -- a closed order that took a payment (since reversed) keeps its voids, because a paid ticket's
 -- voids are never a sale or a cancellation (TM-337 makes it count as no ticket either), and a
--- normal merge of an open table takes no payment on the source. No device instant is read.
+-- normal merge of an open table takes no payment on the source. Different devices' clocks, and
+-- closed_at or cancelled_at, are never compared. Rows this migration backfills carry equal
+-- numbers, so they are decided like one push at their next re-project.
 -- Decision: docs/decisions/pos-sync.md, 2026-12-08 "The server's order decides what a merged-away
 -- order keeps" (proposed).
 
@@ -59,8 +65,31 @@ create trigger touch_sync_steps before insert or update on public.pos_order
   for each row execute function app.pos_order_steps();
 revoke all on function app.pos_order_steps() from public;
 
+-- In one write the server cannot order the end and the merge, but the tablet that did both can:
+-- its own events are in its own clock's order. True only when the order's latest end-or-reopen
+-- event is a `closed` or `cancelled` event matching its present status, and it comes from the
+-- same device as the order's first `merged_out` event, strictly earlier on that device's clock.
+-- Two devices, equal instants or a missing event answer false: no facts, the safe way.
+create function app.pos_order_ended_before_merge_on_device(t uuid, p_order_id uuid, st app.order_status)
+returns boolean
+language sql stable set search_path = ''
+as $$
+  select coalesce((
+    select e.kind::text = st::text and e.device_id = m.device_id and e.at < m.at
+    from (select x.device_id, x.at from public.pos_order_event x
+          where x.tenant_id = t and x.order_id = p_order_id and x.kind = 'merged_out'
+          order by x.at, x.id limit 1) m
+    cross join (select x.kind, x.device_id, x.at from public.pos_order_event x
+                where x.tenant_id = t and x.order_id = p_order_id
+                  and x.kind in ('closed', 'cancelled', 'reopened')
+                order by x.at desc, x.id desc limit 1) e
+  ), false)
+$$;
+revoke all on function app.pos_order_ended_before_merge_on_device(uuid, uuid, app.order_status) from public;
+
 -- As 20261208210000_pos_merged_away_voids.sql, with TM-333 step 1 decided by the two numbers
--- above (TM-339) and step 2's detail saying which way the order kept its voids.
+-- above and, in the same write, the device's own order (TM-339), and step 2's detail saying
+-- which way the order kept its voids.
 create or replace function app.pos_sales_project(t uuid, loc uuid, p_order_id uuid, p_facts jsonb) returns text
 language plpgsql set search_path = ''
 as $$
@@ -101,15 +130,17 @@ begin
 
   -- TM-333 (1), decided as TM-339 says: an order merged away with no live line or payment has
   -- facts only when its close or cancel reached the server in an earlier write than its merge
-  -- (ended_seq < merged_seq); then its voids stay (below). A merge that came first or in the same
-  -- write is the normal merge of two tables: its lines count in the order they went into, and the
-  -- source has no facts, so they never count as its cancellation. In the same write, a closed
-  -- order that took a payment (now reversed) keeps its voids: a paid ticket's voids count as no
-  -- sale and no cancellation. A missing number gives no facts.
+  -- (ended_seq < merged_seq), or in the same write when the same device's end event comes
+  -- strictly before its merged_out event; then its voids stay (below). A merge that came first,
+  -- or in the same write without that, is the normal merge of two tables: its lines count in the
+  -- order they went into, and the source has no facts, so they never count as its cancellation.
+  -- In the same write, a closed order that took a payment (now reversed) keeps its voids: a paid
+  -- ticket's voids count as no sale and no cancellation. A missing number gives no facts.
   -- TODO: #337 a 0-total paid ticket kept here counts as a ticket, with its guests.
   emptied := target is not null and not app.pos_order_live(t, p_order_id);
   if emptied and p_facts is not null then
-    ended_first := coalesce(e_seq < m_seq, false);
+    ended_first := coalesce(e_seq < m_seq, false)
+      or (coalesce(e_seq = m_seq, false) and app.pos_order_ended_before_merge_on_device(t, p_order_id, st));
     if not ended_first and not (coalesce(e_seq = m_seq, false) and st = 'closed'
                           and exists (select 1 from public.pos_payment y
                                       where y.tenant_id = t and y.order_id = p_order_id)) then

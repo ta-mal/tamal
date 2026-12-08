@@ -6,6 +6,7 @@ import datetime as dt
 from typing import Any
 from uuid import UUID, uuid4
 
+import psycopg
 from push_rig import Rig
 from sales_rig import edited
 
@@ -49,11 +50,35 @@ def merged(
     return edited(order, merged_into_order_id=into, events=events, **update)
 
 
-def ended(order: p.Order, status: str, when: dt.datetime) -> p.Order:
-    """`order` closed or cancelled at `when` by the device's clock."""
+def ended(
+    order: p.Order,
+    status: str,
+    when: dt.datetime,
+    *,
+    by: UUID | None = None,
+    device: UUID | None = None,
+) -> p.Order:
+    """`order` closed or cancelled at `when` by the device's clock, with its `closed` or
+    `cancelled` event by `by` on `device` when both are given (else no event)."""
+    events = order.events
+    if by is not None and device is not None:
+        kind = p.OrderEventKind(status)
+        events = [*events, p.OrderEvent(id=uuid4(), kind=kind, at=when, by=by, device_id=device)]
     if status == "closed":
-        return edited(order, status=p.OrderStatus.closed, closed_at=when)
-    return edited(order, status=p.OrderStatus.cancelled, cancelled_at=when)
+        return edited(order, status=p.OrderStatus.closed, closed_at=when, events=events)
+    return edited(order, status=p.OrderStatus.cancelled, cancelled_at=when, events=events)
+
+
+def backfilled(rig: Rig, order_id: UUID) -> None:
+    """Give the order what 20261208220000 gave a stored order: `ended_seq` and `merged_seq` both
+    its present `change_seq`, with its triggers off (equal numbers, as if one push)."""
+    with psycopg.connect(rig.db_url) as admin:
+        admin.execute("set session_replication_role = replica")
+        admin.execute(
+            """update public.pos_order set ended_seq = change_seq, merged_seq = change_seq
+               where tenant_id = %s and id = %s""",
+            (rig.tenant, order_id),
+        )
 
 
 def cancellations(rig: Rig, day: dt.date) -> tuple[Any, ...]:
@@ -86,6 +111,6 @@ def voids(got: dict[str, Any]) -> list[tuple[str, int, str]]:
 
 
 __all__ = [
-    "HOLDING", "cancellations", "ended", "holds", "listed", "merged", "reversed_", "void",
-    "voids",
+    "HOLDING", "backfilled", "cancellations", "ended", "holds", "listed", "merged", "reversed_",
+    "void", "voids",
 ]  # fmt: skip

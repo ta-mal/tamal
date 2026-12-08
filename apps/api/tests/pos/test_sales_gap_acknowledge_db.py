@@ -69,6 +69,8 @@ def test_an_acknowledged_merged_away_row_leaves_the_reconcile(rig: Rig) -> None:
     assert ack(rig.conn, rig.tenant, a.id, change_seq=seq, user_id=uuid4()).code == "not_found"
     assert ack(rig.conn, rig.tenant, a.id, change_seq=seq - 1, user_id=LUPITA).code == "changed"
     assert gap(rig, a.id) == "merged_away"
+    refused = audited(rig, "pos_sales.gap_acknowledge_refused", a.id)
+    assert refused == [(IVAN, "user", None, {"reason": "location"})]  # Iván's try is on record
 
     done = ack(rig.conn, rig.tenant, a.id, change_seq=seq, user_id=LUPITA)
     assert (done.code, done.reprojection) == ("acknowledged", None)

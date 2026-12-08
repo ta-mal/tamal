@@ -6,7 +6,8 @@ emptied order into another (`merged_into_order_id`) used to remove the ticket, v
 the reconcile did not list it (security r2 N10, found in the final review of #332). Now an order
 merged away with no live line or payment keeps a ticket when it was closed or cancelled before
 the merge (since TM-339 by the server's order: the end reached the server in an earlier write than
-the merge; `test_sales_facts_merge_order_db.py`): projected as it stands (no live sale, so nothing
+the merge, or in the same write the same tablet's end event comes first on its own clock;
+`test_sales_facts_merge_order_db.py`): projected as it stands (no live sale, so nothing
 counts twice with the order the lines went into), with every voided line, and the reconcile lists
 it as `merged_away`. An order merged away while open (the normal merge of two tables, closed later
 or not) has no facts and is not flagged, held or listed.
@@ -161,12 +162,10 @@ def _kept(rig: Rig, order: p.Order, status: str, total: int, by: UUID) -> None:
     assert "2 voided line(s)" in detail and "worth 7300 centavos" in detail
 
 
-def test_a_cancel_and_a_merge_in_one_push_count_no_cancellation(rig: Rig) -> None:
-    """Review M1, changed by TM-339: A is sent to the kitchen, then an offline tablet voids both
-    lines, cancels A and merges it into B, and pushes A once. The server cannot tell the cancel
-    from the merge of an open table whose lines B now sells, so A counts nothing: never a
-    cancellation of lines another table may sell. Pushed in two (the cancel first), it keeps the
-    cancellation (`test_a_cancelled_order_merged_away_stays_in_the_days_cancellations`)."""
+def test_a_cancel_and_a_merge_in_one_push_keep_the_cancellation(rig: Rig) -> None:
+    """Review M1: A is sent to the kitchen, then an offline tablet voids both lines, cancels A and
+    merges it into B, and pushes A once. The facts are the ones two pushes give: since TM-339 the
+    same tablet's `cancelled` event comes before its `merged_out` event on its own clock."""
     day = DAY + dt.timedelta(days=5)
     tablet = rig.device()
     cashier, manager = rig.person("cashier"), rig.person("manager")
@@ -188,8 +187,8 @@ def test_a_cancel_and_a_merge_in_one_push_count_no_cancellation(rig: Rig) -> Non
     merged = _merged(cancelled, b.id, manager, tablet, on(day, 17))
     assert _holds(rig.push(tablet, orders=[merged])) == [set()]
 
-    assert (ticket(rig, merged.id), _listed(rig, merged.id)) == (None, [])
-    assert _cancellations(rig, day) == (0, 0, [])
+    _kept(rig, merged, "cancelled", 7300, manager)
+    assert _cancellations(rig, day) == (1, 7300, [[2, 7300]])  # the day's report keeps it
     assert day_sales(rig, day) == ("ticket", 3100, 1)
 
 
