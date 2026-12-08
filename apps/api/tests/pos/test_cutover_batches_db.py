@@ -139,6 +139,7 @@ def test_a_move_over_30_busy_days_lets_a_push_in_within_its_wait(
     # before #314 a move this size was refused; lift that cap so the old code shows its wait
     monkeypatch.setattr(sales_approvals, "MAX_REPROJECT_ORDERS", 100_000, raising=False)
     outcome: list[Any] = []
+    move_ended: list[float] = []
 
     def move() -> None:
         try:
@@ -147,8 +148,10 @@ def test_a_move_over_30_busy_days_lets_a_push_in_within_its_wait(
             )
         except Exception as error:  # surfaced by the assertion below
             outcome.append(error)
+        move_ended.append(time.perf_counter())
 
     worker = threading.Thread(target=move)
+    push_ended = 0.0
     waits: list[float] = []
     refusals = 0
     pushed: list[tuple[float, str]] = []
@@ -175,6 +178,7 @@ def test_a_move_over_30_busy_days_lets_a_push_in_within_its_wait(
                 began = time.perf_counter()
                 answer = rig.push(late_tablet, orders=[late], conn=pusher, location=rig.here)
                 pushed.append((time.perf_counter() - began, answer.results[0].outcome.value))
+                push_ended = time.perf_counter()
             time.sleep(0.005)
         worker.join()
         moved_in = time.perf_counter() - started
@@ -187,14 +191,17 @@ def test_a_move_over_30_busy_days_lets_a_push_in_within_its_wait(
         record_property("longest_hold_s", round(outcome[0].longest_hold_s, 3))
     assert refusals == 0, f"{refusals} pushes timed out; longest wait {max(waits):.2f}s"
     assert pushed and pushed[0][1] == "applied"
-    # TODO: #398 compare with a baseline push from the same run (flakes under load)
-    assert pushed[0][0] < 1.0, f"the push took {pushed[0][0]:.2f}s"
+    # Ordering, not a wall-clock bound (#398): the push, started while the move ran, was answered
+    # before the move's re-count finished. Without chunks the push waits for the whole move.
+    assert push_ended < move_ended[0], f"the push ended {push_ended - move_ended[0]:+.2f}s late"
     assert len(outcome) == 1 and isinstance(outcome[0], sales_approvals.Approval), outcome
     done = outcome[0]
     assert done.code == "set" and done.reprojection is not None
     assert not done.reprojection.cut  # finished inline
     assert done.reprojection.orders >= len(orders)
-    assert 0 < done.longest_hold_s < 1.0
+    # one chunk held the lock for a small part of the move, never all of it (relative, so a loaded
+    # machine does not trip it)
+    assert 0 < done.longest_hold_s < moved_in / 4, (done.longest_hold_s, moved_in)
     assert _pending(rig) is None
     counted = _tickets(rig.conn, rig.tenant, rig.here)
     assert sum(counted.values()) == len(orders) + 1  # and the push's own order
