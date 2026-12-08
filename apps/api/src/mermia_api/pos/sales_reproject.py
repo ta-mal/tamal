@@ -1,0 +1,179 @@
+"""TM-291: the sales facts of stored POS orders, after the push and again later.
+
+A push projects only the orders it changed, and a device never sends a stored order again, so a
+projection that fails once would never be retried by itself. Nothing here loses a sale for good:
+
+- `record` writes one order's facts in a savepoint of its own. When the database refuses them,
+  the order is still stored, the push goes on, and the order gets a durable gap
+  (`public.pos_sales_gap`, reason `refused`) besides the ERROR log line. The database also gives
+  a gap to an order whose facts it holds (`out_of_window`, `out_of_bounds`) or wrote only in part
+  or unbalanced (`unknown_item`, `payments_differ`); a whole projection clears it.
+- `gaps` is the reconcile: those gaps, plus every closed or cancelled order whose ticket is
+  missing (stored before the projection existed) or stale.
+- `reproject` rebuilds the facts of one order, a location-day or a range from the stored orders.
+  It writes only what differs, so running it on facts that already match writes nothing. It
+  holds the sync lock of each location it reads until it commits (pushes of those locations
+  wait), so keep each call to a few days.
+"""
+
+import datetime as dt
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from psycopg.pq import TransactionStatus
+from psycopg.types.json import Jsonb
+from pydantic import ValidationError
+
+from mermia_api.pos import sales_facts
+from mermia_api.pos.sales_facts import TicketFacts
+from tamal_contracts.pos import Order
+
+log = logging.getLogger(__name__)
+
+Conn = psycopg.Connection[Any]
+Writer = Callable[[TicketFacts | None], str | None]
+"""Writes one order's facts (None removes them) and answers its gap reason, or None."""
+
+BACKEND_ROLE = "service_role"
+STATEMENT_TIMEOUT = "60s"
+LOCK_TIMEOUT = "10s"
+"""A busy location (a push holding its lock) fails the run fast; run it again later."""
+_REFUSED = (
+    "pos_document_refused"  # the constraint our own 42501s carry (push_apply.DOCUMENT_REFUSED)
+)
+_FACT_ERRORS = (
+    psycopg.errors.IntegrityError,  # 23xxx
+    psycopg.errors.DataError,  # 22xxx
+    psycopg.errors.InsufficientPrivilege,  # 42501: only with _REFUSED
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Gap:
+    order_id: UUID
+    location_id: UUID
+    business_date: dt.date
+    reason: str
+    """`refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `payments_differ`, `missing`
+    or `stale`."""
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class Reprojection:
+    orders: int
+    """The stored orders looked at."""
+    held: dict[UUID, str]
+    """The orders that still have a gap after the run, with its reason."""
+
+
+def record(conn: Conn, tenant_id: UUID, order: Order, write: Writer) -> str | None:
+    """One stored order's facts, in a savepoint: the order stays stored whatever happens here.
+    Answers its gap reason, or None when its facts are whole. A fact the database refuses is
+    logged at ERROR and marked; a time limit or a lost connection propagates."""
+    facts = sales_facts.project(order)  # through the module: tests swap it
+    try:
+        with conn.transaction():
+            reason = write(facts)
+    except _FACT_ERRORS as exc:
+        if (
+            isinstance(exc, psycopg.errors.InsufficientPrivilege)
+            and exc.diag.constraint_name != _REFUSED
+        ):
+            raise  # not the order's: a grant lost in a deploy fails the whole call
+        log.error(
+            "pos sales facts of order %s not written: %s %s",
+            order.id,
+            exc.sqlstate,
+            exc.diag.constraint_name or exc.diag.message_primary,
+        )
+        detail = f"sqlstate {exc.sqlstate}"
+        if exc.diag.constraint_name:
+            detail += f", constraint {exc.diag.constraint_name}"
+        conn.execute("select app.pos_sales_refused(%s, %s, %s)", (tenant_id, order.id, detail))
+        return "refused"
+    if reason is not None:
+        log.warning("pos sales facts of order %s are held or not whole: %s", order.id, reason)
+    return reason
+
+
+def reproject(
+    conn: Conn,
+    tenant_id: UUID,
+    *,
+    order_id: UUID | None = None,
+    location_id: UUID | None = None,
+    days: tuple[dt.date, dt.date] | None = None,
+) -> Reprojection:
+    """Rebuild the facts of the tenant's stored orders: one (`order_id`), or those of a location
+    (every location when None) with a business date in `days` (inclusive; every date when None).
+    One transaction as service_role; the connection must have none open."""
+    _idle(conn)
+    held: dict[UUID, str] = {}
+    with conn.transaction():
+        _backend(conn)
+        rows = conn.execute(
+            "select id, document from app.pos_sales_orders(%s, %s, %s, %s, %s)",
+            (tenant_id, order_id, location_id, *(days or (None, None))),
+        ).fetchall()
+        for stored_id, document in rows:
+            try:
+                order = Order.model_validate_json(document)
+            except ValidationError:  # stored before a limit of the contract existed
+                conn.execute(
+                    "select app.pos_sales_refused(%s, %s, %s)",
+                    (tenant_id, stored_id, "the stored order is outside the contract's models"),
+                )
+                held[stored_id] = "refused"
+                continue
+
+            def write(facts: TicketFacts | None, order: Order = order) -> str | None:
+                payload = None if facts is None else Jsonb(facts.as_json())
+                row = conn.execute(
+                    "select app.pos_reproject_order(%s, %s, %s)", (tenant_id, order.id, payload)
+                ).fetchone()
+                assert row is not None
+                return None if row[0] is None else str(row[0])
+
+            reason = record(conn, tenant_id, order, write)
+            if reason is not None:
+                held[order.id] = reason
+    # TODO: #291 run this from the hourly job (mermia_api.costing.nightly.run_job) for each
+    # tenant's `gaps`, a location-day at a time, so held, refused and missing facts heal on
+    # their own; today it is run by hand.
+    return Reprojection(orders=len(rows), held=held)
+
+
+def gaps(
+    conn: Conn,
+    tenant_id: UUID,
+    *,
+    location_id: UUID | None = None,
+    days: tuple[dt.date, dt.date] | None = None,
+) -> list[Gap]:
+    """The reconcile: the tenant's stored orders whose facts are held, refused, not whole,
+    missing or stale, by business date."""
+    _idle(conn)
+    with conn.transaction():
+        _backend(conn)
+        rows = conn.execute(
+            "select order_id, location_id, business_date, reason, detail"
+            " from app.pos_sales_gaps(%s, %s, %s, %s)",
+            (tenant_id, location_id, *(days or (None, None))),
+        ).fetchall()
+    return [Gap(*row) for row in rows]
+
+
+def _idle(conn: Conn) -> None:
+    if conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
+        raise ValueError("needs a connection that is not autocommit and has no transaction open")
+
+
+def _backend(conn: Conn) -> None:
+    conn.execute(f"set local role {BACKEND_ROLE}")
+    conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+    conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")

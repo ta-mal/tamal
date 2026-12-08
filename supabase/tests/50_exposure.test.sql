@@ -75,7 +75,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- TM-122: an alert's severity follows `urgent`; the ledger keeps stock on hand
                               'severity_follows_urgent', 'stock_level_add',
                               -- TM-161: the catalog records its own changes; the sync floor only goes up
-                              'sync_catalog', 'guard_sync_floor')), 0::bigint,
+                              'sync_catalog', 'guard_sync_floor',
+                              -- TM-291: a POS day's batch follows its orders, never rolled back
+                              'pos_batch_stays_applied')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -89,6 +91,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'alert:severity_follows_urgent',
             'dining_area:sync_catalog',
             'dining_table:sync_catalog',
+            'import_batch:pos_batch_stays_applied',
             'location:sync_location_changed',
             'menu_category:sync_catalog',
             'menu_item:sync_catalog',

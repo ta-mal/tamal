@@ -20,8 +20,9 @@ push, as service_role, with a statement and a lock time limit:
    is stored. Every row written takes the location's next sync number (TM-161's triggers), so
    the next pull of every device brings it.
 5. Each written order's sales facts (`sale_ticket`, `sale_line`, `payment`) follow it, in their
-   own savepoint (`sales_facts`, TM-291): what the MermIA readers and the costing engine count.
-   A fact the database refuses is logged at ERROR and never refuses the sale.
+   own savepoint (`sales_reproject.record`, TM-291): what the MermIA readers and the costing
+   engine count. Facts the database refuses or holds never refuse the sale: the order gets a
+   durable gap that `sales_reproject.gaps` lists and `sales_reproject.reproject` heals.
 6. `duplicate_folio`, which needs the other orders of the day, is added after the writes.
 
 The connection must have no transaction open, and its login must be allowed to `set role
@@ -43,7 +44,7 @@ import psycopg
 from psycopg.pq import TransactionStatus
 from pydantic import BaseModel
 
-from mermia_api.pos import push_prepare, push_store, sales_facts
+from mermia_api.pos import push_prepare, push_store, sales_reproject
 from mermia_api.pos.push_store import Conn, PushDevice
 from tamal_contracts.pos import Order, SyncFlag
 from tamal_contracts.sync import (
@@ -337,34 +338,20 @@ def _merge_and_write(
 
 def _record_sales_facts(conn: Conn, device: PushDevice, order: Order) -> None:
     """The sales facts of an order just written, in a savepoint of their own: the order is
-    stored whatever happens here. A fact the database refuses is logged at ERROR (the facts then
-    lag until the order's next push) and the push goes on; a time limit or a lost connection
-    fails the whole push, as for any write."""
-    facts = sales_facts.project(order)
+    stored whatever happens here. Facts the database refuses, holds (outside the window or the
+    bounds) or writes only in part leave the order a durable gap (`public.pos_sales_gap`), and
+    only `sales_reproject.reproject` writes them later: a re-push of the same order is
+    `unchanged` and projects nothing. A time limit or a lost connection fails the whole push,
+    as for any write."""
     try:
-        with conn.transaction():
-            left_out = push_store.project(conn, device.device_id, order.id, facts)
+        sales_reproject.record(
+            conn,
+            device.tenant_id,
+            order,
+            lambda facts: push_store.project(conn, device.device_id, order.id, facts),
+        )
     except psycopg.errors.NoDataFound as exc:  # un-paired while this push ran
         raise push_store.DeviceRevoked(str(device.device_id)) from exc
-    except _DOCUMENT_ERRORS as exc:
-        if not _is_document(exc):
-            raise
-        log.error(
-            "pos push: sales facts of order %s of device %s not written: %s %s",
-            order.id,
-            device.device_id,
-            exc.sqlstate,
-            exc.diag.constraint_name or exc.diag.message_primary,
-        )
-        return
-    if left_out:
-        # TODO: #291 follow-up: project the order again once its menu item is known; today
-        # only the order's next push does.
-        log.warning(
-            "pos push: %d line(s) of order %s left out of the sales facts: unknown menu item",
-            left_out,
-            order.id,
-        )
 
 
 def _answer(

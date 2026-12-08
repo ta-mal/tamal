@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: c382d6d6edee3b103157e5e2b49217aae4027ea745e1c947b6982e0dadb5472a
+migrations_sha256: a1c0e18a51c5bb2768504bae7424111a19b2f0d50a1e1a580e3fa4a97f4af014
 """
 
 import datetime as dt
@@ -1262,6 +1262,21 @@ class PosPushKeyRow(RowModel):
     fingerprint: str
     response: JsonValue
     expires_at: AwareDatetime
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSalesGapRow(RowModel):
+    """Row of public.pos_sales_gap. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    business_date: dt.date
+    reason: str
+    detail: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int

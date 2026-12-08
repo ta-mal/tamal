@@ -98,7 +98,7 @@ select is((
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
   0::bigint, 'enums in app match spec 5.3 and the Tamal data model (38 types, ordered labels)');
 
--- the 80 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
+-- the 81 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
   -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
@@ -156,13 +156,15 @@ insert into expected_class values
   ('recurring_expense','rls_class=L;loc_col=location_id;perm=finance.read'),
   ('payroll_entry','rls_class=L;loc_col=location_id;perm=finance.read'),
   ('capture_usage','rls_class=X'),
-  ('api_idempotency_key','rls_class=X');
+  ('api_idempotency_key','rls_class=X'),
+  -- TM-291: POS orders whose sales facts are held, refused or not whole; the backend's
+  ('pos_sales_gap','rls_class=X');
 
-select is((select count(*) from expected_class), 80::bigint, 'the expected list has 80 tables');
+select is((select count(*) from expected_class), 81::bigint, 'the expected list has 81 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 80 domain tables');
+          0::bigint, 'public holds exactly the 81 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');

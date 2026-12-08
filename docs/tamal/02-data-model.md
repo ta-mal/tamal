@@ -279,7 +279,7 @@ projected as it is, and an unknown waiter projects as null.
 
 Built in TM-291 (`20261208090000_pos_sales_facts.sql`, `mermia_api.pos.sales_facts`). After the
 push writes an order, `app.pos_project_order` writes its facts, in a savepoint of their own (a
-refused fact is logged at ERROR and never refuses the sale):
+refused fact is logged at ERROR, leaves the order a gap and never refuses the sale):
 
 - A `closed` order is a `paid` ticket, a `cancelled` one a `cancelled` ticket; an `open` order
   (also reopened) and one merged into another have none, and lose any they had. The ticket's
@@ -293,8 +293,22 @@ refused fact is logged at ERROR and never refuses the sale):
 - Fact ids are `md5(tenant, kind, POS id)`: stable, so a re-push or a late fact rewrites the
   same rows; `external_id` is the POS id. Only what differs is written, so projecting again
   writes nothing, and nothing here takes a sync number.
-- A line whose menu item is unknown is left out (the ticket's total still counts it) until the
-  order's next push projects it again.
+- A line whose menu item is unknown is left out (the ticket's total still counts it). A re-push
+  of the same order is `unchanged` and projects nothing, so it does not heal by itself: the order
+  gets a gap (below).
+- Only business dates from the location's first pairing minus 1 day to its business today plus
+  1 day are projected, and only facts within the plausibility bounds (a line's qty at most 9999,
+  a unit price at most 100,000.00 pesos, a line or a ticket at most 1,000,000.00, a
+  location-day's POS sales at most 10,000,000.00; provisional). Otherwise the order is stored
+  and its facts are held (any it had stay).
+- An order whose facts are refused by the database, held, or written but not whole (a line left
+  out; a paid ticket whose payments do not add up to its total, as after a payment reversed
+  after the close) gets a row in `pos_sales_gap` (backend only), which a whole projection
+  deletes. `mermia_api.pos.sales_reproject.gaps` lists those orders and every closed or
+  cancelled order whose ticket is missing or stale; `reproject` rebuilds the facts of an order,
+  a location-day or a range from the stored orders, writing only what differs.
+- The day's batch moves its `applied_at` to the last change of its facts (`meta.as_of`), and it
+  is never rolled back or superseded: its tickets follow their orders.
 
 ### 3.4 Who reads the POS tables
 

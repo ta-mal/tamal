@@ -4,12 +4,13 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 ## Now
 
-Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; POS orders into the sales facts in review (TM-291).
+Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; POS orders into the sales facts in review (TM-291); SR next to POS on one day is open.
 
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
 - 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
 - 2026-12-07: with #307: `20261207090000_pos_name_limits.sql` caps the names a POS snapshot carries at 120 characters on the older shared tables (`tenant`, `location`, `menu_category`, `menu_item`, `staff`).
 - 2026-12-07: TM-291 (in review): `20261208090000_pos_sales_facts.sql` projects closed POS orders into `sale_ticket`, `sale_line` and `payment` (entry "How a POS order maps onto the sales facts" below).
+- 2026-12-07: TM-291 round 2 (same migration, unmerged): a new backend table `pos_sales_gap` (81 tables now); every money column the sales readers sum is bounded to +-100,000,000.00 pesos per row; a POS day's batch is never rolled back and its `applied_at` follows its last change. Entries "Sales readers never overflow int8" and "A POS day's batch follows its orders" below. Open question "SR and POS sales on one location-day".
 - Next: income statement, dashboard and sales report are hand-written in the mock until TM-196 and TM-198; no alert rows seeded until TM-212.
 
 ## Open questions
@@ -18,14 +19,34 @@ Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables
 
 - It would loosen the batch contract. Decides: both. Discussed: PR #270 ("Not done").
 
+### 2026-12-07 · SR and POS sales on one location-day
+
+- The readers (`app.v_daily_sales`, `app.v_item_sales_daily`) switch a whole location-day to ticket grain as soon as it has one paid ticket of an applied batch. POS facts are paid tickets, so one Tamal ticket hides that day's SR aggregates (`daily_sales_agg`, `item_sales_agg`); with SR ticket-grain rows (seed, Phase 1b ERP push) the two add up and a sale recorded in both counts twice. A pilot that runs Tamal at the bar while SR runs the dining room, or one test order, would show only the Tamal sales for that day. The window entry in `pos-sync.md` ("POS sales facts only inside the location's window") stops backdating, not this. Options: (a) SR wins until a cut-over date set per location, POS after it; (b) POS wins from the device's pairing date on; (c) refuse to project POS facts onto a day that has an applied SR batch (gap `out_of_window`-like, so the reconcile lists them). Decides: ERMO. Discussed: TM-291 (#291), `handoffs/issue291-skeptic.md` finding 2, `handoffs/issue291-security.md` F3.
+
 ## Decisions
+
+### 2026-12-07 · Sales readers never overflow int8
+
+- Status: active
+- Recorded by: branch `TM-291-closed-orders-to-sales` (PR to come), author campolloram (Guillermo's agent); security review FIX FIRST (F4), fixed in round 2 on the same branch
+- Why: the readers sum money as `sum(...)::bigint`. About a thousand rows at the contract's cap (2^53 - 1 centavos) on one location-day pass int8, and the cast then fails every read RPC that covers that day, tenant-wide comparisons too.
+- What it means: every money column the readers sum (`sale_ticket`, `sale_line`, `payment`, `item_sales_agg`, `daily_sales_agg`) has a check of -10^10 to 10^10 centavos (100,000,000.00 pesos) per row, so a sum needs over 9 * 10^8 rows to overflow, far more than any tenant's period. The readers stay as they are. An SR import with a larger row is refused (23514). The POS projection has tighter bounds of its own (`money.md`, "Plausibility bounds on POS sales facts").
+- Links: `supabase/migrations/20261208090000_pos_sales_facts.sql` section 1, `supabase/tests/47_pos_sales_facts.test.sql`, issue #291.
+
+### 2026-12-07 · A POS day's batch follows its orders
+
+- Status: active
+- Recorded by: branch `TM-291-closed-orders-to-sales` (PR to come), author campolloram (Guillermo's agent); skeptic review (findings 3 and 4) and security review (F7), fixed in round 2 on the same branch
+- Why: a manager could approve an `import_batch.rollback` of a POS day's batch. Its tickets would vanish from the readers, the next projection would start a new batch holding only the orders it touched, and the rest could never be restored. And the batch's `applied_at` was the first sale's, so `meta.as_of` said 08:10 for figures that ran to 23:00.
+- What it means: a trigger on `import_batch` refuses taking a `tamal_pos@v1` batch out of `applied` (55000, "correct the orders in Tamal"), so an approved rollback ends `failed` with that message and nothing changes. Wrong POS sales are fixed in Tamal (void, cancel, reopen), and the facts follow. The batch's `applied_at` moves to now whenever its facts change, and stays when a projection writes nothing.
+- Links: `supabase/migrations/20261208090000_pos_sales_facts.sql` section 6, `apps/api/tests/pos/test_sales_facts_bounds_db.py`, issue #291.
 
 ### 2026-12-07 · How a POS order maps onto the sales facts
 
 - Status: active
 - Recorded by: branch `TM-291-closed-orders-to-sales` (PR to come), author campolloram (Guillermo's agent); no review yet
 - Why: the MermIA readers (`app.v_ticket_days`, `app.v_item_sales_daily`, `app.cancellation_detail`, `app.discount_detail`) were written for SR rows. They add the ticket's discount to its lines' discounts, skip `is_void` lines for sales, and value a cancelled ticket by its `total`. POS amounts already carry the order discount on the lines (money rule 4), so a direct copy would count it twice.
-- What it means: a POS ticket's `discount` is 0 and its lines carry their own discount plus their share of the order's, so a ticket day's line nets add up to its sales. A superseded line is no row; a voided line is `is_void`, worth its gross less its own discount; a reversed payment is no row; a cancelled ticket's `total` is the sum of its lines; `unit_price` is the line's `price` without modifiers. Rows sit in the tenant's one `mermia_pos` source and one `applied` batch per location and business date (`slice_key` `mermia_pos:<location>:<date>`, parser `tamal_pos@v1`). Ids are `md5(tenant, kind, POS id)`, so a device can never aim one at an imported row or at another tenant's; `external_id` is the POS id. An unknown menu item leaves its line out, and an unknown waiter or voider is null.
+- What it means: a POS ticket's `discount` is 0 and its lines carry their own discount plus their share of the order's, so a ticket day's line nets add up to its sales. A superseded line is no row; a voided line is `is_void`, worth its gross less its own discount; a reversed payment is no row; a cancelled ticket's `total` is the sum of its lines; `unit_price` is the line's `price` without modifiers. Rows sit in the tenant's one `mermia_pos` source and one `applied` batch per location and business date (`slice_key` `mermia_pos:<location>:<date>`, parser `tamal_pos@v1`). Ids are `md5(tenant, kind, POS id)`, so a device can never aim one at an imported row or at another tenant's; `external_id` is the POS id. An unknown menu item leaves its line out (with a gap, see `pos-sync.md`, "No POS sale is lost to the sales facts"), and an unknown waiter or voider is null.
 - Links: `supabase/migrations/20261208090000_pos_sales_facts.sql`, `apps/api/src/mermia_api/pos/sales_facts.py`, `docs/tamal/02-data-model.md` section 3.3, issue #291.
 
 ### 2026-12-07 · Names a POS device reads are at most 120 characters, checked at write

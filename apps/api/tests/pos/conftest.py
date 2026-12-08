@@ -61,3 +61,11 @@ def rig(conn: Conn, db_url: str, place: tuple[UUID, UUID, UUID]) -> Iterator[Rig
         yield r
     finally:
         r.cleanup()
+
+
+@pytest.fixture
+def sales_day(conn: Conn) -> None:
+    """The sales-facts tests sell in 2027 (days no seed sells on): pin the business today after
+    them, so their days are inside the window the facts are projected in (TM-291)."""
+    conn.execute("set app.today = '2027-06-30'")
+    conn.commit()

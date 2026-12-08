@@ -4,23 +4,105 @@
 -- sale_ticket, sale_line and payment of `applied` batches; a closed order lands there.
 --
 -- What an order becomes is decided in Python (apps/api/src/mermia_api/pos/sales_facts.py: the money
--- rules live there); app.pos_project_order writes it, right after the push wrote the order, in the
--- push's transaction (the location's sync lock is held), in a savepoint of its own:
+-- rules live there); app.pos_sales_project writes it. Two ways in, both as the backend:
+-- app.pos_project_order right after a push wrote the order (in the push's transaction, under the
+-- location's sync lock, in a savepoint of its own), and app.pos_reproject_order when
+-- mermia_api.pos.sales_reproject rebuilds the facts of stored orders (it takes the same lock).
 --
 -- - Source and batch: the tenant's one `mermia_pos` source (made on first use), and one live batch
 --   per location and business date (`slice_key` mermia_pos:<location>:<date>, `applied`, quality
---   `push`). The business date is the stored order's, which never changes (pos_tables' guard), so a
---   ticket never moves between batches.
+--   `push`, parser `tamal_pos@v1`). The business date is the stored order's, which never changes
+--   (pos_tables' guard), so a ticket never moves between batches. The batch's applied_at moves to
+--   the last time its facts changed (`meta.as_of` of every reply), and it can never be rolled back
+--   or superseded: it follows its orders.
 -- - Ids: md5(tenant, kind, POS id). Stable, so a re-push or a late fact updates the same rows; per
 --   tenant, and not choosable by a device, so no POS id can land on an imported row or another
 --   tenant's. external_id is the POS id (the order's, the line's, the payment's).
 -- - Writes only what differs, and removes the lines and payments no longer in the facts (a line
 --   superseded, a payment reversed). Null facts (an open, reopened or merged-away order) remove the
 --   ticket. So projecting the same order twice writes nothing.
+-- - Held, never projected: a business date outside the location's window (its first pairing minus
+--   1 day to its business today plus 1 day), or facts past the plausibility bounds below. The
+--   facts the order had stay as they were.
+-- - Every order whose facts are held, refused by the database or not whole gets a row in
+--   public.pos_sales_gap, cleared when a later projection is whole. app.pos_sales_gaps (the
+--   reconcile) lists those and every closed or cancelled order whose ticket is missing or stale.
 -- - A line whose menu item is not the tenant's is left out (sale_line.menu_item_id is a foreign
---   key); the answer is how many. An unknown waiter or voider projects as null.
+--   key): gap `unknown_item`. An unknown waiter or voider projects as null.
 -- - Nothing here has a sync trigger: no change_seq, no sync number (TM-161). A device never pulls a
---   fact.
+--   fact or a gap.
+--
+-- Plausibility bounds (provisional, docs/decisions/money.md "Plausibility bounds on POS sales
+-- facts"): a line's qty at most 9999 (the contract's MAX_COUNT), a unit price at most 100,000.00
+-- pesos, a line (gross) at most 1,000,000.00, a ticket's total, tip and each payment at most
+-- 1,000,000.00, and a location-day's paid POS tickets at most 10,000,000.00 in all.
+--
+-- Readers and int8: every money column the sales readers sum (sale_ticket, sale_line, payment,
+-- item_sales_agg, daily_sales_agg) is bounded to +-10^10 centavos (100,000,000.00 pesos) per row,
+-- so a `sum(...)::bigint` needs over 9 * 10^8 rows to overflow, which no tenant's period holds: no
+-- read RPC fails on one location's data.
+
+-- 1. Bounds on what the readers sum -----------------------------------------------------------------
+
+alter table public.sale_ticket add constraint sale_ticket_amounts_bounded check (
+  subtotal between -10000000000 and 10000000000 and discount between -10000000000 and 10000000000
+  and tax between -10000000000 and 10000000000 and tip between -10000000000 and 10000000000
+  and total between -10000000000 and 10000000000);
+alter table public.sale_line add constraint sale_line_amounts_bounded check (
+  unit_price between -10000000000 and 10000000000 and discount between -10000000000 and 10000000000
+  and tax between -10000000000 and 10000000000 and net between -10000000000 and 10000000000);
+alter table public.payment add constraint payment_amounts_bounded check (
+  amount between -10000000000 and 10000000000 and tip between -10000000000 and 10000000000);
+alter table public.item_sales_agg add constraint item_sales_agg_amounts_bounded check (
+  gross between -10000000000 and 10000000000 and discount between -10000000000 and 10000000000
+  and net between -10000000000 and 10000000000);
+alter table public.daily_sales_agg add constraint daily_sales_agg_amounts_bounded check (
+  net_sales between -10000000000 and 10000000000 and tax between -10000000000 and 10000000000
+  and discounts between -10000000000 and 10000000000
+  and cancellations_amount between -10000000000 and 10000000000 and tips between -10000000000 and 10000000000);
+
+-- 2. Gaps ---------------------------------------------------------------------------------------------
+-- One row per stored order whose facts are not what its order says, and why:
+-- - held (no facts written; any it had stay): `out_of_window`, `out_of_bounds`;
+-- - refused by the database (the push or the re-project logged it at ERROR): `refused`;
+-- - written but not whole or not balanced, for a person to look at: `unknown_item` (a line left
+--   out), `payments_differ` (a paid ticket whose payments do not add up to its total, e.g. a
+--   payment reversed after the close).
+-- A projection that comes out whole deletes the row. Only the backend reads or writes it.
+
+create table public.pos_sales_gap (
+  id uuid primary key default app.uuid_v7(),
+  tenant_id uuid not null references public.tenant (id) on delete restrict,
+  location_id uuid not null,
+  order_id uuid not null,
+  business_date date not null,
+  reason text not null constraint pos_sales_gap_reason
+    check (reason in ('refused', 'out_of_window', 'out_of_bounds', 'unknown_item', 'payments_differ')),
+  detail text not null check (char_length(detail) <= 300),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  version int not null default 1,
+  unique (tenant_id, id),
+  unique (tenant_id, order_id),
+  foreign key (tenant_id, location_id) references public.location (tenant_id, id) on delete restrict,
+  foreign key (tenant_id, order_id, location_id) references public.pos_order (tenant_id, id, location_id)
+    on delete restrict
+);
+create index pos_sales_gap_day_idx on public.pos_sales_gap (tenant_id, location_id, business_date);
+select app.finish_table('public.pos_sales_gap', 'backend');
+
+create function app.pos_sales_gap_note(
+  p_tenant_id uuid, p_location_id uuid, p_order_id uuid, p_day date, p_reason text, p_detail text
+) returns void
+language sql set search_path = ''
+as $$
+  insert into public.pos_sales_gap as g (tenant_id, location_id, order_id, business_date, reason, detail)
+  values (p_tenant_id, p_location_id, p_order_id, p_day, p_reason, left(p_detail, 300))
+  on conflict (tenant_id, order_id) do update set reason = excluded.reason, detail = excluded.detail
+  where (g.reason, g.detail) is distinct from (excluded.reason, excluded.detail)
+$$;
+
+-- 3. Helpers ------------------------------------------------------------------------------------------
 
 create function app.pos_sales_fact_id(p_tenant_id uuid, p_kind text, p_pos_id uuid) returns uuid
 language sql immutable set search_path = ''
@@ -28,10 +110,54 @@ as $$
   select md5('tamal_pos:' || p_tenant_id::text || ':' || p_kind || ':' || p_pos_id::text)::uuid
 $$;
 
+-- The business dates a location's facts take: from its first pairing (any device, also one
+-- un-paired since; in its time zone) minus 1 day, to its business today plus 1 day
+-- (app.business_today, which `app.today` pins in tests). first_day is null when no device was
+-- ever paired there: then nothing is in the window.
+create function app.pos_sales_window(p_tenant_id uuid, p_location_id uuid, out first_day date, out last_day date)
+language sql stable set search_path = ''
+as $$
+  select (select (min(d.paired_at) at time zone l.timezone)::date - 1 from public.pos_device d
+          where d.tenant_id = l.tenant_id and d.location_id = l.id),
+         app.business_today(l.id) + 1
+  from public.location l where l.tenant_id = p_tenant_id and l.id = p_location_id
+$$;
+
+-- Why facts are past the plausibility bounds (null when they are not). Read as numeric, so no value
+-- a device sends can overflow here. The day's sum is the other paid POS tickets of the location-day
+-- plus this one.
+create function app.pos_sales_bounds(p_tenant_id uuid, p_location_id uuid, p_day date, p_ticket_id uuid, p_facts jsonb)
+returns text
+language sql stable set search_path = ''
+as $$
+  select case
+    when exists (select 1 from jsonb_array_elements(p_facts -> 'lines') j
+                 where abs((j ->> 'qty')::numeric) > 9999)
+      then 'a line quantity is above 9999'
+    when exists (select 1 from jsonb_array_elements(p_facts -> 'lines') j
+                 where abs((j ->> 'unit_price')::numeric) > 10000000)
+      then 'a unit price is above 100,000.00 pesos'
+    when exists (select 1 from jsonb_array_elements(p_facts -> 'lines') j
+                 where abs((j ->> 'net')::numeric + (j ->> 'discount')::numeric) > 100000000)
+      then 'a line is above 1,000,000.00 pesos'
+    when abs((p_facts ->> 'total')::numeric) > 100000000 or abs((p_facts ->> 'tip')::numeric) > 100000000
+         or exists (select 1 from jsonb_array_elements(p_facts -> 'payments') j
+                    where abs((j ->> 'amount')::numeric) > 100000000 or abs((j ->> 'tip')::numeric) > 100000000)
+      then 'the ticket is above 1,000,000.00 pesos'
+    when p_facts ->> 'status' = 'paid'
+         and (p_facts ->> 'total')::numeric + coalesce((
+               select sum(s.total) from public.sale_ticket s
+               join public.source o on o.tenant_id = s.tenant_id and o.id = s.source_id and o.kind = 'mermia_pos'
+               where s.tenant_id = p_tenant_id and s.location_id = p_location_id and s.business_date = p_day
+                 and s.status = 'paid' and s.id <> p_ticket_id), 0) > 1000000000
+      then 'the location''s POS sales of the day would be above 10,000,000.00 pesos'
+  end
+$$;
+
 -- The tenant's POS source and the live batch of a location's business date, made when missing.
--- The batch is made under the location's sync lock (held by the push). The source is the tenant's:
--- two locations can make it at once, so it is made under a lock of the tenant, taken only when it
--- is missing.
+-- The batch is made under the location's sync lock (held by the caller). The source is the
+-- tenant's: two locations can make it at once, so it is made under a lock of the tenant, taken
+-- only when it is missing.
 create function app.pos_sales_batch(p_tenant_id uuid, p_location_id uuid, p_business_date date)
 returns table (source_id uuid, batch_id uuid)
 language plpgsql set search_path = ''
@@ -82,13 +208,13 @@ as $$
   join public.menu_item m on m.tenant_id = p_tenant_id and m.id = (j ->> 'menu_item_id')::uuid
 $$;
 
--- p_facts: TicketFacts.as_json() (sales_facts.py), or null for none.
-create function app.pos_project_order(p_device_id uuid, p_order_id uuid, p_facts jsonb) returns integer
-language plpgsql security definer set search_path = ''
+-- 4. The projection -----------------------------------------------------------------------------------
+-- p_facts: TicketFacts.as_json() (sales_facts.py), or null for none. Answers the order's gap
+-- reason, or null when its facts are whole. The caller holds the location's sync lock.
+create function app.pos_sales_project(t uuid, loc uuid, p_order_id uuid, p_facts jsonb) returns text
+language plpgsql set search_path = ''
 as $$
 declare
-  t uuid;
-  loc uuid;
   day date;
   tid uuid;
   src uuid;
@@ -96,8 +222,12 @@ declare
   lines uuid[];
   payments uuid[];
   left_out integer;
+  n integer;
+  changed boolean := false;
+  win record;
+  broken text;
+  paid numeric;
 begin
-  select d.tenant_id, d.location_id into t, loc from app.pos_push_device(p_device_id) d;
   select o.business_date into day from public.pos_order o
   where o.tenant_id = t and o.location_id = loc and o.id = p_order_id;
   if not found then
@@ -107,10 +237,27 @@ begin
   tid := app.pos_sales_fact_id(t, 'order', p_order_id);
 
   if p_facts is null then
+    select s.batch_id into b from public.sale_ticket s where s.tenant_id = t and s.id = tid;
     delete from public.payment y where y.tenant_id = t and y.ticket_id = tid;
     delete from public.sale_line l where l.tenant_id = t and l.ticket_id = tid;
     delete from public.sale_ticket s where s.tenant_id = t and s.id = tid;
-    return 0;
+    if b is not null then
+      update public.import_batch ib set applied_at = now() where ib.tenant_id = t and ib.id = b and ib.applied_at < now();
+    end if;
+    delete from public.pos_sales_gap g where g.tenant_id = t and g.order_id = p_order_id;
+    return null;
+  end if;
+
+  select * into win from app.pos_sales_window(t, loc);
+  if win.first_day is null or day not between win.first_day and win.last_day then
+    perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'out_of_window',
+      format('business date %s is outside %s to %s', day, coalesce(win.first_day::text, '(no pairing)'), win.last_day));
+    return 'out_of_window';
+  end if;
+  broken := app.pos_sales_bounds(t, loc, day, tid, p_facts);
+  if broken is not null then
+    perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'out_of_bounds', broken);
+    return 'out_of_bounds';
   end if;
 
   select x.source_id, x.batch_id into src, b from app.pos_sales_batch(t, loc, day) x;
@@ -139,12 +286,16 @@ begin
         (excluded.source_id, excluded.batch_id, excluded.opened_at, excluded.closed_at, excluded.channel,
          excluded.table_label, excluded.guests, excluded.staff_id, excluded.subtotal, excluded.discount,
          excluded.tax, excluded.tip, excluded.total, excluded.status, excluded.fiscal_status);
+  get diagnostics n = row_count;
+  changed := n > 0;
 
   -- Lines whose menu item is the tenant's; the others are counted and left out.
   lines := array(select x.id from app.pos_sales_lines(t, p_facts) x);
   left_out := jsonb_array_length(p_facts -> 'lines') - cardinality(lines);
 
   delete from public.sale_line l where l.tenant_id = t and l.ticket_id = tid and l.id <> all (lines);
+  get diagnostics n = row_count;
+  changed := changed or n > 0;
   insert into public.sale_line as l (
     id, tenant_id, location_id, source_id, external_id, batch_id, ticket_id, menu_item_id, qty,
     unit_price, discount, tax, net, is_void, void_reason, voided_by)
@@ -163,10 +314,14 @@ begin
         (excluded.source_id, excluded.batch_id, excluded.menu_item_id, excluded.qty, excluded.unit_price,
          excluded.discount, excluded.tax, excluded.net, excluded.is_void, excluded.void_reason,
          excluded.voided_by);
+  get diagnostics n = row_count;
+  changed := changed or n > 0;
 
   payments := array(select app.pos_sales_fact_id(t, 'payment', (j ->> 'id')::uuid)
                     from jsonb_array_elements(p_facts -> 'payments') j);
   delete from public.payment y where y.tenant_id = t and y.ticket_id = tid and y.id <> all (payments);
+  get diagnostics n = row_count;
+  changed := changed or n > 0;
   insert into public.payment as y (
     id, tenant_id, location_id, source_id, external_id, batch_id, ticket_id, method, amount, tip,
     provider_ref)
@@ -182,13 +337,166 @@ begin
         is distinct from
         (excluded.source_id, excluded.batch_id, excluded.method, excluded.amount, excluded.tip,
          excluded.provider_ref);
+  get diagnostics n = row_count;
+  changed := changed or n > 0;
 
-  return left_out;
+  -- "Data as of" is the last change of the day's POS facts, not the first sale's.
+  if changed then
+    update public.import_batch ib set applied_at = now() where ib.tenant_id = t and ib.id = b and ib.applied_at < now();
+  end if;
+
+  if left_out > 0 then
+    perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'unknown_item',
+      format('%s line(s) of a menu item the tenant does not have are left out', left_out));
+    return 'unknown_item';
+  end if;
+  paid := (select coalesce(sum((j ->> 'amount')::numeric), 0) from jsonb_array_elements(p_facts -> 'payments') j);
+  if p_facts ->> 'status' = 'paid' and paid <> (p_facts ->> 'total')::numeric then
+    perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'payments_differ',
+      format('payments add up to %s of a total of %s centavos', paid, p_facts ->> 'total'));
+    return 'payments_differ';
+  end if;
+  delete from public.pos_sales_gap g where g.tenant_id = t and g.order_id = p_order_id;
+  return null;
 end
 $$;
 
+-- From a push: tenant and location are the paired device's.
+create function app.pos_project_order(p_device_id uuid, p_order_id uuid, p_facts jsonb) returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  t uuid;
+  loc uuid;
+begin
+  select d.tenant_id, d.location_id into t, loc from app.pos_push_device(p_device_id) d;
+  return app.pos_sales_project(t, loc, p_order_id, p_facts);
+end
+$$;
+
+-- From a re-project: the location is the stored order's; its sync lock is taken (again) here.
+create function app.pos_reproject_order(p_tenant_id uuid, p_order_id uuid, p_facts jsonb) returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  loc uuid;
+begin
+  select o.location_id into loc from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id;
+  if not found then
+    raise exception 'pos facts: order % is not an order of this tenant', p_order_id
+      using errcode = '42501', constraint = 'pos_document_refused';
+  end if;
+  perform app.lock_sync(p_tenant_id, loc);
+  return app.pos_sales_project(p_tenant_id, loc, p_order_id, p_facts);
+end
+$$;
+
+-- The durable mark of a projection the database refused (its savepoint rolled back). p_detail
+-- names a SQLSTATE and a constraint, never a value a device sent.
+create function app.pos_sales_refused(p_tenant_id uuid, p_order_id uuid, p_detail text) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  o record;
+begin
+  select x.location_id, x.business_date into o from public.pos_order x
+  where x.tenant_id = p_tenant_id and x.id = p_order_id;
+  if not found then
+    raise exception 'pos facts: order % is not an order of this tenant', p_order_id
+      using errcode = '42501', constraint = 'pos_document_refused';
+  end if;
+  perform app.pos_sales_gap_note(p_tenant_id, o.location_id, p_order_id, o.business_date, 'refused',
+                                 coalesce(nullif(btrim(p_detail), ''), 'refused'));
+end
+$$;
+
+-- 5. Re-project and reconcile -------------------------------------------------------------------------
+-- The stored orders to re-project, as contract JSON: one order, or those of a location (or of every
+-- location) between two business dates (either end open). Takes the sync lock of each location
+-- named, in id order, until the caller commits, so no push writes them meanwhile.
+create function app.pos_sales_orders(p_tenant_id uuid, p_order_id uuid, p_location_id uuid, p_from date, p_to date)
+returns table (id uuid, document text)
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  l uuid;
+begin
+  for l in
+    select distinct o.location_id from public.pos_order o
+    where o.tenant_id = p_tenant_id and (p_order_id is null or o.id = p_order_id)
+      and (p_location_id is null or o.location_id = p_location_id)
+      and (p_from is null or o.business_date >= p_from) and (p_to is null or o.business_date <= p_to)
+    order by 1
+  loop
+    perform app.lock_sync(p_tenant_id, l);
+  end loop;
+  return query
+    select o.id, app.pos_order_document(p_tenant_id, o.id)::text from public.pos_order o
+    where o.tenant_id = p_tenant_id and (p_order_id is null or o.id = p_order_id)
+      and (p_location_id is null or o.location_id = p_location_id)
+      and (p_from is null or o.business_date >= p_from) and (p_to is null or o.business_date <= p_to)
+    order by o.business_date, o.id;
+end
+$$;
+
+-- The reconcile: every stored order whose facts are not what it says, with why. A gap's reason
+-- when it has one; otherwise `missing` (closed or cancelled, not merged away, and no ticket: e.g.
+-- stored before this migration) or `stale` (a ticket whose status is not the order's, or a ticket
+-- for an open or merged-away order).
+create function app.pos_sales_gaps(
+  p_tenant_id uuid, p_location_id uuid default null, p_from date default null, p_to date default null
+) returns table (order_id uuid, location_id uuid, business_date date, reason text, detail text)
+language sql stable security definer set search_path = ''
+as $$
+  select x.id, x.location_id, x.business_date,
+         coalesce(x.reason, case when x.ticket_status is null then 'missing' else 'stale' end),
+         coalesce(x.detail, case when x.ticket_status is null then 'a closed or cancelled order has no ticket'
+                                 else 'the ticket does not say what its order says' end)
+  from (
+    select o.id, o.location_id, o.business_date, o.status, o.merged_into_order_id,
+           s.status as ticket_status, g.reason, g.detail
+    from public.pos_order o
+    left join public.sale_ticket s on s.tenant_id = o.tenant_id and s.id = app.pos_sales_fact_id(o.tenant_id, 'order', o.id)
+    left join public.pos_sales_gap g on g.tenant_id = o.tenant_id and g.order_id = o.id
+    where o.tenant_id = p_tenant_id and (p_location_id is null or o.location_id = p_location_id)
+      and (p_from is null or o.business_date >= p_from) and (p_to is null or o.business_date <= p_to)
+  ) x
+  where x.reason is not null
+     or (x.ticket_status is null and x.merged_into_order_id is null and x.status <> 'open')
+     or (x.ticket_status is not null
+         and (x.merged_into_order_id is not null or x.status = 'open'
+              or (x.status = 'closed') <> (x.ticket_status = 'paid')))
+  order by x.business_date, x.id
+$$;
+
+-- 6. A POS day's batch follows its orders ------------------------------------------------------------
+-- Neither a rollback (an approved `import_batch.rollback`) nor an apply of another batch of its
+-- slice may take it out of `applied`: its tickets would vanish from the readers, and the next
+-- projection would start a new batch holding only the orders it touched. The orders are fixed in
+-- Tamal (void, cancel, reopen) and the facts follow.
+create function app.pos_batch_stays_applied() returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  raise exception 'batch % holds a POS day''s sales: it follows its orders and is never rolled back or replaced; correct the orders in Tamal', old.id
+    using errcode = '55000';
+end
+$$;
+create trigger pos_batch_stays_applied before update of status on public.import_batch
+  for each row when (old.parser = 'tamal_pos@v1' and old.status = 'applied' and new.status is distinct from old.status)
+  execute function app.pos_batch_stays_applied();
+
 revoke all on function
-  app.pos_sales_fact_id(uuid, text, uuid), app.pos_sales_batch(uuid, uuid, date),
-  app.pos_sales_lines(uuid, jsonb), app.pos_project_order(uuid, uuid, jsonb)
+  app.pos_sales_gap_note(uuid, uuid, uuid, date, text, text), app.pos_sales_fact_id(uuid, text, uuid),
+  app.pos_sales_window(uuid, uuid), app.pos_sales_bounds(uuid, uuid, date, uuid, jsonb),
+  app.pos_sales_batch(uuid, uuid, date), app.pos_sales_lines(uuid, jsonb),
+  app.pos_sales_project(uuid, uuid, uuid, jsonb), app.pos_project_order(uuid, uuid, jsonb),
+  app.pos_reproject_order(uuid, uuid, jsonb), app.pos_sales_refused(uuid, uuid, text),
+  app.pos_sales_orders(uuid, uuid, uuid, date, date), app.pos_sales_gaps(uuid, uuid, date, date),
+  app.pos_batch_stays_applied()
   from public;
-grant execute on function app.pos_project_order(uuid, uuid, jsonb) to service_role;
+grant execute on function
+  app.pos_project_order(uuid, uuid, jsonb), app.pos_reproject_order(uuid, uuid, jsonb),
+  app.pos_sales_refused(uuid, uuid, text), app.pos_sales_orders(uuid, uuid, uuid, date, date),
+  app.pos_sales_gaps(uuid, uuid, date, date)
+  to service_role;

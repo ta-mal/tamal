@@ -13,75 +13,18 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from pos_documents import priced
 from push_rig import Rig, at
+from sales_rig import MX, edited, found, gap, paid_order, ticket
 
 from mermia_api.pos import push_store, sales_facts
 from tamal_contracts import pos as p
 
-pytestmark = pytest.mark.db
-
-MX = dt.timezone(dt.timedelta(hours=-6))
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
 
 
 def day(n: int) -> dt.datetime:
     """14:00 on a day no seed or other test sells on, so the day's readers see only this test."""
     return dt.datetime(2027, 2, 1, 14, 0, tzinfo=MX) + dt.timedelta(days=n)
-
-
-def edited(order: p.Order, **update: Any) -> p.Order:
-    return priced(order.model_copy(update=update))
-
-
-def ticket(rig: Rig, order_id: UUID) -> dict[str, Any] | None:
-    row = rig.conn.execute(
-        """select to_jsonb(t) || jsonb_build_object(
-                    'source_kind', s.kind, 'batch_status', b.status, 'slice_key', b.slice_key,
-                    'lines', (select coalesce(jsonb_agg(to_jsonb(l) order by l.external_id),
-                                              '[]')
-                              from public.sale_line l where l.ticket_id = t.id),
-                    'payments', (select coalesce(jsonb_agg(to_jsonb(y) order by y.external_id),
-                                                 '[]')
-                                 from public.payment y where y.ticket_id = t.id))
-           from public.sale_ticket t
-           join public.source s on s.id = t.source_id
-           join public.import_batch b on b.id = t.batch_id
-           where t.tenant_id = %s and t.external_id = %s""",
-        (rig.tenant, str(order_id)),
-    ).fetchone()
-    rig.conn.rollback()
-    return None if row is None else dict(row[0])
-
-
-def found(rig: Rig, order_id: UUID) -> dict[str, Any]:
-    got = ticket(rig, order_id)
-    assert got is not None, "the order has no ticket"
-    return got
-
-
-def paid_order(rig: Rig, device: UUID, by: UUID, when: dt.datetime, *prices: int) -> p.Order:
-    check = uuid4()
-    lines = [
-        rig.line(device, check, by, price=price).model_copy(
-            update={"created_at": when + dt.timedelta(minutes=n)}
-        )
-        for n, price in enumerate(prices)
-    ]
-    order = rig.order(
-        device, by, lines, check=check, opened_at=when, business_date=when.date(), updated_at=when
-    )
-    pay = p.Payment(
-        id=uuid4(), check_id=check, shift_id=uuid4(), method=p.PaymentMethod.card,
-        amount=order.totals.total, tip=1000, reference="4242",
-        created_at=when + dt.timedelta(minutes=30), created_by=by, device_id=device,
-    )  # fmt: skip
-    return edited(
-        order,
-        payments=[pay],
-        status=p.OrderStatus.closed,
-        closed_at=when + dt.timedelta(minutes=31),
-        updated_at=when + dt.timedelta(minutes=31),
-    )
 
 
 def test_a_closed_order_becomes_a_paid_ticket_that_the_readers_count(rig: Rig) -> None:
@@ -165,11 +108,13 @@ def test_late_facts_change_the_ticket_on_its_own_business_date(rig: Rig) -> None
     rig.push(b, orders=[reversed_])
     got = found(rig, order.id)
     assert got["payments"] == [] and got["tip"] == 0
+    assert gap(rig, order.id) == "payments_differ"  # paid 0 of 28.00: a manager looks
 
     # reopened: no facts; closed again: the facts are back
     reopened = edited(reversed_, status=p.OrderStatus.open, reopen_count=1)
     rig.push(b, orders=[reopened])
     assert ticket(rig, order.id) is None
+    assert gap(rig, order.id) is None  # an open order owes no facts
     closed = edited(reopened, status=p.OrderStatus.closed, closed_at=late)
     rig.push(b, orders=[closed])
     again = found(rig, order.id)
@@ -244,6 +189,7 @@ def test_a_line_of_an_item_the_server_does_not_know_is_left_out(rig: Rig) -> Non
     got = found(rig, order.id)
     assert got["total"] == 7300  # the sale counts whole
     assert [x["external_id"] for x in got["lines"]] == [str(order.lines[0].id)]
+    assert gap(rig, order.id) == "unknown_item"  # the reconcile finds the line left out
 
 
 def test_the_facts_take_no_sync_number_and_projecting_again_writes_nothing(rig: Rig) -> None:
@@ -257,8 +203,8 @@ def test_the_facts_take_no_sync_number_and_projecting_again_writes_nothing(rig: 
 
     with rig.conn.transaction():
         rig.conn.execute("set local role service_role")
-        left_out = push_store.project(rig.conn, tablet, order.id, facts)
-    assert left_out == 0
+        held = push_store.project(rig.conn, tablet, order.id, facts)
+    assert held is None  # nothing held, nothing to look at
     assert rig.head() == head
     assert found(rig, order.id) == before  # same version, same updated_at
 
@@ -291,29 +237,3 @@ def test_a_sales_ticket_imported_from_elsewhere_is_never_touched(rig: Rig) -> No
     ).fetchone()
     rig.conn.rollback()
     assert after == (other[1], other[2])
-
-
-def test_facts_the_database_refuses_never_refuse_the_sale(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    tablet = rig.device()
-    waiter = rig.person("waiter")
-    order = paid_order(rig, tablet, waiter, day(9), 2800)
-    real = sales_facts.project
-
-    def broken(document: p.Order) -> sales_facts.TicketFacts | None:
-        facts = real(document)
-        assert facts is not None
-        return sales_facts.TicketFacts(**{**_fields(facts), "channel": "not_a_channel"})
-
-    monkeypatch.setattr(sales_facts, "project", broken)  # push_apply calls it through the module
-    answer = rig.push(tablet, orders=[order])
-
-    assert [r.outcome.value for r in answer.results] == ["applied"]
-    assert rig.stored(order.id) is not None
-    assert ticket(rig, order.id) is None
-    assert any(r.levelname == "ERROR" and "sales facts" in r.getMessage() for r in caplog.records)
-
-
-def _fields(facts: sales_facts.TicketFacts) -> dict[str, Any]:
-    return {name: getattr(facts, name) for name in sales_facts.TicketFacts.__slots__}

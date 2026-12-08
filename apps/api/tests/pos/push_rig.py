@@ -32,6 +32,8 @@ Conn = psycopg.Connection[Any]
 T0 = dt.datetime(2026, 12, 3, 14, 0, tzinfo=dt.timezone(dt.timedelta(hours=-6)))
 ZERO = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
 NONE = p.LineAmounts(gross=0, discount=0, net=0, tax=0)
+PAIRED = T0 - dt.timedelta(days=30)
+"""When the rig's devices were paired, unless a test says otherwise."""
 
 
 def at(minutes: float) -> dt.datetime:
@@ -63,15 +65,17 @@ class Rig:
 
     # Setup ------------------------------------------------------------------------------------
 
-    def device(self, location: UUID | None = None) -> UUID:
-        """A device paired at `location` (here by default)."""
+    def device(self, location: UUID | None = None, *, paired_at: dt.datetime = PAIRED) -> UUID:
+        """A device paired at `location` (here by default), at a pinned instant: the sales facts
+        are projected only from the location's first pairing on (TM-291)."""
         loc = location or self.here
         user = self.conn.execute("select id from public.app_user order by id limit 1").fetchone()
         assert user is not None
         row = self.conn.execute(
             """insert into public.pos_device (id, tenant_id, location_id, name, platform,
-                                              app_version, folio_prefix, token_hash, paired_by)
-               values (%s, %s, %s, 'Caja prueba', 'android', '1.0.0', %s, %s, %s)
+                                              app_version, folio_prefix, token_hash, paired_by,
+                                              paired_at)
+               values (%s, %s, %s, 'Caja prueba', 'android', '1.0.0', %s, %s, %s, %s)
                returning verifier_key_salt""",
             (
                 device_id := uuid4(),
@@ -80,6 +84,7 @@ class Rig:
                 secrets.token_hex(3).upper(),
                 secrets.token_hex(32),
                 user[0],
+                paired_at,
             ),
         ).fetchone()
         self.conn.commit()
@@ -120,7 +125,9 @@ class Rig:
                     "select id from public.pos_order where device_id = any(%s)", (ids,)
                 )
             ]
-            # the sales facts of these orders (TM-291), then the POS batches and source left empty
+            # the sales facts of these orders and their gaps (TM-291), then the POS batches and
+            # source left empty
+            admin.execute("delete from public.pos_sales_gap where order_id = any(%s)", (orders,))
             tickets = [
                 r[0]
                 for r in admin.execute(
