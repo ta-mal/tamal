@@ -90,6 +90,7 @@ def with_received(
     (`SHIFT_RECEIVED_PER_DEVICE`): a newer one replaces the device's latest, never its first nor
     another device's value, so a tablet sending many values cannot push out another tablet's
     (it still holds the shift each time: a reason to look, not to grow the document)."""
+    # TODO: #362 never evict the value that stands (a shared tablet's standing recount)
     kept = list(had)
     for value in new:
         same = sorted((r for r in kept if _slot(r) == _slot(value)), key=arrival)
@@ -125,6 +126,7 @@ def stands_as_recount(
     owner or admin), and typed their PIN on the pushing device (`proven`); and no person has to
     decide first: the shift is not held (`held`, also by this same push) and no resolution
     fixed its count. Anything else is another close, which holds the shift."""
+    # TODO: #363 hold a recount that follows a standing recount by another person
     if stored.close is None or close.recount_reason is None:
         return False
     resolved = stored.resolution is not None and stored.resolution.counted_cash is not None
