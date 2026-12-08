@@ -349,6 +349,3 @@ def pair_device(
         device_token=token,
         verifier_key_b64=pin.b64(key),
     )
-
-
-# TODO: #159 `GET /v1/devices` and `DELETE /v1/devices/{id}` (the device admin screens).

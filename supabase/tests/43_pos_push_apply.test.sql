@@ -94,13 +94,14 @@ begin
 end $$;
 
 -- the device decides where -------------------------------------------------------------------------
-select is((select row(b.tenant_id, b.location_id)::text from app.pos_push_begin('f3000000-0000-7000-8000-0000000000d1') b),
+select is((select row(b.tenant_id, b.location_id)::text
+           from app.pos_push_begin('f3000000-0000-7000-8000-0000000000d1', encode(sha256('d1'::bytea), 'hex')) b),
           row('f3000000-0000-7000-8000-000000000000'::uuid, 'f3000000-0000-7000-8000-0000000000a1'::uuid)::text,
           'a push begins at its device''s tenant and location');
-select throws_ok($$select * from app.pos_push_begin('f3000000-0000-7000-8000-0000000000ff')$$, 'P0002', null,
-                 'an unknown device pushes nothing');
-select throws_ok($$select * from app.pos_push_begin('f3000000-0000-7000-8000-0000000000d3')$$, '28000', null,
-                 'nor does an un-paired one');
+select throws_ok($$select * from app.pos_push_begin('f3000000-0000-7000-8000-0000000000ff', encode(sha256('d1'::bytea), 'hex'))$$,
+                 'P0002', null, 'an unknown device pushes nothing');
+select throws_ok($$select * from app.pos_push_begin('f3000000-0000-7000-8000-0000000000d3', encode(sha256('d3'::bytea), 'hex'))$$,
+                 '28000', null, 'nor does an un-paired one');
 select throws_ok($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d3', pg_temp.doc('f3000000-0000-7000-8000-00000000a001', 'A-1'))$$,
                  'P0002', null, 'and it writes nothing');
 select throws_ok($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1', pg_temp.doc('f3000000-0000-7000-8000-00000000a001', 'A-1', 'f3000000-0000-7000-8000-0000000000a2'))$$,

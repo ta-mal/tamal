@@ -1,0 +1,139 @@
+"""TM-159: the devices of a restaurant, for the manager's phone (docs/tamal/03-api-contract.md
+sections 2 and 5.8).
+
+- `GET /v1/devices`: an owner, admin or manager, on an account session, lists the devices of the
+  locations in their scope, un-paired ones included (with `revoked_at`), in pages by id. It reads
+  as the account, so `pos_device`'s policy keeps it to the tenant, the claims' locations and
+  `devices.manage` (never a PIN session); `location_id` only narrows it. The columns read are
+  the contract's `Device`: the token hash and the verifier key's salt are not even readable.
+- `DELETE /v1/devices/{id}`: `app.revoke_device` sets `revoked_at` once; from the next request
+  on the device's token answers `401 device_revoked` on every `/v1/pos` route, and a push that
+  had begun commits first (`20261208160000_device_admin.sql`). `204` also when it was already
+  un-paired (nothing changes, no second audit row). Audit row `device.revoked` with the location
+  and the device's name. Nothing on the device is deleted: what it had not sent arrives once it is
+  paired again with a new QR, flagged `identity_unverified` (contract 5.7, its verifier key is new,
+  and the PIN sessions it pushed before no longer stand behind anything). It waits for the
+  device's pushes in flight at most `LOCK_TIMEOUT`, then answers the retryable `503`; pushes that
+  start meanwhile wait behind it, so a tablet that keeps pushing cannot hold it off.
+
+The tenant and the location never come from a body: from the session, and the device's own row.
+"""
+
+import logging
+from typing import Annotated, Any
+from uuid import UUID
+
+import psycopg
+from fastapi import APIRouter, Query, Response
+
+from tamal_contracts import identity as i
+from tamal_contracts.common import ErrorResponse, Page
+from tamal_contracts.permissions import Permission as P
+
+from .core import perm
+from .errors import forbidden, not_found, unavailable
+from .pages import CursorParam, Limit, after, page
+from .session import UserSession
+from .writes import audit
+
+log = logging.getLogger(__name__)
+
+router = APIRouter()
+
+TAG = "Staff and devices"
+
+LOCK_TIMEOUT = "5s"
+"""How long an un-pairing waits for the device's pushes in flight. Pushes that start later wait
+behind it (the device's lock), so only those already running count."""
+STATEMENT_TIMEOUT = "10s"
+RETRY_AFTER = 5
+"""Seconds the manager's phone waits after a `503`: about one push."""
+_BUSY = (
+    psycopg.errors.LockNotAvailable,  # 55P03, a push held the device past LOCK_TIMEOUT
+    psycopg.errors.QueryCanceled,  # 57014, past STATEMENT_TIMEOUT
+)
+
+_DEVICES = """select id, name, location_id, platform::text, app_version, folio_prefix, paired_at,
+                     paired_by, last_seen_at, revoked_at
+              from public.pos_device
+              where tenant_id = %(tenant)s and id > %(after)s
+                and (%(location)s::uuid is null or location_id = %(location)s::uuid)
+              order by id
+              limit %(limit)s"""
+
+
+def _device(row: tuple[Any, ...]) -> i.Device:
+    return i.Device(
+        id=row[0],
+        name=row[1],
+        location_id=row[2],
+        platform=i.DevicePlatform(row[3]),
+        app_version=row[4],
+        folio_prefix=row[5],
+        paired_at=row[6],
+        paired_by=row[7],
+        last_seen_at=row[8],
+        revoked_at=row[9],
+    )
+
+
+@router.get("/devices", tags=[TAG], summary="List paired devices", **perm(P.devices_manage))
+def list_devices(
+    s: UserSession,
+    location_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[i.Device]:
+    """The devices of the locations you manage, un-paired ones too (with `revoked_at`)."""
+    s.require(P.devices_manage)
+    rows = s.conn.execute(
+        _DEVICES,
+        {
+            "tenant": s.caller.tenant_id,
+            "after": after(cursor),
+            "location": location_id,
+            "limit": limit + 1,
+        },
+    ).fetchall()
+    return page([_device(r) for r in rows], limit, lambda d: d.id)
+
+
+@router.delete(
+    "/devices/{id}",
+    tags=[TAG],
+    status_code=204,
+    summary="Un-pair a device",
+    description="Its token answers `401 device_revoked` from the next request on. Nothing "
+    "on the device is deleted; what it had not sent arrives when it is paired again.",
+    responses={
+        404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."}
+    },
+    **perm(P.devices_manage),
+)
+def revoke_device(id: UUID, s: UserSession) -> Response:
+    s.require(P.devices_manage)
+    s.conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+    s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+    try:
+        row = s.conn.execute(
+            "select changed, revoked_at, location_id, device_name from app.revoke_device(%s)",
+            (id,),
+        ).fetchone()
+    except psycopg.errors.InsufficientPrivilege:
+        raise forbidden() from None
+    except psycopg.errors.NoDataFound:
+        raise not_found("device") from None
+    except _BUSY as exc:
+        log.warning("device %s: un-pairing %s, answered 503", id, exc.sqlstate)
+        raise unavailable(RETRY_AFTER) from None
+    assert row is not None
+    if row[0]:
+        audit(
+            s,
+            "device.revoked",
+            "pos_device",
+            id,
+            before={"revoked_at": None},
+            after={"revoked_at": row[1].isoformat(), "location_id": str(row[2]), "name": row[3]},
+        )
+    return Response(status_code=204)
