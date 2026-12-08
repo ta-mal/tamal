@@ -5,46 +5,47 @@ all their agents read it before starting and update it in the same PR as the cod
 
 ## How it works
 
-1. **One file per topic**: `docs/decisions/<topic>.md`. Two PRs on different topics never conflict.
+1. **One file per topic**: `docs/decisions/<topic>.md`. The index below holds only stable columns, so two PRs on different topics never touch the same line and never conflict. Status and dates live in each topic's `## Now`.
 2. **Each file has three sections, in this order**:
-   - `## Now`: what is live on main (with PR numbers), what is in progress (PRs, branches, whose), what is next, what it waits on. Dated bullets.
-   - `## Open questions`: the question, the options, who decides, the date asked, where it is discussed.
+   - `## Now`: first line `Status (YYYY-MM-DD): <one line>`, then what is live on main (with PR numbers), what is in progress (PRs, branches, whose), what is next, what it waits on. Dated bullets.
+   - `## Open questions`: each one is a `### YYYY-MM-DD · <short title>` heading with the question, the options, who decides, where it is discussed. Refer to a question by file and heading, never by number.
    - `## Decisions`: newest first. Heading `### YYYY-MM-DD · <short title>`.
-3. **A decision entry has these fields**: `Status`, `Decided by`, `Why`, `What it means`, `Links`.
-   - `Status` is `active`, `superseded by <link to the entry>`, or `deprecated since YYYY-MM-DD (removal: <ticket or condition>)`.
-   - `Decided by` is ERMO, Arturo, both, or "agent, approved by <name>".
+3. **A decision entry has these fields**: `Status`, `Decided by` or `Recorded by`, `Why`, `What it means`, `Links`.
+   - `Status` is `active`, `proposed` (one founder's rule that the other has not confirmed), `superseded by <link to the entry>`, or `deprecated since YYYY-MM-DD (removal: <ticket or condition>)`.
+   - Credit exactly what the evidence shows. Use `Decided by: <founder>` only where a doc, comment or PR body quotes that founder deciding (name the source), or for ERMO's own decision in chat ("ERMO (in chat, recorded by his agent)"). Otherwise write `Recorded by: PR #n, author <x>, merged by <y>; reviewed by <z> (approved / changes requested / no review)`, taken from `gh pr view <n> --json reviews,author,mergedBy`. Never write "approved by" for an author merging his own PR.
 4. **Entries are append-only, like migrations.** Never delete or rewrite one. Only its `Status` line changes when it is superseded or deprecated. The new entry links back to the old one.
 5. **Dated titles, not numbers.** The two founders' agents never collide on an id.
 6. **Every entry links to where it was decided or recorded** (a PR, an issue, a doc). No link, no entry. Never invent a decision.
-7. **Every PR that changes a topic updates that topic's `## Now`**, adds an entry for each decision it makes or changes, and touches the index row below. A PR with no decisions says "Decisions: none".
-8. **Where the docs disagree**: `docs/tamal/` wins over older MermIA text; this log wins over both for process. If two sources conflict, write the conflict in `## Open questions` and ask the owner.
+7. **Every PR that changes a topic updates that topic's `## Now`** as it will read once the PR is merged (for example "on main: #<this PR>"), and adds an entry for each decision it makes or changes. The PR body's `## Decisions` section lists the entries, or says `none`.
+8. **Where sources disagree**: `docs/tamal/` wins over older MermIA text. If the log and `CLAUDE.md` or another doc disagree, do not pick one: add a bullet to `## Open questions`, ask your founder, and follow the older written rule until both founders agree.
 9. **Use `/pr`** (`.claude/skills/pr/SKILL.md`) to catch up, open and merge PRs.
 
 ## Topics
 
-| Topic | File | Owner | Status in one line | Updated |
-|---|---|---|---|---|
-| Process | [process.md](process.md) | both | Each founder merges his own PRs; ours need a skeptic review and green CI. Contract-PR rule awaits Arturo. | 2026-12-07 |
-| Product scope | [product-scope.md](product-scope.md) | both | Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. | 2026-12-07 |
-| Architecture | [architecture.md](architecture.md) | both | T1 to T10 accepted 2026-12-02; T3 only while the Android tablet check H2 holds. | 2026-12-07 |
-| Contracts and API | [contracts-api.md](contracts-api.md) | Arturo (API platform); Guillermo for `/v1/pos/*` | Contract v0.4 merged; `/v1` skeleton live (#301); ERP half is a first draft. | 2026-12-07 |
-| POS sync | [pos-sync.md](pos-sync.md) | Guillermo | Snapshot, pull and push data layers merged; routes wait on #148 follow-ups; clock-reset question open (#296). | 2026-12-07 |
-| POS auth and pairing | [pos-auth-pairing.md](pos-auth-pairing.md) | Guillermo | Six-digit code pairing in contract 5.8; PR #263 open; pairing method and dated-price start undecided. | 2026-12-07 |
-| Data model | [data-model.md](data-model.md) | both (POS tables Guillermo, ERP tables Arturo) | Migrations append-only; role-based reads (#286); ERP tables merged (#279). | 2026-12-07 |
-| Money | [money.md](money.md) | both | Integer centavos; prices include IVA; one totals engine. | 2026-12-07 |
-| Invoices and CFDI | [invoices-cfdi.md](invoices-cfdi.md) | Guillermo (supplier CFDI import); Arturo (ERP purchasing) | Supplier CFDI becomes price proposals (#110); same-day gap open (#285). | 2026-12-07 |
-| Legacy | [legacy.md](legacy.md) | both | WhatsApp agent and eval parked under `legacy/` (#300); returns in v1.1. | 2026-12-07 |
-| AI and LLM | [ai-llm.md](ai-llm.md) | both | AI never produces a number (T10); no model chosen; details in [llm.md](llm.md). | 2026-12-07 |
+| Topic | File | Owner |
+|---|---|---|
+| Process | [process.md](process.md) | both |
+| Product scope | [product-scope.md](product-scope.md) | both |
+| Architecture | [architecture.md](architecture.md) | both |
+| Contracts and API | [contracts-api.md](contracts-api.md) | Arturo (API platform); Guillermo for `/v1/pos/*` |
+| POS sync | [pos-sync.md](pos-sync.md) | Guillermo |
+| POS auth and pairing | [pos-auth-pairing.md](pos-auth-pairing.md) | Guillermo |
+| Data model | [data-model.md](data-model.md) | both (POS tables Guillermo, ERP tables Arturo) |
+| Money | [money.md](money.md) | both |
+| Invoices and CFDI | [invoices-cfdi.md](invoices-cfdi.md) | Arturo (ERP purchasing, CFDI import #202); Guillermo (parked MR-36 parser) |
+| Legacy | [legacy.md](legacy.md) | both |
+| AI and LLM | [ai-llm.md](ai-llm.md) | both |
 
 Also here: [llm.md](llm.md), the MR-20 model memo (kept as written).
 
 ## How to find things
 
 ```bash
+grep -rn "^Status (" docs/decisions                        # the status line of every topic
 grep -rn "^- Status: deprecated" docs/decisions            # everything deprecated
+grep -rn "^- Status: proposed" docs/decisions              # rules waiting for the other founder
 grep -n "^- Status: active" docs/decisions/<topic>.md      # the rules in force for a topic
-grep -n -A12 "^## Open questions" docs/decisions/*.md      # every open question
-grep -rn "Arturo to confirm" docs/decisions                # waiting on Arturo
+grep -n "^### " docs/decisions/*.md                        # every entry and open question, by date
 grep -rln "#<pr number>" docs/decisions                    # which topics a PR touched
 ```
 

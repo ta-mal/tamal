@@ -4,12 +4,14 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 ## Now
 
+Status (2026-12-07): integer centavos; prices include IVA; one totals engine; nothing in progress.
+
 - 2026-12-07: on main: the totals engine on the server and in the client with shared test cases, compared on random orders (#278).
 - Nothing in progress on money rules.
 
 ## Open questions
 
-- None open. (Pay-at-table commission is in `product-scope.md`, question 3.)
+- None open. (Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".)
 
 ## Decisions
 

@@ -15,12 +15,14 @@ Two founders (ERMO, GitHub `campolloram`; Arturo, GitHub `p0sin`) each run their
 Run at the start of any ticket and again before opening a PR.
 
 1. `git fetch origin`.
-2. Find the last catch-up date: the newest "Updated" date you already know, else 7 days ago. List PRs merged since then, with author, title and the "Decisions" section of each body:
-   `gh pr list --state merged --search "merged:>=<date>" --json number,title,author,body,mergedAt`
-3. Read `docs/decisions/README.md` (from `origin/main`: `git show origin/main:docs/decisions/README.md`).
-4. Read "Now" and "Open questions" in every topic file the work touches. List the files with `git show origin/main:docs/decisions/<topic>.md`.
-5. Check overlap: `gh pr list --state open --json number,title,author,files`. Compare the files of the other founder's open PRs with the files you plan to change.
-6. Check migrations: list `supabase/migrations/` on `origin/main` and in open PRs. Yours must sort after the newest.
+2. Find what changed in the log since you last looked. The date: the newest `## Now` bullet date you read last time, else 14 days ago. Then:
+   - `git log origin/main --since=<date> --format='%h %ad %an %s' -- docs/decisions`
+   - `git diff <oldest commit above>^ origin/main -- docs/decisions`
+   - PRs merged since: `gh pr list --state merged --limit 100 --search "merged:>=<date>" --json number,title,author,body,mergedAt` (read the "Decisions" section of each body).
+3. Read `docs/decisions/README.md` (`git show origin/main:docs/decisions/README.md`).
+4. Read "Now" and "Open questions" in every topic file the work touches: `git ls-tree --name-only origin/main docs/decisions/`, then `git show origin/main:docs/decisions/<topic>.md`.
+5. Check overlap: `gh pr list --state open --limit 100 --json number,title,author,files`. Compare the files of the other founder's open PRs with the files you plan to change.
+6. Check migrations: `git ls-tree --name-only origin/main supabase/migrations/ | tail -1` for main's newest, and `gh pr view <n> --json files` for each open PR that touches `supabase/migrations/`. Yours must sort after the newest.
 7. Report in short bullets only what changes the plan:
    - a superseded or deprecated rule you were about to follow;
    - a new open question that blocks you, or one waiting on you;
@@ -36,41 +38,46 @@ Run before pushing a PR.
 2. Update the decision log in the same PR:
    - a new entry in the topic file for every decision the PR makes or changes (format below);
    - `Status:` changes on entries it supersedes or deprecates, with a link to the new entry;
-   - the topic's `## Now` (live on main, in progress, next, blocked on) and `## Open questions`;
-   - the `Updated` date in the README index. A new topic gets a new row and file.
-   No decisions? Write "Decisions: none" in the PR body.
+   - the topic's `## Now` (live on main, in progress, next, blocked on), written as it will read once this PR is merged (for example "on main: #<this PR>"), and its `## Open questions`.
+   The README index holds only Topic, File and Owner: touch it only for a new topic. List the entries in the PR body's `## Decisions` section, or write `none` there.
 3. Mark each follow-up: file an issue, and put a one-line `# TODO: #<issue> <what>` at the spot in the code.
 4. Run `/check`, then `/review` (the skeptic review). Fix every must-fix and run `/check` again.
-5. Fill `.github/pull_request_template.md` completely. Put the skeptic verdict and the path of its report in "Review".
-6. Open the PR and request the other founder as reviewer. This is for information; it does not block merging.
+5. Fill `.github/pull_request_template.md` completely. `/review` only replies in chat, so write its verdict (SHIP or FIX FIRST) and the must-fix list into the body's "Review" section, with where the full report is (a file path or a PR comment link).
+6. Open the PR and request the other founder as reviewer. This is for information; it does not block merging, except for the contract rule below.
 
 A decision entry:
 
 ```markdown
 ### YYYY-MM-DD · <short title>
 
-- Status: active
-- Decided by: ERMO | Arturo | both | agent, approved by <name>
+- Status: active | proposed
+- Decided by: <founder> (quote the doc, comment or PR body where he decides); or ERMO (in chat, recorded by his agent)
+  -- or --
+- Recorded by: PR #<n>, author <x>, merged by <y>; reviewed by <z> (approved / changes requested / no review)
 - Why: <the reason, with the evidence>
 - What it means: <the rule to follow, in plain words>
 - Links: <PRs, issues, docs>
 ```
 
-Entries are append-only. Never delete or rewrite one. When one is superseded, change only its Status line to `superseded by <link>`; when deprecated, `deprecated since YYYY-MM-DD (removal: <ticket or condition>)`. Never record a decision without a link to where it was made.
+Take the "Recorded by" facts from `gh pr view <n> --json reviews,author,mergedBy`. Never write "approved by" for an author merging his own PR.
+
+Entries are append-only. Never delete or rewrite one. When one is superseded, change only its Status line to `superseded by <link>`; when deprecated, `deprecated since YYYY-MM-DD (removal: <ticket or condition>)`. Never record a decision without a link to where it was made. If the log and `CLAUDE.md` or another doc disagree, do not pick one: add a bullet to `## Open questions`, ask your founder, and follow the older written rule until both founders agree.
 
 ## merge <n>
 
 Apply in order. Stop at the first step that fails and say which.
 
-1. The skeptic review is done and its verdict is SHIP. Our PRs need it.
-2. CI is green and the PR is mergeable: `gh pr view <n> --json statusCheckRollup,mergeable,mergeStateStatus`.
-3. The decision log was updated, or the PR body says "Decisions: none".
-4. `gh pr merge <n> --squash`. Keep the branch.
-5. Confirm the issues in "Closes" closed: `gh issue view <issue> --json state`. Close by hand if not.
-6. If merging changed a topic's status, update its `## Now` in a follow-up commit or in your next PR.
-7. Remove your worktree: `git worktree remove <path>` (no `--force` unless only your own untracked scratch is left).
+1. Author check: `gh pr view <n> --json author --jq .author.login` must equal `gh api user -q .login`. If it does not, refuse: merging the other founder's PR is his job.
+2. Review: the PR body's "Review" section names the skeptic verdict SHIP and where the report is. Your own PRs (author = you) need it.
+3. CI: `gh pr view <n> --json statusCheckRollup,mergeable,mergeStateStatus`. Every check is SUCCESS or SKIPPED, and `mergeable` is MERGEABLE.
+4. Decision log: `gh pr diff <n> --name-only` includes a path under `docs/decisions/`, or the body's `## Decisions` section says `none`.
+5. Contract PRs (they change `packages/api-contracts` or `docs/tamal/03-api-contract.md`): the rule is open, see `docs/decisions/process.md`. The 2026-12-05 entry is `proposed`: ERMO's own PRs may follow it (merge after steps 2 to 4). Any other contract PR needs the other founder's approval (`CLAUDE.md`, contract section 7). If in doubt, ask your founder.
+6. `gh pr merge <n> --squash`. Keep the branch.
+7. Confirm the issues in "Closes" closed: `gh issue view <issue> --json state`. Close by hand if not.
+8. The topic's `## Now` was already written in the PR as it reads after the merge. If something changed since, fix it in your next PR.
+9. Remove your worktree: `git worktree remove <path>` (no `--force` unless only your own untracked scratch is left).
 
-Merge rule (`docs/decisions/process.md`): each founder merges his own PRs without waiting for the other. The rule for PRs that change contracts is open (Arturo to confirm): follow the log's current entry.
+Merge rule (`docs/decisions/process.md`): each founder merges his own PRs without waiting for the other.
 
 ## See also
 

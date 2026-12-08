@@ -4,23 +4,34 @@ Owner: both founders.
 
 ## Now
 
+Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
+
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
-- Waiting on: price analysis (TM-223), trademark filing (TM-130).
+- Waiting on: price analysis (TM-223, open).
+- 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 
 ## Open questions
 
-1. **Customer CFDI invoicing in the MVP, and its provider.** Roadmap chose "an M2 epic that starts with a decision ticket". Decides: both. Tracked in TM-216 (`PRODUCT.md` "Undecided").
-2. **Price.** Target around $2,000 MXN a month, pending TM-223. Decides: both.
-3. **Pay-at-table QR**: twelve open questions listed in `docs/tamal/00-roadmap.md` ("Pay-at-table QR"). Decides: ERMO (idea owner), then both. Asked 2026-12-03 in #280.
+### 2026-11-30 · Customer CFDI invoicing in the MVP, and its provider
+
+- The roadmap chose "an M2 epic that starts with a decision ticket". Decides: both. Tracked in TM-216 (`PRODUCT.md` "Undecided").
+
+### 2026-11-30 · Price
+
+- Target around $2,000 MXN a month, pending TM-223. Decides: both.
+
+### 2026-12-03 · Pay-at-table QR
+
+- Twelve open questions are listed in `docs/tamal/00-roadmap.md` ("Pay-at-table QR"). Decides: ERMO (idea owner), then both. Asked 2026-12-03 in #280.
 
 ## Decisions
 
 ### 2026-12-03 · Pay-at-table QR is a v1.1 candidate, an exception to "no customer-facing screens"
 
 - Status: active
-- Decided by: ERMO
+- Decided by: ERMO (the roadmap states it: "decided by ERMO, 2026-12-03"). PR #280 was authored and merged by campolloram; reviewed by p0sin (approved).
 - Why: requested by ERMO. A guest scans a table QR, sees the open bill and pays with Apple Pay. It needs the POS orders and payments of contract v0.4, so it applies only to restaurants on Tamal's own POS.
 - What it means: not scheduled; the M1 and M2 epics come first. The guest payment page is the only guest-facing screen allowed; other guest-facing screens stay on "Not doing". `PRODUCT.md` still has to add the guest as a user once it is scheduled.
 - Links: PR #280, `docs/tamal/00-roadmap.md` ("Pay-at-table QR").

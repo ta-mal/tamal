@@ -12,7 +12,7 @@ Closes #
 
 ## Decisions
 
-<!-- Links to entries added or changed in docs/decisions/<topic>.md, or "none". -->
+<!-- Links to entries added or changed in docs/decisions/<topic>.md, or the single word: none. -->
 
 ## Contract / migration / breaking changes
 
@@ -28,7 +28,7 @@ Closes #
 
 ## Review
 
-<!-- Skeptic verdict (SHIP or not) and where the report is. -->
+<!-- Skeptic verdict (SHIP or not), the must-fix list, and where the report is (file path or comment link). /pr merge checks for "SHIP". -->
 
 ## Follow-ups
 
@@ -36,4 +36,4 @@ Closes #
 
 ## Status
 
-<!-- Which topics' "Now" this PR updated in docs/decisions/. -->
+<!-- Which topics' "Now" this PR updated in docs/decisions/, written as it reads after the merge. -->
