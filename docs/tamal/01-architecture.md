@@ -150,8 +150,8 @@ until one of them reaches the server. A local-network relay is a later decision.
 | Owner, admin, manager | Their own account (Supabase Auth) | They see money and change settings. |
 | Cashier, waiter, kitchen | A 4 to 6 digit PIN on a device a manager paired | They have no email and share a tablet. It is how restaurants already work. |
 
-A manager pairs a device once with a short code; the device gets a token that only works for
-its location. PIN login must work offline, so the snapshot carries a salted, slow hash of each
+A manager pairs a device once: it scans a QR on the manager's phone and gets a token that only
+works for its location. PIN login must work offline, so the snapshot carries a salted, slow hash of each
 PIN (PBKDF2-SHA256), never the PIN.
 
 Known weakness: a 4-digit PIN can be brute-forced by someone who extracts the snapshot from a
