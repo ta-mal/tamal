@@ -151,10 +151,10 @@ def project(order: Order) -> TicketFacts | None:
     is never lost (the database holds those facts until a person clears them; TM-291 rounds 4
     and 5, `held: merged_into`); an empty one, so its voids are never lost (no live sale, so
     nothing counts twice with the order its lines went into; the database writes them only when
-    the order was closed or cancelled before its merge, TM-333)."""
+    the order was closed or cancelled before its merge, TM-333, by the order the server received
+    the two in, TM-339)."""
     if order.status is OrderStatus.open:
         return None
-    # TODO: #339 a merge and a close at the same instant keep the source's facts (TM-333 step 1).
     computed = compute_order(order)  # the server's amounts, whatever the document carried
     lines = tuple(
         _line_fact(x) for x in sorted(computed.lines, key=lambda x: x.id) if x.superseded_by is None

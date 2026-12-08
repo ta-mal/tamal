@@ -5,11 +5,11 @@ its ticket keeps the voided lines (`is_void`), which is what records the voids. 
 emptied order into another (`merged_into_order_id`) used to remove the ticket, voids and all, and
 the reconcile did not list it (security r2 N10, found in the final review of #332). Now an order
 merged away with no live line or payment keeps a ticket when it was closed or cancelled before
-the merge (its own `closed_at` or `cancelled_at` against its `merged_out` event, however many
-pushes it took): projected as it stands (no live sale, so nothing counts twice with the order the
-lines went into), with every voided line, and the reconcile lists it as `merged_away`. An order
-merged away while open (the normal merge of two tables, closed later or not) has no facts and is
-not flagged, held or listed.
+the merge (since TM-339 by the server's order: the end reached the server in an earlier write than
+the merge; `test_sales_facts_merge_order_db.py`): projected as it stands (no live sale, so nothing
+counts twice with the order the lines went into), with every voided line, and the reconcile lists
+it as `merged_away`. An order merged away while open (the normal merge of two tables, closed later
+or not) has no facts and is not flagged, held or listed.
 """
 
 import datetime as dt
@@ -17,6 +17,13 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from merge_rig import cancellations as _cancellations
+from merge_rig import holds as _holds
+from merge_rig import listed as _listed
+from merge_rig import merged as _merged
+from merge_rig import reversed_ as _reversed
+from merge_rig import void as _void
+from merge_rig import voids as _voids
 from push_rig import Rig
 from sales_rig import day_sales, edited, found, gap, on, paid_order, ticket
 
@@ -26,60 +33,6 @@ from tamal_contracts import pos as p
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
 
 DAY = dt.date(2027, 4, 20)
-HOLDING = {p.SyncFlag.permission_missing, p.SyncFlag.sync_conflict, p.SyncFlag.identity_unverified}
-"""The flags that hold an order's facts (`clock_skew` is the rig's fixed `sent_at`, not a hold)."""
-
-
-def _holds(answer: Any) -> list[set[p.SyncFlag]]:
-    return [HOLDING & set(r.flags) for r in answer.results]
-
-
-def _void(line: p.OrderLine, by: UUID, when: dt.datetime, reason: str) -> p.OrderLine:
-    v = p.LineVoid(at=when, by=by, reason_code=reason, was_prepared=False)
-    return line.model_copy(update={"void": v})
-
-
-def _reversed(pay: p.Payment, by: UUID, when: dt.datetime) -> p.Payment:
-    rev = p.PaymentReversal(at=when, by=by, reason_code="cobro_doble")
-    return pay.model_copy(update={"reversal": rev})
-
-
-def _merged(
-    order: p.Order, into: UUID, by: UUID, device: UUID, when: dt.datetime, **update: Any
-) -> p.Order:
-    out = p.OrderEvent(
-        id=uuid4(), kind=p.OrderEventKind.merged_out, at=when, by=by, device_id=device
-    )
-    return edited(order, merged_into_order_id=into, events=[*order.events, out], **update)
-
-
-def _cancellations(rig: Rig, day: dt.date) -> tuple[Any, ...]:
-    """The day's cancellations as the readers give them: (count, amount, the item detail)."""
-    rig.conn.execute("set local role postgres")
-    row = rig.conn.execute(
-        """select v.cancellations_count, v.cancellations_amount,
-                  (select coalesce(jsonb_agg(jsonb_build_array(d.n, d.amount)
-                                             order by d.amount), '[]')
-                   from app.cancellation_detail(array[%s]::uuid[], %s, %s) d
-                   where d.part = 'item')
-           from app.v_daily_sales v where v.location_id = %s and v.business_date = %s""",
-        (rig.here, day, day, rig.here, day),
-    ).fetchone()
-    rig.conn.rollback()
-    assert row is not None, "the day has no sales"
-    return tuple(row)
-
-
-def _listed(rig: Rig, order_id: UUID) -> list[tuple[str, str]]:
-    """The order's rows in the reconcile: (reason, detail)."""
-    rows = sales_reproject.gaps(rig.conn, rig.tenant)
-    return [(g.reason, g.detail) for g in rows if g.order_id == order_id]
-
-
-def _voids(got: dict[str, Any]) -> list[tuple[str, int, str]]:
-    return sorted(
-        (x["external_id"], x["net"], x["void_reason"]) for x in got["lines"] if x["is_void"]
-    )
 
 
 def _all_voided_then_merged(
@@ -207,9 +160,12 @@ def _kept(rig: Rig, order: p.Order, status: str, total: int, by: UUID) -> None:
     assert "2 voided line(s)" in detail and "worth 7300 centavos" in detail
 
 
-def test_a_cancel_and_a_merge_in_one_push_keep_the_cancellation(rig: Rig) -> None:
-    """Review M1: A is sent to the kitchen, then an offline tablet voids both lines, cancels A and
-    merges it into B, and pushes A once. The facts are the ones two pushes give."""
+def test_a_cancel_and_a_merge_in_one_push_count_no_cancellation(rig: Rig) -> None:
+    """Review M1, changed by TM-339: A is sent to the kitchen, then an offline tablet voids both
+    lines, cancels A and merges it into B, and pushes A once. The server cannot tell the cancel
+    from the merge of an open table whose lines B now sells, so A counts nothing: never a
+    cancellation of lines another table may sell. Pushed in two (the cancel first), it keeps the
+    cancellation (`test_a_cancelled_order_merged_away_stays_in_the_days_cancellations`)."""
     day = DAY + dt.timedelta(days=5)
     tablet = rig.device()
     cashier, manager = rig.person("cashier"), rig.person("manager")
@@ -231,14 +187,16 @@ def test_a_cancel_and_a_merge_in_one_push_keep_the_cancellation(rig: Rig) -> Non
     merged = _merged(cancelled, b.id, manager, tablet, on(day, 17))
     assert _holds(rig.push(tablet, orders=[merged])) == [set()]
 
-    _kept(rig, merged, "cancelled", 7300, manager)
-    assert _cancellations(rig, day) == (1, 7300, [[2, 7300]])  # the day's report keeps it
+    assert (ticket(rig, merged.id), _listed(rig, merged.id)) == (None, [])
+    assert _cancellations(rig, day) == (0, 0, [])
     assert day_sales(rig, day) == ("ticket", 3100, 1)
 
 
 def test_a_close_a_void_all_and_a_merge_in_one_push_keep_the_voids(rig: Rig) -> None:
     """Review M1, the paid case: A is closed and paid by card, then a manager reverses the card,
-    voids both lines and merges A into B, all before the tablet pushes A for the first time."""
+    voids both lines and merges A into B, all before the tablet pushes A for the first time. Since
+    TM-339 the server cannot tell the close from the merge, but A took a payment: it keeps its
+    voids, which count as no sale and no cancellation."""
     day = DAY + dt.timedelta(days=6)
     tablet = rig.device()
     cashier, manager = rig.person("cashier"), rig.person("manager")

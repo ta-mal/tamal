@@ -72,6 +72,8 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- TM-257: the database takes the sync numbers and records what devices copy
                               'touch_sync', 'touch_sync_order_ins', 'touch_sync_order_upd', 'touch_sync_order_del',
                               'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
+                              -- TM-339: an order's ended_seq and merged_seq, from its change_seq
+                              'touch_sync_steps',
                               -- TM-122: an alert's severity follows `urgent`; the ledger keeps stock on hand
                               'severity_follows_urgent', 'stock_level_add',
                               -- TM-161: the catalog records its own changes; the sync floor only goes up
@@ -106,7 +108,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_cash_movement:no_row_mutation,no_truncate,touch_sync',
             'pos_check:guard_fixed_columns,touch_sync_order_del,touch_sync_order_ins,touch_sync_order_upd',
             'pos_device:guard_fixed_columns',
-            'pos_order:guard_fixed_columns,touch_sync',
+            'pos_order:guard_fixed_columns,touch_sync,touch_sync_steps',
             'pos_order_event:no_row_mutation,no_truncate,touch_sync_order_ins',
             'pos_order_line:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
             'pos_payment:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
@@ -122,12 +124,19 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'sync_counter:guard_sync_counter,guard_sync_floor,no_row_delete,no_truncate',
             'tenant:sync_settings_changed'),
           'the POS guards and the sync triggers sit on the tables they are for');
--- TM-257: a sync number is taken last, after every guard and touch_row, so a refused write takes no lock
+-- TM-257: a sync number is taken last, after every guard and touch_row, so a refused write takes no lock.
+-- TM-339: touch_sync_steps runs after it on purpose (it reads the number) and never refuses a write.
 select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid
            where c.relnamespace = 'public'::regnamespace and not t.tgisinternal and t.tgname = 'touch_sync'
              and exists (select 1 from pg_trigger o where o.tgrelid = t.tgrelid and not o.tgisinternal
-                         and (o.tgtype & 2) = 2 and (o.tgname::text collate "C") > 'touch_sync')), 0::bigint,
-          'no BEFORE trigger of a table runs after touch_sync');
+                         and (o.tgtype & 2) = 2 and (o.tgname::text collate "C") > 'touch_sync'
+                         and o.tgname <> 'touch_sync_steps')), 0::bigint,
+          'no BEFORE trigger of a table runs after touch_sync, but touch_sync_steps');
+select is((select string_agg(c.relname::text, ',') from pg_trigger t join pg_class c on c.oid = t.tgrelid
+           where t.tgname = 'touch_sync_steps' and (t.tgtype & 2) = 2), 'pos_order',
+          'touch_sync_steps is a BEFORE trigger of pos_order only');
+select ok((select prosrc !~* 'raise' from pg_proc where oid = 'app.pos_order_steps()'::regprocedure),
+          'touch_sync_steps never refuses a write');
 
 -- membership scope: the explicit flag (A12, A19) -----------------------------------------------------------------
 select is((select pg_get_expr(adbin, adrelid) from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
