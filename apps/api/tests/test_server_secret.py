@@ -133,3 +133,14 @@ def test_from_env_refuses_a_missing_bad_or_ambiguous_secret(environ: dict[str, s
 def test_a_missing_version_is_its_own_error_the_routes_can_answer() -> None:
     with pytest.raises(UnknownSecretVersion):
         ServerSecrets({1: V1}).verifier_key(DEVICE, SALT, 3)
+
+
+def test_the_pairing_address_is_the_documented_keyed_hash() -> None:
+    """02-data-model.md 3.6: HMAC-SHA-256(HMAC-SHA-256(secret, label), the address), in hex,
+    with the newest version: the database never sees an address it could read back."""
+    key = hmac.new(V2, b"tamal/pairing-address/v1", hashlib.sha256).digest()
+    expected = hmac.new(key, b"203.0.113.7", hashlib.sha256).hexdigest()
+    both = ServerSecrets({1: V1, 2: V2})
+    assert both.pairing_address("203.0.113.7") == expected
+    assert both.pairing_address("203.0.113.8") != expected
+    assert ServerSecrets({1: V1}).pairing_address("203.0.113.7") != expected

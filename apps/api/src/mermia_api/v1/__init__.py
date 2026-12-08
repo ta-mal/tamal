@@ -4,12 +4,13 @@ import os
 
 from fastapi import APIRouter
 
-from . import core, pos_config, pos_push, pos_sync
+from . import core, devices, pos_config, pos_push, pos_sync
 
 # At startup: a malformed POS setting or an ambiguous secret version stops the service here.
 pos_config.check_environment(os.environ)
 
 router = APIRouter(prefix="/v1")
 router.include_router(core.router)
+router.include_router(devices.router)  # TM-141: pairing by QR (Guillermo's, mounted here)
 router.include_router(pos_sync.router)
 router.include_router(pos_push.router)  # its own router: a push is never answered 426
