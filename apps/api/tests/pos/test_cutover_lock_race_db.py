@@ -144,7 +144,7 @@ def test_a_date_change_waits_for_the_re_project_holding_the_locations_cutover_lo
         person.execute("set lock_timeout = '1s'")
         with pytest.raises(psycopg.errors.LockNotAvailable):
             person.execute(
-                "select app.pos_sales_set_cutover(%s, %s, %s, %s, 2000)",
+                "select app.pos_sales_set_cutover(%s, %s, %s, %s)",
                 (rig.tenant, rig.here, DAY, OWNER),
             )
         person.rollback()
@@ -154,7 +154,7 @@ def test_a_date_change_waits_for_the_re_project_holding_the_locations_cutover_lo
         job.execute("select app.pos_sales_try_cutover_lock(%s, %s)", (rig.tenant, rig.here))
         person.execute("set lock_timeout = '1s'")
         other = person.execute(
-            "select app.pos_sales_set_cutover(%s, %s, %s, %s, 2000)",
+            "select app.pos_sales_set_cutover(%s, %s, %s, %s)",
             (rig.tenant, rig.there, DAY, OWNER),
         ).fetchone()
         assert other is not None and other[0]["code"] == "set"

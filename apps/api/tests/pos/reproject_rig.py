@@ -59,6 +59,16 @@ def listed_days(rig: Rig) -> int:
     return len(days)
 
 
+def days_of(conn: Any, order_ids: Collection[UUID]) -> set[dt.date]:
+    """The business dates of these orders, read in the caller's transaction (the job passes only
+    order ids to a chunk's calls, #375)."""
+    rows = conn.execute(
+        "select distinct business_date from public.pos_order where id = any(%s)",
+        (list(order_ids),),
+    ).fetchall()
+    return {r[0] for r in rows}
+
+
 Chunks = list[list[tuple[dt.date, UUID]]]
 
 
@@ -76,7 +86,8 @@ def chunks(monkeypatch: pytest.MonkeyPatch) -> Chunks:
     def spy(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
         done = reproject_in(conn, tenant_id, **kwargs)
         ids = list(kwargs["order_ids"])
-        seen[-1].extend((kwargs["days"][0], i) for i in (ids[: done.orders] if done.cut else ids))
+        (day,) = days_of(conn, ids)  # a chunk of the job is one location-day
+        seen[-1].extend((day, i) for i in (ids[: done.orders] if done.cut else ids))
         return done
 
     monkeypatch.setattr(reproject_job, "_try_cutover_lock", trying)

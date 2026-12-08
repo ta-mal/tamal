@@ -20,7 +20,7 @@ import psycopg
 import pytest
 from push_rig import Rig
 from reproject_rig import broken as _broken
-from reproject_rig import listed_days
+from reproject_rig import days_of, listed_days
 from reproject_rig import refused as _refused
 from sales_rig import OWNER, edited, found, gap, on, paid_order, ticket
 
@@ -62,7 +62,12 @@ def _spy(monkeypatch: pytest.MonkeyPatch) -> list[Visit]:
     real = sales_reproject.reproject_in
 
     def spy(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
-        visits.append((kwargs["location_id"], kwargs["days"]))
+        # the job passes only order ids, one location-day's (#375)
+        row = conn.execute(
+            "select distinct location_id, business_date from public.pos_order where id = any(%s)",
+            (list(kwargs["order_ids"]),),
+        ).fetchone()
+        visits.append((row[0], (row[1], row[1])))
         return real(conn, tenant_id, **kwargs)
 
     monkeypatch.setattr(sales_reproject, "reproject_in", spy)
@@ -141,7 +146,7 @@ def test_a_location_whose_date_is_being_changed_is_skipped_not_waited_for(
         person.execute("set role service_role")
         person.execute("set app.today = '2027-06-30'")
         answer = person.execute(
-            "select app.pos_sales_set_cutover(%s, %s, %s, %s, 2000)",
+            "select app.pos_sales_set_cutover(%s, %s, %s, %s)",
             (rig.tenant, rig.here, dt.date(2026, 10, 13), OWNER),
         ).fetchone()
         assert answer is not None and answer[0]["code"] == "set"  # not committed yet
@@ -303,7 +308,7 @@ def test_a_python_error_on_one_location_day_does_not_block_the_others(
     real = sales_reproject.reproject_in
 
     def explode(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
-        if kwargs["days"] == (DAY, DAY):
+        if days_of(conn, kwargs["order_ids"]) == {DAY}:
             raise ValueError("secret value 2800")
         return real(conn, tenant_id, **kwargs)
 

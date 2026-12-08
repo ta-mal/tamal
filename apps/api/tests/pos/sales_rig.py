@@ -2,9 +2,11 @@
 it, the ticket a push left for it, and its gap (`public.pos_sales_gap`), read back as postgres."""
 
 import datetime as dt
+import json
 from typing import Any
 from uuid import UUID, uuid4
 
+import psycopg
 from pos_documents import priced
 from push_rig import Rig, at
 
@@ -140,7 +142,30 @@ def day_sales(rig: Rig, day: dt.date) -> tuple[Any, ...] | None:
     return None if row is None else tuple(row)
 
 
+def summary(
+    conn: psycopg.Connection[Any], rig: Rig, first: dt.date, last: dt.date
+) -> dict[str, Any]:
+    """`api.get_sales_summary` over [first, last] at the rig's location, as its owner on the
+    agent's path (authenticated, no service role), on what `conn` sees committed."""
+    claims = {
+        "role": "authenticated",
+        "tenant_id": str(rig.tenant),
+        "app_user_id": str(OWNER),
+        "app_role": "owner",
+        "session": "account",
+        "location_ids": None,
+    }
+    conn.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps(claims),))
+    conn.execute("select set_config('app.today', %s, true)", (SALES_TODAY.isoformat(),))
+    conn.execute("set local role authenticated")
+    period = json.dumps({"from": first.isoformat(), "to": last.isoformat()})
+    row = conn.execute("select api.get_sales_summary(%s::jsonb, %s)", (period, rig.here)).fetchone()
+    conn.rollback()
+    assert row is not None
+    return dict(row[0])
+
+
 __all__ = [
     "IVAN", "LUPITA", "MX", "OWNER", "SALES_TODAY", "admin", "at", "audited", "day_sales",
-    "edited", "found", "gap", "held_seq", "on", "paid_order",
+    "edited", "found", "gap", "held_seq", "on", "paid_order", "summary",
 ]  # fmt: skip

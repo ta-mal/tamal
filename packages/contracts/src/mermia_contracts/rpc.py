@@ -538,6 +538,12 @@ NO_ROLE_RPC_MESSAGE: Final = "the token carries no app_role"
 """The message app.read_forbidden (migration 20261203200000) puts on the forbidden error when the
 sign-in has no role at all. The agent matches on it; test_rpc_db_forbidden.py pins it to the SQL."""
 
+RECOUNTING_RPC_MESSAGE: Final = "the period's sales are being re-counted"
+"""The message of a no_data error when the period's only days with sales are being re-counted after
+a move of a location's Tamal start date (TM-314, migration 20261209200000): the sales exist but are
+left out until the re-count is done, so the agent must not say there is no data.
+test_rpc_db_recounting.py pins it to the SQL."""
+
 RPCS: dict[str, RpcSpec] = {
     "get_sales_summary": RpcSpec(GetSalesSummaryArgs, SalesSummaryData),
     "compare_periods": RpcSpec(ComparePeriodsArgs, ComparePeriodsData),

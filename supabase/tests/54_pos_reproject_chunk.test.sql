@@ -19,8 +19,10 @@ select ok((select bool_and(prosecdef) from pg_proc where oid in (
              'app.pos_lock_sync_once(uuid, uuid)'::regprocedure, 'app.pos_sales_orders_of(uuid, uuid[])'::regprocedure)),
           'the chunk functions are SECURITY DEFINER');
 
--- The lock is taken once a transaction: the location's counter row is not written again.
--- TODO: #375 also prove the first call writes the counter row (ctid before and after it).
+-- The lock is taken once a transaction: the location's counter row is not written again. Since
+-- #375 (20261209200000_pos_cutover_batches.sql) it is a row lock (SELECT ... FOR UPDATE), so no
+-- call writes a row version; that the first call does lock, so a push waits, takes two connections:
+-- apps/api/tests/pos/test_reproject_job_chunks_db.py, "the first call of a chunk takes the sync lock".
 create temp table seen (step text, at text);
 create temp table pick as
   select o.tenant_id, o.location_id, array_agg(o.id order by o.id) as ids

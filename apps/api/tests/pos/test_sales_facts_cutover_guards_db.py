@@ -3,10 +3,10 @@
 - Security N4: a move that would hand a held order's days back to SR is refused (`held_orders`),
   so moving the date forward and back can never delete a held order's paid ticket.
 - Security N8: the audit row of a change says how many POS tickets and how much it removed.
-- Security N6 / skeptic N5: the re-project ends at the location's business tomorrow, and a change
-  whose re-project would read more than `MAX_REPROJECT_ORDERS` orders is refused.
-- Security N5 / skeptic N3: an SR batch that becomes applied waits for the location's sync lock,
-  which a date change holds, so neither misses the other.
+- Security N6 / skeptic N5: the re-project ends at the location's business tomorrow (since
+  TM-314 a move of any size re-counts in short chunks: `test_cutover_batches_db.py`).
+- Security N5 / skeptic N3: an SR batch that becomes applied waits for the location's cut-over
+  lock, which a date change holds, so neither misses the other.
 """
 
 import datetime as dt
@@ -99,9 +99,7 @@ def test_a_move_that_hands_a_held_order_back_to_sr_is_refused(rig: Rig) -> None:
     assert (now["tickets_removed"], now["total_removed"]) == (2, 7300 + 1500)
 
 
-def test_a_date_change_re_projects_a_bounded_range(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_date_change_re_projects_a_bounded_range(rig: Rig) -> None:
     tablet = rig.device()
     cashier = rig.person("cashier")
     today = dt.date(2027, 6, 30)
@@ -112,19 +110,13 @@ def test_a_date_change_re_projects_a_bounded_range(
     rig.push(tablet, orders=orders)
     start = today - dt.timedelta(days=1)
 
-    monkeypatch.setattr(sales_approvals, "MAX_REPROJECT_ORDERS", 1)
-    refused = sales_approvals.set_cutover(rig.conn, rig.tenant, rig.here, start, user_id=OWNER)
-    assert (refused.code, refused.reprojection) == ("too_many_orders", None)
-    assert [ticket(rig, x.id) for x in orders] == [None, None, None]
-    _, _, _, now = audited(rig, "pos_sales.cutover_refused", rig.here)[-1]
-    assert (now["reason"], now["orders"]) == ("too_many_orders", 2)
-
-    # the re-project ends at the business tomorrow: the order dated 3 days ahead is not read
-    monkeypatch.setattr(sales_approvals, "MAX_REPROJECT_ORDERS", 2)
+    # the re-project ends at the business tomorrow: the order dated 3 days ahead is not read;
+    # since TM-314 no move is refused for its size (test_cutover_batches_db.py)
     done = sales_approvals.set_cutover(rig.conn, rig.tenant, rig.here, start, user_id=OWNER)
     assert done.code == "set" and done.reprojection is not None
     assert done.reprojection.orders == 2
     assert [found(rig, x.id)["total"] for x in orders[:2]] == [2800, 2800]
+    assert ticket(rig, orders[2].id) is None
 
 
 def test_an_sr_apply_waits_for_a_date_change_of_its_location(rig: Rig, db_url: str) -> None:
@@ -135,7 +127,7 @@ def test_an_sr_apply_waits_for_a_date_change_of_its_location(rig: Rig, db_url: s
         a.execute("set role service_role")
         a.execute("set app.today = '2027-06-30'")
         answer = a.execute(
-            "select app.pos_sales_set_cutover(%s, %s, %s, %s, 2000)",
+            "select app.pos_sales_set_cutover(%s, %s, %s, %s)",
             (rig.tenant, rig.here, DAY, OWNER),
         ).fetchone()
         assert answer is not None and answer[0]["code"] == "set"

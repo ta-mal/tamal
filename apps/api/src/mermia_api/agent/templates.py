@@ -84,6 +84,23 @@ def no_data(rpc: str, args: dict[str, Any]) -> TextMsg:
     return TextMsg(kind="text", text=f"No tengo datos {of_period} todavía.")
 
 
+def recounting(rpc: str, args: dict[str, Any]) -> TextMsg:
+    """The reply to a no_data error whose message is RECOUNTING_RPC_MESSAGE: the period's sales
+    exist but are being re-counted after a move of a location's Tamal start date (TM-314), so
+    "no tengo datos" would be false."""
+    if rpc == "compare_periods":
+        which = "las ventas de esas semanas"
+    elif "period" in args:
+        which = f"las ventas {_of(args['period'])}"
+    else:
+        which = "tus ventas"
+    return TextMsg(
+        kind="text",
+        text=f"Estoy recalculando {which} por el cambio de fecha de inicio de Tamal. "
+        "Pregúntame de nuevo más tarde.",
+    )
+
+
 def _sales_summary(
     data: SalesSummaryData, args: dict[str, Any], locations: Mapping[UUID, str]
 ) -> list[str]:

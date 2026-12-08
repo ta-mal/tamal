@@ -4,6 +4,9 @@ A push projects only the orders it changed, and a device never sends a stored or
 fact refused once, a line whose menu item is added later or an order dated tomorrow stays out of
 the reports until something re-projects it. This job does, for every tenant:
 
+- First it finishes the re-count of any move of a location's Tamal start date that a crash, a
+  failed chunk or a busy cut-over lock left pending (`cutover_drain`, TM-314), in the same short
+  chunks; those orders are listed as `cut-over pending` until then.
 - It reads the reconcile (`sales_reproject.gaps`) and keeps the rows a re-project can change:
   `refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `missing` and `stale`. It leaves
   `before cut-over` (the location's SR data counts that day; a location with no date would
@@ -51,9 +54,9 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
@@ -62,24 +65,20 @@ import psycopg
 from mermia_api.admin.cli import db_label
 from mermia_api.confirm.backfill import failure_reason
 from mermia_api.costing.nightly import ServiceRoleError, become_service_role
-from mermia_api.pos import sales_reproject
+from mermia_api.pos import cutover_drain, sales_reproject
+from mermia_api.pos.reproject_chunk import LIST_ORDERS as LIST_ORDERS
+from mermia_api.pos.reproject_chunk import Chunk as Chunk
+from mermia_api.pos.reproject_chunk import run_chunk, try_cutover_lock
 from mermia_api.pos.sales_reproject import BEFORE_CUTOVER, Conn, Gap
 
 MAX_LOCATION_DAYS = 24
 """Location-days a tenant re-projects per run: one day of one location's orders each."""
-CHUNK_ORDERS = 100
-LIST_ORDERS = 10
-"""Orders one call lists and re-projects (#373): the sync lock is taken once a transaction, so
-this only bounds how many stored documents are read ahead of the time check."""
-COMMIT_S = 0.005
-"""What a chunk leaves for its commit when it decides to take one more order."""
-CHUNK_SECONDS = 0.25
-"""How long one transaction of the job holds a location's sync lock, at most (plus one order's
-re-project and the commit): far under a push's 10 s lock wait (`push_apply`). Locally a chunk
-is about 100 orders (2.5 to 4 ms an order, #352); the cloud's round trips make each order 2 to
-5 times slower, so there the time ends a chunk first and the hold stays the same."""
-LEFT_FOR_OTHERS = frozenset({BEFORE_CUTOVER, "merged_away", "payments_differ"})
-"""Reasons a re-project cannot change (with every `held: ...`): a date, a person or the order."""
+CUTOVER_PENDING = "cut-over pending"
+"""An order on a day a move of the location's start date has not re-counted yet (TM-314): the
+run drains those first (`cutover_drain`), not by location-day."""
+LEFT_FOR_OTHERS = frozenset({BEFORE_CUTOVER, "merged_away", "payments_differ", CUTOVER_PENDING})
+"""Reasons a re-project cannot change (with every `held: ...`): a date, a person or the order;
+and the re-count of a moved date, which `cutover_drain` does."""
 HELD = "held: "
 ALERTED = frozenset({"refused", "missing", "stale"})
 """Reasons that are a fault when they stay: the facts should have been written."""
@@ -91,36 +90,6 @@ log = logging.getLogger(__name__)
 
 Day = tuple[UUID, dt.date]  # (location, business date)
 Outcome = Literal["done", "busy", "stopped", "failed"]
-
-
-@dataclass(frozen=True, slots=True)
-class Chunk:
-    """How much of a location-day one transaction re-projects: it commits after `orders` orders
-    or once it has held the location's sync lock for `seconds`, whichever comes first. `clock` is
-    read before the first order and after each one (tests replace it)."""
-
-    orders: int = CHUNK_ORDERS
-    seconds: float = CHUNK_SECONDS
-    clock: Callable[[], float] = field(default=time.perf_counter)
-
-
-class _Budget:
-    """A chunk's time: `more` is asked after each order and answers False once another order
-    (taken as 1.5 times the average one so far) and the commit (`COMMIT_S`) would take the
-    transaction past `chunk.seconds`, so the hold stays within it (the first order of a chunk
-    always runs). `over` stays set after that."""
-
-    def __init__(self, chunk: Chunk, began: float) -> None:
-        self._chunk, self._began = chunk, began
-        self.taken = 0
-        self.over = False
-
-    def more(self) -> bool:
-        # TODO: #375 count the next LIST_ORDERS list call in the prediction (0.279 s under load)
-        self.taken += 1
-        spent = self._chunk.clock() - self._began
-        self.over = spent + 1.5 * spent / self.taken + COMMIT_S >= self._chunk.seconds
-        return not self.over
 
 
 class Tried:
@@ -156,6 +125,8 @@ class TenantHeal:
     stuck: int  # refused, missing or stale rows on orders unchanged for over a day
     longest_hold_s: float = 0.0  # the longest one transaction held a location's sync lock
     stopped: bool = False  # a shutdown cut this tenant short (#370)
+    moves_done: int = 0  # locations whose re-count after a start date move finished (TM-314)
+    moves_left: int = 0  # locations whose re-count is still pending (busy, failed or stopped)
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +197,7 @@ def _heal_tenant(
     tried: Tried,
     stop: threading.Event | None,
 ) -> TenantHeal:
+    moves_done, moves_left, longest, cut_short = _finish_moves(conn, tenant, today, chunk, stop)
     with _transaction(conn, today):  # the list reads under the same date as the re-project
         listed = sales_reproject.gaps_in(conn, tenant)
     days: dict[Day, list[Gap]] = {}
@@ -235,10 +207,8 @@ def _heal_tenant(
     skipped = len(listed) - sum(len(rows) for rows in days.values())
     order = tried.order(tenant, days)
     reached = min(cap, len(order))  # location-days this run gets to; the rest are deferred
-    cut_short = False
     still: dict[UUID, str] = {}
     done = healed = busy = failed = cut = 0
-    longest = 0.0
     for n, (location, day) in enumerate(order[:cap]):
         if stop is not None and stop.is_set():  # the service shuts down: the rest wait (#355)
             reached = n
@@ -278,12 +248,15 @@ def _heal_tenant(
         stuck=stuck,
         longest_hold_s=longest,
         stopped=cut_short or cut > 0,
+        moves_done=moves_done,
+        moves_left=moves_left,
     )
     log.info(
         "pos sales re-project: tenant %s, %d location-days (%d deferred, %d busy, %d failed),"
-        " %d healed, %d stayed, %d left for a person or a date, longest lock hold %.2fs",
+        " %d healed, %d stayed, %d left for a person or a date, %d start date moves re-counted"
+        " (%d left), longest lock hold %.2fs",
         tenant, run.location_days, run.deferred, run.busy, run.failed, run.healed, run.stayed,
-        run.skipped, run.longest_hold_s,
+        run.skipped, run.moves_done, run.moves_left, run.longest_hold_s,
     )  # fmt: skip
     if stuck:
         log.error(
@@ -292,6 +265,27 @@ def _heal_tenant(
             tenant, stuck,
         )  # fmt: skip
     return run
+
+
+def _finish_moves(
+    conn: Conn, tenant: UUID, today: dt.date | None, chunk: Chunk, stop: threading.Event | None
+) -> tuple[int, int, float, bool]:
+    """Re-counts the days a move of a location's start date left pending (TM-314: a crash, a
+    failed chunk or a busy cut-over lock), before the reconcile is read. Answers the locations
+    finished and left, the longest lock hold and whether a shutdown cut it short."""
+    done = left = 0
+    longest = 0.0
+    for location in cutover_drain.pending_locations(conn, tenant, today):
+        if stop is not None and stop.is_set():
+            left += 1
+            continue
+        drained = cutover_drain.drain(
+            conn, tenant, location, chunk=chunk, today=today, stop=stop, held_level=logging.INFO
+        )
+        longest = max(longest, drained.longest_hold_s)
+        done += drained.outcome == "done"
+        left += drained.outcome != "done"
+    return done, left, longest, stop is not None and stop.is_set() and left > 0
 
 
 def _tenants(conn: Conn, only: Collection[UUID] | None) -> list[UUID]:
@@ -338,22 +332,16 @@ def _heal_day(
                     if not _try_cutover_lock(conn, tenant, location):
                         return "busy", longest
                     began = chunk.clock()  # the first re-project takes the sync lock
-                    end = min(at + chunk.orders, len(ids))
-                    budget = _Budget(chunk, began)
-                    while at < end and not budget.over:
-                        # a few orders a call (#373): one list and, in this transaction, one lock
-                        batch = ids[at : min(at + LIST_ORDERS, end)]
-                        done = sales_reproject.reproject_in(  # INFO: held orders, hourly
-                            conn,
-                            tenant,
-                            order_ids=batch,
-                            location_id=location,
-                            days=(day, day),
-                            held_level=logging.INFO,
-                            known_refused=known_refused,
-                            more=budget.more,
-                        )
-                        at += done.orders if done.cut else len(batch)
+                    done, _ = run_chunk(  # INFO: held orders, hourly
+                        conn,
+                        tenant,
+                        ids[at:],
+                        chunk,
+                        began,
+                        held_level=logging.INFO,
+                        known_refused=known_refused,
+                    )
+                    at += done
             finally:  # a chunk that fails counts too (#372): the commit or rollback let pushes in
                 if began is not None:
                     longest = max(longest, chunk.clock() - began)
@@ -405,10 +393,7 @@ def _listed(conn: Conn, tenant: UUID, location: UUID, day: dt.date) -> dict[UUID
 
 
 def _try_cutover_lock(conn: Conn, tenant: UUID, location: UUID) -> bool:
-    row = conn.execute(
-        "select app.pos_sales_try_cutover_lock(%s, %s)", (tenant, location)
-    ).fetchone()
-    return bool(row and row[0])
+    return try_cutover_lock(conn, tenant, location)  # a name of its own here: tests spy on it
 
 
 def _stuck(conn: Conn, tenant: UUID, today: dt.date | None, orders: list[UUID]) -> int:
