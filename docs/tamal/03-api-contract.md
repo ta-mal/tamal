@@ -1090,7 +1090,7 @@ bytes), the same shape as a device token. The answer's `qr_text` is the exact te
 fake QR cannot send a tablet to another server) and no location (the server knows it from the
 token). The token sits after `#`, which a phone's camera never sends to a server. The app's
 scanner accepts only this prefix and this shape, and anything else gets "Ese código no es de
-Tamal." with no request. A new QR does not cancel an older one; each expires on its own.
+Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does not cancel an older one; each expires on its own.
 
 1. **Look (optional).** `POST /v1/devices/pairing-codes/lookup` with the code answers the
    restaurant (`tenant`), the `location` and when the code expires, and spends nothing. The
@@ -1116,7 +1116,7 @@ Another `device_id` with that code gets `409 pairing_code_used`. This is why pai
 
 | Status | `code` | The app says |
 |---|---|---|
-| 404 | `pairing_code_invalid` | That code is not valid. |
+| 404 | `pairing_code_invalid` | That code is not valid: ask the manager for another. |
 | 410 | `pairing_code_expired` | That code is too old: ask for another. |
 | 409 | `pairing_code_used` | That code was already used: ask for another. |
 | 409 | `device_id_taken` | Nothing: this tablet was set up elsewhere, so the app makes a new `device_id` and tries again with the same code, which is not spent. No person is involved. Only `pair` answers it. |

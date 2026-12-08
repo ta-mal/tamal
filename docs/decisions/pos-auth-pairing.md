@@ -36,24 +36,24 @@ Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: con
 
 ### 2026-12-08 · QR only for now: a register with no camera is out of scope
 
-- Status: active (agent default, ERMO told; may change)
-- Decided by: ERMO's agent, under ERMO's "use the plan's recommended defaults" (in chat, recorded by his agent)
+- Status: proposed
+- Decided by: Agent default proposed by ERMO's agent; ERMO was told on 2026-12-07 that these stand unless he objects; no answer yet.
 - Why: a tablet or phone always has a camera; a PC register often does not. A hidden six-digit fallback would keep a guessable code alive. The plan's options were (a) QR only, (b) the six-digit code as a fallback, (c) the register shows a code and the manager types it on his phone; it recommended (a) now and (c) if a pilot restaurant has a PC register.
 - What it means: every device pairs by scanning the QR. A register with no camera uses a USB webcam until #319 decides otherwise. `# TODO: #319` sits beside `PairingToken` in `identity.py`.
 - Links: issue #319, `docs/tamal/03-api-contract.md` section 8.
 
 ### 2026-12-08 · A pairing QR lives 5 minutes and pairs one device
 
-- Status: active (agent default, ERMO told; may change)
-- Decided by: ERMO's agent, under ERMO's "use the plan's recommended defaults" (in chat, recorded by his agent)
+- Status: proposed
+- Decided by: Agent default proposed by ERMO's agent; ERMO was told on 2026-12-07 that these stand unless he objects; no answer yet.
 - Why: the manager stands next to the tablet, and a photo of his screen is good for less time than with 10 minutes.
 - What it means: a QR expires 5 minutes after it is made (the mock's `CODE_MINUTES`). One device pairs with it; the same `device_id` may pair again until it expires (a lost answer); another gets `409 pairing_code_used`. A new QR does not cancel an older one. The phone shows a countdown and a "Nuevo código" button.
 - Links: `docs/tamal/03-api-contract.md` section 5.8, `apps/mock-api/src/tamal_mock_api/devices.py`.
 
 ### 2026-12-08 · Owners skip the per-location cap on PIN collisions
 
-- Status: active (agent default, ERMO told; may change)
-- Decided by: ERMO's agent, under ERMO's "use the plan's recommended defaults" (in chat, recorded by his agent); first chosen under his "go with your recommendations" on the first TM-272 branch and kept in #315
+- Status: proposed
+- Decided by: Agent default proposed by ERMO's agent; ERMO was told on 2026-12-07 that these stand unless he objects; no answer yet.
 - Why: managers hitting PINs should never lock the owner out of changing PINs. The owner's tries are still logged and still count at the location.
 - What it means: as #315 built it: an owner keeps the per-person limit of 5 collisions in 24 hours but skips the cap of 10 per location; role `admin` does not skip it. Answers the open question "Owners skip the per-location cap on PIN collisions" of 2026-12-08, now removed from `## Open questions`.
 - Links: the entry "PIN collisions are answered a few times, and logged" below, `supabase/migrations/20261208120000_pairing_pin_hardening.sql` part 2, PR #315.

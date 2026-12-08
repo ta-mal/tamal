@@ -186,7 +186,11 @@ class DeviceState:
             )
         if entry is None:
             self.failures.setdefault(caller, []).append(_now())
-            raise self._refused(ErrorCode.pairing_code_invalid, 404, "Ese código no es válido.")
+            raise self._refused(
+                ErrorCode.pairing_code_invalid,
+                404,
+                "Ese código no es válido. Pide otro al gerente.",
+            )
         return entry
 
     def _device_id_free(self, code: str, device_id: UUID, location_id: UUID) -> None:

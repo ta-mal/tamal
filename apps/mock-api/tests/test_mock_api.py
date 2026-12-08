@@ -838,6 +838,8 @@ def test_the_manager_gets_a_qr_for_one_named_device() -> None:
 
 def test_a_wrong_an_expired_and_a_used_code_each_say_so() -> None:
     assert _error(_pair(UNKNOWN, uuid4())) == (404, "pairing_code_invalid")
+    wrong = ErrorResponse.model_validate(_pair(UNKNOWN, uuid4()).json())
+    assert wrong.error.message_es == "Ese código no es válido. Pide otro al gerente."
     assert _error(_pair(mock_devices.ALWAYS_EXPIRED, uuid4())) == (410, "pairing_code_expired")
     assert _error(_pair(mock_devices.ALWAYS_USED, uuid4())) == (409, "pairing_code_used")
     assert _error(_pair(mock_devices.ALWAYS_TAKEN, uuid4())) == (409, "device_id_taken")
