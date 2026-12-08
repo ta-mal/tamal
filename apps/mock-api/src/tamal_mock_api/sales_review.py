@@ -1,0 +1,437 @@
+"""Held POS sales, the reconcile and the Tamal start date (contract 5.9, #312).
+
+The mock serves a few example rows of the demo location, so a client can build the screens:
+a sale held for 1 centavo paid over its total, an order merged away while it still had a
+payment, its emptied twin to acknowledge, and a sale whose payments do not add up. Their
+orders are examples only (`GET /v1/orders/{id}` does not know them). It remembers what was
+cleared, acknowledged and set until it restarts.
+
+The two open rules (docs/decisions/pos-sync.md and data-model.md) are answered here as main
+answers them today: an owner, admin or manager may act (no `cannot_clear_own_hold`), and a
+location with no date counts no POS sale (`not_set`, with the warning).
+"""
+
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+
+from tamal_contracts import sales_review as s
+from tamal_contracts.common import ErrorCode, ErrorResponse, Page
+from tamal_contracts.identity import SessionKind
+from tamal_contracts.permissions import Permission as P
+from tamal_contracts.permissions import Role, permissions_of
+from tamal_contracts.pos import OrderStatus
+from tamal_mock_api import demo
+from tamal_mock_api.devices import DEVICES
+from tamal_mock_api.kit import (
+    ApiError,
+    CursorParam,
+    IdempotencyKey,
+    Limit,
+    UserAuth,
+    page,
+    perm,
+    user_bearer,
+)
+
+router = APIRouter(prefix="/v1/sales", tags=["Sales review"], dependencies=[Depends(user_bearer)])
+
+SR_SALES_UNTIL = demo.TODAY - dt.timedelta(days=2)
+"""The demo location's last day of Soft Restaurant sales, for the mock."""
+FIRST_PAIRED_ON = demo.TODAY - dt.timedelta(days=1)
+_APPROVERS = frozenset({Role.owner, Role.admin, Role.manager})
+_YESTERDAY = demo.TODAY - dt.timedelta(days=1)
+
+
+@dataclass(frozen=True, slots=True)
+class _Row:
+    order_id: UUID
+    folio: str
+    status: OrderStatus
+    reason: s.ReviewReason
+    total: int
+    paid: int
+    counted_total: int | None
+    change_seq: int
+    held_because: s.HoldCause | None = None
+    merged_into: UUID | None = None
+    business_date: dt.date = _YESTERDAY
+
+
+_EXAMPLES = (
+    _Row(
+        demo.uid("review:overpaid"),
+        "B-0031",
+        OrderStatus.closed,
+        s.ReviewReason.held,
+        total=18500,
+        paid=18501,
+        counted_total=None,
+        change_seq=7,
+        held_because=s.HoldCause.sync_conflict,
+    ),
+    _Row(
+        demo.uid("review:merged-paid"),
+        "B-0032",
+        OrderStatus.closed,
+        s.ReviewReason.held,
+        total=9000,
+        paid=9000,
+        counted_total=9000,
+        change_seq=4,
+        held_because=s.HoldCause.merged_into,
+        merged_into=demo.OPEN_ORDER.id,
+    ),
+    _Row(
+        demo.uid("review:merged-away"),
+        "B-0033",
+        OrderStatus.cancelled,
+        s.ReviewReason.merged_away,
+        total=0,
+        paid=0,
+        counted_total=0,
+        change_seq=3,
+        merged_into=demo.OPEN_ORDER.id,
+    ),
+    _Row(
+        demo.uid("review:payments"),
+        "B-0034",
+        OrderStatus.closed,
+        s.ReviewReason.payments_differ,
+        total=24000,
+        paid=20000,
+        counted_total=24000,
+        change_seq=9,
+    ),
+)
+_BEFORE_CUTOVER = _Row(
+    demo.CLOSED_ORDER.id,
+    demo.CLOSED_ORDER.folio,
+    demo.CLOSED_ORDER.status,
+    s.ReviewReason.before_cutover,
+    total=demo.CLOSED_ORDER.totals.total,
+    paid=demo.CLOSED_ORDER.totals.paid,
+    counted_total=None,
+    change_seq=1,
+    business_date=demo.CLOSED_ORDER.business_date,
+)
+
+
+@dataclass
+class ReviewState:
+    cutover: dt.date | None = None
+    done: set[UUID] = field(default_factory=set)
+    """The example rows cleared or acknowledged."""
+
+    def reset(self) -> None:
+        self.cutover = None
+        self.done.clear()
+
+    def rows(self, include_before_cutover: bool) -> list[_Row]:
+        rows = [row for row in _EXAMPLES if row.order_id not in self.done]
+        if include_before_cutover and (
+            self.cutover is None or _BEFORE_CUTOVER.business_date < self.cutover
+        ):
+            rows.append(_BEFORE_CUTOVER)
+        return sorted(rows, key=lambda row: (row.business_date, row.order_id))
+
+
+REVIEW = ReviewState()
+
+
+@dataclass(frozen=True, slots=True)
+class _Caller:
+    role: Role
+    pin: bool
+
+    @property
+    def may_act(self) -> bool:
+        """Today's rule on main: an owner, admin or manager, with their own account."""
+        return self.role in _APPROVERS and not self.pin
+
+    @property
+    def why_not_es(self) -> str:
+        return s.ACCOUNT_NEEDED_ES if self.pin else s.ROLE_NOT_ALLOWED_ES
+
+
+def _caller(auth: UserAuth) -> _Caller:
+    """The person behind the request, as `GET /v1/me` reads the mock's tokens. Without
+    `reports.read` the answer is `403 forbidden`."""
+    token = auth.credentials if auth else ""
+    me = DEVICES.me(token)
+    if me is not None:
+        caller = _Caller(role=me.role, pin=me.session is SessionKind.pin)
+    elif token.startswith("mock-") and token[5:] in Role.__members__:
+        caller = _Caller(role=Role(token[5:]), pin=False)
+    else:
+        caller = _Caller(role=Role.owner, pin=False)
+    if P.reports_read not in permissions_of(caller.role):
+        raise ApiError(403, ErrorCode.forbidden, "needs reports.read", "No tienes permiso.")
+    return caller
+
+
+Caller = Annotated[_Caller, Depends(_caller)]
+
+
+def _item(row: _Row, caller: _Caller) -> s.SalesReviewItem:
+    action = s.ACTION_OF.get(row.reason)
+    can_act = action is not None and caller.may_act
+    return s.SalesReviewItem(
+        order_id=row.order_id,
+        location_id=demo.LOC,
+        business_date=row.business_date,
+        folio=row.folio,
+        status=row.status,
+        reason=row.reason,
+        held_because=row.held_because,
+        merged_into_order_id=row.merged_into,
+        total=row.total,
+        paid=row.paid,
+        counted_total=row.counted_total,
+        change_seq=row.change_seq,
+        action=action,
+        can_act=can_act,
+        cannot_act_es=caller.why_not_es if action is not None and not can_act else None,
+        why_es=s.why_es(row.reason, row.held_because),
+    )
+
+
+def _cutover(caller: _Caller) -> s.LocationCutover:
+    day = REVIEW.cutover
+    return s.LocationCutover(
+        location_id=demo.LOC,
+        status=s.CutoverStatus.not_set if day is None else s.CutoverStatus.set,
+        cutover_date=day,
+        pos_counts_from=day,
+        first_paired_on=FIRST_PAIRED_ON,
+        sr_sales_until=SR_SALES_UNTIL,
+        can_set=caller.may_act,
+        cannot_set_es=None if caller.may_act else caller.why_not_es,
+        warning_es=s.WARNING_NOT_SET_ES if day is None else None,
+    )
+
+
+def _refuse_role(caller: _Caller) -> None:
+    if caller.pin:
+        raise ApiError(
+            403,
+            ErrorCode.forbidden,
+            "a PIN session may not approve sales or set the start date: use your account",
+            s.ACCOUNT_NEEDED_ES,
+        )
+    if not caller.may_act:
+        raise ApiError(
+            403,
+            ErrorCode.role_not_allowed,
+            "this role may not do this at this location",
+            s.ROLE_NOT_ALLOWED_ES,
+        )
+
+
+def _location(location_id: UUID | None) -> None:
+    if location_id is not None and location_id != demo.LOC:
+        raise ApiError(404, ErrorCode.not_found, "location not found", "No lo encontramos.")
+
+
+_FORBIDDEN_403 = (
+    "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). "
+    "`role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: "
+    "the hold came from the caller's own change. Who gets which is ERMO's open rule "
+    "(docs/decisions/pos-sync.md)."
+)
+_REVIEW_ERRORS: dict[int | str, dict[str, Any]] = {
+    403: {"model": ErrorResponse, "description": _FORBIDDEN_403},
+    409: {
+        "model": ErrorResponse,
+        "description": "`version_conflict`: the order changed since the list showed it; "
+        "show it again. `not_held` / `not_informational`: nothing to do with this row now "
+        "(refresh the list).",
+    },
+}
+_CUTOVER_ERRORS: dict[int | str, dict[str, Any]] = {
+    403: {"model": ErrorResponse, "description": _FORBIDDEN_403},
+    409: {
+        "model": ErrorResponse,
+        "description": "`sr_sales_on_or_after`: Soft Restaurant sales are loaded on that "
+        "day or later (see `sr_sales_until`). `held_sales_in_range`: a day that would go "
+        "back to Soft Restaurant has a held sale; clear it first. `too_many_orders`: the "
+        "move would re-count too many orders at once; pick a closer date.",
+    },
+}
+_ROLE_LINE = (
+    " Who may: owner, admin, manager (subject to ERMO decision, see "
+    "docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session."
+)
+
+
+@router.get(
+    "/review",
+    summary="POS sales held or not whole, to review",
+    description="The reconcile for people: held sales (`clear`), merged-away orders "
+    "(`acknowledge`) and sales whose facts are not whole yet (no action). `before_cutover` "
+    "rows are left out unless asked for.",
+    **perm(P.reports_read),
+)
+def list_sales_review(
+    caller: Caller,
+    location_id: Annotated[UUID | None, Query(description="Omit for every location.")] = None,
+    start: Annotated[dt.date | None, Query(description="First business date.")] = None,
+    end: Annotated[dt.date | None, Query(description="Last business date.")] = None,
+    include_before_cutover: Annotated[
+        bool, Query(description="Also list POS sales from before the Tamal start date.")
+    ] = False,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[s.SalesReviewItem]:
+    _location(location_id)
+    rows = [
+        _item(row, caller)
+        for row in REVIEW.rows(include_before_cutover)
+        if (start is None or row.business_date >= start)
+        and (end is None or row.business_date <= end)
+    ]
+    return page(rows, limit, cursor)
+
+
+def _row(order_id: UUID) -> _Row:
+    for row in _EXAMPLES:
+        if row.order_id == order_id:
+            return row
+    raise ApiError(404, ErrorCode.not_found, "order not found", "No lo encontramos.")
+
+
+def _decide(
+    order_id: UUID, body: s.SalesReviewDecision, caller: _Caller, action: s.ReviewAction
+) -> s.SalesReviewResult:
+    row = _row(order_id)
+    _refuse_role(caller)
+    if row.order_id in REVIEW.done or s.ACTION_OF.get(row.reason) is not action:
+        if action is s.ReviewAction.clear:
+            raise ApiError(
+                409,
+                ErrorCode.not_held,
+                "the order is not held",
+                "Esta venta ya no está en revisión. Actualiza la lista.",
+            )
+        raise ApiError(
+            409,
+            ErrorCode.not_informational,
+            "only a merged_away row can be acknowledged",
+            "Esta venta no se marca como vista: hay que revisarla. Actualiza la lista.",
+        )
+    if body.change_seq != row.change_seq:
+        raise ApiError(
+            409,
+            ErrorCode.version_conflict,
+            "the order changed since it was listed",
+            "Esta venta cambió desde que la viste. Revísala otra vez.",
+        )
+    REVIEW.done.add(row.order_id)
+    outcome = (
+        s.ReviewOutcome.cleared if action is s.ReviewAction.clear else s.ReviewOutcome.acknowledged
+    )
+    return s.SalesReviewResult(order_id=row.order_id, outcome=outcome)
+
+
+@router.post(
+    "/review/{order_id}/clear",
+    summary="Clear a held sale",
+    description="Approves the order as the person saw it (`change_seq`); its sales are then "
+    "counted as it is now. The order's next flagged change is held again." + _ROLE_LINE,
+    responses=_REVIEW_ERRORS,
+    **perm(P.reports_read),
+)
+def clear_held_sale(
+    order_id: UUID,
+    body: s.SalesReviewDecision,
+    caller: Caller,
+    idempotency_key: IdempotencyKey = None,
+) -> s.SalesReviewResult:
+    return _decide(order_id, body, caller, s.ReviewAction.clear)
+
+
+@router.post(
+    "/review/{order_id}/acknowledge",
+    summary="Mark a merged-away order as seen",
+    description="Only a `merged_away` row. The list leaves it out until the order changes "
+    "again; no sale changes." + _ROLE_LINE,
+    responses=_REVIEW_ERRORS,
+    **perm(P.reports_read),
+)
+def acknowledge_sales_review(
+    order_id: UUID,
+    body: s.SalesReviewDecision,
+    caller: Caller,
+    idempotency_key: IdempotencyKey = None,
+) -> s.SalesReviewResult:
+    return _decide(order_id, body, caller, s.ReviewAction.acknowledge)
+
+
+@router.get(
+    "/cutovers",
+    summary="Every location's Tamal start date",
+    description="One row per location the caller sees.",
+    **perm(P.reports_read),
+)
+def list_cutovers(caller: Caller) -> Page[s.LocationCutover]:
+    return Page[s.LocationCutover](items=[_cutover(caller)])
+
+
+@router.get(
+    "/cutovers/{location_id}",
+    summary="Read a location's Tamal start date",
+    **perm(P.reports_read),
+)
+def get_cutover(location_id: UUID, caller: Caller) -> s.LocationCutover:
+    _location(location_id)
+    return _cutover(caller)
+
+
+@router.put(
+    "/cutovers/{location_id}",
+    summary="Set, move or remove a location's Tamal start date",
+    description="Before the date the location's Soft Restaurant data counts; from it on, its "
+    "Tamal sales do. The days it moves are counted again. The same date again changes "
+    "nothing." + _ROLE_LINE,
+    responses=_CUTOVER_ERRORS,
+    **perm(P.reports_read),
+)
+def set_cutover(location_id: UUID, body: s.CutoverUpdate, caller: Caller) -> s.LocationCutover:
+    _location(location_id)
+    _refuse_role(caller)
+    new, old = body.cutover_date, REVIEW.cutover
+    if new == old:
+        return _cutover(caller)
+    if new is not None and new <= SR_SALES_UNTIL:
+        raise ApiError(
+            409,
+            ErrorCode.sr_sales_on_or_after,
+            "SR sales are applied on or after that date",
+            f"Ya hay ventas de Soft Restaurant cargadas hasta el {SR_SALES_UNTIL:%d/%m/%Y}. "
+            "Elige un día después.",
+        )
+    if old is not None and _held_from(old, new):
+        raise ApiError(
+            409,
+            ErrorCode.held_sales_in_range,
+            "a day that would go back to SR has a held sale",
+            "Hay ventas en revisión en los días que volverían a Soft Restaurant. Revísalas "
+            "primero.",
+        )
+    REVIEW.cutover = new
+    return _cutover(caller)
+
+
+def _held_from(old: dt.date, new: dt.date | None) -> bool:
+    """A held example dated in the days that go back to SR: from the old date up to the new
+    one, or every day from the old date when the date is removed."""
+    return any(
+        row.reason is s.ReviewReason.held
+        and row.order_id not in REVIEW.done
+        and row.business_date >= old
+        and (new is None or row.business_date < new)
+        for row in _EXAMPLES
+    )

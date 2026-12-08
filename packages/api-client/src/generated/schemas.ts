@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.5.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.6.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -602,6 +602,19 @@ export interface CountSummary {
   storage_area_ids: string[];
 }
 
+/**
+ * Which POS sales of a location count in reports. With no date, which of the two
+ * unset values a server answers is ERMO's open decision (docs/decisions/data-model.md).
+ */
+export type CutoverStatus = 'set' | 'not_set' | 'from_first_pairing';
+/**
+ * `PUT /v1/sales/cutovers/{location_id}`. The same date again changes nothing.
+ */
+export interface CutoverUpdate {
+  /** The new Tamal start date; null removes it. Required: send null on purpose. */
+  cutover_date: string | null;
+}
+
 export interface Metric {
   change_pct?: DecimalString | null;
   /** Same span, one period earlier. */
@@ -792,6 +805,13 @@ export type ErrorCode =
   | 'pairing_code_expired'
   | 'pairing_code_used'
   | 'device_id_taken'
+  | 'role_not_allowed'
+  | 'cannot_clear_own_hold'
+  | 'not_held'
+  | 'not_informational'
+  | 'sr_sales_on_or_after'
+  | 'held_sales_in_range'
+  | 'too_many_orders'
   | 'unavailable'
   | 'internal';
 export interface ErrorDetail {
@@ -899,6 +919,11 @@ export interface Health {
   status?: 'ok';
 }
 
+/**
+ * What holds a `held` order: the first of its flags, in this order, or the merge.
+ */
+export type HoldCause =
+  'permission_missing' | 'sync_conflict' | 'identity_unverified' | 'merged_into';
 export interface StatementLines {
   /** Centavos, >= 0. */
   card_fees: Centavos;
@@ -1141,6 +1166,29 @@ export interface LocationCreate {
   name: string;
   receipt?: ReceiptHeader;
   timezone: string;
+}
+
+/**
+ * A location's Tamal start date (`GET /v1/sales/cutovers`): before it the location's
+ * Soft Restaurant data counts; from it on, its Tamal sales do.
+ */
+export interface LocationCutover {
+  /** Whether the caller may set, move or remove it. Who may is ERMO's open decision (docs/decisions/pos-sync.md); the server answers it. */
+  can_set: boolean;
+  /** Why not, in plain Spanish. Set exactly when `can_set` is false. */
+  cannot_set_es?: string | null;
+  /** The date a person set. Null: none set (`status` says what counts). */
+  cutover_date: string | null;
+  /** The business date its first tablet was paired. Null: none yet. */
+  first_paired_on: string | null;
+  location_id: string;
+  /** The first business date whose POS sales count in reports. Null: none count. Equals `cutover_date` when one is set. */
+  pos_counts_from: string | null;
+  /** The last business date with Soft Restaurant sales loaded. A new date must be after it (`409 sr_sales_on_or_after` otherwise). Null: none loaded. */
+  sr_sales_until: string | null;
+  status: CutoverStatus;
+  /** What the app shows while it matters, in plain Spanish: set when no POS sale counts (`not_set`), or when they count from a date nobody chose. */
+  warning_es?: string | null;
 }
 
 export interface LocationRef {
@@ -1563,6 +1611,11 @@ export interface PageIngredient {
   next_cursor?: string | null;
 }
 
+export interface PageLocationCutover {
+  items: LocationCutover[];
+  next_cursor?: string | null;
+}
+
 export interface PageLocation {
   items: Location[];
   next_cursor?: string | null;
@@ -1714,6 +1767,63 @@ export interface RecurringExpense {
 
 export interface PageRecurringExpense {
   items: RecurringExpense[];
+  next_cursor?: string | null;
+}
+
+export type ReviewAction = 'clear' | 'acknowledge';
+/**
+ * Why an order is in the list. Only `held` and `merged_away` ask a person to act.
+ */
+export type ReviewReason =
+  | 'held'
+  | 'merged_away'
+  | 'payments_differ'
+  | 'unknown_item'
+  | 'refused'
+  | 'out_of_window'
+  | 'out_of_bounds'
+  | 'missing'
+  | 'stale'
+  | 'before_cutover';
+/**
+ * One POS order whose sales facts are held, not whole, or worth a look
+ * (`GET /v1/sales/review`). Sorted by business date, then order id.
+ */
+export interface SalesReviewItem {
+  /** What a person can do with this row: `clear` for `held`, `acknowledge` for `merged_away`, null for every other reason (no click changes it). */
+  action: ReviewAction | null;
+  business_date: string;
+  /** Whether the caller may take `action` on this row. Who may is ERMO's open decision (docs/decisions/pos-sync.md); the server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
+  can_act: boolean;
+  /** Why the caller may not, in plain Spanish. Set exactly when `action` is set and `can_act` is false. */
+  cannot_act_es?: string | null;
+  /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
+  change_seq: Centavos;
+  /** What the reports count for it today (its last clean version). Null: the reports do not have it at all. */
+  counted_total: Centavos | null;
+  folio: string;
+  /** Set exactly when `reason` is `held`. */
+  held_because?: HoldCause | null;
+  location_id: string;
+  /** The order it went into: set for `held_because` `merged_into` and for `merged_away`, null otherwise. */
+  merged_into_order_id?: string | null;
+  order_id: string;
+  /** Its live payments now, without tips. */
+  paid: Centavos;
+  reason: ReviewReason;
+  status: OrderStatus;
+  /** The order's total now, with IVA, no tip. */
+  total: Centavos;
+  /**
+   * Why it is in the list, in plain Spanish.
+   * @minLength 1
+   * @maxLength 300
+   */
+  why_es: string;
+}
+
+export interface PageSalesReviewItem {
+  items: SalesReviewItem[];
   next_cursor?: string | null;
 }
 
@@ -2341,6 +2451,7 @@ export interface ReorderSuggestions {
   location_id: string;
 }
 
+export type ReviewOutcome = 'cleared' | 'acknowledged';
 export type SalesGroupBy =
   'day' | 'hour' | 'item' | 'category' | 'staff' | 'payment_method' | 'channel';
 export interface SalesRow {
@@ -2365,6 +2476,21 @@ export interface SalesReport {
   rows: SalesRow[];
   start: string;
   total: SalesRow;
+}
+
+/**
+ * The body of a clear or an acknowledge: the version of the order the person saw.
+ */
+export interface SalesReviewDecision {
+  /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
+  change_seq: Centavos;
+}
+
+export interface SalesReviewResult {
+  order_id: string;
+  outcome: ReviewOutcome;
+  /** The row the list shows for this order now, when it still has one (for example `payments_differ` after a clearance). Null: it left the list. */
+  still_listed?: SalesReviewItem | null;
 }
 
 /**
@@ -3092,6 +3218,34 @@ export type GetSalesReportParams = {
   group_by: SalesGroupBy;
   /** None = every location you can see. */
   location_id?: string | null;
+};
+
+export type ListSalesReviewParams = {
+  /** Omit for every location. */
+  location_id?: string | null;
+  /** First business date. */
+  start?: string | null;
+  /** Last business date. */
+  end?: string | null;
+  /** Also list POS sales from before the Tamal start date. */
+  include_before_cutover?: boolean;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type AcknowledgeSalesReviewHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ClearHeldSaleHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
 };
 
 export type ListShiftsParams = {

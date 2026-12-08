@@ -51,6 +51,15 @@ What it does:
   same conflicts and flags as in production. It knows the demo's menu and staff, so an
   unknown item or a void without permission is flagged; it does not check the business date.
   Restart to reset.
+- **Serves example held sales and the Tamal start date** (section 5.9). `GET /v1/sales/review`
+  lists four example rows of the demo location (a sale held for 1 centavo paid over its total,
+  a paid order merged away, its emptied twin to acknowledge, payments that do not add up);
+  clearing or acknowledging one with the `change_seq` it shows removes it until a restart, any
+  other `change_seq` answers `409 version_conflict`. The start date begins unset (`not_set`,
+  with the warning); `PUT /v1/sales/cutovers/{location_id}` refuses a date on or before
+  `sr_sales_until` and a move that hands a held example's day back to Soft Restaurant. These
+  routes do check the role: `mock-support` reads but gets `403 role_not_allowed` on a write, a
+  PIN session gets `403 forbidden`, and a role without `reports.read` gets `403 forbidden`.
 - **Remembers a changed menu item, location and settings.** `PATCH /v1/menu/items/{id}` (a new
   price, `is_available` false), `PATCH /v1/locations/{id}` (the receipt header, the day
   cutoff) and `PATCH /v1/settings` are kept, and every POS device gets them in its next pull:

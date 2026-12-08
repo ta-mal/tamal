@@ -20,7 +20,7 @@ from fastapi.routing import APIRoute
 from tamal_contracts import API_VERSION
 from tamal_contracts.common import ErrorBody, ErrorCode, ErrorDetail, ErrorResponse
 from tamal_contracts.permissions import PIN_SESSION_EXCLUDED_PERMISSIONS, Role, permissions_of
-from tamal_mock_api import routes_core, routes_erp, routes_pos
+from tamal_mock_api import routes_core, routes_erp, routes_pos, sales_review
 from tamal_mock_api.kit import ApiError
 
 DESCRIPTION = """
@@ -41,6 +41,10 @@ TAGS = [
     {"name": "Session", "description": "Who is logged in and what they may see."},
     {"name": "POS sync", "description": "The three calls a POS device makes. Offline-first."},
     {"name": "Orders and shifts", "description": "Read-only view of what the POS sold."},
+    {
+        "name": "Sales review",
+        "description": "Held POS sales, the reconcile and each location's Tamal start date.",
+    },
     {"name": "Menu", "description": "Categories, items, prices and modifier groups."},
     {"name": "Floor and stations", "description": "Areas, tables and where tickets print."},
     {"name": "Staff and devices", "description": "People with PINs and paired devices."},
@@ -155,6 +159,7 @@ app.include_router(routes_core.public)
 app.include_router(routes_core.router)
 app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
+app.include_router(sales_review.router)
 app.include_router(routes_erp.router)
 
 

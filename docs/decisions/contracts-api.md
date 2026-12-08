@@ -4,13 +4,14 @@ Owners: Arturo for the API platform and the ERP half of the contract; Guillermo 
 
 ## Now
 
-Status (2026-12-08): contract v0.5 is merged (pairing by QR); the `/v1` skeleton is live (#301); the POS sync routes are wired (#307); the ERP half is a first draft.
+Status (2026-12-08): contract v0.6 is merged (held sales and the Tamal start date, after v0.5's pairing by QR); the `/v1` skeleton is live (#301); the POS sync routes are wired (#307); the ERP half is a first draft.
 
 - 2026-12-07: contract v0.4 is on main (#278, 2026-12-03): models, money rules, the mock API, the OpenAPI file and the generated TypeScript client.
 - 2026-12-08: contract v0.5 is on main with the TM-141 contract PR (branch `TM-141-qr-pairing-contract`): a device pairs by scanning a QR; the pairing code is a `tamal_pair_` token, `PairingCode.qr_text` and `PairingCodeCreate.device_name` are new, `PairRequest.name` is optional and ignored, and `ErrorCode.device_id_taken` is new (`pos-auth-pairing.md`, 2026-12-08 "Pairing by QR is contract v0.5"). Breaking for the shape of `code` only; no real server or app used pairing yet. Merged by ERMO under his proposed rule (`process.md`); Arturo requested as reviewer. The doc header says "proposed, v0.5".
 - 2026-12-07: the `/v1` service skeleton is on main (#301, Arturo, 2026-12-06): error body with `request_id`, keyset pages, `Idempotency-Key` replay, one audit row per write, account sessions checked locally against the JWKS, `GET /v1/me` and `GET /v1/locations/{id}`.
 - 2026-12-07: CI fails when the generated TypeScript client is stale (#282).
 - 2026-12-07: on main with #307 (Guillermo): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull`, `POST /v1/pos/sync/push` (see `pos-sync.md`). **It changes Arturo's skeleton files:** `v1/errors.py` (`ApiError` carries `headers`; new `unavailable(retry_after)` for `503` + `Retry-After`) and `v1/__init__.py` (includes the POS routers and runs `pos_config.check_environment` at startup). The real server's POS error texts are the mock's.
+- 2026-12-08: contract v0.6 is on main with the TM-312 contract PR (branch `TM-312-holds-contract`): a new tag "Sales review" with six operations under `/v1/sales/` (held sales, the reconcile, each location's Tamal start date), new error codes `role_not_allowed`, `cannot_clear_own_hold`, `not_held`, `not_informational`, `sr_sales_on_or_after`, `held_sales_in_range` and `too_many_orders`; additive only, no permission added (`pos-sync.md`, 2026-12-08 "Held sales and the Tamal start date are contract v0.6"). Arturo requested as reviewer.
 - Next: `GET /v1/health` with `min_app_version` (#306, Arturo; the real API has only `/health`). Also open: PIN sessions in `/me` (#141); local and CI ES256 signing key, pool and Render settings (#151, which replaces the POS connection cap with the pool); the conformance test (#150).
 - Waiting on: the contract-PR approval rule (`process.md`, "Does the merge rule cover PRs that change contracts?").
 
