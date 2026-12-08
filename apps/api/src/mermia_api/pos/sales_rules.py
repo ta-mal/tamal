@@ -281,7 +281,10 @@ def start_on_pairing(conn: Conn, tenant_id: UUID, location_id: UUID) -> dt.date 
     sales are loaded on that day or later. Answers the date it wrote, with an audit row."""
     if NO_DATE is not NoDate.autostart:
         return None
-    # As `app.pos_sales_set_cutover` does: an SR batch applying meanwhile sees this date.
+    # The locks `app.pos_sales_set_cutover` takes, in its order: the location's cut-over lock
+    # (an SR batch applying meanwhile, a date change and the hourly re-project each wait for this
+    # date or see it), then its sync counter (a push storing the first order meanwhile).
+    conn.execute("select app.pos_sales_lock_cutover(%s, %s)", (tenant_id, location_id))
     conn.execute("select app.lock_sync(%s, %s)", (tenant_id, location_id))
     first = one_date(conn, FIRST_PAIRED_ON, tenant_id, location_id)
     if (

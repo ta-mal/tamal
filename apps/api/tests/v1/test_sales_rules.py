@@ -99,11 +99,13 @@ class _Recorder:
         return None
 
 
-def test_autostart_takes_the_locations_sync_lock_before_it_reads(
+def test_autostart_takes_the_cutover_lock_then_the_sync_lock_before_it_reads(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """As `app.pos_sales_set_cutover` does, so an SR batch applying meanwhile sees the date."""
+    """As `app.pos_sales_set_cutover` does, in its order, so an SR batch applying meanwhile
+    sees the date (the race itself: `tests/pos/test_autostart_lock_race_db.py`)."""
     monkeypatch.setattr(r, "NO_DATE", NoDate.autostart)
     conn = _Recorder()
     assert r.start_on_pairing(conn, uuid4(), uuid4()) is None  # type: ignore[arg-type]
-    assert "app.lock_sync" in conn.sql[0]
+    assert "app.pos_sales_lock_cutover" in conn.sql[0]
+    assert "app.lock_sync" in conn.sql[1]
