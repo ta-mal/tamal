@@ -12,6 +12,7 @@ ERROR.
 
 import datetime as dt
 import logging
+import threading
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -268,6 +269,29 @@ def test_an_order_that_stays_held_is_logged_at_info_by_the_job_not_warned_every_
     ]
     assert lines == [logging.INFO]  # the job runs hourly: a WARNING would repeat every hour
     assert gap(rig, held.id) == "held: permission_missing"
+
+
+def test_a_stop_request_ends_the_run_between_location_days(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    older = _refused(rig, monkeypatch, DAY - dt.timedelta(days=2))
+    newer = _refused(rig, monkeypatch, DAY)
+    stop = threading.Event()
+    visits = _spy(monkeypatch)
+    real = sales_reproject.reproject_in
+
+    def then_stop(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
+        stop.set()  # the service shuts down while the first location-day runs
+        return real(conn, tenant_id, **kwargs)
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", then_stop)
+
+    result = reproject_job.heal(rig.conn, only=[rig.tenant], stop=stop)
+
+    run = result.tenants[rig.tenant]
+    assert _mine(visits, rig, {DAY, DAY - dt.timedelta(days=2)}) == [(rig.here, (DAY, DAY))]
+    assert (gap(rig, newer.id), gap(rig, older.id)) == (None, "refused")  # left for the next run
+    assert run.location_days == 1 and run.deferred >= 1 and run.failed == 0
 
 
 def test_a_given_today_pins_the_reconcile_list_as_well_as_the_re_project(
