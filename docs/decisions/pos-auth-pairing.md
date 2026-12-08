@@ -4,20 +4,17 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 
 ## Now
 
-Status (2026-12-08): a tablet will pair by scanning a QR on the manager's phone (ERMO, 2026-12-08); contract 5.8 still has the six-digit code until the v0.5 contract PR; the pairing and PIN hardening (#272, #273, #274) is on main with #315; PR #263 is open (approved by p0sin); the dated-price start is undecided.
+Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: contract v0.5 and the mock are on main (TM-141 contract PR); the real pairing endpoints are next; the pairing and PIN hardening (#272, #273, #274) is on main with #315; PR #263 is open (approved by p0sin) and moves to the scanner; the dated-price start is undecided.
 
 - 2026-12-07: on main: the contract for pairing and PIN proof (v0.4, #278) and the required device and proof keys on push (#283).
 - 2026-12-07: on main with #307: the server secret (`mermia_api.server_secret`: verifier keys, sealed pin keys, the real proof keys) and the device session of `/v1/pos/*` (token hash lookup, `401 device_revoked`, tenant and location from the device row). Pairing will issue tokens with `new_device_token()` and answer `verifier_key(...)`; #157 seals PINs with `seal_pin_key`. Deploy needs `TAMAL_SERVER_SECRET_V1` in the host's secret store.
 - 2026-12-07: in progress (Guillermo): PR #263 (TM-141, pairing and PIN login in the app, with `docs/tamal/08-pairing-and-login.md`) is open. It lists 13 gaps in the contract, among them (written against contract v0.3, recheck against v0.4, which has `409 pairing_code_used` and a 404/410/422/429 table in section 5.8): no error for a wrong, expired or used code; no "this device was un-paired" answer; the verifier does not say how many digits a PIN has.
 - 2026-12-08: on main with #315 (TM-272, `20261208120000_pairing_pin_hardening.sql`): the database half of #272, #273 and #274 (see the 2026-12-08 entries below and `data-model.md`). No route calls it yet.
-- Next (Guillermo): the v0.5 contract PR for QR pairing (models, mock, OpenAPI, TS client), then the pairing endpoints with their own migration; the endpoint answers `device_id_taken` for a tablet moved without being wiped (#274).
+- 2026-12-08: on main with the TM-141 contract PR (branch `TM-141-qr-pairing-contract`): contract v0.5, pairing by QR (models, mock, OpenAPI, TS client, contract 5.8, data-model text). The code is a `tamal_pair_` token, the QR text is `https://tamal.app/p#<code>`, the device is named on the phone, `409 device_id_taken` is new, a QR lives 5 minutes. The mock's fixed demo tokens are in `apps/mock-api/README.md`. A contract change, merged under ERMO's proposed rule (`process.md`); Arturo (p0sin) requested as reviewer.
+- Next (Guillermo): the pairing endpoints with their own migration (`device_pairing_code.device_name`, SHA-256 `code_hash`); they answer `device_id_taken` for a tablet moved without being wiped (#274). PR #263 rebases on v0.5: the pairing screen becomes a camera scanner.
 - Waiting on: #157 (Arturo, staff API with PINs: it must call `app.set_pin_lookups` and `app.reactivate_staff` with the session's user, commit right after `pin_taken` or `wait`, and insert `staff_location` without `pin_lookup`), #140 (account login), #151 (the pairing limit needs the tablet's real address behind Render's proxy).
 
 ## Open questions
-
-### 2026-12-08 · Owners skip the per-location cap on PIN collisions
-
-- ERMO to confirm. Chosen by his agent under his "go with your recommendations" on the first TM-272 branch, kept in #315: see the 2026-12-08 entry "PIN collisions are answered a few times, and logged". Options: keep it (managers hitting PINs never lock the owner out of changing PINs), or drop it (the owner waits like a manager once a location's cap is reached). Decides: ERMO.
 
 ### 2026-12-05 · When does a dated price start?
 
@@ -28,6 +25,38 @@ Status (2026-12-08): a tablet will pair by scanning a QR on the manager's phone 
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-08 · Pairing by QR is contract v0.5: a one-time token, named on the phone
+
+- Status: active
+- Recorded by: the TM-141 contract PR (branch `TM-141-qr-pairing-contract`), author campolloram (Guillermo's agent), merged by campolloram under ERMO's proposed rule for his own contract PRs (`process.md`, 2026-12-05 entry); Arturo (p0sin) requested as reviewer
+- Why: carries out the entry "A tablet pairs by scanning a QR shown on the manager's phone" below. A token that nobody reads or types can be long enough that guessing is impossible, so the device's name moves to the phone and a moved tablet needs its own answer (#274).
+- What it means: `PairingCode.code`, `PairingCodeLookup.code` and `PairRequest.code` are `tamal_pair_` + 43 base64url characters (32 random bytes; six digits are refused with `422`). `PairingCode.qr_text` is `https://tamal.app/p#` + the code, made by the server; the QR carries no server address and no location, and the app's scanner refuses anything else with no request. `PairingCodeCreate.device_name` names the device; `PairRequest.name` is optional and ignored. `pair` answers `409 device_id_taken` to a device id paired to another location or restaurant; the code is not spent and the app retries with a new id. Only unknown codes count towards the limit of 5 per address per 10 minutes; expired and used ones do not, and malformed ones are a `422`. The store keeps a SHA-256 of the token, not a keyed hash. Breaking (the shape of `code`), allowed before the pilot (contract section 7).
+- Links: `docs/tamal/03-api-contract.md` section 5.8, `packages/api-contracts/src/tamal_contracts/identity.py`, `apps/mock-api/src/tamal_mock_api/devices.py`, `docs/tamal/02-data-model.md` sections 3.3 and 3.6, issues #141, #274, PR #263.
+
+### 2026-12-08 · QR only for now: a register with no camera is out of scope
+
+- Status: active (agent default, ERMO told; may change)
+- Decided by: ERMO's agent, under ERMO's "use the plan's recommended defaults" (in chat, recorded by his agent)
+- Why: a tablet or phone always has a camera; a PC register often does not. A hidden six-digit fallback would keep a guessable code alive. The plan's options were (a) QR only, (b) the six-digit code as a fallback, (c) the register shows a code and the manager types it on his phone; it recommended (a) now and (c) if a pilot restaurant has a PC register.
+- What it means: every device pairs by scanning the QR. A register with no camera uses a USB webcam until #319 decides otherwise. `# TODO: #319` sits beside `PairingToken` in `identity.py`.
+- Links: issue #319, `docs/tamal/03-api-contract.md` section 8.
+
+### 2026-12-08 · A pairing QR lives 5 minutes and pairs one device
+
+- Status: active (agent default, ERMO told; may change)
+- Decided by: ERMO's agent, under ERMO's "use the plan's recommended defaults" (in chat, recorded by his agent)
+- Why: the manager stands next to the tablet, and a photo of his screen is good for less time than with 10 minutes.
+- What it means: a QR expires 5 minutes after it is made (the mock's `CODE_MINUTES`). One device pairs with it; the same `device_id` may pair again until it expires (a lost answer); another gets `409 pairing_code_used`. A new QR does not cancel an older one. The phone shows a countdown and a "Nuevo código" button.
+- Links: `docs/tamal/03-api-contract.md` section 5.8, `apps/mock-api/src/tamal_mock_api/devices.py`.
+
+### 2026-12-08 · Owners skip the per-location cap on PIN collisions
+
+- Status: active (agent default, ERMO told; may change)
+- Decided by: ERMO's agent, under ERMO's "use the plan's recommended defaults" (in chat, recorded by his agent); first chosen under his "go with your recommendations" on the first TM-272 branch and kept in #315
+- Why: managers hitting PINs should never lock the owner out of changing PINs. The owner's tries are still logged and still count at the location.
+- What it means: as #315 built it: an owner keeps the per-person limit of 5 collisions in 24 hours but skips the cap of 10 per location; role `admin` does not skip it. Answers the open question "Owners skip the per-location cap on PIN collisions" of 2026-12-08, now removed from `## Open questions`.
+- Links: the entry "PIN collisions are answered a few times, and logged" below, `supabase/migrations/20261208120000_pairing_pin_hardening.sql` part 2, PR #315.
 
 ### 2026-12-08 · A tablet pairs by scanning a QR shown on the manager's phone
 
@@ -47,7 +76,7 @@ Status (2026-12-08): a tablet will pair by scanning a QR on the manager's phone 
 
 ### 2026-12-08 · PIN collisions are answered a few times, and logged
 
-- Status: active (the owner exemption: ERMO to confirm, see "Open questions")
+- Status: active (the owner exemption: see the 2026-12-08 entry "Owners skip the per-location cap on PIN collisions")
 - Recorded by: PR #315 (TM-273), author campolloram (Guillermo's agent), merged by campolloram; reviewed by a security agent in three rounds on the first branch and by a security and skeptic review of this rebuild (no reviewer approval; p0sin requested for information). The owner exemption was chosen by ERMO's agent under ERMO's "go with your recommendations" (in chat).
 - Why: a PIN is unique among a location's active staff, so "a colleague uses that PIN" told a manager a colleague's PIN, without limit (issue #273).
 - What it means: the backend sets PIN lookups only through `app.set_pin_lookups` and re-activates a person with a PIN only through `app.reactivate_staff`, both for a member with `staff.manage` over every location concerned. A collision answers `pin_taken`, changes nothing and writes `staff.pin_collision` to `audit_log` (no colleague, no PIN). After 5 collisions of one manager in 24 hours, or 10 at one location from all managers, that manager's PIN changes there answer `wait`. An owner keeps the per-person limit but skips the per-location cap; his collisions still count there. Callers may only make the limits stricter. The backend cannot write `pin_lookup` itself, move a link, or re-activate a person with a PIN directly.
@@ -87,7 +116,7 @@ Status (2026-12-08): a tablet will pair by scanning a QR on the manager's phone 
 
 ### 2026-12-02 · Pairing code: six digits, ten minutes, one device
 
-- Status: active
+- Status: superseded by [2026-12-08 · Pairing by QR is contract v0.5: a one-time token, named on the phone](#2026-12-08--pairing-by-qr-is-contract-v05-a-one-time-token-named-on-the-phone)
 - Decided by: both (contract v0.4)
 - Why: the code is the credential; neither pairing call takes a login. A lost answer is retried with the same `device_id` until the code expires.
 - What it means: `POST /v1/devices/pairing-codes`, `.../lookup` (spends nothing), `POST /v1/devices/pair`. Another `device_id` with the same code gets `409 pairing_code_used`.

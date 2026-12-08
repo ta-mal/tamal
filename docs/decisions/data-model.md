@@ -10,6 +10,7 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
 - 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
 - 2026-12-07: with #307: `20261207090000_pos_name_limits.sql` caps the names a POS snapshot carries at 120 characters on the older shared tables (`tenant`, `location`, `menu_category`, `menu_item`, `staff`).
 - 2026-12-08: with #315: `20261208120000_pairing_pin_hardening.sql` (pairing and PIN hardening, #272, #273, #274). It was first written as `20261203120000` on a branch that was never pushed and is renamed to sort after main's newest; `20261208090000` is taken by Guillermo's unpushed TM-291 branch. pgTAP: `48_pairing_pin_hardening.test.sql` (47 is TM-291's).
+- 2026-12-08: with the TM-141 contract PR (contract v0.5): `02-data-model.md` says `device_pairing_code.code_hash` is the SHA-256 of a 32-byte pairing token (no longer a keyed hash) and the table gains `device_name`. The schema is unchanged until the pairing endpoints' migration adds the column; the `code_hash` column and its check stay.
 - Next: income statement, dashboard and sales report are hand-written in the mock until TM-196 and TM-198; no alert rows seeded until TM-212.
 
 ## Open questions
