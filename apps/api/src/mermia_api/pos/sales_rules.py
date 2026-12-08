@@ -1,9 +1,9 @@
-"""ERMO's two open rules for held sales and the Tamal start date (#312), in one place.
+"""ERMO's two rules for held sales and the Tamal start date (#312), in one place.
 
-Neither is decided yet (docs/decisions/pos-sync.md, "Who may clear a held sale, and who may set
-or move a location's Tamal start date?"; docs/decisions/data-model.md, "What does a location with
-no Tamal start date count?"). Each is one constant below, set to the stricter answer, and every
-route reads it only through this module, so his answer is a one-line change:
+ERMO decided both on 2026-12-08 (docs/decisions/pos-sync.md, "Who may clear a held sale, and who
+may set or move a location's Tamal start date?"; docs/decisions/data-model.md, "What does a
+location with no Tamal start date count?"). Each is one constant below, and every route reads it
+only through this module, so a later change is a one-line change:
 
 1. `WHO_MAY`. `ownerdate`: an owner or admin clears any hold and sets the date; a manager clears
    holds of their locations except one they caused (they took part in the order) or one where

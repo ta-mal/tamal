@@ -6,7 +6,7 @@
   locations (as `GET /v1/me` lists them, under row-level security): another location's order or
   id answers `404`, as another tenant's does. The database functions behind these routes run as
   the backend and do not filter by location: the queries in `sales_review_data` do.
-- Who may act is `mermia_api.pos.sales_rules` (ERMO's two open rules, one constant each). A PIN
+- Who may act is `mermia_api.pos.sales_rules` (ERMO's two rules, one constant each). A PIN
   session reads but never acts; support and the POS roles read only.
 - Each write and each refusal leaves an audit row (the database's for its own refusals; ours,
   through `app.api_audit`, for the rules'). A refusal is answered without rolling back, so its

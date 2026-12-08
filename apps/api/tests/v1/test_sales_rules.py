@@ -1,4 +1,4 @@
-"""#312: the two open rules as pure functions (`mermia_api.pos.sales_rules`), each answer."""
+"""#312: the two rules as pure functions (`mermia_api.pos.sales_rules`), each answer."""
 
 import datetime as dt
 from uuid import UUID, uuid4

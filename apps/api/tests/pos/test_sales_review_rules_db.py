@@ -1,4 +1,4 @@
-"""#312: ERMO's two open rules, each answer tested (`mermia_api.pos.sales_rules`).
+"""#312: ERMO's two rules, each answer tested (`mermia_api.pos.sales_rules`).
 
 1. Who may: `ownerdate` (shipped) keeps a manager from clearing a hold on an order they worked on
    and from setting the Tamal start date; `managersall` lets an owner, admin or manager do both.
