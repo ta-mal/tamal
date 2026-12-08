@@ -282,10 +282,10 @@ def _merge_and_write(
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],
     )
-    # TODO: #292 a payment into another location's shift is stored as sent: the contract rejects
-    # a cash movement for it but never a sale (03 section 5.2). The shift report counts only the
-    # payments of its own location (TM-176, `order_reads`); listing or flagging them needs a
-    # contract field (pos-sync.md, "Two shift and order reads the contract does not carry yet").
+    # #292: a payment into another location's shift is stored as sent: the contract rejects a
+    # cash movement for it but never a sale (03 section 5.2). The shift report counts only the
+    # payments of its own location, and since contract v0.9 the reports of the order's location
+    # list it in `ShiftReport.stray_payments` (`tamal_pos_core.shift_report`).
     for shift_id in paid_into & stored.elsewhere:
         log.warning("pos push: device %s paid into shift %s of another location",
                     device.device_id, shift_id)  # fmt: skip

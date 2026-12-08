@@ -2,7 +2,8 @@
 "Orders and shifts"; signatures copied from apps/mock-api `routes_pos.py`).
 
 - `GET /v1/orders`: the orders of the caller's locations, filtered by location, business date
-  range, status, staff (who opened it or whom it is assigned to) and flags, in pages by id.
+  range, status, staff (who opened it or whom it is assigned to), flags and (v0.9, #176)
+  table, in pages by id.
 - `GET /v1/orders/{id}`: the order as the server stores it, with its whole trail.
 - `GET /v1/shifts`: the shifts of the caller's locations, filtered by location, date and status.
 - `GET /v1/shifts/{id}`: the shift report, the same one a tablet reads
@@ -86,13 +87,16 @@ def list_orders(
     status: Annotated[p.OrderStatus | None, Query()] = None,
     staff_id: Annotated[UUID | None, Query()] = None,
     flagged: Annotated[bool | None, Query(description="Only orders with sync flags.")] = None,
+    table_id: Annotated[
+        UUID | None, Query(description="Only orders at this table (since v0.9).")
+    ] = None,
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[p.OrderSummary]:
-    # TODO: #176 filter by table: the contract has no `table_id` parameter yet (pos-sync.md,
-    # "Two shift and order reads the contract does not carry yet").
     locations = _locations(s, location_id)
-    where = OrderFilter(start=start, end=end, status=status, staff=staff_id, flagged=flagged)
+    where = OrderFilter(
+        start=start, end=end, status=status, staff=staff_id, flagged=flagged, table=table_id
+    )
     with _backend(s):
         rows = order_reads.order_rows(
             s.conn, s.caller.tenant_id, locations, where, after(cursor), limit + 1

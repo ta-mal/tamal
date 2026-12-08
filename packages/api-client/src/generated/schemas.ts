@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.8.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.9.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2613,7 +2613,30 @@ export interface SalesReviewResult {
 export type ShiftReportStaffNames = { [key: string]: string };
 
 /**
+ * A live payment of one of the location's orders that names no shift of the location
+ * (since v0.9, #292): another location's shift, or an id no shift has. Its money went into no
+ * drawer of the location, so it is in no number of a shift report.
+ */
+export interface StrayPayment {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  folio: string;
+  method: PaymentMethod;
+  order_id: string;
+  payment_id: string;
+  /** The shift it names: another location's, or none. */
+  shift_id: string;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+}
+
+/**
  * What prints at the end of a shift, computed by the server from what was synced.
+ *
+ * Since v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)
+ * counts in one shift only, the shift of its closing payment (contract 03 section 5.5, "Which
+ * shift a sale counts in"), while the money (tips, `by_method`, the expected cash) is each
+ * shift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference.
  */
 export interface ShiftReport {
   by_method: MethodTotal[];
@@ -2641,9 +2664,15 @@ export interface ShiftReport {
   orders_cancelled: number;
   orders_closed: number;
   orders_reopened: number;
+  /** Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. */
+  paid_not_in_sales?: Centavos;
+  /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. */
+  sales_paid_elsewhere?: Centavos;
   shift: Shift;
   /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement. An id the server does not know is left out. */
   staff_names: ShiftReportStaffNames;
+  /** Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them. */
+  stray_payments?: StrayPayment[];
   /** Centavos, >= 0. */
   tax: Centavos;
   /** Centavos, >= 0. */
@@ -3243,6 +3272,8 @@ export type ListOrdersParams = {
   staff_id?: string | null;
   /** Only orders with sync flags. */
   flagged?: boolean | null;
+  /** Only orders at this table (since v0.9). */
+  table_id?: string | null;
   /**
    * @minimum 1
    * @maximum 200

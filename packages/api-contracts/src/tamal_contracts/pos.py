@@ -687,8 +687,27 @@ class MethodTotal(Model):
     tips: NonNegativeCents
 
 
+class StrayPayment(Model):
+    """A live payment of one of the location's orders that names no shift of the location
+    (since v0.9, #292): another location's shift, or an id no shift has. Its money went into no
+    drawer of the location, so it is in no number of a shift report."""
+
+    order_id: UUID
+    folio: str
+    payment_id: UUID
+    method: PaymentMethod
+    amount: NonNegativeCents
+    tip: NonNegativeCents
+    shift_id: UUID = Field(description="The shift it names: another location's, or none.")
+
+
 class ShiftReport(Model):
-    """What prints at the end of a shift, computed by the server from what was synced."""
+    """What prints at the end of a shift, computed by the server from what was synced.
+
+    Since v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)
+    counts in one shift only, the shift of its closing payment (contract 03 section 5.5, "Which
+    shift a sale counts in"), while the money (tips, `by_method`, the expected cash) is each
+    shift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference."""
 
     shift: Shift
     location_name: Name = Field(description="The location of the shift, as printed.")
@@ -726,3 +745,20 @@ class ShiftReport(Model):
         "close's. Null: still open.",
     )
     difference: Cents | None = None
+    paid_not_in_sales: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.9: live payments of this shift (`amount`, without tips) for "
+        "orders whose sale is not in `net_sales`: closed in another shift, still open, or "
+        "cancelled. In `by_method` and the expected cash.",
+    )
+    sales_paid_elsewhere: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.9: live payments of other shifts (`amount`) for the orders in "
+        "`net_sales`. Not in `by_method` nor the expected cash.",
+    )
+    stray_payments: list[StrayPayment] = Field(
+        default=[],
+        description="Since v0.9 (#292): live payments of this location's orders of the "
+        "shift's business date that name no shift of the location, by `created_at`. In no "
+        "number above; every report of the location's shifts of that date lists them.",
+    )

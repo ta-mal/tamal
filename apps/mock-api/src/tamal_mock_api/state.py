@@ -22,11 +22,8 @@ from tamal_contracts.catalog import MenuItem
 from tamal_contracts.identity import Location, TenantSettings
 from tamal_contracts.pos import (
     CashMovement,
-    DiscountKind,
-    MethodTotal,
     Order,
     OrderStatus,
-    PaymentMethod,
     PinSession,
     Shift,
     ShiftReport,
@@ -46,14 +43,10 @@ from tamal_pos_core import (
     PushContext,
     StoredDocuments,
     Unchecked,
-    expected_cash_of,
-    kitchen_voids,
-    live_payments_of,
     merge_push,
     orders_of_open_shifts,
-    standing_count,
-    standing_float,
 )
+from tamal_pos_core.shift_report import shift_report
 
 # What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
 # (`demo.TODAY`), so a real clock would move every order a developer pushes.
@@ -227,63 +220,17 @@ class PosState:
     # What the back office reads ---------------------------------------------------------------
 
     def shift_report(self, shift_id: UUID) -> ShiftReport:
-        """The report of a shift, worked out from the documents the mock holds now."""
-        shift = self.shifts[shift_id][1]
-        orders = [order for _, order in self.orders.values()]
-        payments = live_payments_of(shift, orders)
-        movements = sorted(
-            (m for _, m in self.cash.values() if m.shift_id == shift_id),
-            key=lambda m: (m.created_at, m.id),
-        )
-        # The sales of a shift are the orders it was paid for. The mock counts nothing else.
-        sold = [o for o in orders if any(pay.shift_id == shift_id for pay in o.payments)]
-        closed = [o for o in sold if o.status is OrderStatus.closed]
-        voids_count, voids_amount = kitchen_voids(sold)
-        courtesies = sum(
-            line.amounts.discount
-            for o in closed
-            for line in o.lines
-            if line.void is None
-            and line.discount is not None
-            and line.discount.kind is DiscountKind.courtesy
-        )
-        by_method = [
-            MethodTotal(
-                method=method,
-                count=len(mine),
-                amount=sum(pay.amount for pay in mine),
-                tips=sum(pay.tip for pay in mine),
-            )
-            for method in PaymentMethod
-            if (mine := [pay for pay in payments if pay.method is method])
-        ]
-        expected = expected_cash_of(shift, orders, movements)
-        counted = standing_count(shift)  # since v0.8: a resolution or a recount may stand
-        people = {shift.opened_by, *(m.created_by for m in movements)}
-        people |= {m.authorized_by for m in movements if m.authorized_by is not None}
-        if shift.close is not None:
-            people.add(shift.close.by)
-        return ShiftReport(
-            shift=shift,
+        """The report of a shift, worked out by the real server's sum
+        (`tamal_pos_core.shift_report`) from every document the mock holds now: since v0.9 a
+        sale counts in the shift of its closing payment, and a payment into no shift the mock
+        knows is listed as a stray (#358, #292)."""
+        return shift_report(
+            self.shifts[shift_id][1],
+            [order for _, order in self.orders.values()],
+            [movement for _, movement in self.cash.values()],
             location_name=self.location[1].name,
-            cashier_name=_STAFF_NAMES.get(shift.opened_by, "?"),
-            staff_names={who: _STAFF_NAMES[who] for who in people if who in _STAFF_NAMES},
-            orders_closed=len(closed),
-            orders_cancelled=sum(1 for o in sold if o.status is OrderStatus.cancelled),
-            orders_reopened=sum(1 for o in sold if o.reopen_count > 0),
-            net_sales=sum(o.totals.total for o in closed),
-            tax=sum(o.totals.tax for o in closed),
-            tips=sum(pay.tip for pay in payments),
-            discounts=sum(o.totals.discount for o in closed),
-            courtesies=courtesies,
-            voids_count=voids_count,
-            voids_amount=voids_amount,
-            by_method=by_method,
-            cash_movements=movements,
-            opening_float=standing_float(shift),
-            expected_cash=expected,
-            counted_cash=counted,
-            difference=None if counted is None else counted - expected,
+            names=_STAFF_NAMES,
+            shifts=[shift for _, shift in self.shifts.values()],
         )
 
 

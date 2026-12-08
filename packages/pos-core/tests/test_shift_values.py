@@ -40,7 +40,7 @@ def closes(shift_: p.Shift) -> list[tuple[UUID | None, object, int]]:
 
 
 def report(shift_: p.Shift) -> p.ShiftReport:
-    return shift_report(shift_, [], [], location_name="Centro", names={})
+    return shift_report(shift_, [], [], location_name="Centro", names={}, shifts=[])
 
 
 def recount(
