@@ -3,9 +3,10 @@
 Real enough to build the pairing screens and the PIN login against:
 
 - A pairing QR a manager creates (a `tamal_pair_` token, named for one device) lives 5 minutes
-  and pairs one device. The same device may ask again with the same code and gets the same
-  answer. A wrong, an expired and a used code each have their own error, and so does a device
-  id paired to another location (`device_id_taken`, which spends nothing). After 5 unknown
+  and pairs one device. The same device may ask again with the same code and the same retry
+  secret and gets the same answer; another secret is `pairing_code_used`. A wrong, an expired
+  and a used code each have their own error, and so does a device id paired to another
+  location or still paired here (`device_id_taken`, which spends nothing). After 5 unknown
   tokens in 10 minutes the caller waits (`429` with `Retry-After`); expired and used ones are
   real tokens and do not count.
 - A paired device's token is `mock-device.<device id>`. Un-pairing it (`DELETE
@@ -18,7 +19,8 @@ Kinder than the real thing, for a developer's sake:
   demo's waiters). Its verifier key is public (`DEMO_VERIFIER_KEY`), and who did what on it is
   not checked.
 - Four tokens always answer the same, each `tamal_pair_` + a word padded with `_` to 43
-  characters: `demo-always-pairs` pairs any device, `demo-always-expired` is expired,
+  characters: `demo-always-pairs` pairs any device (one still paired too),
+  `demo-always-expired` is expired,
   `demo-always-used` was used by another device, `demo-always-taken` answers
   `device_id_taken` to any device.
 - A paired device's token and key come from its id, so they survive a restart of the mock.
@@ -125,6 +127,8 @@ class _Code:
     expires_at: dt.datetime
     device_name: str
     answer: i.PairResponse | None = None
+    retry_secret: str = ""
+    """The retry secret of the request that spent the code (contract 5.8, #321)."""
 
 
 @dataclass(slots=True)
@@ -194,15 +198,24 @@ class DeviceState:
         return entry
 
     def _device_id_free(self, code: str, device_id: UUID, location_id: UUID) -> None:
-        """A device id stays with the place it was first paired to (#274). Spends nothing:
-        the device makes a new id and tries again with the same code."""
-        known = {d.id: d.location_id for d in [*demo.DEVICES, *self.paired.values()]}
-        if code == ALWAYS_TAKEN or known.get(device_id, location_id) != location_id:
+        """A device id stays with the place it was first paired to (#274), and a new QR never
+        takes over a device still paired here (#321: device ids are not secret; a QR adds a
+        device). Spends nothing: the device makes a new id and tries again with the same code.
+        `ALWAYS_PAIRS` is kinder: it pairs any device of the demo location again."""
+        place = {d.id: d.location_id for d in [*demo.DEVICES, *self.paired.values()]}.get(device_id)
+        still_paired_here = (
+            place == location_id and device_id not in self.revoked and code != ALWAYS_PAIRS
+        )
+        if (
+            code == ALWAYS_TAKEN
+            or (place is not None and place != location_id)
+            or still_paired_here
+        ):
             raise ApiError(
                 409,
                 ErrorCode.device_id_taken,
-                "this device id is paired to another location or restaurant",
-                "Esta tablet estaba vinculada a otro lugar. Intenta de nuevo.",
+                "this device id is already paired, here or at another location or restaurant",
+                "Esta tablet ya estaba vinculada. Intenta de nuevo.",
             )
 
     def look_up(self, code: str, caller: str) -> i.PairingCodeInfo:
@@ -216,6 +229,12 @@ class DeviceState:
     def pair(self, body: i.PairRequest, caller: str) -> i.PairResponse:
         entry = self._code(body.code, caller, body.device_id)
         if entry.answer is not None:  # the same device asks again: the same answer
+            if not hmac.compare_digest(entry.retry_secret, body.retry_secret):
+                # the device id is not secret: without the first request's secret, this is
+                # someone else (#321)
+                raise self._refused(
+                    ErrorCode.pairing_code_used, 409, "Ese código ya se usó. Pide otro."
+                )
             return entry.answer
         self._device_id_free(body.code, body.device_id, entry.location_id)
         taken = {d.folio_prefix for d in [*demo.DEVICES, *self.paired.values()]}
@@ -242,6 +261,7 @@ class DeviceState:
         )
         if body.code != ALWAYS_PAIRS:
             entry.answer = answer
+            entry.retry_secret = body.retry_secret
         return answer
 
     # Devices ------------------------------------------------------------------------------

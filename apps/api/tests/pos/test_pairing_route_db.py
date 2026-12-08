@@ -4,9 +4,10 @@ Create: an owner or a manager makes a QR for a location in scope (201), a cashie
 a location out of scope or of another restaurant is 404, a blank name 422; the token is stored
 only as a hash and the audit row never carries it. Pair: a new device pairs and its token opens
 the snapshot, where the verifier key it got checks a PIN verifier; a lost answer gives a new
-token and the same key; 404 is counted and logged without the token, 429 follows five of them;
-an old QR (after a new QR was made) is 410 or 409, and 409 `device_id_taken` (another place, or
-a device still paired) spends and counts nothing. Answers with a token are never cached.
+token and the same key, but only with the first request's retry secret (#321); 404 is counted
+and logged without the token, 429 follows five of them; an old QR (after a new QR was made) is
+410 or 409, and 409 `device_id_taken` (another place, or a device still paired) spends and
+counts nothing. Answers with a token are never cached.
 """
 
 import logging
@@ -14,7 +15,17 @@ from collections.abc import Iterator
 from uuid import UUID, uuid4
 
 import pytest
-from pairing_rig import ADDRESS, CENTRO, MANAGER, OWNER, POLANCO, Pairing, pairing, sha256
+from pairing_rig import (
+    ADDRESS,
+    CENTRO,
+    MANAGER,
+    OWNER,
+    POLANCO,
+    RETRY_SECRET,
+    Pairing,
+    pairing,
+    sha256,
+)
 from push_rig import Rig
 from route_rig import auth, seal_pins
 
@@ -23,6 +34,9 @@ from tamal_contracts.identity import PAIRING_QR_PREFIX, PairingCode, PairingCode
 from tamal_contracts.sync import PosSnapshot
 
 pytestmark = pytest.mark.db
+
+TAKEN_ES = "Esta tablet ya estaba vinculada. Intenta de nuevo."
+"""Covers both cases: paired to another place, or still paired here (#321)."""
 
 
 @pytest.fixture
@@ -131,6 +145,30 @@ def test_a_lost_answer_gives_a_new_token_and_the_same_key(qr: Pairing) -> None:
     assert old.status_code == 401, "the first token, which nobody received, is forgotten"
 
 
+def test_a_repeat_without_the_first_requests_secret_is_not_the_first_device(
+    qr: Pairing, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#321: someone with a photo of the QR and the device id (every order names it) cannot
+    get a second token: the repeat needs the retry secret of the request that spent the code.
+    The app hears `used`, as for another device; the log says what it was, without secrets."""
+    code, device = qr.code(), uuid4()
+    first = PairResponse.model_validate(qr.pair(code, device).json())
+    with caplog.at_level(logging.WARNING):
+        stolen = qr.pair(code, device, retry_secret="x" * 43)
+    assert error(stolen) == (409, "pairing_code_used", "Ese código ya se usó. Pide otro.")
+    lines = [r.getMessage() for r in caplog.records if "pairing.retry_refused" in r.getMessage()]
+    assert len(lines) == 1 and ADDRESS in lines[0] and "x" * 43 not in lines[0]
+    still = qr.api.get(
+        "/v1/pos/snapshot", params={"location_id": str(CENTRO)}, headers=auth(first.device_token)
+    )
+    assert still.status_code == 200, "the real tablet's token keeps working"
+    stored = qr.one("select retry_hash from public.device_pairing_code where code_hash = %s",
+                    (sha256(code),))  # fmt: skip
+    assert stored == sha256(RETRY_SECRET), "only the secret's SHA-256 is kept"
+    assert wrong_codes(qr) == 0, "a used code is a real token: never a wrong code"
+    assert qr.pair(code, device).status_code == 201, "the first device still can"
+
+
 def test_an_unknown_code_is_404_counted_and_logged_without_the_token(
     qr: Pairing, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -203,7 +241,7 @@ def test_a_device_id_of_another_place_spends_and_counts_nothing(qr: Pairing) -> 
     assert error(qr.pair(elsewhere, at_centro)) == (
         409,
         "device_id_taken",
-        "Esta tablet estaba vinculada a otro lugar. Intenta de nuevo.",
+        TAKEN_ES,
     )
     assert not spent(qr, elsewhere)
     assert wrong_codes(qr) == 0, "checked before any later pairing forgets the wrong codes"
@@ -216,7 +254,7 @@ def test_a_fresh_qr_cannot_take_over_a_device_that_is_still_paired(qr: Pairing) 
     assert error(qr.pair(fresh, first.device.id)) == (
         409,
         "device_id_taken",
-        "Esta tablet estaba vinculada a otro lugar. Intenta de nuevo.",
+        TAKEN_ES,
     )
     still = qr.api.get(
         "/v1/pos/snapshot", params={"location_id": str(CENTRO)}, headers=auth(first.device_token)

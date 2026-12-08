@@ -27,6 +27,8 @@ POLANCO = UUID("fdda5e3b-6bcd-5c48-a6de-f524be37463e")
 TENANT = UUID("03299e41-28bd-5779-bcc6-0e5e76580fad")
 ADDRESS = SECRETS.pairing_address("testclient")
 """What the database keeps of the test client's address (Starlette's TestClient)."""
+RETRY_SECRET = "r" * 42 + "w"
+"""A device's retry secret (contract 5.8): 32 random bytes as base64url."""
 
 
 def sha256(text: str) -> str:
@@ -74,6 +76,7 @@ class Pairing:
             "device_id": str(device),
             "platform": "android",
             "app_version": "1.0.0",
+            "retry_secret": RETRY_SECRET,
             **extra,
         }
         return self.api.post("/v1/devices/pair", json=body)

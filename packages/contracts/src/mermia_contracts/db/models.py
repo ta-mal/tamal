@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 9c26db4a1d9678fc05f31ab928909f57a66b669d896857e091251930d6715141
+migrations_sha256: 704b622ba924b275a420feeaa2c5e2d7d1433c215ab8b62631dfe3ea16c98c1e
 """
 
 import datetime as dt
@@ -492,6 +492,7 @@ class DevicePairingCodeRow(RowModel):
     version: int
     device_id: UUID | None = None
     device_name: str
+    retry_hash: str | None = None
 
 
 class DevicePairingFailureRow(RowModel):

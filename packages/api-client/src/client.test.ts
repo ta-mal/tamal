@@ -103,6 +103,7 @@ describe('the request', () => {
         device_id: 'd1',
         platform: 'android',
         app_version: '0.1.0',
+        retry_secret: 'r'.repeat(43),
       },
     });
 

@@ -159,7 +159,7 @@ class ErrorCode(StrEnum):
     pairing_code_invalid = "pairing_code_invalid"
     pairing_code_expired = "pairing_code_expired"
     pairing_code_used = "pairing_code_used"
-    device_id_taken = "device_id_taken"  # the device id is paired to another place
+    device_id_taken = "device_id_taken"  # the device id is already paired (elsewhere, or here)
     # Held sales and the Tamal start date (contract 5.9). Which of the two 403s a server
     # answers, and to whom, follows ERMO's open rule (docs/decisions/pos-sync.md).
     role_not_allowed = "role_not_allowed"  # the role may not do this at this location
