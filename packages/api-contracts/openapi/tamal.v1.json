@@ -5700,6 +5700,48 @@
         "title": "Page[Alert]",
         "type": "object"
       },
+      "Page_Annotated_Union_SalesReviewItem__ShiftReviewItem___FieldInfo_annotation_NoneType__required_True__discriminator__kind____": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "order": "#/components/schemas/SalesReviewItem",
+                  "shift": "#/components/schemas/ShiftReviewItem"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SalesReviewItem"
+                },
+                {
+                  "$ref": "#/components/schemas/ShiftReviewItem"
+                }
+              ]
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[Annotated[Union[SalesReviewItem, ShiftReviewItem], FieldInfo(annotation=NoneType, required=True, discriminator='kind')]]",
+        "type": "object"
+      },
       "Page_Area_": {
         "additionalProperties": false,
         "properties": {
@@ -6230,34 +6272,6 @@
           "items"
         ],
         "title": "Page[RecurringExpense]",
-        "type": "object"
-      },
-      "Page_SalesReviewItem_": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/SalesReviewItem"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "Page[SalesReviewItem]",
         "type": "object"
       },
       "Page_Shift_": {
@@ -9757,6 +9771,17 @@
             "minimum": 0.0,
             "title": "Change Seq",
             "type": "integer"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShiftDecision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.8: set exactly to clear a `shift` row; the path then carries the shift's id. Null for an order."
           }
         },
         "required": [
@@ -9840,6 +9865,13 @@
               }
             ],
             "description": "Set exactly when `reason` is `held`."
+          },
+          "kind": {
+            "const": "order",
+            "default": "order",
+            "description": "Since v0.8 the list also has `shift` rows.",
+            "title": "Kind",
+            "type": "string"
           },
           "location_id": {
             "format": "uuid",
@@ -10096,6 +10128,26 @@
             "title": "Opening Float",
             "type": "integer"
           },
+          "received": {
+            "default": [],
+            "description": "The openings and closes the server received for this shift: from each device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings first, then by instant. Set by the server; ignored on push.",
+            "items": {
+              "$ref": "#/components/schemas/ShiftReceived"
+            },
+            "title": "Received",
+            "type": "array"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShiftResolution"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How a person cleared its `sync_conflict`. Set by the server; ignored on push."
+          },
           "status": {
             "$ref": "#/components/schemas/ShiftStatus"
           },
@@ -10174,6 +10226,21 @@
               }
             ],
             "title": "Note"
+          },
+          "recount_reason": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "maxLength": 500,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8).",
+            "title": "Recount Reason"
           }
         },
         "required": [
@@ -10184,6 +10251,142 @@
           "difference"
         ],
         "title": "ShiftClose",
+        "type": "object"
+      },
+      "ShiftDecision": {
+        "additionalProperties": false,
+        "description": "What a person decides for a held shift: the float and the count that stand. Pick one\nof the values in `ShiftReviewItem.received`, or enter another one with a `reason`.",
+        "properties": {
+          "counted_cash": {
+            "anyOf": [
+              {
+                "description": "Centavos, >= 0.",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required for a closed shift; null for an open one (`422` otherwise).",
+            "title": "Counted Cash"
+          },
+          "opening_float": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Opening Float",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "maxLength": 500,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required when an amount is none a device sent (`422` otherwise).",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "opening_float",
+          "counted_cash"
+        ],
+        "title": "ShiftDecision",
+        "type": "object"
+      },
+      "ShiftOpening": {
+        "additionalProperties": false,
+        "description": "What opened a shift: the fields of `Shift` that are fixed at creation.",
+        "properties": {
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "opened_by": {
+            "format": "uuid",
+            "title": "Opened By",
+            "type": "string"
+          },
+          "opening_float": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Opening Float",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_id",
+          "opened_at",
+          "opened_by",
+          "opening_float"
+        ],
+        "title": "ShiftOpening",
+        "type": "object"
+      },
+      "ShiftReceived": {
+        "additionalProperties": false,
+        "description": "One opening or one close the server received for a shift (since v0.8, #293). Set by\nthe server: who pushed it and when, so a person can see both values when two devices\ndisagree. Exactly one of `opening` and `close`.",
+        "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShiftClose"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device whose push brought it. Null: received before v0.8, when the server did not keep who pushed a close.",
+            "title": "Device Id"
+          },
+          "opening": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShiftOpening"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "received_at": {
+            "description": "The server's clock when it arrived.",
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "received_at"
+        ],
+        "title": "ShiftReceived",
         "type": "object"
       },
       "ShiftReport": {
@@ -10220,6 +10423,7 @@
                 "type": "null"
               }
             ],
+            "description": "The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the latest recount's, or the close's. Null: still open.",
             "title": "Counted Cash"
           },
           "courtesies": {
@@ -10269,6 +10473,13 @@
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Net Sales",
+            "type": "integer"
+          },
+          "opening_float": {
+            "description": "The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Opening Float",
             "type": "integer"
           },
           "orders_cancelled": {
@@ -10342,9 +10553,198 @@
           "voids_amount",
           "by_method",
           "cash_movements",
+          "opening_float",
           "expected_cash"
         ],
         "title": "ShiftReport",
+        "type": "object"
+      },
+      "ShiftResolution": {
+        "additionalProperties": false,
+        "description": "How a person cleared a shift's `sync_conflict` (contract 03 section 5.9, since v0.8):\nthe float and the count that stand. Set by the server.",
+        "properties": {
+          "at": {
+            "description": "The server's clock.",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "description": "The person's account (user id), not a staff id.",
+            "format": "uuid",
+            "title": "By",
+            "type": "string"
+          },
+          "counted_cash": {
+            "anyOf": [
+              {
+                "description": "Centavos, >= 0.",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the shift was still open when it was cleared.",
+            "title": "Counted Cash"
+          },
+          "opening_float": {
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Opening Float",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "description": "Not empty and not only spaces.",
+                "maxLength": 500,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why, when the person entered an amount no device sent.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "opening_float",
+          "counted_cash"
+        ],
+        "title": "ShiftResolution",
+        "type": "object"
+      },
+      "ShiftReviewItem": {
+        "additionalProperties": false,
+        "description": "A cash shift held because devices sent another opening or close (`sync_conflict`,\nsince v0.8, #293). Listed with the orders in `GET /v1/sales/review`, by business date;\ncleared through the same `clear`, with `SalesReviewDecision.shift`. Every value a device\nsent is in `received`, with who pushed it and when.",
+        "properties": {
+          "action": {
+            "const": "clear",
+            "default": "clear",
+            "title": "Action",
+            "type": "string"
+          },
+          "business_date": {
+            "format": "date",
+            "title": "Business Date",
+            "type": "string"
+          },
+          "can_act": {
+            "description": "As `SalesReviewItem.can_act`.",
+            "title": "Can Act",
+            "type": "boolean"
+          },
+          "cannot_act_es": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the caller may not. Set exactly when `can_act` is false.",
+            "title": "Cannot Act Es"
+          },
+          "change_seq": {
+            "description": "The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Change Seq",
+            "type": "integer"
+          },
+          "counted_cash": {
+            "anyOf": [
+              {
+                "description": "Centavos, >= 0.",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The count that stands today, the same way. Null: the shift is open.",
+            "title": "Counted Cash"
+          },
+          "held_because": {
+            "const": "sync_conflict",
+            "default": "sync_conflict",
+            "title": "Held Because",
+            "type": "string"
+          },
+          "kind": {
+            "const": "shift",
+            "default": "shift",
+            "title": "Kind",
+            "type": "string"
+          },
+          "location_id": {
+            "format": "uuid",
+            "title": "Location Id",
+            "type": "string"
+          },
+          "opening_float": {
+            "description": "The float that stands today: the last resolution's, else the kept one.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Opening Float",
+            "type": "integer"
+          },
+          "reason": {
+            "const": "held",
+            "default": "held",
+            "title": "Reason",
+            "type": "string"
+          },
+          "received": {
+            "description": "Every opening and close the server received for the shift.",
+            "items": {
+              "$ref": "#/components/schemas/ShiftReceived"
+            },
+            "title": "Received",
+            "type": "array"
+          },
+          "shift_id": {
+            "format": "uuid",
+            "title": "Shift Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShiftStatus"
+          },
+          "why_es": {
+            "description": "Why it is in the list, in plain Spanish.",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Why Es",
+            "type": "string"
+          }
+        },
+        "required": [
+          "shift_id",
+          "location_id",
+          "business_date",
+          "status",
+          "opening_float",
+          "counted_cash",
+          "received",
+          "change_seq",
+          "can_act",
+          "why_es"
+        ],
+        "title": "ShiftReviewItem",
         "type": "object"
       },
       "ShiftStatus": {
@@ -12805,7 +13205,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -30146,7 +30546,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_SalesReviewItem_"
+                  "$ref": "#/components/schemas/Page_Annotated_Union_SalesReviewItem__ShiftReviewItem___FieldInfo_annotation_NoneType__required_True__discriminator__kind____"
                 }
               }
             },
@@ -30384,7 +30784,7 @@
                 }
               }
             },
-            "description": "The request does not match the contract."
+            "description": "`validation_error`: a shift's decision does not fit it (since v0.8)."
           },
           "426": {
             "content": {
@@ -30447,7 +30847,7 @@
     },
     "/v1/sales/review/{order_id}/clear": {
       "post": {
-        "description": "Approves the order as the person saw it (`change_seq`); its sales are then counted as it is now. The order's next flagged change is held again. Who may: owner, admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
+        "description": "Approves the order as the person saw it (`change_seq`); its sales are then counted as it is now. The order's next flagged change is held again. Since v0.8 a held cash shift (a `shift` row) is cleared here too: its id in the path and `shift` in the body, the float and count that stand (`422 validation_error` when they do not fit the shift, or an amount no device sent comes without a `reason`). Who may: owner, admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
         "operationId": "clear_held_sale",
         "parameters": [
           {
@@ -30558,7 +30958,7 @@
                 }
               }
             },
-            "description": "The request does not match the contract."
+            "description": "`validation_error`: a shift's decision does not fit it (since v0.8)."
           },
           "426": {
             "content": {

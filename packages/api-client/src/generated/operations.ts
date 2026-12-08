@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.7.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.8.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -105,6 +105,7 @@ import type {
   ModifierGroupUpdate,
   Order,
   PageAlert,
+  PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnotationNoneTypeRequiredTrueDiscriminatorKind,
   PageArea,
   PageCountSummary,
   PageDevice,
@@ -124,7 +125,6 @@ import type {
   PagePurchaseSummary,
   PageRecipe,
   PageRecurringExpense,
-  PageSalesReviewItem,
   PageShift,
   PageStaff,
   PageStation,
@@ -4295,7 +4295,7 @@ export type OperationTypes = {
     query: ListSalesReviewParams;
     body: never;
     headers: never;
-    response: PageSalesReviewItem;
+    response: PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnotationNoneTypeRequiredTrueDiscriminatorKind;
     error: ErrorResponse;
   };
   listShifts: {

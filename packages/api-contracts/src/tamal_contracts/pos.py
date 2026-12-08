@@ -370,7 +370,7 @@ class SyncFlag(StrEnum):
     shift_closed = "shift_closed"  # cash a closed shift's count could not have had
     clock_skew = "clock_skew"  # the device clock is far from the server's
     duplicate_folio = "duplicate_folio"  # another order of the location has this folio that day
-    sync_conflict = "sync_conflict"  # devices disagreed and the merged order needs a person
+    sync_conflict = "sync_conflict"  # devices disagreed: the merged order or shift needs a person
     identity_unverified = "identity_unverified"  # no proof that the person typed their PIN
 
 
@@ -538,6 +538,66 @@ class ShiftClose(Model):
     expected_cash: Cents = Field(description="As the device computed it; the server recomputes.")
     difference: Cents = Field(description="counted_cash - expected_cash.")
     note: Note | None = None
+    recount_reason: Note | None = Field(
+        default=None,
+        description="Set on a recount: the person who closed the shift, or one who may "
+        "reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says "
+        "why. A recount is a later close of the same shift; when "
+        "it stands is contract 03 section 5.1 rule 6 (since v0.8).",
+    )
+
+
+class ShiftOpening(Model):
+    """What opened a shift: the fields of `Shift` that are fixed at creation."""
+
+    device_id: UUID
+    opened_at: AwareDatetime
+    opened_by: UUID
+    opening_float: NonNegativeCents
+
+
+class ShiftReceived(Model):
+    """One opening or one close the server received for a shift (since v0.8, #293). Set by
+    the server: who pushed it and when, so a person can see both values when two devices
+    disagree. Exactly one of `opening` and `close`."""
+
+    device_id: UUID | None = Field(
+        description="The device whose push brought it. Null: received before v0.8, when the "
+        "server did not keep who pushed a close."
+    )
+    received_at: AwareDatetime = Field(description="The server's clock when it arrived.")
+    opening: ShiftOpening | None = None
+    close: ShiftClose | None = None
+
+    @model_validator(mode="after")
+    def _one_value(self) -> Self:
+        if (self.opening is None) == (self.close is None):
+            raise ValueError("a received value is an opening or a close, exactly one")
+        return self
+
+
+class ShiftResolution(Model):
+    """How a person cleared a shift's `sync_conflict` (contract 03 section 5.9, since v0.8):
+    the float and the count that stand. Set by the server."""
+
+    at: AwareDatetime = Field(description="The server's clock.")
+    by: UUID = Field(description="The person's account (user id), not a staff id.")
+    opening_float: NonNegativeCents
+    counted_cash: NonNegativeCents | None = Field(
+        description="Null: the shift was still open when it was cleared."
+    )
+    reason: Note | None = Field(
+        default=None,
+        description="Why, when the person entered an amount no device sent.",
+    )
+
+
+SHIFT_RECEIVED_PER_DEVICE = 2
+"""`Shift.received` keeps at most this many openings, and this many closes, from one device: its
+first and its latest (the server's clock). A newer one replaces the latest, never the first nor
+another device's, so a device that sends many values cannot push out another's. The number of
+devices is bounded by the devices paired at the location. A replaced value still raised
+`sync_conflict` when it arrived; sent again, it is new again."""
 
 
 class Shift(Model):
@@ -554,6 +614,16 @@ class Shift(Model):
     close: ShiftClose | None = None
     updated_at: AwareDatetime
     flags: list[SyncFlag] = []
+    received: list[ShiftReceived] = Field(
+        default=[],
+        description="The openings and closes the server received for this shift: from each "
+        "device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings "
+        "first, then by instant. Set by the server; ignored on push.",
+    )
+    resolution: ShiftResolution | None = Field(
+        default=None,
+        description="How a person cleared its `sync_conflict`. Set by the server; ignored on push.",
+    )
 
     @model_validator(mode="after")
     def _closed_has_close(self) -> Self:
@@ -631,9 +701,18 @@ class ShiftReport(Model):
     voids_amount: NonNegativeCents
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]
+    opening_float: NonNegativeCents = Field(
+        description="The float that stands (since v0.8): the resolution's, else the shift's. "
+        "While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has "
+        "every one a device sent."
+    )
     expected_cash: Cents = Field(
         description="opening float + cash payments (amount + tip) + cash in - cash out "
         "- withdrawals + corrections."
     )
-    counted_cash: NonNegativeCents | None = None
+    counted_cash: NonNegativeCents | None = Field(
+        default=None,
+        description="The count that stands (since v0.8): the resolution's; else, while held, "
+        "the kept close's; else the latest recount's, or the close's. Null: still open.",
+    )
     difference: Cents | None = None

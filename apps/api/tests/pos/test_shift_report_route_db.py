@@ -84,7 +84,10 @@ def test_the_server_answers_what_the_tablet_prints(day: Day) -> None:
     assert served.model_dump(exclude={"shift", "cash_movements"}) == printed.model_dump(
         exclude={"shift", "cash_movements"}
     )
-    assert served.shift.model_dump(exclude={"flags"}) == day.shift.model_dump(exclude={"flags"})
+    # `flags` and (v0.8) `received` are the server's: what it raised and what it received
+    server_side = {"flags", "received"}
+    assert served.shift.model_dump(exclude=server_side) == day.shift.model_dump(exclude=server_side)
+    assert [r.device_id for r in served.shift.received] == [day.centro, day.centro]
 
 
 def test_another_locations_payment_into_the_shift_is_in_no_number(day: Day) -> None:

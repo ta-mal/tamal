@@ -18,7 +18,44 @@ from tamal_contracts.pos import (
     Payment,
     PaymentMethod,
     Shift,
+    ShiftClose,
+    SyncFlag,
 )
+from tamal_pos_core.shift_values import arrival
+
+
+def standing_float(shift: Shift) -> int:
+    """The opening float that stands (contract 03 section 5.1 rule 6, v0.8): a person's
+    resolution, else the kept opening's. A held shift keeps its last resolution's."""
+    return shift.opening_float if shift.resolution is None else shift.resolution.opening_float
+
+
+def recounts_of(shift: Shift) -> list[ShiftClose]:
+    """The recounts the server received after the kept close, in the order the server
+    received them (its clock, not the devices'), latest last."""
+    if shift.close is None:
+        return []
+    kept = shift.close
+    found = [
+        r
+        for r in shift.received
+        if r.close is not None and r.close.recount_reason is not None and r.close.at > kept.at
+    ]
+    return [r.close for r in sorted(found, key=arrival) if r.close is not None]
+
+
+def standing_count(shift: Shift) -> int | None:
+    """The count that stands: a resolution's count; else, while the shift is held
+    (`sync_conflict`), the kept close's; else the latest recount's, or the close's. A recount
+    that did not qualify held the shift when it arrived (`merge.merge_shift`), so every recount
+    of a shift that is not held, and never resolved with a count, stands."""
+    resolution = shift.resolution
+    if resolution is not None and resolution.counted_cash is not None:
+        return resolution.counted_cash
+    if shift.close is None:
+        return None
+    recounts = [] if SyncFlag.sync_conflict in shift.flags else recounts_of(shift)
+    return (recounts[-1] if recounts else shift.close).counted_cash
 
 
 def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
@@ -47,7 +84,7 @@ def expected_cash_of(
         if movement.shift_id == shift.id:
             by_kind[movement.kind] += movement.amount
     return expected_cash(
-        shift.opening_float,
+        standing_float(shift),
         cash,
         by_kind[CashMovementKind.cash_in],
         by_kind[CashMovementKind.cash_out],

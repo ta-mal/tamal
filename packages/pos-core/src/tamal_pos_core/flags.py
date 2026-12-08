@@ -8,6 +8,8 @@ There are two kinds, and a flag is always of one kind:
 - A flag that describes the document as the server stores it after the merge: an unknown
   item, a missing permission, a conflict. It is worked out again on every push, so it goes
   away when the document is right again, and it does not depend on who arrived first.
+  One exception: `sync_conflict` on a shift stays until a person clears it (`merge.merge_shift`,
+  `shift_values`, #293): sending the kept value again does not settle which one is right.
 """
 
 import datetime as dt
