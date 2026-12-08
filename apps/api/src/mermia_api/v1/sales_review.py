@@ -23,7 +23,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, BackgroundTasks, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -41,7 +41,7 @@ from .errors import ApiError, not_found, unavailable
 from .pages import CursorParam, Limit
 from .sales_review_data import Refused
 from .sales_review_data import rule_refusal as _rule_refusal
-from .session import Session, UserSession
+from .session import Session, UserSession, db_url
 from .writes import IdempotencyKey, audit, idempotent
 
 log = logging.getLogger(__name__)
@@ -57,7 +57,6 @@ NOT_INFORMATIONAL_ES = "Esta venta no se marca como vista: hay que revisarla. Ac
 HELD_IN_RANGE_ES = (
     "Hay ventas en revisión en los días que volverían a Soft Restaurant. Revísalas primero."
 )
-TOO_MANY_ES = "Ese cambio mueve demasiadas ventas de una vez: elige una fecha más cercana."
 
 
 def sr_sales_es(until: dt.date | None) -> str:
@@ -319,7 +318,12 @@ def get_cutover(location_id: UUID, s_: UserSession) -> s.LocationCutover:
     responses=_ERRORS,
     **perm(P.reports_read),
 )
-def set_cutover(location_id: UUID, body: s.CutoverUpdate, s_: UserSession) -> JSONResponse:
+def set_cutover(
+    location_id: UUID, body: s.CutoverUpdate, s_: UserSession, tasks: BackgroundTasks
+) -> JSONResponse:
+    """The date, its audit row and the days it moves commit with the request (TM-314); those
+    days are re-counted in short chunks after the answer, on a connection of their own, and
+    count as missing days until then (the hourly job finishes a re-count that did not)."""
     s_.require(P.reports_read)
     if location_id not in _scope(s_):
         raise not_found("location")
@@ -335,6 +339,8 @@ def set_cutover(location_id: UUID, body: s.CutoverUpdate, s_: UserSession) -> JS
             )
         with _backend(s_):
             read = _set(s_, who, location_id, body.cutover_date)
+        # TODO: #394 say in the answer that the location's days are being re-counted
+        tasks.add_task(sales_approvals.finish_cutover_after, db_url(), who.tenant_id, location_id)
         return JSONResponse(read.model_dump(mode="json"))
 
     return _answer(s_, run)
@@ -361,9 +367,6 @@ def _set(s_: Session, who: data.Who, location_id: UUID, day: dt.date | None) -> 
     if done.code == "held_orders":
         raise Refused(_conflict(ErrorCode.held_sales_in_range, "a day that would go back to SR "
                                 "has a held sale", HELD_IN_RANGE_ES), None)  # fmt: skip
-    if done.code == "too_many_orders":
-        raise Refused(_conflict(ErrorCode.too_many_orders, "the move would re-count too many "
-                                "orders at once", TOO_MANY_ES), None)  # fmt: skip
     if done.code not in ("set", "unchanged"):
         raise RuntimeError(f"unexpected answer from the database: {done.code}")
     if (

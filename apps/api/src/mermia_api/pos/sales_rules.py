@@ -357,8 +357,11 @@ def one_date(conn: Conn, sql: str, tenant_id: UUID, location_id: UUID) -> dt.dat
 def start_on_pairing(conn: Conn, tenant_id: UUID, location_id: UUID) -> dt.date | None:
     """Under `autostart`, called in the pairing's transaction as the backend: the location's
     POS sales count from its first pairing day, unless a date is already there, the location
-    already stored POS orders (a person moves the date then: the move re-projects them), or SR
-    sales are loaded on that day or later. Answers the date it wrote, with an audit row."""
+    already stored POS orders (a person moves the date then: the move re-counts them), or SR
+    sales are loaded on that day or later. Answers the date it wrote, with an audit row. Like a
+    person's move (TM-314) it writes the date in this transaction and re-counts nothing in it:
+    the pairing route runs `sales_approvals.finish_cutover_after` once it commits (with no
+    stored order there is nothing of its own to re-count; a re-count left pending is finished)."""
     if NO_DATE is not NoDate.autostart:
         return None
     # The locks `app.pos_sales_set_cutover` takes, in its order: the location's cut-over lock

@@ -160,6 +160,9 @@ def qr(db_url: str) -> Iterator[Pairing]:
             rig.admin.execute(
                 "delete from public.pos_sales_cutover where location_id = %s", (POLANCO,)
             )
+            rig.admin.execute(
+                "delete from public.pos_sales_cutover_pending where location_id = %s", (POLANCO,)
+            )
             rig.admin.execute("set session_replication_role = origin")
 
 
@@ -199,3 +202,22 @@ def test_autostart_pairing_the_first_tablet_starts_counting(
     _pair(qr, "centro")  # Centro already stored POS orders: a person picks its date
     assert qr.one("select count(*) from public.pos_sales_cutover where location_id = %s",
                   (CENTRO,)) == 0  # fmt: skip
+
+
+def test_autostart_pairing_finishes_the_locations_re_count_after_its_commit(
+    qr: Pairing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pairing's date goes the way a person's move goes (TM-314): the date commits, then
+    the location's pending re-count runs on its own connection. Here a removed date's re-count
+    was left pending (a failed chunk) and keeps SR batches of those days out until it is done."""
+    _rule(monkeypatch, no_date=NoDate.autostart)
+    qr.admin.execute(
+        """insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
+           values (%s, %s, %s, %s)""",
+        (TENANT, POLANCO, dt.date(2027, 1, 4), dt.date(2027, 1, 10)),
+    )
+    _pair(qr, "polanco")
+    assert qr.one("select count(*) from public.pos_sales_cutover where location_id = %s",
+                  (POLANCO,)) == 1  # fmt: skip
+    assert qr.one("select count(*) from public.pos_sales_cutover_pending where location_id = %s",
+                  (POLANCO,)) == 0, "the re-count was left for the hourly job"  # fmt: skip

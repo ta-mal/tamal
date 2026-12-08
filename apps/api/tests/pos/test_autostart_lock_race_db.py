@@ -32,7 +32,7 @@ Conn = psycopg.Connection[Any]
 
 PAIRED = dt.datetime(2027, 3, 1, 18, tzinfo=dt.UTC)  # noon in Mexico: after the seed's SR days
 CHOSEN = dt.date(2027, 4, 1)
-SET_DATE = "select app.pos_sales_set_cutover(%s, %s, %s, %s, 2000)"
+SET_DATE = "select app.pos_sales_set_cutover(%s, %s, %s, %s)"
 POLLS, STEP_S, RESULT_TIMEOUT_S = 100, 0.1, 60
 
 

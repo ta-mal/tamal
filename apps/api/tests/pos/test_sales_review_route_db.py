@@ -14,9 +14,8 @@ from uuid import uuid4
 
 import pytest
 from review_rig import CUTOVERS, DAY, IVAN, LUPITA, OWNER, REVIEW, Review, error, review
-from sales_rig import found, gap, on, paid_order, ticket
+from sales_rig import found, gap, ticket
 
-from mermia_api.pos import sales_approvals
 from tamal_contracts import sales_review as s
 from tamal_contracts.common import Page
 
@@ -198,25 +197,3 @@ def test_a_held_sale_in_the_days_going_back_to_sr_blocks_the_move(review: Review
         "Hay ventas en revisión en los días que volverían a Soft Restaurant. Revísalas primero.",
     )
     assert gap(review.rig, order.id) == "held: identity_unverified"
-
-
-def test_a_move_that_recounts_too_many_orders_is_refused(
-    review: Review, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    rig = review.rig
-    tablet = rig.device()
-    rig.prove = True
-    rig.push(tablet, orders=[paid_order(rig, tablet, rig.person("cashier"), on(DAY), 2800)])
-    monkeypatch.setattr(sales_approvals, "MAX_REPROJECT_ORDERS", 0)
-    here = rig.here
-    later = review.put_date(OWNER, here, DAY + dt.timedelta(days=1))
-    assert error(later) == (
-        409,
-        "too_many_orders",
-        "Ese cambio mueve demasiadas ventas de una vez: elige una fecha más cercana.",
-    )
-    [(actor, after)] = review.audit("pos_sales.cutover_refused", here)
-    assert (actor, after["reason"], after["max_orders"]) == (OWNER, "too_many_orders", 0)
-    assert review.one(
-        "select cutover_date from public.pos_sales_cutover where location_id = %s", here
-    ) == dt.date(2026, 10, 12)
