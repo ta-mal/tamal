@@ -26,7 +26,9 @@ the reports until something re-projects it. This job does, for every tenant:
 Entry points: `heal(conn)` on an open service-role connection with no transaction open, and
 `run_job(db_url)`, the scheduled run (`mermia_api.hourly`), on its own connection as
 service_role, one run at a time (a session advisory lock: it needs a direct or session-mode URL,
-not the transaction pooler). CLI, exit 0 done or skipped, 1 a tenant failed, 2 bad arguments:
+not the transaction pooler). Both end after the location-day in progress once their stop event is
+set (the service shuts down, #355). CLI, exit 0 done or skipped, 1 a tenant failed, 2 bad
+arguments:
 
     uv run python -m mermia_api.pos.reproject_job [--today YYYY-MM-DD]
 """
@@ -38,6 +40,7 @@ import datetime as dt
 import logging
 import os
 import sys
+import threading
 import time
 from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
@@ -100,16 +103,21 @@ def heal(
     only: Collection[UUID] | None = None,
     today: dt.date | None = None,
     max_location_days: int = MAX_LOCATION_DAYS,
+    stop: threading.Event | None = None,
 ) -> HealResult:
     """Heal every tenant's facts (`only` narrows the tenants). `today` replaces every location's
-    business today (`app.today`), as in tests or a rerun."""
+    business today (`app.today`), as in tests or a rerun. Once `stop` is set (the service shuts
+    down), the run ends after the location-day in progress: the rest count as deferred, and the
+    tenants not reached are left out of the result."""
     if max_location_days < 1:
         raise ValueError("max_location_days must be at least 1")
     tenants: dict[UUID, TenantHeal] = {}
     failed: dict[UUID, str] = {}
     for tenant in _tenants(conn, only):
+        if stop is not None and stop.is_set():
+            break
         try:
-            tenants[tenant] = _heal_tenant(conn, tenant, today, max_location_days)
+            tenants[tenant] = _heal_tenant(conn, tenant, today, max_location_days, stop)
         except Exception as error:  # one tenant's failure must not stop the others
             if conn.broken or conn.closed:
                 raise
@@ -118,9 +126,11 @@ def heal(
     return HealResult(tenants=tenants, failed=failed)
 
 
-def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> TenantHeal:
-    # TODO: #353 the list runs without app.today, so --today pins only the re-project.
-    listed = sales_reproject.gaps(conn, tenant)
+def _heal_tenant(
+    conn: Conn, tenant: UUID, today: dt.date | None, cap: int, stop: threading.Event | None
+) -> TenantHeal:
+    with _transaction(conn, today):  # the list reads under the same date as the re-project
+        listed = sales_reproject.gaps_in(conn, tenant)
     days: dict[Day, list[Gap]] = {}
     for row in listed:
         if heals(row.reason):
@@ -128,9 +138,13 @@ def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> T
     skipped = len(listed) - sum(len(rows) for rows in days.values())
     # TODO: #351 newest first plus the cap can starve older days that never heal; rotate.
     order = sorted(days, key=lambda d: (d[1], d[0]), reverse=True)  # newest first
-    still: dict[UUID, str] = {g.order_id: g.reason for d in order[cap:] for g in days[d]}
+    reached = min(cap, len(order))  # location-days this run gets to; the rest are deferred
+    still: dict[UUID, str] = {}
     done = healed = busy = failed = 0
-    for location, day in order[:cap]:
+    for n, (location, day) in enumerate(order[:cap]):
+        if stop is not None and stop.is_set():  # the service shuts down: the rest wait (#355)
+            reached = n
+            break
         rows = days[(location, day)]
         try:
             # TODO: #352 no time limit on this hold of the sync lock; cap orders per transaction.
@@ -139,7 +153,9 @@ def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> T
                     busy += 1
                     still.update({g.order_id: g.reason for g in rows})
                     continue
-                sales_reproject.reproject_in(conn, tenant, location_id=location, days=(day, day))
+                sales_reproject.reproject_in(
+                    conn, tenant, location_id=location, days=(day, day), held_level=logging.INFO
+                )
                 after = _listed(conn, tenant, location, day)
         except Exception as error:  # one bad location-day must not block the tenant's others
             if conn.broken or conn.closed:
@@ -162,6 +178,7 @@ def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> T
                 still[g.order_id] = now
             else:  # now waits for a date, a person or the order (e.g. the date moved meanwhile)
                 skipped += 1
+    still.update({g.order_id: g.reason for d in order[reached:] for g in days[d]})
     stuck = _stuck(conn, tenant, today, [o for o, why in still.items() if why in ALERTED])
     run = TenantHeal(
         location_days=done,
@@ -169,7 +186,7 @@ def _heal_tenant(conn: Conn, tenant: UUID, today: dt.date | None, cap: int) -> T
         stayed=len(still),
         skipped=skipped,
         busy=busy,
-        deferred=max(0, len(order) - cap),
+        deferred=len(order) - reached,
         failed=failed,
         stuck=stuck,
     )
@@ -241,10 +258,13 @@ def _transaction(conn: Conn, today: dt.date | None) -> Iterator[None]:
 # --- entry point and CLI ------------------------------------------------------------------------
 
 
-def run_job(db_url: str, *, today: dt.date | None = None) -> HealResult | None:
+def run_job(
+    db_url: str, stop: threading.Event | None = None, *, today: dt.date | None = None
+) -> HealResult | None:
     """The scheduled run: every tenant, one run at a time. None when another run holds the job
-    lock. Raises ServiceRoleError when the session cannot become service_role, and psycopg errors
-    when the database cannot be reached or the connection breaks."""
+    lock. `stop` is the hourly thread's (`heal`'s). Raises ServiceRoleError when the session
+    cannot become service_role, and psycopg errors when the database cannot be reached or the
+    connection breaks."""
     start = time.perf_counter()
     with psycopg.connect(db_url, autocommit=False) as conn:
         try:
@@ -260,7 +280,7 @@ def run_job(db_url: str, *, today: dt.date | None = None) -> HealResult | None:
         if not (row and row[0]):
             log.warning("another pos sales re-project holds the job lock; skipping this run")
             return None
-        result = heal(conn, today=today)
+        result = heal(conn, today=today, stop=stop)
     log.info(
         "pos sales re-project on %s: %d tenants (%d failed), %d location-days, %d healed,"
         " %d stayed, %d stuck, %d busy, %d deferred, %d failed days, %.1fs",

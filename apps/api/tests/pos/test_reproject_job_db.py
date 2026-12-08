@@ -12,6 +12,7 @@ ERROR.
 
 import datetime as dt
 import logging
+import threading
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -249,6 +250,71 @@ def test_a_held_order_stays_held_when_a_refused_one_on_its_day_is_healed(
     assert result.failed == {}
     assert gap(rig, refused.id) is None
     assert gap(rig, held.id) == "held: permission_missing"
+
+
+def test_an_order_that_stays_held_is_logged_at_info_by_the_job_not_warned_every_hour(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _refused(rig, monkeypatch, DAY)  # puts DAY on the job's list
+    held = _held(rig, DAY)  # re-projected with its day, and still held after
+    caplog.set_level(logging.INFO, logger=sales_reproject.__name__)
+    caplog.clear()
+
+    reproject_job.heal(rig.conn, only=[rig.tenant])
+
+    lines = [
+        r.levelno
+        for r in caplog.records
+        if r.name == sales_reproject.__name__ and str(held.id) in r.getMessage()
+    ]
+    assert lines == [logging.INFO]  # the job runs hourly: a WARNING would repeat every hour
+    assert gap(rig, held.id) == "held: permission_missing"
+
+
+def test_a_stop_request_ends_the_run_between_location_days(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    older = _refused(rig, monkeypatch, DAY - dt.timedelta(days=2))
+    newer = _refused(rig, monkeypatch, DAY)
+    stop = threading.Event()
+    visits = _spy(monkeypatch)
+    real = sales_reproject.reproject_in
+
+    def then_stop(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
+        stop.set()  # the service shuts down while the first location-day runs
+        return real(conn, tenant_id, **kwargs)
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", then_stop)
+
+    result = reproject_job.heal(rig.conn, only=[rig.tenant], stop=stop)
+
+    run = result.tenants[rig.tenant]
+    assert _mine(visits, rig, {DAY, DAY - dt.timedelta(days=2)}) == [(rig.here, (DAY, DAY))]
+    assert (gap(rig, newer.id), gap(rig, older.id)) == (None, "refused")  # left for the next run
+    assert run.location_days == 1 and run.deferred >= 1 and run.failed == 0
+
+
+def test_a_given_today_pins_the_reconcile_list_as_well_as_the_re_project(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused = _refused(rig, monkeypatch, DAY)
+    pinned = dt.date(2027, 7, 1)  # not the session's app.today (2027-06-30, the sales_day fixture)
+    seen: list[str | None] = []
+    real = getattr(sales_reproject, "gaps_in", None)
+
+    def spy(conn: Any, tenant_id: UUID, **kwargs: Any) -> list[sales_reproject.Gap]:
+        row = conn.execute("select current_setting('app.today', true)").fetchone()
+        seen.append(None if row is None else row[0])
+        assert real is not None
+        listed: list[sales_reproject.Gap] = real(conn, tenant_id, **kwargs)
+        return listed
+
+    monkeypatch.setattr(sales_reproject, "gaps_in", spy, raising=False)
+
+    reproject_job.heal(rig.conn, only=[rig.tenant], today=pinned)
+
+    assert seen == [pinned.isoformat()]  # the list read under the same date as the re-project
+    assert gap(rig, refused.id) is None
 
 
 def test_a_python_error_on_one_location_day_does_not_block_the_others(
