@@ -4,7 +4,7 @@ Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-cont
 
 ## Now
 
-Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); a push has a time cap and runs one at a time per tablet (#329); closed orders reach the sales facts, with gaps, a reconcile, a re-project, holds a manager clears and a cut-over date per location (TM-291); no route clears a hold or sets the date yet (#312), and who may do either is open (below); `ingredient_effects`, the reset-clock and the late-fact questions are open.
+Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); a push has a time cap and runs one at a time per tablet (#329); closed orders reach the sales facts, with gaps, a reconcile, a re-project, holds a manager clears and a cut-over date per location (TM-291); no route clears a hold or sets the date yet (#312), and who may do either is open (below); `ingredient_effects`, the reset-clock, the late-fact and the settings pick-list and owner (#305) questions are open; the IVA 16 % settings default was decided on 2026-12-07.
 
 - 2026-12-07: on main: the merge engine (`tamal_pos_core`, in #278); snapshot and pull data layer (#284, 2026-12-04); pulls that catch dated price changes and archived modifier groups (#297, 2026-12-05); push apply data layer (#290, 2026-12-05); deadlock retry on `apply_pending_change` (#298, 2026-12-04).
 - 2026-12-07: on main with #307 (TM-161, TM-162): the three routes behind the device token, with whole documents; 401, 404, 409, 413, 426 and 503 mapped as contract 03 section 2 says; the server secret and the real `ProofKeySource` (#141's half of #295); a cap on POS database connections; names over 120 characters refused at write.
@@ -45,6 +45,10 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Recommendation: (a); it can take (b)'s `can_approve` entries later. Decides: ERMO, before the pilot. The back-office route is #312.
 - 2026-12-08: TM-291 lands with today's rule (owner, admin or manager do both), because no route calls `app.pos_sales_clear_hold` or `app.pos_sales_set_cutover` yet. ERMO's answer is applied in #312, before any route exposes either function.
 
+### 2026-12-08 · Who saves a tenant's POS settings, and do unsaved settings carry pick lists?
+
+- ERMO decided on 2026-12-07 that unsaved settings keep IVA 16 % (entry "Unsaved POS settings keep IVA 16 %" below). Two parts of #305 are still open: (1) who builds `PATCH /v1/settings` and the onboarding step that saves the settings (#152 looks like Arturo's; the pairing gate on unsaved settings is ours); (2) whether unsaved settings should carry starter void, discount, cash and waste reasons instead of empty lists. Decides: ERMO for (2); ERMO with Arturo for (1). Discussed: issue #305.
+
 ## Decisions
 
 ### 2026-12-07 · Flagged changes hold the sales facts at their last clean version
@@ -58,9 +62,9 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 ### 2026-12-07 · Unsaved POS settings keep IVA 16 %
 
 - Status: active
-- Decided by: ERMO (in chat, recorded by his agent), 2026-12-07: "Settings default: keep default", option (a) of the open question "What a device gets when its tenant never saved POS settings" (removed with this entry)
-- Why: onboarding will save a tenant's full POS settings (#305), so the fallback only covers a tenant that pairs before that step exists.
-- What it means: a tenant with no saved settings keeps getting IVA 16 % and empty pick lists, with the server's warning, as in the entry "Unsaved POS settings fall back to IVA 16 %, provisionally" below, now no longer provisional. No code change. Onboarding saves the full settings (#305).
+- Decided by: ERMO (in chat, recorded by his agent), 2026-12-07: "Settings default: keep default", option (a) of the open question "What a device gets when its tenant never saved POS settings" (removed with this entry). He decided the IVA 16 % fallback only. Not decided by him, still open: whether the fallback should also carry starter pick lists (open question "Who saves a tenant's POS settings, and do unsaved settings carry pick lists?" above).
+- Why (his agent's reading, not his words): onboarding will save a tenant's full POS settings (#305), so the fallback only covers a tenant that pairs before that step exists.
+- What it means: a tenant with no saved settings keeps getting IVA 16 %, with the server's warning, as in the entry "Unsaved POS settings fall back to IVA 16 %, provisionally" below, now no longer provisional for the tax rate. Its pick lists stay empty as today (so a cashier cannot void or discount) until the open question above is answered. No code change.
 - Links: `apps/api/src/mermia_api/pos/documents.py` (`_SETTINGS_DEFAULTS`), issue #305, PR #307.
 
 ### 2026-12-07 · No POS sale is lost to the sales facts: gaps, a reconcile and a re-project
