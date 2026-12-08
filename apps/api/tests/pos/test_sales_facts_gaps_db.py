@@ -5,7 +5,8 @@ When the facts of a stored order are refused, held or incomplete, the order gets
 and every closed order whose facts are missing or stale, and `sales_reproject.reproject` rebuilds
 the facts of one order, a location-day or a range from the stored orders, writing nothing when
 they already match. The facts are projected only for business dates inside the location's window:
-its first pairing minus 1 day to its business today plus 1 day.
+the day its first device was created minus 1 day to its business today plus 1 day (a re-pair
+never moves it).
 """
 
 import datetime as dt
@@ -108,9 +109,10 @@ def test_the_reconcile_finds_missing_and_stale_facts_and_a_range_re_project_rest
 
 
 def _first_day(rig: Rig) -> dt.date:
-    """The first business date the location's facts take: its first pairing, minus 1 day."""
+    """The first business date the location's facts take: its first device's creation, minus 1
+    day."""
     row = rig.conn.execute(
-        """select (min(d.paired_at) at time zone l.timezone)::date - 1
+        """select (min(d.created_at) at time zone l.timezone)::date - 1
            from public.pos_device d join public.location l on l.id = d.location_id
            where d.tenant_id = %s and d.location_id = %s group by l.timezone""",
         (rig.tenant, rig.here),
@@ -134,6 +136,48 @@ def test_no_facts_before_the_locations_first_pairing_minus_one_day(rig: Rig) -> 
     assert rig.stored(before.id) is not None  # the order is kept
     assert ticket(rig, before.id) is None
     assert (gap(rig, inside.id), gap(rig, before.id)) == (None, "out_of_window")
+
+
+def test_a_re_pair_does_not_move_the_window(rig: Rig) -> None:
+    # main's TODO: #291 (20261208160000_device_admin.sql): a re-pair sets paired_at to now(), and
+    # a window read from paired_at would then hold every earlier sale as out_of_window.
+    tablet = rig.device()
+    cashier = rig.person("cashier")
+    first = _first_day(rig)
+    before_re_pair = paid_order(rig, tablet, cashier, on(first), 2800)
+    rig.push(tablet, orders=[before_re_pair])
+    assert gap(rig, before_re_pair.id) is None
+
+    # what app.pair_device writes on a re-pair, for every device of the location (the seed's too),
+    # at a pinned instant later than every sale here; the seed's devices get their own back after
+    seed = rig.conn.execute(
+        "select id, paired_at from public.pos_device where location_id = %s and id <> all(%s)",
+        (rig.here, rig.devices),
+    ).fetchall()
+    rig.conn.execute(
+        "update public.pos_device set revoked_at = null, paired_at = %s where location_id = %s",
+        (on(SALES_TODAY), rig.here),
+    )
+    rig.conn.commit()
+    try:
+        after_re_pair = paid_order(rig, tablet, cashier, on(first), 4500)
+        rig.push(tablet, orders=[after_re_pair])
+
+        assert _first_day(rig) == first
+        assert found(rig, after_re_pair.id)["business_date"] == str(first)
+        done = sales_reproject.reproject(
+            rig.conn, rig.tenant, location_id=rig.here, days=(first, first)
+        )
+        assert (done.orders, done.held) == (2, {})
+        assert found(rig, before_re_pair.id)["total"] == 2800
+        assert (gap(rig, before_re_pair.id), gap(rig, after_re_pair.id)) == (None, None)
+    finally:
+        rig.conn.rollback()
+        for device_id, paired_at in seed:
+            rig.conn.execute(
+                "update public.pos_device set paired_at = %s where id = %s", (paired_at, device_id)
+            )
+        rig.conn.commit()
 
 
 def test_no_facts_after_the_locations_today_plus_one_day_until_that_day_comes(rig: Rig) -> None:

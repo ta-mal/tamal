@@ -30,6 +30,7 @@ all their agents read it before starting and update it in the same PR as the cod
 | Contracts and API | [contracts-api.md](contracts-api.md) | Arturo (API platform); Guillermo for `/v1/pos/*` |
 | POS sync | [pos-sync.md](pos-sync.md) | Guillermo |
 | POS auth and pairing | [pos-auth-pairing.md](pos-auth-pairing.md) | Guillermo |
+| Go-live checklist (POS tablets, pilot) | [go-live.md](go-live.md) | Guillermo |
 | Data model | [data-model.md](data-model.md) | both (POS tables Guillermo, ERP tables Arturo) |
 | Money | [money.md](money.md) | both |
 | Invoices and CFDI | [invoices-cfdi.md](invoices-cfdi.md) | Arturo (ERP purchasing, CFDI import #202); Guillermo (parked MR-36 parser) |

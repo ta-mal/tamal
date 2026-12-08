@@ -1,4 +1,4 @@
--- TM-291. Layer: sales facts of POS orders (supabase/migrations/20261208090000_pos_sales_facts.sql).
+-- TM-291. Layer: sales facts of POS orders (supabase/migrations/20261208200000_pos_sales_facts.sql).
 -- Here: who may run the functions, the stable ids, the one source and the one live batch per
 -- location and day, and the refusal of an order that is not the device's location's. What an
 -- order becomes, re-pushes, late facts and convergence are Python's
@@ -12,13 +12,13 @@ insert into public.location (tenant_id, id, name, timezone) values
   ('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a1', 'Uno', 'America/Mexico_City'),
   ('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a2', 'Dos', 'America/Mexico_City');
 insert into public.app_user (id, name) values ('f5000000-0000-7000-8000-00000000000e', 'Gerente');
-insert into public.pos_device (id, tenant_id, location_id, name, platform, app_version, folio_prefix, token_hash, paired_by, paired_at) values
+insert into public.pos_device (id, tenant_id, location_id, name, platform, app_version, folio_prefix, token_hash, paired_by, paired_at, created_at) values
   ('f5000000-0000-7000-8000-0000000000d1', 'f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a1',
    'Caja 1', 'ios', '1.0.0', 'A', encode(sha256('sales d1'::bytea), 'hex'), 'f5000000-0000-7000-8000-00000000000e',
-   '2026-12-01T03:00:00Z'),  -- 2026-11-30 21:00 in Mexico City: the location's first pairing
+   '2026-12-01T03:00:00Z', '2026-12-01T03:00:00Z'),  -- 2026-11-30 21:00 in Mexico City: the location's first device
   ('f5000000-0000-7000-8000-0000000000d2', 'f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a1',
    'Caja 2', 'ios', '1.0.0', 'B', encode(sha256('sales d2'::bytea), 'hex'), 'f5000000-0000-7000-8000-00000000000e',
-   '2026-12-05T18:00:00Z');
+   '2026-12-05T18:00:00Z', '2026-12-05T18:00:00Z');
 
 -- Who may run what: the backend runs the five entry points; a session runs none.
 select ok(not exists (
@@ -48,12 +48,20 @@ select ok(not has_table_privilege('authenticated', 'public.pos_sales_gap', 'sele
           and not has_table_privilege('anon', 'public.pos_sales_gap', 'select'),
           'no session reads the gaps');
 
--- The window: first pairing (in the location's time zone) minus 1 day, to business today plus 1.
+-- The window: the day the first device was created (in the location's time zone) minus 1 day, to
+-- business today plus 1.
 set local app.today = '2026-12-10';
 select results_eq(
   $$select first_day, last_day from app.pos_sales_window('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a1')$$,
   $$values ('2026-11-29'::date, '2026-12-11'::date)$$,
-  'the window runs from the first pairing minus 1 day to today plus 1 day');
+  'the window runs from the first device minus 1 day to today plus 1 day');
+-- A re-pair (app.pair_device sets paired_at to now()) does not move it: created_at never moves.
+update public.pos_device set paired_at = '2026-12-09T18:00:00Z'
+where id in ('f5000000-0000-7000-8000-0000000000d1', 'f5000000-0000-7000-8000-0000000000d2');
+select results_eq(
+  $$select first_day, last_day from app.pos_sales_window('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a1')$$,
+  $$values ('2026-11-29'::date, '2026-12-11'::date)$$,
+  'a re-pair of every device of the location does not move the window');
 select results_eq(
   $$select first_day, last_day from app.pos_sales_window('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a2')$$,
   $$values (null::date, '2026-12-11'::date)$$,

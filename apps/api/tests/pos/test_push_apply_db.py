@@ -247,6 +247,12 @@ def test_an_unknown_or_unpaired_device_writes_nothing(rig: Rig) -> None:
     tablet = rig.device()
     with pytest.raises(UnknownDevice):
         rig.push(uuid4(), orders=[rig.order(tablet, waiter)], location=rig.here)
+    # TM-159: a token the device no longer has (un-paired and paired again since the lookup)
+    paired_with = rig.token_hashes[tablet]
+    rig.token_hashes[tablet] = "0" * 64
+    with pytest.raises(UnknownDevice):
+        rig.push(tablet, orders=[rig.order(tablet, waiter)], location=rig.here)
+    rig.token_hashes[tablet] = paired_with
     rig.conn.execute("update public.pos_device set revoked_at = now() where id = %s", (tablet,))
     rig.conn.commit()
     order = rig.order(tablet, waiter)

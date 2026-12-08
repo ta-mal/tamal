@@ -262,6 +262,10 @@ TIMED_OUT = (
     'connection failed: connection to server at "10.0.0.1", port 5432 failed: timeout expired'
 )
 WRONG_PASSWORD = 'connection failed: FATAL:  password authentication failed for user "nobody"'
+AT = 'connection failed: connection to server at "db.internal.example" (10.9.8.7), port 6543 '
+AT += "failed: "
+"""How libpq starts a connect failure: the host, quoted, and its address in brackets."""
+CLOSED = "server closed the connection unexpectedly\n\tThis probably means the server terminated"
 
 TRANSIENT = [
     psycopg.OperationalError(REFUSED),
@@ -270,6 +274,17 @@ TRANSIENT = [
     psycopg.OperationalError("FATAL:  remaining connection slots are reserved"),
     psycopg.errors.AdminShutdown("terminating connection due to administrator command"),
     psycopg.errors.CannotConnectNow("the database system is shutting down"),
+    # TM-309: crash recovery, a connection dropped while it opened, a full Supavisor pooler
+    psycopg.OperationalError(f"{AT}FATAL:  the database system is in recovery mode"),
+    psycopg.OperationalError(f"{AT}FATAL:  the database system is not yet accepting connections"),
+    psycopg.OperationalError(f"{AT}FATAL:  the database system is not accepting connections"),
+    psycopg.OperationalError(f"{AT}{CLOSED}"),
+    psycopg.OperationalError(
+        f"{AT}FATAL:  (EMAXCONNSESSION) max clients reached in session mode - max clients are "
+        "limited to pool_size: 15"
+    ),
+    psycopg.OperationalError(f"{AT}FATAL:  (EMAXCONN) max client connections reached, limit: 200"),
+    psycopg.OperationalError(f"{AT}FATAL:  Max client connections reached"),
 ]
 MISCONFIGURED = [
     psycopg.errors.InvalidPassword("password authentication failed"),
@@ -383,3 +398,61 @@ def test_a_login_or_configuration_failure_is_the_contract_500_logged_as_an_error
     assert PASSWORD not in logged
     assert DSN not in logged
     assert "db.internal.example" not in logged
+
+
+# TM-309: one log line per failure, which says what failed without naming the host or the user.
+CAUSES = [
+    (psycopg.OperationalError(WRONG_PASSWORD), logging.ERROR, "password authentication failed"),
+    (
+        psycopg.OperationalError(f'{AT}FATAL:  database "none" does not exist'),
+        logging.ERROR,
+        "does not exist",
+    ),
+    (
+        psycopg.OperationalError(
+            f"{AT}FATAL:  (EMAXCONN) max client connections reached, limit: 2"
+        ),
+        logging.WARNING,
+        "max client connections reached",
+    ),
+    (
+        psycopg.OperationalError(f"{AT}FATAL:  the database system is in recovery mode"),
+        logging.WARNING,
+        "in recovery mode",
+    ),
+]
+
+
+@pytest.mark.parametrize(("error", "level", "cause"), CAUSES, ids=[c[2] for c in CAUSES])
+def test_the_one_log_line_names_the_cause_and_not_the_host_or_user(
+    database_down: DatabaseDown,
+    caplog: pytest.LogCaptureFixture,
+    error: BaseException,
+    level: int,
+    cause: str,
+) -> None:
+    database_down.set(error)
+    with caplog.at_level(logging.DEBUG), TestClient(app) as c:
+        _send(c, PUSH)
+    lines = [r for r in caplog.records if r.name == pos_device.__name__]
+    assert [r.levelno for r in lines] == [level], "one line per failure"
+    assert lines[0].exc_info is None, "no traceback: it repeats the message, host and all"
+    logged = caplog.text
+    assert cause in logged, "on-call can tell a bad password from a full pooler"
+    for secret in ("db.internal.example", "10.9.8.7", '"nobody"', '"none"', PASSWORD):
+        assert secret not in logged
+
+
+@pytest.mark.parametrize(
+    "error",
+    [psycopg.ProgrammingError('invalid URI query parameter: "bogus"'), RuntimeError("bogus")],
+    ids=["url", "runtime"],
+)
+def test_a_url_or_setting_error_logs_its_class_and_never_its_message(
+    database_down: DatabaseDown, caplog: pytest.LogCaptureFixture, error: BaseException
+) -> None:
+    database_down.set(error)
+    with caplog.at_level(logging.DEBUG), TestClient(app) as c:
+        body_of(_send(c, PUSH), 500)
+    assert type(error).__name__ in caplog.text
+    assert "bogus" not in caplog.text

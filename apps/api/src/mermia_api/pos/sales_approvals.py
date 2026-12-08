@@ -3,7 +3,8 @@
 - `clear_hold`: a change flagged `permission_missing`, `sync_conflict` or `identity_unverified`
   never changes the sales facts; they keep the order's last clean version until an owner, admin
   or manager of its location clears the hold. A merge-away of an order that still has live lines
-  or payments is held with no facts (its lines may count in the order it went into). Clearing
+  or payments is held the same way: it keeps its last clean facts (none if it never had any),
+  so while held a sale paid before the merge may also count in the order it went into. Clearing
   approves the order as the person reviewed it (its `change_seq`, from the reconcile) and
   re-projects it; its next flagged change is held again.
 - `set_cutover`: a location's cut-over date is its Tamal start. Before it, its SR data counts

@@ -19,13 +19,20 @@ What it does:
 - **Pick a role with the token.** `Authorization: Bearer mock-waiter` (or `mock-owner`,
   `mock-manager`, `mock-cashier`, `mock-kitchen`) changes what `GET /v1/me` returns. No token
   means owner. No permission is actually checked.
-- **Pairs devices for real** (contract section 5.8). A code from `POST
-  /v1/devices/pairing-codes` lives 10 minutes and pairs one device; the lookup shows what it
-  is for; the same device may ask again; a wrong, an expired and a used code each have their
-  error; 5 wrong codes in 10 minutes answer `429` with `Retry-After`. `DELETE
-  /v1/devices/{id}` un-pairs: that device's token then answers `401 device_revoked`. Three
-  codes always answer the same: `482913` pairs any device, `000001` is expired, `000002` was
-  used. A paired device's token is `mock-device.<device id>`.
+- **Pairs devices for real** (contract section 5.8). A QR from `POST
+  /v1/devices/pairing-codes` (a `tamal_pair_` token in `qr_text`, named for one device) lives 5
+  minutes and pairs one device; the lookup shows what it is for; the same device may ask
+  again; a wrong, an expired and a used code each have their error, and a device id paired to
+  another location gets `409 device_id_taken`; 5 unknown codes in 10 minutes answer `429` with
+  `Retry-After`. `DELETE /v1/devices/{id}` un-pairs: that device's token then answers `401
+  device_revoked`. Four tokens always answer the same (the QR text is
+  `https://tamal.app/p#` + the token):
+  - `tamal_pair_demo-always-pairs__________________________` pairs any device;
+  - `tamal_pair_demo-always-expired________________________` is expired;
+  - `tamal_pair_demo-always-used___________________________` was used;
+  - `tamal_pair_demo-always-taken__________________________` answers `device_id_taken`.
+
+  A paired device's token is `mock-device.<device id>`.
 - **Checks who did what, for a device it paired** (section 5.7). The snapshot's PIN verifiers
   are made with the key that device got when it was paired. A push from it is checked: work
   with no PIN session behind it, or an authorization with no proof, is stored and flagged

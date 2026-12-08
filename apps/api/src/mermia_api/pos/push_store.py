@@ -32,6 +32,19 @@ class DeviceRevoked(Exception):
     """The device was un-paired: the route answers `401 device_revoked`."""
 
 
+class PushInFlight(Exception):
+    """Another push of the same device is running: the route answers the retryable `503`."""
+
+
+_ONE_PUSH = "select pg_try_advisory_xact_lock(hashtextextended('tamal/push-device/' || %s, 0))"
+"""TM-327: one push at a time per device. A push begun holds its device's lock (shared) until it
+commits, and the pushes of one location run one after the other, so a device with many pushes
+begun made an un-pairing (the device's lock, exclusive) wait for all of them, past its limit. A
+second push of the device is refused at once instead of queueing, and the un-pairing waits for
+one push at most. Its own key, not the device's lock: the device's lock must stay shared between
+a push and the un-pairing's queue (20261208160000_device_admin.sql part 2)."""
+
+
 @dataclass(frozen=True, slots=True)
 class PushDevice:
     """The device whose token sent the push, as the database knows it."""
@@ -73,11 +86,18 @@ class Known:
     """The device's own PIN sessions that started in the window asked for."""
 
 
-def begin(conn: Conn, device_id: UUID) -> PushDevice:
-    """The first statement of a push: who the device is, and the location's sync lock, held
-    until the push commits."""
+def begin(conn: Conn, device_id: UUID, token_hash: str) -> PushDevice:
+    """The first statement of a push: who the device is, and the device's and the location's
+    locks, held until the push commits. `token_hash` is the hash of the token the device was
+    found by: a token it no longer has (un-paired and paired again since) is `UnknownDevice`.
+    Another push of the device still running is `PushInFlight`, before any other lock."""
+    taken = conn.execute(_ONE_PUSH, (str(device_id),)).fetchone()
+    if taken is None or not taken[0]:
+        raise PushInFlight(str(device_id))
     try:
-        row = conn.execute("select * from app.pos_push_begin(%s)", (device_id,)).fetchone()
+        row = conn.execute(
+            "select * from app.pos_push_begin(%s, %s)", (device_id, token_hash)
+        ).fetchone()
     except psycopg.errors.NoDataFound as exc:
         raise UnknownDevice(str(device_id)) from exc
     except psycopg.errors.InvalidAuthorizationSpecification as exc:

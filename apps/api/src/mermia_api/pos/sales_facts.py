@@ -4,7 +4,7 @@ orders to facts"). Pure: the facts are a function of the order alone, so whateve
 which devices pushed it, the same merged order gives the same facts.
 
 - A closed order is a `paid` ticket, a cancelled one a `cancelled` ticket. An open order (also a
-  reopened one) and an order merged into another have no facts.
+  reopened one) and an empty order merged into another have no facts.
 - The ticket's business date is the order's (`app.pos_project_order` reads it from the stored
   order): fixed when the order was first stored, from its opening and the 05:00 cutoff.
 - Amounts come from the one totals engine (`tamal_contracts.money`). The discount is on the lines

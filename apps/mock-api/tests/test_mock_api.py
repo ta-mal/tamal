@@ -3,6 +3,7 @@
 import datetime as dt
 from collections.abc import Iterator
 from decimal import Decimal as D
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -14,7 +15,10 @@ from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.common import ErrorResponse
 from tamal_contracts.identity import (
+    PAIRING_CODE_PREFIX,
+    PAIRING_QR_PREFIX,
     Health,
+    PairingCode,
     PairingCodeInfo,
     PairResponse,
     PinVerifier,
@@ -744,20 +748,25 @@ def _error(response: Any) -> tuple[int, str]:
     return response.status_code, ErrorResponse.model_validate(response.json()).error.code.value
 
 
-def _new_code() -> str:
-    made = client.post("/v1/devices/pairing-codes", json={"location_id": LOC})
+UNKNOWN = PAIRING_CODE_PREFIX + "u" * 43
+"""A token of the right shape that the mock never made."""
+
+
+def _new_code(location_id: str = LOC, device_name: str = "Caja 2") -> str:
+    made = client.post(
+        "/v1/devices/pairing-codes", json={"location_id": location_id, "device_name": device_name}
+    )
     assert made.status_code == 201, made.text
-    code: str = made.json()["code"]
-    return code
+    return PairingCode.model_validate(made.json()).code
 
 
-def _pair(code: str, device_id: UUID, name: str = "Caja 2") -> Any:
+def _pair(code: str, device_id: UUID, **extra: str) -> Any:
     request = {
         "code": code,
         "device_id": str(device_id),
-        "name": name,
         "platform": "android",
         "app_version": "0.1.0",
+        **extra,
     }
     return client.post("/v1/devices/pair", json=request)
 
@@ -804,18 +813,86 @@ def test_pairing_survives_a_lost_answer_and_a_code_pairs_one_device() -> None:
     assert str(device_id) in {d["id"] for d in client.get("/v1/devices").json()["items"]}
 
 
+def test_a_blank_device_name_or_app_version_is_422() -> None:
+    """Contract section 5.5: the models let a blank through, the database would not; the
+    endpoint answers `422` (as the real one does), and a refused pairing spends nothing."""
+    made = client.post("/v1/devices/pairing-codes", json={"location_id": LOC, "device_name": " "})
+    assert _error(made) == (422, "validation_error")
+    assert [d["field"] for d in made.json()["error"]["details"]] == ["device_name"]
+    code = _new_code()
+    for version in ("", "  "):
+        refused = _pair(code, uuid4(), app_version=version)
+        assert _error(refused) == (422, "validation_error")
+        assert [d["field"] for d in refused.json()["error"]["details"]] == ["app_version"]
+    assert _pair(code, uuid4()).status_code == 201, "the code was not spent"
+
+
+def test_the_manager_gets_a_qr_for_one_named_device() -> None:
+    before = dt.datetime.now(dt.UTC)
+    made = client.post(
+        "/v1/devices/pairing-codes", json={"location_id": LOC, "device_name": "Barra"}
+    )
+    assert made.status_code == 201, made.text
+    code = PairingCode.model_validate(made.json())
+    assert code.qr_text == PAIRING_QR_PREFIX + code.code  # the server owns the QR's text
+    assert code.location_id == demo.LOC
+    assert mock_devices.CODE_MINUTES == 5
+    lifetime = dt.timedelta(minutes=5)
+    assert before + lifetime <= code.expires_at <= dt.datetime.now(dt.UTC) + lifetime
+    assert len({_new_code() for _ in range(3)} | {code.code}) == 4  # a new token per QR
+    # the name is chosen on the phone; the tablet types nothing
+    named = _pair(code.code, uuid4())
+    assert named.status_code == 201, named.text
+    assert PairResponse.model_validate(named.json()).device.name == "Barra"
+    ignored = _pair(_new_code(device_name="Cocina"), uuid4(), name="Otra cosa")
+    assert PairResponse.model_validate(ignored.json()).device.name == "Cocina"
+    no_name = client.post("/v1/devices/pairing-codes", json={"location_id": LOC})
+    assert no_name.status_code == 422
+
+
 def test_a_wrong_an_expired_and_a_used_code_each_say_so() -> None:
-    assert _error(_pair("123456", uuid4())) == (404, "pairing_code_invalid")
+    assert _error(_pair(UNKNOWN, uuid4())) == (404, "pairing_code_invalid")
+    wrong = ErrorResponse.model_validate(_pair(UNKNOWN, uuid4()).json())
+    assert wrong.error.message_es == "Ese código no es válido. Pide otro al gerente."
     assert _error(_pair(mock_devices.ALWAYS_EXPIRED, uuid4())) == (410, "pairing_code_expired")
     assert _error(_pair(mock_devices.ALWAYS_USED, uuid4())) == (409, "pairing_code_used")
+    assert _error(_pair(mock_devices.ALWAYS_TAKEN, uuid4())) == (409, "device_id_taken")
     assert _pair(mock_devices.ALWAYS_PAIRS, uuid4()).status_code == 201
-    assert _pair("12345", uuid4()).status_code == 422  # not six digits: not a code at all
+    # a look answers the place for every real token, `device_id_taken` included
+    seen = client.post("/v1/devices/pairing-codes/lookup", json={"code": mock_devices.ALWAYS_TAKEN})
+    assert seen.status_code == 200, seen.text
+    readme = (Path(__file__).parents[1] / "README.md").read_text()
+    assert all(f"`{fixed}`" in readme for fixed in mock_devices._FIXED)  # the app's devs copy them
+    for not_a_token in ("482913", UNKNOWN[:-1], PAIRING_QR_PREFIX + UNKNOWN):
+        assert _pair(not_a_token, uuid4()).status_code == 422  # the six digits of v0.4 too
+
+
+def test_a_device_id_paired_elsewhere_is_told_to_make_a_new_one() -> None:
+    """A tablet moved to another location without being wiped (#274): `device_id_taken`, and
+    the QR is not spent, so the app makes a new id and pairs with the same token."""
+    moved = _paired()
+    elsewhere = _new_code(location_id=str(uuid4()))
+    for _ in range(mock_devices.PAIRING_ATTEMPTS + 1):  # never counted as a wrong code
+        assert _error(_pair(elsewhere, moved.device.id)) == (409, "device_id_taken")
+    fresh = _pair(elsewhere, uuid4())
+    assert fresh.status_code == 201, fresh.text
+    # the same place again is fine: a device paired again there keeps its id
+    assert _pair(_new_code(), moved.device.id).status_code == 201
+
+
+def test_only_unknown_tokens_count_towards_the_limit() -> None:
+    """A real token that expired or was used is a person scanning an old QR, not a probe."""
+    for _ in range(mock_devices.PAIRING_ATTEMPTS + 1):
+        assert _error(_pair(mock_devices.ALWAYS_EXPIRED, uuid4())) == (410, "pairing_code_expired")
+        assert _error(_pair(mock_devices.ALWAYS_USED, uuid4())) == (409, "pairing_code_used")
+        assert _pair("482913", uuid4()).status_code == 422  # malformed: refused, not counted
+    assert _pair(_new_code(), uuid4()).status_code == 201
 
 
 def test_wrong_codes_are_slowed_down() -> None:
-    """Six digits and no login: the server is what stops someone from trying them all."""
+    """A token cannot be guessed; the limit bounds junk and makes probing visible."""
     for _ in range(mock_devices.PAIRING_ATTEMPTS):
-        assert _error(_pair("111111", uuid4())) == (404, "pairing_code_invalid")
+        assert _error(_pair(UNKNOWN, uuid4())) == (404, "pairing_code_invalid")
     good = _new_code()
     limited = _pair(good, uuid4())
     assert _error(limited) == (429, "rate_limited")  # also the right code has to wait
@@ -851,7 +928,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.4.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.5.0"
     assert health.min_app_version == "0.1.0"
 
 

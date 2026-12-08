@@ -34,9 +34,9 @@
 --   still has live lines or payments is held the same way, so a tablet cannot take a paid sale
 --   out of the reports; its lines may count here and in the order it went into until it is
 --   cleared, and the gap names the target and the money (TM-291 round 5).
--- - Held, never projected: a business date outside the location's window (its first pairing minus
---   1 day to its business today plus 1 day), or facts past the plausibility bounds below. The
---   facts the order had stay as they were.
+-- - Held, never projected: a business date outside the location's window (the day its first
+--   device was created minus 1 day to its business today plus 1 day), or facts past the
+--   plausibility bounds below. The facts the order had stay as they were.
 -- - Every order whose facts are held, refused by the database or not whole gets a row in
 --   public.pos_sales_gap, cleared when a later projection is whole. app.pos_sales_gaps (the
 --   reconcile) lists those and every closed or cancelled order whose ticket is missing or stale.
@@ -173,14 +173,18 @@ as $$
   select md5('tamal_pos:' || p_tenant_id::text || ':' || p_kind || ':' || p_pos_id::text)::uuid
 $$;
 
--- The business dates a location's facts take: from its first pairing (any device, also one
--- un-paired since; in its time zone) minus 1 day, to its business today plus 1 day
--- (app.business_today, which `app.today` pins in tests). first_day is null when no device was
+-- The business dates a location's facts take: from the day its first device was created (any
+-- device, also one un-paired since; in its time zone) minus 1 day, to its business today plus 1
+-- day (app.business_today, which `app.today` pins in tests). first_day is null when no device was
 -- ever paired there: then nothing is in the window.
+-- created_at, not paired_at: a re-pair (app.pair_device, 20261208140000_qr_pairing.sql) sets
+-- paired_at to now(), which would shrink the window and hold the location's earlier sales as
+-- `out_of_window` on their next re-project; created_at never moves. This is the fix the
+-- `TODO: #291` in 20261208160000_device_admin.sql asks for (that merged migration keeps the line).
 create function app.pos_sales_window(p_tenant_id uuid, p_location_id uuid, out first_day date, out last_day date)
 language sql stable set search_path = ''
 as $$
-  select (select (min(d.paired_at) at time zone l.timezone)::date - 1 from public.pos_device d
+  select (select (min(d.created_at) at time zone l.timezone)::date - 1 from public.pos_device d
           where d.tenant_id = l.tenant_id and d.location_id = l.id),
          app.business_today(l.id) + 1
   from public.location l where l.tenant_id = p_tenant_id and l.id = p_location_id
@@ -894,3 +898,12 @@ grant execute on function
   app.pos_sales_gaps(uuid, uuid, date, date),
   app.pos_sales_clear_hold(uuid, uuid, bigint, uuid), app.pos_sales_set_cutover(uuid, uuid, date, uuid, integer)
   to service_role;
+
+-- 7. No TRUNCATE and no TRIGGER for the backend on this migration's tables (#311, as
+-- 20261208180000_pos_revoke_truncate_trigger_rest.sql did for the other POS tables) ---------------
+-- Supabase's default privileges give service_role both. TRUNCATE would skip the row grants and
+-- wipe the gaps, the cut-over dates or the cleared holds unaudited; a trigger the backend created
+-- would run as the table owner inside the definer functions above. Nothing that runs as
+-- service_role does either; migrations and tests run as postgres. pgTAP 52 checks it.
+revoke truncate, trigger on public.pos_sales_gap, public.pos_sales_cutover, public.pos_sales_hold_clear
+  from service_role;

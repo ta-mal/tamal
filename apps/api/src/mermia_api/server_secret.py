@@ -11,8 +11,9 @@ The secret has versions. Each is 32 random bytes, base64, in the host's secret s
 while a device paired under it, or a pin key sealed with it, exists. A missing or malformed
 secret raises RuntimeError: the POS routes then answer 500 and read or store nothing.
 
-#157 (`PUT /v1/staff/{id}/pin`) seals with `seal_pin_key`; pairing (#141) answers
-`verifier_key(...)` as `PairResponse.verifier_key_b64`.
+#157 (`PUT /v1/staff/{id}/pin`) seals with `seal_pin_key`; pairing (#141, `v1/devices.py`)
+answers `verifier_key(...)` as `PairResponse.verifier_key_b64` and counts wrong codes under
+`pairing_address(...)`.
 """
 
 import base64
@@ -44,6 +45,7 @@ ENV_PREFIX = "TAMAL_SERVER_SECRET_V"
 _ENV_NAME = re.compile(r"TAMAL_SERVER_SECRET_V([1-9][0-9]{0,2})")
 _VERIFIER_KEY_LABEL = b"tamal/verifier-key/v1"
 _SEAL_LABEL = b"tamal/pin-key-seal/v1"
+_PAIRING_ADDRESS_LABEL = b"tamal/pairing-address/v1"
 
 
 class UnknownSecretVersion(LookupError):
@@ -74,6 +76,12 @@ class ServerSecrets:
         """The device's verifier key (`PairResponse.verifier_key_b64`)."""
         message = _VERIFIER_KEY_LABEL + device_id.bytes + salt
         return hmac.new(self._secret(version), message, hashlib.sha256).digest()
+
+    def pairing_address(self, address: str) -> str:
+        """What `device_pairing_failure.address` keeps of a caller's network address: a keyed
+        hash with the newest version, in hex. A new version starts every count afresh."""
+        key = hmac.new(self._secret(self.current), _PAIRING_ADDRESS_LABEL, hashlib.sha256)
+        return hmac.new(key.digest(), address.encode("utf-8"), hashlib.sha256).hexdigest()
 
     def _seal_key(self, version: int) -> AESGCM:
         return AESGCM(hmac.new(self._secret(version), _SEAL_LABEL, hashlib.sha256).digest())

@@ -65,7 +65,8 @@ def rig(conn: Conn, db_url: str, place: tuple[UUID, UUID, UUID]) -> Iterator[Rig
 
 CUTOVER = "2026-10-12"
 """The Tamal start date the sales-facts tests give the rig's location: the day after the seed's
-last SR day there, before the location's window opens (its first pairing, 2026-11-01, minus 1)."""
+last SR day there, before the location's window opens (the day its first device was created,
+minus 1: the rig's devices are created on 2026-11-03, `push_rig.PAIRED`)."""
 
 
 @pytest.fixture

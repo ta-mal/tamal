@@ -13,7 +13,7 @@ from tamal_contracts import pos as p
 MX = dt.timezone(dt.timedelta(hours=-6))
 SALES_TODAY = dt.date(2027, 6, 30)
 """The business today the sales tests pin (`app.today`): every day they sell on is before it, so
-inside the window the facts are projected in (pairing date minus 1 to today plus 1)."""
+inside the window the facts are projected in (first device's creation minus 1 to today plus 1)."""
 
 
 def on(day: dt.date, hour: int = 14) -> dt.datetime:

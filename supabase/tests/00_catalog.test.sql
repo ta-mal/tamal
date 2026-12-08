@@ -29,7 +29,11 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- TM-277: a read RPC refuses a token without the role it reads with
                     'read_forbidden',
                     -- TM-148: the API's audit and Idempotency-Key calls, scoped by the claims it sets
-                    'api_caller', 'api_idempotency_find', 'api_idempotency_keep', 'api_audit'],
+                    'api_caller', 'api_idempotency_find', 'api_idempotency_keep', 'api_audit',
+                    -- TM-141: an account makes a pairing QR for a location in its scope
+                    'create_pairing_code',
+                    -- TM-159: an account un-pairs a device of a location in its scope
+                    'revoke_device'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 select ok(has_schema_privilege('authenticated', 'app', 'usage'), 'authenticated has usage on app');
@@ -232,8 +236,21 @@ select is((select string_agg(c.relname || '.' || a.attname, ', ' order by c.reln
 -- has_table_privilege with a list means "any of them", so each privilege is asked on its own
 select set_eq($$select e.tbl from expected_class e cross join unnest(array['select', 'insert', 'update', 'delete']) p
                 where not has_table_privilege('service_role', ('public.' || e.tbl)::regclass, p)$$,
-              array['audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_pin_session', 'stock_movement', 'stock_level'],
-              'service_role keeps full access to every table except the append-only ones and stock_level');
+              array['audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_pin_session', 'stock_movement', 'stock_level',
+                    'pos_device', 'staff_location'],
+              'service_role keeps full access to every table except the append-only ones, stock_level, pos_device and staff_location');
+-- TM-274: a device row is never deleted; TM-273: a PIN lookup is written only through app.set_pin_lookups
+select ok(has_table_privilege('service_role', 'public.pos_device', 'select')
+          and has_table_privilege('service_role', 'public.pos_device', 'insert')
+          and has_table_privilege('service_role', 'public.pos_device', 'update')
+          and not has_table_privilege('service_role', 'public.pos_device', 'delete')
+          and has_table_privilege('service_role', 'public.staff_location', 'select')
+          and has_column_privilege('service_role', 'public.staff_location', 'location_id', 'insert')
+          and not has_column_privilege('service_role', 'public.staff_location', 'pin_lookup', 'insert')
+          and has_table_privilege('service_role', 'public.staff_location', 'delete')
+          and has_column_privilege('service_role', 'public.staff_location', 'staff_is_active', 'update')
+          and not has_column_privilege('service_role', 'public.staff_location', 'pin_lookup', 'update'),
+          'service_role never deletes a device and writes a PIN lookup only through the function');
 -- TM-122: stock on hand is the ledger's sum; the backend writes only when it was last counted
 select ok(has_table_privilege('service_role', 'public.stock_level', 'select')
           and not has_table_privilege('service_role', 'public.stock_level', 'insert')

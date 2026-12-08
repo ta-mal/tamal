@@ -99,9 +99,8 @@ describe('the request', () => {
     await api.call('getPosSnapshot', { query: { location_id: 'loc1' } });
     await api.call('pairDevice', {
       body: {
-        code: '123456',
+        code: 'tamal_pair_demo-always-pairs__________________________',
         device_id: 'd1',
-        name: 'Caja 1',
         platform: 'android',
         app_version: '0.1.0',
       },

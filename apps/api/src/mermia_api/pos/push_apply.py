@@ -69,6 +69,24 @@ LOCK_TIMEOUT = "10s"
 it the push fails whole (55P03), writes nothing, and the device sends it again. It must stay
 below STATEMENT_TIMEOUT: the wait for the lock is inside one statement, and that limit counts
 it, so a longer lock limit never fires and a busy location answers 57014 instead."""
+PUSH_TIMEOUT = "8s"
+"""TM-294: the whole push from the moment it holds its location's lock (Postgres 17's
+`transaction_timeout`, armed after `pos_push_begin`, so the wait for the lock does not count).
+`statement_timeout` limits one statement only; a push runs hundreds, and merges in Python
+between them. Past the cap the server ends the transaction and its connection: everything rolls
+back, the lock is free even while Python is still busy, and psycopg raises `TransactionTimeout`
+(the route's retryable 503). 8 s because:
+
+- below LOCK_TIMEOUT (10 s): the next push of the location waits that long for the lock, so one
+  push alone can never make it time out;
+- about 9 times the biggest push measured locally (200 orders of 9 lines, 1.4 MB, 0.9 s), for a
+  slower host and a network between the API and the database. A push the cap stops is sent again
+  whole, so a cap a real push cannot meet would stop that device's sync for good;
+- the un-pairing (`device_admin.LOCK_TIMEOUT`, 5 s) waits for the one push its device may have
+  in flight (TM-327). A normal push ends far inside that; a hostile one stretched toward this cap
+  can make an un-pairing attempt answer 503, and each retry again waits for one push only (pushes
+  the device starts while it waits queue behind it). A cap under 5 s would close that gap, at the
+  cost of the margin above for real pushes."""
 DOCUMENT_REFUSED = "pos_document_refused"
 """The constraint name our own checks give their 42501 (the fact guards, a document of another
 location). Another 42501, such as a grant lost in a deploy, is not the document's: it fails the
@@ -115,16 +133,20 @@ def apply_push(
     device_id: UUID,
     request: PushRequest,
     *,
+    token_hash: str,
     received_at: dt.datetime,
     proof_keys: ProofKeySource,
     idempotency_key: str | None = None,
 ) -> PushResponse:
-    """Merge and store one push from the device `device_id` (the token's, never the body's).
+    """Merge and store one push from the device `device_id` (the token's, never the body's),
+    found by the token whose hash is `token_hash`.
 
     Raises `push_store.UnknownDevice`, `push_store.DeviceRevoked` (401) and
-    `IdempotencyConflict` (409); nothing is written then. A database error that is not one
-    document's (a lock or statement time limit, a lost connection) also writes nothing and
-    propagates: the device sends the push again. `received_at` is the server's clock:
+    `IdempotencyConflict` (409), and `push_store.PushInFlight` while another push of the device
+    runs (TM-327, the route's 503); nothing is written then. A database error that is not one
+    document's (a lock or statement time limit, `TransactionTimeout` past PUSH_TIMEOUT, a lost
+    connection) also writes nothing and propagates: the device sends the push again. After
+    `TransactionTimeout` the connection is closed. `received_at` is the server's clock:
     `clock_skew` and the answer's `server_time`."""
     if conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
         raise ValueError("needs a connection that is not autocommit and has no transaction open")
@@ -132,7 +154,11 @@ def apply_push(
         conn.execute(f"set local role {BACKEND_ROLE}")
         conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
         conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
-        device = push_store.begin(conn, device_id)
+        conn.execute("set local transaction_timeout = 0")  # a role's default would start it now
+        device = push_store.begin(conn, device_id, token_hash)
+        # Armed only now, once the locks are held: the timer starts when the setting changes
+        # inside a transaction that had none (Postgres 17, `assign_transaction_timeout`).
+        conn.execute(f"set local transaction_timeout = '{PUSH_TIMEOUT}'")
         hashed = fingerprint = None
         if idempotency_key is not None:
             hashed, fingerprint = key_hash(idempotency_key), push_fingerprint(request)
@@ -302,7 +328,8 @@ def _merge_and_write(
         try:
             with conn.transaction():  # a savepoint: what one document breaks drops it alone
                 push_store.write(conn, device.device_id, doc)
-        except psycopg.errors.NoDataFound as exc:  # un-paired while this push ran
+        except psycopg.errors.NoDataFound as exc:  # defensive: the push holds its device, so
+            # it cannot be un-paired while the push runs (20261208160000_device_admin.sql)
             raise push_store.DeviceRevoked(str(device.device_id)) from exc
         except _DOCUMENT_ERRORS as exc:
             if not _is_document(exc):

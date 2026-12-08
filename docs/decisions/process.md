@@ -9,6 +9,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-07: on main once this PR merges: the decision log, the `/pr` skill and the PR template (TM-decisions, this PR).
 - 2026-12-07: `docs/ai-context/` is deprecated (entry below). Its files carry a banner.
 - 2026-12-07: `CLAUDE.md`, `docs/tamal/03-api-contract.md` section 7 and `docs/process/ticket-guide.md` still say "both devs approve contract changes" and "the other dev reviews the same day". They stay in force until both founders agree otherwise.
+- 2026-12-08: the TM-141 contract PR (contract v0.5, pairing by QR, branch `TM-141-qr-pairing-contract`) is ERMO's own contract PR, merged by him under the proposed 2026-12-05 entry after a skeptic review and green CI, with Arturo (p0sin) requested as reviewer.
 - Next: Arturo answers the two open questions below.
 
 ## Open questions

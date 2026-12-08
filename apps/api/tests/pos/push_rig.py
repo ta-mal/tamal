@@ -64,6 +64,8 @@ class Rig:
     item: UUID
     devices: list[UUID] = field(default_factory=list)
     salts: dict[UUID, bytes] = field(default_factory=dict)
+    token_hashes: dict[UUID, str] = field(default_factory=dict)
+    """The hash of each device's token, as `apply_push` takes it."""
     pin_keys: dict[UUID, bytes] = field(default_factory=dict)
     staff: list[UUID] = field(default_factory=list)
     prove: bool = False
@@ -74,30 +76,33 @@ class Rig:
     # Setup ------------------------------------------------------------------------------------
 
     def device(self, location: UUID | None = None, *, paired_at: dt.datetime = PAIRED) -> UUID:
-        """A device paired at `location` (here by default), at a pinned instant: the sales facts
-        are projected only from the location's first pairing on (TM-291)."""
+        """A device paired at `location` (here by default), created and paired at a pinned
+        instant: the sales facts are projected only from the day the location's first device was
+        created on (TM-291), so the test never depends on the wall clock."""
         loc = location or self.here
         user = self.conn.execute("select id from public.app_user order by id limit 1").fetchone()
         assert user is not None
         row = self.conn.execute(
             """insert into public.pos_device (id, tenant_id, location_id, name, platform,
                                               app_version, folio_prefix, token_hash, paired_by,
-                                              paired_at)
-               values (%s, %s, %s, 'Caja prueba', 'android', '1.0.0', %s, %s, %s, %s)
+                                              paired_at, created_at)
+               values (%s, %s, %s, 'Caja prueba', 'android', '1.0.0', %s, %s, %s, %s, %s)
                returning verifier_key_salt""",
             (
                 device_id := uuid4(),
                 self.tenant,
                 loc,
                 secrets.token_hex(3).upper(),
-                secrets.token_hex(32),
+                hashed := secrets.token_hex(32),
                 user[0],
+                paired_at,
                 paired_at,
             ),
         ).fetchone()
         self.conn.commit()
         assert row is not None
         self.devices.append(device_id)
+        self.token_hashes[device_id] = hashed
         self.salts[device_id] = bytes(row[0])
         return device_id
 
@@ -292,6 +297,7 @@ class Rig:
             conn or self.conn,
             device,
             request,
+            token_hash=self.token_hashes.get(device, "0" * 64),  # an unknown device: any token
             received_at=sent,
             proof_keys=proof_keys,
             idempotency_key=key,

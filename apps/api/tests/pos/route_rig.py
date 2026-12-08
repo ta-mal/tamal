@@ -17,6 +17,7 @@ from push_rig import T0, Rig
 
 from mermia_api.main import app
 from mermia_api.server_secret import ServerSecrets
+from mermia_api.v1.devices import pairing_connect
 from mermia_api.v1.pos_device import (
     new_device_token,
     pos_clock,
@@ -35,6 +36,7 @@ TODAY = T0.date()
 def give_token(rig: Rig, device: UUID) -> str:
     """A fresh token for a rig device: the test's to send, the hash the database's."""
     token = new_device_token()
+    rig.token_hashes[device] = token_hash(token)
     rig.conn.execute(
         "update public.pos_device set token_hash = %s where id = %s", (token_hash(token), device)
     )
@@ -117,6 +119,7 @@ def client(db_url: str, clock: Clock) -> Iterator[TestClient]:
 
     overrides = {
         pos_connection: connection,
+        pairing_connect: lambda: contextmanager(connection),  # pairing opens it by itself
         pos_secrets: lambda: SECRETS,
         pos_clock: lambda: clock.now,
     }

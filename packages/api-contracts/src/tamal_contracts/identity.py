@@ -2,10 +2,10 @@
 
 import datetime as dt
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, model_validator
 
 from tamal_contracts.common import Code, Model, Name, Pct, Rate
 from tamal_contracts.permissions import Permission, Role
@@ -250,18 +250,55 @@ class Device(Model):
     revoked_at: AwareDatetime | None = None
 
 
+PAIRING_CODE_PREFIX = "tamal_pair_"
+PAIRING_QR_PREFIX = "https://tamal.app/p#"
+"""The QR is this plus the token: no server address (the app keeps its own) and no location
+(the server knows it from the token). After `#`, a phone's camera never sends it anywhere."""
+
+# TODO: #319 a register with no camera cannot scan the QR (QR only for now).
+PairingToken = Annotated[
+    str,
+    Field(
+        pattern=rf"^{PAIRING_CODE_PREFIX}[A-Za-z0-9_-]{{43}}$",
+        description="One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url "
+        "characters. Drawn as a QR on the manager's phone and scanned by the new device; "
+        "nobody reads or types it.",
+        examples=[PAIRING_CODE_PREFIX + "Xq3J0vR8m2bYc7TzK1pWd9sLf4HgN6aEoUiVyB5rCkw"],
+    ),
+]
+
+
 class PairingCodeCreate(Model):
     location_id: UUID
+    device_name: Name = Field(
+        description="The new device's name, chosen on the manager's phone ('Caja 2').",
+        examples=["Caja 2"],
+    )
 
 
 class PairingCode(Model):
-    code: str = Field(pattern=r"^[0-9]{6}$")
+    """A pairing QR: good for 5 minutes and for one device."""
+
+    code: PairingToken
+    qr_text: str = Field(
+        description="The exact text to draw as the QR: `https://tamal.app/p#` + `code`. The "
+        "server makes it, so a client never builds it.",
+        examples=[
+            PAIRING_QR_PREFIX + PAIRING_CODE_PREFIX + "Xq3J0vR8m2bYc7TzK1pWd9sLf4HgN6aEoUiVyB5rCkw"
+        ],
+    )
     location_id: UUID
     expires_at: AwareDatetime
 
+    @model_validator(mode="after")
+    def _qr_is_the_code(self) -> Self:
+        if self.qr_text != PAIRING_QR_PREFIX + self.code:
+            raise ValueError("qr_text must be https://tamal.app/p# followed by the code")
+        return self
+
 
 class PairingCodeLookup(Model):
-    code: str = Field(pattern=r"^[0-9]{6}$")
+    code: PairingToken
 
 
 class PairingCodeInfo(Model):
@@ -273,13 +310,19 @@ class PairingCodeInfo(Model):
 
 
 class PairRequest(Model):
-    code: str = Field(pattern=r"^[0-9]{6}$")
+    code: PairingToken
     device_id: UUID = Field(
         description="Generated once by the device and kept forever. The same code from the "
         "same `device_id` gets the same answer again until the code expires, so a lost "
-        "answer does not spend the code."
+        "answer does not spend the code. A `device_id` paired to another location or "
+        "restaurant gets `409 device_id_taken`: the device makes a new id and tries again "
+        "with the same code."
     )
-    name: Name
+    name: Name | None = Field(
+        default=None,
+        description="Ignored since v0.5: the device's name comes from the code "
+        "(`PairingCodeCreate.device_name`).",
+    )
     platform: DevicePlatform
     app_version: str
 
