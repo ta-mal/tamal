@@ -42,6 +42,7 @@ def app_version(header: str) -> tuple[int, ...] | None:
 
 def min_app_version(environ: Mapping[str, str] | None = None) -> str:
     """The least app version that may sync, also sent in `PosSettings.min_app_version`."""
+    # TODO: #306 `GET /v1/health` answers this same value as `min_app_version`.
     value = (os.environ if environ is None else environ).get(MIN_APP_VERSION_ENV)
     if value is None:
         return DEFAULT_MIN_APP_VERSION
