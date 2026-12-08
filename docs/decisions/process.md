@@ -29,8 +29,8 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 
 ### 2026-12-07 · Decision log in the repo, and the `/pr` skill
 
-- Status: proposed (Arturo to confirm by reviewing this PR)
-- Decided by: ERMO (in chat, recorded by his agent)
+- Status: active
+- Decided by: ERMO and Arturo (ERMO reported in chat on 2026-12-07 that both want it; recorded by his agent). The details of the format are ERMO's agent's design, open to Arturo's changes.
 - Why: two founders each run their own agents and each merges his own PRs. Each side's agents need to know what the other side did and decided. A log in the repo is reviewed in the same PR as the code, every agent has it on checkout, and git keeps its history. A wiki, Discussions or a Projects board would not.
 - What it means: read `docs/decisions/README.md` and the topic file before starting. Update the topic in the PR that changes it. Open and merge PRs with `/pr`. The PR template has a "Decisions" section.
 - Links: this PR (TM-decisions), `.claude/skills/pr/SKILL.md`, `.github/pull_request_template.md`, `docs/decisions/README.md`.
