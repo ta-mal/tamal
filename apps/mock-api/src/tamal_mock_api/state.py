@@ -45,6 +45,7 @@ from tamal_pos_core import (
     Unchecked,
     merge_push,
     orders_of_open_shifts,
+    payment_shifts,
 )
 from tamal_pos_core.shift_report import shift_report
 
@@ -173,8 +174,17 @@ class PosState:
         return [s for _, s in self.shifts.values() if s.status is ShiftStatus.open]
 
     def shift_orders(self) -> list[Order]:
-        """The orders that are no longer open and have a payment for an open shift."""
-        return orders_of_open_shifts((o for _, o in self.orders.values()), self.open_shifts())
+        """The orders that are no longer open and have a payment for an open shift, or in an
+        open shift's drawer (taken into a closed shift of its register after its close)."""
+        here = self.location[1].id
+        shifts = [s for _, s in self.shifts.values() if s.location_id == here]
+        return orders_of_open_shifts((o for _, o in self.orders.values()), shifts)
+
+    def payment_shifts(self) -> list[Shift]:
+        """The closed shifts the payments of the open orders and `shift_orders` name (#380)."""
+        held = self.open_orders() + self.shift_orders()
+        here = self.location[1].id
+        return payment_shifts(held, (s for _, s in self.shifts.values() if s.location_id == here))
 
     def cash_of_open_shifts(self) -> list[CashMovement]:
         open_ids = {shift.id for shift in self.open_shifts()}
@@ -223,7 +233,8 @@ class PosState:
         """The report of a shift, worked out by the real server's sum
         (`tamal_pos_core.shift_report`) from every document the mock holds now: since v0.9 a
         sale counts in the shift of its closing payment, and a payment into no shift the mock
-        knows is listed as a stray (#358, #292)."""
+        knows is listed as a stray (#358, #292); since v0.10 the sale is decided when the order
+        first ends and a closed shift lists what changed after its close (#377 to #379)."""
         return shift_report(
             self.shifts[shift_id][1],
             [order for _, order in self.orders.values()],

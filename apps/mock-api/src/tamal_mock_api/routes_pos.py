@@ -100,6 +100,7 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
             "open_shifts": STATE.open_shifts(),
             "shift_orders": STATE.shift_orders(),
             "cash_movements": STATE.cash_of_open_shifts(),
+            "payment_shifts": STATE.payment_shifts(),
         }
     )
 

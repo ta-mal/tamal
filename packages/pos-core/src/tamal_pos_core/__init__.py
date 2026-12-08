@@ -29,10 +29,13 @@ from tamal_pos_core.merge import (
 from tamal_pos_core.push import CheckedPush, PushMerge, StoredDocuments, check_push, merge_push
 from tamal_pos_core.shift_values import values_of
 from tamal_pos_core.shifts import (
+    counted_payments_of,
+    drawer_of,
     expected_cash_of,
     kitchen_voids,
     live_payments_of,
     orders_of_open_shifts,
+    payment_shifts,
     standing_count,
     standing_float,
 )
@@ -48,6 +51,8 @@ __all__ = [
     "Unchecked",
     "business_date",
     "check_push",
+    "counted_payments_of",
+    "drawer_of",
     "expected_cash_of",
     "kitchen_voids",
     "live_payments_of",
@@ -57,6 +62,7 @@ __all__ = [
     "merge_push",
     "merge_shift",
     "orders_of_open_shifts",
+    "payment_shifts",
     "standing_count",
     "standing_float",
     "values_of",

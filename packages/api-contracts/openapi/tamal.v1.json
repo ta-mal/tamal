@@ -97,6 +97,108 @@
         "title": "AdjustmentResult",
         "type": "object"
       },
+      "AfterClose": {
+        "additionalProperties": false,
+        "description": "One change after a shift's close (since v0.10, #377): the report says it instead of\nchanging silently. `amount` is the payment's (`refunded`, `paid`), the line's gross\n(`voided`), else 0.",
+        "properties": {
+          "amount": {
+            "default": 0,
+            "description": "Centavos, >= 0.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "drawer_shift_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`paid`: the shift whose money (`by_method`, tips, the expected cash) holds the payment (contract 03 section 5.5 rule 3). For a payment that names a shift and was taken after its close, the shift opened on that shift's register (`Shift.device_id`) and open then; with none, the closed shift itself, whose difference then changes by exactly this row. Null: in no shift's money (it names no shift of the location). Else null.",
+            "title": "Drawer Shift Id"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AfterCloseKind"
+          },
+          "line_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Id"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "payment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Id"
+          },
+          "shift_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`paid`: the shift the payment names. Else null.",
+            "title": "Shift Id"
+          }
+        },
+        "required": [
+          "kind",
+          "at",
+          "order_id",
+          "folio"
+        ],
+        "title": "AfterClose",
+        "type": "object"
+      },
+      "AfterCloseKind": {
+        "description": "What happened after a shift's close to what its report counts (since v0.10, #377).",
+        "enum": [
+          "closed",
+          "reopened",
+          "cancelled",
+          "voided",
+          "refunded",
+          "paid"
+        ],
+        "title": "AfterCloseKind",
+        "type": "string"
+      },
       "Alert": {
         "additionalProperties": false,
         "description": "One problem, not one notification: an alert is updated while its condition lasts.",
@@ -7496,6 +7598,15 @@
             "title": "Open Shifts",
             "type": "array"
           },
+          "payment_shifts": {
+            "default": [],
+            "description": "Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does.",
+            "items": {
+              "$ref": "#/components/schemas/Shift"
+            },
+            "title": "Payment Shifts",
+            "type": "array"
+          },
           "settings": {
             "$ref": "#/components/schemas/PosSettings"
           },
@@ -10402,8 +10513,17 @@
       },
       "ShiftReport": {
         "additionalProperties": false,
-        "description": "What prints at the end of a shift, computed by the server from what was synced.\n\nSince v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)\ncounts in one shift only, the shift of its closing payment (contract 03 section 5.5, \"Which\nshift a sale counts in\"), while the money (tips, `by_method`, the expected cash) is each\nshift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference.",
+        "description": "What prints at the end of a shift, computed by the server from what was synced.\n\nSince v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)\ncounts in one shift only, the shift of its closing payment (contract 03 section 5.5, \"Which\nshift a sale counts in\"), while the money (tips, `by_method`, the expected cash) is each\nshift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference.\nSince v0.10 (#377) the sale is decided when the order first ends and never moves; a\npayment reversed after the shift's close stays in its money, and `after_close` lists every\nchange after the close. A payment taken after a shift's close is in the money of the\ndrawer that took it: the shift opened next on that register and open then, else the closed\nshift itself (`AfterClose.drawer_shift_id`); the next shift lists it in\n`paid_into_closed`.",
         "properties": {
+          "after_close": {
+            "default": [],
+            "description": "Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open.",
+            "items": {
+              "$ref": "#/components/schemas/AfterClose"
+            },
+            "title": "After Close",
+            "type": "array"
+          },
           "by_method": {
             "items": {
               "$ref": "#/components/schemas/MethodTotal"
@@ -10505,9 +10625,18 @@
             "title": "Orders Reopened",
             "type": "integer"
           },
+          "paid_into_closed": {
+            "default": [],
+            "description": "Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too.",
+            "items": {
+              "$ref": "#/components/schemas/AfterClose"
+            },
+            "title": "Paid Into Closed",
+            "type": "array"
+          },
           "paid_not_in_sales": {
             "default": 0,
-            "description": "Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash.",
+            "description": "Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed after the shift's close counts here and in the money as live, and so does one in `paid_into_closed` (it is in this shift's drawer).",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Paid Not In Sales",
@@ -10515,7 +10644,7 @@
           },
           "sales_paid_elsewhere": {
             "default": 0,
-            "description": "Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash.",
+            "description": "Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`).",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Sales Paid Elsewhere",
@@ -13295,7 +13424,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.9.0"
+    "version": "0.10.0"
   },
   "openapi": "3.1.0",
   "paths": {

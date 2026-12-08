@@ -148,7 +148,9 @@ def test_a_device_reads_only_its_own_locations_shifts(day: Day) -> None:
     assert error(device_report(day, shift=day.rig.devices[0])) == (404, "not_found")
     own = report_of(device_report(day, device=day.polanco, shift=day.polanco_shift.id))
     assert own.counted_cash is None and own.expected_cash == FLOAT
-    assert own.net_sales == 0  # the stray payment named Centro's shift, not this one
+    # the stray payment named Centro's shift: its money is in no number, and since v0.10 (#379)
+    # its order's sale is this shift's, open on the tablet that closed the order
+    assert (own.net_sales, own.by_method, own.sales_paid_elsewhere) == (9000, [], 9000)
 
 
 def test_a_person_reads_only_their_locations_shifts(day: Day) -> None:

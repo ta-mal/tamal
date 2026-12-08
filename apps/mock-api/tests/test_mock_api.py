@@ -652,7 +652,8 @@ def test_a_snapshot_carries_what_an_open_shift_is_made_of() -> None:
     assert not {o.id for o in snap.shift_orders} & {o.id for o in snap.open_orders}
 
     orders = [*snap.open_orders, *snap.shift_orders]
-    on_the_device = expected_cash_of(shift, orders, snap.cash_movements)
+    held = [*snap.open_shifts, *snap.payment_shifts]
+    on_the_device = expected_cash_of(shift, orders, snap.cash_movements, shifts=held)
     report = p.ShiftReport.model_validate(client.get(f"/v1/shifts/{demo.SHIFT}").json())
     assert on_the_device == report.expected_cash
     # and it can reprint the receipt of an order paid before it arrived
@@ -945,7 +946,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.9.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.10.0"
     assert health.min_app_version == "0.1.0"
 
 

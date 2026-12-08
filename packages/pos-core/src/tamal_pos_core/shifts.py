@@ -8,6 +8,7 @@ the middle of a shift gets the same number as the server.
 """
 
 from collections.abc import Iterable
+from uuid import UUID
 
 from tamal_contracts.money import expected_cash
 from tamal_contracts.pos import (
@@ -18,6 +19,7 @@ from tamal_contracts.pos import (
     Payment,
     PaymentMethod,
     Shift,
+    ShiftStatus,
     SyncFlag,
 )
 
@@ -53,15 +55,85 @@ def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
     ]
 
 
+def _drawer(payment: Payment, known: dict[UUID, Shift]) -> UUID:
+    # TODO: #385 bound the next-shift lookup as the server reads do, so no two reads disagree
+    named = known.get(payment.shift_id)
+    when = payment.created_at
+    if named is None or named.close is None or when <= named.close.at:
+        return payment.shift_id
+    then = [
+        s
+        for s in known.values()
+        if s.location_id == named.location_id
+        and s.device_id == named.device_id
+        and s.opened_at <= when
+        and (s.close is None or when <= s.close.at)
+    ]
+    if not then:
+        return named.id
+    latest = max(s.opened_at for s in then)
+    return min(s.id for s in then if s.opened_at == latest)
+
+
+def drawer_of(payment: Payment, shifts: Iterable[Shift]) -> UUID:
+    """The shift whose drawer holds a payment's money (since v0.10, review R2-M1 of #377): a
+    drawer stays its shift's until the next shift opens on that register. A payment that names
+    a shift of `shifts` and was taken after that shift's close is the money of the shift of the
+    same location opened on the same register (`device_id`) and open when it was taken
+    (`opened_at <= created_at`, and no close or `close.at >= created_at`; the latest opened,
+    then the lowest id); with none, still the closed shift's. Every other payment is the money
+    of the shift it names (contract 03 section 5.5 rule 3). `shifts` are the location's shifts
+    the caller holds: the named one, and the ones opened after it on its register."""
+    return _drawer(payment, {s.id: s for s in shifts})
+
+
+def _counted(shift: Shift, payment: Payment, known: dict[UUID, Shift]) -> bool:
+    if _drawer(payment, known) != shift.id:
+        return False
+    if payment.reversal is None:
+        return True
+    close = shift.close
+    return close is not None and payment.created_at <= close.at < payment.reversal.at
+
+
+# TODO: #386 "reversed is in no money" holds only for a reversal before its drawer's close
+def counted(shift: Shift, payment: Payment, shifts: Iterable[Shift]) -> bool:
+    """Whether a payment is in `shift`'s money (since v0.10, #377): its drawer is the shift's
+    (`drawer_of`, with `shifts` the location's others), and it is live, or it was taken by the
+    shift's close and reversed after it. So a closed shift's money is what its cashier counted:
+    a refund after the close stays in it; a payment taken after the close and reversed is in
+    no money, since neither it nor its refund was counted (the report's `after_close` lists
+    them; contract 03 section 5.5 rule 3)."""
+    return _counted(shift, payment, {s.id: s for s in shifts} | {shift.id: shift})
+
+
+def counted_payments_of(
+    shift: Shift, orders: Iterable[Order], *, shifts: Iterable[Shift]
+) -> list[Payment]:
+    """The payments of `orders` in the shift's money (`counted`): `shifts` are the location's
+    other shifts the caller holds, so a payment into a closed shift of the same register taken
+    while this one was open is in it (`drawer_of`)."""
+    known = {s.id: s for s in shifts} | {shift.id: shift}
+    return [
+        payment for order in orders for payment in order.payments if _counted(shift, payment, known)
+    ]
+
+
 def expected_cash_of(
-    shift: Shift, orders: Iterable[Order], cash_movements: Iterable[CashMovement]
+    shift: Shift,
+    orders: Iterable[Order],
+    cash_movements: Iterable[CashMovement],
+    *,
+    shifts: Iterable[Shift],
 ) -> int:
-    """What should be in the drawer: the opening float, plus the live cash payments (amount
-    and tip), plus what came in, minus what went out and what was withdrawn, plus the signed
-    effect of the corrections. Orders and movements of other shifts are ignored."""
+    """What should be in the drawer: the opening float, plus the counted cash payments
+    (amount and tip; `counted_payments_of`, so with the cash taken into an earlier shift of
+    the register after its close while this one was open), plus what came in, minus what went
+    out and what was withdrawn, plus the signed effect of the corrections. Orders and
+    movements of other shifts are ignored."""
     cash = sum(
         payment.amount + payment.tip
-        for payment in live_payments_of(shift, orders)
+        for payment in counted_payments_of(shift, orders, shifts=shifts)
         if payment.method is PaymentMethod.cash
     )
     by_kind = dict.fromkeys(CashMovementKind, 0)
@@ -80,14 +152,34 @@ def expected_cash_of(
 
 def orders_of_open_shifts(orders: Iterable[Order], shifts: Iterable[Shift]) -> list[Order]:
     """What a snapshot sends as `shift_orders`: every order that is no longer open and has a
-    payment (reversed or not) for one of these shifts. The open orders travel apart."""
-    open_ids = {shift.id for shift in shifts if shift.close is None}
+    payment (reversed or not) for one of the open shifts among `shifts`, or (since v0.10,
+    review R2-M1) one in an open shift's drawer (`drawer_of`): taken into a closed shift of the
+    same register after its close. `shifts` are the location's, closed ones included. The open
+    orders travel apart."""
+    known = {shift.id: shift for shift in shifts}
+    open_ids = {shift.id for shift in known.values() if shift.close is None}
     return [
         order
         for order in orders
         if order.status is not OrderStatus.open
-        and any(payment.shift_id in open_ids for payment in order.payments)
+        and any(
+            payment.shift_id in open_ids or _drawer(payment, known) in open_ids
+            for payment in order.payments
+        )
     ]
+
+
+def payment_shifts(orders: Iterable[Order], shifts: Iterable[Shift]) -> list[Shift]:
+    """What a snapshot sends as `payment_shifts` (since v0.10, #380): the shifts among
+    `shifts` (the location's) that are not open and that a payment of `orders` names, by id.
+    With them a device
+    that starts in the middle of a shift knows every shift its orders were paid into, so its
+    own report lists no false stray and decides each sale as the server does."""
+    named = {payment.shift_id for order in orders for payment in order.payments}
+    return sorted(
+        (s for s in shifts if s.id in named and s.status is not ShiftStatus.open),
+        key=lambda s: s.id,
+    )
 
 
 def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:

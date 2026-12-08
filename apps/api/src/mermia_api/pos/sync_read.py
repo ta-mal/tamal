@@ -45,7 +45,9 @@ from psycopg.pq import TransactionStatus
 CatalogEntity = Literal[
     "menu_category", "menu_item", "modifier_group", "area", "table", "station", "staff"
 ]
-SnapshotPart = Literal["open_orders", "open_shifts", "shift_orders", "cash_movements"]
+SnapshotPart = Literal[
+    "open_orders", "open_shifts", "shift_orders", "cash_movements", "payment_shifts"
+]
 
 CATALOG_ENTITIES: Final[tuple[CatalogEntity, ...]] = (
     "menu_category",
@@ -56,13 +58,44 @@ CATALOG_ENTITIES: Final[tuple[CatalogEntity, ...]] = (
     "station",
     "staff",
 )
-# TODO: #380 carry the shifts the snapshot's payments name, and open shifts' no-payment orders
 SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
     "open_orders",
     "open_shifts",
     "shift_orders",
     "cash_movements",
+    "payment_shifts",
 )
+
+# `payment_shifts` (contract v0.10, #380): the location's shifts that are not open and that a
+# payment of the snapshot's orders names (`tamal_pos_core.payment_shifts`). Read after
+# `app.pos_snapshot_documents`, in the same repeatable read transaction, so no migration replaces
+# that function; `pos_payment (tenant_id, order_id)` is indexed.
+_PAYMENT_SHIFTS = """
+select distinct z.id
+from public.pos_payment y
+join public.pos_shift z on z.tenant_id = y.tenant_id and z.id = y.shift_id
+where y.tenant_id = %(tenant)s and y.order_id = any(%(orders)s)
+  and z.location_id = %(location)s and z.status <> 'open'
+order by z.id"""
+# Also in `shift_orders` (contract v0.10, review R2-M1 of #377): the location's orders that are
+# no longer open with a payment into a closed shift of an open shift's register (`device_id`),
+# taken after that one's close while the open one was: its cash may be in the open shift's
+# drawer (`tamal_pos_core.drawer_of` decides), so a tablet's expected cash is the server's.
+# Read before `_PAYMENT_SHIFTS`, which then names the closed shift. Indexed:
+# `pos_shift (tenant_id, location_id) where open`, `pos_shift (tenant_id, location_id,
+# business_date)`, `pos_payment (tenant_id, shift_id)`.
+_DRAWER_ORDERS = """
+select distinct y.order_id
+from public.pos_shift s
+join public.pos_shift z on z.tenant_id = s.tenant_id and z.location_id = s.location_id
+  and z.device_id = s.device_id and z.id <> s.id and z.closed_at is not null
+  and z.business_date between s.business_date - 2 and s.business_date
+join public.pos_payment y on y.tenant_id = z.tenant_id and y.shift_id = z.id
+  and y.created_at_device > z.closed_at and y.created_at_device >= s.opened_at
+join public.pos_order o on o.tenant_id = y.tenant_id and o.id = y.order_id
+  and o.location_id = s.location_id and o.status <> 'open'
+where s.tenant_id = %(tenant)s and s.location_id = %(location)s and s.status = 'open'
+order by y.order_id"""
 MAX_PULL_LIMIT: Final = 500  # the contract's `limit` (le=500)
 _MAX_SEQ: Final = 9_223_372_036_854_775_807  # a bigint
 LOCK_TIMEOUT: Final = "5s"  # the record step waits this long for the lock
@@ -220,6 +253,12 @@ def _snapshot(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
         (tenant_id, location_id),
     ):
         documents[part].append(entity_id)
+    params: dict[str, object] = {"tenant": tenant_id, "location": location_id}
+    drawer = [row[0] for row in conn.execute(_DRAWER_ORDERS, params)]
+    documents["shift_orders"] = sorted({*documents["shift_orders"], *drawer})
+    held = documents["open_orders"] + documents["shift_orders"]
+    params["orders"] = held
+    documents["payment_shifts"] = [row[0] for row in conn.execute(_PAYMENT_SHIFTS, params)]
     # The documents of these ids: `documents.Reader`, through `read_snapshot`'s `build`.
     return SnapshotScope(
         cursor=encode_cursor(location_id, head), head=head, catalog=catalog, documents=documents

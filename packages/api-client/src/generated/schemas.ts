@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.9.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.10.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -65,6 +65,30 @@ export interface StockMovement {
 
 export interface AdjustmentResult {
   movements: StockMovement[];
+}
+
+/**
+ * What happened after a shift's close to what its report counts (since v0.10, #377).
+ */
+export type AfterCloseKind = 'closed' | 'reopened' | 'cancelled' | 'voided' | 'refunded' | 'paid';
+/**
+ * One change after a shift's close (since v0.10, #377): the report says it instead of
+ * changing silently. `amount` is the payment's (`refunded`, `paid`), the line's gross
+ * (`voided`), else 0.
+ */
+export interface AfterClose {
+  /** Centavos, >= 0. */
+  amount?: Centavos;
+  at: string;
+  /** `paid`: the shift whose money (`by_method`, tips, the expected cash) holds the payment (contract 03 section 5.5 rule 3). For a payment that names a shift and was taken after its close, the shift opened on that shift's register (`Shift.device_id`) and open then; with none, the closed shift itself, whose difference then changes by exactly this row. Null: in no shift's money (it names no shift of the location). Else null. */
+  drawer_shift_id?: string | null;
+  folio: string;
+  kind: AfterCloseKind;
+  line_id?: string | null;
+  order_id: string;
+  payment_id?: string | null;
+  /** `paid`: the shift the payment names. Else null. */
+  shift_id?: string | null;
 }
 
 export interface JsonValue {}
@@ -2272,6 +2296,8 @@ export interface PosSnapshot {
   modifier_groups: ModifierGroup[];
   open_orders: Order[];
   open_shifts: Shift[];
+  /** Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. */
+  payment_shifts?: Shift[];
   settings: PosSettings;
   /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. */
   shift_orders: Order[];
@@ -2637,8 +2663,16 @@ export interface StrayPayment {
  * counts in one shift only, the shift of its closing payment (contract 03 section 5.5, "Which
  * shift a sale counts in"), while the money (tips, `by_method`, the expected cash) is each
  * shift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference.
+ * Since v0.10 (#377) the sale is decided when the order first ends and never moves; a
+ * payment reversed after the shift's close stays in its money, and `after_close` lists every
+ * change after the close. A payment taken after a shift's close is in the money of the
+ * drawer that took it: the shift opened next on that register and open then, else the closed
+ * shift itself (`AfterClose.drawer_shift_id`); the next shift lists it in
+ * `paid_into_closed`.
  */
 export interface ShiftReport {
+  /** Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. */
+  after_close?: AfterClose[];
   by_method: MethodTotal[];
   cash_movements: CashMovement[];
   cashier_name: string;
@@ -2664,9 +2698,11 @@ export interface ShiftReport {
   orders_cancelled: number;
   orders_closed: number;
   orders_reopened: number;
-  /** Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. */
+  /** Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. */
+  paid_into_closed?: AfterClose[];
+  /** Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed after the shift's close counts here and in the money as live, and so does one in `paid_into_closed` (it is in this shift's drawer). */
   paid_not_in_sales?: Centavos;
-  /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. */
+  /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`). */
   sales_paid_elsewhere?: Centavos;
   shift: Shift;
   /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement. An id the server does not know is left out. */
