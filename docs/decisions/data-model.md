@@ -7,8 +7,8 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 Status (2026-12-07): migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main.
 
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
-- 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with this PR (branch `TM-161-pos-routes`) it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
-- 2026-12-07: with this PR: `20261207090000_pos_name_limits.sql` caps the names a POS snapshot carries at 120 characters on the older shared tables (`tenant`, `location`, `menu_category`, `menu_item`, `staff`).
+- 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.
+- 2026-12-07: with #307: `20261207090000_pos_name_limits.sql` caps the names a POS snapshot carries at 120 characters on the older shared tables (`tenant`, `location`, `menu_category`, `menu_item`, `staff`).
 - Next: income statement, dashboard and sales report are hand-written in the mock until TM-196 and TM-198; no alert rows seeded until TM-212.
 
 ## Open questions

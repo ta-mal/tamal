@@ -4,10 +4,10 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 
 ## Now
 
-Status (2026-12-07): six-digit code pairing is in contract 5.8; PR #263 is open (approved by p0sin); the server secret and the device session are on main with this PR; the pairing method and the dated-price start are undecided.
+Status (2026-12-07): six-digit code pairing is in contract 5.8; PR #263 is open (approved by p0sin); the server secret and the device session are on main with #307; the pairing method and the dated-price start are undecided.
 
 - 2026-12-07: on main: the contract for pairing and PIN proof (v0.4, #278) and the required device and proof keys on push (#283).
-- 2026-12-07: on main with this PR (branch `TM-161-pos-routes`): the server secret (`mermia_api.server_secret`: verifier keys, sealed pin keys, the real proof keys) and the device session of `/v1/pos/*` (token hash lookup, `401 device_revoked`, tenant and location from the device row). Pairing will issue tokens with `new_device_token()` and answer `verifier_key(...)`; #157 seals PINs with `seal_pin_key`. Deploy needs `TAMAL_SERVER_SECRET_V1` in the host's secret store.
+- 2026-12-07: on main with #307: the server secret (`mermia_api.server_secret`: verifier keys, sealed pin keys, the real proof keys) and the device session of `/v1/pos/*` (token hash lookup, `401 device_revoked`, tenant and location from the device row). Pairing will issue tokens with `new_device_token()` and answer `verifier_key(...)`; #157 seals PINs with `seal_pin_key`. Deploy needs `TAMAL_SERVER_SECRET_V1` in the host's secret store.
 - 2026-12-07: in progress (Guillermo): PR #263 (TM-141, pairing and PIN login in the app, with `docs/tamal/08-pairing-and-login.md`) is open. It lists 13 gaps in the contract, among them (written against contract v0.3, recheck against v0.4, which has `409 pairing_code_used` and a 404/410/422/429 table in section 5.8): no error for a wrong, expired or used code; no "this device was un-paired" answer; the verifier does not say how many digits a PIN has.
 - Waiting on: issue #274 (pairing must refuse a device id already paired elsewhere), #272 (global cap lets anyone block pairing), #157 (staff API with PINs), #140 (account login).
 
