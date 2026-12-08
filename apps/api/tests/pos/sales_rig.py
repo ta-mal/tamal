@@ -89,6 +89,18 @@ def gap(rig: Rig, order_id: UUID) -> str | None:
     return None if row is None else str(row[0])
 
 
+def held_seq(rig: Rig, order_id: UUID) -> int:
+    """The order's `change_seq` as the reconcile lists it: what a manager reviewed, and what
+    `sales_approvals.clear_hold` must be given."""
+    rig.conn.execute("set local role service_role")
+    row = rig.conn.execute(
+        "select change_seq from app.pos_sales_gaps(%s) where order_id = %s", (rig.tenant, order_id)
+    ).fetchone()
+    rig.conn.rollback()
+    assert row is not None, "the reconcile does not list the order"
+    return int(row[0])
+
+
 def admin(rig: Rig, sql: str, *args: object) -> None:
     """One statement as the database owner (what no backend path can do), committed."""
     rig.conn.execute("set local role postgres")
@@ -130,5 +142,5 @@ def day_sales(rig: Rig, day: dt.date) -> tuple[Any, ...] | None:
 
 __all__ = [
     "IVAN", "LUPITA", "MX", "OWNER", "SALES_TODAY", "admin", "at", "audited", "day_sales",
-    "edited", "found", "gap", "on", "paid_order",
+    "edited", "found", "gap", "held_seq", "on", "paid_order",
 ]  # fmt: skip

@@ -114,14 +114,15 @@ select throws_ok(
   $$select app.pos_project_order('f5000000-0000-7000-8000-0000000000d1', 'f5000000-0000-7000-8000-00000000a0ff', null)$$,
   '42501', null, 'an order the location does not hold has no facts to write');
 
--- Round 3 (ERMO, 2026-12-08): holds a manager clears, and the cut-over date per location. -------
-select ok(has_function_privilege('service_role', 'app.pos_sales_clear_hold(uuid, uuid, uuid)', 'execute')
-          and has_function_privilege('service_role', 'app.pos_sales_set_cutover(uuid, uuid, date, uuid)', 'execute'),
+-- Round 3 (ERMO, 2026-12-07): holds a manager clears, and the cut-over date per location. -------
+select ok(has_function_privilege('service_role', 'app.pos_sales_clear_hold(uuid, uuid, bigint, uuid)', 'execute')
+          and has_function_privilege('service_role', 'app.pos_sales_set_cutover(uuid, uuid, date, uuid, integer)', 'execute'),
           'the backend clears a hold and sets a cut-over date for a person');
 select ok((select bool_and(prosecdef and proconfig @> array['search_path=""']) from pg_proc where oid in (
-             'app.pos_sales_clear_hold(uuid, uuid, uuid)'::regprocedure,
-             'app.pos_sales_set_cutover(uuid, uuid, date, uuid)'::regprocedure)),
-          'both are SECURITY DEFINER with an empty search_path');
+             'app.pos_sales_clear_hold(uuid, uuid, bigint, uuid)'::regprocedure,
+             'app.pos_sales_set_cutover(uuid, uuid, date, uuid, integer)'::regprocedure,
+             'app.pos_sales_sr_guard()'::regprocedure)),
+          'both, and the SR guard that takes the sync lock, are SECURITY DEFINER with an empty search_path');
 select ok(not has_function_privilege('service_role', 'app.pos_sales_approver(uuid, uuid, uuid)', 'execute')
           and not has_function_privilege('service_role', 'app.pos_sales_hold(uuid, uuid)', 'execute')
           and not has_function_privilege('service_role', 'app.pos_sales_sr_from(uuid, uuid, date)', 'execute'),
@@ -145,7 +146,7 @@ insert into public.membership (tenant_id, user_id, role, location_ids, all_locat
    array['f5000000-0000-7000-8000-0000000000a2']::uuid[], false, '{}');
 select results_eq(
   $$select u, app.pos_sales_set_cutover('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a1',
-                                        '2026-12-01', u) ->> 'code'
+                                        '2026-12-01', u, 2000) ->> 'code'
     from unnest(array['f5000000-0000-7000-8000-0000000000e1', 'f5000000-0000-7000-8000-0000000000e2',
                       'f5000000-0000-7000-8000-0000000000e4', 'f5000000-0000-7000-8000-0000000000ee']::uuid[]) with ordinality x(u, n)
     order by n$$,
@@ -158,15 +159,16 @@ select is((select string_agg(after ->> 'reason', ',' order by ts, id) from publi
            where tenant_id = 'f5000000-0000-7000-8000-000000000000' and action = 'pos_sales.cutover_refused'),
           'role,role,location', 'each refusal of a member is audit-logged with why');
 select is(app.pos_sales_set_cutover('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-0000000000a1',
-                                    '2026-12-01', 'f5000000-0000-7000-8000-0000000000e3') ->> 'code',
+                                    '2026-12-01', 'f5000000-0000-7000-8000-0000000000e3', 2000) ->> 'code',
           'set', 'an admin sets it');
 select results_eq(
-  $$select actor_user_id, actor_kind::text, before ->> 'cutover_date', after ->> 'cutover_date' from public.audit_log
+  $$select actor_user_id, actor_kind::text, before ->> 'cutover_date', after ->> 'cutover_date',
+           after ->> 'tickets_removed', after ->> 'total_removed' from public.audit_log
     where tenant_id = 'f5000000-0000-7000-8000-000000000000' and action = 'pos_sales.cutover_set'$$,
-  $$values ('f5000000-0000-7000-8000-0000000000e3'::uuid, 'user', null::text, '2026-12-01')$$,
-  'the change is audit-logged with its person, the date before and after');
+  $$values ('f5000000-0000-7000-8000-0000000000e3'::uuid, 'user', null::text, '2026-12-01', '0', '0')$$,
+  'the change is audit-logged with its person, the date before and after, and what it removed');
 select is(app.pos_sales_clear_hold('f5000000-0000-7000-8000-000000000000', 'f5000000-0000-7000-8000-00000000a0ff',
-                                   'f5000000-0000-7000-8000-0000000000e3') ->> 'code',
+                                   0, 'f5000000-0000-7000-8000-0000000000e3') ->> 'code',
           'not_found', 'no hold to clear on an order the tenant does not have');
 
 -- An SR batch never applies on or after its location's cut-over date; a POS batch does.

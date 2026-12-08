@@ -67,6 +67,8 @@ class Gap:
     `before cut-over`, `held: <flag>` (permission_missing, sync_conflict, identity_unverified or
     merged_into), `missing` or `stale`."""
     detail: str
+    change_seq: int
+    """The order's version as listed: what a person reviews, and what `clear_hold` takes."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,9 +128,10 @@ def reproject(
     One transaction as service_role; the connection must have none open."""
     with backend(conn):
         done = reproject_in(conn, tenant_id, order_id=order_id, location_id=location_id, days=days)
-    # TODO: #291 run this from the hourly job (mermia_api.costing.nightly.run_job) for each
-    # tenant's `gaps`, a location-day at a time, so held, refused and missing facts heal on
-    # their own; today it is run by hand.
+    # TODO: #313 run this from the hourly job (mermia_api.costing.nightly.run_job) for each
+    # tenant's `gaps`, a location-day at a time, skipping `before cut-over` and `held: ...`
+    # rows (only a date or a person changes those), so refused, out-of-window, unknown-item and
+    # missing facts heal on their own; today it is run by hand.
     return done
 
 
@@ -182,7 +185,7 @@ def gaps(
     missing or stale, by business date."""
     with backend(conn):
         rows = conn.execute(
-            "select order_id, location_id, business_date, reason, detail"
+            "select order_id, location_id, business_date, reason, detail, change_seq"
             " from app.pos_sales_gaps(%s, %s, %s, %s)",
             (tenant_id, location_id, *(days or (None, None))),
         ).fetchall()

@@ -424,7 +424,7 @@ def test_two_locations_creating_the_same_dish_at_once_make_one() -> None:
             )
 
 
-# TM-291 round 3 (ERMO, 2026-12-08): from a location's cut-over date on, its sales come from Tamal.
+# TM-291 round 3 (ERMO, 2026-12-07): from a location's cut-over date on, its sales come from Tamal.
 
 
 def cutover(conn: psycopg.Connection[Any], day: str) -> None:

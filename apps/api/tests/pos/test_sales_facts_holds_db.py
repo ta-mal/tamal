@@ -1,12 +1,14 @@
-"""TM-291 round 3 (ERMO, 2026-12-08, decision 1): a flagged change holds the sales facts clean.
+"""TM-291 round 3 (ERMO, 2026-12-07, decision 1): a flagged change holds the sales facts clean.
 
 A change that leaves its order flagged `permission_missing`, `sync_conflict` or
 `identity_unverified` (a reopen or a cancel after payment without the permission, a closed order
-that owes money, work no PIN proves), or that merges away an order that still has live lines or
-payments, never changes the sales facts: they keep the order's last clean version, or none for a
-new order. The reconcile lists the order as `held: <flag>`. An owner, admin or manager of the
-order's location clears the hold (`sales_approvals.clear_hold`, audit-logged), which approves the
-order as it stands and re-projects it; a later flagged change is held again.
+that owes money, work no PIN proves) never changes the sales facts: they keep the order's last
+clean version, or none for a new order. A merge-away of an order that still has live lines or
+payments is held with no facts at all (its lines may sit in the order it went into; round 4,
+test_sales_facts_merge_db.py). The reconcile lists the order as `held: <flag>` with its
+`change_seq`. An owner, admin or manager of the order's location clears the hold
+(`sales_approvals.clear_hold`, audit-logged) for the `change_seq` they reviewed, which approves
+the order as it stands and re-projects it; a later flagged change is held again.
 """
 
 import datetime as dt
@@ -14,7 +16,19 @@ from uuid import UUID, uuid4
 
 import pytest
 from push_rig import Rig
-from sales_rig import IVAN, LUPITA, OWNER, audited, edited, found, gap, on, paid_order, ticket
+from sales_rig import (
+    IVAN,
+    LUPITA,
+    OWNER,
+    audited,
+    edited,
+    found,
+    gap,
+    held_seq,
+    on,
+    paid_order,
+    ticket,
+)
 
 from mermia_api.pos import sales_approvals
 from tamal_contracts import pos as p
@@ -66,7 +80,10 @@ def test_a_cancel_after_payment_keeps_the_paid_ticket(rig: Rig) -> None:
     assert gap(rig, order.id) == "held: permission_missing"
 
 
-def test_merging_away_a_paid_order_keeps_its_ticket(rig: Rig) -> None:
+def test_merging_away_a_paid_order_holds_its_sale_in_the_reconcile(rig: Rig) -> None:
+    """Round 1 kept the ticket here; round 4 holds it with no facts, because the lines of a
+    merged-away order may also count in the order it went into. The sale is not lost: the
+    reconcile lists it with its money, and clearing it brings the ticket back."""
     tablet = rig.device()
     cashier = rig.person("cashier")
     order = paid_order(rig, tablet, cashier, on(DAY + dt.timedelta(days=2)), 2800)
@@ -76,8 +93,14 @@ def test_merging_away_a_paid_order_keeps_its_ticket(rig: Rig) -> None:
     merged = edited(order, merged_into_order_id=uuid4())  # no permission, no event, no flag
     rig.push(tablet, orders=[merged])
 
-    assert found(rig, order.id) == before
+    assert ticket(rig, order.id) is None
     assert gap(rig, order.id) == "held: merged_into"
+    seq = held_seq(rig, order.id)
+    done = sales_approvals.clear_hold(rig.conn, rig.tenant, order.id, change_seq=seq, user_id=OWNER)
+    assert done.code == "cleared"
+    got = found(rig, order.id)
+    assert (got["status"], got["total"]) == (before["status"], before["total"])
+    assert [y["amount"] for y in got["payments"]] == [y["amount"] for y in before["payments"]]
 
 
 def test_an_unproven_new_order_has_no_facts_until_a_manager_clears_it(rig: Rig) -> None:
@@ -93,14 +116,14 @@ def test_an_unproven_new_order_has_no_facts_until_a_manager_clears_it(rig: Rig) 
     assert gap(rig, order.id) == "held: identity_unverified"
 
     # only an owner, admin or manager of the order's location clears it
-    assert sales_approvals.clear_hold(rig.conn, rig.tenant, order.id, user_id=IVAN).code == (
-        "forbidden"
-    )
-    stranger = sales_approvals.clear_hold(rig.conn, rig.tenant, order.id, user_id=uuid4())
+    seq = held_seq(rig, order.id)
+    clear = sales_approvals.clear_hold
+    assert clear(rig.conn, rig.tenant, order.id, change_seq=seq, user_id=IVAN).code == "forbidden"
+    stranger = clear(rig.conn, rig.tenant, order.id, change_seq=seq, user_id=uuid4())
     assert stranger.code == "not_found"
     assert ticket(rig, order.id) is None
 
-    done = sales_approvals.clear_hold(rig.conn, rig.tenant, order.id, user_id=LUPITA)
+    done = clear(rig.conn, rig.tenant, order.id, change_seq=seq, user_id=LUPITA)
     assert done.code == "cleared"
     assert done.reprojection is not None and done.reprojection.held == {}
     got = found(rig, order.id)
@@ -111,14 +134,57 @@ def test_an_unproven_new_order_has_no_facts_until_a_manager_clears_it(rig: Rig) 
     actor, kind, was, now = rows[0]
     assert (actor, kind) == (LUPITA, "user")
     assert was["reason"] == "held: identity_unverified"
+    assert was["ticket"] is None  # what it counted for before: nothing
     assert now["flags"] == ["identity_unverified"]
+    assert now["order"] == {"status": "closed", "total": 7300, "paid": 7300}  # and now
     assert [x[3]["reason"] for x in audited(rig, "pos_sales.hold_refused", order.id)] == [
         "location"
     ]  # Iván's try is on the record too
 
     # nothing is held any more
-    again = sales_approvals.clear_hold(rig.conn, rig.tenant, order.id, user_id=LUPITA)
+    again = clear(rig.conn, rig.tenant, order.id, change_seq=seq, user_id=LUPITA)
     assert (again.code, again.reprojection) == ("not_held", None)
+
+
+def test_a_clearance_of_a_version_the_manager_never_saw_changes_nothing(rig: Rig) -> None:
+    """Security N1: the manager reviewed a harmless hold; before the click, a waiter cancels the
+    paid order. The click names the version reviewed, so it answers `changed`."""
+    tablet = rig.device()
+    cashier, waiter = rig.person("cashier"), rig.person("waiter")
+    day = DAY + dt.timedelta(days=6)
+    order = paid_order(rig, tablet, cashier, on(day), 2800, 4500)
+    rig.prove = False  # held: identity_unverified, which a manager may well clear
+    rig.push(tablet, orders=[order])
+    rig.prove = True
+    reviewed = held_seq(rig, order.id)
+
+    cancelled = edited(
+        order, status=p.OrderStatus.cancelled, cancelled_at=on(day, 20),
+        events=[*order.events, _event(p.OrderEventKind.cancelled, waiter, tablet, on(day, 20))],
+    )  # fmt: skip
+    rig.push(tablet, orders=[cancelled])
+    assert gap(rig, order.id) == "held: permission_missing"
+
+    stale = sales_approvals.clear_hold(
+        rig.conn, rig.tenant, order.id, change_seq=reviewed, user_id=LUPITA
+    )
+    assert (stale.code, stale.reprojection) == ("changed", None)
+    assert ticket(rig, order.id) is None
+    assert gap(rig, order.id) == "held: permission_missing"
+    assert audited(rig, "pos_sales.hold_cleared", order.id) == []
+    assert (
+        rig.count("select count(*) from public.pos_sales_hold_clear where order_id = %s", order.id)
+        == 0
+    )
+
+    # what the manager now sees can be cleared
+    now = held_seq(rig, order.id)
+    assert now > reviewed
+    done = sales_approvals.clear_hold(
+        rig.conn, rig.tenant, order.id, change_seq=now, user_id=LUPITA
+    )
+    assert done.code == "cleared"
+    assert gap(rig, order.id) is None  # approved as it stands (closed wins in the merge)
 
 
 def test_a_cleared_order_is_held_again_by_its_next_flagged_change(rig: Rig) -> None:
@@ -135,9 +201,9 @@ def test_a_cleared_order_is_held_again_by_its_next_flagged_change(rig: Rig) -> N
     assert gap(rig, order.id) == "held: permission_missing"
 
     # the owner approves the reopen: the order is open, so its ticket goes
-    assert sales_approvals.clear_hold(rig.conn, rig.tenant, order.id, user_id=OWNER).code == (
-        "cleared"
-    )
+    seq = held_seq(rig, order.id)
+    done = sales_approvals.clear_hold(rig.conn, rig.tenant, order.id, change_seq=seq, user_id=OWNER)
+    assert done.code == "cleared"
     assert ticket(rig, order.id) is None and gap(rig, order.id) is None
 
     # closed again by the waiter, who may not take payments: a new flagged change, held again
@@ -166,9 +232,11 @@ def test_clearing_a_payment_reversed_after_the_close_keeps_the_sale_without_its_
     )
     assert gap(rig, order.id) == "held: sync_conflict"
 
-    assert sales_approvals.clear_hold(rig.conn, rig.tenant, order.id, user_id=LUPITA).code == (
-        "cleared"
+    seq = held_seq(rig, order.id)
+    done = sales_approvals.clear_hold(
+        rig.conn, rig.tenant, order.id, change_seq=seq, user_id=LUPITA
     )
+    assert done.code == "cleared"
 
     got = found(rig, order.id)
     assert (got["status"], got["total"], got["tip"]) == ("paid", 7300, 0)

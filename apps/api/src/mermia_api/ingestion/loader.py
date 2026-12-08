@@ -287,9 +287,10 @@ def _load_proposals(
 def _after_cutover(
     conn: psycopg.Connection[Any], tenant_id: UUID, location_id: UUID, batch: NormalizedBatch
 ) -> list[IssueIn]:
-    """TM-291 round 3 (ERMO, 2026-12-08): from a location's cut-over date (its Tamal start) on,
-    its sales come from Tamal, so an SR report that reaches that date is refused. The database
-    refuses to apply one too (trigger pos_sales_sr_guard), for a batch staged before the date
+    """TM-291 round 3 (ERMO, 2026-12-07): from a location's cut-over date (its Tamal start) on,
+    its sales come from Tamal, so an SR report that reaches that date is refused. This check reads
+    without a lock; the database decides under the location's sync lock (trigger
+    pos_sales_sr_guard), also for a date set meanwhile and for a batch staged before the date
     was set."""
     row = conn.execute(
         "select cutover_date from public.pos_sales_cutover"

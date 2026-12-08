@@ -1,14 +1,15 @@
-"""TM-291 round 3 (ERMO, 2026-12-08): the two approvals of the POS sales facts.
+"""TM-291 round 3 (ERMO, 2026-12-07): the two approvals of the POS sales facts.
 
 - `clear_hold`: a change flagged `permission_missing`, `sync_conflict` or `identity_unverified`
-  (or a merge-away of an order that still has live lines or payments) never changes the sales
-  facts; they keep the order's last clean version until an owner, admin or manager of its
-  location clears the hold. Clearing approves the order as it stands and re-projects it; its
-  next flagged change is held again.
+  never changes the sales facts; they keep the order's last clean version until an owner, admin
+  or manager of its location clears the hold. A merge-away of an order that still has live lines
+  or payments is held with no facts (its lines may count in the order it went into). Clearing
+  approves the order as the person reviewed it (its `change_seq`, from the reconcile) and
+  re-projects it; its next flagged change is held again.
 - `set_cutover`: a location's cut-over date is its Tamal start. Before it, its SR data counts
   and its POS orders project no facts; from it on, POS counts and no SR batch of those days
   applies. With none, no POS fact counts. Setting, moving or removing it re-projects the days
-  it moved.
+  it moved, up to the location's business tomorrow.
 
 Each is one transaction: the database checks the person (`app.pos_sales_clear_hold`,
 `app.pos_sales_set_cutover`: owner, admin or manager of the location; audit-logged, refusals
@@ -23,26 +24,45 @@ from uuid import UUID
 
 from mermia_api.pos.sales_reproject import Conn, Reprojection, backend, reproject_in
 
-# TODO: #291 the back office's route for a manager (`/v1/orders?flagged=true` lists the orders;
-# a "clear" and a "Tamal start date" action call these); today only the backend calls them.
+# TODO: #312 the back office's route for a manager: list the held sales (`sales_reproject.gaps`,
+# with each order's change_seq), "clear" and "Tamal start date" actions that call these, and a
+# warning while a location has no start date; today only the backend calls them.
+
+MAX_REPROJECT_ORDERS = 2000
+"""A date change whose re-project would read more orders than this is refused
+(`too_many_orders`): the re-project runs in one transaction under the location's sync lock, so
+its pushes wait for all of it. At a few milliseconds an order, 2,000 keeps that wait to seconds.
+"""
+# TODO: #314 re-project a long date change in day batches after the commit, then drop the cap.
 
 
 @dataclass(frozen=True, slots=True)
 class Approval:
     code: str
     """`cleared` or `set` (done and re-projected); `unchanged` (the date was already that);
-    `not_held` (nothing to clear); `not_found` (no such order or location, or the person is no
-    member of the tenant); `forbidden` (not an owner, admin or manager of the location);
-    `sr_sales_on_or_after` (SR sales already applied on the new date or later)."""
+    `changed` (the order moved since the person saw it: show it again); `not_held` (nothing to
+    clear); `not_found` (no such order or location, or the person is no member of the tenant);
+    `forbidden` (not an owner, admin or manager of the location); `sr_sales_on_or_after` (SR
+    sales already applied on the new date or later); `held_orders` (a day that would go back to
+    SR has a held order: clear or review it first); `too_many_orders` (the re-project would read
+    more than `MAX_REPROJECT_ORDERS` orders)."""
     reprojection: Reprojection | None
     """What the re-project did, when the approval changed something."""
 
 
-def clear_hold(conn: Conn, tenant_id: UUID, order_id: UUID, *, user_id: UUID) -> Approval:
-    """`user_id` approves the held order as it stands; its facts are then projected."""
+def clear_hold(
+    conn: Conn, tenant_id: UUID, order_id: UUID, *, change_seq: int, user_id: UUID
+) -> Approval:
+    """`user_id` approves the held order as they saw it (`change_seq`, from the reconcile); its
+    facts are then projected. A later version answers `changed` and nothing is written."""
     with backend(conn):
         answer = _call(
-            conn, "select app.pos_sales_clear_hold(%s, %s, %s)", tenant_id, order_id, user_id
+            conn,
+            "select app.pos_sales_clear_hold(%s, %s, %s, %s)",
+            tenant_id,
+            order_id,
+            change_seq,
+            user_id,
         )
         if answer["code"] != "cleared":
             return Approval(code=str(answer["code"]), reprojection=None)
@@ -53,23 +73,23 @@ def clear_hold(conn: Conn, tenant_id: UUID, order_id: UUID, *, user_id: UUID) ->
 def set_cutover(
     conn: Conn, tenant_id: UUID, location_id: UUID, day: dt.date | None, *, user_id: UUID
 ) -> Approval:
-    """`user_id` sets the location's cut-over date to `day` (None removes it); the days between
-    the old date and the new one are re-projected (from the date on, when one side is None)."""
+    """`user_id` sets the location's cut-over date to `day` (None removes it); the days the
+    database names (between the old date and the new one, or from the date to the location's
+    business tomorrow when one side is None) are re-projected."""
     with backend(conn):
         answer = _call(
             conn,
-            "select app.pos_sales_set_cutover(%s, %s, %s, %s)",
+            "select app.pos_sales_set_cutover(%s, %s, %s, %s, %s)",
             tenant_id,
             location_id,
             day,
             user_id,
+            MAX_REPROJECT_ORDERS,
         )
         if answer["code"] != "set":
             return Approval(code=str(answer["code"]), reprojection=None)
-        before, after = _date(answer["before"]), _date(answer["after"])
-        moved = [d for d in (before, after) if d is not None]
-        last = None if before is None or after is None else max(moved) - dt.timedelta(days=1)
-        done = reproject_in(conn, tenant_id, location_id=location_id, days=(min(moved), last))
+        days = (_date(answer["from"]), _date(answer["to"]))
+        done = reproject_in(conn, tenant_id, location_id=location_id, days=days)
     return Approval(code="set", reprojection=done)
 
 

@@ -282,23 +282,29 @@ push writes an order, `app.pos_project_order` writes its facts, in a savepoint o
 refused fact is logged at ERROR, leaves the order a gap and never refuses the sale):
 
 - SR and POS meet at each location's **cut-over date**, its Tamal start (`pos_sales_cutover`,
-  backend only; ERMO, 2026-12-08). Before it, the location's SR data counts and its POS orders
+  backend only; ERMO, 2026-12-07). Before it, the location's SR data counts and its POS orders
   project no facts (gap `before cut-over`); from it on, POS counts, the SR loader refuses a
   report that reaches it (`period.after_cutover`) and no SR batch of those days becomes
-  `applied` (trigger `pos_sales_sr_guard`). With no date, no POS fact counts and SR works as
-  before. An owner, admin or manager of the location sets, moves or removes it
-  (`app.pos_sales_set_cutover`, audit-logged; refused while SR sales are applied on the new date
-  or later), and `mermia_api.pos.sales_approvals.set_cutover` re-projects the days it moved.
-- A **flagged change holds the facts** (ERMO, 2026-12-08): while an order carries
-  `permission_missing`, `sync_conflict` or `identity_unverified`, or names an order it was merged
-  into while it still has a live line or payment, nothing changes its facts. They keep the
-  order's last clean version (none for a new order), and the order's gap says
-  `held: <flag>`. An owner, admin or manager of the location clears it
-  (`app.pos_sales_clear_hold`, audit-logged; `sales_approvals.clear_hold`), which approves the
-  order as it stands (its `change_seq`, kept in `pos_sales_hold_clear`) and re-projects it. Its
-  next change, if still flagged, is held again.
+  `applied` (trigger `pos_sales_sr_guard`, which takes the location's sync lock). With no date,
+  no POS fact counts and SR works as before (open question in `docs/decisions/data-model.md`).
+  An owner, admin or manager of the location sets, moves or removes it
+  (`app.pos_sales_set_cutover`, audit-logged with what it removed; refused while SR sales are
+  applied on the new date or later, while a day it hands back to SR has a held order, or when
+  the re-project would read more than 2,000 orders), and
+  `mermia_api.pos.sales_approvals.set_cutover` re-projects the days it moved, up to the
+  location's business tomorrow.
+- A **flagged change holds the facts** (ERMO, 2026-12-07): while an order carries
+  `permission_missing`, `sync_conflict` or `identity_unverified`, nothing changes its facts.
+  They keep the order's last clean version (none for a new order), and the order's gap says
+  `held: <flag>`, with its live payments and total. An order merged into another while it still
+  has a live line or payment is held with no facts at all (its lines may also count in the
+  order it went into), whichever push came first. An owner, admin or manager of the location
+  clears it (`app.pos_sales_clear_hold`, audit-logged; `sales_approvals.clear_hold`) for the
+  `change_seq` the reconcile showed them (`changed` if the order moved since), which approves the
+  order at that version (kept in `pos_sales_hold_clear`) and re-projects it. Its next change, if
+  still flagged, is held again.
 - A `closed` order is a `paid` ticket, a `cancelled` one a `cancelled` ticket; an `open` order
-  (also reopened) and one merged into another have none, and lose any they had. The ticket's
+  (also reopened) and an empty one merged into another have none, and lose any they had. The ticket's
   `business_date` is the order's, so a late fact changes the ticket on the day the order was
   opened, never on the day the fact arrived.
 - The discount is on the lines (their own plus their share of the order's), and the ticket's

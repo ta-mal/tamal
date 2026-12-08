@@ -1,4 +1,4 @@
-"""TM-291 round 3 (ERMO, 2026-12-08, decision 2): SR and POS meet at a cut-over date per location.
+"""TM-291 round 3 (ERMO, 2026-12-07, decision 2): SR and POS meet at a cut-over date per location.
 
 Before a location's cut-over date (its Tamal start date) its SR data counts: POS facts for those
 days are never projected, and the reconcile lists the orders as `before cut-over`. From the date

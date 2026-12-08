@@ -143,11 +143,24 @@ def _line_fact(line: OrderLine) -> LineFact:
     )
 
 
+def _has_live_parts(order: Order) -> bool:
+    """A line neither voided nor superseded, or a payment not reversed (as app.pos_sales_hold
+    reads the stored order)."""
+    return any(x.void is None and x.superseded_by is None for x in order.lines) or any(
+        x.reversal is None for x in order.payments
+    )
+
+
 def project(order: Order) -> TicketFacts | None:
-    """The facts of an order, or None when it has none (open, or merged into another)."""
-    if order.merged_into_order_id is not None or order.status is OrderStatus.open:
+    """The facts of an order, or None when it has none: open, or merged into another and empty
+    (no live line, no live payment). A merged-away order that still has either is projected by
+    its status, so a payment taken on it is never lost: the database holds those facts until a
+    person clears them (TM-291 round 4, `held: merged_into`)."""
+    if order.status is OrderStatus.open:
         return None
     computed = compute_order(order)  # the server's amounts, whatever the document carried
+    if order.merged_into_order_id is not None and not _has_live_parts(computed):
+        return None
     lines = tuple(
         _line_fact(x) for x in sorted(computed.lines, key=lambda x: x.id) if x.superseded_by is None
     )
