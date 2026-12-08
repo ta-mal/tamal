@@ -3221,7 +3221,7 @@ export type GetSalesReportParams = {
 };
 
 export type ListSalesReviewParams = {
-  /** Omit for every location. */
+  /** Omit for every location the caller sees. */
   location_id?: string | null;
   /** First business date. */
   start?: string | null;

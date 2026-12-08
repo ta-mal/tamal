@@ -1221,7 +1221,10 @@ admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). A PIN
 read but never act (`403 forbidden`): an approval needs the person's own account. A caller the
 rule refuses gets `403 role_not_allowed` (the role may not do this at this location) or
 `403 cannot_clear_own_hold` (the hold came from their own change), and the read models already
-say so in `can_act` and `can_set`.
+say so in `can_act` and `can_set`. Every operation covers only the caller's own locations (as
+`GET /v1/me` lists them): the lists leave out the rest, and a `location_id` or an order of
+another location answers `404 not_found`, as another tenant's row does. The database functions
+behind these routes run as the backend and do not filter by location: the route does.
 
 **Open, decided by ERMO before the pilot.** The contract carries either answer; only the
 server's answers change.
@@ -1235,8 +1238,9 @@ server's answers change.
 2. *What a location with no date counts* (`data-model.md`, "What does a location with no
    Tamal start date count?"). Option `warn`: no POS sale counts, `status` `not_set`,
    `pos_counts_from` null and `warning_es` set. Option `autostart`: POS sales count from the
-   first pairing, `status` `from_first_pairing`, `pos_counts_from` = `first_paired_on`. The
-   mock answers as main does today: the first.
+   first pairing, `status` `from_first_pairing`, `pos_counts_from` = `first_paired_on`; a
+   location with no tablet paired yet is still `not_set`, since none of its POS sales exist.
+   The mock answers as main does today: the first.
 
 ## 6. Alert data
 

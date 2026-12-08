@@ -277,7 +277,9 @@ _ROLE_LINE = (
 )
 def list_sales_review(
     caller: Caller,
-    location_id: Annotated[UUID | None, Query(description="Omit for every location.")] = None,
+    location_id: Annotated[
+        UUID | None, Query(description="Omit for every location the caller sees.")
+    ] = None,
     start: Annotated[dt.date | None, Query(description="First business date.")] = None,
     end: Annotated[dt.date | None, Query(description="Last business date.")] = None,
     include_before_cutover: Annotated[

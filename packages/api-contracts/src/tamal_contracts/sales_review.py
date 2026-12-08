@@ -102,8 +102,8 @@ WHY_ES: dict[ReviewReason | HoldCause, str] = {
     f"vez solos. {_SOON}",
     ReviewReason.stale: f"Tus reportes todavía no tienen el último cambio de esta venta. Lo "
     f"intentamos otra vez solos. {_SOON}",
-    ReviewReason.before_cutover: "Es de antes de tu fecha de inicio en Tamal. Ese día cuentan "
-    "tus ventas de Soft Restaurant.",
+    ReviewReason.before_cutover: "Es de antes de tu fecha de inicio en Tamal, o todavía no "
+    "eliges una. Ese día cuentan tus datos de Soft Restaurant, no las ventas de Tamal.",
 }
 """The plain-Spanish line a row carries in `why_es`: a held row by its cause, any other by
 its reason. The real server and the mock say the same."""
@@ -199,7 +199,8 @@ class CutoverStatus(StrEnum):
 
     set = "set"  # a person set a date: POS sales count from `cutover_date` on
     not_set = "not_set"  # no date: no POS sale counts (SR data only), and `warning_es` says so
-    from_first_pairing = "from_first_pairing"  # no date: POS counts from the first pairing
+    # no date: POS counts from the first pairing (none paired yet: still `not_set`)
+    from_first_pairing = "from_first_pairing"
 
 
 class LocationCutover(Model):
@@ -267,6 +268,8 @@ WARNING_FROM_FIRST_PAIRING_ES = (
     "usabas Soft Restaurant, elige tu fecha de inicio."
 )
 CANNOT_SET_ES = "Solo el dueño o un administrador pueden cambiar la fecha de inicio."
+# Only for option `ownerdate` (a manager may not set the date): under any other answer a
+# manager may, so a refused caller gets ROLE_NOT_ALLOWED_ES instead.
 CANNOT_CLEAR_OWN_ES = (
     "No puedes liberar una venta que cambiaste tú. Pide al dueño o a un administrador que la "
     "revise."

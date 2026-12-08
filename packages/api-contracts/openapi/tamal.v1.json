@@ -30024,7 +30024,7 @@
         "operationId": "list_sales_review",
         "parameters": [
           {
-            "description": "Omit for every location.",
+            "description": "Omit for every location the caller sees.",
             "in": "query",
             "name": "location_id",
             "required": false,
@@ -30038,7 +30038,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Omit for every location.",
+              "description": "Omit for every location the caller sees.",
               "title": "Location Id"
             }
           },
