@@ -212,6 +212,7 @@ def _load(
     all_issues = [*issues, *reject, *review]
     _insert_issues(conn, tenant_id, batch_id, all_issues)
     if status == "parsed" and auto_apply:
+        # TODO: #392 catch 55000 here, reject with a Spanish issue; decide the copy
         row = conn.execute("select (app.apply_batch(%s)).status::text", (batch_id,)).fetchone()
         assert row is not None
         status = str(row[0])
