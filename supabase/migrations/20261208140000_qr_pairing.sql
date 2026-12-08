@@ -23,8 +23,10 @@ select app.add_text_checks('public.device_pairing_code');
 -- The account of the request's claims (app.api_caller), with devices.manage both in its claims
 -- (which also refuses a PIN session) and in its membership, for a location of its tenant in its
 -- membership's scope. A refusal is 42501 (403); a location it cannot see is P0002 (404, the
--- tenancy rule). Codes that expired are removed first: a code is unique across tenants (pairing
--- has only the code). A token already stored answers null, and the backend draws another.
+-- tenancy rule). Codes of any tenant that expired or were used more than a day ago are removed
+-- first; newer ones stay, so an old QR still answers 'expired' or 'used' and is never counted as
+-- a wrong code (a 256-bit token never collides, so nothing needs them gone sooner). A token
+-- already stored answers null, and the backend draws another.
 create function app.create_pairing_code(
   p_location_id uuid, p_code_hash text, p_device_name text, out code_id uuid, out code_expires_at timestamptz
 )
@@ -51,7 +53,8 @@ begin
     raise exception 'location % not found', p_location_id using errcode = 'P0002';
   end if;
 
-  delete from public.device_pairing_code d where d.expires_at <= now();
+  delete from public.device_pairing_code d
+  where d.expires_at < now() - interval '1 day' or d.used_at < now() - interval '1 day';
   begin
     insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, device_name)
     values (c.tenant_id, p_location_id, p_code_hash, now() + interval '5 minutes', c.user_id, p_device_name)
@@ -141,8 +144,11 @@ grant execute on function app.pairing_code_lookup(text, text) to service_role;
 --   - the device that spent this code, again (its answer was lost): a new token, the same salt,
 --     so the same verifier key. Not once it was un-paired: then the code counts as used, and only
 --     a new code brings the device back;
---   - a device of this location with a new code (un-paired, or paired again): a new token, a new
---     salt, the code's name, active again; its folio prefix stays its own;
+--   - a device of this location that is still paired, with a new code: 'device_id_taken' too.
+--     Device ids are not secret (every order names one), so a photographed QR must not take over
+--     a working register; a QR adds a device, and only an un-paired one comes back;
+--   - an un-paired device of this location with a new code: a new token, a new salt, the code's
+--     name, active again; its folio prefix stays its own;
 --   - a new device: the next folio prefix of the location (A-Z, then 0-9, then two characters),
 --     never one a device of the location ever had, under a lock per location.
 -- Then the code is spent, the address's wrong codes are forgotten, and the audit row is written
@@ -174,7 +180,8 @@ begin
 
   perform pg_advisory_xact_lock(hashtextextended('tamal/pair-device/' || p_device_id, 0));
   select * into dev from public.pos_device d where d.id = p_device_id;
-  if found and (dev.tenant_id, dev.location_id) is distinct from (code.tenant_id, code.location_id) then
+  if found and ((dev.tenant_id, dev.location_id) is distinct from (code.tenant_id, code.location_id)
+                or (code.device_id is null and dev.revoked_at is null)) then
     outcome := 'device_id_taken';
     return;
   end if;
@@ -184,6 +191,7 @@ begin
       outcome := 'used';
       return;
     end if;
+    -- TODO: #321 make the repeat prove it is the first device (or shorten its window).
     how := 'again';
     update public.pos_device d set token_hash = p_token_hash, platform = p_platform, app_version = p_app_version
     where d.id = p_device_id;

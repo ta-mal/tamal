@@ -14,6 +14,8 @@
   and location from the code's row, never from the body. The outcome is a value, so a counted
   unknown code commits with its answer (`404`); the address is a keyed hash, and the token and
   its hash never reach a log.
+- A blank device name or app version is `422` (the models let it through, the database does
+  not). Answers that carry a token or a verifier key are `Cache-Control: no-store`.
 - Words: the mock's (`tamal_mock_api.devices`), exactly; a test compares them.
 """
 
@@ -23,7 +25,7 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Annotated, Any
 
 import psycopg
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from psycopg.rows import dict_row
 
 from mermia_api.server_secret import ServerSecrets, UnknownSecretVersion
@@ -55,6 +57,7 @@ router = APIRouter()
 TAG = "Staff and devices"
 MAX_APP_VERSION = 64
 """The contract sets no bound on `PairRequest.app_version`; a version is never longer."""
+# TODO: #323 put "not blank, at most 64" in the contract's PairRequest and drop these checks.
 RETRY_AFTER = 2
 CREATE_TRIES = 3
 """Draws of a new token when one is already stored: with 256 bits, never more than one."""
@@ -105,8 +108,34 @@ _REFUSALS = {
 }
 
 
+def _invalid(field: str, rule: str) -> ApiError:
+    """`422` in the shape of a body that fails the models, for the rules the models leave out."""
+    return ApiError(
+        422,
+        ErrorCode.validation_error,
+        "The request does not match the contract.",
+        "Revisa los datos e intenta de nuevo.",
+        details=[ErrorDetail(field=field, message=rule)],
+    )
+
+
+def _not_blank(field: str, value: str) -> None:
+    """The models let a blank name or version through and the database refuses it: `422`, never
+    `500` (contract 03 section 5.5, blank text)."""
+    if not value.strip():
+        raise _invalid(field, "must not be blank")
+
+
+def _never_cached(response: Response) -> None:
+    """An answer that carries a pairing token, a device token or a verifier key: no proxy or
+    WebView cache may keep it."""
+    response.headers["Cache-Control"] = "no-store"
+
+
 def _taken() -> ApiError:
-    """Spends and counts nothing: the app makes a new device id and pairs with the same code."""
+    """Spends and counts nothing: the app makes a new device id and pairs with the same code.
+    Also for a device of the code's location that is still paired: a QR adds a device, it never
+    takes over a working one (device ids are not secret)."""
     return ApiError(
         409,
         ErrorCode.device_id_taken,
@@ -157,10 +186,13 @@ _PAIR_ERRORS: dict[int | str, dict[str, Any]] = {
     summary="Create a pairing QR for a new device",
     **perm(P.devices_manage),
 )
-def create_pairing_code(body: i.PairingCodeCreate, s: UserSession) -> i.PairingCode:
+def create_pairing_code(
+    body: i.PairingCodeCreate, s: UserSession, response: Response
+) -> i.PairingCode:
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
     minutes and for one device, which gets the name chosen here. Nobody types it."""
     s.require(P.devices_manage)
+    _not_blank("device_name", body.device_name)
     for _ in range(CREATE_TRIES):
         code = new_pairing_token()
         try:
@@ -177,6 +209,7 @@ def create_pairing_code(body: i.PairingCodeCreate, s: UserSession) -> i.PairingC
     else:
         raise RuntimeError("could not draw a pairing token that is not already stored")
     audit(s, "device.pairing_code_created", "device_pairing_code", row[0], after=body)
+    _never_cached(response)
     return i.PairingCode(
         code=code,
         qr_text=i.PAIRING_QR_PREFIX + code,
@@ -189,8 +222,10 @@ def create_pairing_code(body: i.PairingCodeCreate, s: UserSession) -> i.PairingC
 
 
 def _address(request: Request, secrets: ServerSecrets) -> str:
-    # TODO: #151 behind Render's proxy `request.client` is the proxy for every tablet: run
-    # uvicorn with --proxy-headers and --forwarded-allow-ips set to the proxy only.
+    # TODO: #151 deploy is blocked until #151 sets proxy headers: behind Render's proxy
+    # `request.client` is the proxy for every tablet, so one wrong-code budget is shared by all
+    # restaurants. Run uvicorn with --proxy-headers and --forwarded-allow-ips limited to the proxy
+    # only (never "*", or a caller picks the address it is counted under).
     return secrets.pairing_address(request.client.host if request.client else "unknown")
 
 
@@ -219,7 +254,11 @@ def _transaction(connect: Connect) -> Iterator[psycopg.Cursor[dict[str, Any]]]:
     responses=_PAIRING_ERRORS,
 )
 def look_up_pairing_code(
-    body: i.PairingCodeLookup, request: Request, secrets: PosSecrets, connect: PairingConnect
+    body: i.PairingCodeLookup,
+    request: Request,
+    response: Response,
+    secrets: PosSecrets,
+    connect: PairingConnect,
 ) -> i.PairingCodeInfo:
     address = _address(request, secrets)
     with _transaction(connect) as cur:
@@ -229,6 +268,7 @@ def look_up_pairing_code(
     assert row is not None
     if row["outcome"] != "ok":
         raise _refusal(row["outcome"], row["retry_after"], address, "lookup")
+    _never_cached(response)
     return i.PairingCodeInfo(
         tenant=i.TenantRef(id=row["tenant_id"], name=row["tenant_name"]),
         location=i.LocationRef(id=row["location_id"], name=row["location_name"]),
@@ -249,18 +289,15 @@ def look_up_pairing_code(
     responses=_PAIR_ERRORS,
 )
 def pair_device(
-    body: i.PairRequest, request: Request, secrets: PosSecrets, connect: PairingConnect
+    body: i.PairRequest,
+    request: Request,
+    response: Response,
+    secrets: PosSecrets,
+    connect: PairingConnect,
 ) -> i.PairResponse:
+    _not_blank("app_version", body.app_version)
     if len(body.app_version) > MAX_APP_VERSION:
-        raise ApiError(
-            422,
-            ErrorCode.validation_error,
-            "The request does not match the contract.",
-            "Revisa los datos e intenta de nuevo.",
-            details=[
-                ErrorDetail(field="app_version", message=f"at most {MAX_APP_VERSION} characters")
-            ],
-        )
+        raise _invalid("app_version", f"at most {MAX_APP_VERSION} characters")
     address = _address(request, secrets)
     token = new_device_token()
     with _transaction(connect) as cur:
@@ -295,6 +332,7 @@ def pair_device(
                 raise secret_version_missing(device) from None
     if row["outcome"] != "paired":
         raise _refusal(row["outcome"], row["retry_after"], address, "pair")
+    _never_cached(response)
     return i.PairResponse(
         device=i.Device(
             id=body.device_id,

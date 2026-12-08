@@ -103,6 +103,20 @@ def test_an_app_version_longer_than_a_version_is_422_without_a_connection(
     assert answer.json()["error"]["details"][0]["field"] == "app_version"
 
 
+@pytest.mark.parametrize("version", ["", " ", "\t"])
+def test_a_blank_app_version_is_422_without_a_connection(client: TestClient, version: str) -> None:
+    """The database refuses a blank `app_version`; the route answers `422` first, never `500`
+    (contract 03 section 5.5, blank text)."""
+    answer = client.post(PAIR, json=pair_body(app_version=version))
+    assert answer.status_code == 422, answer.text
+    error = answer.json()["error"]
+    assert (error["code"], error["message_es"]) == (
+        "validation_error",
+        "Revisa los datos e intenta de nuevo.",
+    )
+    assert [d["field"] for d in error["details"]] == ["app_version"]
+
+
 @pytest.mark.parametrize("path", [PAIR, LOOKUP])
 def test_without_the_server_secret_nothing_is_read_or_spent(
     client: TestClient, path: str, monkeypatch: pytest.MonkeyPatch

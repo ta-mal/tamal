@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 
 from tamal_contracts import API_VERSION
 from tamal_contracts import catalog as c
@@ -169,7 +170,17 @@ def list_devices(
 def create_pairing_code(body: i.PairingCodeCreate) -> i.PairingCode:
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
     minutes and for one device, which gets the name chosen here. Nobody types it."""
+    _not_blank("device_name", body.device_name)
     return DEVICES.new_code(body)
+
+
+def _not_blank(field: str, value: str) -> None:
+    """Section 5.5: the model lets a blank name or version through and the database refuses
+    it, so the endpoint answers `422`, as a body that fails the model."""
+    if not value.strip():
+        raise RequestValidationError(
+            [{"loc": ("body", field), "msg": "must not be blank", "type": "value_error"}]
+        )
 
 
 def _caller_address(request: Request) -> str:
@@ -218,6 +229,7 @@ def look_up_pairing_code(body: i.PairingCodeLookup, request: Request) -> i.Pairi
     responses=_PAIR_ERRORS,
 )
 def pair_device(body: i.PairRequest, request: Request) -> i.PairResponse:
+    _not_blank("app_version", body.app_version)
     return DEVICES.pair(body, _caller_address(request))
 
 

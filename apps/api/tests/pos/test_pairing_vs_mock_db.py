@@ -13,8 +13,9 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from pairing_rig import CENTRO, POLANCO, Pairing, pairing, sha256
+from pairing_rig import CENTRO, OWNER, POLANCO, Pairing, pairing, sha256
 
+from tamal_mock_api import demo as mock_demo
 from tamal_mock_api import devices as mock_devices
 from tamal_mock_api.app import app as mock_app
 
@@ -110,6 +111,32 @@ def test_a_device_id_of_another_place_says_what_the_mock_says(
     mine = real.pair(real.code(POLANCO), device)
     theirs = mock.post(PAIR, json=pair_body(mock_devices.ALWAYS_TAKEN))
     assert said(mine) == said(theirs)
+
+
+def test_blank_text_is_422_as_in_the_mock(real: Pairing, mock: TestClient) -> None:
+    """Contract 03 section 5.5: a blank name or version passes the model and the database
+    refuses it, so the endpoint answers `422`, never `500` (and never pairs, as the mock did)."""
+
+    def told(answer: Any) -> tuple[Any, ...]:
+        return (*said(answer), [d["field"] for d in answer.json()["error"]["details"]])
+
+    create = "/v1/devices/pairing-codes"
+    mine = real.api.post(
+        create, json={"location_id": str(CENTRO), "device_name": " "}, headers=real.bearer(OWNER)
+    )
+    theirs = mock.post(create, json={"location_id": str(mock_demo.LOC), "device_name": " "})
+    assert told(mine) == told(theirs)
+    assert (mine.status_code, told(mine)[-1]) == (422, ["device_name"])
+    for version in ("", " "):
+        mine, theirs = both(
+            real,
+            mock,
+            PAIR,
+            {**pair_body(real.code()), "app_version": version},
+            {**pair_body(mock_devices.ALWAYS_PAIRS), "app_version": version},
+        )
+        assert told(mine) == told(theirs), repr(version)
+        assert (mine.status_code, told(mine)[-1]) == (422, ["app_version"])
 
 
 def test_the_wait_after_five_unknown_codes_says_what_the_mock_says(

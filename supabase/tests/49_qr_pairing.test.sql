@@ -1,10 +1,11 @@
 -- TM-141: pairing a device by QR (contract v0.5, section 5.8). Layer: integrity and access.
 -- app.create_pairing_code: an account with devices.manage (its membership, not only its claims),
 -- a location in its scope, never a PIN session; the token is kept only as its SHA-256, with the
--- device's name, 5 minutes. app.pairing_code_lookup and app.pair_device (the backend's): the
--- address limit first, only unknown codes counted, one device per code (the same device again
--- after a lost answer, with the same salt), device_id_taken for a device id of another place
--- (nothing spent, nothing counted), folio prefixes in order and never reused, the audit row.
+-- device's name, 5 minutes; old codes are kept a day after they expired or were used.
+-- app.pairing_code_lookup and app.pair_device (the backend's): the address limit first, only
+-- unknown codes counted, one device per code (the same device again after a lost answer, with
+-- the same salt), device_id_taken for a device id of another place or one still paired (nothing
+-- spent, nothing counted), folio prefixes in order and never reused, the audit row.
 -- Rows are written as postgres unless a test runs as a role.
 begin;
 select * from no_plan();
@@ -22,6 +23,7 @@ select * from no_plan();
 \set D2 '''de71ce00-0000-7000-8000-0000000000d2'''
 \set D3 '''de71ce00-0000-7000-8000-0000000000d3'''
 \set DB '''de71ce00-0000-7000-8000-0000000000db'''
+\set DOLD '''de71ce00-0000-7000-8000-0000000000d0'''
 
 insert into public.tenant (id, name) values (:TA, 'Taquería QR'), (:TB, 'Otra');
 insert into public.location (tenant_id, id, name, timezone) values
@@ -121,12 +123,25 @@ select is(pg_temp.make(:OWN, :TA, 'owner', 'null', 'account', :A1, 'qr-long', re
 select is((select count(*) from public.device_pairing_code where tenant_id = :TA), 2::bigint, 'nothing else was stored');
 select is((select count(*) from public.device_pairing_code where code_hash in (pg_temp.h('qr-blank'), pg_temp.h('qr-cash'))),
           0::bigint, 'and only hashes are stored');
--- an expired code is removed when a new one is made; a live one stays
-update public.device_pairing_code set expires_at = now() - interval '1 second' where code_hash = pg_temp.h('qr-mgr');
+-- A new QR removes the codes of any tenant that expired or were used more than a day ago. Newer
+-- ones stay, so an old QR still answers 'expired' (410) or 'used' (409), never a counted 'invalid'.
+insert into public.pos_device (id, tenant_id, location_id, name, platform, app_version, folio_prefix, token_hash, paired_by)
+values (:DOLD, :TB, :B1, 'Caja vieja', 'web', '1.0.0', 'Z', pg_temp.h('t-old'), :BOWN);
+update public.device_pairing_code set expires_at = now() - interval '1 minute' where code_hash = pg_temp.h('qr-mgr');
+insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, device_name, used_at, device_id) values
+  (:TB, :B1, pg_temp.h('gone-expired'), now() - interval '2 days', :BOWN, 'Vencida', null, null),
+  (:TB, :B1, pg_temp.h('gone-used'), now() - interval '23 hours 59 minutes', :BOWN, 'Usada ayer',
+   now() - interval '1 day 1 minute', :DOLD),
+  (:TB, :B1, pg_temp.h('kept-used'), now() + interval '2 minutes', :BOWN, 'Usada hoy', now() - interval '1 minute', :DOLD);
 select is(pg_temp.make(:OWN, :TA, 'owner', 'null', 'account', :A1, 'qr-next'), 'OK', 'another QR');
-select is((select string_agg(device_name || '@' || (code_hash = pg_temp.h('qr-owner')), ',' order by created_at)
-           from public.device_pairing_code where tenant_id = :TA), 'Caja 2@true,Caja 2@false',
-          'the expired one was removed, the live one kept');
+select is((select string_agg(device_name, ',' order by device_name) from public.device_pairing_code
+           where code_hash in (pg_temp.h('qr-owner'), pg_temp.h('qr-mgr'), pg_temp.h('gone-expired'),
+                               pg_temp.h('gone-used'), pg_temp.h('kept-used'))),
+          'Caja 2,Caja 2,Usada hoy',
+          'codes expired or used more than a day ago are removed; live ones and those of the last day stay');
+select is(pg_temp.look('qr-mgr', 'old-qr'), 'expired', 'a QR that expired a minute ago is still expired after a new QR');
+select is(pg_temp.pair('kept-used', :D2, 't-late', 'old-qr'), 'used', 'and a code another device used is still used');
+select is(pg_temp.failures('old-qr'), 0::bigint, 'neither counts as a wrong code');
 
 -- Pairing --------------------------------------------------------------------------------------------
 insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, device_name) values
@@ -176,6 +191,16 @@ select is(pg_temp.failures('here'), 0::bigint, 'a used code does not count');
 
 select is(pg_temp.pair('c2', :D2, 't2'), 'paired', 'a second device pairs with another code');
 select is((select array[folio_prefix, name] from public.pos_device where id = :D2), array['B', 'Barra'], 'and gets the next prefix');
+
+-- A fresh QR cannot take over an active device (device ids are not secret) -------------------------
+insert into public.device_pairing_code (tenant_id, location_id, code_hash, expires_at, created_by, device_name)
+  values (:TA, :A1, pg_temp.h('c-take'), now() + interval '5 minutes', :OWN, 'Intrusa');
+select is(pg_temp.pair('c-take', :D2, 't-takeover'), 'device_id_taken',
+          'a new code of its own location cannot re-pair a device that is still paired');
+select is((select array[token_hash, name, (revoked_at is null)::text] from public.pos_device where id = :D2),
+          array[pg_temp.h('t2'), 'Barra', 'true'], 'which keeps its token and its name');
+select is((select used_at from public.device_pairing_code where code_hash = pg_temp.h('c-take')), null, 'the code is not spent');
+select is(pg_temp.failures('here'), 0::bigint, 'nor counted');
 
 -- A device id of another place ------------------------------------------------------------------------
 select is(pg_temp.pair('c-a2', :D1, 't-moved'), 'device_id_taken', 'a device paired at Centro cannot take Polanco''s code');

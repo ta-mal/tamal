@@ -1,11 +1,12 @@
 """TM-141: the QR pairing routes against the database (contract 03 section 5.8).
 
 Create: an owner or a manager makes a QR for a location in scope (201), a cashier cannot (403),
-a location out of scope or of another restaurant is 404; the token is stored only as a hash and
-the audit row never carries it. Pair: a new device pairs and its token opens the snapshot, where
-the verifier key it got checks a PIN verifier; a lost answer gives a new token and the same key;
-404 is counted and logged without the token, 429 follows five of them, 410, 409 used and 409
-`device_id_taken` spend and count nothing.
+a location out of scope or of another restaurant is 404, a blank name 422; the token is stored
+only as a hash and the audit row never carries it. Pair: a new device pairs and its token opens
+the snapshot, where the verifier key it got checks a PIN verifier; a lost answer gives a new
+token and the same key; 404 is counted and logged without the token, 429 follows five of them;
+an old QR (after a new QR was made) is 410 or 409, and 409 `device_id_taken` (another place, or
+a device still paired) spends and counts nothing. Answers with a token are never cached.
 """
 
 import logging
@@ -168,19 +169,35 @@ def test_after_five_unknown_codes_the_address_waits_also_with_a_right_code(
                   (sha256(right),)) is None  # fmt: skip
 
 
-def test_expired_used_and_taken_codes_spend_and_count_nothing(qr: Pairing) -> None:
+def wrong_codes(qr: Pairing) -> int:
+    return int(qr.one("select count(*) from public.device_pairing_failure where address = %s",
+                      (ADDRESS,)))  # fmt: skip
+
+
+def spent(qr: Pairing, code: str) -> bool:
+    return qr.one("select used_at from public.device_pairing_code where code_hash = %s",
+                  (sha256(code),)) is not None  # fmt: skip
+
+
+def test_an_old_qr_is_410_or_409_after_a_new_qr_and_counts_nothing(qr: Pairing) -> None:
     expired = qr.code(minutes=-1)
+    used = qr.code()
+    assert qr.pair(used).status_code == 201
+    made = create(qr, OWNER, CENTRO)  # a new QR removes old codes, but only day-old ones
+    assert made.status_code == 201, made.text  # type: ignore[attr-defined]
+    qr.made(made.json()["code"])  # type: ignore[attr-defined]
+
     assert error(qr.pair(expired)) == (
         410,
         "pairing_code_expired",
         "Ese código ya venció. Pide otro.",
     )
     assert error(qr.look(expired))[:2] == (410, "pairing_code_expired")
-
-    used = qr.code()
-    assert qr.pair(used).status_code == 201
     assert error(qr.pair(used)) == (409, "pairing_code_used", "Ese código ya se usó. Pide otro.")
+    assert wrong_codes(qr) == 0, "an old QR was a real token: never a wrong code"
 
+
+def test_a_device_id_of_another_place_spends_and_counts_nothing(qr: Pairing) -> None:
     at_centro = PairResponse.model_validate(qr.pair(qr.code()).json()).device.id
     elsewhere = qr.code(POLANCO)
     assert error(qr.pair(elsewhere, at_centro)) == (
@@ -188,8 +205,44 @@ def test_expired_used_and_taken_codes_spend_and_count_nothing(qr: Pairing) -> No
         "device_id_taken",
         "Esta tablet estaba vinculada a otro lugar. Intenta de nuevo.",
     )
-    assert qr.one("select used_at from public.device_pairing_code where code_hash = %s",
-                  (sha256(elsewhere),)) is None  # fmt: skip
+    assert not spent(qr, elsewhere)
+    assert wrong_codes(qr) == 0, "checked before any later pairing forgets the wrong codes"
     assert qr.pair(elsewhere).status_code == 201, "with a new id the same code pairs"
-    assert qr.one("select count(*) from public.device_pairing_failure where address = %s",
-                  (ADDRESS,)) == 0  # fmt: skip
+
+
+def test_a_fresh_qr_cannot_take_over_a_device_that_is_still_paired(qr: Pairing) -> None:
+    first = PairResponse.model_validate(qr.pair(qr.code()).json())
+    fresh = qr.code(name="Intrusa")
+    assert error(qr.pair(fresh, first.device.id)) == (
+        409,
+        "device_id_taken",
+        "Esta tablet estaba vinculada a otro lugar. Intenta de nuevo.",
+    )
+    still = qr.api.get(
+        "/v1/pos/snapshot", params={"location_id": str(CENTRO)}, headers=auth(first.device_token)
+    )
+    assert still.status_code == 200, "the paired device keeps working"
+    assert qr.one("select name from public.pos_device where id = %s", (first.device.id,)) == (
+        first.device.name
+    )
+    assert not spent(qr, fresh) and wrong_codes(qr) == 0
+
+
+def test_a_blank_device_name_is_422_and_stores_nothing(qr: Pairing) -> None:
+    before = qr.one("select count(*) from public.device_pairing_code")
+    answer = create(qr, OWNER, CENTRO, name="  ")
+    assert error(answer) == (422, "validation_error", "Revisa los datos e intenta de nuevo.")
+    assert [d["field"] for d in answer.json()["error"]["details"]] == ["device_name"]  # type: ignore[attr-defined]
+    assert qr.one("select count(*) from public.device_pairing_code") == before
+
+
+def test_answers_that_carry_a_token_are_never_cached(qr: Pairing) -> None:
+    made = create(qr, OWNER, CENTRO)
+    assert made.status_code == 201, made.text  # type: ignore[attr-defined]
+    code = made.json()["code"]  # type: ignore[attr-defined]
+    qr.made(code)
+    assert made.headers["Cache-Control"] == "no-store"  # type: ignore[attr-defined]
+    looked = qr.look(code)
+    assert (looked.status_code, looked.headers.get("Cache-Control")) == (200, "no-store")
+    paired = qr.pair(code)
+    assert (paired.status_code, paired.headers.get("Cache-Control")) == (201, "no-store")
