@@ -154,6 +154,7 @@ def project(order: Order) -> TicketFacts | None:
     the order was closed or cancelled before its merge, TM-333)."""
     if order.status is OrderStatus.open:
         return None
+    # TODO: #339 a merge and a close at the same instant keep the source's facts (TM-333 step 1).
     computed = compute_order(order)  # the server's amounts, whatever the document carried
     lines = tuple(
         _line_fact(x) for x in sorted(computed.lines, key=lambda x: x.id) if x.superseded_by is None
