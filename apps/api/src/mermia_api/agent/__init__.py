@@ -11,7 +11,7 @@ from uuid import UUID
 
 from mermia_api.agent.broker import Broker
 from mermia_api.agent.router import Match, menu, route
-from mermia_api.agent.templates import no_data, render
+from mermia_api.agent.templates import no_data, recounting, render
 from mermia_contracts.agent import (
     AgentRequest,
     AgentResponse,
@@ -20,7 +20,13 @@ from mermia_contracts.agent import (
     TextMsg,
     parse_pending_action,
 )
-from mermia_contracts.rpc import NO_ROLE_RPC_MESSAGE, RPCS, RpcEnvelope, RpcErrorCode
+from mermia_contracts.rpc import (
+    NO_ROLE_RPC_MESSAGE,
+    RECOUNTING_RPC_MESSAGE,
+    RPCS,
+    RpcEnvelope,
+    RpcErrorCode,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +79,8 @@ def _template(match: Match, locations: Mapping[UUID, str], rpc: RpcCall) -> Agen
         if envelope.ok:
             return _reply(render(match.rpc, match.args, envelope, locations), "template")
         if envelope.error is not None and envelope.error.code == RpcErrorCode.no_data:
+            if envelope.error.message == RECOUNTING_RPC_MESSAGE:
+                return _reply(recounting(match.rpc, match.args), "template")
             return _reply(no_data(match.rpc, match.args), "template")
         if envelope.error is not None and envelope.error.code == RpcErrorCode.forbidden:
             no_role = envelope.error.message == NO_ROLE_RPC_MESSAGE

@@ -12,7 +12,8 @@
   applies. With none, no POS fact counts. Setting, moving or removing it re-counts the days it
   moved, up to the location's business tomorrow: the date commits first, with its audit row and
   the days left to re-count, and the re-count then runs in short chunks (`cutover_drain`,
-  TM-314), so pushes of the location wait at most about a quarter of a second for it.
+  TM-314), so pushes of the location wait about a quarter of a second for it (measured: at
+  most 0.26 s). Until it is done the sales readers count none of those days (missing days).
 - `acknowledge` (TM-338): a `merged_away` row is informational (the ticket keeps its voids and
   counts no sale); once an owner, admin or manager of the location has seen it, at the order's
   `change_seq`, the reconcile stops listing it until the order changes again. It writes no fact.

@@ -22,7 +22,7 @@ from uuid import UUID
 import psycopg
 import pytest
 from push_rig import Rig
-from sales_rig import OWNER, audited, gap, on, paid_order, ticket
+from sales_rig import OWNER, audited, gap, on, paid_order, summary, ticket
 
 from mermia_api.pos import (
     cutover_drain,
@@ -32,6 +32,7 @@ from mermia_api.pos import (
     sales_reproject,
 )
 from mermia_api.pos.reproject_job import Chunk
+from mermia_contracts.rpc import RECOUNTING_RPC_MESSAGE
 from tamal_contracts import pos as p
 
 pytestmark = pytest.mark.db
@@ -269,10 +270,12 @@ def test_the_re_count_goes_day_by_day_so_only_its_own_day_is_part_way(
     days = [FIRST, FIRST + dt.timedelta(days=1), FIRST + dt.timedelta(days=2)]
     _sell(rig, days, 4)
     seen: list[dict[dt.date, int]] = []
+    read: list[dict[str, Any]] = []
     try_lock = reproject_chunk.try_cutover_lock
 
     def snapshot(conn: Any, tenant: UUID, location: UUID) -> bool:
         seen.append(_tickets(watcher, rig.tenant, rig.here))  # what readers see between chunks
+        read.append(summary(watcher, rig, days[0], days[-1]))  # and what a reader answers
         return try_lock(conn, tenant, location)
 
     monkeypatch.setattr(cutover_drain, "try_cutover_lock", snapshot)
@@ -288,6 +291,12 @@ def test_the_re_count_goes_day_by_day_so_only_its_own_day_is_part_way(
         part_way = [n for n in shape if 0 < n < 4]
         assert len(part_way) <= 1, shape
         assert shape == sorted(shape, reverse=True), shape  # done days first, then the rest
+    # every day is still being re-counted: no reader counts any of them, and none says "no data"
+    recounting = {"code": "no_data", "message": RECOUNTING_RPC_MESSAGE}
+    assert all(not r["ok"] and r["error"] == recounting for r in read), read
+    after = summary(watcher, rig, days[0], days[-1])
+    assert after["ok"] and after["data"]["tickets"] == 12
+    assert all(f["code"] != "missing_days" for f in after["flags"]), after
 
 
 def test_a_second_move_while_one_is_pending_re_counts_both_ranges(

@@ -10,9 +10,10 @@ re-counted). `drain` re-counts them: one chunk per transaction (`reproject_chunk
 3. re-projects them under the sync lock, for at most about `Chunk.seconds`;
 4. moves the cursor to the last order done, and deletes the row once no order is left.
 
-So a push of the location waits at most about a quarter of a second for a move of any size, and
-at any moment the days before the cursor's are all on the new date, the days after it all on the
-old one. Every chunk is whole and a re-project writes only what differs, so a crash, a failed
+So a push of the location waits about a quarter of a second (measured: at most 0.26 s) for a
+move of any size, and at any moment the days before the cursor's are all on the new date, the
+days after it all on the old one; the sales readers count no day of the row until it is gone.
+Every chunk is whole and a re-project writes only what differs, so a crash, a failed
 chunk or a shutdown leaves the row for the next call: `sales_approvals.finish_cutover`, or the
 hourly job (`reproject_job`), which drains every pending row first.
 """

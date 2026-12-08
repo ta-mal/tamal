@@ -295,7 +295,8 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   location's business tomorrow. Since TM-314 the date commits first, with the days left to
   re-count in `pos_sales_cutover_pending` (backend only: the days and the last order done), and
   the re-count runs in short chunks (`mermia_api.pos.cutover_drain`); until it is done its
-  orders are `cut-over pending` in the reconcile and no SR batch of those days applies.
+  orders are `cut-over pending` in the reconcile, no SR batch of those days applies, and the
+  sales readers count none of its days (they are missing days, `app.sales_recounting_days`).
 - A **flagged change holds the facts** (ERMO, 2026-12-07): while an order carries
   `permission_missing`, `sync_conflict` or `identity_unverified`, nothing changes its facts.
   They keep the order's last clean version (none for a new order), and the order's gap says
