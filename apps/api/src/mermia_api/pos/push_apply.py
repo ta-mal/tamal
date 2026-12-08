@@ -115,11 +115,13 @@ def apply_push(
     device_id: UUID,
     request: PushRequest,
     *,
+    token_hash: str,
     received_at: dt.datetime,
     proof_keys: ProofKeySource,
     idempotency_key: str | None = None,
 ) -> PushResponse:
-    """Merge and store one push from the device `device_id` (the token's, never the body's).
+    """Merge and store one push from the device `device_id` (the token's, never the body's),
+    found by the token whose hash is `token_hash`.
 
     Raises `push_store.UnknownDevice`, `push_store.DeviceRevoked` (401) and
     `IdempotencyConflict` (409); nothing is written then. A database error that is not one
@@ -132,7 +134,7 @@ def apply_push(
         conn.execute(f"set local role {BACKEND_ROLE}")
         conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
         conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
-        device = push_store.begin(conn, device_id)
+        device = push_store.begin(conn, device_id, token_hash)
         hashed = fingerprint = None
         if idempotency_key is not None:
             hashed, fingerprint = key_hash(idempotency_key), push_fingerprint(request)
@@ -302,7 +304,8 @@ def _merge_and_write(
         try:
             with conn.transaction():  # a savepoint: what one document breaks drops it alone
                 push_store.write(conn, device.device_id, doc)
-        except psycopg.errors.NoDataFound as exc:  # un-paired while this push ran
+        except psycopg.errors.NoDataFound as exc:  # defensive: the push holds its device, so
+            # it cannot be un-paired while the push runs (20261208160000_device_admin.sql)
             raise push_store.DeviceRevoked(str(device.device_id)) from exc
         except _DOCUMENT_ERRORS as exc:
             if not _is_document(exc):

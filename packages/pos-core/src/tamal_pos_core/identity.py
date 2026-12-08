@@ -139,8 +139,20 @@ def session_is_proven(session: PinSession, proof_keys: Mapping[UUID, bytes]) -> 
     return pin.verify(key, message, session.proof)
 
 
-def proven_sessions(sessions: Iterable[PinSession]) -> list[PinSession]:
-    return [s for s in sessions if SyncFlag.identity_unverified not in s.flags]
+def proven_sessions(
+    sessions: Iterable[PinSession], proof_keys: Mapping[UUID, bytes] | None
+) -> list[PinSession]:
+    """The sessions that may stand behind work: not flagged, and, when the server checks PIN
+    proofs (`proof_keys` not None), whose proof checks with the pushing device's keys of now.
+    A session the server stored under an earlier pairing of the device was proven with a
+    verifier key that is gone, so it stands behind nothing that arrives after the device was
+    paired again (contract 5.8), however close its hours."""
+    return [
+        s
+        for s in sessions
+        if SyncFlag.identity_unverified not in s.flags
+        and (proof_keys is None or session_is_proven(s, proof_keys))
+    ]
 
 
 def all_proven(

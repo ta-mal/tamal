@@ -17,7 +17,7 @@ from tamal_contracts.sync import (
     check_document,
     document_id,
 )
-from tamal_pos_core.context import PushContext
+from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.identity import proven_sessions
 from tamal_pos_core.merge import (
     merge_cash_movement,
@@ -138,7 +138,8 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         results.append(merged_session.result)
         if merged_session.changed and merged_session.document is not None:
             sessions[session.id] = changed_sessions[session.id] = merged_session.document
-    ctx = replace(ctx, pin_sessions=[*ctx.pin_sessions, *proven_sessions(sessions.values())])
+    keys = None if ctx.proof_keys is UNCHECKED else ctx.proof_keys
+    ctx = replace(ctx, pin_sessions=proven_sessions([*ctx.pin_sessions, *sessions.values()], keys))
     # A request that names an id twice merges the second copy into the result of the first.
     shifts, orders, cash = dict(stored.shifts), dict(stored.orders), dict(stored.cash_movements)
     changed_shifts: dict[UUID, Shift] = {}

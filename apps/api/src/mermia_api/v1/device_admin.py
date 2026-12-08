@@ -11,11 +11,15 @@ sections 2 and 5.8).
   had begun commits first (`20261208160000_device_admin.sql`). `204` also when it was already
   un-paired (nothing changes, no second audit row). Audit row `device.revoked` with the location
   and the device's name. Nothing on the device is deleted: what it had not sent arrives once it is
-  paired again with a new QR, flagged `identity_unverified` (contract 5.7, its verifier key is new).
+  paired again with a new QR, flagged `identity_unverified` (contract 5.7, its verifier key is new,
+  and the PIN sessions it pushed before no longer stand behind anything). It waits for the
+  device's pushes in flight at most `LOCK_TIMEOUT`, then answers the retryable `503`; pushes that
+  start meanwhile wait behind it, so a tablet that keeps pushing cannot hold it off.
 
 The tenant and the location never come from a body: from the session, and the device's own row.
 """
 
+import logging
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -27,14 +31,27 @@ from tamal_contracts.common import ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 
 from .core import perm
-from .errors import forbidden, not_found
+from .errors import forbidden, not_found, unavailable
 from .pages import CursorParam, Limit, after, page
 from .session import UserSession
 from .writes import audit
 
+log = logging.getLogger(__name__)
+
 router = APIRouter()
 
 TAG = "Staff and devices"
+
+LOCK_TIMEOUT = "5s"
+"""How long an un-pairing waits for the device's pushes in flight. Pushes that start later wait
+behind it (the device's lock), so only those already running count."""
+STATEMENT_TIMEOUT = "10s"
+RETRY_AFTER = 5
+"""Seconds the manager's phone waits after a `503`: about one push."""
+_BUSY = (
+    psycopg.errors.LockNotAvailable,  # 55P03, a push held the device past LOCK_TIMEOUT
+    psycopg.errors.QueryCanceled,  # 57014, past STATEMENT_TIMEOUT
+)
 
 _DEVICES = """select id, name, location_id, platform::text, app_version, folio_prefix, paired_at,
                      paired_by, last_seen_at, revoked_at
@@ -95,6 +112,8 @@ def list_devices(
 )
 def revoke_device(id: UUID, s: UserSession) -> Response:
     s.require(P.devices_manage)
+    s.conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+    s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
     try:
         row = s.conn.execute(
             "select changed, revoked_at, location_id, device_name from app.revoke_device(%s)",
@@ -104,6 +123,9 @@ def revoke_device(id: UUID, s: UserSession) -> Response:
         raise forbidden() from None
     except psycopg.errors.NoDataFound:
         raise not_found("device") from None
+    except _BUSY as exc:
+        log.warning("device %s: un-pairing %s, answered 503", id, exc.sqlstate)
+        raise unavailable(RETRY_AFTER) from None
     assert row is not None
     if row[0]:
         audit(

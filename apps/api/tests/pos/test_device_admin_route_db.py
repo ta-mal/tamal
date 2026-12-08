@@ -16,11 +16,13 @@ from collections.abc import Iterator
 from typing import Any
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
-from pairing_rig import CENTRO, MANAGER, OWNER, POLANCO, Pairing, pairing
+from pairing_rig import CENTRO, MANAGER, OWNER, POLANCO, Pairing, pairing, sha256
 from push_rig import Rig, at
 from route_rig import auth, give_token, push_body, seal_pins, session
 
+from mermia_api.v1 import device_admin
 from tamal_contracts.common import Page
 from tamal_contracts.identity import Device, PairResponse
 
@@ -166,6 +168,33 @@ def test_a_device_out_of_scope_or_unknown_is_404_and_stays_paired(qr: Pairing) -
     assert snap.status_code == 200, snap.text
 
 
+def test_an_un_pairing_that_waits_too_long_is_503_and_changes_nothing(
+    qr: Pairing, db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A push holds the device past the un-pairing's lock limit (a stolen tablet pushing over
+    and over): the manager gets the contract's retryable `503` with `Retry-After`, never a
+    request that hangs, and trying again once the push ends un-pairs it."""
+    device = paired(qr)
+    monkeypatch.setattr(device_admin, "LOCK_TIMEOUT", "200ms")
+    push = psycopg.connect(db_url)
+    try:
+        # without a limit on the DELETE the test would wait for ever: this ends the push instead
+        push.execute("set idle_in_transaction_session_timeout = '3s'")
+        push.execute("set local role service_role")
+        push.execute(
+            "select * from app.pos_push_begin(%s, %s)",
+            (device.device.id, sha256(device.device_token)),
+        )
+        answer = revoke(qr, OWNER, device.device.id)
+    finally:
+        push.close()  # rolls the push back, or finds the server already ended it
+    assert error(answer)[:2] == (503, "unavailable"), answer.text
+    assert answer.headers["Retry-After"].isdigit()
+    assert qr.one("select revoked_at from public.pos_device where id = %s",
+                  (device.device.id,)) is None  # fmt: skip
+    assert revoke(qr, OWNER, device.device.id).status_code == 204
+
+
 def test_a_device_id_that_is_not_a_uuid_is_422(qr: Pairing) -> None:
     answer = qr.api.delete(f"{DEVICES}/caja-1", headers=qr.bearer(OWNER))
     assert answer.status_code == 422, answer.text
@@ -174,17 +203,37 @@ def test_a_device_id_that_is_not_a_uuid_is_422(qr: Pairing) -> None:
 # What it had not sent ---------------------------------------------------------------------------
 
 
+def _sale(rig: Rig, tablet: UUID, waiter: UUID) -> Any:
+    check = uuid4()
+    return rig.order(tablet, waiter, [rig.line(tablet, check, waiter)], check=check)
+
+
+def _outcomes(answer: Any) -> list[tuple[str, str, list[str]]]:
+    assert answer.status_code == 200, answer.text
+    return [(r["entity"], r["outcome"], r["flags"]) for r in answer.json()["results"]]
+
+
 def test_unsent_sales_arrive_flagged_once_the_device_is_paired_again(qr: Pairing, rig: Rig) -> None:
+    """The waiter's PIN session reached the server before the un-pairing, and the sale made in
+    it did not. After a new QR, that session (a proof of the old verifier key) stands behind
+    nothing: the sale arrives flagged, whether or not the device sends the session again."""
     tablet = rig.device()
     qr.devices.append(tablet)  # its audit rows are removed with the pairing rig's
     token = give_token(rig, tablet)
     waiter = rig.person("waiter")
     seal_pins(rig)
-    check = uuid4()
-    sale = rig.order(tablet, waiter, [rig.line(tablet, check, waiter)], check=check)
-    body = push_body(
-        tablet, rig.here, orders=[sale], sessions=[session(rig, tablet, waiter, at(-1))]
+    ana = session(rig, tablet, waiter, at(-1))
+    before, sale, resent = (
+        _sale(rig, tablet, waiter),
+        _sale(rig, tablet, waiter),
+        _sale(rig, tablet, waiter),
     )
+    first = push_body(tablet, rig.here, orders=[before], sessions=[ana])
+    assert _outcomes(qr.api.post(PUSH, json=first, headers=auth(token))) == [
+        ("pin_session", "applied", []),
+        ("order", "applied", []),
+    ], "while paired, the session stands behind the sale made in it"
+    body = push_body(tablet, rig.here, orders=[sale])
 
     assert revoke(qr, OWNER, tablet).status_code == 204
     assert error(qr.api.post(PUSH, json=body, headers=auth(token))) == REVOKED
@@ -195,10 +244,13 @@ def test_unsent_sales_arrive_flagged_once_the_device_is_paired_again(qr: Pairing
     back = PairResponse.model_validate(again.json())
     assert back.device.id == tablet and back.device.revoked_at is None
     assert listed(qr, OWNER)[tablet].revoked_at is None
-    pushed = qr.api.post(PUSH, json=body, headers=auth(back.device_token))
-    assert pushed.status_code == 200, pushed.text
-    assert [(r["entity"], r["outcome"], r["flags"]) for r in pushed.json()["results"]] == [
-        ("pin_session", "applied", ["identity_unverified"]),
+    new = auth(back.device_token)
+    assert _outcomes(qr.api.post(PUSH, json=body, headers=new)) == [
+        ("order", "applied", ["identity_unverified"]),
+    ]
+    with_session = push_body(tablet, rig.here, orders=[resent], sessions=[ana])
+    assert _outcomes(qr.api.post(PUSH, json=with_session, headers=new)) == [
+        ("pin_session", "unchanged", []),
         ("order", "applied", ["identity_unverified"]),
     ]
     assert rig.stored(sale.id) is not None

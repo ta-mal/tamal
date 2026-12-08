@@ -3,7 +3,9 @@
 -- of its tenant at a location in its scope, never a PIN session. It sets revoked_at once (a second
 -- call changes nothing and says so), ends the PIN session tokens given through the device, and
 -- leaves the device's row, its folio prefix and its documents. app.pos_push_begin then refuses the
--- device (28000). Rows are written as postgres unless a test runs as a role.
+-- device (28000); it also refuses a token the device no longer has (P0002), so a push that found
+-- the device by an old token cannot land after an un-pairing and a new pairing of the same id.
+-- Rows are written as postgres unless a test runs as a role.
 begin;
 select * from no_plan();
 
@@ -63,12 +65,12 @@ end $$;
 create function pg_temp.revoked(dev uuid) returns boolean language sql as $$
   select revoked_at is not null from public.pos_device where id = dev $$;
 
--- app.pos_push_begin as the backend: 'BEGUN' or 'ERR <sqlstate>'
-create function pg_temp.push_begin(dev uuid) returns text language plpgsql as $$
+-- app.pos_push_begin as the backend, with the token `tok`: 'BEGUN' or 'ERR <sqlstate>'
+create function pg_temp.push_begin(dev uuid, tok text) returns text language plpgsql as $$
 begin
   set local role service_role;
   begin
-    perform app.pos_push_begin(dev);
+    perform app.pos_push_begin(dev, encode(sha256(tok::bytea), 'hex'));
     reset role;
     return 'BEGUN';
   exception when others then
@@ -92,7 +94,9 @@ select is(pg_temp.revoke(:OWN, :TA, 'owner', 'null', 'account', :DB), 'ERR P0002
 select is(pg_temp.revoke(:OWN, :TA, 'owner', 'null', 'account', 'de71ce00-0000-7000-8000-00000000ffff'), 'ERR P0002',
           'nor is an unknown one');
 select ok(not pg_temp.revoked(:D1) and not pg_temp.revoked(:D2) and not pg_temp.revoked(:DB), 'none of them was un-paired');
-select is(pg_temp.push_begin(:D1), 'BEGUN', 'a paired device pushes');
+select is(pg_temp.push_begin(:D1, 't-d1'), 'BEGUN', 'a paired device pushes');
+select is(pg_temp.push_begin(:D1, 't-old'), 'ERR P0002',
+          'a token the device no longer has pushes nothing, though it names the right device');
 
 -- Un-pairing ----------------------------------------------------------------------------------------
 select is(pg_temp.revoke(:MGR, :TA, 'manager', jsonb_build_array(:A1), 'account', :D1), 'REVOKED',
@@ -104,16 +108,21 @@ select is((select count(*) from public.pos_session_token where device_id = :D1),
           'the PIN session tokens given through it are gone');
 select is((select count(*) from public.pos_pin_session where device_id = :D1), 1::bigint,
           'its PIN sessions (documents it pushed) stay');
-select is(pg_temp.push_begin(:D1), 'ERR 28000', 'a push of the un-paired device is refused');
+select is(pg_temp.push_begin(:D1, 't-d1'), 'ERR 28000', 'a push of the un-paired device is refused');
 select is(pg_temp.revoke(:OWN, :TA, 'owner', 'null', 'account', :D1), 'ALREADY', 'un-pairing it again changes nothing');
 select is(pg_temp.revoke(:OWN, :TA, 'owner', 'null', 'account', :D2), 'REVOKED', 'an owner un-pairs at any location');
-select is(pg_temp.push_begin(:DB), 'BEGUN', 'another tenant''s device is untouched');
+select is(pg_temp.push_begin(:DB, 't-db'), 'BEGUN', 'another tenant''s device is untouched');
 
 -- Who may run what -----------------------------------------------------------------------------------
 select ok(has_function_privilege('authenticated', 'app.revoke_device(uuid)', 'execute')
           and not has_function_privilege('anon', 'app.revoke_device(uuid)', 'execute')
           and not has_function_privilege('service_role', 'app.revoke_device(uuid)', 'execute'),
           'only an account un-pairs, through its own function');
+select hasnt_function('app', 'pos_push_begin', array['uuid'], 'no push begins by the device id alone');
+select ok(has_function_privilege('service_role', 'app.pos_push_begin(uuid, text)', 'execute')
+          and not has_function_privilege('authenticated', 'app.pos_push_begin(uuid, text)', 'execute')
+          and not has_function_privilege('anon', 'app.pos_push_begin(uuid, text)', 'execute'),
+          'only the backend begins a push');
 select ok(not has_column_privilege('authenticated', 'public.pos_device', 'revoked_at', 'update'),
           'an account cannot set revoked_at by itself');
 

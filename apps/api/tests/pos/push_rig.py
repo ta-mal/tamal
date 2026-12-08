@@ -58,6 +58,8 @@ class Rig:
     item: UUID
     devices: list[UUID] = field(default_factory=list)
     salts: dict[UUID, bytes] = field(default_factory=dict)
+    token_hashes: dict[UUID, str] = field(default_factory=dict)
+    """The hash of each device's token, as `apply_push` takes it."""
     pin_keys: dict[UUID, bytes] = field(default_factory=dict)
     staff: list[UUID] = field(default_factory=list)
 
@@ -78,13 +80,14 @@ class Rig:
                 self.tenant,
                 loc,
                 secrets.token_hex(3).upper(),
-                secrets.token_hex(32),
+                hashed := secrets.token_hex(32),
                 user[0],
             ),
         ).fetchone()
         self.conn.commit()
         assert row is not None
         self.devices.append(device_id)
+        self.token_hashes[device_id] = hashed
         self.salts[device_id] = bytes(row[0])
         return device_id
 
@@ -231,6 +234,7 @@ class Rig:
             conn or self.conn,
             device,
             request,
+            token_hash=self.token_hashes.get(device, "0" * 64),  # an unknown device: any token
             received_at=sent,
             proof_keys=proof_keys,
             idempotency_key=key,

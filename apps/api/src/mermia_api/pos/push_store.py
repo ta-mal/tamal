@@ -72,11 +72,14 @@ class Known:
     """The device's own PIN sessions that started in the window asked for."""
 
 
-def begin(conn: Conn, device_id: UUID) -> PushDevice:
-    """The first statement of a push: who the device is, and the location's sync lock, held
-    until the push commits."""
+def begin(conn: Conn, device_id: UUID, token_hash: str) -> PushDevice:
+    """The first statement of a push: who the device is, and the device's and the location's
+    locks, held until the push commits. `token_hash` is the hash of the token the device was
+    found by: a token it no longer has (un-paired and paired again since) is `UnknownDevice`."""
     try:
-        row = conn.execute("select * from app.pos_push_begin(%s)", (device_id,)).fetchone()
+        row = conn.execute(
+            "select * from app.pos_push_begin(%s, %s)", (device_id, token_hash)
+        ).fetchone()
     except psycopg.errors.NoDataFound as exc:
         raise UnknownDevice(str(device_id)) from exc
     except psycopg.errors.InvalidAuthorizationSpecification as exc:

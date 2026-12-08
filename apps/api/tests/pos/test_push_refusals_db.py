@@ -199,11 +199,16 @@ def test_unchecked_identities_are_refused(rig: Rig) -> None:
     request = PushRequest(
         device_id=tablet, location_id=rig.here, sent_at=T0, orders=as_json([order])
     )
+    hashed = rig.token_hashes[tablet]
     with pytest.raises(TypeError, match="UNCHECKED"):
-        push_apply.apply_push(rig.conn, tablet, request, received_at=T0, proof_keys=unchecked)
+        push_apply.apply_push(
+            rig.conn, tablet, request, token_hash=hashed, received_at=T0, proof_keys=unchecked
+        )
     assert rig.stored(order.id) is None
     # the test stand-in that answers keys is taken
-    answer = push_apply.apply_push(rig.conn, tablet, request, received_at=T0, proof_keys=proof_keys)
+    answer = push_apply.apply_push(
+        rig.conn, tablet, request, token_hash=hashed, received_at=T0, proof_keys=proof_keys
+    )
     assert answer.results[0].outcome is PushOutcome.applied
 
 
@@ -212,8 +217,9 @@ def test_an_un_pairing_during_the_push_waits_for_it(
 ) -> None:
     """TM-159: the push holds its device's row (`for share`), so an un-pairing made while it runs
     waits for it to commit and what it stored arrived before the device was un-paired. (Before
-    TM-159 the un-pairing went through and `push_store.write` refused the rest as revoked; that
-    check stays for a row the lock does not cover, see `test_device_revoke_race_db.py`.)"""
+    TM-159 the un-pairing went through and `push_store.write` refused the rest as revoked; with
+    the lock that cannot happen, and the `NoDataFound` branch in `push_apply` is defensive code
+    no test reaches.)"""
     tablet = rig.device()
     order = rig.order(tablet, rig.person("waiter"))
     write = push_store.write

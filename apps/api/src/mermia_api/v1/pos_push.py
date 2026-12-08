@@ -28,7 +28,7 @@ from collections.abc import Callable, Coroutine
 from typing import Annotated, Any
 
 import psycopg
-from fastapi import APIRouter, Header, Request, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.routing import APIRoute
 from starlette.types import Message
 
@@ -44,7 +44,9 @@ from .pos_device import (
     PosSecrets,
     ThisDevice,
     device_revoked,
+    device_token,
     secret_version_missing,
+    token_hash,
     well_formed_header,
 )
 
@@ -115,6 +117,7 @@ def push_pos_changes(
     body: PushRequest,
     secrets: PosSecrets,  # before the device: without the secret nothing is read
     device: ThisDevice,
+    token: Annotated[str, Depends(device_token)],  # the one `device` was found by (cached)
     conn: PosConnection,
     now: PosClock,
     idempotency_key: PushKey = None,
@@ -128,11 +131,12 @@ def push_pos_changes(
             conn,
             device.id,
             body,
+            token_hash=token_hash(token),
             received_at=now,
             proof_keys=secrets.proof_keys,
             idempotency_key=idempotency_key,
         )
-    except push_store.UnknownDevice:  # deleted between the lookup and the push
+    except push_store.UnknownDevice:  # its token gone between the lookup and the push
         raise unauthenticated() from None
     except push_store.DeviceRevoked:  # un-paired between the lookup and the push
         raise device_revoked() from None

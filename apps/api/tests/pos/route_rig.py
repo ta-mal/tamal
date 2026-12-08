@@ -36,6 +36,7 @@ TODAY = T0.date()
 def give_token(rig: Rig, device: UUID) -> str:
     """A fresh token for a rig device: the test's to send, the hash the database's."""
     token = new_device_token()
+    rig.token_hashes[device] = token_hash(token)
     rig.conn.execute(
         "update public.pos_device set token_hash = %s where id = %s", (token_hash(token), device)
     )
