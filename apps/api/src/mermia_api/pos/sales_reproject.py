@@ -16,7 +16,7 @@ projection that fails once would never be retried by itself. Nothing here loses 
   It writes only what differs, so running it on facts that already match writes nothing. It
   holds the sync lock of each location it reads until it commits (pushes of those locations
   wait), so keep each call to a few days. The hourly job (`reproject_job`, TM-313) runs it over
-  the gaps a re-project can heal, one location-day at a time.
+  the gaps a re-project can heal, one order at a time, a few orders a transaction (#352).
 """
 
 import datetime as dt
