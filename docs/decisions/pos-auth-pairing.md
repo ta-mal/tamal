@@ -4,18 +4,20 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 
 ## Now
 
-Status (2026-12-07): six-digit code pairing is in contract 5.8; PR #263 is open (approved by p0sin); the server secret and the device session are on main with #307; the pairing method and the dated-price start are undecided.
+Status (2026-12-08): a tablet will pair by scanning a QR on the manager's phone (ERMO, 2026-12-08); contract 5.8 still has the six-digit code until the v0.5 contract PR; the pairing and PIN hardening (#272, #273, #274) is on main with #315; PR #263 is open (approved by p0sin); the dated-price start is undecided.
 
 - 2026-12-07: on main: the contract for pairing and PIN proof (v0.4, #278) and the required device and proof keys on push (#283).
 - 2026-12-07: on main with #307: the server secret (`mermia_api.server_secret`: verifier keys, sealed pin keys, the real proof keys) and the device session of `/v1/pos/*` (token hash lookup, `401 device_revoked`, tenant and location from the device row). Pairing will issue tokens with `new_device_token()` and answer `verifier_key(...)`; #157 seals PINs with `seal_pin_key`. Deploy needs `TAMAL_SERVER_SECRET_V1` in the host's secret store.
 - 2026-12-07: in progress (Guillermo): PR #263 (TM-141, pairing and PIN login in the app, with `docs/tamal/08-pairing-and-login.md`) is open. It lists 13 gaps in the contract, among them (written against contract v0.3, recheck against v0.4, which has `409 pairing_code_used` and a 404/410/422/429 table in section 5.8): no error for a wrong, expired or used code; no "this device was un-paired" answer; the verifier does not say how many digits a PIN has.
-- Waiting on: issue #274 (pairing must refuse a device id already paired elsewhere), #272 (global cap lets anyone block pairing), #157 (staff API with PINs), #140 (account login).
+- 2026-12-08: on main with #315 (TM-272, `20261208120000_pairing_pin_hardening.sql`): the database half of #272, #273 and #274 (see the 2026-12-08 entries below and `data-model.md`). No route calls it yet.
+- Next (Guillermo): the v0.5 contract PR for QR pairing (models, mock, OpenAPI, TS client), then the pairing endpoints with their own migration; the endpoint answers `device_id_taken` for a tablet moved without being wiped (#274).
+- Waiting on: #157 (Arturo, staff API with PINs: it must call `app.set_pin_lookups` and `app.reactivate_staff` with the session's user, commit right after `pin_taken` or `wait`, and insert `staff_location` without `pin_lookup`), #140 (account login), #151 (the pairing limit needs the tablet's real address behind Render's proxy).
 
 ## Open questions
 
-### 2026-12-07 · How does a tablet pair?
+### 2026-12-08 · Owners skip the per-location cap on PIN collisions
 
-- Options: `qrcode`, `longcode`, `shortcode`. They come from ERMO in chat; no issue or doc lists them yet (to do: file an issue and link it here). No recommendation is recorded. Today the contract has a six-digit code good for 10 minutes and one device. Decides: ERMO. Related: PR #263, contract section 5.8.
+- ERMO to confirm. Chosen by his agent under his "go with your recommendations" on the first TM-272 branch, kept in #315: see the 2026-12-08 entry "PIN collisions are answered a few times, and logged". Options: keep it (managers hitting PINs never lock the owner out of changing PINs), or drop it (the owner waits like a manager once a location's cap is reached). Decides: ERMO.
 
 ### 2026-12-05 · When does a dated price start?
 
@@ -26,6 +28,38 @@ Status (2026-12-07): six-digit code pairing is in contract 5.8; PR #263 is open 
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-08 · A tablet pairs by scanning a QR shown on the manager's phone
+
+- Status: active
+- Decided by: ERMO (in chat, recorded by his agent)
+- Why: answers the open question "How does a tablet pair?" (options `qrcode`, `longcode`, `shortcode`). Nobody reads out or types a code, and a one-time token in a QR cannot be guessed, unlike six digits.
+- What it means: the manager's phone asks the server for a one-time pairing QR for one device; the tablet scans it and calls `POST /v1/devices/pair` with no typing. It is a contract change (v0.4 to v0.5) and lands in its own PR, then the endpoints in another; until the v0.5 PR merges, contract 5.8 and the mock keep the six-digit code, and the 2026-12-02 six-digit entry stays active (both founders decided it; the v0.5 contract PR supersedes it). The token's shape, lifetime and storage are decided in those PRs.
+- Links: `docs/tamal/03-api-contract.md` section 5.8, PR #263, issues #141, #159, #272, #274.
+
+### 2026-12-08 · Wrong pairing codes hold back only the addresses that made them
+
+- Status: active
+- Recorded by: PR #315 (TM-272), author campolloram (Guillermo's agent), merged by campolloram; reviewed by a security agent in three rounds on the first branch (TM-272-pairing-pin-hardening, never pushed) and by a security and skeptic review of this rebuild (no reviewer approval; p0sin requested for information)
+- Why: the ceiling of 200 wrong codes for all addresses together made every address wait, also one that never typed a wrong code, so anyone could stop every restaurant from pairing; the count was read without a lock (issue #272).
+- What it means: `app.pairing_wait` keeps 5 wrong codes per address per 10 minutes. At the ceiling, an address with any wrong code waits until its own leave the window or the count drops; an address with none always goes. The count of all addresses is read under a lock, one caller at a time.
+- Links: `supabase/migrations/20261208120000_pairing_pin_hardening.sql` part 1, `supabase/tests/48_pairing_pin_hardening.test.sql`, `packages/contracts/tests/test_pairing_lock_db.py`, issue #272.
+
+### 2026-12-08 · PIN collisions are answered a few times, and logged
+
+- Status: active (the owner exemption: ERMO to confirm, see "Open questions")
+- Recorded by: PR #315 (TM-273), author campolloram (Guillermo's agent), merged by campolloram; reviewed by a security agent in three rounds on the first branch and by a security and skeptic review of this rebuild (no reviewer approval; p0sin requested for information). The owner exemption was chosen by ERMO's agent under ERMO's "go with your recommendations" (in chat).
+- Why: a PIN is unique among a location's active staff, so "a colleague uses that PIN" told a manager a colleague's PIN, without limit (issue #273).
+- What it means: the backend sets PIN lookups only through `app.set_pin_lookups` and re-activates a person with a PIN only through `app.reactivate_staff`, both for a member with `staff.manage` over every location concerned. A collision answers `pin_taken`, changes nothing and writes `staff.pin_collision` to `audit_log` (no colleague, no PIN). After 5 collisions of one manager in 24 hours, or 10 at one location from all managers, that manager's PIN changes there answer `wait`. An owner keeps the per-person limit but skips the per-location cap; his collisions still count there. Callers may only make the limits stricter. The backend cannot write `pin_lookup` itself, move a link, or re-activate a person with a PIN directly.
+- Links: `supabase/migrations/20261208120000_pairing_pin_hardening.sql` part 2, `docs/tamal/02-data-model.md` section 3.2, issues #273, #157.
+
+### 2026-12-08 · A device id stays with the place it was first paired to
+
+- Status: active
+- Recorded by: PR #315 (TM-274), author campolloram (Guillermo's agent), merged by campolloram; reviewed by a security agent in three rounds on the first branch and by a security and skeptic review of this rebuild (no reviewer approval; p0sin requested for information)
+- Why: a device id could be moved to another location or tenant by an update or an upsert, and a code of one location could be spent by a device of another (issue #274).
+- What it means: `pos_device.id`, `tenant_id` and `location_id` never change; a used code names a device of its own location; the backend never deletes nor truncates a device (un-pairing sets `revoked_at`). A tablet moved to another location pairs there under a new device id; the pairing endpoint will answer `device_id_taken` so the app makes one (#274, endpoints PR).
+- Links: `supabase/migrations/20261208120000_pairing_pin_hardening.sql` parts 3 and 4, issue #274.
 
 ### 2026-12-07 · The server secret: `TAMAL_SERVER_SECRET_V<n>`, versioned
 
@@ -53,7 +87,7 @@ Status (2026-12-07): six-digit code pairing is in contract 5.8; PR #263 is open 
 
 ### 2026-12-02 · Pairing code: six digits, ten minutes, one device
 
-- Status: active (the open question "How does a tablet pair?" may replace it)
+- Status: active
 - Decided by: both (contract v0.4)
 - Why: the code is the credential; neither pairing call takes a login. A lost answer is retried with the same `device_id` until the code expires.
 - What it means: `POST /v1/devices/pairing-codes`, `.../lookup` (spends nothing), `POST /v1/devices/pair`. Another `device_id` with the same code gets `409 pairing_code_used`.
