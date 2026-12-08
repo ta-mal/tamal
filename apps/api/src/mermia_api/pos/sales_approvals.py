@@ -29,10 +29,8 @@ from uuid import UUID
 
 from mermia_api.pos.sales_reproject import Conn, Reprojection, backend, reproject_in
 
-# TODO: #312 the back office's route for a manager: list the held sales (`sales_reproject.gaps`,
-# with each order's change_seq), "clear", "acknowledge" (merged_away rows) and "Tamal start date"
-# actions that call these, and a warning while a location has no start date; today only the
-# backend calls them.
+# The back office calls the `_in` variants inside the request's own transaction
+# (mermia_api.v1.sales_review, #312), after the rules of `sales_rules`.
 
 MAX_REPROJECT_ORDERS = 2000
 """A date change whose re-project would read more orders than this is refused
@@ -63,17 +61,24 @@ def clear_hold(
     """`user_id` approves the held order as they saw it (`change_seq`, from the reconcile); its
     facts are then projected. A later version answers `changed` and nothing is written."""
     with backend(conn):
-        answer = _call(
-            conn,
-            "select app.pos_sales_clear_hold(%s, %s, %s, %s)",
-            tenant_id,
-            order_id,
-            change_seq,
-            user_id,
-        )
-        if answer["code"] != "cleared":
-            return Approval(code=str(answer["code"]), reprojection=None)
-        done = reproject_in(conn, tenant_id, order_id=order_id)
+        return clear_hold_in(conn, tenant_id, order_id, change_seq=change_seq, user_id=user_id)
+
+
+def clear_hold_in(
+    conn: Conn, tenant_id: UUID, order_id: UUID, *, change_seq: int, user_id: UUID
+) -> Approval:
+    """`clear_hold` inside a transaction the caller runs as the backend."""
+    answer = _call(
+        conn,
+        "select app.pos_sales_clear_hold(%s, %s, %s, %s)",
+        tenant_id,
+        order_id,
+        change_seq,
+        user_id,
+    )
+    if answer["code"] != "cleared":
+        return Approval(code=str(answer["code"]), reprojection=None)
+    done = reproject_in(conn, tenant_id, order_id=order_id)
     return Approval(code="cleared", reprojection=done)
 
 
@@ -84,14 +89,21 @@ def acknowledge(
     (`change_seq`): `gaps` stops listing it until the order changes again. No fact is written,
     so nothing is re-projected. Only `merged_away` rows (`not_informational` otherwise)."""
     with backend(conn):
-        answer = _call(
-            conn,
-            "select app.pos_sales_acknowledge_gap(%s, %s, %s, %s)",
-            tenant_id,
-            order_id,
-            change_seq,
-            user_id,
-        )
+        return acknowledge_in(conn, tenant_id, order_id, change_seq=change_seq, user_id=user_id)
+
+
+def acknowledge_in(
+    conn: Conn, tenant_id: UUID, order_id: UUID, *, change_seq: int, user_id: UUID
+) -> Approval:
+    """`acknowledge` inside a transaction the caller runs as the backend."""
+    answer = _call(
+        conn,
+        "select app.pos_sales_acknowledge_gap(%s, %s, %s, %s)",
+        tenant_id,
+        order_id,
+        change_seq,
+        user_id,
+    )
     return Approval(code=str(answer["code"]), reprojection=None)
 
 
@@ -102,19 +114,26 @@ def set_cutover(
     database names (between the old date and the new one, or from the date to the location's
     business tomorrow when one side is None) are re-projected."""
     with backend(conn):
-        answer = _call(
-            conn,
-            "select app.pos_sales_set_cutover(%s, %s, %s, %s, %s)",
-            tenant_id,
-            location_id,
-            day,
-            user_id,
-            MAX_REPROJECT_ORDERS,
-        )
-        if answer["code"] != "set":
-            return Approval(code=str(answer["code"]), reprojection=None)
-        days = (_date(answer["from"]), _date(answer["to"]))
-        done = reproject_in(conn, tenant_id, location_id=location_id, days=days)
+        return set_cutover_in(conn, tenant_id, location_id, day, user_id=user_id)
+
+
+def set_cutover_in(
+    conn: Conn, tenant_id: UUID, location_id: UUID, day: dt.date | None, *, user_id: UUID
+) -> Approval:
+    """`set_cutover` inside a transaction the caller runs as the backend."""
+    answer = _call(
+        conn,
+        "select app.pos_sales_set_cutover(%s, %s, %s, %s, %s)",
+        tenant_id,
+        location_id,
+        day,
+        user_id,
+        MAX_REPROJECT_ORDERS,
+    )
+    if answer["code"] != "set":
+        return Approval(code=str(answer["code"]), reprojection=None)
+    days = (_date(answer["from"]), _date(answer["to"]))
+    done = reproject_in(conn, tenant_id, location_id=location_id, days=days)
     return Approval(code="set", reprojection=done)
 
 

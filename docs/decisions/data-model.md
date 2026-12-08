@@ -33,6 +33,7 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
 - Recommendation: (a), with the warning in the back office (#312) and the agent saying why it has no POS sales. Decides: ERMO, before the pilot.
 - 2026-12-08: TM-291 lands with today's default (no date: SR-only, no POS fact counts). ERMO's answer is applied in #312, before any route sets a date.
 - 2026-12-08: contract v0.6 (TM-312 contract PR, `pos-sync.md` entry "Held sales and the Tamal start date are contract v0.6") leaves this open: `LocationCutover.status` is `not_set` for option (a), called `warn` there (`pos_counts_from` null, `warning_es` set), or `from_first_pairing` for option (b), called `autostart` (`pos_counts_from` = `first_paired_on`). Option (c) needs no field: the date would always be set. The mock answers today's default, `not_set`.
+- 2026-12-08: the #312 routes PR ships the recommended `warn` as proposed, switchable in one place (`mermia_api.pos.sales_rules.NO_DATE`; `autostart` is built and tested too: pairing a location's first tablet, with no stored POS order and no SR sales on or after that day, writes a start date with no `set_by`, read as `from_first_pairing`). Still open: ERMO's answer replaces the constant. See `pos-sync.md`, entry "The held-sales routes ship the stricter pair of ERMO's open rules, switchable in one place".
 
 ## Decisions
 

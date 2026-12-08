@@ -1,0 +1,219 @@
+"""#312: what the sales review routes read, as the backend, and how a row becomes the contract's.
+
+The reconcile (`app.pos_sales_gaps`) and the start-date tables are the backend's only: no person's
+policy reads them. So every query here runs as `service_role` inside the request's transaction,
+and takes the caller's locations (`scope`, read as the person under row-level security) as an
+argument: the database functions do not filter by location, these queries do.
+"""
+
+import base64
+import binascii
+import datetime as dt
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from mermia_api.pos import sales_rules
+from mermia_api.pos.sales_reproject import Conn
+from tamal_contracts import sales_review as s
+from tamal_contracts.common import ErrorCode, ErrorDetail
+from tamal_contracts.permissions import Role
+from tamal_contracts.pos import OrderStatus
+
+from .errors import ApiError
+
+BEFORE_CUTOVER = "before cut-over"
+HELD = "held: "
+
+_ROWS = """
+select g.order_id, g.location_id, g.business_date, g.reason, g.change_seq,
+       o.folio, o.status::text, o.total, o.paid, o.merged_into_order_id, t.total
+from app.pos_sales_gaps(%(tenant)s, %(location)s, %(start)s, %(end)s) g
+join public.pos_order o on o.tenant_id = %(tenant)s and o.id = g.order_id
+left join lateral (
+  select t.total from public.sale_ticket t
+  join public.source so
+    on so.tenant_id = t.tenant_id and so.id = t.source_id and so.kind = 'mermia_pos'
+  where t.tenant_id = %(tenant)s and t.external_id = g.order_id::text
+) t on true
+where g.location_id = any(%(scope)s)
+  and (%(before)s or g.reason <> 'before cut-over')
+  and (%(order)s::uuid is null or g.order_id = %(order)s::uuid)
+  and (g.business_date, g.order_id) > (%(after_day)s, %(after_id)s)
+order by g.business_date, g.order_id
+limit %(limit)s
+"""
+_FIRST = (dt.date.min, UUID(int=0))
+
+
+@dataclass(frozen=True, slots=True)
+class Who:
+    """The caller as the rules see them."""
+
+    tenant_id: UUID
+    user_id: UUID
+    role: Role
+    pin: bool
+
+
+def reason_of(db_reason: str) -> tuple[s.ReviewReason, s.HoldCause | None]:
+    """The database's gap reason as the wire says it (`held: <flag>`, `before cut-over`)."""
+    if db_reason.startswith(HELD):
+        return s.ReviewReason.held, s.HoldCause(db_reason.removeprefix(HELD))
+    if db_reason == BEFORE_CUTOVER:
+        return s.ReviewReason.before_cutover, None
+    return s.ReviewReason(db_reason), None
+
+
+def rows(
+    conn: Conn,
+    who: Who,
+    scope: list[UUID],
+    *,
+    location: UUID | None = None,
+    start: dt.date | None = None,
+    end: dt.date | None = None,
+    before: bool = False,
+    order: UUID | None = None,
+    after: tuple[dt.date, UUID] = _FIRST,
+    limit: int = 1000,
+) -> list[s.SalesReviewItem]:
+    """The reconcile rows of the caller's locations, by business date then order id."""
+    found = conn.execute(
+        _ROWS,
+        {
+            "tenant": who.tenant_id,
+            "location": location,
+            "start": start,
+            "end": end,
+            "scope": scope,
+            "before": before,
+            "order": order,
+            "after_day": after[0],
+            "after_id": after[1],
+            "limit": limit,
+        },
+    ).fetchall()
+    held = [r[0] for r in found if r[3].startswith(HELD)]
+    took = (
+        sales_rules.took_part(conn, who.tenant_id, who.user_id, held)
+        if sales_rules.needs_took_part(who.role)
+        else set()
+    )
+    return [_item(r, who, r[0] in took) for r in found]
+
+
+def _item(r: tuple[Any, ...], who: Who, caused: bool) -> s.SalesReviewItem:
+    reason, cause = reason_of(r[3])
+    action = s.ACTION_OF.get(reason)
+    refusal = (
+        None
+        if action is None
+        else sales_rules.act_refusal(who.role, pin=who.pin, action=action, caused=caused)
+    )
+    merge = cause is s.HoldCause.merged_into or reason is s.ReviewReason.merged_away
+    return s.SalesReviewItem(
+        order_id=r[0],
+        location_id=r[1],
+        business_date=r[2],
+        folio=r[5],
+        status=OrderStatus(r[6]),
+        reason=reason,
+        held_because=cause,
+        merged_into_order_id=r[9] if merge else None,
+        total=r[7],
+        paid=r[8],
+        counted_total=r[10],
+        change_seq=r[4],
+        action=action,
+        can_act=action is not None and refusal is None,
+        cannot_act_es=None if refusal is None else refusal.message_es,
+        why_es=s.why_es(reason, cause),
+    )
+
+
+def cursor_of(item: s.SalesReviewItem) -> str:
+    raw = item.business_date.isoformat().encode() + item.order_id.bytes
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def after_cursor(cursor: str | None) -> tuple[dt.date, UUID]:
+    """Where the page starts. A cursor the server did not write answers 422."""
+    if cursor is None:
+        return _FIRST
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+        return dt.date.fromisoformat(raw[:10].decode()), UUID(bytes=raw[10:])
+    except (binascii.Error, ValueError, UnicodeDecodeError) as exc:
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "The cursor is not one this API wrote.",
+            "Revisa los datos e intenta de nuevo.",
+            [ErrorDetail(field="cursor", message="unknown cursor")],
+        ) from exc
+
+
+def order_location(conn: Conn, tenant_id: UUID, order_id: UUID) -> UUID | None:
+    row = conn.execute(
+        "select location_id from public.pos_order where tenant_id = %s and id = %s",
+        (tenant_id, order_id),
+    ).fetchone()
+    return None if row is None else row[0]
+
+
+def held_at(conn: Conn, tenant_id: UUID, order_id: UUID, change_seq: int) -> bool:
+    """The order is at `change_seq` and its gap is a hold: what a clearance would approve."""
+    row = conn.execute(
+        """select 1 from public.pos_order o
+           join public.pos_sales_gap g on g.tenant_id = o.tenant_id and g.order_id = o.id
+           where o.tenant_id = %s and o.id = %s and o.change_seq = %s
+             and g.reason like 'held: %%'""",
+        (tenant_id, order_id, change_seq),
+    ).fetchone()
+    return row is not None
+
+
+@dataclass(frozen=True, slots=True)
+class Dates:
+    """What a location's start date reads from."""
+
+    date: dt.date | None
+    set_by: UUID | None
+    first_paired_on: dt.date | None
+    sr_sales_until: dt.date | None
+
+
+def dates(conn: Conn, tenant_id: UUID, location_id: UUID) -> Dates:
+    row = conn.execute(
+        """select cutover_date, set_by from public.pos_sales_cutover
+           where tenant_id = %s and location_id = %s""",
+        (tenant_id, location_id),
+    ).fetchone()
+    return Dates(
+        date=None if row is None else row[0],
+        set_by=None if row is None else row[1],
+        first_paired_on=sales_rules.one_date(
+            conn, sales_rules.FIRST_PAIRED_ON, tenant_id, location_id
+        ),
+        sr_sales_until=sales_rules.one_date(
+            conn, sales_rules.SR_SALES_UNTIL, tenant_id, location_id
+        ),
+    )
+
+
+def cutover(conn: Conn, who: Who, location_id: UUID) -> s.LocationCutover:
+    d = dates(conn, who.tenant_id, location_id)
+    counts = sales_rules.counting(d.date, d.set_by)
+    refusal = sales_rules.set_refusal(who.role, pin=who.pin)
+    return s.LocationCutover(
+        location_id=location_id,
+        status=counts.status,
+        cutover_date=counts.cutover_date,
+        pos_counts_from=counts.pos_counts_from,
+        first_paired_on=d.first_paired_on,
+        sr_sales_until=d.sr_sales_until,
+        can_set=refusal is None,
+        cannot_set_es=None if refusal is None else refusal.message_es,
+        warning_es=counts.warning_es,
+    )

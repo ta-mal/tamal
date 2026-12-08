@@ -28,6 +28,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Request, Response
 from psycopg.rows import dict_row
 
+from mermia_api.pos import sales_rules
 from mermia_api.server_secret import ServerSecrets, UnknownSecretVersion
 from tamal_contracts import identity as i
 from tamal_contracts import pin
@@ -330,6 +331,8 @@ def pair_device(
                 )
             except UnknownSecretVersion:
                 raise secret_version_missing(device) from None
+            # #312: under `autostart` a location's first tablet starts its POS sales counting.
+            sales_rules.start_on_pairing(cur.connection, device.tenant_id, device.location_id)
     if row["outcome"] != "paired":
         raise _refusal(row["outcome"], row["retry_after"], address, "pair")
     _never_cached(response)
