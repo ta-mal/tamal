@@ -4,9 +4,11 @@ A push projects only the orders it changed, and a device never sends a stored or
 fact refused once, a line whose menu item is added later or an order dated tomorrow stays out of
 the reports until something re-projects it. This job does, for every tenant:
 
-- First it finishes the re-count of any move of a location's Tamal start date that a crash, a
+- First it carries on the re-count of any move of a location's Tamal start date that a crash, a
   failed chunk or a busy cut-over lock left pending (`cutover_drain`, TM-314), in the same short
-  chunks; those orders are listed as `cut-over pending` until then.
+  chunks, at most `max_move_chunks` a location per run (#393: one huge move must not hold up
+  every other tenant's run; the rest waits for the next run); those orders are listed as
+  `cut-over pending` until then, and the readers count their days as missing.
 - It reads the reconcile (`sales_reproject.gaps`) and keeps the rows a re-project can change:
   `refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `missing` and `stale`. It leaves
   `before cut-over` (the location's SR data counts that day; a location with no date would
@@ -73,6 +75,11 @@ from mermia_api.pos.sales_reproject import BEFORE_CUTOVER, Conn, Gap
 
 MAX_LOCATION_DAYS = 24
 """Location-days a tenant re-projects per run: one day of one location's orders each."""
+MOVE_CHUNKS = 40
+"""Chunks of a pending start-date re-count a location gets per run (#393): each holds the sync
+lock about `Chunk.seconds`, so about 10 s of re-count a location an hour (some 4,000 orders
+locally, fewer in the cloud). A move the back office started is re-counted right after its
+request; the job only carries on what that left."""
 CUTOVER_PENDING = "cut-over pending"
 """An order on a day a move of the location's start date has not re-counted yet (TM-314): the
 run drains those first (`cutover_drain`), not by location-day."""
@@ -126,7 +133,7 @@ class TenantHeal:
     longest_hold_s: float = 0.0  # the longest one transaction held a location's sync lock
     stopped: bool = False  # a shutdown cut this tenant short (#370)
     moves_done: int = 0  # locations whose re-count after a start date move finished (TM-314)
-    moves_left: int = 0  # locations whose re-count is still pending (busy, failed or stopped)
+    moves_left: int = 0  # locations whose re-count is still pending (busy, failed, stopped, cap)
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,15 +163,19 @@ def heal(
     chunk: Chunk | None = None,
     tried: Tried | None = None,
     stop: threading.Event | None = None,
+    max_move_chunks: int = MOVE_CHUNKS,
 ) -> HealResult:
     """Heal every tenant's facts (`only` narrows the tenants). `today` replaces every location's
     business today (`app.today`), as in tests or a rerun. `tried` is the memory of earlier runs
-    (none: newest first). Once `stop` is set (the service shuts down), the run ends after the
+    (none: newest first). `max_move_chunks` caps each location's share of a pending start-date
+    re-count this run. Once `stop` is set (the service shuts down), the run ends after the
     chunk in progress: the location-day it cut off and the rest count as deferred, and the
     tenants not reached are left out of the result."""
     chunk = Chunk() if chunk is None else chunk
     if max_location_days < 1 or chunk.orders < 1 or not chunk.seconds > 0:
         raise ValueError("max_location_days and chunk.orders must be at least 1, seconds over 0")
+    if max_move_chunks < 1:
+        raise ValueError("max_move_chunks must be at least 1")
     tried = Tried() if tried is None else tried
     tried.runs += 1
     tenants: dict[UUID, TenantHeal] = {}
@@ -176,7 +187,7 @@ def heal(
             break
         try:
             tenants[tenant] = _heal_tenant(
-                conn, tenant, today, max_location_days, chunk, tried, stop
+                conn, tenant, today, max_location_days, chunk, tried, stop, max_move_chunks
             )
         except Exception as error:  # one tenant's failure must not stop the others
             if conn.broken or conn.closed:
@@ -196,8 +207,11 @@ def _heal_tenant(
     chunk: Chunk,
     tried: Tried,
     stop: threading.Event | None,
+    move_chunks: int = MOVE_CHUNKS,
 ) -> TenantHeal:
-    moves_done, moves_left, longest, cut_short = _finish_moves(conn, tenant, today, chunk, stop)
+    moves_done, moves_left, longest, cut_short = _finish_moves(
+        conn, tenant, today, chunk, stop, move_chunks
+    )
     with _transaction(conn, today):  # the list reads under the same date as the re-project
         listed = sales_reproject.gaps_in(conn, tenant)
     days: dict[Day, list[Gap]] = {}
@@ -268,12 +282,17 @@ def _heal_tenant(
 
 
 def _finish_moves(
-    conn: Conn, tenant: UUID, today: dt.date | None, chunk: Chunk, stop: threading.Event | None
+    conn: Conn,
+    tenant: UUID,
+    today: dt.date | None,
+    chunk: Chunk,
+    stop: threading.Event | None,
+    move_chunks: int = MOVE_CHUNKS,
 ) -> tuple[int, int, float, bool]:
     """Re-counts the days a move of a location's start date left pending (TM-314: a crash, a
-    failed chunk or a busy cut-over lock), before the reconcile is read. Answers the locations
-    finished and left, the longest lock hold and whether a shutdown cut it short."""
-    # TODO: #393 add a per-run time or chunk budget per location; leave the rest for the next run
+    failed chunk or a busy cut-over lock), before the reconcile is read, at most `move_chunks`
+    chunks a location (#393; the rest counts as left and waits for the next run). Answers the
+    locations finished and left, the longest lock hold and whether a shutdown cut it short."""
     done = left = 0
     longest = 0.0
     for location in cutover_drain.pending_locations(conn, tenant, today):
@@ -281,7 +300,14 @@ def _finish_moves(
             left += 1
             continue
         drained = cutover_drain.drain(
-            conn, tenant, location, chunk=chunk, today=today, stop=stop, held_level=logging.INFO
+            conn,
+            tenant,
+            location,
+            chunk=chunk,
+            today=today,
+            stop=stop,
+            held_level=logging.INFO,
+            max_chunks=move_chunks,
         )
         longest = max(longest, drained.longest_hold_s)
         done += drained.outcome == "done"

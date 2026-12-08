@@ -52,7 +52,8 @@ class Approval:
     the tenant); `forbidden` (not an owner, admin or manager of the location);
     `sr_sales_on_or_after` (SR sales already applied on the new date or later); `held_orders` (a
     day that would go back to SR has a held order: clear or review it first). Since TM-314 no move
-    is refused for its size (`too_many_orders` is never answered)."""
+    is refused for its size (`too_many_orders` is never answered). Since #393 `set_cutover`'s
+    `unchanged` also finishes a re-count a crash left."""
     reprojection: Reprojection | None
     """What the re-project did, when the approval changed something. For `set`, `cut` says the
     re-count did not finish (another holder of the cut-over lock, a failed chunk): the date stands,
@@ -111,9 +112,16 @@ def set_cutover(
     """`user_id` sets the location's cut-over date to `day` (None removes it). The date, its
     audit row and the days to re-count (between the old date and the new one, or from the date to
     the location's business tomorrow when one side is None) commit first; then those days are
-    re-counted in chunks (`finish_cutover`). The connection must be idle."""
+    re-counted in chunks (`finish_cutover`). `unchanged` (the date was already that) still
+    finishes a re-count a crash left (#393), with its `reprojection` when there was one. The
+    connection must be idle."""
     with backend(conn):
         answer = set_cutover_in(conn, tenant_id, location_id, day, user_id=user_id)
+    if answer.code == "unchanged":
+        left = finish_cutover(conn, tenant_id, location_id, chunk=chunk)
+        if left.orders == 0 and left.outcome == "done":  # nothing was pending
+            return answer
+        return _approved(left, "unchanged")
     if answer.code != "set":
         return answer
     return _approved(finish_cutover(conn, tenant_id, location_id, chunk=chunk))
@@ -146,9 +154,9 @@ def finish_cutover(
     return cutover_drain.drain(conn, tenant_id, location_id, chunk=chunk)
 
 
-def _approved(drained: Drained) -> Approval:
+def _approved(drained: Drained, code: str = "set") -> Approval:
     done = Reprojection(orders=drained.orders, held=drained.held, cut=drained.outcome != "done")
-    return Approval(code="set", reprojection=done, longest_hold_s=drained.longest_hold_s)
+    return Approval(code=code, reprojection=done, longest_hold_s=drained.longest_hold_s)
 
 
 def _call(conn: Conn, sql: str, *args: object) -> dict[str, Any]:
