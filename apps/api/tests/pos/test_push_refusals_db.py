@@ -15,7 +15,7 @@ import pytest
 from push_rig import T0, Rig, at, proof_keys
 
 from mermia_api.pos import push_apply, push_store
-from mermia_api.pos.push_store import DeviceRevoked, PushDevice
+from mermia_api.pos.push_store import PushDevice
 from tamal_contracts import pos as p
 from tamal_contracts.sync import (
     MAX_DOCUMENT_BYTES,
@@ -207,23 +207,35 @@ def test_unchecked_identities_are_refused(rig: Rig) -> None:
     assert answer.results[0].outcome is PushOutcome.applied
 
 
-def test_a_device_unpaired_during_the_push_is_answered_as_revoked(
+def test_an_un_pairing_during_the_push_waits_for_it(
     rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """TM-159: the push holds its device's row (`for share`), so an un-pairing made while it runs
+    waits for it to commit and what it stored arrived before the device was un-paired. (Before
+    TM-159 the un-pairing went through and `push_store.write` refused the rest as revoked; that
+    check stays for a row the lock does not cover, see `test_device_revoke_race_db.py`.)"""
     tablet = rig.device()
     order = rig.order(tablet, rig.person("waiter"))
     write = push_store.write
+    held_back: list[str] = []
 
-    def revoked_meanwhile(conn: push_store.Conn, device_id: UUID, document: Any) -> None:
+    def un_paired_meanwhile(conn: push_store.Conn, device_id: UUID, document: Any) -> None:
         with psycopg.connect(db_url, autocommit=True) as admin:
-            admin.execute("update public.pos_device set revoked_at = now() where id = %s",
-                          (device_id,))  # fmt: skip
+            admin.execute("set lock_timeout = '500ms'")
+            try:
+                admin.execute("update public.pos_device set revoked_at = now() where id = %s",
+                              (device_id,))  # fmt: skip
+            except psycopg.errors.LockNotAvailable as exc:
+                held_back.append(str(exc.sqlstate))
         write(conn, device_id, document)
 
-    monkeypatch.setattr(push_store, "write", revoked_meanwhile)
-    with pytest.raises(DeviceRevoked):
-        rig.push(tablet, orders=[order])
-    assert rig.stored(order.id) is None
+    monkeypatch.setattr(push_store, "write", un_paired_meanwhile)
+    answer = rig.push(tablet, orders=[order])
+    assert held_back == ["55P03"], "the un-pairing waited for the push"
+    assert answer.results[0].outcome is PushOutcome.applied
+    assert rig.stored(order.id) is not None
+    assert rig.count("select count(*) from public.pos_device where id = %s and revoked_at is null",
+                     tablet) == 1  # fmt: skip
 
 
 def test_new_facts_are_the_pushing_devices_whatever_the_body_says(rig: Rig) -> None:
