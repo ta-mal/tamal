@@ -41,6 +41,7 @@ from tamal_contracts import sales_review as s
 from tamal_contracts.common import ErrorCode
 from tamal_contracts.permissions import Role
 from tamal_contracts.pos import Order, Shift
+from tamal_pos_core import values_of
 from tamal_pos_core.flags import order_staff
 
 log = logging.getLogger(__name__)
@@ -237,11 +238,13 @@ def _own(
 
 def shift_staff(shift: Shift) -> set[UUID]:
     """Everyone a shift names: who opened and who closed it, kept or sent by any tablet (each
-    tablet's first and latest opening and close, `received`; a recount is a close)."""
+    tablet's first and latest opening and close, `received`; a recount is a close), and who made
+    the standing recount (`recount`, v0.8.1), which a later value of its tablet can push out of
+    `received` (`values_of` adds it back)."""
     named = {shift.opened_by}
     if shift.close is not None:
         named.add(shift.close.by)
-    for value in shift.received:
+    for value in values_of(shift):
         if value.opening is not None:
             named.add(value.opening.opened_by)
         if value.close is not None:

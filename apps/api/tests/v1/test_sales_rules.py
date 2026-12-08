@@ -144,6 +144,19 @@ def test_a_shift_names_who_opened_and_closed_it_in_every_value_received() -> Non
     assert r.shift_staff(shift) == {opener, closer, other_closer, other_opener}
 
 
+def test_a_standing_recount_pushed_out_of_received_still_took_part() -> None:
+    """#365 (v0.8.1): the standing recount is kept apart (`Shift.recount`). Once its tablet's
+    next value pushes it out of `received`, its person is named only there, and took part."""
+    recounter = uuid4()
+    shift = _shift(uuid4(), uuid4(), _sent_close(uuid4()))
+    shift = shift.model_copy(update={"recount": _sent_close(recounter)})
+    assert recounter in r.shift_staff(shift)
+    why = r.why_own_shift(
+        shift.id, {recounter}, shift.model_dump_json(), unverified=False, linked=True
+    )
+    assert why is r.OWN_HOLD
+
+
 @pytest.mark.parametrize(
     ("named", "unverified", "linked", "expected"),
     [

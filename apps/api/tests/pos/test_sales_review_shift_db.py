@@ -8,8 +8,9 @@
   one) then `409 not_held`, `422` for a decision that does not fit, `404` for another location's
   shift, `403` for a role that may not.
 - Who may (`sales_rules`, under `ownerdate`): a manager who took part in the shift (opened or
-  closed it, in any value a tablet sent), one whose PIN is unproven behind it, or one with no staff
-  row linked at its location (every manager until #157) may not; under `managersall` they may.
+  closed it, in any value a tablet sent, or made the standing recount, v0.8.1), one whose PIN is
+  unproven behind it, or one with no staff row linked at its location (every manager until
+  #157) may not; under `managersall` they may.
 """
 
 from typing import Any
@@ -18,7 +19,8 @@ from uuid import UUID, uuid4
 import pytest
 from push_rig import at
 from review_rig import DAY, IVAN, LUPITA, OWNER, REVIEW, Review, error, review
-from test_shift_conflict_db import SENT, closed, opened
+from test_shift_conflict_db import SENT, closed, opened, pushed, stored_shift
+from test_shift_recount_db import recount
 
 from mermia_api.pos import sales_rules
 from mermia_api.pos.sales_rules import WhoMay
@@ -220,6 +222,42 @@ def test_a_manager_who_closed_the_shift_may_not_clear_it(review: Review) -> None
     assert review.audit(REFUSED, shift.id) == [(LUPITA, {"reason": "own_hold"})]
     assert held(review, shift.id)
     assert review.clear_shift(OWNER, shift.id, seq, **PICKED).status_code == 200
+
+
+def test_a_manager_whose_recount_was_pushed_out_took_part(review: Review) -> None:
+    """#365 (v0.8.1): on a shared tablet Lupita's recount stands, then another cashier's recount
+    holds the shift and takes the tablet's slot in `received`. Lupita is named only in
+    `recount`: she took part. The list offers her count (`values_of`), and the owner picks it
+    without a reason, since a tablet sent it."""
+    rig = review.rig
+    tablet, mine = rig.device(), review.linked_staff(LUPITA)
+    cashier, other = rig.person("cashier"), rig.person("cashier")
+    rig.push(tablet, sessions=[rig.session(tablet, w, at(-40)) for w in (cashier, mine, other)])
+    shift = closed(opened(uuid4(), tablet, cashier, FLOAT, rig), 60, cashier, COUNTED)
+    assert pushed(rig, tablet, shift) == ("applied", [])
+    assert pushed(rig, tablet, recount(shift, 62, mine, COUNTED - 200)) == ("merged", [])
+    later = recount(shift, 64, other, COUNTED - 400)
+    assert pushed(rig, tablet, later) == ("merged", [p.SyncFlag.sync_conflict])
+    stored = stored_shift(rig, shift.id)
+    assert stored.recount is not None and stored.recount.close is not None
+    assert stored.recount.close.by == mine
+    assert mine not in {r.close.by for r in stored.received if r.close}
+    seq = seq_of(review, shift.id)
+
+    row = review.rows(LUPITA)[shift.id]
+    assert (row["can_act"], row["cannot_act_es"]) == (False, s.CANNOT_CLEAR_OWN_ES)
+    listed = s.ShiftReviewItem.model_validate(review.rows(OWNER)[shift.id]).received
+    assert stored.recount in listed
+    assert error(review.clear_shift(LUPITA, shift.id, seq, **PICKED)) == (
+        403,
+        OWN,
+        s.CANNOT_CLEAR_OWN_ES,
+    )
+    assert review.audit(REFUSED, shift.id) == [(LUPITA, {"reason": "own_hold"})]
+    picked: dict[str, Any] = {"opening_float": FLOAT, "counted_cash": COUNTED - 200}
+    answer = review.clear_shift(OWNER, shift.id, seq, **picked)
+    assert answer.status_code == 200, answer.text
+    assert not held(review, shift.id)
 
 
 def test_a_linked_manager_clears_another_persons_shift(review: Review) -> None:

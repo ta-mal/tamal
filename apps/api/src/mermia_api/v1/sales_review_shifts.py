@@ -15,7 +15,7 @@ from mermia_api.pos.sales_reproject import Conn
 from tamal_contracts import pos as p
 from tamal_contracts import sales_review as s
 from tamal_contracts.common import ErrorCode
-from tamal_pos_core import standing_count, standing_float
+from tamal_pos_core import standing_count, standing_float, values_of
 
 from .errors import ApiError, not_found
 from .sales_review_data import FIRST, Refused, Who, rule_refusal
@@ -85,7 +85,7 @@ def _item(shift: p.Shift, seq: int, who: Who, own: sales_rules.Refusal | None) -
         status=shift.status,
         opening_float=standing_float(shift),
         counted_cash=standing_count(shift),
-        received=shift.received,
+        received=values_of(shift),  # the standing recount included (v0.8.1)
         change_seq=seq,
         can_act=refusal is None,
         cannot_act_es=None if refusal is None else refusal.message_es,

@@ -11,6 +11,7 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,7 +21,9 @@ from mermia_api.pos import sales_rules
 from mermia_api.v1 import sales_review as real
 from mermia_api.v1 import sales_review_shifts as shifts
 from mermia_api.v1.errors import ApiError
-from mermia_api.v1.sales_review_data import Refused
+from mermia_api.v1.sales_review_data import Refused, Who
+from tamal_contracts import pos as p
+from tamal_contracts import sales_review as s
 from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
 from tamal_mock_api import sales_review as mock_review
@@ -107,6 +110,46 @@ def test_a_shift_clear_refuses_as_the_mock_does_in_the_databases_order(mock: Tes
         f"/v1/sales/review/{HELD}/clear", json={"change_seq": 7, "shift": picked}, headers=OWNER
     )
     assert said(on_order) == raised(shifts.not_a_shift())
+
+
+def test_a_shift_row_lists_a_standing_recount_pushed_out_of_received(mock: TestClient) -> None:
+    """#365 (v0.8.1): the real row's `received` is `values_of(shift)`. The mock's held shift has
+    no `recount`. The same shift with a standing recount that its tablet's next close pushed out
+    of `received` lists as the mock's row plus that recount; what stands while it is held (the
+    kept close) does not move."""
+    items = mock.get("/v1/sales/review", headers=OWNER).json()["items"]
+    want = s.ShiftReviewItem.model_validate(
+        next(i for i in items if i.get("shift_id") == str(SHIFT))
+    )
+    (opening,) = [r.opening for r in want.received if r.opening]
+    closes = sorted((r.close for r in want.received if r.close), key=lambda c: c.at)
+    kept, latest = closes[0], closes[-1]
+    counted = latest.counted_cash - 1000
+    recount = p.ShiftReceived(
+        device_id=opening.device_id,
+        received_at=latest.at - dt.timedelta(minutes=5),
+        close=latest.model_copy(
+            update={
+                "at": latest.at - dt.timedelta(minutes=5),
+                "by": uuid4(),
+                "counted_cash": counted,
+                "difference": counted - latest.expected_cash,
+                "recount_reason": "Recontado",
+            }
+        ),
+    )
+    shift = p.Shift(
+        id=want.shift_id, location_id=want.location_id, device_id=opening.device_id,
+        business_date=want.business_date, opened_at=opening.opened_at,
+        opened_by=opening.opened_by, opening_float=opening.opening_float, status=want.status,
+        close=kept, updated_at=latest.at, flags=[p.SyncFlag.sync_conflict],
+        received=want.received, recount=recount,
+    )  # fmt: skip
+    owner = Who(tenant_id=uuid4(), user_id=uuid4(), role=Role.owner, pin=False)
+    got = shifts._item(shift, want.change_seq, owner, None)
+    assert got.model_dump(exclude={"received"}) == want.model_dump(exclude={"received"})
+    assert recount in got.received
+    assert [r for r in got.received if r != recount] == want.received
 
 
 def _operation(spec: dict[str, Any], path: str, method: str) -> tuple[Any, ...]:
