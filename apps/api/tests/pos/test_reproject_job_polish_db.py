@@ -146,6 +146,7 @@ def test_a_chunk_re_projects_its_orders_in_calls_of_several_orders_not_one_call_
     sick = [refused(rig, monkeypatch, DAY) for _ in range(12)]
     seen = _calls(monkeypatch)
 
+    # TODO: #375 pass seconds=60: the real 0.25 s clock could split the calls on a slow runner
     result = reproject_job.heal(rig.conn, only=[rig.tenant], chunk=Chunk(orders=100))
 
     calls = [len(c) for c in seen]

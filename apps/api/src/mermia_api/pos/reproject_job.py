@@ -116,6 +116,7 @@ class _Budget:
         self.over = False
 
     def more(self) -> bool:
+        # TODO: #375 count the next LIST_ORDERS list call in the prediction (0.279 s under load)
         self.taken += 1
         spent = self._chunk.clock() - self._began
         self.over = spent + 1.5 * spent / self.taken + COMMIT_S >= self._chunk.seconds

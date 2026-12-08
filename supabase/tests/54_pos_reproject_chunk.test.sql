@@ -20,6 +20,7 @@ select ok((select bool_and(prosecdef) from pg_proc where oid in (
           'the chunk functions are SECURITY DEFINER');
 
 -- The lock is taken once a transaction: the location's counter row is not written again.
+-- TODO: #375 also prove the first call writes the counter row (ctid before and after it).
 create temp table seen (step text, at text);
 create temp table pick as
   select o.tenant_id, o.location_id, array_agg(o.id order by o.id) as ids
