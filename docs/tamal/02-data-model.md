@@ -88,7 +88,7 @@ Every table has `id`, `tenant_id`, `created_at`, `updated_at`, `version` and a u
 | `modifier_option_effect` | T | `option_id`, `ingredient_id`, `qty_delta numeric(18,6)` (base unit, signed, not zero). Unique `(tenant_id, option_id, ingredient_id)`. |
 | `menu_item_modifier_group` | T | `menu_item_id`, `group_id`, `sort_order`. Unique `(tenant_id, menu_item_id, group_id)`. |
 | `pos_device` | L + `devices.manage` | `location_id`, `name`, `platform`, `app_version`, `folio_prefix` (1 to 6 capitals or digits; unique per location and never reused, not even after the device is un-paired), `token_hash` (SHA-256 of the bearer token, hex; unique across tenants because the backend finds the device by it), `paired_by` (to `app_user`), `paired_at` (the latest pairing: a new QR moves it; `created_at` is the first), `last_seen_at`, `revoked_at`, `verifier_key_salt` (32 bytes, new at each pairing with a new code) and `verifier_key_version`: what the device's verifier key is derived from; the key itself is not stored (3.6). `id` is the id the device generated. `token_hash` and the two `verifier_key_*` columns are not selectable by `authenticated`. `id`, `tenant_id` and `location_id` never change and the backend never deletes a device (un-pairing, `app.revoke_device` (TM-159), sets `revoked_at` and removes the device's `pos_session_token` rows; a push holds its device's lock shared and the un-pairing takes it exclusive, so no push lands after it and pushes cannot hold it off; the backend has no TRUNCATE either), so a device id stays with the place it was first paired to; a tablet moved to another location pairs there under a new id (TM-274). |
-| `device_pairing_code` | X | `location_id`, `code_hash` (the SHA-256 of the pairing token, hex: 3.6; contract v0.5), `device_name` (the name the manager gives on the phone, up to 120 characters; `20261208140000_qr_pairing.sql`), `expires_at`, `used_at`, `device_id` (the device that used it, set with `used_at`; a device of the code's own location: the key is `(tenant_id, location_id, device_id)`), `created_by` (to `app_user`). Until it expires, the device that used a code can pair with it again (a lost answer) while it is not un-paired, and no other can. So a used code stays alive, and every stored code is unique across tenants (pairing has only the code, no tenant): the backend picks another code when the insert collides. When it makes a new one it deletes codes that expired or were used more than a day ago, never newer ones, so an old QR answers expired or used and never counts as a wrong code. |
+| `device_pairing_code` | X | `location_id`, `code_hash` (the SHA-256 of the pairing token, hex: 3.6; contract v0.5), `device_name` (the name the manager gives on the phone, up to 120 characters; `20261208140000_qr_pairing.sql`), `expires_at`, `used_at`, `device_id` (the device that used it, set with `used_at`; a device of the code's own location: the key is `(tenant_id, location_id, device_id)`), `retry_hash` (the SHA-256 of the device's retry secret, hex, set with `used_at`; contract v0.7, `20261208233000_pairing_retry_proof.sql`), `created_by` (to `app_user`). Until it expires, the device that used a code can pair with it again (a lost answer) while it is not un-paired and only with the same retry secret, and no other can; a code spent with no `retry_hash` (before v0.7) pairs no one again. So a used code stays alive, and every stored code is unique across tenants (pairing has only the code, no tenant): the backend picks another code when the insert collides. When it makes a new one it deletes codes that expired or were used more than a day ago, never newer ones, so an old QR answers expired or used and never counts as a wrong code. |
 | `device_pairing_failure` | X | `address` (a keyed hash of the caller's network address), `failed_at`. One row per wrong pairing code; no tenant, because a wrong code belongs to none. `app.pairing_wait(address)` answers how many seconds the address must wait (0: go) and locks the address until commit; `app.pairing_failed` and `app.pairing_succeeded` record the outcome. Five wrong codes in ten minutes per address. When all addresses together have 200 in the window, an address with any wrong code waits until its own leave the window or the count drops, and an address with none still goes: a flood cannot stop a restaurant from pairing (TM-272). The count of all addresses is read under a lock, one caller at a time. Each number is an argument with that default. |
 
 The existing `modifier_link` (an item used as a modifier of another item) stays for imported
@@ -285,7 +285,8 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   backend only; ERMO, 2026-12-07). Before it, the location's SR data counts and its POS orders
   project no facts (gap `before cut-over`); from it on, POS counts, the SR loader refuses a
   report that reaches it (`period.after_cutover`) and no SR batch of those days becomes
-  `applied` (trigger `pos_sales_sr_guard`, which takes the location's sync lock). With no date,
+  `applied` (trigger `pos_sales_sr_guard`, which takes the location's cut-over lock, as a date
+  change does; TM-316). With no date,
   no POS fact counts and SR works as before (open question in `docs/decisions/data-model.md`).
   An owner, admin or manager of the location sets, moves or removes it
   (`app.pos_sales_set_cutover`, audit-logged with what it removed; refused while SR sales are
@@ -311,8 +312,9 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   earlier write than its merge (TM-339: `pos_order.ended_seq` < `merged_seq`, the location's
   change sequence of the write that first stored each), or, in the same write, when one device's
   `closed` or `cancelled` event comes strictly before its `merged_out` event on that device's
-  clock. A merge that came first, or in the same write without that (equal instants, two
-  devices, a missing event), is the merge of an open order: no ticket, no gap. In the same
+  clock (its latest end-or-reopen event before the merge, with no `reopened` event from any
+  device at or after it; a later duplicate end from any tablet is not read, #342). A merge that
+  came first, or in the same write without that (equal instants, two devices, a missing event), is the merge of an open order: no ticket, no gap. In the same
   write, a closed order that took a payment (since reversed) still keeps its voids. Such a
   ticket is `sale_ticket.voids_only` (TM-337): no reader counts it as a paid ticket (not in the
   day's tickets, guests or average ticket, nor in the staff, channel, hour or payment
@@ -341,7 +343,8 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   `pos_sales_gap` (backend only), which a whole projection
   deletes. `mermia_api.pos.sales_reproject.gaps` lists those orders and every closed or
   cancelled order whose ticket is missing or stale; `reproject` rebuilds the facts of an order,
-  a location-day or a range from the stored orders, writing only what differs. A `merged_away`
+  a location-day or a range from the stored orders, writing only what differs; an hourly job
+  (`mermia_api.pos.reproject_job`, TM-313) runs it over the rows it can heal. A `merged_away`
   row is informational: once an owner, admin or manager of the location acknowledges it at the
   order's `change_seq` (`sales_approvals.acknowledge`, audit-logged; TM-338), `gaps` leaves it
   out until the order changes again.
@@ -437,6 +440,7 @@ server secret that is never in the database** turns them back into what the back
 | A device's token (32 random bytes) | Only the device | `pos_device.token_hash`: its SHA-256. A new token replaces it when the device pairs again. |
 | A PIN session's token (32 random bytes, minutes long) | Only the device | `pos_session_token.token_hash`: its SHA-256, with `expires_at`. |
 | A pairing token (32 random bytes, 5 minutes, shown as a QR) | The manager's phone and the new device | `device_pairing_code.code_hash`: its SHA-256, like a device token. 32 random bytes cannot be found by trying values, so no key is needed. |
+| A device's retry secret for one pairing code (32 random bytes, until an answer arrives) | Only the new device | `device_pairing_code.retry_hash`: its SHA-256, kept when the code is spent, so only that device can repeat the pairing (contract v0.7). |
 | A device's **verifier key** (32 bytes) | The device, and the server each time it makes a verifier or checks a proof | Only `verifier_key_salt` and `verifier_key_version`. |
 | A person's **pin key** (PBKDF2 of the PIN, 32 bytes) | The server, for the same two things | `staff.pin_key_sealed`: the key encrypted by the backend. `pin_salt`, `pin_iterations` and `pin_digits` are in the clear; every paired device has them anyway. |
 | "Is this PIN already used here" | The server | `staff_location.pin_lookup`: a keyed hash of the PIN, keyed per location. |

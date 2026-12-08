@@ -1,4 +1,5 @@
-"""Pairing by QR (contract v0.5, section 5.8): the token's one shape, and what the QR says."""
+"""Pairing by QR (contract v0.5, section 5.8): the token's one shape, and what the QR says.
+Since v0.7: the retry secret, and the bounded pairing strings."""
 
 import datetime as dt
 from uuid import UUID
@@ -33,6 +34,9 @@ NOT_TOKENS = [
 ]
 
 
+SECRET = "s" * 42 + "w"  # 32 random bytes, as base64url without padding
+
+
 def _pair(code: str, **extra: object) -> PairRequest:
     return PairRequest.model_validate(
         {
@@ -40,6 +44,7 @@ def _pair(code: str, **extra: object) -> PairRequest:
             "device_id": str(UUID(int=2)),
             "platform": "android",
             "app_version": "0.5.0",
+            "retry_secret": SECRET,
             **extra,
         }
     )
@@ -98,3 +103,38 @@ def test_the_tablet_types_nothing_so_its_name_is_optional() -> None:
 
 def test_a_device_id_of_another_place_has_its_own_error() -> None:
     assert ErrorCode("device_id_taken") is ErrorCode.device_id_taken
+
+
+def test_the_contract_is_v0_7() -> None:
+    """v0.7 (#321, #323): a repeated pairing carries the device's retry secret, and the
+    pairing models refuse what the server refuses."""
+    assert API_VERSION == "0.7.0"
+
+
+def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
+    """#321: the same code and the same `device_id` pair again only with the same secret, so a
+    photographed QR and a device id read off an order do not get a second token."""
+    assert _pair(TOKEN).retry_secret == SECRET
+    with pytest.raises(ValidationError):
+        PairRequest.model_validate(
+            {"code": TOKEN, "device_id": str(UUID(int=2)), "platform": "android",
+             "app_version": "0.5.0"}
+        )  # fmt: skip
+    for bad in ("", "s" * 42, "s" * 44, "s" * 42 + "=", "s" * 42 + "+", " " + "s" * 42):
+        with pytest.raises(ValidationError):
+            _pair(TOKEN, retry_secret=bad)
+
+
+def test_an_app_version_is_not_blank_and_at_most_64_characters() -> None:
+    """#323: what the real server refuses, the contract refuses."""
+    assert _pair(TOKEN, app_version="1" * 64).app_version == "1" * 64
+    for bad in ("", " ", "\t", chr(0xA0), "1" * 65):  # a no-break space is blank too
+        with pytest.raises(ValidationError):
+            _pair(TOKEN, app_version=bad)
+
+
+def test_a_device_name_on_the_qr_is_not_blank() -> None:
+    """#323: the database refuses a name of spaces, so the model does too."""
+    for bad in (" ", "\t\n"):
+        with pytest.raises(ValidationError):
+            PairingCodeCreate(location_id=LOC, device_name=bad)

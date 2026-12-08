@@ -14,8 +14,10 @@
   and location from the code's row, never from the body. The outcome is a value, so a counted
   unknown code commits with its answer (`404`); the address is a keyed hash, and the token and
   its hash never reach a log.
-- A blank device name or app version is `422` (the models let it through, the database does
-  not). Answers that carry a token or a verifier key are `Cache-Control: no-store`.
+- A blank device name or app version, a longer one, or a missing retry secret is `422` from the
+  contract's models (v0.7). The database keeps only the retry secret's SHA-256, and a repeat
+  with the same `device_id` but another secret is `409 pairing_code_used` with its own log line
+  (#321). Answers that carry a token or a verifier key are `Cache-Control: no-store`.
 - Words: the mock's (`tamal_mock_api.devices`), exactly; a test compares them.
 """
 
@@ -32,7 +34,7 @@ from mermia_api.pos import sales_rules
 from mermia_api.server_secret import ServerSecrets, UnknownSecretVersion
 from tamal_contracts import identity as i
 from tamal_contracts import pin
-from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse
+from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.permissions import Permission as P
 
 from .core import perm
@@ -56,9 +58,6 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 TAG = "Staff and devices"
-MAX_APP_VERSION = 64
-"""The contract sets no bound on `PairRequest.app_version`; a version is never longer."""
-# TODO: #323 put "not blank, at most 64" in the contract's PairRequest and drop these checks.
 RETRY_AFTER = 2
 CREATE_TRIES = 3
 """Draws of a new token when one is already stored: with 256 bits, never more than one."""
@@ -109,24 +108,6 @@ _REFUSALS = {
 }
 
 
-def _invalid(field: str, rule: str) -> ApiError:
-    """`422` in the shape of a body that fails the models, for the rules the models leave out."""
-    return ApiError(
-        422,
-        ErrorCode.validation_error,
-        "The request does not match the contract.",
-        "Revisa los datos e intenta de nuevo.",
-        details=[ErrorDetail(field=field, message=rule)],
-    )
-
-
-def _not_blank(field: str, value: str) -> None:
-    """The models let a blank name or version through and the database refuses it: `422`, never
-    `500` (contract 03 section 5.5, blank text)."""
-    if not value.strip():
-        raise _invalid(field, "must not be blank")
-
-
 def _never_cached(response: Response) -> None:
     """An answer that carries a pairing token, a device token or a verifier key: no proxy or
     WebView cache may keep it."""
@@ -140,8 +121,8 @@ def _taken() -> ApiError:
     return ApiError(
         409,
         ErrorCode.device_id_taken,
-        "this device id is paired to another location or restaurant",
-        "Esta tablet estaba vinculada a otro lugar. Intenta de nuevo.",
+        "this device id is already paired, here or at another location or restaurant",
+        "Esta tablet ya estaba vinculada. Intenta de nuevo.",
     )
 
 
@@ -156,6 +137,11 @@ def _refusal(outcome: str, retry_after: int, address: str, route: str) -> ApiErr
         log.warning("pairing.code_unknown address=%s outcome=invalid route=%s", address, route)
     if outcome == "device_id_taken":
         return _taken()
+    if outcome == "retry_refused":
+        # the code's own device id, without the retry secret that spent the code: someone with
+        # the QR and a device id read off an order (#321). The app hears `used`.
+        log.warning("pairing.retry_refused address=%s route=%s", address, route)
+        outcome = "used"
     code, status, es = _REFUSALS[outcome]
     return _refused(code, status, es)
 
@@ -170,9 +156,10 @@ _PAIR_ERRORS: dict[int | str, dict[str, Any]] = {
     **_PAIRING_ERRORS,
     409: {
         "model": ErrorResponse,
-        "description": "`pairing_code_used`: another device used it. `device_id_taken`: this "
-        "device id is paired to another location or restaurant; make a new id and try again "
-        "with the same code, which is not spent.",
+        "description": "`pairing_code_used`: another device used it (or the same `device_id` "
+        "with another `retry_secret`). `device_id_taken`: this device id is already paired, "
+        "at another location or restaurant or still here; make a new id and try again with "
+        "the same code, which is not spent.",
     },
 }
 
@@ -193,7 +180,6 @@ def create_pairing_code(
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
     minutes and for one device, which gets the name chosen here. Nobody types it."""
     s.require(P.devices_manage)
-    _not_blank("device_name", body.device_name)
     for _ in range(CREATE_TRIES):
         code = new_pairing_token()
         try:
@@ -284,9 +270,10 @@ def look_up_pairing_code(
     summary="Trade a pairing code for a device token",
     description="No login: the code, scanned from the manager's QR, is the credential. It "
     "pairs one device, which gets the name chosen with the code, and expires in 5 minutes. "
-    "Safe to repeat: the same code from the same `device_id` pairs it again until the code "
-    "expires, with a new token and the same verifier key, so a lost answer does not spend the "
-    "code. After 5 unknown codes in 10 minutes the caller gets `429` with `Retry-After`.",
+    "Safe to repeat: the same code from the same `device_id` with the same `retry_secret` "
+    "pairs it again until the code expires, with a new token and the same verifier key, so a "
+    "lost answer does not spend the code. After 5 unknown codes in 10 minutes the caller gets "
+    "`429` with `Retry-After`.",
     responses=_PAIR_ERRORS,
 )
 def pair_device(
@@ -296,15 +283,12 @@ def pair_device(
     secrets: PosSecrets,
     connect: PairingConnect,
 ) -> i.PairResponse:
-    _not_blank("app_version", body.app_version)
-    if len(body.app_version) > MAX_APP_VERSION:
-        raise _invalid("app_version", f"at most {MAX_APP_VERSION} characters")
     address = _address(request, secrets)
     token = new_device_token()
     with _transaction(connect) as cur:
         row = cur.execute(
             """select * from app.pair_device(%s, %s, %s, %s::app.device_platform, %s, %s,
-                                             %s::smallint, %s)""",
+                                             %s::smallint, %s, %s)""",
             (
                 token_hash(body.code),
                 address,
@@ -314,6 +298,7 @@ def pair_device(
                 token_hash(token),
                 secrets.current,
                 request_id(request),
+                token_hash(body.retry_secret),
             ),
         ).fetchone()
         assert row is not None

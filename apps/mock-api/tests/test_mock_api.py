@@ -763,12 +763,17 @@ def _new_code(location_id: str = LOC, device_name: str = "Caja 2") -> str:
     return PairingCode.model_validate(made.json()).code
 
 
+RETRY_SECRET = "r" * 42 + "w"
+"""The device's retry secret for one code: 32 random bytes as base64url (contract 5.8)."""
+
+
 def _pair(code: str, device_id: UUID, **extra: str) -> Any:
     request = {
         "code": code,
         "device_id": str(device_id),
         "platform": "android",
         "app_version": "0.1.0",
+        "retry_secret": RETRY_SECRET,
         **extra,
     }
     return client.post("/v1/devices/pair", json=request)
@@ -804,6 +809,8 @@ def test_pairing_survives_a_lost_answer_and_a_code_pairs_one_device() -> None:
     assert len(pin.unb64(paired.verifier_key_b64)) == 32
     # the answer was lost: the device asks again, and gets the very same one
     assert _pair(code, device_id).json() == first.json()
+    # the same device id without the first request's secret is not the first device (#321)
+    assert _error(_pair(code, device_id, retry_secret="x" * 43)) == (409, "pairing_code_used")
     # the code is spent for everyone else
     assert _error(_pair(code, uuid4())) == (409, "pairing_code_used")
     assert _error(client.post("/v1/devices/pairing-codes/lookup", json={"code": code})) == (
@@ -823,7 +830,7 @@ def test_a_blank_device_name_or_app_version_is_422() -> None:
     assert _error(made) == (422, "validation_error")
     assert [d["field"] for d in made.json()["error"]["details"]] == ["device_name"]
     code = _new_code()
-    for version in ("", "  "):
+    for version in ("", "  ", "1" * 65):  # at most 64 characters, as the real server (#323)
         refused = _pair(code, uuid4(), app_version=version)
         assert _error(refused) == (422, "validation_error")
         assert [d["field"] for d in refused.json()["error"]["details"]] == ["app_version"]
@@ -879,8 +886,15 @@ def test_a_device_id_paired_elsewhere_is_told_to_make_a_new_one() -> None:
         assert _error(_pair(elsewhere, moved.device.id)) == (409, "device_id_taken")
     fresh = _pair(elsewhere, uuid4())
     assert fresh.status_code == 201, fresh.text
-    # the same place again is fine: a device paired again there keeps its id
-    assert _pair(_new_code(), moved.device.id).status_code == 201
+    # a new QR of its own place cannot take over a device that is still paired there (#321):
+    # device ids are not secret, and a QR adds a device
+    here = _new_code()
+    taken = _pair(here, moved.device.id)
+    assert _error(taken) == (409, "device_id_taken")
+    assert (
+        taken.json()["error"]["message_es"] == "Esta tablet ya estaba vinculada. Intenta de nuevo."
+    )
+    assert _pair(here, uuid4()).status_code == 201, "the code was not spent"
 
 
 def test_only_unknown_tokens_count_towards_the_limit() -> None:
@@ -931,7 +945,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.6.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.7.0"
     assert health.min_app_version == "0.1.0"
 
 

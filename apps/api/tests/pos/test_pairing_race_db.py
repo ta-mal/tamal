@@ -71,8 +71,8 @@ def made(db_url: str) -> Iterator[dict[str, list[Any]]]:
 def _call_pair(conn: Conn, code: str, address: str, device: UUID) -> str:
     row = conn.execute(
         """select outcome from app.pair_device(%s, %s, %s, 'android', '1.0.0', %s, 1::smallint,
-                                               'race')""",
-        (sha256(code), address, device, sha256(new_device_token())),
+                                               'race', %s)""",
+        (sha256(code), address, device, sha256(new_device_token()), sha256(str(device))),
     ).fetchone()
     assert row is not None
     return str(row[0])

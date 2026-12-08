@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.6.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.7.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2007,17 +2007,28 @@ export interface PageWasteEntry {
 }
 
 export interface PairRequest {
+  /**
+   * The app's version: not blank, at most 64 characters.
+   * @minLength 1
+   * @maxLength 64
+   * @pattern \S
+   */
   app_version: string;
   /**
    * One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.
    * @pattern ^tamal_pair_[A-Za-z0-9_-]{43}$
    */
   code: string;
-  /** Generated once by the device and kept forever. The same code from the same `device_id` gets the same answer again until the code expires, so a lost answer does not spend the code. A `device_id` paired to another location or restaurant gets `409 device_id_taken`: the device makes a new id and tries again with the same code. */
+  /** Generated once by the device and kept forever. The same code from the same `device_id` with the same `retry_secret` pairs again until the code expires, so a lost answer does not spend the code. A `device_id` already paired (to another location or restaurant, or still paired here) gets `409 device_id_taken`: the device makes a new id and tries again with the same code. */
   device_id: string;
   /** Ignored since v0.5: the device's name comes from the code (`PairingCodeCreate.device_name`). */
   name?: string | null;
   platform: DevicePlatform;
+  /**
+   * 32 random bytes as 43 base64url characters, made by the device for this code and kept until an answer arrives. Every repeat of the request carries the same one: the server keeps its SHA-256 when the code is spent, and pairs the same `device_id` again only with the same secret. Never logged; never shown.
+   * @pattern ^[A-Za-z0-9_-]{43}$
+   */
+  retry_secret: string;
 }
 
 export interface PairResponse {
@@ -2055,6 +2066,7 @@ export interface PairingCodeCreate {
    * The new device's name, chosen on the manager's phone ('Caja 2').
    * @minLength 1
    * @maxLength 120
+   * @pattern \S
    */
   device_name: string;
   location_id: string;
