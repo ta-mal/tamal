@@ -12,6 +12,7 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
 - 2026-12-08: with #315: `20261208120000_pairing_pin_hardening.sql` (pairing and PIN hardening, #272, #273, #274). It was first written as `20261203120000` on a branch that was never pushed and is renamed to sort after main's newest; `20261208090000` is taken by Guillermo's unpushed TM-291 branch. pgTAP: `48_pairing_pin_hardening.test.sql` (47 is TM-291's).
 - 2026-12-08: with the TM-141 contract PR (contract v0.5): `02-data-model.md` says `device_pairing_code.code_hash` is the SHA-256 of a 32-byte pairing token (no longer a keyed hash) and the table gains `device_name`. The schema is unchanged until the pairing endpoints' migration adds the column; the `code_hash` column and its check stay.
 - 2026-12-08: with the TM-141 endpoints PR: `20261208140000_qr_pairing.sql` adds `device_pairing_code.device_name` (not null, up to 120 characters, not blank) and the definer functions `app.create_pairing_code` (`authenticated`), `app.pairing_code_lookup` and `app.pair_device` (`service_role`). It sorts after main's `20261208120000` and TM-291's `20261208090000`; pgTAP `49_qr_pairing.test.sql`. Test files 21, 41 and 48 now give their codes a `device_name`.
+- 2026-12-08: with the TM-311 PR: `20261208180000_pos_revoke_truncate_trigger_rest.sql` takes TRUNCATE and TRIGGER from `service_role` on the 17 other POS tables (#311); pgTAP `52_pos_revoke_rest.test.sql`.
 - Next: income statement, dashboard and sales report are hand-written in the mock until TM-196 and TM-198; no alert rows seeded until TM-212.
 
 ## Open questions
@@ -22,6 +23,18 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
 
 ## Decisions
 
+### 2026-12-08 · `service_role` has no TRUNCATE and no TRIGGER on any POS table
+
+- Status: active
+- Decided by: ERMO (in chat, issue #311), recorded by his agent; PR number to be added when it is opened
+- Why: Supabase's default privileges gave `service_role` both on every public table; part 4 of `20261208120000_pairing_pin_hardening.sql` removed them from five tables only. TRUNCATE skips the row grants, and a trigger the backend creates runs as the table owner inside the definer functions. No code of the backend, the seed or the migrations truncates or creates triggers outside tests, which run as the connection's superuser on non-POS tables.
+- What it means:
+  - Revoked from `service_role`: `prep_station`, `menu_item_location`, `dining_area`, `dining_table`, `modifier_group`, `modifier_option`, `modifier_option_effect`, `menu_item_modifier_group`, `pos_order`, `pos_check`, `pos_order_line`, `pos_payment`, `pos_shift`, `sync_counter`, `sync_change`, `pos_session_token`, `pos_push_key`. With the earlier migrations every POS table is covered; `52_pos_revoke_rest.test.sql` fails when a `pos_*`, `sync_*` or `device_pairing_*` table is added and not listed there.
+  - `service_role` also has no CREATE on schemas `public` and `app`, so it cannot add the function a trigger needs.
+  - The `-- TODO: #311` line above the revoke in the 20261208120000 migration stays (merged migrations are append-only); it is done by this migration.
+  - The ERP tables, the sales fact tables and the older shared tables still have both privileges; they are not POS tables.
+- Links: `supabase/migrations/20261208180000_pos_revoke_truncate_trigger_rest.sql`, `supabase/tests/52_pos_revoke_rest.test.sql`, issue #311.
+
 ### 2026-12-08 · The backend writes PIN lookups and devices only in the ways that keep their limits
 
 - Status: active
@@ -30,7 +43,7 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
 - What it means:
   - `staff_location`: `service_role` keeps select and delete, and inserts and updates every column except `pin_lookup`; `app.set_pin_lookups` writes it. `staff_id` and `location_id` never change (`guard_fixed_columns`, for every role). A direct re-activation of a person with a PIN lookup is refused (`app.staff_push_active`) unless it is the tables' owner, as in `app.reactivate_staff`.
   - `pos_device`: `id`, `tenant_id` and `location_id` never change; `service_role` cannot delete a device; `device_pairing_code`'s key to its device includes the location.
-  - `service_role` has no TRUNCATE and no TRIGGER on `staff`, `staff_location`, `pos_device`, `device_pairing_code` and `device_pairing_failure` (Supabase's default privileges gave both). The same sweep over the other POS tables is a follow-up (#311).
+  - `service_role` has no TRUNCATE and no TRIGGER on `staff`, `staff_location`, `pos_device`, `device_pairing_code` and `device_pairing_failure` (Supabase's default privileges gave both). The sweep over the other POS tables is the entry above (#311).
   - `guard_fixed_columns` on these two tables raises main's error (42501, constraint `pos_document_refused`, from #290); the pairing endpoint must check the device first and never pass that error on raw.
 - Links: `supabase/migrations/20261208120000_pairing_pin_hardening.sql`, `supabase/tests/48_pairing_pin_hardening.test.sql`, `supabase/tests/00_catalog.test.sql`, `docs/tamal/02-data-model.md` sections 3.2 and 3.3, issues #272, #273, #274.
 
