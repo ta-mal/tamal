@@ -71,7 +71,8 @@ def test_void_every_line_then_merge_keeps_the_voids_and_lists_the_order(rig: Rig
     assert _voids(got) == _voids(before)  # every void stays, at what was voided
     assert {x["voided_by"] for x in got["lines"]} == {x["voided_by"] for x in before["lines"]}
     assert (got["status"], got["total"], got["payments"]) == ("paid", 0, [])
-    assert day_sales(rig, DAY) == sales == ("ticket", 3100, 2)  # sales stay right
+    assert sales == ("ticket", 3100, 2)  # before the merge: A is a fully voided paid ticket
+    assert day_sales(rig, DAY) == ("ticket", 3100, 1)  # after: kept only for its voids (#337)
     assert found(rig, b.id)["total"] == 3100
     assert gap(rig, a.id) == "merged_away"  # the reconcile lists it
 
@@ -113,7 +114,7 @@ def test_partial_void_then_merge_keeps_the_void_and_counts_the_moved_line_once(r
     assert got is not None, "the merge removed the ticket and its void"
     assert (str(a.lines[1].id), 4500, "cliente_cambio") in _voids(got)  # the real void stays
     assert (got["total"], got["payments"]) == (0, [])  # nothing of A counts as a sale
-    assert day_sales(rig, day) == ("ticket", 2800, 2)  # the moved line once, in B
+    assert day_sales(rig, day) == ("ticket", 2800, 1)  # the moved line once, in B; A no ticket
     assert _cancellations(rig, day) == cancels
     assert gap(rig, a.id) == "merged_away"
 
@@ -212,7 +213,7 @@ def test_a_close_a_void_all_and_a_merge_in_one_push_keep_the_voids(rig: Rig) -> 
     assert _holds(rig.push(tablet, orders=[b, merged])) == [set(), set()]
 
     _kept(rig, merged, "paid", 0, manager)
-    assert day_sales(rig, day) == ("ticket", 3100, 2)  # A counts no sale
+    assert day_sales(rig, day) == ("ticket", 3100, 1)  # A counts no sale and no ticket (#337)
     assert _cancellations(rig, day) == (0, 0, [])  # a paid ticket's voids are no cancellation
 
 
