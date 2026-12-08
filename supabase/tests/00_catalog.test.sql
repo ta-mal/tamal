@@ -28,6 +28,9 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'pin_session_excluded_permissions',
                     -- TM-277: a read RPC refuses a token without the role it reads with
                     'read_forbidden',
+                    -- TM-314: the days a move of the Tamal start date is re-counting (a definer that
+                    -- checks the tenant), which the readers leave out, and their no_data answer
+                    'sales_recounting_days', 'sales_no_data',
                     -- TM-148: the API's audit and Idempotency-Key calls, scoped by the claims it sets
                     'api_caller', 'api_idempotency_find', 'api_idempotency_keep', 'api_audit',
                     -- TM-141: an account makes a pairing QR for a location in its scope
@@ -102,7 +105,7 @@ select is((
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
   0::bigint, 'enums in app match spec 5.3 and the Tamal data model (38 types, ordered labels)');
 
--- the 83 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
+-- the 84 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
   -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
@@ -165,13 +168,15 @@ insert into expected_class values
   ('pos_sales_gap','rls_class=X'),
   -- TM-291 round 3: each location's cut-over date and the holds a manager cleared; the backend's
   ('pos_sales_cutover','rls_class=X'),
-  ('pos_sales_hold_clear','rls_class=X');
+  ('pos_sales_hold_clear','rls_class=X'),
+  -- TM-314: what a move of a location's cut-over date has left to re-count; the backend's
+  ('pos_sales_cutover_pending','rls_class=X');
 
-select is((select count(*) from expected_class), 83::bigint, 'the expected list has 83 tables');
+select is((select count(*) from expected_class), 84::bigint, 'the expected list has 84 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 83 domain tables');
+          0::bigint, 'public holds exactly the 84 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');

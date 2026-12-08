@@ -2,22 +2,26 @@
 
 `reproject_job.heal` reads each tenant's reconcile (`sales_reproject.gaps`) and re-projects the
 location-days of the rows a re-project can change (refused, out of window or bounds, an unknown
-item, missing or stale), one location-day per transaction, newest first, at most
-`max_location_days` a tenant per run. It leaves the rows only a date, a person or a change of the
-order changes (`before cut-over`, `held: ...`, `merged_away`, `payments_differ`). A location whose
-cut-over date is being changed is skipped (`busy`), not waited for. What stays is logged with
-counts only, and a refused or missing row whose order has not changed for over a day is logged at
-ERROR.
+item, missing or stale), newest first, at most `max_location_days` a tenant per run, in chunks
+of a few orders a transaction (`test_reproject_job_chunks_db.py`). It leaves the rows only a
+date, a person or a change of the order changes (`before cut-over`, `held: ...`, `merged_away`,
+`payments_differ`). A location whose cut-over date is being changed is skipped (`busy`), not
+waited for. What stays is logged with counts only, and a refused or missing row whose order has
+not changed for over a day is logged at ERROR.
 """
 
 import datetime as dt
 import logging
+import threading
 from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
 import pytest
 from push_rig import Rig
+from reproject_rig import broken as _broken
+from reproject_rig import days_of, listed_days
+from reproject_rig import refused as _refused
 from sales_rig import OWNER, edited, found, gap, on, paid_order, ticket
 
 from mermia_api.pos import reproject_job, sales_facts, sales_reproject
@@ -27,32 +31,6 @@ pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
 
 DAY = dt.date(2027, 3, 1)
 Visit = tuple[UUID, tuple[dt.date | None, dt.date | None]]
-
-
-def _fields(facts: sales_facts.TicketFacts) -> dict[str, Any]:
-    return {name: getattr(facts, name) for name in sales_facts.TicketFacts.__slots__}
-
-
-def _broken(document: p.Order) -> sales_facts.TicketFacts | None:
-    """The facts the database refuses (a channel no ticket may have)."""
-    facts = _REAL_PROJECT(document)
-    if facts is None:  # an open order has none
-        return None
-    return sales_facts.TicketFacts(**{**_fields(facts), "channel": "not_a_channel"})
-
-
-_REAL_PROJECT = sales_facts.project
-
-
-def _refused(rig: Rig, monkeypatch: pytest.MonkeyPatch, day: dt.date) -> p.Order:
-    """A paid order of `day` whose facts the database refused at the push: gap `refused`."""
-    tablet = rig.device()
-    order = paid_order(rig, tablet, rig.person("cashier"), on(day), 2800)
-    with monkeypatch.context() as m:
-        m.setattr(sales_facts, "project", _broken)
-        rig.push(tablet, orders=[order])
-    assert gap(rig, order.id) == "refused"
-    return order
 
 
 def _held(rig: Rig, day: dt.date) -> p.Order:
@@ -84,7 +62,12 @@ def _spy(monkeypatch: pytest.MonkeyPatch) -> list[Visit]:
     real = sales_reproject.reproject_in
 
     def spy(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
-        visits.append((kwargs["location_id"], kwargs["days"]))
+        # the job passes only order ids, one location-day's (#375)
+        row = conn.execute(
+            "select distinct location_id, business_date from public.pos_order where id = any(%s)",
+            (list(kwargs["order_ids"]),),
+        ).fetchone()
+        visits.append((row[0], (row[1], row[1])))
         return real(conn, tenant_id, **kwargs)
 
     monkeypatch.setattr(sales_reproject, "reproject_in", spy)
@@ -112,7 +95,7 @@ def test_the_job_heals_refused_facts_and_leaves_what_only_a_person_or_a_date_cha
     assert result.failed == {}
     run = result.tenants[rig.tenant]
     mine = _mine(visits, rig, {DAY, DAY - dt.timedelta(days=1), early})
-    assert mine == [(rig.here, (DAY, DAY))]  # one location-day, one transaction
+    assert mine == [(rig.here, (DAY, DAY))]  # one location-day, of one order
     assert found(rig, refused.id)["total"] == 2800
     assert gap(rig, refused.id) is None
     assert (gap(rig, held.id), gap(rig, before.id)) == (
@@ -163,7 +146,7 @@ def test_a_location_whose_date_is_being_changed_is_skipped_not_waited_for(
         person.execute("set role service_role")
         person.execute("set app.today = '2027-06-30'")
         answer = person.execute(
-            "select app.pos_sales_set_cutover(%s, %s, %s, %s, 2000)",
+            "select app.pos_sales_set_cutover(%s, %s, %s, %s)",
             (rig.tenant, rig.here, dt.date(2026, 10, 13), OWNER),
         ).fetchone()
         assert answer is not None and answer[0]["code"] == "set"  # not committed yet
@@ -251,6 +234,72 @@ def test_a_held_order_stays_held_when_a_refused_one_on_its_day_is_healed(
     assert gap(rig, held.id) == "held: permission_missing"
 
 
+def test_an_order_that_stays_held_is_logged_at_info_by_the_job_not_warned_every_hour(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _refused(rig, monkeypatch, DAY)  # puts DAY on the job's list
+    held = _held(rig, DAY)  # re-projected with its day, and still held after
+    caplog.set_level(logging.INFO, logger=sales_reproject.__name__)
+    caplog.clear()
+
+    reproject_job.heal(rig.conn, only=[rig.tenant])
+
+    lines = [
+        r.levelno
+        for r in caplog.records
+        if r.name == sales_reproject.__name__ and str(held.id) in r.getMessage()
+    ]
+    assert lines == [logging.INFO]  # the job runs hourly: a WARNING would repeat every hour
+    assert gap(rig, held.id) == "held: permission_missing"
+
+
+def test_a_stop_request_ends_the_run_between_location_days(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    older = _refused(rig, monkeypatch, DAY - dt.timedelta(days=2))
+    newer = _refused(rig, monkeypatch, DAY)
+    stop = threading.Event()
+    visits = _spy(monkeypatch)
+    listed = listed_days(rig)
+    real = sales_reproject.reproject_in
+
+    def then_stop(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
+        stop.set()  # the service shuts down while the first location-day runs
+        return real(conn, tenant_id, **kwargs)
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", then_stop)
+
+    result = reproject_job.heal(rig.conn, only=[rig.tenant], stop=stop)
+
+    run = result.tenants[rig.tenant]
+    assert _mine(visits, rig, {DAY, DAY - dt.timedelta(days=2)}) == [(rig.here, (DAY, DAY))]
+    assert (gap(rig, newer.id), gap(rig, older.id)) == (None, "refused")  # left for the next run
+    assert (run.location_days, run.deferred, run.failed) == (1, listed - 1, 0)  # #370: exact
+
+
+def test_a_given_today_pins_the_reconcile_list_as_well_as_the_re_project(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused = _refused(rig, monkeypatch, DAY)
+    pinned = dt.date(2027, 7, 1)  # not the session's app.today (2027-06-30, the sales_day fixture)
+    seen: list[str | None] = []
+    real = getattr(sales_reproject, "gaps_in", None)
+
+    def spy(conn: Any, tenant_id: UUID, **kwargs: Any) -> list[sales_reproject.Gap]:
+        row = conn.execute("select current_setting('app.today', true)").fetchone()
+        seen.append(None if row is None else row[0])
+        assert real is not None
+        listed: list[sales_reproject.Gap] = real(conn, tenant_id, **kwargs)
+        return listed
+
+    monkeypatch.setattr(sales_reproject, "gaps_in", spy, raising=False)
+
+    reproject_job.heal(rig.conn, only=[rig.tenant], today=pinned)
+
+    assert seen == [pinned.isoformat()]  # the list read under the same date as the re-project
+    assert gap(rig, refused.id) is None
+
+
 def test_a_python_error_on_one_location_day_does_not_block_the_others(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -259,7 +308,7 @@ def test_a_python_error_on_one_location_day_does_not_block_the_others(
     real = sales_reproject.reproject_in
 
     def explode(conn: Any, tenant_id: UUID, **kwargs: Any) -> sales_reproject.Reprojection:
-        if kwargs["days"] == (DAY, DAY):
+        if days_of(conn, kwargs["order_ids"]) == {DAY}:
             raise ValueError("secret value 2800")
         return real(conn, tenant_id, **kwargs)
 

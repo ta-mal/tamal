@@ -119,7 +119,19 @@ def test_the_contract_is_v0_8() -> None:
 def test_the_contract_is_v0_8_1() -> None:
     """v0.8.1 (#362, #363): the standing recount is `Shift.recount`, and a recount by another
     person than the one who made it holds the shift."""
-    assert API_VERSION == "0.8.1"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 8, 1)
+
+
+def test_the_contract_is_v0_9() -> None:
+    """v0.9 (#358, #359): a sale counts in one shift, the report lists stray payments, and the
+    order list filters by table."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 9, 0)
+
+
+def test_the_contract_is_v0_10() -> None:
+    """v0.10 (#377 to #380): a sale is decided when its order first ends, a closed shift lists
+    what changed after its close, and a snapshot carries the shifts its payments name."""
+    assert API_VERSION == "0.10.1"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

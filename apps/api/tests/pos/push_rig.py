@@ -153,6 +153,11 @@ class Rig:
                 " where tenant_id = %s and location_id = any(%s)",
                 (self.tenant, places),
             )
+            admin.execute(  # a re-count a test left pending (TM-314)
+                "delete from public.pos_sales_cutover_pending"
+                " where tenant_id = %s and location_id = any(%s)",
+                (self.tenant, places),
+            )
             admin.execute(
                 """delete from public.audit_log where tenant_id = %s and action like 'pos_sales.%%'
                      and entity_id = any(%s)""",

@@ -3,7 +3,7 @@
 One tablet that three people share. The cashier closes the shift; a manager recounts on the
 same tablet and it stands; another cashier then recounts there: the shift is held (#363), the
 manager's count is still stored apart from the tablet's values (`pos_shift.recount`, #362),
-the back office's read shows it, and the owner picks it without a reason (a tablet sent it).
+and the owner picks it without a reason (a tablet sent it).
 
 Money in centavos: 100500 is $1,005.00.
 """

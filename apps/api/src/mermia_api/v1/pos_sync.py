@@ -111,6 +111,7 @@ def _snapshot(reader: Reader, scope: SnapshotScope, clock: PosClock) -> PosSnaps
         open_shifts=reader.shifts(docs["open_shifts"]),
         shift_orders=reader.orders(docs["shift_orders"]),
         cash_movements=reader.cash_movements(docs["cash_movements"]),
+        payment_shifts=reader.shifts(docs["payment_shifts"]),
     )
 
 

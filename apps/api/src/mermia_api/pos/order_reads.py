@@ -7,9 +7,10 @@ locations the caller may see (`locations`) as arguments: the document builders
 location; a person the locations row-level security showed them. Something outside them is not
 there (`None`), as another tenant's row.
 
-The shift report is read in one statement, so the shift, its orders and its cash movements are one
-moment even under read committed, and summed by `tamal_pos_core.shift_report`: the numbers are
-the stored documents' own centavos, never recomputed here.
+The shift report is read in one statement, so the shift, its orders, its cash movements and the
+location's shifts around it are one moment even under read committed, and summed by
+`tamal_pos_core.shift_report`: the numbers are the stored documents' own centavos, never
+recomputed here.
 
 People are named by first name only (`short_names`), never by their whole name.
 """
@@ -88,32 +89,91 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 
 # The shift report ----------------------------------------------------------------------------
 
+# What `tamal_pos_core.shift_report` needs of one shift (contract 03 section 5.5, v0.10), a
+# superset it decides on: the location's orders (1) with a payment into the shift, or into a
+# closed shift of its register (`device_id`) taken after that one's close while this one was
+# open (its drawer may be this one, `tamal_pos_core.drawer_of`, review R2-M1), (2) with no
+# payment into a shift of the location (none at all, or only strays, #379), or with a reopen (it
+# may have first ended with none, and been paid after, review M1 of #377), of a business date at
+# most a day from the shift's on either side (`NO_PAYMENT_DAYS`, #378): whether one ended while
+# the shift was open, and on which device, is decided in Python from its first end, (3) of its
+# business date with a live payment that names no shift of the location (#292); the shift's cash
+# movements; and the location's other shifts that were open while it was, of a business date at
+# most two days from its own (a shift that may take an order of (2) instead), or that those
+# orders' payments name, or that opened on its register after its close by the last payment into
+# it (the drawer of a payment taken after its close). So a shift left open for days reads only
+# the days around its own. Each branch of `candidate` uses an index: `pos_payment (tenant_id,
+# shift_id)`, `pos_order (tenant_id, location_id, business_date)`, `pos_shift (tenant_id,
+# location_id, business_date)`.
 _SHIFT_REPORT = """
+with s as (
+  select s.* from public.pos_shift s
+  where s.tenant_id = %(tenant)s and s.id = %(id)s and s.location_id = any(%(locations)s)
+), candidate as (
+  select y.order_id as id from public.pos_payment y join s on y.tenant_id = s.tenant_id
+  where y.shift_id = s.id
+  union
+  select y.order_id from public.pos_shift z join s on z.tenant_id = s.tenant_id
+  join public.pos_payment y on y.tenant_id = z.tenant_id and y.shift_id = z.id
+  where z.location_id = s.location_id and z.device_id = s.device_id and z.id <> s.id
+    and z.business_date between s.business_date - 2 and s.business_date
+    and z.closed_at is not null and y.created_at_device > z.closed_at
+    and y.created_at_device >= s.opened_at
+    and y.created_at_device <= coalesce(s.closed_at, 'infinity'::timestamptz)
+  union
+  select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
+  where o.location_id = s.location_id
+    and o.business_date between s.business_date - 1 and s.business_date + 1
+    and (not exists (select 1 from public.pos_payment y
+                     join public.pos_shift z on z.tenant_id = y.tenant_id and z.id = y.shift_id
+                     where y.tenant_id = o.tenant_id and y.order_id = o.id
+                       and z.location_id = o.location_id)
+         or exists (select 1 from public.pos_order_event e
+                    where e.tenant_id = o.tenant_id and e.order_id = o.id
+                      and e.kind = 'reopened'))
+  union
+  select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
+  where o.location_id = s.location_id and o.business_date = s.business_date
+    and exists (select 1 from public.pos_payment y
+                where y.tenant_id = o.tenant_id and y.order_id = o.id and y.reversal_at is null
+                  and not exists (select 1 from public.pos_shift z
+                                  where z.tenant_id = o.tenant_id
+                                    and z.location_id = o.location_id and z.id = y.shift_id))
+), ours as (
+  select o.tenant_id, o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
+  where o.id in (select id from candidate) and o.location_id = s.location_id
+)
 select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
-       array(select app.pos_order_document(o.tenant_id, o.id)::text
-             from public.pos_order o
-             where o.tenant_id = s.tenant_id and o.location_id = s.location_id
-               and exists (select 1 from public.pos_payment y
-                           where y.tenant_id = o.tenant_id and y.order_id = o.id
-                             and y.location_id = s.location_id and y.shift_id = s.id)
-             order by o.id),
+       array(select app.pos_order_document(o.tenant_id, o.id)::text from ours o order by o.id),
        array(select app.pos_cash_movement_document(m.tenant_id, m.id)::text
              from public.pos_cash_movement m
              where m.tenant_id = s.tenant_id and m.location_id = s.location_id
                and m.shift_id = s.id
-             order by m.created_at_device, m.id)
-from public.pos_shift s
-join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id
-where s.tenant_id = %(tenant)s and s.id = %(id)s and s.location_id = any(%(locations)s)"""
+             order by m.created_at_device, m.id),
+       array(select app.pos_shift_document(z.tenant_id, z.id)::text
+             from public.pos_shift z
+             where z.tenant_id = s.tenant_id and z.location_id = s.location_id and z.id <> s.id
+               and ((z.opened_at <= coalesce(s.closed_at, 'infinity'::timestamptz)
+                     and coalesce(z.closed_at, 'infinity'::timestamptz) >= s.opened_at
+                     and z.business_date between s.business_date - 2 and s.business_date + 2)
+                    or z.id in (select y.shift_id from public.pos_payment y
+                                join ours o on y.tenant_id = o.tenant_id and y.order_id = o.id)
+                    or (z.device_id = s.device_id and z.opened_at > s.closed_at
+                        and z.business_date between s.business_date and s.business_date + 2
+                        and z.opened_at <= (select max(y.created_at_device)
+                                            from public.pos_payment y
+                                            where y.tenant_id = s.tenant_id
+                                              and y.shift_id = s.id)))
+             order by z.id)
+from s
+join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id"""
 
 
 def read_shift_report(
     conn: Conn, tenant: UUID, shift_id: UUID, locations: Sequence[UUID]
 ) -> ShiftReport | None:
-    """The report of a shift of `locations`, or None. Only payments of the shift's own location
-    are read (#292).
-    TODO: #292 list the location's payments that name no shift of the location (a contract
-    field, `handoffs/shift-report.md`)."""
+    """The report of a shift of `locations`, or None. Only the shift's own location's orders are
+    read; another location's order that pays into the shift is in no number (#292)."""
     row = conn.execute(
         _SHIFT_REPORT, {"tenant": tenant, "id": shift_id, "locations": list(locations)}
     ).fetchone()
@@ -126,6 +186,7 @@ def read_shift_report(
     movements = [
         m for text in row[4] if (m := _parsed(CashMovement, "of shift " + str(row[0]), text))
     ]
+    others = [z for text in row[5] if (z := _parsed(Shift, "near shift " + str(row[0]), text))]
     people = {shift.opened_by, *(m.created_by for m in movements)}
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     if shift.close is not None:
@@ -136,6 +197,7 @@ def read_shift_report(
         movements,
         location_name=row[1],
         names=staff_names(conn, tenant, sorted(people)),
+        shifts=others,
     )
 
 
@@ -152,6 +214,8 @@ class OrderFilter:
     staff: UUID | None = None
     """Orders this person opened or that are assigned to them."""
     flagged: bool | None = None
+    table: UUID | None = None
+    """Orders at this table (contract v0.9, #176)."""
 
 
 _ORDERS = """
@@ -169,6 +233,7 @@ where o.tenant_id = %(tenant)s and o.location_id = any(%(locations)s) and o.id >
   and (%(staff)s::uuid is null or o.assigned_to = %(staff)s::uuid
        or o.opened_by = %(staff)s::uuid)
   and (%(flagged)s::boolean is null or (o.flags <> '{}') = %(flagged)s::boolean)
+  and (%(table)s::uuid is null or o.table_id = %(table)s::uuid)
 order by o.id
 limit %(limit)s"""
 
@@ -194,6 +259,7 @@ def order_rows(
             "status": None if where.status is None else where.status.value,
             "staff": where.staff,
             "flagged": where.flagged,
+            "table": where.table,
             "limit": limit,
         },
     ).fetchall()

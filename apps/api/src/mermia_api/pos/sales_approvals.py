@@ -9,17 +9,21 @@
   re-projects it; its next flagged change is held again.
 - `set_cutover`: a location's cut-over date is its Tamal start. Before it, its SR data counts
   and its POS orders project no facts; from it on, POS counts and no SR batch of those days
-  applies. With none, no POS fact counts. Setting, moving or removing it re-projects the days
-  it moved, up to the location's business tomorrow.
+  applies. With none, no POS fact counts. Setting, moving or removing it re-counts the days it
+  moved, up to the location's business tomorrow: the date commits first, with its audit row and
+  the days left to re-count, and the re-count then runs in short chunks (`cutover_drain`,
+  TM-314), so pushes of the location wait about a quarter of a second for it (measured: at
+  most 0.26 s). Until it is done the sales readers count none of those days (missing days).
 - `acknowledge` (TM-338): a `merged_away` row is informational (the ticket keeps its voids and
   counts no sale); once an owner, admin or manager of the location has seen it, at the order's
   `change_seq`, the reconcile stops listing it until the order changes again. It writes no fact.
 
-Each is one transaction: the database checks the person (`app.pos_sales_clear_hold`,
-`app.pos_sales_set_cutover`, `app.pos_sales_acknowledge_gap`: owner, admin or manager of the
-location; audit-logged, refusals too), takes the location's sync lock, and the re-project runs
-under it before the commit. The caller is the backend, for a person it authenticated, as with
-`confirm`'s pending changes.
+`clear_hold` and `acknowledge` are one transaction each: the database checks the person
+(`app.pos_sales_clear_hold`, `app.pos_sales_acknowledge_gap`: owner, admin or manager of the
+location; audit-logged, refusals too), takes the location's sync lock, and the re-project of the
+one order runs under it before the commit. `set_cutover` is one transaction for the date
+(`app.pos_sales_set_cutover`, the same checks), then one per chunk of the re-count. The caller is
+the backend, for a person it authenticated, as with `confirm`'s pending changes.
 """
 
 import datetime as dt
@@ -27,17 +31,13 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from mermia_api.pos import cutover_drain
+from mermia_api.pos.cutover_drain import Drained
+from mermia_api.pos.reproject_chunk import Chunk
 from mermia_api.pos.sales_reproject import Conn, Reprojection, backend, reproject_in
 
 # The back office calls the `_in` variants inside the request's own transaction
 # (mermia_api.v1.sales_review, #312), after the rules of `sales_rules`.
-
-MAX_REPROJECT_ORDERS = 2000
-"""A date change whose re-project would read more orders than this is refused
-(`too_many_orders`): the re-project runs in one transaction under the location's sync lock, so
-its pushes wait for all of it. At a few milliseconds an order, 2,000 keeps that wait to seconds.
-"""
-# TODO: #314 re-project a long date change in day batches after the commit, then drop the cap.
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,10 +49,14 @@ class Approval:
     can be acknowledged); `not_found` (no such order or location, or the person is no member of
     the tenant); `forbidden` (not an owner, admin or manager of the location);
     `sr_sales_on_or_after` (SR sales already applied on the new date or later); `held_orders` (a
-    day that would go back to SR has a held order: clear or review it first); `too_many_orders`
-    (the re-project would read more than `MAX_REPROJECT_ORDERS` orders)."""
+    day that would go back to SR has a held order: clear or review it first). Since TM-314 no move
+    is refused for its size (`too_many_orders` is never answered)."""
     reprojection: Reprojection | None
-    """What the re-project did, when the approval changed something."""
+    """What the re-project did, when the approval changed something. For `set`, `cut` says the
+    re-count did not finish (another holder of the cut-over lock, a failed chunk): the date stands,
+    the days left are pending, and `finish_cutover` or the hourly job finishes them."""
+    longest_hold_s: float = 0.0
+    """`set`: the longest one chunk of the re-count held the location's sync lock."""
 
 
 def clear_hold(
@@ -108,40 +112,58 @@ def acknowledge_in(
 
 
 def set_cutover(
-    conn: Conn, tenant_id: UUID, location_id: UUID, day: dt.date | None, *, user_id: UUID
+    conn: Conn,
+    tenant_id: UUID,
+    location_id: UUID,
+    day: dt.date | None,
+    *,
+    user_id: UUID,
+    chunk: Chunk | None = None,
 ) -> Approval:
-    """`user_id` sets the location's cut-over date to `day` (None removes it); the days the
-    database names (between the old date and the new one, or from the date to the location's
-    business tomorrow when one side is None) are re-projected."""
+    """`user_id` sets the location's cut-over date to `day` (None removes it). The date, its
+    audit row and the days to re-count (between the old date and the new one, or from the date to
+    the location's business tomorrow when one side is None) commit first; then those days are
+    re-counted in chunks (`finish_cutover`). The connection must be idle."""
     with backend(conn):
-        return set_cutover_in(conn, tenant_id, location_id, day, user_id=user_id)
+        answer = set_cutover_in(conn, tenant_id, location_id, day, user_id=user_id)
+    if answer.code != "set":
+        return answer
+    return _approved(finish_cutover(conn, tenant_id, location_id, chunk=chunk))
 
 
 def set_cutover_in(
     conn: Conn, tenant_id: UUID, location_id: UUID, day: dt.date | None, *, user_id: UUID
 ) -> Approval:
-    """`set_cutover` inside a transaction the caller runs as the backend."""
+    """The date change alone, inside a transaction the caller runs as the backend: its checks,
+    the date, its audit row and the days left to re-count, nothing re-counted
+    (`reprojection` None). After the caller commits, `finish_cutover` re-counts them (or the
+    hourly job does, within the hour); until then those days are `cut-over pending`."""
     answer = _call(
         conn,
-        "select app.pos_sales_set_cutover(%s, %s, %s, %s, %s)",
+        "select app.pos_sales_set_cutover(%s, %s, %s, %s)",
         tenant_id,
         location_id,
         day,
         user_id,
-        MAX_REPROJECT_ORDERS,
     )
-    if answer["code"] != "set":
-        return Approval(code=str(answer["code"]), reprojection=None)
-    days = (_date(answer["from"]), _date(answer["to"]))
-    done = reproject_in(conn, tenant_id, location_id=location_id, days=days)
-    return Approval(code="set", reprojection=done)
+    return Approval(code=str(answer["code"]), reprojection=None)
+
+
+def finish_cutover(
+    conn: Conn, tenant_id: UUID, location_id: UUID, *, chunk: Chunk | None = None
+) -> Drained:
+    """Re-counts the location's days left by a move of its date, in chunks of one transaction
+    each (`cutover_drain.drain`). The connection must be idle. Safe to call any time: with
+    nothing pending it does nothing."""
+    return cutover_drain.drain(conn, tenant_id, location_id, chunk=chunk)
+
+
+def _approved(drained: Drained) -> Approval:
+    done = Reprojection(orders=drained.orders, held=drained.held, cut=drained.outcome != "done")
+    return Approval(code="set", reprojection=done, longest_hold_s=drained.longest_hold_s)
 
 
 def _call(conn: Conn, sql: str, *args: object) -> dict[str, Any]:
     row = conn.execute(sql, args).fetchone()
     assert row is not None and isinstance(row[0], dict)
     return row[0]
-
-
-def _date(value: object) -> dt.date | None:
-    return None if value is None else dt.date.fromisoformat(str(value))

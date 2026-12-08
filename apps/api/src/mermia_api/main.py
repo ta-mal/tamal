@@ -1,3 +1,4 @@
+import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -18,8 +19,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        if jobs is not None:
-            jobs.stop()
+        if jobs is not None:  # it waits for a job's step: not on the loop that serves requests
+            await asyncio.to_thread(jobs.stop)
 
 
 app = FastAPI(title="Tamal API", lifespan=lifespan)

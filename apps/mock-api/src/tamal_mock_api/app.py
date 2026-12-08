@@ -92,6 +92,20 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 
+# What each route that takes no login may answer, by operation id. Section 2: any operation may
+# answer `429` and `503`; the rest needs a token (`401`), a permission (`403`) or a plan limit
+# (`402`), which these never have. `426` is not given to them (section 2, 5.8's error table).
+# Health (sections 2 and 5.8): the answer itself. Pairing (section 5.8 table): `404`
+# `pairing_code_invalid`, `410` `pairing_code_expired`, `409` `pairing_code_used`, `422`; `pair`
+# also `409` `device_id_taken` and answers `201`. A route without a login that is not listed
+# here fails when the OpenAPI file is built.
+_NO_LOGIN_RESPONSES: dict[str, frozenset[str]] = {
+    "get_health": frozenset({"200", "429", "503"}),
+    "look_up_pairing_code": frozenset({"200", "404", "409", "410", "422", "429", "503"}),
+    "pair_device": frozenset({"201", "404", "409", "410", "422", "429", "503"}),
+}
+
+
 def _operation_id(route: APIRoute) -> str:
     return route.name
 
@@ -122,6 +136,16 @@ class _TamalApi(FastAPI):
     def openapi(self) -> dict[str, Any]:
         """The contract also carries the role table, so a client never copies it by hand."""
         schema = super().openapi()
+        # The generic responses every route gets are wrong for a route with no login: keep only
+        # the set its contract section gives it.
+        for item in schema["paths"].values():
+            for operation in item.values():
+                if "security" in operation:
+                    continue
+                allowed = _NO_LOGIN_RESPONSES[operation["operationId"]]
+                responses = operation["responses"]
+                for code in set(responses) - allowed:
+                    del responses[code]
         schema.setdefault(
             "x-role-permissions",
             {role.value: [p.value for p in permissions_of(role)] for role in Role},

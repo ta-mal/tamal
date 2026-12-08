@@ -18,7 +18,7 @@ from mermia_contracts.agent import (
     PendingAction,
     TextMsg,
 )
-from mermia_contracts.rpc import NO_ROLE_RPC_MESSAGE, RpcEnvelope
+from mermia_contracts.rpc import NO_ROLE_RPC_MESSAGE, RECOUNTING_RPC_MESSAGE, RpcEnvelope
 
 UNAVAILABLE = "No pude consultar eso ahora, inténtalo en un momento."
 
@@ -119,6 +119,44 @@ def test_no_data_gets_a_template_reply(
     )
     assert response.route == "template"
     assert _reply_text(response) == "No tengo datos de ayer todavía."
+
+
+@pytest.mark.parametrize(
+    "rpc, text, reply",
+    [
+        (
+            "get_sales_summary",
+            "cuánto vendí ayer",
+            "Estoy recalculando las ventas de ayer por el cambio de fecha de inicio de Tamal. "
+            "Pregúntame de nuevo más tarde.",
+        ),
+        (
+            "compare_periods",
+            "ventas de la semana pasada vs la anterior",
+            "Estoy recalculando las ventas de esas semanas por el cambio de fecha de inicio de "
+            "Tamal. Pregúntame de nuevo más tarde.",
+        ),
+    ],
+)
+def test_days_being_re_counted_are_not_called_no_data(
+    el_guero: dict[UUID, str],
+    fake_rpc: Any,
+    counting_broker: Any,
+    rpc: str,
+    text: str,
+    reply: str,
+) -> None:
+    # TM-314: the sales exist but are left out while a start date move re-counts them
+    fake_rpc.answers[rpc] = _error("no_data", RECOUNTING_RPC_MESSAGE)
+    response = answer(
+        _text(el_guero, text),
+        locations=el_guero,
+        rpc=fake_rpc,
+        broker=counting_broker,
+        pending=_no_pending,
+    )
+    assert response.route == "template"
+    assert _reply_text(response) == reply
 
 
 @pytest.mark.parametrize(

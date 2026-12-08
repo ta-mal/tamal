@@ -5,9 +5,11 @@ service) that runs each job once an hour; off or unset runs nothing. A job that 
 with its exception class only, and the others still run.
 """
 
+import asyncio
 import logging
 import logging.config
 import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -36,15 +38,30 @@ def test_on_runs_the_pos_sales_re_project() -> None:
     assert list(jobs.jobs) == ["pos sales re-project"]
 
 
+def test_the_re_project_keeps_one_memory_of_its_runs_from_hour_to_hour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#351: every run gets the same `Tried`, so a day tried last hour goes after one not tried."""
+    seen: list[object] = []
+    monkeypatch.setattr(
+        reproject_job, "run_job", lambda _url, _stop=None, *, tried: seen.append(tried)
+    )
+    jobs = hourly.from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
+    assert jobs is not None
+    jobs.run_once()
+    jobs.run_once()
+    assert len(seen) == 2 and seen[0] is seen[1] and isinstance(seen[0], reproject_job.Tried)
+
+
 def test_a_failing_job_is_logged_by_class_and_the_others_still_run(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     ran: list[str] = []
 
-    def broken() -> None:
+    def broken(_stop: threading.Event) -> None:
         raise RuntimeError("postgresql://job:secret@db.invalid")
 
-    jobs = hourly.HourlyJobs({"broken": broken, "fine": lambda: ran.append("fine")})
+    jobs = hourly.HourlyJobs({"broken": broken, "fine": lambda _stop: ran.append("fine")})
     caplog.set_level(logging.INFO, logger=hourly.__name__)
 
     jobs.run_once()
@@ -57,7 +74,7 @@ def test_a_failing_job_is_logged_by_class_and_the_others_still_run(
 
 def test_the_thread_runs_the_jobs_and_stops_when_asked() -> None:
     ran = threading.Event()
-    jobs = hourly.HourlyJobs({"tick": ran.set}, every_s=0.01, first_after_s=0)
+    jobs = hourly.HourlyJobs({"tick": lambda _stop: ran.set()}, every_s=0.01, first_after_s=0)
 
     jobs.start()
     try:
@@ -66,6 +83,61 @@ def test_the_thread_runs_the_jobs_and_stops_when_asked() -> None:
         jobs.stop()
 
     assert not jobs.running
+
+
+def test_stop_reaches_a_running_job_instead_of_waiting_for_it() -> None:
+    started, finished = threading.Event(), threading.Event()
+
+    def long_job(stop: threading.Event) -> None:
+        started.set()
+        stop.wait(timeout=hourly.STOP_WAIT_S * 2)  # a job checks the event between its steps
+        finished.set()
+
+    jobs = hourly.HourlyJobs({"long": long_job}, first_after_s=0)
+    jobs.start()
+    assert started.wait(timeout=10)
+
+    begun = time.monotonic()
+    jobs.stop()
+
+    assert time.monotonic() - begun < hourly.STOP_WAIT_S / 3
+    assert finished.is_set() and not jobs.running
+
+
+def test_the_re_project_gets_the_threads_stop_event(monkeypatch: pytest.MonkeyPatch) -> None:
+    got: list[tuple[str, object]] = []
+    monkeypatch.setattr(
+        reproject_job,
+        "run_job",
+        lambda url, stop=None, *, tried=None: got.append((url, stop)),
+    )
+    jobs = hourly.from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
+    assert jobs is not None
+
+    jobs.run_once()
+
+    assert len(got) == 1 and got[0][0] == URL and isinstance(got[0][1], threading.Event)
+
+
+def test_the_api_stops_the_jobs_off_its_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    on_loop: list[bool] = []
+
+    def stop(self: hourly.HourlyJobs) -> None:
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+
+    monkeypatch.setenv(hourly.ENV, "on")
+    monkeypatch.setenv("MERMIA_DB_URL", URL)
+    monkeypatch.setattr(hourly.HourlyJobs, "start", lambda self: None)
+    monkeypatch.setattr(hourly.HourlyJobs, "stop", stop)
+
+    with TestClient(main.app):
+        pass
+
+    assert on_loop == [False]  # a stop that waits must not freeze the other requests' loop
 
 
 def test_the_api_starts_and_stops_the_jobs_with_the_service(

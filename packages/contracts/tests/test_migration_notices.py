@@ -63,6 +63,8 @@ def test_migrations_are_timestamped_and_ordered() -> None:
         "pos_sales_cutover_lock.sql",
         "pos_shift_conflict.sql",
         "pos_shift_recount.sql",
+        "pos_reproject_chunk.sql",
+        "pos_cutover_batches.sql",
         "pos_autostart_cutover_lock.sql",
         "pos_shift_took_part.sql",
     ]

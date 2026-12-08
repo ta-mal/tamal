@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 74f6704050651611e0e51ba08215d8019fb8c5095956d08d2cbbb3cc87b74eb4
+migrations_sha256: 25952b0c527a7fa4e5c417e32fb2255c7d8070b86253d31391266c919ab34a65
 """
 
 import datetime as dt
@@ -1279,6 +1279,21 @@ class PosSalesCutoverRow(RowModel):
     location_id: UUID
     cutover_date: dt.date
     set_by: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSalesCutoverPendingRow(RowModel):
+    """Row of public.pos_sales_cutover_pending. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    from_date: dt.date
+    to_date: dt.date
+    done_date: dt.date | None = None
+    done_order: UUID | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
