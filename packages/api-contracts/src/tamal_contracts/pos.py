@@ -370,7 +370,7 @@ class SyncFlag(StrEnum):
     shift_closed = "shift_closed"  # cash a closed shift's count could not have had
     clock_skew = "clock_skew"  # the device clock is far from the server's
     duplicate_folio = "duplicate_folio"  # another order of the location has this folio that day
-    sync_conflict = "sync_conflict"  # devices disagreed and the merged order needs a person
+    sync_conflict = "sync_conflict"  # devices disagreed: the merged order or shift needs a person
     identity_unverified = "identity_unverified"  # no proof that the person typed their PIN
 
 

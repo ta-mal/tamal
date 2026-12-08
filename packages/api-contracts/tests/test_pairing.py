@@ -105,10 +105,15 @@ def test_a_device_id_of_another_place_has_its_own_error() -> None:
     assert ErrorCode("device_id_taken") is ErrorCode.device_id_taken
 
 
-def test_the_contract_is_v0_7() -> None:
+def test_the_contract_is_v0_7_or_later() -> None:
     """v0.7 (#321, #323): a repeated pairing carries the device's retry secret, and the
     pairing models refuse what the server refuses."""
-    assert API_VERSION == "0.7.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 7, 0)
+
+
+def test_the_contract_is_v0_8() -> None:
+    """v0.8 (#293): another opening or close of a stored shift raises `sync_conflict`."""
+    assert API_VERSION == "0.8.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
