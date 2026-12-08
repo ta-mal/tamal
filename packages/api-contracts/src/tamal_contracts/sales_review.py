@@ -274,6 +274,7 @@ CANNOT_CLEAR_OWN_ES = (
     "No puedes liberar una venta que cambiaste tú. Pide al dueño o a un administrador que la "
     "revise."
 )
+# TODO: #344 a `sales.review` permission instead of `reports.read` plus the role rule.
 ROLE_NOT_ALLOWED_ES = (
     "Tu puesto no permite hacer esto en esta sucursal. Pídeselo al dueño o a un administrador."
 )
