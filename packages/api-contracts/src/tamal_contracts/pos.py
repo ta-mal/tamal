@@ -540,8 +540,9 @@ class ShiftClose(Model):
     note: Note | None = None
     recount_reason: Note | None = Field(
         default=None,
-        description="Set on a recount: a person with `pos.shift` counted the drawer again "
-        "after the close, and says why. A recount is a later close of the same shift; when "
+        description="Set on a recount: the person who closed the shift, or one who may "
+        "reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says "
+        "why. A recount is a later close of the same shift; when "
         "it stands is contract 03 section 5.1 rule 6 (since v0.8).",
     )
 
@@ -556,9 +557,9 @@ class ShiftOpening(Model):
 
 
 class ShiftReceived(Model):
-    """One opening or one close the server received for a shift, the kept ones too (since
-    v0.8, #293). Set by the server: who pushed it and when, so a person can see both values
-    when two devices disagree. Exactly one of `opening` and `close`."""
+    """One opening or one close the server received for a shift (since v0.8, #293). Set by
+    the server: who pushed it and when, so a person can see both values when two devices
+    disagree. Exactly one of `opening` and `close`."""
 
     device_id: UUID | None = Field(
         description="The device whose push brought it. Null: received before v0.8, when the "
@@ -591,8 +592,12 @@ class ShiftResolution(Model):
     )
 
 
-MAX_SHIFT_RECEIVED = 20
-"""`Shift.received` keeps at most this many values; one more still raises `sync_conflict`."""
+SHIFT_RECEIVED_PER_DEVICE = 2
+"""`Shift.received` keeps at most this many openings, and this many closes, from one device: its
+first and its latest (the server's clock). A newer one replaces the latest, never the first nor
+another device's, so a device that sends many values cannot push out another's. The number of
+devices is bounded by the devices paired at the location. A replaced value still raised
+`sync_conflict` when it arrived; sent again, it is new again."""
 
 
 class Shift(Model):
@@ -611,9 +616,9 @@ class Shift(Model):
     flags: list[SyncFlag] = []
     received: list[ShiftReceived] = Field(
         default=[],
-        max_length=MAX_SHIFT_RECEIVED,
-        description="Every opening and close the server received for this shift, the kept "
-        "ones too, sorted openings first, then by instant. Set by the server; ignored on push.",
+        description="The openings and closes the server received for this shift: from each "
+        "device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings "
+        "first, then by instant. Set by the server; ignored on push.",
     )
     resolution: ShiftResolution | None = Field(
         default=None,

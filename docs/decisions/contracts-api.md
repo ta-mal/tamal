@@ -4,7 +4,7 @@ Owners: Arturo for the API platform and the ERP half of the contract; Guillermo 
 
 ## Now
 
-Status (2026-12-08): contract v0.8 is merged (a cash shift keeps every opening and close it received and is cleared from the held list, after v0.7's pairing retry secret, v0.6's held sales and v0.5's pairing by QR); the `/v1` skeleton is live (#301); the POS sync routes are wired (#307); the ERP half is a first draft.
+Status (2026-12-08): contract v0.8 is merged (a cash shift keeps each tablet's first and latest opening and close and is cleared from the held list, after v0.7's pairing retry secret, v0.6's held sales and v0.5's pairing by QR); the `/v1` skeleton is live (#301); the POS sync routes are wired (#307); the ERP half is a first draft.
 
 - 2026-12-07: contract v0.4 is on main (#278, 2026-12-03): models, money rules, the mock API, the OpenAPI file and the generated TypeScript client.
 - 2026-12-08: contract v0.5 is on main with the TM-141 contract PR (branch `TM-141-qr-pairing-contract`): a device pairs by scanning a QR; the pairing code is a `tamal_pair_` token, `PairingCode.qr_text` and `PairingCodeCreate.device_name` are new, `PairRequest.name` is optional and ignored, and `ErrorCode.device_id_taken` is new (`pos-auth-pairing.md`, 2026-12-08 "Pairing by QR is contract v0.5"). Breaking for the shape of `code` only; no real server or app used pairing yet. Merged by ERMO under his proposed rule (`process.md`); Arturo requested as reviewer. The doc header says "proposed, v0.5".

@@ -1,11 +1,13 @@
 -- TM-293 round 2 (contract v0.8, docs/tamal/03-api-contract.md section 5.1 rule 6 and 5.9): a cash
--- shift keeps every opening and close it received, a person clears its sync_conflict by picking the
+-- shift keeps each device's first and latest opening and close, a person clears its sync_conflict by picking the
 -- float and count that stand, and a recount is a later close with a reason.
 --
--- 1. pos_shift.received: every opening and close the server received for the shift, the kept ones
---    too, each with the device whose push brought it and the server's clock (tamal_contracts.pos.
---    ShiftReceived). The merge (tamal_pos_core.merge.merge_shift) adds only values it never saw;
---    app.pos_push_write_shift refuses a `received` with fewer. At most 20 (MAX_SHIFT_RECEIVED).
+-- 1. pos_shift.received: the openings and closes the server received for the shift, each with the
+--    device whose push brought it and the server's clock (tamal_contracts.pos.ShiftReceived). The
+--    merge (tamal_pos_core.merge.merge_shift) adds only values it never saw, and keeps from each
+--    device its first and its latest of each kind (SHIFT_RECEIVED_PER_DEVICE = 2), so one tablet
+--    cannot push out another's value. app.pos_push_write_shift refuses a `received` with fewer
+--    values, more than two of a kind from one device, or without a device's first value.
 -- 2. pos_shift.close_recount_reason: ShiftClose.recount_reason of the kept close (set once, with it).
 -- 3. pos_shift.resolved_*: how a person cleared the shift (ShiftResolution). Written only by
 --    app.pos_shift_clear_conflict; the push never writes them.
@@ -21,7 +23,7 @@
 
 alter table public.pos_shift
   add column received jsonb not null default '[]'
-    check (jsonb_typeof(received) = 'array' and jsonb_array_length(received) <= 20),
+    check (jsonb_typeof(received) = 'array'),
   add column close_recount_reason text check (char_length(close_recount_reason) between 1 and 500),
   add column resolved_at timestamptz,
   add column resolved_by uuid,
@@ -111,6 +113,25 @@ begin
   -- another spelling of the same moment (a backfilled `+00:00` as `Z`).
   if had is not null and jsonb_array_length(coalesce(p_doc -> 'received', '[]')) < jsonb_array_length(had) then
     raise exception 'pos_shift.received only grows: a value the server received is never dropped'
+      using errcode = '42501', constraint = 'pos_document_refused';
+  end if;
+  -- From one device, at most its first and its latest opening, and the same of closes; and the
+  -- first of each device stays (compared by device, kind and instant received, for the spelling).
+  if exists (select 1 from jsonb_array_elements(coalesce(p_doc -> 'received', '[]')) r
+             group by r ->> 'device_id', jsonb_typeof(r -> 'opening') = 'object'
+             having count(*) > 2)
+     or exists (select 1 from (
+                  select distinct on (r ->> 'device_id', jsonb_typeof(r -> 'opening') = 'object')
+                         r ->> 'device_id' as device, jsonb_typeof(r -> 'opening') = 'object' as opening,
+                         (r ->> 'received_at')::timestamptz as received_at
+                  from jsonb_array_elements(coalesce(had, '[]')) r
+                  order by r ->> 'device_id', jsonb_typeof(r -> 'opening') = 'object',
+                           (r ->> 'received_at')::timestamptz) first_of
+                where not exists (select 1 from jsonb_array_elements(coalesce(p_doc -> 'received', '[]')) n
+                                  where n ->> 'device_id' is not distinct from first_of.device
+                                    and (jsonb_typeof(n -> 'opening') = 'object') = first_of.opening
+                                    and (n ->> 'received_at')::timestamptz = first_of.received_at)) then
+    raise exception 'pos_shift.received keeps a device''s first value and at most its latest besides'
       using errcode = '42501', constraint = 'pos_document_refused';
   end if;
   before := app.pos_shift_document(t, sid);

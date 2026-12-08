@@ -181,11 +181,12 @@ def test_a_resolution_of_an_open_shift_leaves_the_count_to_its_close(opened: p.S
     assert report(closed).difference == 300
 
 
-def test_received_is_capped_and_the_flag_still_rises(opened: p.Shift) -> None:
+def test_received_is_bounded_per_device_and_the_flag_still_rises(opened: p.Shift) -> None:
     current = opened
-    for n in range(p.MAX_SHIFT_RECEIVED + 5):
-        current = merged(current, shift(t=10, close=shift_close(10 + n, n)), ctx(HOSTILE_TABLET, 2))
-    assert len(current.received) == p.MAX_SHIFT_RECEIVED and current.flags == CONFLICT
+    for n in range(25):
+        close = shift_close(10 + n, n)
+        current = merged(current, shift(t=10, close=close), ctx(HOSTILE_TABLET, 2 + n))
+    assert len(current.received) == 1 + p.SHIFT_RECEIVED_PER_DEVICE and current.flags == CONFLICT
 
 
 def test_what_a_device_sends_in_received_or_resolution_is_ignored(opened: p.Shift) -> None:

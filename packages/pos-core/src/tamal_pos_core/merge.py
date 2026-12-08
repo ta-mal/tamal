@@ -440,7 +440,8 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
 
 def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged[Shift]:
     """Merge a pushed shift. Its opening is fixed at creation; of two closes, the earliest
-    stands. Every opening and close received is kept in `received` (`shift_values`). One never
+    stands. Each device's first and latest opening and close are kept in `received`
+    (`shift_values.with_received`). One never
     seen before that differs from the kept one raises `sync_conflict`, which stays until a
     person clears it (#293), unless it is a qualifying recount."""
     _same_id(stored, pushed)

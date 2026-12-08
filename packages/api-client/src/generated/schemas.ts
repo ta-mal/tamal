@@ -1636,7 +1636,7 @@ export interface ShiftClose {
   /** As the device computed it; the server recomputes. */
   expected_cash: Centavos;
   note?: string | null;
-  /** Set on a recount: a person with `pos.shift` counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8). */
+  /** Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8). */
   recount_reason?: string | null;
 }
 
@@ -1652,9 +1652,9 @@ export interface ShiftOpening {
 }
 
 /**
- * One opening or one close the server received for a shift, the kept ones too (since
- * v0.8, #293). Set by the server: who pushed it and when, so a person can see both values
- * when two devices disagree. Exactly one of `opening` and `close`.
+ * One opening or one close the server received for a shift (since v0.8, #293). Set by
+ * the server: who pushed it and when, so a person can see both values when two devices
+ * disagree. Exactly one of `opening` and `close`.
  */
 export interface ShiftReceived {
   close?: ShiftClose | null;
@@ -1936,10 +1936,7 @@ export interface Shift {
   opened_by: string;
   /** Centavos, >= 0. */
   opening_float: Centavos;
-  /**
-   * Every opening and close the server received for this shift, the kept ones too, sorted openings first, then by instant. Set by the server; ignored on push.
-   * @maxItems 20
-   */
+  /** The openings and closes the server received for this shift: from each device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings first, then by instant. Set by the server; ignored on push. */
   received?: ShiftReceived[];
   /** How a person cleared its `sync_conflict`. Set by the server; ignored on push. */
   resolution?: ShiftResolution | null;

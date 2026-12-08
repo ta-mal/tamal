@@ -376,15 +376,17 @@ def _clear_shift(body: s.SalesReviewDecision, caller: _Caller) -> s.SalesReviewR
     decision = body.shift
     if decision is None:
         raise _invalid("a shift is cleared with `shift`", "Elige el fondo y el corte que valen.")
-    if shift_id in REVIEW.done:
-        raise ApiError(
-            409, ErrorCode.not_held, "the shift is not held",
-            "Esta caja ya no está en revisión. Actualiza la lista.",
-        )  # fmt: skip
-    if body.change_seq != _SHIFT_SEQ:
+    # As app.pos_shift_clear_conflict: the version first (a clearance moves it), then held.
+    done = shift_id in REVIEW.done
+    if body.change_seq != _SHIFT_SEQ + (1 if done else 0):
         raise ApiError(
             409, ErrorCode.version_conflict, "the shift changed since it was listed",
             "Esta caja cambió desde que la viste. Revísala otra vez.",
+        )  # fmt: skip
+    if done:
+        raise ApiError(
+            409, ErrorCode.not_held, "the shift is not held",
+            "Esta caja ya no está en revisión. Actualiza la lista.",
         )  # fmt: skip
     if decision.counted_cash is None:  # the example shift is closed
         raise _invalid("a closed shift needs `counted_cash`", "Escribe el corte que vale.")

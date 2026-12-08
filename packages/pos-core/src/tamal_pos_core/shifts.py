@@ -21,6 +21,7 @@ from tamal_contracts.pos import (
     ShiftClose,
     SyncFlag,
 )
+from tamal_pos_core.shift_values import arrival
 
 
 def standing_float(shift: Shift) -> int:
@@ -30,16 +31,17 @@ def standing_float(shift: Shift) -> int:
 
 
 def recounts_of(shift: Shift) -> list[ShiftClose]:
-    """The recounts the server received after the kept close, latest last."""
+    """The recounts the server received after the kept close, in the order the server
+    received them (its clock, not the devices'), latest last."""
     if shift.close is None:
         return []
     kept = shift.close
     found = [
-        r.close
+        r
         for r in shift.received
         if r.close is not None and r.close.recount_reason is not None and r.close.at > kept.at
     ]
-    return sorted(found, key=lambda close: (close.at, close.model_dump_json()))
+    return [r.close for r in sorted(found, key=arrival) if r.close is not None]
 
 
 def standing_count(shift: Shift) -> int | None:

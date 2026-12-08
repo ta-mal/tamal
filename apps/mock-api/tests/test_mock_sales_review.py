@@ -202,7 +202,9 @@ def test_a_held_shift_is_cleared_by_picking_a_value_or_entering_one_with_a_reaso
     answer = s.SalesReviewResult.model_validate(done.json())
     assert (answer.order_id, answer.outcome) == (row.shift_id, s.ReviewOutcome.cleared)
     assert _shifts() == []
-    assert _error(_clear_shift(row, pick), 409) == "not_held"
+    # as the database (app.pos_shift_clear_conflict): the version first, a clearance moves it
+    assert _error(_clear_shift(row, pick), 409) == "version_conflict"
+    assert _error(_clear_shift(row, pick, row.change_seq + 1), 409) == "not_held"
 
 
 def test_an_order_is_not_cleared_with_a_shift_decision() -> None:
