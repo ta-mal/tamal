@@ -60,9 +60,9 @@ class NoDate(StrEnum):
     autostart = "autostart"
 
 
-# TODO: #312 ERMO decision pending; see docs/decisions/pos-sync.md
+# ERMO's decision of 2026-12-08 (see docs/decisions/pos-sync.md).
 WHO_MAY = WhoMay.ownerdate
-# TODO: #312 ERMO decision pending; see docs/decisions/pos-sync.md
+# ERMO's decision of 2026-12-08 (see docs/decisions/data-model.md).
 NO_DATE = NoDate.warn
 
 APPROVERS = frozenset({Role.owner, Role.admin, Role.manager})
