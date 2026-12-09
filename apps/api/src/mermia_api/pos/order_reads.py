@@ -102,11 +102,11 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # most two days from its own (a shift that may take an order of (2) instead), or that those
 # orders' payments name, or that opened on its register after its close by the last payment into
 # it (the drawer of a payment taken after its close). The register's next drawer is looked for
-# up to two days of business date from the closed shift's, both ways, as `drawer_of` decides
-# (`tamal_pos_core.shifts.NEXT_DRAWER_DAYS`, #385; `test_drawer_bound.py` pins the two). So a
-# shift left open for days reads only the days around its own. Each branch of `candidate` uses
-# an index: `pos_payment (tenant_id, shift_id)`, `pos_order (tenant_id, location_id,
-# business_date)`, `pos_shift (tenant_id, location_id, business_date)`.
+# up to two days of business date forward from the closed shift (and back from the drawer), as
+# `drawer_of` decides (`tamal_pos_core.shifts.NEXT_DRAWER_DAYS`, #385; `test_drawer_bound.py`
+# pins the two). So a shift left open for days reads only the days around its own. Each branch
+# of `candidate` uses an index: `pos_payment (tenant_id, shift_id)`, `pos_order (tenant_id,
+# location_id, business_date)`, `pos_shift (tenant_id, location_id, business_date)`.
 # TODO: #408 also load the next shifts of other registers' closed shifts that late payments name
 _SHIFT_REPORT = """
 with s as (
