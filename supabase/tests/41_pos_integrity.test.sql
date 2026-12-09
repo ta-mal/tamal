@@ -1,4 +1,4 @@
--- TM-121, TM-246. Layer: integrity. Keys, checks and triggers of the POS tables (Tamal data model
+-- TM-121, TM-246, TM-257. Layer: integrity. Keys, checks and triggers of the POS tables (Tamal data model
 -- section 3; merge rules of 03-api-contract section 5.1, contract v0.2: what never changes, what
 -- is set once and keeps the earliest, what has its own clock). Rows are written as postgres, the
 -- way the backend's service role sees constraints (RLS bypassed).
@@ -489,6 +489,12 @@ select is(pg_temp.attempt('postgres', 'delete from public.pos_cash_movement'), '
 select is(pg_temp.attempt('postgres', 'truncate public.pos_cash_movement'), 'ERR 42501 pos_cash_movement is append-only', 'nor truncate them');
 
 -- TM-246: app.is_sync_flags holds the values of tamal_contracts.pos.SyncFlag
+select is(app.sync_flags(), array['totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing', 'business_date_adjusted',
+                                 'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict'], 'the list of flags can be read (a pytest compares it with the contract)');
+select is(app.is_sync_flags(app.sync_flags()), true, 'and it is the list the check uses');
+select ok(has_function_privilege('service_role', 'app.sync_flags()', 'execute')
+          and not has_function_privilege('authenticated', 'app.sync_flags()', 'execute'),
+          'the backend reads the list (the check runs as the writer); a session does not');
 select is(app.is_sync_flags('{}'), true, 'no flag is fine');
 select is(app.is_sync_flags(array['totals_mismatch', 'unknown_menu_item', 'unknown_staff', 'permission_missing', 'business_date_adjusted',
                                   'shift_closed', 'clock_skew', 'duplicate_folio', 'sync_conflict']), true, 'the nine flags of contract v0.2');
@@ -499,26 +505,174 @@ select ok(has_function_privilege('service_role', 'app.is_sync_flags(text[])', 'e
           and not has_function_privilege('authenticated', 'app.is_sync_flags(text[])', 'execute')
           and not has_function_privilege('anon', 'app.is_sync_flags(text[])', 'execute'),
           'only the backend (the one writer of flags) runs the check');
--- sync -------------------------------------------------------------------------------------------------
-select is(app.next_sync_seq(:TA, :A1), 1::bigint, 'a location''s sequence starts at 1');
-select is(app.next_sync_seq(:TA, :A1), 2::bigint, 'and goes up by one');
-select is(app.next_sync_seq(:TA, :A2), 1::bigint, 'each location has its own');
-select is(pg_temp.attempt('service_role', $$select app.next_sync_seq('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001')$$), 'OK', 'the backend takes a number');
-select is((select last_seq from public.sync_counter where location_id = :A1), 3::bigint, 'the counter remembers the last number');
-select throws_ok($$select app.next_sync_seq('aaaaaaaa-0000-7000-8000-000000000001', 'b1b1b1b1-0000-7000-8000-000000000001')$$, '23503', null, 'no counter for a location of another tenant');
+-- TM-257: contract v0.3 ---------------------------------------------------------------------------------
+-- a line's short name: what a kitchen ticket prints, fixed like the rest of what a line is
+select is(pg_temp.line('{"short_name": "Pastor"}'), 'OK', 'a line carries the short name of its item');
+select is(pg_temp.line(jsonb_build_object('short_name', repeat('x', 24))), 'OK', 'a short name has up to 24 characters');
+select is(pg_temp.line(jsonb_build_object('short_name', repeat('x', 25))), 'ERR 23514', 'and not 25');
+select is(pg_temp.line('{"short_name": " "}'), 'ERR 23514', 'a blank short name is refused: no short name is null');
+select is((select short_name from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), null, 'a line sold without a short name has none');
+select throws_ok($$update public.pos_order_line set short_name = 'Pastor' where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_order_line.short_name cannot change once written', 'a short name is fixed when the line is written, also when it had none');
+select throws_ok($$update public.pos_order_line set short_name = null where short_name = 'Pastor'$$, '42501', null, 'and cannot be taken away');
+-- whole numbers that are not money stop at 9,999; a tax rate is never negative
+select is(pg_temp.line('{"seat": 1}'), 'OK', 'seat 1');
+select is(pg_temp.line('{"seat": 9999}'), 'OK', 'seat 9,999');
+select is(pg_temp.line('{"seat": 10000}'), 'ERR 23514', 'no seat 10,000');
+select is(pg_temp.line('{"tax_rate": 0}'), 'OK', 'a tax rate of zero');
+select is(pg_temp.line('{"tax_rate": -0.0001}'), 'ERR 23514', 'no negative tax rate');
+select lives_ok($$update public.pos_order set guests = 1 where id = '0de70000-0000-7000-8000-000000000001'$$, 'one guest');
+select lives_ok($$update public.pos_order set guests = 9999 where id = '0de70000-0000-7000-8000-000000000001'$$, '9,999 guests');
+select throws_ok($$update public.pos_order set guests = 10000 where id = '0de70000-0000-7000-8000-000000000001'$$, '23514', null, 'not 10,000 guests');
+select lives_ok($$update public.pos_order set reopen_count = 0 where id = '0de70000-0000-7000-8000-000000000001'$$, 'never reopened');
+select lives_ok($$update public.pos_order set reopen_count = 9999 where id = '0de70000-0000-7000-8000-000000000001'$$, 'reopened 9,999 times');
+select throws_ok($$update public.pos_order set reopen_count = 10000 where id = '0de70000-0000-7000-8000-000000000001'$$, '23514', null, 'not 10,000 times');
+select throws_ok($$update public.pos_order set reopen_count = -1 where id = '0de70000-0000-7000-8000-000000000001'$$, '23514', null, 'nor a negative number of times');
+select lives_ok($$update public.pos_check set seq = 9999 where id = 'c4ec0000-0000-7000-8000-000000000002'$$, 'check number 9,999');
+select throws_ok($$update public.pos_check set seq = 10000 where id = 'c4ec0000-0000-7000-8000-000000000002'$$, '23514', null, 'no check number 10,000');
+select throws_ok($$update public.pos_check set seq = 0 where id = 'c4ec0000-0000-7000-8000-000000000002'$$, '23514', null, 'nor 0');
+select lives_ok($$update public.pos_check set seq = 1 where id = 'c4ec0000-0000-7000-8000-000000000002'$$, 'check number 1');
+select lives_ok($$update public.pos_check set equal_part = 1, equal_parts = 2 where id = 'c4ec0000-0000-7000-8000-000000000001'$$, 'part 1 of 2');
+select lives_ok($$update public.pos_check set equal_part = 9999, equal_parts = 9999 where id = 'c4ec0000-0000-7000-8000-000000000001'$$, 'part 9,999 of 9,999');
+select throws_ok($$update public.pos_check set equal_part = 1, equal_parts = 10000 where id = 'c4ec0000-0000-7000-8000-000000000001'$$, '23514', null, 'no split in 10,000');
+select throws_ok($$update public.pos_check set equal_part = 10000, equal_parts = 10000 where id = 'c4ec0000-0000-7000-8000-000000000001'$$, '23514', null, 'no part 10,000');
+select throws_ok($$update public.pos_check set equal_part = 0, equal_parts = 2 where id = 'c4ec0000-0000-7000-8000-000000000001'$$, '23514', null, 'no part 0');
+select throws_ok($$update public.pos_check set equal_part = 1, equal_parts = 1 where id = 'c4ec0000-0000-7000-8000-000000000001'$$, '23514', null, 'no split in 1');
+-- gross is Totals.gross: total + discount, generated like due
+select lives_ok($$update public.pos_order set total = 5040, discount_total = 560, paid = 5000 where id = '0de70000-0000-7000-8000-000000000001'$$, 'an order with a discount');
+select is((select array[gross, due] from public.pos_order where id = '0de70000-0000-7000-8000-000000000001'), array[5600, 40]::bigint[], 'gross is total + discount, due is total - paid');
+select throws_ok($$update public.pos_order set gross = 1 where id = '0de70000-0000-7000-8000-000000000001'$$, '428C9', null, 'gross cannot be written');
+select lives_ok($$update public.pos_check set total = 2520, discount_total = 280, paid = 2520 where id = 'c4ec0000-0000-7000-8000-000000000001'$$, 'a check with a discount');
+select is((select array[gross, due] from public.pos_check where id = 'c4ec0000-0000-7000-8000-000000000001'), array[2800, 0]::bigint[], 'a check has its own gross');
+select throws_ok($$update public.pos_check set gross = 1 where id = 'c4ec0000-0000-7000-8000-000000000001'$$, '428C9', null, 'which cannot be written either');
+select is((select count(*) from public.pos_order where gross <> total + discount_total or due <> total - paid)
+          + (select count(*) from public.pos_check where gross <> total + discount_total or due <> total - paid), 0::bigint,
+          'on every order and check gross = total + discount and due = total - paid');
+-- what happened to a ticket is part of the trail
+select lives_ok($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, device_id, data) values
+  ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 'print_failed', now(), gen_random_uuid(), gen_random_uuid(), '{"ticket":"kitchen","printer":"Cocina","reason":"paper_out"}'),
+  ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 'print_rerouted', now(), gen_random_uuid(), gen_random_uuid(), '{"ticket":"kitchen","printer":"Barra","from_printer":"Cocina"}'),
+  ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 'reprinted', now(), gen_random_uuid(), gen_random_uuid(), '{"ticket":"receipt"}')$$,
+  'a failed, a rerouted and a repeated ticket are events of the order');
 
-select app.record_sync_change(:TA, :A1, 'table', '7ab1e000-0000-7000-8000-000000000001');
-select is((select string_agg(location_id::text || ':' || seq::text || ':' || entity_type || ':' || deleted::text, ' ') from public.sync_change where tenant_id = :TA),
-          'a1a1a1a1-0000-7000-8000-000000000001:4:table:false', 'a change at one location takes that location''s next number');
-select app.record_sync_change(:TA, null, 'menu_item', '1e000000-0000-7000-8000-000000000001', true);
-select is((select string_agg(left(location_id::text, 2) || ':' || seq::text || ':' || deleted::text, ' ' order by location_id) from public.sync_change where entity_type = 'menu_item' and tenant_id = :TA),
-          'a1:5:true a2:2:true', 'a tenant-level change is recorded once per location of the tenant, each with its own number');
-select is((select count(*) from public.sync_change where tenant_id = :TB), 0::bigint, 'and in no other tenant');
+-- sync -------------------------------------------------------------------------------------------------
+-- A fresh location, so the numbers below are exact.
+insert into public.location (tenant_id, id, name, timezone) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', 'Roma', 'America/Mexico_City');
+select is(app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003'), 0::bigint, 'a location with no change stands at 0');
+select is(app.lock_sync('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003'), 0::bigint, 'locking a location''s sequence takes no number');
+select is(app.next_sync_seq('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003'), 1::bigint, 'a location''s sequence starts at 1');
+select is(app.next_sync_seq('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003'), 2::bigint, 'and goes up by one');
+select is(app.lock_sync('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003'), 2::bigint, 'the lock answers where the location stands');
+select is(app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003'), 2::bigint, 'and so does the head');
+select is(pg_temp.attempt('service_role', $$select app.lock_sync('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003'), app.next_sync_seq('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003'), app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003')$$), 'OK', 'the backend locks, takes a number and reads the head');
+select is((select last_seq from public.sync_counter where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'), 3::bigint, 'the counter remembers the last number');
+select throws_ok($$select app.next_sync_seq('aaaaaaaa-0000-7000-8000-000000000001', 'b1b1b1b1-0000-7000-8000-000000000001')$$, '23503', null, 'no counter for a location of another tenant');
+-- TM-257: a counter only goes up, and stays
+select throws_ok($$update public.sync_counter set last_seq = 2 where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'$$, '42501', 'sync_counter.last_seq never goes back', 'a counter never goes back');
+select lives_ok($$update public.sync_counter set last_seq = 10 where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'$$, 'skipping numbers is harmless');
+select throws_ok($$update public.sync_counter set location_id = 'a2a2a2a2-0000-7000-8000-000000000002' where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'$$, '42501', 'sync_counter.location_id cannot change once written', 'a counter never moves to another location');
+select throws_ok($$delete from public.sync_counter where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'$$, '42501', 'sync_counter rows are never deleted', 'a counter is never deleted: it would start again at 1');
+select throws_ok($$truncate public.sync_counter$$, '42501', 'sync_counter rows are never deleted', 'nor all of them');
+select is(pg_temp.attempt('service_role', $$delete from public.sync_counter where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'$$), 'ERR 42501 sync_counter rows are never deleted', 'not by the backend either');
+
+-- TM-257: the database takes the number, in the statement that writes. How far the head of the
+-- fresh location moved, and whether the row carries exactly that number:
+create function pg_temp.moved(stmt text) returns bigint language plpgsql as $$
+declare before constant bigint := app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003');
+begin
+  execute stmt;
+  return app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003') - before;
+end $$;
+create function pg_temp.at_head(tbl text, row_id uuid) returns boolean language plpgsql as $$
+declare n bigint;
+begin
+  execute format('select change_seq from public.%I where id = $1', tbl) into n using row_id;
+  return n = app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003');
+end $$;
+create temp table other_heads as select l.id, app.sync_head(l.tenant_id, l.id) as head from public.location l where l.id in ('a1a1a1a1-0000-7000-8000-000000000001', 'a2a2a2a2-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001');
+
+select is(pg_temp.moved($$insert into public.pos_order (id, tenant_id, location_id, business_date, folio, channel, opened_at, opened_by, assigned_to, device_id, client_updated_at, change_seq)
+  values ('0de70000-0000-7000-8000-000000000003', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '2026-12-01', 'C-0001', 'dine_in', now(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), now(), 1)$$), 1::bigint, 'a new order takes one number');
+select is((select change_seq from public.pos_order where id = '0de70000-0000-7000-8000-000000000003'), 11::bigint, 'the next one of its location, not the one the writer sent');
+select is(pg_temp.moved($$insert into public.pos_order (id, tenant_id, location_id, business_date, folio, channel, opened_at, opened_by, assigned_to, device_id, client_updated_at)
+  values ('0de70000-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '2026-12-01', 'C-0002', 'dine_in', now(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), now())$$), 1::bigint, 'the writer need not send a number at all');
+select is(pg_temp.moved($$update public.pos_order set note = 'sin prisa', change_seq = 1 where id = '0de70000-0000-7000-8000-000000000003'$$), 1::bigint, 'a change of the order takes a new number');
+select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003'), 'and a number written by hand cannot put it back');
+select is(pg_temp.moved($$update public.pos_order set note = 'sin prisa' where id = '0de70000-0000-7000-8000-000000000003'$$), 1::bigint, 'every write of the order takes a number: what counts as a change is the merge''s business');
+select throws_ok($$update public.pos_order set folio = 'C-0009' where id = '0de70000-0000-7000-8000-000000000003'$$, '42501', 'pos_order.folio cannot change once written', 'the header of the order is still fixed');
+select is(pg_temp.moved($$insert into public.pos_check (id, tenant_id, location_id, order_id, seq) values ('c4ec0000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 1), ('c4ec0000-0000-7000-8000-000000000008', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 2), ('c4ec0000-0000-7000-8000-00000000000a', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000004', 1)$$), 2::bigint,
+  'new checks give each of their orders one new number, however many checks the statement wrote');
+select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003') or pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000004'), 'the orders carry those numbers');
+select is(pg_temp.moved($$update public.pos_check set total = 100 where id = 'c4ec0000-0000-7000-8000-000000000007'$$), 1::bigint, 'a changed check gives its order a new number');
+select is(pg_temp.moved($$insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, unit_price, tax_rate, created_at_device, created_by, device_id, gross, discount_total, net, tax)
+  values ('11ae0000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'c4ec0000-0000-7000-8000-000000000007', gen_random_uuid(), 'Taco', 1, 2800, 0.16, now(), gen_random_uuid(), gen_random_uuid(), 2800, 0, 2800, 386)$$), 1::bigint, 'a new line gives its order a new number');
+select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003'), 'the order carries it');
+select is(pg_temp.moved($$update public.pos_order_line set sent_at = now() where id = '11ae0000-0000-7000-8000-000000000007'$$), 1::bigint, 'so does a line sent to its station');
+select is(pg_temp.moved($$insert into public.pos_payment (id, tenant_id, location_id, order_id, check_id, shift_id, method, amount, created_at_device, created_by, device_id)
+  values ('9a1d0000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'c4ec0000-0000-7000-8000-000000000007', '5a1f7000-0000-7000-8000-000000000007', 'card', 2800, now(), gen_random_uuid(), gen_random_uuid())$$), 1::bigint, 'a payment');
+select is(pg_temp.moved($$update public.pos_payment set reversal_at = now(), reversal_by = gen_random_uuid(), reversal_reason_code = 'wrong_method' where id = '9a1d0000-0000-7000-8000-000000000007'$$), 1::bigint, 'a reversal');
+select is(pg_temp.moved($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, device_id) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'reprinted', now(), gen_random_uuid(), gen_random_uuid())$$), 1::bigint, 'an event');
+select is(pg_temp.moved($$delete from public.pos_check where id = 'c4ec0000-0000-7000-8000-000000000008'$$), 1::bigint, 'and a check that leaves the order');
+select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003'), 'after all of it the order stands at the head of its location');
+select is(pg_temp.moved($$update public.pos_order_line set sent_at = sent_at where false$$), 0::bigint, 'a statement that touches no row takes no number');
+select is(pg_temp.moved($$insert into public.pos_shift (id, tenant_id, location_id, device_id, business_date, opened_at, opened_by, opening_float, client_updated_at, change_seq)
+  values ('5a1f7000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', gen_random_uuid(), '2026-12-01', now(), gen_random_uuid(), 50000, now(), 1)$$), 1::bigint, 'a new shift takes one number');
+select ok(pg_temp.at_head('pos_shift', '5a1f7000-0000-7000-8000-000000000007'), 'the next one, not the one the writer sent');
+select is(pg_temp.moved($$update public.pos_shift set expected_cash = 52800, change_seq = 1 where id = '5a1f7000-0000-7000-8000-000000000007'$$), 1::bigint, 'a change of the shift takes a new number');
+select ok(pg_temp.at_head('pos_shift', '5a1f7000-0000-7000-8000-000000000007'), 'and carries it');
+select is(pg_temp.moved($$insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, device_id, change_seq)
+  values ('ca540000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '5a1f7000-0000-7000-8000-000000000007', 'cash_in', 100, 'ok', now(), gen_random_uuid(), gen_random_uuid(), 1)$$), 1::bigint, 'a cash movement takes one number');
+select ok(pg_temp.at_head('pos_cash_movement', 'ca540000-0000-7000-8000-000000000007'), 'the next one, not the one the writer sent');
+select is((select count(*) from other_heads o join public.location l on l.id = o.id where app.sync_head(l.tenant_id, l.id) <> o.head), 0::bigint,
+  'none of it moved the sequence of another location');
+select is((select count(*) from (select change_seq from public.pos_order where location_id = 'a3a3a3a3-0000-7000-8000-000000000003' union all select change_seq from public.pos_shift where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'
+                                 union all select change_seq from public.pos_cash_movement where location_id = 'a3a3a3a3-0000-7000-8000-000000000003') x
+           where change_seq > app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003')), 0::bigint, 'no document carries a number above the head');
+
+-- the change feed of the catalog
+select is(pg_temp.moved($$select app.record_sync_change('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', 'table', '7ab1e000-0000-7000-8000-000000000001')$$), 1::bigint, 'a recorded change takes the next number of its location');
+select is((select entity_type || ':' || deleted::text || ':' || (seq = app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003'))::text from public.sync_change where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'), 'table:false:true', 'and carries it');
+select is(pg_temp.moved($$insert into public.sync_change (tenant_id, location_id, seq, entity_type, entity_id) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', 1, 'table', gen_random_uuid())$$), 1::bigint, 'a row written by hand takes the next number too');
+select is((select max(seq) = app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003') and min(seq) > 10 from public.sync_change where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'), true, 'whatever number it came with');
+select throws_ok($$update public.sync_change set seq = 1 where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'$$, '42501', 'sync_change.seq cannot change once written', 'the number of a recorded change is fixed');
+select throws_ok($$update public.sync_change set deleted = true where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'$$, '42501', 'sync_change.deleted cannot change once written', 'and so is the rest of the row');
+select app.record_sync_change('aaaaaaaa-0000-7000-8000-000000000001', null, 'menu_item', '1e000000-0000-7000-8000-000000000001', true);
+select is((select string_agg(left(c.location_id::text, 2) || ':' || c.deleted::text || ':' || (c.seq = app.sync_head(c.tenant_id, c.location_id))::text, ' ' order by c.location_id)
+           from public.sync_change c where c.entity_type = 'menu_item' and c.tenant_id = 'aaaaaaaa-0000-7000-8000-000000000001'),
+          'a1:true:true a2:true:true a3:true:true', 'a tenant-level change is recorded once per location of the tenant, each with its own next number');
+select is((select count(*) from public.sync_change where tenant_id = 'bbbbbbbb-0000-7000-8000-000000000002'), 0::bigint, 'and in no other tenant');
 select throws_ok($$select app.record_sync_change('aaaaaaaa-0000-7000-8000-000000000001', 'b1b1b1b1-0000-7000-8000-000000000001', 'table', gen_random_uuid())$$,
   'P0002', null, 'a change for a location that is not the tenant''s is refused');
-select throws_ok($$insert into public.sync_change (tenant_id, location_id, seq, entity_type, entity_id) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', 5, 'table', gen_random_uuid())$$,
-  '23505', null, 'a number is used once per location');
-select lives_ok($$delete from public.sync_change where seq < 5$$, 'the backend may drop old changes');
+select lives_ok($$delete from public.sync_change where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'$$, 'the backend may drop old changes');
+select is(pg_temp.moved($$select app.record_sync_change('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', 'table', gen_random_uuid())$$), 1::bigint, 'and the numbers go on from where they were');
+
+-- TM-257: a change of the location, or of the settings, is recorded for the devices by the database
+create function pg_temp.recorded(kind text) returns text language sql as $$
+  select coalesce(string_agg(left(c.location_id::text, 2) || ':' || (c.entity_id = case kind when 'location' then c.location_id else c.tenant_id end)::text
+                             || ':' || c.deleted::text, ' ' order by c.location_id, c.seq), '<none>')
+  from public.sync_change c where c.tenant_id = 'aaaaaaaa-0000-7000-8000-000000000001' and c.entity_type = kind
+$$;
+select is(pg_temp.recorded('location'), '<none>', 'no change of a location is recorded yet (creating one is not a change)');
+select is(pg_temp.moved($$update public.location set name = 'Roma Norte' where id = 'a3a3a3a3-0000-7000-8000-000000000003'$$), 1::bigint, 'a new name takes the next number of that location');
+select is(pg_temp.recorded('location'), 'a3:true:false', 'and is recorded for that location alone, as a change of the location itself');
+select is((select seq = app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003') from public.sync_change where entity_type = 'location' and location_id = 'a3a3a3a3-0000-7000-8000-000000000003'), true, 'with that number');
+select is(pg_temp.moved($$update public.location set receipt = '{"trade_name":"La Roma","tax_regime":"612 Personas Físicas con Actividades Empresariales y Profesionales"}' where id = 'a3a3a3a3-0000-7000-8000-000000000003'$$), 1::bigint, 'a new receipt header is recorded');
+select is(pg_temp.moved($$update public.location set timezone = 'America/Monterrey' where id = 'a3a3a3a3-0000-7000-8000-000000000003'$$), 1::bigint, 'a new time zone');
+select is(pg_temp.moved($$update public.location set business_day_cutoff = '04:00' where id = 'a3a3a3a3-0000-7000-8000-000000000003'$$), 1::bigint, 'a new day cutoff');
+select is(pg_temp.moved($$update public.location set address = 'Calle 1', closed_weekdays = '{1}' where id = 'a3a3a3a3-0000-7000-8000-000000000003'$$), 1::bigint, 'the address and the closed days, in one write, once');
+select is(pg_temp.moved($$update public.location set name = name, receipt = receipt, sr_version = '10' where id = 'a3a3a3a3-0000-7000-8000-000000000003'$$), 0::bigint, 'writing the same values, or a column no device has, records nothing');
+select is(pg_temp.recorded('location'), 'a3:true:false a3:true:false a3:true:false a3:true:false a3:true:false', 'five changes, all of that location');
+select is(pg_temp.attempt('service_role', $$update public.location set name = 'Roma Sur' where id = 'a3a3a3a3-0000-7000-8000-000000000003'$$), 'OK', 'the backend''s own write of a location works, and is recorded');
+select is((select count(*) from public.sync_change where entity_type = 'location' and location_id = 'a3a3a3a3-0000-7000-8000-000000000003'), 6::bigint, 'six now');
+
+select is(pg_temp.recorded('settings'), '<none>', 'no change of the settings is recorded yet');
+select is(pg_temp.moved($$update public.tenant set settings = '{"default_tax_rate":"0.16","tip_presets_pct":["10","15","20"]}' where id = 'aaaaaaaa-0000-7000-8000-000000000001'$$), 1::bigint, 'new settings take the next number of every location of the tenant');
+select is(pg_temp.recorded('settings'), 'a1:true:false a2:true:false a3:true:false', 'one row per location, as a change of the tenant''s settings');
+select is((select bool_and(c.seq = app.sync_head(c.tenant_id, c.location_id)) from public.sync_change c where c.entity_type = 'settings'), true, 'each with the head of its own location');
+select is(pg_temp.moved($$update public.tenant set name = 'Tenant A, S.A.', settings = settings where id = 'aaaaaaaa-0000-7000-8000-000000000001'$$), 0::bigint, 'a change of the tenant that is not of its settings records nothing');
+select is(pg_temp.attempt('service_role', $$update public.tenant set settings = settings || '{"card_fee_pct":"3.5"}' where id = 'aaaaaaaa-0000-7000-8000-000000000001'$$), 'OK', 'the backend''s own write of the settings works, and is recorded');
+select is((select count(*) from public.sync_change where entity_type = 'settings' and tenant_id = 'aaaaaaaa-0000-7000-8000-000000000001'), 6::bigint, 'three more rows');
+select is((select count(*) from public.sync_change where tenant_id = 'bbbbbbbb-0000-7000-8000-000000000002'), 0::bigint, 'tenant B heard of none of it');
 
 select * from finish();
 rollback;

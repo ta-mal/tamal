@@ -40,8 +40,9 @@ export interface BillInput {
   printedAt: string;
   context: TicketContext;
   /**
-   * Suggested tips for a bill, already computed by the caller: a suggestion is arithmetic,
-   * so it cannot be made here. Left out, none are printed.
+   * Suggested tips for a bill, already computed by the caller with `tipSuggestions` of
+   * `@tamal/money` (on the total being printed, with `PosSettings.tip_presets_pct`): a
+   * suggestion is arithmetic, so it cannot be made here. Left out, none are printed.
    */
   tipSuggestions?: readonly { percent: DecimalString; amount: Centavos }[];
 }
@@ -59,10 +60,14 @@ function splitChecks(order: Order): Check[] {
 function header(input: BillInput, title: string, when: string): TicketBlock[] {
   const { order, context } = input;
   const receipt = context.location.receipt;
-  const blocks: TicketBlock[] = [center(context.businessName, { bold: true, size: 'tall' })];
+  // The name people know the place by is the receipt header's; without one, the business's.
+  const tradeName = receipt?.trade_name?.trim();
+  const name = tradeName === undefined || tradeName === '' ? context.businessName : tradeName;
+  const blocks: TicketBlock[] = [center(name, { bold: true, size: 'tall' })];
   for (const line of [
     receipt?.legal_name,
     receipt?.rfc ? paper.bill.rfc(receipt.rfc) : null,
+    receipt?.tax_regime ? paper.bill.taxRegime(receipt.tax_regime) : null,
     receipt?.address,
     receipt?.phone ? paper.bill.phone(receipt.phone) : null,
   ]) {
@@ -114,7 +119,11 @@ function taxLabel(lines: readonly OrderLine[]): string {
 function totalsBlocks(totals: Totals, lines: readonly OrderLine[]): TicketBlock[] {
   const blocks: TicketBlock[] = [];
   if (totals.discount > 0) {
-    blocks.push(row(paper.bill.discount, formatDeduction(totals.discount)));
+    // What it would cost with no discount, then what the discount takes off.
+    blocks.push(
+      row(paper.bill.gross, formatCentavos(totals.gross)),
+      row(paper.bill.discount, formatDeduction(totals.discount)),
+    );
   }
   blocks.push(
     row(paper.bill.total, formatCentavos(totals.total), { bold: true, size: 'tall' }),

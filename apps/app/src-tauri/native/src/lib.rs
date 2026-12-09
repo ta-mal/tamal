@@ -3,3 +3,4 @@
 pub mod connection;
 pub mod db;
 pub mod printer;
+pub mod secrets;

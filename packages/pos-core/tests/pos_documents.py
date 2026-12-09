@@ -26,7 +26,7 @@ STAFF: dict[UUID, frozenset[Permission]] = {
     MANAGER: ROLE_PERMISSIONS[Role.manager],
 }
 ITEMS = [UUID(int=100 + n) for n in range(10)]
-ZERO = p.Totals(subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
+ZERO = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
 NONE = p.LineAmounts(gross=0, discount=0, net=0, tax=0)
 
 CTX = PushContext(location_id=LOC)

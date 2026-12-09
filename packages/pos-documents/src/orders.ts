@@ -81,6 +81,7 @@ const CODE = /^[a-z0-9_]{1,60}$/;
 
 function noTotals(): Totals {
   return {
+    gross: ZERO,
     subtotal: ZERO,
     discount: ZERO,
     tax: ZERO,
@@ -104,10 +105,11 @@ function reasonCode(value: string): string {
   return value;
 }
 
+/** A count of the contract (a seat, the guests): a whole number from 1 to 9,999. */
 function wholeNumber(value: number | null | undefined, what: string): number | null {
   if (value == null) return null;
-  if (!Number.isSafeInteger(value) || value < 1) {
-    throw new PosError('invalid', `${what} must be a whole number above 0`);
+  if (!Number.isSafeInteger(value) || value < 1 || value > MONEY_LIMITS.maxCount) {
+    throw new PosError('invalid', `${what} must be a whole number from 1 to 9,999`);
   }
   return value;
 }
@@ -282,6 +284,14 @@ export interface LineInput {
   seat?: number | null;
   /** The check it goes on. Left out: the first check of the split. */
   checkId?: string;
+  /**
+   * Join the lines not yet sent that are this very thing (the same dish at the same price,
+   * with the same options, note, seat and check, in whole quantities): they are taken back
+   * and one line with the quantities added up takes their place. Five taps on a dish are then
+   * one line of five for the kitchen, not five lines of one. Left out: the line is added as
+   * it is, beside any other like it.
+   */
+  merge?: boolean;
 }
 
 function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
@@ -332,19 +342,37 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
   return modifiers;
 }
 
-/** Adds one line. What a line is never changes afterwards: to correct it, void it and add another. */
-export function addLine(order: Order, input: LineInput, actor: Actor): Order {
-  requireOpen(order);
-  const stamp = stampOf(actor);
+/**
+ * The reason written on a line that was taken off the order before any station received it.
+ * These are not voids of the restaurant's list (`PosSettings.void_reasons`): nothing was made,
+ * nobody has to authorize it (contract 5.2: `permission_missing` looks at sent lines only) and
+ * a report of voids has no business counting it.
+ */
+export const UNSENT_REASON = {
+  /** The person took it off. */
+  removed: 'not_sent',
+  /** Another line took its place: another quantity, other options, another note or seat. */
+  replaced: 'replaced',
+} as const;
+
+function lineOfInput(
+  order: Order,
+  input: LineInput,
+  stamp: Stamp,
+  alreadyOrdered = false,
+): OrderLine {
   const { item } = input;
-  if (item.is_active === false || item.is_available === false) {
+  // What is already on the order may be kept, noted or reduced after the dish ran out.
+  if (!alreadyOrdered && (item.is_active === false || item.is_available === false)) {
     throw new PosError('item_unavailable', `"${item.name}" cannot be sold right now`);
   }
   const check = input.checkId === undefined ? firstMember(order) : checkOf(order, input.checkId);
-  const line: OrderLine = {
+  return {
     id: uuidv7(stamp.ms),
     menu_item_id: item.id,
     name: item.name,
+    // What the kitchen ticket prints, as the menu had it when the dish was sold.
+    short_name: textOrNull(item.short_name, 24, 'the short name'),
     qty: (input.qty === undefined ? '1' : wireDecimal(input.qty)) as DecimalString,
     unit_price: item.price,
     tax_rate: item.tax_rate,
@@ -362,7 +390,154 @@ export function addLine(order: Order, input: LineInput, actor: Actor): Order {
     changed_at: { check: null, discount: null },
     amounts: { gross: ZERO, discount: ZERO, net: ZERO, tax: ZERO },
   };
-  return saved(order, stamp, { lines: [...(order.lines ?? []), line] });
+}
+
+const WHOLE = /^[0-9]+$/;
+
+function sameModifiers(a: OrderLine, b: OrderLine): boolean {
+  const [mine, theirs] = [a.modifiers ?? [], b.modifiers ?? []];
+  return (
+    mine.length === theirs.length &&
+    mine.every((modifier, index) => {
+      const other = theirs[index];
+      return (
+        modifier.group_id === other?.group_id &&
+        modifier.option_id === other.option_id &&
+        modifier.name === other.name &&
+        (modifier.price_delta ?? ZERO) === (other.price_delta ?? ZERO) &&
+        (modifier.qty ?? 1) === (other.qty ?? 1)
+      );
+    })
+  );
+}
+
+/**
+ * True when `line` is on the order, not sent, and the very thing `added` is: joining the two
+ * changes how many, and nothing else that a kitchen, a guest or a report would see.
+ */
+function joins(line: OrderLine, added: OrderLine): boolean {
+  return (
+    line.void == null &&
+    line.sent_at == null &&
+    line.discount == null &&
+    WHOLE.test(line.qty) &&
+    line.menu_item_id === added.menu_item_id &&
+    line.name === added.name &&
+    // What the kitchen ticket prints (contract v0.3): a dish renamed there is another line.
+    (line.short_name ?? null) === (added.short_name ?? null) &&
+    line.unit_price === added.unit_price &&
+    line.tax_rate === added.tax_rate &&
+    line.check_id === added.check_id &&
+    (line.station_id ?? null) === (added.station_id ?? null) &&
+    (line.note ?? null) === (added.note ?? null) &&
+    (line.seat ?? null) === (added.seat ?? null) &&
+    sameModifiers(line, added)
+  );
+}
+
+/** A line taken back before it was sent: voided, with one of the two reasons above. */
+function takenBack(line: OrderLine, stamp: Stamp, reason: string): OrderLine {
+  return {
+    ...line,
+    void: {
+      at: stamp.at,
+      by: stamp.by,
+      authorized_by: null,
+      reason_code: reason,
+      note: null,
+      was_prepared: false,
+    },
+  };
+}
+
+/**
+ * True when the line asked for is more of the dish than the line it replaces. Whole
+ * quantities are compared; anything by weight counts as more unless it is the very same.
+ */
+function asksForMore(input: LineInput, replaced: OrderLine): boolean {
+  const wanted = input.qty === undefined ? '1' : wireDecimal(input.qty);
+  if (WHOLE.test(wanted) && WHOLE.test(replaced.qty)) return BigInt(wanted) > BigInt(replaced.qty);
+  return wanted !== replaced.qty;
+}
+
+/**
+ * Puts a line on the order, in the place of `replaced` when there is one. With `merge`, the
+ * unsent lines that are the same thing are taken back too and their quantities go to the new
+ * line. Everything that happens carries one instant, the stamp's: a line was replaced by the
+ * line that was created at the instant it was voided, by the same person.
+ */
+function putLine(order: Order, input: LineInput, stamp: Stamp, replaced: OrderLine | null): Order {
+  const added = lineOfInput(
+    order,
+    input,
+    stamp,
+    replaced !== null && replaced.menu_item_id === input.item.id && !asksForMore(input, replaced),
+  );
+  if (replaced?.discount != null) {
+    // The line that takes its place keeps the discount someone gave it, with its clock.
+    added.discount = replaced.discount;
+    added.changed_at = { ...added.changed_at, discount: replaced.changed_at?.discount ?? null };
+  }
+  const gone = new Set<OrderLine>(replaced === null ? [] : [replaced]);
+  if (input.merge === true && WHOLE.test(added.qty)) {
+    let qty = BigInt(added.qty);
+    for (const line of order.lines ?? []) {
+      if (gone.has(line) || !joins(line, added)) continue;
+      gone.add(line);
+      qty += BigInt(line.qty);
+    }
+    added.qty = qty.toString() as DecimalString;
+  }
+  const lines = (order.lines ?? []).map((line) =>
+    gone.has(line) ? takenBack(line, stamp, UNSENT_REASON.replaced) : line,
+  );
+  return saved(order, stamp, { lines: [...lines, added] });
+}
+
+/** Adds one line. What a line is never changes afterwards: to correct it, replace it or void it. */
+export function addLine(order: Order, input: LineInput, actor: Actor): Order {
+  requireOpen(order);
+  return putLine(order, input, stampOf(actor), null);
+}
+
+function requireUnsent(line: OrderLine): void {
+  if (line.sent_at != null) {
+    throw new PosError('line_sent', `"${line.name}" was already sent: void it, with a reason`);
+  }
+}
+
+/**
+ * Takes a line that was not sent off the order: nobody made it, so it needs no reason from
+ * the restaurant's list and no manager. Set once, like a void: a line that is already off the
+ * order stays as it is. A line a station received is refused (`line_sent`): that is `voidLine`.
+ */
+export function removeLine(order: Order, lineId: string, actor: Actor): Order {
+  requireOpen(order);
+  const stamp = stampOf(actor);
+  const line = lineOf(order, lineId);
+  if (line.void != null) return order;
+  requireUnsent(line);
+  return saved(order, stamp, {
+    lines: (order.lines ?? []).map((each) =>
+      each === line ? takenBack(line, stamp, UNSENT_REASON.removed) : each,
+    ),
+  });
+}
+
+/**
+ * Puts another line in the place of one that was not sent: how a quantity, the options, the
+ * note or the seat of a line change (contract 5.3, rule 2: a line is never rewritten). One
+ * step: the order never has both lines, or neither. A line that is already off the order
+ * (`line_voided`) or that a station received (`line_sent`) cannot be replaced.
+ */
+export function replaceLine(order: Order, lineId: string, input: LineInput, actor: Actor): Order {
+  requireOpen(order);
+  const line = lineOf(order, lineId);
+  if (line.void != null) {
+    throw new PosError('line_voided', `"${line.name}" is no longer on the order`);
+  }
+  requireUnsent(line);
+  return putLine(order, input, stampOf(actor), line);
 }
 
 export interface VoidLine extends Reason {
@@ -792,12 +967,29 @@ export function cancelOrder(order: Order, reason: Reason, actor: Actor): Order {
   ]);
 }
 
+/**
+ * Cancels an order that nothing came of: no payment, and no line that is still on it or that
+ * a station ever received (a dish tapped and taken off again leaves nothing). An order with
+ * anything on it comes back unchanged. For a table opened by mistake: the question is asked of
+ * the document as it is saved, not of what a screen last drew.
+ */
+export function cancelIfEmpty(order: Order, reason: Reason, actor: Actor): Order {
+  if (order.status !== 'open') return order;
+  const nothing =
+    (order.payments ?? []).length === 0 &&
+    (order.lines ?? []).every((line) => line.void != null && line.sent_at == null);
+  return nothing ? cancelOrder(order, reason, actor) : order;
+}
+
 /** Opens a closed or cancelled order again: a new step, with its own closing still to come. */
 export function reopenOrder(order: Order, reason: Reason, actor: Actor): Order {
   if (order.status === 'open') {
     throw new PosError('order_is_open', `order ${order.folio} is already open`);
   }
   const stamp = stampOf(actor);
+  if ((order.reopen_count ?? 0) >= MONEY_LIMITS.maxCount) {
+    throw new PosError('invalid', `order ${order.folio} cannot be reopened more than 9,999 times`);
+  }
   return saved(
     order,
     stamp,
@@ -820,5 +1012,50 @@ export function recordPrint(
 ): Order {
   const stamp = stampOf(actor);
   const data = checkId === undefined ? {} : { check_id: checkOf(order, checkId).id };
+  return saved(order, stamp, {}, [eventOf(stamp, kind, { data })]);
+}
+
+/** Which ticket an event is about: the one a station cooks from, the bill, or the receipt. */
+export type TicketKind = 'kitchen' | 'precheck' | 'receipt';
+
+/** What happened to a ticket on its way to paper (contract section 5.6). */
+export interface TicketEvent {
+  ticket: TicketKind;
+  /** The station of a kitchen ticket. */
+  stationId?: string | null;
+  /** The lines on a kitchen ticket. */
+  lineIds?: readonly string[];
+  /** The check of a bill or a receipt, when it was for one check of a split. */
+  checkId?: string | null;
+  /** The printer it was sent to: the one that failed, or the one it went to instead. */
+  printer?: string | null;
+  /** For `print_rerouted`: the printer it should have gone to. */
+  fromPrinter?: string | null;
+  /** For `print_failed`: why, in a word (`paper_out`, `offline`, `cover_open`, `timeout`...). */
+  reason?: string | null;
+}
+
+/**
+ * A ticket that did not come out, came out of another printer or was printed again, added
+ * to the trail, so the server learns that the kitchen got something late or twice. It can be
+ * added to an order in any status: a receipt is reprinted after the order is closed.
+ */
+export function recordTicket(
+  order: Order,
+  kind: Extract<OrderEventKind, 'print_failed' | 'print_rerouted' | 'reprinted'>,
+  what: TicketEvent,
+  actor: Actor,
+): Order {
+  const stamp = stampOf(actor);
+  const lineIds = (what.lineIds ?? []).map((lineId) => lineOf(order, lineId).id);
+  const data = {
+    ticket: what.ticket,
+    station_id: what.stationId,
+    line_ids: lineIds.length === 0 ? null : lineIds,
+    check_id: what.checkId == null ? null : checkOf(order, what.checkId).id,
+    printer: textOrNull(what.printer, 120, 'the printer'),
+    from_printer: textOrNull(what.fromPrinter, 120, 'the printer'),
+    reason: textOrNull(what.reason, 60, 'the reason'),
+  };
   return saved(order, stamp, {}, [eventOf(stamp, kind, { data })]);
 }

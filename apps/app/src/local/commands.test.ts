@@ -257,6 +257,308 @@ describe('lines', () => {
   });
 });
 
+describe('lines that were not sent yet', () => {
+  const QUESO = { optionId: id(5, 3) };
+
+  it('joins the taps on one dish into one line, when asked to', async () => {
+    const { local, clock } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    await pos.addLine(orderId, { menuItemId: AGUA, merge: true });
+    clock.now = T0 + 1000;
+    await pos.addLine(orderId, { menuItemId: AGUA, merge: true });
+    clock.now = T0 + 2000;
+    const order = await pos.addLine(orderId, { menuItemId: AGUA, qty: decimal('3'), merge: true });
+
+    const live = liveLines(order);
+    expect(live).toHaveLength(1);
+    expect(live[0]).toMatchObject({ qty: '5', created_at: instantOf(T0 + 2000), sent_at: null });
+    expect(order.totals.total).toBe(5 * 3000);
+    expect(totalsMatch(order)).toBe(true);
+    // Nothing was rewritten: the two earlier lines are on the document, taken back at the
+    // instant the line that replaced each was created, with a reason no report counts.
+    expect(order.lines).toHaveLength(3);
+    expect(order.lines?.slice(0, 2).map((line) => line.void)).toEqual([
+      expect.objectContaining({
+        at: instantOf(T0 + 1000),
+        by: ANA,
+        reason_code: 'replaced',
+        was_prepared: false,
+        authorized_by: null,
+      }),
+      expect.objectContaining({ at: instantOf(T0 + 2000), reason_code: 'replaced' }),
+    ]);
+  });
+
+  it('only joins what is the very same thing, and nothing that was sent', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'dine_in', tableId: TABLES[0].id });
+    const taco = { menuItemId: TACO, options: [MAIZ], merge: true };
+    await pos.addLine(orderId, taco);
+    await pos.addLine(orderId, { ...taco, options: [HARINA] });
+    await pos.addLine(orderId, { ...taco, options: [MAIZ, QUESO] });
+    await pos.addLine(orderId, { ...taco, note: 'sin cebolla' });
+    await pos.addLine(orderId, { ...taco, seat: 2 });
+    // By weight: a quantity that is not whole is its own line.
+    await pos.addLine(orderId, { ...taco, qty: decimal('0.5') });
+    let order = await pos.addLine(orderId, { ...taco, qty: decimal('0.5') });
+    expect(liveLines(order)).toHaveLength(7);
+
+    // The same again joins the first one only, with the note written the way it is stored.
+    order = await pos.addLine(orderId, { ...taco, note: '  sin cebolla ' });
+    expect(liveLines(order).map((line) => line.qty)).toEqual([
+      '1',
+      '1',
+      '1',
+      '1',
+      '0.5',
+      '0.5',
+      '2',
+    ]);
+    expect(liveLines(order).at(-1)?.note).toBe('sin cebolla');
+
+    // Without `merge`, a line is added beside the others like it.
+    order = await pos.addLine(orderId, { menuItemId: TACO, options: [MAIZ] });
+    expect(liveLines(order)).toHaveLength(8);
+
+    // What the kitchen has stays as it was sent: the next one is a new line.
+    await pos.sendLines(orderId);
+    order = await pos.addLine(orderId, taco);
+    const fresh = liveLines(order).filter((line) => line.sent_at == null);
+    expect(fresh.map((line) => line.qty)).toEqual(['1']);
+    expect(liveLines(order)).toHaveLength(9);
+    expect(totalsMatch(order)).toBe(true);
+  });
+
+  it('counts every one of many taps made without waiting', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    await Promise.all(
+      Array.from({ length: 12 }, () => pos.addLine(orderId, { menuItemId: AGUA, merge: true })),
+    );
+    const order = await theOrder(local, orderId);
+    expect(liveLines(order).map((line) => line.qty)).toEqual(['12']);
+    expect(order.totals.total).toBe(12 * 3000);
+  });
+
+  it('replaces a line in one step: another quantity, other options, another note', async () => {
+    const { local, clock, db } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'dine_in', tableId: TABLES[0].id });
+    let order = await pos.addLine(orderId, { menuItemId: TACO, options: [MAIZ] });
+    const first = nth(order.lines ?? [], 0);
+
+    clock.now = T0 + 5000;
+    order = await local.actingAs(BETO).replaceLine(orderId, first.id, {
+      menuItemId: TACO,
+      qty: decimal('3'),
+      options: [HARINA, QUESO],
+      note: 'bien dorado',
+      seat: 1,
+    });
+    expect(order.lines).toHaveLength(2);
+    expect(order.lines?.[0]).toMatchObject({
+      id: first.id,
+      qty: '1',
+      void: { at: instantOf(T0 + 5000), by: BETO, reason_code: 'replaced', was_prepared: false },
+      amounts: { net: 0 },
+    });
+    const [line] = liveLines(order);
+    expect(line).toMatchObject({
+      qty: '3',
+      note: 'bien dorado',
+      seat: 1,
+      created_at: instantOf(T0 + 5000),
+      created_by: BETO,
+      sent_at: null,
+    });
+    expect(line?.id).not.toBe(first.id);
+    expect(line?.modifiers?.map((modifier) => modifier.name)).toEqual(['Harina', 'Queso']);
+    // 3 x (28.00 + 3.00 + 15.00)
+    expect(order.totals.total).toBe(13800);
+    expect(totalsMatch(order)).toBe(true);
+    // One change of the document, one revision.
+    expect(await db.query(`SELECT local_rev FROM pos_order`)).toEqual([{ local_rev: 3 }]);
+
+    // Edited into what another unsent line already is: with `merge` the two become one.
+    order = await pos.addLine(orderId, { menuItemId: TACO, options: [MAIZ] });
+    const other = nth(liveLines(order), 1);
+    order = await pos.replaceLine(orderId, other.id, {
+      menuItemId: TACO,
+      qty: decimal('2'),
+      options: [HARINA, QUESO],
+      note: 'bien dorado',
+      seat: 1,
+      merge: true,
+    });
+    expect(liveLines(order).map((each) => each.qty)).toEqual(['5']);
+  });
+
+  it('refuses to replace a line with something that cannot be added, and changes nothing', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    const before = await pos.addLine(orderId, { menuItemId: TACO, options: [MAIZ] });
+    const line = nth(before.lines ?? [], 0);
+    await expect(pos.replaceLine(orderId, line.id, { menuItemId: TACO })).rejects.toMatchObject({
+      code: 'modifiers_required',
+    });
+    await expect(pos.replaceLine(orderId, id(9, 9), { menuItemId: AGUA })).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    expect(await theOrder(local, orderId)).toEqual(before);
+  });
+
+  it('takes an unsent line off with no reason and no manager, once', async () => {
+    const { local, clock, db } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    await pos.addLine(orderId, { menuItemId: AGUA });
+    let order = await pos.addLine(orderId, { menuItemId: GRINGA });
+    const [agua, gringa] = order.lines ?? [];
+    if (!agua || !gringa) throw new Error('two lines');
+
+    clock.now = T0 + 1000;
+    order = await pos.removeLine(orderId, agua.id);
+    expect(order.lines?.[0]?.void).toEqual({
+      at: instantOf(T0 + 1000),
+      by: ANA,
+      authorized_by: null,
+      reason_code: 'not_sent',
+      note: null,
+      was_prepared: false,
+    });
+    expect(order.totals.total).toBe(6500);
+    expect(totalsMatch(order)).toBe(true);
+
+    // Again: it is already off the order, and nothing is written.
+    clock.now = T0 + 2000;
+    const revBefore = await db.query(`SELECT local_rev FROM pos_order`);
+    const again = await local.actingAs(BETO).removeLine(orderId, agua.id);
+    expect(again.lines?.[0]?.void?.by).toBe(ANA);
+    expect(await db.query(`SELECT local_rev FROM pos_order`)).toEqual(revBefore);
+    // And what is off the order cannot be changed into something else.
+    await expect(
+      pos.replaceLine(orderId, agua.id, { menuItemId: AGUA, qty: decimal('2') }),
+    ).rejects.toMatchObject({ code: 'line_voided' });
+  });
+
+  it('lets what is already on the order be kept, noted or reduced after the dish ran out', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    const before = await pos.addLine(orderId, { menuItemId: AGUA, qty: decimal('3') });
+    const line = nth(before.lines ?? [], 0);
+    // The manager marks it sold out: the pull brings the dish again, not for sale.
+    const agua = nth(ITEMS, 2);
+    await local.incoming.pull(
+      pullOf('11', { menu_items: { upserts: [{ ...agua, is_available: false, version: 2 }] } }),
+    );
+    await expect(pos.addLine(orderId, { menuItemId: AGUA })).rejects.toMatchObject({
+      code: 'item_unavailable',
+    });
+
+    // Two were left: the three become two, with a note. Not four.
+    await expect(
+      pos.replaceLine(orderId, line.id, { menuItemId: AGUA, qty: decimal('4') }),
+    ).rejects.toMatchObject({ code: 'item_unavailable' });
+    const after = await pos.replaceLine(orderId, line.id, {
+      menuItemId: AGUA,
+      qty: decimal('2'),
+      note: 'sin hielo',
+    });
+    expect(liveLines(after).map((each) => [each.qty, each.note])).toEqual([['2', 'sin hielo']]);
+  });
+
+  it('a line that takes the place of a discounted one keeps the discount', async () => {
+    const { local, clock } = await readyStore();
+    const pos = local.actingAs(MARISOL);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    let order = await pos.addLine(orderId, { menuItemId: AGUA, qty: decimal('2') });
+    const line = nth(order.lines ?? [], 0);
+    clock.now = T0 + 1000;
+    order = await pos.setLineDiscount(orderId, line.id, {
+      kind: 'percent',
+      percent: decimal('50'),
+      reasonCode: 'promo',
+    });
+    const given = nth(order.lines ?? [], 0);
+    expect(order.totals.total).toBe(3000);
+
+    clock.now = T0 + 2000;
+    order = await pos.replaceLine(orderId, line.id, { menuItemId: AGUA, qty: decimal('4') });
+    const [kept] = liveLines(order);
+    expect(kept?.discount).toEqual(given.discount);
+    expect(kept?.changed_at?.discount).toBe(given.changed_at?.discount);
+    // 4 x 30.00, half off.
+    expect(order.totals.total).toBe(6000);
+    expect(totalsMatch(order)).toBe(true);
+  });
+
+  it('cancels an order nothing came of, and only that', async () => {
+    const { local, clock, db } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const reason = { reasonCode: 'opened_by_mistake' };
+
+    const empty = await pos.openOrder({ channel: 'dine_in', tableId: TABLES[0].id });
+    clock.now = T0 + 1000;
+    const gone = await pos.cancelIfEmpty(empty.id, reason);
+    expect(gone).toMatchObject({ status: 'cancelled', cancelled_at: instantOf(T0 + 1000) });
+    expect(gone.events?.at(-1)).toMatchObject({
+      kind: 'cancelled',
+      reason_code: reason.reasonCode,
+    });
+    // Again: it is not open any more, and nothing is written.
+    const revBefore = await db.query(`SELECT id, local_rev FROM pos_order ORDER BY id`);
+    expect(await pos.cancelIfEmpty(empty.id, reason)).toEqual(gone);
+    expect(await db.query(`SELECT id, local_rev FROM pos_order ORDER BY id`)).toEqual(revBefore);
+
+    // A dish tapped and taken off again leaves nothing either.
+    const mistake = await pos.openOrder({ channel: 'counter' });
+    const { lines } = await pos.addLine(mistake.id, { menuItemId: AGUA });
+    await pos.removeLine(mistake.id, nth(lines ?? [], 0).id);
+    expect((await pos.cancelIfEmpty(mistake.id, reason)).status).toBe('cancelled');
+
+    // A dish on it, or one the kitchen got and that was cancelled since: the order stays.
+    const taken = await pos.openOrder({ channel: 'counter' });
+    const withDish = await pos.addLine(taken.id, { menuItemId: AGUA });
+    expect(await pos.cancelIfEmpty(taken.id, reason)).toEqual(withDish);
+    await pos.sendLines(taken.id);
+    const voided = await pos.voidLine(taken.id, nth(withDish.lines ?? [], 0).id, {
+      reasonCode: 'wrong_item',
+      wasPrepared: true,
+    });
+    expect(await pos.cancelIfEmpty(taken.id, reason)).toEqual(voided);
+  });
+
+  it('a dish tapped just before leaving is on the order when the leaving is decided', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    // Not awaited, as two taps one after the other: the commands keep their order.
+    void pos.addLine(orderId, { menuItemId: AGUA });
+    const left = await pos.cancelIfEmpty(orderId, { reasonCode: 'opened_by_mistake' });
+    expect(left.status).toBe('open');
+    expect(liveLines(left)).toHaveLength(1);
+  });
+
+  it('leaves what a station received to a void with a reason', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const { id: orderId } = await pos.openOrder({ channel: 'counter' });
+    const { lines } = await pos.addLine(orderId, { menuItemId: AGUA });
+    const line = nth(lines ?? [], 0);
+    const sent = await pos.sendLines(orderId);
+    await expect(pos.removeLine(orderId, line.id)).rejects.toMatchObject({ code: 'line_sent' });
+    await expect(
+      pos.replaceLine(orderId, line.id, { menuItemId: AGUA, qty: decimal('2') }),
+    ).rejects.toMatchObject({ code: 'line_sent' });
+    expect(await theOrder(local, orderId)).toEqual(sent);
+  });
+});
+
 describe('the facts with their own clock', () => {
   it('moves the clock of the fact that changed, and only that one', async () => {
     const { local, clock } = await readyStore();
@@ -678,5 +980,47 @@ describe('every command', () => {
     const order = await pos.addLine(orderId, { menuItemId: AGUA });
     // The line already sold keeps its price; the new one has today's.
     expect(order.lines?.map((line) => line.unit_price)).toEqual([3000, 3500]);
+  });
+});
+
+describe('what happens to a ticket', () => {
+  it('is written on its order, in any status, and waits to be pushed like any change', async () => {
+    const { local } = await readyStore();
+    const pos = local.actingAs(ANA);
+    const opened = await pos.openOrder({ channel: 'counter' });
+    const withLine = await pos.addLine(opened.id, { menuItemId: AGUA });
+    const [line] = withLine.lines ?? [];
+    if (!line) throw new Error('one line');
+    await pos.cancelOrder(opened.id, { reasonCode: 'mistake' });
+
+    const order = await pos.recordTicket(opened.id, 'print_failed', {
+      ticket: 'kitchen',
+      stationId: id(6, 9),
+      lineIds: [line.id],
+      printer: 'Cocina',
+      reason: 'paper_out',
+    });
+    expect(order.events?.at(-1)).toMatchObject({
+      kind: 'print_failed',
+      by: ANA,
+      data: {
+        ticket: 'kitchen',
+        station_id: id(6, 9),
+        line_ids: [line.id],
+        printer: 'Cocina',
+        reason: 'paper_out',
+      },
+    });
+    await pos.recordTicket(opened.id, 'reprinted', { ticket: 'kitchen', printer: 'Barra' });
+    const saved = await local.read(q.order(opened.id));
+    expect(saved?.events?.slice(-2).map((event) => event.kind)).toEqual([
+      'print_failed',
+      'reprinted',
+    ]);
+    expect(await local.read(q.outbox())).toMatchObject({ waiting: 1 });
+    // A line that is not of this order is refused, like in every command.
+    await expect(
+      pos.recordTicket(opened.id, 'print_failed', { ticket: 'kitchen', lineIds: [id(9, 9)] }),
+    ).rejects.toMatchObject({ name: 'PosError' });
   });
 });

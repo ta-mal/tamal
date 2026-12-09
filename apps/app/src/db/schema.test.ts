@@ -23,6 +23,8 @@ const CURRENT_TABLES = [
   'menu_item',
   'modifier_group',
   'outbox',
+  'outbox_batch',
+  'outbox_flag',
   'pos_cash_movement',
   'pos_order',
   'pos_payment',
@@ -93,6 +95,30 @@ describe('the schema of the local database', () => {
       'schema_migration',
       'station',
     ]);
+  });
+
+  it('gives a device that already sells the tables of the push loop, and keeps what it had waiting', async () => {
+    const db = openTestDb();
+    await migrate(db, 2);
+    await db.batch([
+      {
+        sql: `INSERT INTO outbox (entity, id, rev, since_ms, changed_ms, attempts) VALUES (?, ?, ?, ?, ?, 0)`,
+        params: ['order', 'o-1', 3, 1000, 2000],
+      },
+    ]);
+    await migrate(db);
+    expect(await version(db)).toBe(SCHEMA_VERSION);
+    expect(await tables(db)).toEqual(CURRENT_TABLES);
+    expect(await db.query(`SELECT entity, id, rev, since_ms FROM outbox`)).toEqual([
+      { entity: 'order', id: 'o-1', rev: 3, since_ms: 1000 },
+    ]);
+    // At most one push is on its way.
+    const batch = (key: string) => ({
+      sql: `INSERT INTO outbox_batch (slot, key, digest, docs, created_ms, attempts) VALUES (?, ?, 'd', '[]', 1, 0)`,
+      params: [key === 'first' ? 1 : 2, key],
+    });
+    await db.batch([batch('first')]);
+    await expect(db.batch([batch('second')])).rejects.toThrow(/CHECK/i);
   });
 
   it('refuses a database written by a newer version of the app', async () => {

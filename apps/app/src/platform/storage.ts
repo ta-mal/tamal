@@ -41,16 +41,16 @@ export function createWebKeyValueStore(prefix: string): KeyValueStore {
 }
 
 /**
- * NOT a protected store: the same webview storage behind the `SecretStore` interface, so the
- * code that will hold real tokens is already written against the right shape.
+ * NOT a protected store: the webview's plain storage behind the `SecretStore` interface.
  *
- * #140 and #141 replace it per shell: Keychain on iOS, Keystore on Android, the system's
- * credential store on desktop (docs/tamal/04-client-stack.md, section 5). A browser has no
- * such store; there this stays, and that is the accepted limit of the web build.
+ * Only for where nothing better exists: unit tests, and a browser that has neither IndexedDB
+ * nor WebCrypto (a page served over plain http). Every shell has a real store
+ * (`shells/capacitor.ts`, `shells/tauri.ts`) and a browser encrypts (`webSecrets.ts`).
  */
 export function createUnprotectedSecretStore(store: KeyValueStore): SecretStore {
   return {
     isProtected: false,
+    storage: 'browserPlain',
     get: (key) => Promise.resolve(store.get(key)),
     set: (key, value) => {
       store.set(key, value);

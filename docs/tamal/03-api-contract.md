@@ -1,6 +1,6 @@
-# 03 - Tamal API contract (v0.2)
+# 03 - Tamal API contract (v0.3)
 
-Date: 2026-12-01. Status: **proposed, v0.2**. The POS half was drafted for Guillermo to build
+Date: 2026-12-02. Status: **proposed, v0.3**. The POS half was drafted for Guillermo to build
 against now; the ERP half is a first draft that Arturo owns and will reshape as he implements it.
 
 v0.2 (TM-246) changed the POS documents only: every fact of an order that can change has its
@@ -8,6 +8,13 @@ own clock (`changed_at`), so the sync merge gives one result for any number of d
 order of arrival; two flags were added (`duplicate_folio`, `sync_conflict`) and cash movements
 carry flags; a closed order must say when, and text is never blank. Section 5 is the whole
 story.
+
+v0.3 (TM-257) closed what the first client work found missing. Sync: a push no longer answers
+a cursor, a snapshot carries what the open shifts are made of, and a pull carries a changed
+location (section 5.5). Printing: the receipt header has a trade name and a tax regime, totals
+have a `gross`, a line keeps the short name it was sold with, three order events say what
+happened to a ticket, and a shift report names its place and its people (section 5.6). Every
+whole number of a POS document stops at 9,999 (section 4), and the money rules suggest tips.
 
 | What | Where |
 |---|---|
@@ -95,6 +102,8 @@ send it back to get a `409` instead of overwriting someone else's change.
 **Deletes.** `DELETE` archives. History that points at the row is kept, and reports still show it.
 
 **Retries.** Creates accept an `Idempotency-Key` header: the same key replays the first answer.
+Every `create...` operation takes it, also a menu item and a modifier group since v0.3; pairing
+codes do not (a code is single-use by itself).
 The POS push needs none, because it is idempotent by design (section 5).
 
 **App version.** The app sends `X-Tamal-App-Version` on every request. Below the minimum, the
@@ -324,7 +333,10 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
 7. **IVA of a line** = `net - round_half_up(net / (1 + tax_rate))`. Tax is computed per line
    and summed, never recomputed on a total. A tax rate is never negative, so the tax is
    between 0 and the net.
-8. **Totals**: `total` = sum of nets; `tax` = sum of line taxes; `subtotal` = `total - tax`.
+8. **Totals**: `total` = sum of nets; `tax` = sum of line taxes; `subtotal` = `total - tax`;
+   `gross` = `total + discount`, what it would cost with no discount (the sum of the gross of
+   the lines that are not voided). It holds for the order and for every check, also in an
+   equal split.
 9. **Split by item**: each check sums its own lines.
 10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N; the
     leftover centavos go to the first checks. $1,000.00 in 3 is $333.34, $333.33, $333.33.
@@ -336,6 +348,11 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
     - cash out - withdrawals + corrections.
 15. **A check is paid** when it has a live payment and nothing is due (`paid > 0` and
     `due <= 0`); otherwise it is open. The status is computed with the amounts, never typed.
+16. **A suggested tip** = `round_half_up(total x percent / 100)`, for each percent of
+    `PosSettings.tip_presets_pct`, on the `total` of the check or order being paid: with IVA,
+    after discounts. `tip_suggestions` in `tamal_contracts.money`, `tipSuggestions` in
+    `@tamal/money`. A suggestion is printed or shown; it becomes a tip only when a payment
+    carries it.
 
 `vectors/totals.json` has 17 cases with hand-computed results. Any implementation passes when,
 for each case, recomputing the order's amounts and check statuses from its facts gives back the
@@ -353,7 +370,14 @@ file, and CI computes thousands of random orders with both and compares every am
 | `qty` of a line | Above 0, up to `999999999999.999999` |
 | `percent` of a discount | Above 0, up to `100`, 4 decimals |
 | `tax_rate` | From `0` to `9.9999`, 4 decimals |
-| `qty` of a modifier, `seq` of a check | 1 to 9,999 |
+| `qty` of a modifier, `seq` of a check, `seat` of a line, `guests` of an order, `part` and `parts` of an equal split (`parts` from 2) | 1 to 9,999, an integer and nothing else |
+| `reopen_count` of an order, `count` of a denomination in a shift's close | 0 to 9,999, an integer and nothing else |
+| A tip percent (`tip_presets_pct`) | From `0` to `999.9999`, 4 decimals |
+
+9,999 is the one limit of every whole number in a POS document that is not money: no
+restaurant comes near it for any of them, and one limit is one rule to remember. `gross` is an
+amount like the others: an order whose lines do not fit together before the discount is
+`rejected`, whatever the discount leaves of them.
 
 A fact outside its limit does not pass the models: the request answers `422`, and the device
 gets a `MoneyError` before it ever sends it. Facts inside their limits can still add up to an
@@ -370,15 +394,19 @@ pair once ──► GET /v1/pos/snapshot ──► loop:  POST /v1/pos/sync/push
 ```
 
 **Snapshot.** Everything for one location: settings, menu, modifier groups, areas, tables,
-stations, staff with PIN verifiers, open orders, open shifts, and a `cursor`.
+stations, staff with PIN verifiers, open orders, open shifts, what those shifts are made of
+(section 5.5), and a `cursor`.
 
 **Pull.** Everything that changed after a cursor: catalog rows as `upserts` and `deleted_ids`;
-orders, shifts and cash movements as whole merged documents. It includes what the same device
-pushed, so the device converges on exactly what the server has. `has_more` means call again
-now. `reset_required` means the cursor is too old: push the outbox, then take a snapshot.
+the `location` and the `settings`, whole, when they changed; orders, shifts and cash movements
+as whole merged documents. It includes what the same device pushed, so the device converges on
+exactly what the server has. `has_more` means call again now. `reset_required` means the
+cursor cannot be trusted (too old, or not one this server gave out): push the outbox, then
+take a snapshot.
 
 **Push.** Up to 200 orders, 50 shifts and 200 cash movements, as whole documents. The answer
-has one result per document (`applied`, `merged`, `unchanged`, `rejected`) and a cursor.
+has one result per document (`applied`, `merged`, `unchanged`, `rejected`). It has no cursor
+(section 5.5).
 
 ### 5.1 How documents merge
 
@@ -544,14 +572,20 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    note. A blank is a `422` for the whole push.
 9. **Push whole documents, and repeat freely.** A push is safe to send twice. A `422` or a
    `rejected` is a bug to report, not something to retry.
-10. **After a push, pull**, and replace the local copy of each order with the server's. If
-    the order changed locally in the meantime, push again first: the server merges.
+10. **After a push, pull from the cursor you hold**, and replace the local copy of each order
+    with the server's. If the order changed locally in the meantime, push again first: the
+    server merges. Move the cursor only with a pull or a snapshot, in the same local
+    transaction as what came with it. A push answers no cursor (section 5.5).
 11. **Push a shift before, or together with, the payments and cash movements that point at
     it**, and the payments of a shift no later than the push that closes it.
 12. **Keep the device clock right.** Clocks decide who changed a fact last. The server flags
     a device that is more than 5 minutes off.
 13. **Flags are for managers.** Show `sync_conflict`, `totals_mismatch` and the rest in the
     back office or to a manager, never to the waiter in the middle of a service.
+14. **Copy the short name when you sell.** A new line takes `name` and `short_name` from the
+    menu item as it is at that moment; like the rest of what a line is, they never change.
+15. **Write what happens to a ticket.** A ticket that did not print, went to another printer
+    or was printed again is an event of its order (section 5.6), pushed like any other.
 
 ### 5.4 After a push
 
@@ -574,6 +608,89 @@ that line follows the void that stands.
   as said above.
 - A check's label cannot be changed after the check is created.
 - Cash movements are not merged at all: the first version of an id is the only one.
+
+### 5.5 Cursors, and a device that starts in the middle of a shift
+
+**One sequence per location.** Every change the server stores for a location gets the next
+number of one sequence: a pushed order, shift or cash movement after it is merged; a catalog
+row, the location or the settings when the back office changes them. Numbers are handed out
+one at a time and a change is visible with its number or not at all, so no change can appear
+later with a number lower than one already read. A **cursor** is a place in that sequence. It
+is opaque: a device only ever sends back one the server gave it.
+
+**Only a snapshot and a pull give a cursor.**
+
+- A snapshot's cursor is where the location stood when the snapshot was read: the first pull
+  from it misses nothing and repeats nothing of the snapshot.
+- A pull answers what has a number after the cursor, oldest change first, at most `limit`
+  things, and the cursor of the last thing it sent, never "now". A document that changed
+  several times since the cursor arrives once, as it is now, where its last change stands.
+- A device keeps the cursor of a page in the same local transaction as the changes of that
+  page. If it dies in between, it asks again from the old cursor and gets the same changes:
+  applying a document twice changes nothing.
+
+**A push gives none, on purpose.** Until v0.2 the push answered "pull from here", with the
+place after its own changes. A device that took it skipped whatever other devices had changed
+since its last pull, for good, and never received its own documents merged. No cursor a push
+could answer is safe: the place before its changes still skips the others'. So a push never
+moves a device. After a push the device pulls from the cursor it already holds. That pull
+brings what it pushed, merged, exactly once (this is how it learns the flags and what other
+devices added to the same order), together with everything else, and its cursor moves past
+all of it.
+
+**A device that starts in the middle of a shift.** A shift does not hold its payments: they
+are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries:
+
+| Field | What |
+|---|---|
+| `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. |
+| `cash_movements` | Every cash movement of `open_shifts`. |
+
+With these the device holds every payment and every cash movement of each open shift, so the
+expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
+order paid before it arrived. `tamal_pos_core.expected_cash_of` is that sum on the server's
+side. What a snapshot does not carry: an order closed with no payment at all (a courtesy), and
+anything of a shift that is already closed; the back office has those. From the snapshot's
+cursor on, pulls keep all of it up to date.
+
+### 5.6 What a printed ticket needs
+
+Everything a ticket prints is on the document, or in the snapshot: no template looks
+something up or works something out.
+
+| Ticket | Where it comes from |
+|---|---|
+| The first line of a bill or a receipt | `Location.receipt.trade_name`; the location's name when there is none |
+| Legal name, RFC, tax regime, address, phone, footer | `Location.receipt` (`tax_regime` is printed as it is written: the SAT code and its name) |
+| The amount before discounts | `Totals.gross`, of the order or of the check |
+| The dish on a kitchen ticket | `OrderLine.short_name`, copied from `MenuItem.short_name` (up to 24 characters) when the line was sold; `name` when there is none |
+| Suggested tips on a bill | Money rule 16, with `PosSettings.tip_presets_pct` |
+| The place and the people on a shift report | `ShiftReport.location_name` and `ShiftReport.staff_names` (staff id to name, for who opened and closed the shift and who recorded and authorized each cash movement) |
+
+**What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
+`sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
+on an order in any status, and need no permission:
+
+| `kind` | When |
+|---|---|
+| `print_failed` | A ticket did not come out, or may have come out half. |
+| `print_rerouted` | It was printed on another printer than its own. |
+| `reprinted` | A copy was printed on request. |
+
+Their `data` says which ticket:
+
+| Key | Value |
+|---|---|
+| `ticket` | `kitchen`, `precheck` or `receipt`. Always there. |
+| `station_id` | The station of a kitchen ticket. |
+| `line_ids` | The lines on a kitchen ticket. |
+| `check_id` | The check of a bill or a receipt, when it was for one check of a split. |
+| `printer` | The name of the printer it was sent to: the one that failed, or the one it went to instead. |
+| `from_printer` | For `print_rerouted`: the printer it should have gone to. |
+| `reason` | For `print_failed`: why, in a word (`paper_out`, `offline`, `cover_open`, `timeout`). |
+
+A printer's name is the device's own (printers are configured on each device), so it is text,
+not an id. `data` is a free dictionary in the models; these keys are the convention.
 
 ## 6. Alert data
 
@@ -599,10 +716,16 @@ that line follows the void that stands.
 
 ## 8. Known gaps in v0
 
-- The mock stores only what POS devices push; ERP creates and updates echo and are forgotten.
-- The POS tables (TM-121) were written for contract v0. The columns v0.2 needs (the clocks,
-  `in_split`, flags on cash movements, set-once columns that an earlier fact may replace) are a
-  follow-up migration.
+- The mock stores what POS devices push and a changed menu item, location or settings; other
+  ERP creates and updates echo and are forgotten.
+- The POS tables follow this contract (`02-data-model.md` section 3; the receipt header's new
+  keys need no column). The push, pull and snapshot endpoints on top of them are not built;
+  what they must do with the sync numbers is written there.
+- A device cannot read a shift report from the server: `GET /v1/shifts/{id}` takes a person's
+  token. It builds its own from the snapshot and the pulls (section 5.5).
+- No copy of a device's printers on the server: a replaced tablet is set up by hand again.
+- `ReceiptHeader` has no place of issue (the postal code a CFDI needs); it comes with
+  customer invoicing.
 - `Alert.data` is a free dictionary; type it per kind when the alert rules are implemented.
 - `Recipe` shows a sub-recipe as its prepared ingredient; the database stores a `sub_recipe_id`.
 - No endpoint yet to mark an item sold out from a POS device (it is a `PATCH` on the menu item

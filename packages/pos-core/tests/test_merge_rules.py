@@ -175,6 +175,30 @@ def test_what_a_line_is_never_changes() -> None:
     assert server(base, renamed).lines[0].name == "Item 0"
 
 
+def test_the_short_name_of_a_line_is_part_of_what_it_is() -> None:
+    sold = line(1).model_copy(update={"short_name": "PASTOR"})
+    base = order([sold])
+    assert server(base).lines[0].short_name == "PASTOR"
+    renamed = edit(base, 10, lines=with_line(base, L1, short_name="ASADA"))
+    cleared = edit(base, 20, lines=with_line(base, L1, short_name=None))
+    assert any_order(base, renamed, cleared).lines[0].short_name == "PASTOR"
+
+
+def test_what_happened_to_a_ticket_is_kept_like_any_event() -> None:
+    base = order([line(1)], events=[event(1)])
+    a = edit(base, 10, events=[*base.events, event(1, "print_failed", t=10, device=1)])
+    b = edit(base, 20, events=[*base.events, event(1, "reprinted", t=20, device=2)])
+    c = edit(base, 30, events=[*base.events, event(1, "print_rerouted", t=30, device=3)])
+    merged = any_order(base, a, b, c)
+    assert [x.kind.value for x in merged.events] == [
+        "opened",
+        "print_failed",
+        "reprinted",
+        "print_rerouted",
+    ]
+    assert merged.flags == []  # none of them needs a permission
+
+
 def test_a_payment_is_never_edited() -> None:
     base = order([line(1)], payments=[payment(1, 1000)])
     changed = edit(base, 10, payments=with_payment(base, P1, amount=1, reference="9999"))

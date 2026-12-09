@@ -20,6 +20,7 @@ import {
   roundHalfUp,
   splitEvenly,
   taxIncluded,
+  tipSuggestions,
   totalsMatch,
 } from './index';
 import {
@@ -185,6 +186,50 @@ describe('the functions of money.py', () => {
   });
 });
 
+describe('what v0.3 of the contract added', () => {
+  it('the gross of an order and of each check is its total plus its discount', () => {
+    const lines = [
+      line(1, 10000, '1', { discount: percentOff('50') }),
+      line(2, 5000, '1', { check: 2 }),
+      line(3, 9900, '1', { check: 2, void: true }),
+    ];
+    const got = computeOrder(
+      order(lines, {
+        checks: [check(1), check(2)],
+        split: 'by_item',
+        discount: amountOff(1000),
+      }),
+    );
+    expect(got.totals).toMatchObject({ gross: 15000, discount: 6000, total: 9000 });
+    expect(got.checks.map((each) => each.totals.gross)).toEqual([10000, 5000]);
+    for (const totals of [got.totals, ...got.checks.map((each) => each.totals)]) {
+      expect(totals.gross).toBe(totals.total + totals.discount);
+    }
+    const wrong = { ...got, totals: { ...got.totals, gross: centavos(1) } };
+    expect(totalsMatch(wrong)).toBe(false);
+  });
+
+  it('suggests a tip for each percent, on the total, rounded half up', () => {
+    const tips = (total: number, ...percents: string[]) =>
+      tipSuggestions(centavos(total), percents.map(decimal)).map((each) => each.amount);
+    expect(tipSuggestions(centavos(58000), [decimal('10'), decimal('15')])).toEqual([
+      { percent: '10', amount: 5800 },
+      { percent: '15', amount: 8700 },
+    ]);
+    expect(tips(3333, '10', '12.5')).toEqual([333, 417]); // 333.3 and 416.625
+    expect(tips(5, '10')).toEqual([1]); // half a centavo rounds up
+    expect(tips(4, '10')).toEqual([0]);
+    expect(tips(0, '15')).toEqual([0]);
+    expect(tips(100)).toEqual([]);
+    expect(tips(100, '0', '100')).toEqual([0, 100]);
+    expect(() => tips(-1, '10')).toThrow(MoneyError);
+    expect(() => tips(100, '-1')).toThrow(MoneyError);
+    expect(() => tips(MAX, '101')).toThrow(MoneyError);
+    expect(() => tips(100, '10.00001')).toThrow(MoneyError);
+    expect(() => tipSuggestions(1.5 as Centavos, [decimal('10')])).toThrow(MoneyError);
+  });
+});
+
 describe('edge cases', () => {
   it('a line with price zero costs nothing and takes no share of a discount', () => {
     const got = compute([line(1, 0, '3'), line(2, 2800)], { discount: amountOff(100) });
@@ -255,12 +300,18 @@ describe('edge cases', () => {
     expect(largest).toMatchObject({ total: MAX, tax: 1242372310998757, due: MAX });
     expect(() => compute([line(1, MAX), line(2, 1)])).toThrow(MoneyError);
     expect(() => compute([line(1, MAX, '1.000001')])).toThrow(MoneyError);
-    // two lines that do not fit together, at half price: the sum in between is beyond 2^53 and
-    // the result is exact. The odd centavo of the discount goes to the first line.
-    const halved = compute([line(1, MAX), line(2, MAX)], { discount: percentOff('50') });
-    expect(halved.lines.map((each) => each.discount)).toEqual([4503599627370496, 4503599627370495]);
-    expect(halved.lines.map((each) => each.net)).toEqual([4503599627370495, 4503599627370496]);
-    expect(halved).toMatchObject({ total: MAX, discount: MAX });
+    // Two lines whose gross is the largest amount, less one centavo, at half price. The odd
+    // centavo of the discount goes to the first line.
+    const half = (MAX - 1) / 2;
+    const halved = compute([line(1, half), line(2, half)], { discount: percentOff('50') });
+    expect(halved.lines.map((each) => each.discount)).toEqual([2251799813685248, 2251799813685247]);
+    expect(halved.lines.map((each) => each.net)).toEqual([2251799813685247, 2251799813685248]);
+    expect(halved).toMatchObject({ gross: MAX - 1, total: half, discount: half });
+    // The gross of an order is an amount of the contract too: two lines that do not fit
+    // together are refused, whatever the discount leaves of them.
+    expect(() => compute([line(1, MAX), line(2, MAX)], { discount: percentOff('50') })).toThrow(
+      MoneyError,
+    );
   });
 
   it('an order whose every line is voided owes nothing and keeps each gross', () => {

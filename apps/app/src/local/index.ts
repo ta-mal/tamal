@@ -13,7 +13,7 @@ import type { PruneReport } from './prune';
  * - Screens read with `useLocal(q.something())` and write with `usePos().something(...)`
  *   (`react.ts`). There is no other way in: nothing here hands out the database itself.
  * - The sync engine (`sync.ts`) feeds it what the server sends (`incoming`).
- * - The push loop of #143 takes what waits from `outbox`.
+ * - The push loop (`push.ts`) takes what waits from `outbox`.
  *
  * The rules for screen authors and the reasoning: docs/tamal/06-local-data.md.
  */
@@ -50,6 +50,8 @@ export interface LocalStore {
 const COMMANDS = [
   'openOrder',
   'addLine',
+  'replaceLine',
+  'removeLine',
   'voidLine',
   'sendLines',
   'setLineDiscount',
@@ -66,8 +68,10 @@ const COMMANDS = [
   'reversePayment',
   'closeOrder',
   'cancelOrder',
+  'cancelIfEmpty',
   'reopenOrder',
   'recordPrint',
+  'recordTicket',
   'openShift',
   'closeShift',
   'addCashMovement',
@@ -143,10 +147,12 @@ export function createLocalStore(options: CoreOptions): LocalStore {
       cursor: async () => (await store()).incoming.cursor(),
     },
     outbox: {
-      next: async () => (await store()).outbox.next(),
-      settle: async (sent, results) => (await store()).outbox.settle(sent, results),
-      attempted: async (sent) => (await store()).outbox.attempted(sent),
-      refuse: async (sent, message) => (await store()).outbox.refuse(sent, message),
+      next: async (limits) => (await store()).outbox.next(limits),
+      settle: async (batch, results) => (await store()).outbox.settle(batch, results),
+      attempted: async (batch) => (await store()).outbox.attempted(batch),
+      refuse: async (batch, message) => (await store()).outbox.refuse(batch, message),
+      release: async () => (await store()).outbox.release(),
+      retryRefused: async (only) => (await store()).outbox.retryRefused(only),
     },
     check: async () => (await store()).check(),
     prune: async (keepDays) => (await store()).prune(keepDays),
@@ -165,8 +171,9 @@ export type {
 } from './commands';
 export { type DatabaseInfo, type Query, type Tag, tags } from './core';
 export type { DeviceIdentity } from './device';
-export type { Outbox, PushBatch, SentDocument } from './outbox';
+export type { BatchLimits, Outbox, PushBatch, SentDocument, SettleReport } from './outbox';
 export {
+  type FlaggedDocument,
   type Floor,
   type FloorArea,
   type FloorTable,
@@ -174,7 +181,9 @@ export {
   type LocalStatus,
   type Menu,
   type OrdersFilter,
+  type OutboxDetail,
   type OutboxSummary,
   q,
   type ShiftCashReport,
+  type WaitingDocument,
 } from './queries';

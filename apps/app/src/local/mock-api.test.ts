@@ -7,8 +7,9 @@ import { totalsMatch } from '@tamal/money';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createConnectivity, observeApi } from '../connectivity/connectivity';
 import { openTestDb, type TestDb } from '../db/drivers/node.testing';
-import { theOrder } from './fixtures.testing';
+import { theOrder, waitingBatch } from './fixtures.testing';
 import { createLocalStore, type LocalStore, q } from './index';
+import { createPusher } from './push';
 import { createSyncEngine, type SyncEngine, syncStatus } from './sync';
 
 /**
@@ -104,7 +105,7 @@ function device(db: TestDb = openTestDb(), url: () => string = () => baseUrl): D
     sync,
     api,
     async push() {
-      const batch = await local.outbox.next();
+      const batch = await waitingBatch(local);
       const identity = await local.device.identity();
       const answer = await api.call('pushPosChanges', {
         body: {
@@ -114,7 +115,7 @@ function device(db: TestDb = openTestDb(), url: () => string = () => baseUrl): D
           ...batch.request,
         },
       });
-      await local.outbox.settle(batch.sent, answer.results);
+      await local.outbox.settle(batch, answer.results);
       return answer;
     },
   };
@@ -256,6 +257,34 @@ describe.skipIf(!canStart)('against the mock API', () => {
     expect(await one.local.read(q.order(opened.id))).toEqual(stored);
   });
 
+  it("lines a waiter joined, changed and took off before sending raise no flag, and the total is the server's", async () => {
+    const one = await paired('U');
+    // A waiter: no `pos.void`. Taking back what no station received needs none.
+    const pos = one.local.actingAs(waiter);
+    const opened = await pos.openOrder({ channel: 'counter' });
+    await pos.addLine(opened.id, { menuItemId: agua, merge: true });
+    await pos.addLine(opened.id, { menuItemId: agua, merge: true });
+    let order = await pos.addLine(opened.id, { menuItemId: agua, note: 'sin hielo' });
+    const [joined, noted] = order.lines?.filter((line) => line.void == null) ?? [];
+    if (!joined || !noted) throw new Error('two lines are on the order');
+    expect(joined.qty).toBe('2');
+    await pos.replaceLine(opened.id, joined.id, { menuItemId: agua, qty: '5' as never });
+    order = await pos.removeLine(opened.id, noted.id);
+    expect(order.lines).toHaveLength(4);
+    expect(order.lines?.filter((line) => line.void == null).map((line) => line.qty)).toEqual(['5']);
+
+    const answer = await one.push();
+    expect(answer.results).toEqual([
+      { entity: 'order', id: opened.id, outcome: 'applied', flags: [], message: null },
+    ]);
+    await one.sync.syncNow();
+    const stored = await theOrder(one.local, opened.id);
+    expect(stored).toEqual(order);
+    expect(stored.totals).toEqual(order.totals);
+    expect(stored.flags).toEqual([]);
+    expect(totalsMatch(stored)).toBe(true);
+  });
+
   it("another device's order arrives with the next pull, and so does each change to it", async () => {
     const mine = await paired('M');
     const theirs = await paired('T');
@@ -358,6 +387,44 @@ describe.skipIf(!canStart)('against the mock API', () => {
     expect((await again.local.check()).problems).toEqual([]);
   });
 
+  it('a device that starts in the middle of a shift expects the same cash as the server', async () => {
+    // The demo's shift is open, with a cash-out, its correction and an order already paid in
+    // cash: none of it is an open order. Since contract v0.3 the snapshot carries them.
+    const { local, api } = await paired('M');
+    const shifts = await local.read(q.openShifts());
+    const report = await api.call('getShiftReport', { path: { id: shifts[0]?.id ?? '' } });
+    const cash = await local.read(q.shiftCash(report.shift.id));
+    expect(cash?.complete).toBe(true);
+    expect(cash?.expected).toBe(report.expected_cash);
+    expect(cash?.movements.map((each) => each.id).sort()).toEqual(
+      report.cash_movements.map((each) => each.id).sort(),
+    );
+    expect(cash?.cashPayments).toBeGreaterThan(0);
+    // And it can reprint: the order paid before it arrived is on the device, whole.
+    const snapshot = await api.call('getPosSnapshot', { query: { location_id: locationId } });
+    const paid = snapshot.shift_orders.find((order) => order.status === 'closed');
+    if (!paid) throw new Error('the demo has an order closed in the open shift');
+    expect(await theOrder(local, paid.id)).toEqual(paid);
+    expect((await local.check()).problems).toEqual([]);
+  });
+
+  it('a changed receipt header reaches the device with the next pull', async () => {
+    const { local, sync, api } = await paired('H');
+    const before = await local.read(q.location());
+    if (!before) throw new Error('the device has its location');
+    const receipt = { ...before.receipt, trade_name: 'El Güero de la esquina' };
+    await api.call('updateLocation', { path: { id: before.id }, body: { receipt } });
+    try {
+      await sync.syncNow();
+      expect((await local.read(q.location()))?.receipt?.trade_name).toBe('El Güero de la esquina');
+    } finally {
+      await api.call('updateLocation', {
+        path: { id: before.id },
+        body: { receipt: before.receipt ?? {} },
+      });
+    }
+  });
+
   it('interrupted in the middle of an answer, it keeps what it had and tries again', async () => {
     const one = await paired('I');
     const other = await paired('J');
@@ -387,5 +454,133 @@ describe.skipIf(!canStart)('against the mock API', () => {
 
     await one.sync.syncNow();
     expect((await one.local.read(q.order(order.id)))?.folio).toBe(order.folio);
+  });
+
+  describe('the push loop (#143)', () => {
+    /** A device with the real loop in the engine's lane, and a cable the test can pull. */
+    async function selling(prefix: string) {
+      const dead = `http://127.0.0.1:${await freePort()}`;
+      const cable = { plugged: true };
+      const self = device(openTestDb(), () => (cable.plugged ? baseUrl : dead));
+      // The test pulls the cable and plugs it back within milliseconds: no network does
+      // that, and the loop would rightly not believe it (`wakeGapMs`).
+      const pusher = createPusher({
+        api: self.api,
+        local: self.local,
+        timings: { wakeGapMs: 0 },
+      });
+      self.sync.setPusher(pusher);
+      await self.sync.syncNow();
+      await self.local.device.pair(prefix);
+      return { ...self, pusher, cable };
+    }
+
+    it('twenty orders sold with no network are on the server, exactly once, when it is back', async () => {
+      const self = await selling('N');
+      const before = (await self.local.incoming.cursor()) ?? '';
+
+      self.cable.plugged = false;
+      const pos = self.local.actingAs(waiter);
+      const sold: string[] = [];
+      for (let index = 0; index < 20; index += 1) {
+        const order = await pos.openOrder({ channel: 'counter' });
+        await pos.addLine(order.id, { menuItemId: agua });
+        sold.push(order.id);
+      }
+      await self.sync.syncNow();
+      expect(self.pusher.getState()).toMatchObject({ problem: 'unreachable', failures: 1 });
+      expect(await self.local.read(q.outbox())).toMatchObject({ waiting: 20, refused: 0 });
+
+      // The network is back: the engine wakes the loop, and one cycle sends and pulls.
+      self.cable.plugged = true;
+      self.pusher.wake('online');
+      await self.sync.syncNow();
+      expect(self.pusher.getState()).toMatchObject({ problem: null, failures: 0 });
+      expect(await self.local.read(q.outbox())).toMatchObject({ count: 0 });
+
+      // The server has exactly those twenty, each with its line, and the device holds the
+      // server's own copy of each (a push gives no cursor: they came back in the pull).
+      const office = createApiClient({ baseUrl });
+      const page = await office.call('pullPosChanges', {
+        query: { location_id: locationId, cursor: before, limit: 500 },
+      });
+      const mine = (page.changes.orders ?? []).filter((order) => order.folio.startsWith('N-'));
+      expect(mine.map((order) => order.id).sort()).toEqual([...sold].sort());
+      for (const order of mine) {
+        expect(order.lines).toHaveLength(1);
+        expect(await self.local.read(q.order(order.id))).toEqual(order);
+      }
+      expect(await self.local.incoming.cursor()).toBe(page.cursor);
+
+      // Sending the same push twice changes nothing: every answer is "unchanged", and the
+      // place of the location in its sequence does not move.
+      const identity = await self.local.device.identity();
+      const again = await self.api.call('pushPosChanges', {
+        body: {
+          device_id: identity.deviceId,
+          location_id: locationId,
+          sent_at: new Date().toISOString(),
+          orders: mine,
+        },
+      });
+      expect(again.results.map((result) => result.outcome)).toEqual(mine.map(() => 'unchanged'));
+      const after = await office.call('pullPosChanges', {
+        query: { location_id: locationId, cursor: page.cursor, limit: 500 },
+      });
+      expect(after.changes.orders ?? []).toEqual([]);
+      expect(after.cursor).toBe(page.cursor);
+    });
+
+    it('a push whose answer was lost goes again under the same key and changes nothing', async () => {
+      const self = await selling('O');
+      const keys: (string | null)[] = [];
+      let lose = true;
+      const lossy = createApiClient({
+        baseUrl,
+        appVersion: '0.1.0',
+        fetch: async (input, init) => {
+          const response = await fetch(input, init);
+          if (typeof input !== 'string' || !input.endsWith('/sync/push')) return response;
+          keys.push(new Headers(init?.headers).get('Idempotency-Key'));
+          if (!lose) return response;
+          lose = false;
+          throw new TypeError('fetch failed'); // the server took it; the device never heard
+        },
+      });
+      const pusher = createPusher({ api: lossy, local: self.local });
+      const order = await self.local.actingAs(waiter).openOrder({ channel: 'counter' });
+
+      expect(await pusher.run()).toBe('waiting');
+      expect(await self.local.read(q.outbox())).toMatchObject({ waiting: 1 });
+      pusher.wake('person');
+      expect(await pusher.run()).toBe('sent');
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).toBe(keys[0]);
+      expect(await self.local.read(q.outbox())).toMatchObject({ count: 0 });
+
+      await self.sync.syncNow();
+      const onServer = await createApiClient({ baseUrl }).call('getOrder', {
+        path: { id: order.id },
+      });
+      expect(await self.local.read(q.order(order.id))).toEqual(onServer);
+    });
+
+    it('a cursor the server never gave out: a new snapshot, and nothing of the outbox is lost', async () => {
+      const self = await selling('R');
+      const order = await self.local.actingAs(waiter).openOrder({ channel: 'counter' });
+      // The device holds a place the server does not know (the server was restored, say).
+      await self.db.batch([
+        { sql: `UPDATE local_state SET value = ? WHERE key = 'cursor'`, params: ['999999999'] },
+      ]);
+      await self.sync.syncNow();
+
+      expect(self.sync.getState().problem).toBeNull();
+      expect(Number(await self.local.incoming.cursor())).toBeLessThan(999_999_999);
+      expect(await self.local.read(q.outbox())).toMatchObject({ count: 0 });
+      const onServer = await createApiClient({ baseUrl }).call('getOrder', {
+        path: { id: order.id },
+      });
+      expect(await self.local.read(q.order(order.id))).toEqual(onServer);
+    });
   });
 });

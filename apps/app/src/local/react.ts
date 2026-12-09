@@ -7,9 +7,11 @@ import {
 } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useServices } from '../app/services';
+import { useConnectionStatus } from '../connectivity/useConnectivity';
 import { useSessionState } from '../session/useSession';
 import { deepFreeze, tags } from './core';
-import type { LocalStore, PosCommands, Query } from './index';
+import { type LocalStore, type PosCommands, q, type Query } from './index';
+import { type OutboxStatus, outboxStatus, type PushState } from './push';
 import { type SyncState, type SyncStatus, syncStatus } from './sync';
 
 /**
@@ -82,6 +84,58 @@ export function usePos(): PosCommands {
     if (staffId === null) throw new Error('usePos needs a signed-in session.');
     return local.actingAs(staffId);
   }, [local, staffId]);
+}
+
+/** The device's clock, to the half minute: an age on screen grows without anything changing. */
+const clock = {
+  now: Date.now(),
+  listeners: new Set<() => void>(),
+  timer: undefined as ReturnType<typeof setInterval> | undefined,
+};
+
+function subscribeToClock(listener: () => void): () => void {
+  // Nobody was looking, so nobody kept it: React reads it again right after subscribing.
+  if (clock.listeners.size === 0) clock.now = Date.now();
+  clock.listeners.add(listener);
+  clock.timer ??= setInterval(() => {
+    clock.now = Date.now();
+    for (const each of [...clock.listeners]) each();
+  }, 30_000);
+  return () => {
+    clock.listeners.delete(listener);
+    if (clock.listeners.size > 0) return;
+    clearInterval(clock.timer);
+    clock.timer = undefined;
+  };
+}
+
+const readClock = (): number => clock.now;
+
+/** The device's clock, good to the half minute: for an age on screen ("hace 12 min"). */
+export function useClock(): number {
+  return useSyncExternalStore(subscribeToClock, readClock);
+}
+
+/** The push loop, as it is now: sending, waiting to try again, or with nothing to do. */
+export function usePush(): PushState {
+  const { pusher } = useServices();
+  return useSyncExternalStore(pusher.subscribe, pusher.getState);
+}
+
+/**
+ * What this device still has to send, in the one shape the shell shows: all sent, some
+ * waiting, or something for a person to look at. Only asked on a device that uses the POS
+ * data: nobody else ever opens the local database.
+ */
+export function useOutboxStatus(): OutboxStatus {
+  const { local } = useServices();
+  const { active } = useSync();
+  const push = usePush();
+  const connection = useConnectionStatus();
+  const now = useClock();
+  const summary = useQuery({ ...localQuery(local, q.outbox()), enabled: active });
+  // The answer of a moment ago is older than the clock's last tick by at most what it shows.
+  return outboxStatus(active ? summary.data : undefined, push, connection, now);
 }
 
 export function useSync(): SyncState {

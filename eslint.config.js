@@ -65,6 +65,7 @@ export default tseslint.config(
                 '@tauri-apps/*',
                 '@capacitor/*',
                 '@capacitor-community/*',
+                '@tamal/capacitor-device',
                 '@tamal/capacitor-printer',
                 '@sqlite.org/*',
               ],
@@ -94,6 +95,7 @@ export default tseslint.config(
                 '@tauri-apps/*',
                 '@capacitor/*',
                 '@capacitor-community/*',
+                '@tamal/capacitor-device',
                 '@tamal/capacitor-printer',
                 '@sqlite.org/*',
               ],
@@ -106,7 +108,13 @@ export default tseslint.config(
                 'Only the local store (src/local) talks to the database. Read with useLocal(q...) and write with usePos() (src/local/react.ts).',
             },
             {
-              group: ['**/local/*', '!**/local/index', '!**/local/react', '!**/local/sync'],
+              group: [
+                '**/local/*',
+                '!**/local/index',
+                '!**/local/react',
+                '!**/local/sync',
+                '!**/local/push',
+              ],
               message:
                 'Import the local store from src/local/index (q, types) and src/local/react (useLocal, usePos): its inside is not for screens.',
             },
@@ -124,8 +132,15 @@ export default tseslint.config(
     },
   },
   {
-    // The one place that hands the local store its database, and its temporary pairing.
-    files: ['apps/app/src/app/services.ts'],
+    // The one place that hands the local store its database, and the device's pairing.
+    // And the tests of what is built on the local store (pairing and the PIN, #141): they
+    // make a store on real SQLite, with the local store's own test fixtures.
+    files: [
+      'apps/app/src/app/services.ts',
+      'apps/app/src/pairing/**/*.test.ts',
+      'apps/app/src/pin/**/*.test.ts',
+      'apps/app/src/session/appAuth.test.ts',
+    ],
     rules: {
       'no-restricted-syntax': 'off',
       'no-restricted-imports': [
@@ -137,6 +152,7 @@ export default tseslint.config(
                 '@tauri-apps/*',
                 '@capacitor/*',
                 '@capacitor-community/*',
+                '@tamal/capacitor-device',
                 '@tamal/capacitor-printer',
                 '@sqlite.org/*',
               ],

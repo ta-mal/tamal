@@ -15,6 +15,7 @@ from tamal_contracts.permissions import Permission, Role, permissions_of
 from tamal_contracts.sync import PosSnapshot, PullResponse, PushOutcome, PushRequest, PushResponse
 from tamal_mock_api import demo, export_openapi
 from tamal_mock_api.app import app
+from tamal_pos_core import expected_cash_of
 
 client = TestClient(app)
 SPEC: dict[str, Any] = app.openapi()
@@ -250,7 +251,7 @@ def _line(item_key: str, qty: str, check_id: UUID, when: dt.datetime) -> p.Order
 def _new_order() -> p.Order:
     check_id = uuid4()
     now = dt.datetime.now(dt.UTC)
-    zero = p.Totals(subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
+    zero = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
     return compute_order(
         p.Order(
             id=uuid4(),
@@ -450,3 +451,180 @@ def test_the_demo_documents_are_stored_as_the_merge_leaves_them() -> None:
         assert [line.id for line in stored.lines] == [
             line.id for line in sorted(order.lines, key=lambda x: (x.created_at, x.id))
         ]
+
+
+# Contract v0.3: cursors, a device that starts in the middle of a shift, what printing needs ----
+
+
+def _snapshot() -> PosSnapshot:
+    return PosSnapshot.model_validate(
+        client.get("/v1/pos/snapshot", params={"location_id": LOC}).json()
+    )
+
+
+def _pull(cursor: str, limit: int | None = None) -> PullResponse:
+    params: dict[str, Any] = {"location_id": LOC, "cursor": cursor}
+    if limit is not None:
+        params["limit"] = limit
+    response = client.get("/v1/pos/sync/pull", params=params)
+    assert response.status_code == 200, response.text
+    return PullResponse.model_validate(response.json())
+
+
+def test_a_push_gives_no_cursor_and_the_next_pull_misses_nothing() -> None:
+    """A device pulled, another device changed something, then the first one pushes. If the
+    push answered a cursor and the device took it, the other device's change would be skipped
+    for good. It answers none: the device pulls from the cursor it holds and gets both."""
+    mine = _snapshot().cursor
+    theirs = _new_order()
+    _push(theirs)  # another device, while this one was not looking
+    own = _new_order()
+    body = PushRequest(
+        device_id=demo.DEVICE,
+        location_id=demo.LOC,
+        sent_at=dt.datetime.now(dt.UTC),
+        orders=[own],
+    )
+    answer = client.post(
+        "/v1/pos/sync/push",
+        content=body.model_dump_json(),
+        headers={"content-type": "application/json"},
+    )
+    assert answer.status_code == 200 and "cursor" not in answer.json()
+
+    pulled = _pull(mine)
+    assert [o.id for o in pulled.changes.orders] == [theirs.id, own.id]  # oldest change first
+    # what it pushed comes back once, merged; never again
+    again = _pull(pulled.cursor)
+    assert again.changes.orders == [] and again.cursor == pulled.cursor
+
+
+def test_a_pull_in_pages_never_skips_and_never_repeats() -> None:
+    start = _snapshot().cursor
+    orders = [_new_order() for _ in range(5)]
+    for order in orders:
+        _push(order)
+    item = _snapshot().menu_items[1]
+    client.patch(f"/v1/menu/items/{item.id}", json={"is_available": False})
+    later = dt.datetime.now(dt.UTC) + dt.timedelta(seconds=1)
+    _push(orders[0].model_copy(update={"updated_at": later}))  # the first one changes again
+
+    seen: list[UUID] = []
+    cursor, pages = start, 0
+    while True:
+        page = _pull(cursor, limit=2)
+        seen += [o.id for o in page.changes.orders]
+        seen += [m.id for m in page.changes.menu_items.upserts]
+        cursor, pages = page.cursor, pages + 1
+        if not page.has_more:
+            break
+    # Six things changed, so three pages of two. Each arrives once: also the order that
+    # changed twice, which travels in the last page, where its last change is.
+    assert sorted(seen) == sorted([*(o.id for o in orders), item.id]) and pages == 3
+    assert orders[0].id in {o.id for o in page.changes.orders}
+    nothing = _pull(cursor)
+    assert nothing.changes.orders == [] and nothing.changes.menu_items.upserts == []
+    assert nothing.cursor == cursor == _snapshot().cursor  # a snapshot now stands there too
+
+
+def test_a_cursor_the_server_never_gave_out_asks_for_a_snapshot() -> None:
+    for cursor in ("999999999", "not-a-cursor", ""):
+        page = _pull(cursor)
+        assert page.reset_required and not page.has_more
+        assert page.changes.orders == [] and page.changes.location is None
+
+
+def test_a_snapshot_carries_what_an_open_shift_is_made_of() -> None:
+    """A device that pairs in the middle of a shift works out the same expected cash as the
+    server, from the snapshot alone."""
+    snap = _snapshot()
+    shift = next(s for s in snap.open_shifts if s.id == demo.SHIFT)
+    assert {m.id for m in snap.cash_movements} >= {m.id for m in demo.CASH_MOVEMENTS}
+    assert demo.CLOSED_ORDER.id in {o.id for o in snap.shift_orders}
+    assert all(o.status is not p.OrderStatus.open for o in snap.shift_orders)
+    assert not {o.id for o in snap.shift_orders} & {o.id for o in snap.open_orders}
+
+    orders = [*snap.open_orders, *snap.shift_orders]
+    on_the_device = expected_cash_of(shift, orders, snap.cash_movements)
+    report = p.ShiftReport.model_validate(client.get(f"/v1/shifts/{demo.SHIFT}").json())
+    assert on_the_device == report.expected_cash
+    # and it can reprint the receipt of an order paid before it arrived
+    paid = next(o for o in snap.shift_orders if o.id == demo.CLOSED_ORDER.id)
+    assert paid.status is p.OrderStatus.closed and len(paid.payments) == 4
+
+
+def test_a_changed_location_and_changed_settings_reach_the_devices() -> None:
+    snap = _snapshot()
+    assert _pull(snap.cursor).changes.location is None
+    header = snap.location.receipt.model_copy(update={"trade_name": "El Güero Centro"})
+    changed = client.patch(
+        f"/v1/locations/{demo.LOC}",
+        json={"receipt": header.model_dump(mode="json"), "business_day_cutoff": "04:00:00"},
+    )
+    assert changed.status_code == 200, changed.text
+    client.patch("/v1/settings", json={"tip_presets_pct": ["12", "18"]})
+
+    pulled = _pull(snap.cursor)
+    assert pulled.changes.location is not None and pulled.changes.settings is not None
+    assert pulled.changes.location.receipt.trade_name == "El Güero Centro"
+    assert pulled.changes.location.business_day_cutoff == dt.time(4)
+    assert pulled.changes.settings.tip_presets_pct == [D("12"), D("18")]
+    assert _pull(pulled.cursor).changes.location is None  # once
+    fresh = _snapshot()
+    assert fresh.location == pulled.changes.location and fresh.settings == pulled.changes.settings
+    # put the demo back for the tests that follow
+    client.patch(
+        f"/v1/locations/{demo.LOC}",
+        json={
+            "receipt": snap.location.receipt.model_dump(mode="json"),
+            "business_day_cutoff": "05:00:00",
+        },
+    )
+    client.patch("/v1/settings", json={"tip_presets_pct": ["10", "15", "20"]})
+
+
+def test_a_shift_report_names_the_place_and_the_people() -> None:
+    report = p.ShiftReport.model_validate(client.get(f"/v1/shifts/{demo.SHIFT}").json())
+    assert report.location_name == "Centro" and report.cashier_name == "Beto"
+    assert report.staff_names == {demo.BETO: "Beto", demo.MARISOL: "Marisol"}
+    movement = report.cash_movements[1]
+    assert report.staff_names[movement.created_by] == "Beto"
+    assert movement.authorized_by is not None
+    assert report.staff_names[movement.authorized_by] == "Marisol"
+
+
+def test_the_demo_prints_without_looking_anything_up() -> None:
+    snap = _snapshot()
+    assert snap.location.receipt.trade_name == "Taquería El Güero"
+    assert snap.location.receipt.tax_regime == "601 General de Ley Personas Morales"
+    short = {m.id: m.short_name for m in snap.menu_items}
+    demo_ids = {o.id for o in demo.ORDERS}
+    for order in [*snap.open_orders, *snap.shift_orders]:
+        if order.id in demo_ids:
+            assert all(line.short_name == short[line.menu_item_id] for line in order.lines)
+        assert order.totals.gross == order.totals.total + order.totals.discount
+
+
+def test_creating_a_menu_item_or_a_modifier_group_takes_an_idempotency_key() -> None:
+    """Like every other create of a resource, so a retry after a timeout cannot make two."""
+    by_id = {op["operationId"]: op for _, _, op in OPERATIONS}
+    crud_creates = [
+        op
+        for method, _, op in OPERATIONS
+        if method == "POST" and op["operationId"].startswith("create_")
+    ]
+    assert len(crud_creates) > 10
+    for name in ("create_menu_item", "create_modifier_group", "create_menu_category"):
+        assert any(x["name"] == "idempotency-key" for x in by_id[name]["parameters"]), name
+    without = [
+        op["operationId"]
+        for op in crud_creates
+        if not any(x["name"] == "idempotency-key" for x in op.get("parameters", []))
+    ]
+    assert without == ["create_pairing_code"]  # a code is single-use by itself
+    answer = client.post(
+        "/v1/menu/modifier-groups",
+        json={"name": "Salsas", "options": [{"name": "Verde"}]},
+        headers={"Idempotency-Key": "k-1"},
+    )
+    assert answer.status_code == 201, answer.text

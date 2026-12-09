@@ -1,9 +1,16 @@
 import { detectPlatformKind } from './detect';
-import { capacitorPrinter, openCapacitorDatabase } from './shells/capacitor';
-import { openTauriDatabase, tauriPrinter } from './shells/tauri';
-import { openWebDatabase, webPrinter } from './shells/web';
-import { createUnprotectedSecretStore, createWebKeyValueStore } from './storage';
+import { createLifecycle } from './lifecycle';
+import {
+  capacitorHaptics,
+  capacitorPrinter,
+  capacitorSecrets,
+  openCapacitorDatabase,
+} from './shells/capacitor';
+import { openTauriDatabase, tauriHaptics, tauriPrinter, tauriSecrets } from './shells/tauri';
+import { openWebDatabase, webHaptics, webPrinter } from './shells/web';
+import { createWebKeyValueStore } from './storage';
 import type { Platform, PlatformKind } from './types';
+import { createWebSecretStore } from './webSecrets';
 
 export type * from './types';
 export {
@@ -19,16 +26,36 @@ const STORAGE_PREFIX = 'tamal.';
 export function createPlatform(kind: PlatformKind): Platform {
   const prefs = createWebKeyValueStore(STORAGE_PREFIX);
   const shell = {
-    ios: { printer: capacitorPrinter, openDatabase: () => openCapacitorDatabase('ios') },
-    android: { printer: capacitorPrinter, openDatabase: () => openCapacitorDatabase('android') },
-    desktop: { printer: tauriPrinter, openDatabase: openTauriDatabase },
-    web: { printer: webPrinter, openDatabase: openWebDatabase },
+    ios: {
+      printer: capacitorPrinter,
+      openDatabase: () => openCapacitorDatabase('ios'),
+      secrets: capacitorSecrets('keychain'),
+      haptics: capacitorHaptics,
+    },
+    android: {
+      printer: capacitorPrinter,
+      openDatabase: () => openCapacitorDatabase('android'),
+      secrets: capacitorSecrets('keystore'),
+      haptics: capacitorHaptics,
+    },
+    desktop: {
+      printer: tauriPrinter,
+      openDatabase: openTauriDatabase,
+      secrets: tauriSecrets,
+      haptics: tauriHaptics,
+    },
+    web: {
+      printer: webPrinter,
+      openDatabase: openWebDatabase,
+      secrets: createWebSecretStore(prefs),
+      haptics: webHaptics,
+    },
   }[kind];
   return {
     kind,
+    lifecycle: createLifecycle(kind),
     app: { name: 'Tamal', version: __APP_VERSION__ },
     prefs,
-    secrets: createUnprotectedSecretStore(prefs),
     urlStyle: kind === 'web' ? 'path' : 'hash',
     ...shell,
   };

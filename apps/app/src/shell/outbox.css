@@ -1,0 +1,231 @@
+/* What this device still has to send (OutboxStatus.tsx): the button in a screen's header,
+   its line in the connection bar, and the list behind both. */
+
+/* ---- the button in the header ---- */
+
+.outbox-chip {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  /* As tall as a finger, without making the bar it sits in any taller. */
+  margin-block: -4px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.outbox-chip .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.outbox-chip:hover {
+  background: var(--surface-2);
+}
+
+.outbox-chip[data-tone='waiting'] {
+  background: var(--pending-soft);
+  color: var(--pending-text);
+}
+
+.outbox-chip[data-tone='attention'] {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+/* Something sold more than a day ago is not on the server. */
+.outbox-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--bar);
+}
+
+/* ---- its line in the connection bar ---- */
+
+.conn-danger {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+/* Two things to tap in one bar ("Reintentar", "Ver"): only the first is pushed to the end. */
+.conn-action + .conn-action {
+  margin-left: 4px;
+}
+
+/* ---- the list ---- */
+
+.outbox {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.outbox-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.outbox-summary[data-tone='waiting'] {
+  background: var(--pending-soft);
+  color: var(--pending-text);
+}
+
+.outbox-summary[data-tone='attention'] {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.outbox-summary-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.outbox-summary-icon .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.outbox-summary-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--t-sm);
+}
+
+.outbox-summary-text h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font: 700 var(--t-lg) / 1.2 var(--font-display);
+}
+
+.outbox-stale {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: var(--danger-ink);
+  font: 600 var(--t-xs) / 1.5 var(--font);
+}
+
+.outbox-title {
+  font-size: var(--t-sm);
+  font-weight: 700;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+
+.outbox-lead {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  margin-bottom: 10px;
+}
+
+.outbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.outbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.outbox-row[data-refused='true'] {
+  border-color: var(--danger);
+  flex-wrap: wrap;
+}
+
+/* What can be done about it goes under what it is: on a phone there is no room beside. */
+.outbox-row[data-refused='true'] > .btn {
+  flex: 1 0 100%;
+}
+
+.outbox-row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.outbox-row-icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.outbox-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.outbox-row-text small {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.outbox-row-detail summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.outbox-row-detail code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: var(--t-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.outbox-more {
+  margin-top: 8px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}

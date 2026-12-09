@@ -34,7 +34,13 @@ class PosSettings(Model):
 
 
 class PosSnapshot(Model):
-    cursor: Cursor
+    """Everything a device needs to work at one location from now on, also when it starts in
+    the middle of a shift: the catalog, what is open, and what the open shifts are made of."""
+
+    cursor: Cursor = Field(
+        description="Where the snapshot stands in the location's sequence of changes: the "
+        "first pull starts here and misses nothing."
+    )
     generated_at: AwareDatetime
     location: Location
     settings: PosSettings
@@ -47,6 +53,12 @@ class PosSnapshot(Model):
     staff: list[PosStaff]
     open_orders: list[Order]
     open_shifts: list[Shift]
+    shift_orders: list[Order] = Field(
+        description="Every order that is no longer open (closed or cancelled) and has a "
+        "payment for one of `open_shifts`. With `open_orders` they are all the payments of "
+        "those shifts: enough to work out their expected cash, and to reprint a receipt."
+    )
+    cash_movements: list[CashMovement] = Field(description="Every cash movement of `open_shifts`.")
 
 
 class Changes[T](Model):
@@ -55,6 +67,11 @@ class Changes[T](Model):
 
 
 class PullChanges(Model):
+    location: Location | None = Field(
+        default=None,
+        description="The location, whole, when its name, time zone, day cutoff or receipt "
+        "header changed.",
+    )
     settings: PosSettings | None = None
     menu_categories: Changes[MenuCategory] = Changes[MenuCategory]()
     menu_items: Changes[MenuItem] = Changes[MenuItem]()
@@ -69,7 +86,10 @@ class PullChanges(Model):
 
 
 class PullResponse(Model):
-    cursor: Cursor
+    cursor: Cursor = Field(
+        description="Where this page ends: the next pull starts here. Keep it only together "
+        "with the changes of the page."
+    )
     has_more: bool = Field(description="True: call again right away with the new cursor.")
     reset_required: bool = Field(
         default=False,
@@ -110,6 +130,9 @@ class PushResult(Model):
 
 
 class PushResponse(Model):
+    """One result per document. There is no cursor here on purpose: a push never moves a
+    device's place in the sequence of changes. The next pull, from the cursor the device
+    already holds, brings back what it pushed, merged, and everything else that changed."""
+
     results: list[PushResult]
-    cursor: Cursor = Field(description="Pull from here to get the merged documents back.")
     server_time: AwareDatetime

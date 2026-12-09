@@ -9,8 +9,10 @@ import type {
   OrderStatus,
   PosSettings,
   PosStaff,
+  PushEntity,
   Shift,
   Station,
+  SyncFlag,
   Table,
 } from '@tamal/api-client';
 import { centavos, type PaymentMethod } from '@tamal/api-client';
@@ -121,22 +123,74 @@ export interface ShiftCashReport extends ShiftCash {
   shift: Shift;
   movements: CashMovement[];
   /**
-   * False when the device may not hold everything that happened in the shift: it learned of
-   * the shift from a snapshot, which carries neither the orders already closed nor the cash
-   * movements. The amounts are then a lower bound, and the server's shift report is the one
-   * to trust.
+   * False when the device may not hold everything that happened in the shift: a snapshot
+   * replaced what it had and did not carry this shift (it carries the open ones whole, with
+   * their cash movements and the orders already paid in them), or old orders of it were
+   * pruned. The amounts are then a lower bound, and the server's shift report is the one to
+   * trust.
    */
   complete: boolean;
 }
 
 /** What waits to be pushed. */
 export interface OutboxSummary {
-  /** Documents changed here that the server has not confirmed. */
+  /** Documents changed here that the server has not confirmed: `waiting + refused`. */
   count: number;
   /** When the oldest of those changes was made, by the device's clock. */
   oldestSince: number | null;
   /** How many of them the server refused: a bug to report, not a sale lost. */
   refused: number;
+  /** How many are on their way: they go by themselves as soon as the server answers. */
+  waiting: number;
+  /** When the oldest change that is on its way was made. */
+  oldestWaiting: number | null;
+}
+
+/** One document of the outbox, with what a person can recognise it by. */
+export interface WaitingDocument {
+  entity: PushEntity;
+  id: string;
+  /** An order's folio. Null for a shift and a cash movement. */
+  folio: string | null;
+  /** When its oldest change that the server has not confirmed was made. */
+  since: number;
+  /** How many pushes carried it and got no confirmation. */
+  attempts: number;
+  /** What the server answered when it refused it. Null: it is on its way. */
+  error: string | null;
+}
+
+/** A document this device sent that the server stored with something for a manager to see. */
+export interface FlaggedDocument {
+  entity: PushEntity;
+  id: string;
+  folio: string | null;
+  flags: SyncFlag[];
+  /** When the server said so. */
+  at: number;
+}
+
+export interface OutboxDetail {
+  /** On their way, the oldest change first. At most `OUTBOX_DETAIL_LIMIT`. */
+  waiting: WaitingDocument[];
+  /** Refused by the server: kept here until someone looks. */
+  refused: WaitingDocument[];
+  /** For a manager, never for the waiter (contract section 5.3, rule 13). Newest first. */
+  flagged: FlaggedDocument[];
+}
+
+/** The longest list the detail shows of each kind: the summary has the real count. */
+export const OUTBOX_DETAIL_LIMIT = 50;
+
+function waitingDocument(row: Row): WaitingDocument {
+  return {
+    entity: String(row.entity) as PushEntity,
+    id: String(row.id),
+    folio: row.folio == null ? null : String(row.folio),
+    since: Number(row.since_ms),
+    attempts: Number(row.attempts),
+    error: row.error == null ? null : String(row.error),
+  };
 }
 
 export interface LocalCounts {
@@ -316,12 +370,52 @@ export const q = {
     run: async (db) => {
       const row = await firstRow(
         db,
-        `SELECT COUNT(*) AS waiting, MIN(since_ms) AS oldest, COUNT(error) AS refused FROM outbox`,
+        `SELECT COUNT(*) AS every, MIN(since_ms) AS oldest, COUNT(error) AS refused,
+                MIN(CASE WHEN error IS NULL THEN since_ms END) AS oldest_waiting
+           FROM outbox`,
+      );
+      const count = Number(row?.every ?? 0);
+      const refused = Number(row?.refused ?? 0);
+      return {
+        count,
+        oldestSince: row?.oldest == null ? null : Number(row.oldest),
+        refused,
+        waiting: count - refused,
+        oldestWaiting: row?.oldest_waiting == null ? null : Number(row.oldest_waiting),
+      };
+    },
+  }),
+
+  /** The outbox, document by document, for the list a person opens from the connection bar. */
+  outboxDetail: (): Query<OutboxDetail> => ({
+    key: ['outbox', 'detail'],
+    tags: [tags.outbox],
+    run: async (db) => {
+      const list = (where: string) =>
+        db.query(
+          `SELECT o.entity, o.id, o.since_ms, o.attempts, o.error, d.folio
+             FROM outbox o LEFT JOIN pos_order d ON o.entity = 'order' AND d.id = o.id
+            WHERE ${where} ORDER BY o.since_ms, o.id LIMIT ?`,
+          [OUTBOX_DETAIL_LIMIT],
+        );
+      // Kept as the server last said it: by the answer to a push, then by the order itself
+      // each time a pull brings it (`apply.ts`).
+      const flagged = await db.query(
+        `SELECT f.entity, f.id, f.flags, f.at_ms, d.folio
+           FROM outbox_flag f LEFT JOIN pos_order d ON f.entity = 'order' AND d.id = f.id
+          ORDER BY f.at_ms DESC, f.id LIMIT ?`,
+        [OUTBOX_DETAIL_LIMIT],
       );
       return {
-        count: Number(row?.waiting ?? 0),
-        oldestSince: row?.oldest == null ? null : Number(row.oldest),
-        refused: Number(row?.refused ?? 0),
+        waiting: (await list(`o.error IS NULL`)).map(waitingDocument),
+        refused: (await list(`o.error IS NOT NULL`)).map(waitingDocument),
+        flagged: flagged.map((row) => ({
+          entity: String(row.entity) as PushEntity,
+          id: String(row.id),
+          folio: row.folio == null ? null : String(row.folio),
+          flags: String(row.flags).split(',').filter(Boolean) as SyncFlag[],
+          at: Number(row.at_ms),
+        })),
       };
     },
   }),

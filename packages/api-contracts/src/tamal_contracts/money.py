@@ -16,6 +16,9 @@ Rules:
 7. Tips are not sales: they are summed apart and never taxed.
 8. A check is paid when it has a live payment and nothing is due. Its status is computed,
    like its amounts.
+9. The gross of a check or an order is its total plus its discount: what it would cost with
+   no discount.
+10. A suggested tip is a percent of the total (with IVA, after discounts), rounded half up.
 
 The models refuse what these rules cannot compute: a negative tax rate, a unit price beyond
 the centavos the contract carries. A document that never went through the models gets the
@@ -107,6 +110,7 @@ def _paid_and_tip(order: Order, check_id: UUID | None = None) -> tuple[int, int]
 
 def _totals(total: int, tax: int, discount: int, paid: int, tip: int) -> Totals:
     return Totals(
+        gross=total + discount,
         subtotal=total - tax,
         discount=discount,
         tax=tax,
@@ -203,6 +207,23 @@ def totals_match(order: Order) -> bool:
         and [c.totals for c in fresh.checks] == [c.totals for c in order.checks]
         and [line.amounts for line in fresh.lines] == [line.amounts for line in order.lines]
     )
+
+
+def tip_suggestions(total: int, percents: Sequence[Decimal]) -> list[int]:
+    """The tip each percent suggests for a check or an order: that percent of its `total`
+    (with IVA, after discounts), rounded half up. In the order of `percents`
+    (`PosSettings.tip_presets_pct`)."""
+    if not 0 <= total <= MAX_CENTS:
+        raise ValueError("the total must be from 0 to 2^53 - 1 centavos")
+    tips = []
+    for percent in percents:
+        if percent < 0:
+            raise ValueError("a tip percent cannot be negative")
+        tip = round_half_up(Decimal(total) * percent / 100)
+        if tip > MAX_CENTS:
+            raise ValueError("the tip must stay within 2^53 - 1 centavos")
+        tips.append(tip)
+    return tips
 
 
 def expected_cash(

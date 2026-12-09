@@ -1,6 +1,8 @@
                Taquería El Güero
          Taquería El Güero S.A. de C.V.
                 RFC TEG200101AAA
+  Régimen fiscal: 601 General de Ley Personas
+                    Morales
    Av. Juárez 123, Centro, Guadalajara, Jal.
                Tel. 33 0000 0000
 ------------------------------------------------
@@ -13,6 +15,7 @@ Mesa 2 · 3 pers.                     Atendió Ana
 4 Cerveza                                $220.00
 0.754 Taco al pastor                      $21.11
 ------------------------------------------------
+Importe                                $1,111.11
 Descuento                               -$111.11
 TOTAL                                  $1,000.00
 Subtotal sin IVA                         $862.07

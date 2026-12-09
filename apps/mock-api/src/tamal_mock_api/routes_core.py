@@ -14,6 +14,7 @@ from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
 from tamal_mock_api.kit import (
     CursorParam,
+    IdempotencyKey,
     Limit,
     UserAuth,
     crud,
@@ -51,7 +52,7 @@ def get_me(auth: UserAuth) -> i.Me:
     "/settings", tags=["Settings"], summary="Read the restaurant's settings", **perm(P.catalog_read)
 )
 def get_settings() -> i.TenantSettings:
-    return demo.SETTINGS
+    return STATE.settings[1]
 
 
 @router.patch(
@@ -61,7 +62,10 @@ def get_settings() -> i.TenantSettings:
     **perm(P.settings_manage),
 )
 def update_settings(body: i.TenantSettingsUpdate) -> i.TenantSettings:
-    return patched(demo.SETTINGS, body)
+    """The mock remembers it: POS devices get the new settings in their next pull."""
+    settings = patched(STATE.settings[1], body)
+    STATE.change_settings(settings)
+    return settings
 
 
 crud(
@@ -73,7 +77,9 @@ crud(
     resource=i.Location,
     create=i.LocationCreate,
     update=i.LocationUpdate,
-    items=lambda: [demo.LOCATION],
+    # The mock remembers a changed location: POS devices get it in their next pull.
+    items=lambda: [STATE.location[1]],
+    changed=STATE.change_location,
     read=P.catalog_read,
     write=P.settings_manage,
     what_es="location",
@@ -229,7 +235,7 @@ def list_menu_items(
     description="Only name, category and price are needed.",
     **perm(P.catalog_write),
 )
-def create_menu_item(body: c.MenuItemCreate) -> c.MenuItem:
+def create_menu_item(body: c.MenuItemCreate, idempotency_key: IdempotencyKey = None) -> c.MenuItem:
     data = body.model_dump(exclude={"location_id"})
     data["tax_rate"] = data["tax_rate"] or demo.SETTINGS.default_tax_rate
     return c.MenuItem(id=uuid4(), version=1, **data)
@@ -286,7 +292,9 @@ def list_modifier_groups(
     summary="Create a modifier group",
     **perm(P.catalog_write),
 )
-def create_modifier_group(body: c.ModifierGroupCreate) -> c.ModifierGroup:
+def create_modifier_group(
+    body: c.ModifierGroupCreate, idempotency_key: IdempotencyKey = None
+) -> c.ModifierGroup:
     return c.ModifierGroup(
         id=uuid4(),
         name=body.name,

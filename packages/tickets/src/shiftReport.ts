@@ -1,6 +1,6 @@
 import type { CashMovement, ShiftReport } from '@tamal/api-client';
 import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
-import { reasonLabel, staffName, type TicketContext } from './context';
+import { reasonLabel, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
 import { paper } from './strings';
 
@@ -18,7 +18,11 @@ export interface ShiftReportInput {
   context: TicketContext;
 }
 
-function movementBlocks(movement: CashMovement, context: TicketContext): TicketBlock[] {
+function movementBlocks(
+  movement: CashMovement,
+  report: ShiftReport,
+  context: TicketContext,
+): TicketBlock[] {
   const zone = context.location.timezone;
   const label = [
     formatClock(movement.created_at, zone),
@@ -30,8 +34,12 @@ function movementBlocks(movement: CashMovement, context: TicketContext): TicketB
   const blocks: TicketBlock[] = [row(label, formatCentavos(movement.amount))];
   const note = movement.note?.trim();
   if (note !== undefined && note !== '') blocks.push(text(`   ${paper.shift.note(note)}`));
-  const by = staffName(context, movement.created_by);
-  if (by !== null) blocks.push(text(`   ${paper.shift.by(by)}`));
+  // The report names its own people: who recorded the movement, and who authorized it.
+  const by = report.staff_names[movement.created_by];
+  if (by !== undefined) blocks.push(text(`   ${paper.shift.by(by)}`));
+  const authorizer =
+    movement.authorized_by == null ? undefined : report.staff_names[movement.authorized_by];
+  if (authorizer !== undefined) blocks.push(text(`   ${paper.shift.authorizedBy(authorizer)}`));
   return blocks;
 }
 
@@ -44,7 +52,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   const blocks: TicketBlock[] = [
     center(paper.shift.heading, { bold: true, size: 'tall' }),
     center(context.businessName),
-    center(context.location.name),
+    center(report.location_name),
   ];
   if (shift.status === 'open')
     blocks.push(center(paper.shift.partial, { invert: true, bold: true }));
@@ -84,7 +92,9 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
 
   blocks.push(rule(), text(paper.shift.movements, { bold: true }));
   if (report.cash_movements.length === 0) blocks.push(text(paper.shift.noMovements));
-  for (const movement of report.cash_movements) blocks.push(...movementBlocks(movement, context));
+  for (const movement of report.cash_movements) {
+    blocks.push(...movementBlocks(movement, report, context));
+  }
 
   blocks.push(
     rule(),

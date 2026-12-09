@@ -119,6 +119,91 @@
   color: var(--pending-ink);
 }
 
+.pill-accent {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.pill-ok {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.pill-danger {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.pill .icon {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+
+/*
+ * A choice in a row of choices: an area of the floor, a category of the menu, a ready-made
+ * note. The chosen one has aria-pressed="true". A row of them scrolls sideways (.chips) or
+ * wraps (.chips-wrap); it never makes the screen wider.
+ */
+.chips {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  /* Room for the focus ring, which a scroll box would otherwise clip. */
+  padding: 5px;
+  margin: -5px;
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chips-wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  max-width: 100%;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.chip small {
+  font-size: var(--t-sm);
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.chip:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip:active {
+    transform: none;
+  }
+}
+
 .avatar {
   width: 36px;
   height: 36px;
@@ -430,6 +515,8 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  /* What the on-screen keyboard covers (Sheet.tsx): the box stays above it. */
+  padding-bottom: var(--keyboard-inset, 0px);
 }
 
 .sheet::backdrop {
@@ -552,6 +639,30 @@
   pointer-events: none;
 }
 
+/*
+ * Where a toast goes when a surface offers a place for it (ToastSlot.tsx): a line of no
+ * height, and the message floats just above it. `--toast-gap` is what the surface leaves
+ * under the message (the home indicator, where the slot reaches the edge of the screen);
+ * `--toast-lift` is the on-screen keyboard (Toaster.tsx).
+ */
+.toast-slot {
+  position: relative;
+  flex: none;
+  height: 0;
+  z-index: 60;
+}
+
+.toast-slot > .toasts {
+  top: auto;
+  bottom: calc(8px + var(--toast-gap, 0px) + var(--toast-lift, 0px));
+  padding: 0 12px;
+}
+
+/* A sheet with no buttons under its content: the slot is at the very bottom of the sheet. */
+.sheet-box:not(.has-foot) > .toast-slot {
+  --toast-gap: var(--safe-bottom);
+}
+
 /* The two live regions around a toast: a long message wraps instead of leaving the screen. */
 .toasts > * {
   max-width: 100%;
@@ -601,7 +712,8 @@
     filter: brightness(1.08);
   }
 
-  .btn:not(.btn-primary, .btn-danger, .btn-quiet):hover:not(:disabled) {
+  .btn:not(.btn-primary, .btn-danger, .btn-quiet):hover:not(:disabled),
+  .chip:hover:not([aria-pressed='true']) {
     border-color: var(--ink-2);
   }
 

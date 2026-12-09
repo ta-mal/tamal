@@ -36,7 +36,13 @@ describe('the read layer', () => {
     expect(await local.read(q.order(id(9, 1)))).toBeNull();
     expect(await local.read(q.deviceShift())).toBeNull();
     expect(await local.read(q.shiftCash(id(9, 1)))).toBeNull();
-    expect(await local.read(q.outbox())).toEqual({ count: 0, oldestSince: null, refused: 0 });
+    expect(await local.read(q.outbox())).toEqual({
+      count: 0,
+      oldestSince: null,
+      refused: 0,
+      waiting: 0,
+      oldestWaiting: null,
+    });
   });
 
   it("gives the menu in the manager's order, without what was archived unless asked", async () => {

@@ -1,7 +1,8 @@
 /**
  * A pretend restaurant and pretend devices, for the tests: a small menu with modifiers, and
- * `play`, which turns random numbers into the things people do to an order (add a dish, void
- * it, split the bill, pay, close, reopen), each through the functions of this package.
+ * `play`, which turns random numbers into the things people do to an order (add a dish, add
+ * one more of it, change it or take it off before it is sent, void it, split the bill, pay,
+ * close, reopen), each through the functions of this package.
  *
  * Two devices that play different moves on copies of one order are how the merge is tested:
  * what they end with is pushed to the real merge engine in Python, in both orders of arrival,
@@ -23,12 +24,17 @@ import {
   addLine,
   addPayment,
   assignTo,
+  cancelIfEmpty,
   cancelOrder,
   closeOrder,
+  type LineInput,
   moveLines,
   moveToTable,
   openOrder,
+  recordTicket,
+  removeLine,
   reopenOrder,
+  replaceLine,
   reversePayment,
   sendLines,
   setChannel,
@@ -105,12 +111,16 @@ function item(n: number, name: string, price: number, more: Partial<MenuItem> = 
   };
 }
 
+// Some have a short name for the kitchen ticket, one has a blank one (it is sold with none).
 export const ITEMS: MenuItem[] = [
-  item(1, 'Taco al pastor', 2800, { modifier_group_ids: [id(4, 1), id(4, 2)] }),
-  item(2, 'Gringa', 6500, { modifier_group_ids: [id(4, 2)] }),
-  item(3, 'Agua de jamaica', 3000, { kind: 'drink', station_id: null }),
+  item(1, 'Taco al pastor', 2800, {
+    short_name: 'PASTOR',
+    modifier_group_ids: [id(4, 1), id(4, 2)],
+  }),
+  item(2, 'Gringa', 6500, { short_name: 'GRINGA ñ', modifier_group_ids: [id(4, 2)] }),
+  item(3, 'Agua de jamaica', 3000, { kind: 'drink', station_id: null, short_name: '  ' }),
   item(4, 'Carnitas por kilo', 38000, { tax_rate: decimal('0') }),
-  item(5, 'Cerveza', 4500, { kind: 'drink', tax_rate: decimal('0.08') }),
+  item(5, 'Cerveza', 4500, { kind: 'drink', tax_rate: decimal('0.08'), short_name: null }),
 ];
 
 /** One thing a person does. The numbers pick what, to which line or check, and with what. */
@@ -135,6 +145,9 @@ const WHAT = [
   ...[16, 16, 16, 17, 17, 18], // the split
   ...[19, 19, 19, 21, 21], // pay, reverse
   ...[22, 23], // close or cancel, reopen
+  ...[24, 24], // a ticket failed, went to another printer or was printed again
+  ...[25, 25, 25, 26, 26, 27, 27, 27], // one more of a dish, another in its place, taken off
+  ...[28], // a table opened by mistake
 ];
 
 export const aMove: fc.Arbitrary<Move> = fc.record({
@@ -188,6 +201,32 @@ function discount(move: Move) {
   return { kind: 'courtesy' as const, ...reason(move) };
 }
 
+/** A dish as a person asks for it: which, with what options, how many, for whom. */
+function dishAsked(
+  order: Order,
+  move: Move,
+  dish: MenuItem | undefined = pick(ITEMS, move.a),
+): LineInput | null {
+  const checks = order.checks.filter((check) => check.in_split !== false);
+  if (dish === undefined) return null;
+  const wantsGroups = dish.modifier_group_ids ?? [];
+  const options: { optionId: string; qty?: number }[] = [];
+  if (wantsGroups.includes(id(4, 1))) options.push({ optionId: id(5, 1 + (move.b % 2)) });
+  if (wantsGroups.includes(id(4, 2)) && move.c % 3 !== 0) {
+    options.push({ optionId: id(5, 3 + (move.c % 3)), qty: 1 + (move.b % 2) });
+  }
+  const check = pick(checks, move.c);
+  return {
+    item: dish,
+    groups: GROUPS,
+    options,
+    qty: decimal(pick(QTYS, move.b) ?? '1'),
+    note: pick(NOTES, move.c) ?? null,
+    seat: move.b % 5 === 0 ? null : 1 + (move.b % 4),
+    ...(check === undefined || move.a % 2 === 0 ? {} : { checkId: check.id }),
+  };
+}
+
 function oneMove(order: Order, move: Move, actor: Actor): Order {
   const lines = order.lines ?? [];
   const checks = order.checks.filter((check) => check.in_split !== false);
@@ -198,29 +237,40 @@ function oneMove(order: Order, move: Move, actor: Actor): Order {
     case 2:
     case 3:
     case 4: {
-      const dish = pick(ITEMS, move.a) ?? ITEMS[0];
+      const asked = dishAsked(order, move);
+      return asked === null ? order : addLine(order, asked, actor);
+    }
+    case 25: {
+      // One more tap on a dish: joined with the lines like it that were not sent. Few choices
+      // of dish and none of note or seat, so that taps do meet a line like them.
+      const dish = pick(ITEMS, move.a % 3) ?? ITEMS[0];
       if (dish === undefined) return order;
       const wantsGroups = dish.modifier_group_ids ?? [];
-      const options: { optionId: string; qty?: number }[] = [];
-      if (wantsGroups.includes(id(4, 1))) options.push({ optionId: id(5, 1 + (move.b % 2)) });
-      if (wantsGroups.includes(id(4, 2)) && move.c % 3 !== 0) {
-        options.push({ optionId: id(5, 3 + (move.c % 3)), qty: 1 + (move.b % 2) });
-      }
-      const check = pick(checks, move.c);
       return addLine(
         order,
         {
           item: dish,
           groups: GROUPS,
-          options,
-          qty: decimal(pick(QTYS, move.b) ?? '1'),
-          note: pick(NOTES, move.c) ?? null,
-          seat: move.b % 5 === 0 ? null : 1 + (move.b % 4),
-          ...(check === undefined || move.a % 2 === 0 ? {} : { checkId: check.id }),
+          options: wantsGroups.includes(id(4, 1)) ? [{ optionId: id(5, 1) }] : [],
+          qty: decimal(pick(['1', '1', '2'], move.b) ?? '1'),
+          merge: true,
         },
         actor,
       );
     }
+    case 26: {
+      // Another line in the place of one: another quantity, other options, another note.
+      // Most often the same dish (that is what "Editar" does), sometimes another.
+      if (line === undefined) return order;
+      const sameDish = ITEMS.find((each) => each.id === line.menu_item_id);
+      const asked = dishAsked(order, move, move.c % 4 === 0 ? undefined : sameDish);
+      if (asked === null) return order;
+      return replaceLine(order, line.id, { ...asked, merge: move.b % 2 === 0 }, actor);
+    }
+    case 27:
+      return line === undefined ? order : removeLine(order, line.id, actor);
+    case 28:
+      return cancelIfEmpty(order, reason(move), actor);
     case 5:
     case 6:
       if (line === undefined) return order;
@@ -293,6 +343,25 @@ function oneMove(order: Order, move: Move, actor: Actor): Order {
     }
     case 22:
       return move.a % 3 === 0 ? cancelOrder(order, reason(move), actor) : closeOrder(order, actor);
+    case 24: {
+      const kind = pick(['print_failed', 'print_rerouted', 'reprinted'] as const, move.a);
+      const ticket = pick(['kitchen', 'precheck', 'receipt'] as const, move.b) ?? 'kitchen';
+      if (kind === undefined) return order;
+      return recordTicket(
+        order,
+        kind,
+        {
+          ticket,
+          stationId: ticket === 'kitchen' ? id(6, 9) : null,
+          lineIds: ticket === 'kitchen' && line !== undefined ? [line.id] : [],
+          checkId: ticket === 'kitchen' ? null : (pick(order.checks, move.c)?.id ?? null),
+          printer: pick(['Cocina', 'Barra ñ', null], move.c) ?? null,
+          fromPrinter: kind === 'print_rerouted' ? 'Cocina' : null,
+          reason: kind === 'print_failed' ? (pick(['paper_out', 'offline'], move.b) ?? null) : null,
+        },
+        actor,
+      );
+    }
     default:
       return reopenOrder(order, reason(move), actor);
   }

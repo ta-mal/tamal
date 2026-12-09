@@ -1,7 +1,7 @@
 [package]
 name = "tamal-native"
 version = "0.1.0"
-description = "What the desktop shell does that a web page cannot: raw printing and a SQLite file. No Tauri in here, so it is tested with plain `cargo test` on every system."
+description = "What the desktop shell does that a web page cannot: raw printing, a SQLite file and the system's credential store. No Tauri in here, so it is tested with plain `cargo test` on every system."
 edition = "2021"
 rust-version = "1.83"
 publish = false
@@ -11,3 +11,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # "bundled" compiles SQLite into the app: the same version on every Windows and macOS machine.
 rusqlite = { version = "0.43", features = ["bundled"] }
+# The operating system's credential store, for the device credential of a paired POS (#141):
+# the login Keychain on macOS (through `security-framework`) and the Credential Manager on
+# Windows (through Microsoft's `windows-sys`). Only those two features: no Linux secret
+# service, no async runtime, no OpenSSL.
+keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native"] }

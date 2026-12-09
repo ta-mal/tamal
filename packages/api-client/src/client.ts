@@ -1,4 +1,4 @@
-import { ApiError, clientError, readErrorBody } from './errors';
+import { ApiError, clientError, readErrorBody, readRetryAfter } from './errors';
 import { type AuthScheme, OPERATION_ACCESS, type OperationAccess } from './generated/contract';
 import { type OperationName, operations, type OperationTypes } from './generated/operations';
 
@@ -45,6 +45,12 @@ export interface CallOptions {
   signal?: AbortSignal;
   /** For this call only (an upload, a slow report). */
   timeoutMs?: number;
+  /**
+   * More headers for this call only. They never replace the ones the client sets itself
+   * (the token, the app version, the content type, a create's `Idempotency-Key`). The POS
+   * push names its batch this way: the same key for every attempt at the same push.
+   */
+  headers?: Readonly<Record<string, string>>;
 }
 
 /** The operations that accept an `Idempotency-Key`: the creates. */
@@ -176,7 +182,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     const baseUrl = typeof config.baseUrl === 'function' ? config.baseUrl() : config.baseUrl;
     const url = buildUrl(baseUrl, route, args);
 
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { ...args.headers, Accept: 'application/json' };
     if (config.appVersion !== undefined) headers['X-Tamal-App-Version'] = config.appVersion;
     if (access.idempotencyKey) {
       headers['Idempotency-Key'] = args.idempotencyKey ?? newIdempotencyKey();
@@ -211,6 +217,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     let status: number;
     let ok: boolean;
     let text: string;
+    let retryAfterMs: number | null;
     try {
       const doFetch = config.fetch ?? fetch;
       const response = await doFetch(url, {
@@ -220,6 +227,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         ...(body === undefined ? {} : { body }),
       });
       ({ status, ok } = response);
+      retryAfterMs = ok ? null : readRetryAfter(response.headers.get('Retry-After'), Date.now());
       text = await response.text();
     } catch (cause) {
       const code = stopped.byTimeout
@@ -238,13 +246,13 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       try {
         payload = JSON.parse(text);
       } catch (cause) {
-        throw clientError(name, 'bad_response', { status, cause });
+        throw clientError(name, 'bad_response', { status, cause, retryAfterMs });
       }
     }
     if (ok) return payload; // undefined for 204 No Content
 
     const error = readErrorBody(payload);
-    if (error === null) throw clientError(name, 'bad_response', { status });
+    if (error === null) throw clientError(name, 'bad_response', { status, retryAfterMs });
     throw new ApiError({
       operation: name,
       code: error.code,
@@ -253,6 +261,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       messageEs: error.message_es,
       details: error.details ?? [],
       requestId: error.request_id ?? null,
+      retryAfterMs,
     });
   }
 

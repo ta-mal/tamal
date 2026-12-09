@@ -114,7 +114,31 @@ async function applyOrders(
   if (incoming.length === 0) return;
   const ids = incoming.map((order) => order.id);
   const have = empty ? new Map<string, Held>() : await held(tx, 'order', ids);
+  // What the server said about an order this device sent (`outbox_flag`, for a manager): the
+  // order as it arrives now is the server's latest word on it.
+  const said = new Map(
+    (await tx.query(`SELECT id, flags FROM outbox_flag WHERE entity = 'order'`)).map((row) => [
+      String(row.id),
+      String(row.flags),
+    ]),
+  );
   for (const server of incoming) {
+    const before = said.get(server.id);
+    const flags = (server.flags ?? []).join(',');
+    if (before !== undefined && before !== flags) {
+      tx.add(
+        flags === ''
+          ? {
+              sql: `DELETE FROM outbox_flag WHERE entity = 'order' AND id = ?`,
+              params: [server.id],
+            }
+          : {
+              sql: `UPDATE outbox_flag SET flags = ? WHERE entity = 'order' AND id = ?`,
+              params: [flags, server.id],
+            },
+      );
+      tx.touch(tags.outbox);
+    }
     const mine = have.get(server.id);
     if (mine === undefined) {
       tx.add(insertOrder(server, 0), ...putPayments(server));
@@ -155,7 +179,7 @@ async function applyShifts(
   tx: Tx,
   shifts: readonly Shift[],
   report: ApplyReport,
-  { fromSnapshot, empty = false }: { fromSnapshot: boolean; empty?: boolean },
+  { empty = false }: { empty?: boolean } = {},
 ): Promise<void> {
   const incoming = lastOfEach(shifts);
   if (incoming.length === 0) return;
@@ -165,8 +189,9 @@ async function applyShifts(
     const mine = have.get(server.id);
     if (mine === undefined) {
       // A pull brings a shift from the day it is opened: everything after it follows. A
-      // snapshot brings it with part of its story already missing (see `seen_whole`).
-      tx.add(insertShift(server, 0, !fromSnapshot));
+      // snapshot brings an open shift with what it is made of (its cash movements and the
+      // orders already paid in it), so both are seen whole (see `seen_whole`).
+      tx.add(insertShift(server, 0, true));
     } else {
       if (mine.pending === null && JSON.stringify(server) === mine.doc) continue;
       const merged = mine.pending === null ? server : mergeShift(server, stored('shift', mine.doc));
@@ -226,15 +251,18 @@ function applyCatalog<K extends CatalogKind>(tx: Tx, kind: K, change: Change<K>)
  * Replaces what the device knows of its location with a snapshot.
  *
  * The catalog, the settings and the cursor are replaced whole. The working documents are not
- * wiped: a snapshot only carries the orders and shifts that are open, so
+ * wiped: a snapshot carries the orders and shifts that are open, and what the open shifts are
+ * made of (their cash movements, and the orders already paid in them: `shift_orders`), so
  * - what it brings is applied like a pull (replaced, or merged when changes are waiting);
  * - an open order or shift the device holds that the snapshot does not bring was closed or
  *   cancelled on the server while the device was away: it is removed, unless it has changes
  *   waiting, which are never dropped;
  * - what is closed stays for the day's lists, and what waits in the outbox stays untouched.
  *
- * Every shift on the device is marked as "not seen whole" from here on: between the old cursor
- * and this snapshot, payments and cash movements may have happened that no pull will bring.
+ * The open shifts of the snapshot are "seen whole": the device holds every payment and every
+ * cash movement of theirs, so its expected cash is the server's. Any other shift on the device
+ * is marked as not seen whole: between the old cursor and this snapshot, payments and cash
+ * movements of it may have happened that no pull will bring.
  *
  * A snapshot of another location than the one on the device replaces everything, and is
  * refused (`device_not_ready`) while changes of the first location are still waiting.
@@ -255,6 +283,7 @@ export function applySnapshot(core: Core, snapshot: PosSnapshot): Promise<ApplyR
         );
       }
       tx.add(
+        { sql: `DELETE FROM outbox_flag` },
         { sql: `DELETE FROM pos_payment` },
         { sql: `DELETE FROM pos_order` },
         { sql: `DELETE FROM pos_shift` },
@@ -277,7 +306,10 @@ export function applySnapshot(core: Core, snapshot: PosSnapshot): Promise<ApplyR
 
     if (!moved) {
       // Open here, nothing waiting, and not in the snapshot: no longer open on the server.
-      const stillOpen = new Set(snapshot.open_orders.map((order) => order.id));
+      // (One that was closed with a payment in an open shift comes in `shift_orders`.)
+      const stillOpen = new Set(
+        [...snapshot.open_orders, ...snapshot.shift_orders].map((order) => order.id),
+      );
       const staleOrders = await tx.query(
         `SELECT id FROM pos_order WHERE status = 'open'
             AND id NOT IN (SELECT id FROM outbox WHERE entity = 'order')`,
@@ -301,9 +333,14 @@ export function applySnapshot(core: Core, snapshot: PosSnapshot): Promise<ApplyR
       tx.add({ sql: `UPDATE pos_shift SET seen_whole = 0` });
     }
 
-    await applyShifts(tx, snapshot.open_shifts, report, { fromSnapshot: true, empty: moved });
-    await applyOrders(tx, snapshot.open_orders, report, moved);
-    await keepCounterAbove(tx, device, snapshot.open_orders);
+    const orders = [...snapshot.open_orders, ...snapshot.shift_orders];
+    await applyShifts(tx, snapshot.open_shifts, report, { empty: moved });
+    await applyOrders(tx, orders, report, moved);
+    await applyCashMovements(tx, snapshot.cash_movements, report);
+    await keepCounterAbove(tx, device, orders);
+    for (const shift of snapshot.open_shifts) {
+      tx.add({ sql: `UPDATE pos_shift SET seen_whole = 1 WHERE id = ?`, params: [shift.id] });
+    }
 
     tx.add(
       putState('location', JSON.stringify(snapshot.location)),
@@ -339,8 +376,13 @@ export function applyPull(core: Core, page: PullResponse): Promise<ApplyReport> 
       tx.add(putState('settings', JSON.stringify(changes.settings)));
       tx.touch(tags.state);
     }
+    // A new receipt header, name, time zone or day cutoff: the location, whole.
+    if (changes.location != null) {
+      tx.add(putState('location', JSON.stringify(changes.location)));
+      tx.touch(tags.state);
+    }
 
-    await applyShifts(tx, changes.shifts ?? [], report, { fromSnapshot: false });
+    await applyShifts(tx, changes.shifts ?? [], report);
     await applyOrders(tx, changes.orders ?? [], report);
     await applyCashMovements(tx, changes.cash_movements ?? [], report);
     if ((changes.orders ?? []).length > 0) {

@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.2.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.3.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.2.0';
+export const API_VERSION = '0.3.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -44,8 +44,8 @@ export const OPERATION_ACCESS = {
   createIngredient: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: true },
   createLocation: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: true },
   createMenuCategory: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
-  createMenuItem: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
-  createModifierGroup: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
+  createMenuItem: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
+  createModifierGroup: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
   createPairingCode: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   createPayrollEntry: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: true },
   createProductionBatch: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: true },

@@ -193,6 +193,72 @@ describe('Idempotency-Key', () => {
   it('makes keys that are UUIDs', () => {
     expect(newIdempotencyKey()).toMatch(UUID);
   });
+
+  it('goes with the push when the caller names its batch', async () => {
+    const { api, sent } = setup([]);
+    await api.call('pushPosChanges', {
+      body: { device_id: 'd1', location_id: 'loc1', sent_at: '2026-12-01T12:00:00Z' },
+      headers: { 'Idempotency-Key': 'batch-1' },
+    });
+    expect(sent[0]?.headers.get('Idempotency-Key')).toBe('batch-1');
+  });
+});
+
+describe('more headers for one call', () => {
+  it('never replace the ones the client sets itself', async () => {
+    const { api, sent } = setup([json({}, 201)], { getToken: () => 'token-1' });
+    await api.call('createMenuCategory', {
+      body: { name: 'Postres' },
+      idempotencyKey: 'form-7',
+      headers: {
+        Authorization: 'Bearer other',
+        Accept: 'text/html',
+        'Idempotency-Key': 'mine',
+        'X-Trace': 'abc',
+      },
+    });
+    expect(sent[0]?.headers.get('Authorization')).toBe('Bearer token-1');
+    expect(sent[0]?.headers.get('Accept')).toBe('application/json');
+    expect(sent[0]?.headers.get('Idempotency-Key')).toBe('form-7');
+    expect(sent[0]?.headers.get('X-Trace')).toBe('abc');
+  });
+});
+
+describe('Retry-After', () => {
+  const busy = (header: string | null, body: unknown = 'Service Unavailable') =>
+    new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+      status: 503,
+      headers: header === null ? {} : { 'Retry-After': header },
+    });
+
+  it("is read as seconds, from an answer that is not the contract's", async () => {
+    const { api } = setup([busy('30')]);
+    const error = await failure(api.call('getMe'));
+    expect(error).toMatchObject({ code: 'bad_response', status: 503, retryAfterMs: 30_000 });
+  });
+
+  it('is read as a date, from an error of the contract', async () => {
+    const at = new Date(Date.now() + 90_000).toUTCString();
+    const body = { error: { code: 'conflict', message: 'Busy.', message_es: 'Ocupado.' } };
+    const { api } = setup([busy(at, body)]);
+    const error = await failure(api.call('getMe'));
+    expect(error.code).toBe('conflict');
+    expect(error.retryAfterMs).toBeGreaterThan(80_000);
+    expect(error.retryAfterMs).toBeLessThanOrEqual(90_000);
+  });
+
+  it('is null when the server did not say, and never negative or endless', async () => {
+    const { api } = setup([
+      busy(null),
+      busy('soon'),
+      busy('Wed, 21 Oct 2015 07:28:00 GMT'),
+      busy('999999'),
+    ]);
+    expect((await failure(api.call('getMe'))).retryAfterMs).toBeNull();
+    expect((await failure(api.call('getMe'))).retryAfterMs).toBeNull();
+    expect((await failure(api.call('getMe'))).retryAfterMs).toBe(0);
+    expect((await failure(api.call('getMe'))).retryAfterMs).toBe(60 * 60 * 1000);
+  });
 });
 
 describe('errors', () => {

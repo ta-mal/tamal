@@ -257,6 +257,250 @@ const platforms: Readonly<Record<PlatformKind, string>> = {
   web: 'Navegador',
 };
 
+// ---- The POS screens: the floor (#164) and the order (#165) --------------------------------
+// A block of its own, so other work on this file never meets it in a merge.
+
+/** "1 mesa", "3 mesas". */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const listEs = new Intl.ListFormat('es-MX', { style: 'long', type: 'conjunction' });
+const clockEs = new Intl.DateTimeFormat('es-MX', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+const pos = {
+  /** What an order is called, by where it is served. */
+  orderTitle: {
+    table: (label: string) => `Mesa ${label}`,
+    noTable: 'Sin mesa',
+    takeout: 'Para llevar',
+    counter: 'Venta rápida',
+    delivery: 'A domicilio',
+  },
+  /** Time since an order was opened: "25 min", "2 h 05". */
+  elapsed: (minutes: number) =>
+    minutes < 60
+      ? `${minutes} min`
+      : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`,
+  /** The same, said whole for a screen reader. */
+  elapsedSpoken: (minutes: number) =>
+    minutes < 60
+      ? count(minutes, 'minuto', 'minutos')
+      : `${count(Math.floor(minutes / 60), 'hora', 'horas')} ${count(minutes % 60, 'minuto', 'minutos')}`,
+  guests: (n: number) => `${n} pers.`,
+  guestsSpoken: (n: number) => count(n, 'persona', 'personas'),
+  unsent: (n: number) => `${n} sin enviar`,
+  /** In place of the waiter's name, on the orders of the person at the screen. */
+  you: 'Tú',
+  stage: {
+    free: 'Libre',
+    open: 'Abierta',
+    bill: 'Cuenta pedida',
+    paying: 'Pago parcial',
+  },
+  /** Facts side by side: "Ana · 3 pers. · 25 min". */
+  dots: (parts: readonly string[]) => parts.join(' · '),
+  /** Between how many and what: "2 × Taco al pastor". */
+  times: '×',
+  /** A note as the waiter wrote it. */
+  quoted: (text: string) => `“${text}”`,
+  /** An amount that is taken off: "−$25.00". */
+  minus: (amount: string) => `−${amount}`,
+  /** The time of day something happened: "13:42". */
+  clock: (iso: string) => clockEs.format(new Date(iso)),
+  /** What a command of the local store refused, in words for the person at the screen. */
+  errors: {
+    device_not_ready: 'Este dispositivo todavía no tiene el menú. Conéctalo una vez a internet.',
+    order_not_open: 'Esta cuenta ya está cerrada.',
+    not_found: 'Eso ya no está en este dispositivo.',
+    item_unavailable: 'Ese platillo está agotado.',
+    modifiers_required: 'Falta elegir una opción obligatoria.',
+    modifiers_too_many: 'Elegiste más opciones de las que se permiten.',
+    modifier_unavailable: 'Una de las opciones ya no se ofrece. Revisa el platillo.',
+    line_sent: 'Ese artículo ya se envió. Para quitarlo hay que cancelarlo.',
+    line_voided: 'Ese artículo ya no está en la cuenta.',
+    other: 'No se pudo guardar. Intenta de nuevo.',
+  },
+
+  floor: {
+    areas: 'Áreas',
+    allAreas: 'Todas',
+    /** Shows only the orders of the person at the screen. */
+    mine: 'Mis cuentas',
+    occupied: (occupied: number, tables: number) => ({
+      value: String(occupied),
+      rest: `de ${count(tables, 'mesa ocupada', 'mesas ocupadas')}`,
+    }),
+    due: 'por cobrar',
+    bills: (n: number) => ({ value: String(n), rest: 'con cuenta pedida' }),
+    free: (free: number, tables: number) => `${count(free, 'libre', 'libres')} de ${tables}`,
+    seats: (n: number) => count(n, 'lugar', 'lugares'),
+    orders: (n: number) => count(n, 'cuenta', 'cuentas'),
+    /** Read before a table's label by a screen reader: "Mesa 4". */
+    tableWord: 'Mesa',
+    noTables: 'Esta área no tiene mesas.',
+    noAreasTitle: 'Todavía no hay mesas',
+    noAreasBody:
+      'Las mesas se dan de alta en el menú del restaurante. Mientras, puedes vender para llevar o como venta rápida.',
+    noDataTitle: 'Aún no hay datos en este dispositivo',
+    noDataBody: 'Conéctalo una vez a internet para descargar el menú y las mesas.',
+    nothingMineTitle: 'No tienes cuentas abiertas',
+    nothingMineBody: 'Quita el filtro para ver todas las mesas.',
+    showAll: 'Ver todas',
+    elsewhere: 'Sin mesa',
+    elsewhereCount: (n: number) => count(n, 'pedido abierto', 'pedidos abiertos'),
+    elsewhereEmpty: 'No hay pedidos para llevar ni ventas rápidas abiertos.',
+    newOrder: 'Nuevo pedido',
+    takeout: 'Para llevar',
+    counter: 'Venta rápida',
+    openOrders: 'Cuentas abiertas',
+    allFreeTitle: 'Todo libre',
+    allFreeBody: 'Toca una mesa para abrir una cuenta.',
+    statDue: 'Por cobrar',
+    statTables: 'Mesas ocupadas',
+    statTablesValue: (occupied: number, tables: number) => `${occupied} / ${tables}`,
+    openTable: (label: string) => `Abrir mesa ${label}`,
+    howMany: '¿Cuántas personas?',
+    guestsLabel: 'Número de personas',
+    openWithoutGuests: 'Abrir sin indicar personas',
+    chooseOrder: (label: string) => `Cuentas de la mesa ${label}`,
+    chooseOrderHint: 'Esta mesa tiene más de una cuenta abierta. Elige cuál abrir.',
+    freed: (title: string) => `${title}: quedó libre, no tenía artículos.`,
+    discarded: (title: string) => `${title}: pedido descartado, no tenía artículos.`,
+  },
+
+  /** An order that cannot be worked on, and the way back. */
+  orderState: {
+    title: 'Cuenta',
+    backToFloor: 'Volver a mesas',
+    missingTitle: 'Esta cuenta no está en este dispositivo',
+    missingBody: 'Puede que se haya cerrado en otro dispositivo.',
+    closedTitle: 'Esta cuenta ya está cerrada',
+    closedBody: 'Se cobró o se canceló. Para verla, busca el pedido en Reportes.',
+  },
+
+  // ---- The order screen (#165): the menu ----
+  menu: {
+    label: 'Menú',
+    search: 'Buscar platillo o bebida',
+    searchLabel: 'Buscar en el menú',
+    clearSearch: 'Borrar búsqueda',
+    categories: 'Categorías',
+    /** Read out after typing: how many dishes the search left. */
+    results: (n: number) => count(n, 'resultado', 'resultados'),
+    noResultsTitle: (query: string) => `Sin resultados para “${query}”`,
+    noResultsBody: 'Revisa cómo está escrito o busca por categoría.',
+    emptyTitle: 'El menú está vacío',
+    emptyBody: 'Los platillos se dan de alta en "Menú". Aparecen aquí en cuanto se sincronizan.',
+    soldOut: 'Agotado',
+    soldOutToast: (name: string) => `${name} está agotado.`,
+    /** Under a dish that asks for a choice: "Elige tortilla y tamaño". */
+    choose: (groups: readonly string[]) =>
+      `Elige ${listEs.format(groups.map((group) => group.toLowerCase()))}`,
+    /** Under a dish whose choices can all be skipped. */
+    optional: 'Con opciones',
+    /** On a dish's button: how many of it are on the order and not sent. */
+    unsentSpoken: (n: number) => `${n} sin enviar`,
+  },
+
+  // ---- The order screen: the ticket ----
+  ticket: {
+    title: 'Cuenta',
+    /** The button of the bar under the menu on a phone, which opens the ticket. */
+    see: 'Ver cuenta',
+    pieces: (n: number) => count(n, 'artículo', 'artículos'),
+    emptyTitle: 'La cuenta está vacía',
+    emptyBody: 'Toca un platillo del menú para agregarlo.',
+    sent: 'Enviado',
+    toSend: 'Por enviar',
+    /** "2 cocina": how many lines wait for a station. */
+    forStation: (lines: number, station: string) => `${lines} ${station.toLowerCase()}`,
+    sentTo: (station: string | null, time: string) =>
+      station === null ? `Enviado ${time}` : `${station} ${time}`,
+    cancelled: (time: string) => `Cancelado ${time}`,
+    authorizedBy: (name: string) => `autorizó ${name}`,
+    wasPrepared: 'ya preparado (merma)',
+    seat: (n: number) => `Lugar ${n}`,
+    quantity: 'Cantidad',
+    oneLess: (name: string) => `Quitar uno de ${name}`,
+    oneMore: (name: string) => `Agregar uno de ${name}`,
+    edit: 'Editar',
+    editSpoken: (name: string) => `Editar ${name}`,
+    remove: (name: string) => `Quitar ${name}`,
+    removed: (name: string) => `${name} quitado. No se había enviado.`,
+    undo: 'Deshacer',
+    /** Said to a screen reader after a dish is added: how many of it the order has now. */
+    added: (qty: string, name: string) => `${qty} × ${name} en la cuenta`,
+    locked: 'Esta cuenta ya tiene pagos. No se le pueden agregar artículos.',
+    total: 'Total',
+    tax: 'IVA incluido',
+    discount: 'Descuento',
+    paid: 'Pagado',
+    due: 'Por cobrar',
+    send: 'Enviar',
+    sendCount: (n: number) => `Enviar · ${n}`,
+    pay: 'Cobrar',
+    askBill: 'Pedir cuenta',
+    discountAction: 'Descuento',
+    /** The sheet of a line a station already has. */
+    lineTitle: (qty: string, name: string) => `${qty} × ${name}`,
+    lineSubtitle: (sent: string, amount: string) => `${sent} · ${amount}`,
+    /** In a line's options: several of one modifier. */
+    modifierTimes: (qty: number, name: string) => `${qty} × ${name}`,
+    lineOptions: (name: string) => `Opciones de ${name}`,
+    repeat: 'Repetir: agregar 1 más',
+    repeatHint: 'sin enviar',
+    repeated: (name: string) => `1 × ${name} agregado, sin enviar.`,
+    lineDiscount: 'Descuento o cortesía',
+    voidLine: 'Cancelar artículo',
+    /**
+     * What each step after this screen says until it is built (`POS_CHOICES.laterSteps`): the
+     * button is where it will be, and tapping it never does nothing.
+     */
+    later: {
+      send: 'Enviar a cocina todavía no está en esta versión. Lo que agregaste ya está guardado en la cuenta.',
+      pay: 'Cobrar todavía no está en esta versión.',
+      bill: 'Pedir la cuenta todavía no está en esta versión.',
+      discount: 'Los descuentos y cortesías todavía no están en esta versión.',
+      void: 'Cancelar un artículo ya enviado todavía no está en esta versión.',
+    },
+  },
+
+  // ---- The order screen: the sheet of a dish (its options, a note, how many) ----
+  item: {
+    /** Beside a group's name: what must or may be chosen. */
+    rule: (min: number, max: number) =>
+      min === 0
+        ? `Opcional · hasta ${max}`
+        : min === max
+          ? `Obligatorio · elige ${min}`
+          : `Obligatorio · elige de ${min} a ${max}`,
+    included: 'Incluido',
+    extra: (amount: string) => `+${amount}`,
+    noteFor: (station: string | null) =>
+      station === null ? 'Nota' : `Nota para ${station.toLowerCase()}`,
+    optional: 'Opcional',
+    notePlaceholder: 'Otra indicación',
+    noteLabel: 'Nota',
+    /** Notes one tap away. Tapping one adds it to the note, tapping it again takes it off. */
+    quickNotes: ['Sin cebolla', 'Sin cilantro', 'Sin salsa', 'Bien dorado'],
+    seat: 'Lugar en la mesa',
+    seatNone: 'Sin lugar',
+    seatN: (n: number) => String(n),
+    seatSpoken: (n: number) => `Lugar ${n}`,
+    quantity: 'Cantidad',
+    less: 'Menos',
+    more: 'Más',
+    add: 'Agregar',
+    save: 'Guardar',
+    remove: 'Quitar',
+    subtitle: (price: string, station: string | null) =>
+      station === null ? price : `${price} · ${station}`,
+  },
+};
+
 export const es = {
   appName: 'Tamal',
   modules,
@@ -264,6 +508,7 @@ export const es = {
   roles,
   groups,
   platforms,
+  pos,
 
   common: {
     close: 'Cerrar',
@@ -292,11 +537,6 @@ export const es = {
     // is not news.
     syncing: 'Sincronizando…',
     syncingFirst: 'Descargando el menú y las mesas…',
-    /** Changes saved on the device that the server has not confirmed yet. */
-    pending: (count: number) =>
-      count === 1
-        ? 'Hay 1 cambio guardado en este dispositivo.'
-        : `Hay ${count} cambios guardados en este dispositivo.`,
     upgradeRequired: 'Hay que actualizar la app.',
     upgradeRequiredDetail: 'Puedes seguir vendiendo; lo de hoy se envía al actualizar.',
     notPaired: 'Este dispositivo ya no está vinculado.',
@@ -323,8 +563,202 @@ export const es = {
     entering: 'Entrando…',
     failed: (reason: string) => `No pudimos entrar. ${reason}`,
     serverHint: 'Si el servidor está en otra dirección, cámbiala en el diagnóstico.',
-    footer: 'Acceso temporal. El inicio de sesión con cuenta y con PIN llega después.',
+    footer: 'Acceso temporal. El inicio de sesión con cuenta llega después.',
     sessionEnded: 'Tu sesión terminó. Vuelve a entrar.',
+    /** On a device that is not paired: the way to make it a point of sale. */
+    pairThisDevice: 'Vincular este dispositivo',
+  },
+
+  // ---- #141: pairing a device (/vincular) ---------------------------------------------------
+  pairing: {
+    title: 'Vincula este dispositivo',
+    lead: 'Pide a quien administra el restaurante un código de 6 dígitos. Lo genera en Dispositivos, "Vincular un dispositivo".',
+    codeLabel: 'Código de vinculación',
+    codeHint: 'Son 6 dígitos y vence a los pocos minutos.',
+    nameLabel: 'Nombre de este dispositivo',
+    nameHint: 'Como lo va a reconocer tu equipo: "Caja 1", "Tablet terraza".',
+    defaultNames: { ios: 'iPad', android: 'Tablet', desktop: 'Caja', web: 'Navegador' },
+    submit: 'Vincular',
+    submitting: 'Vinculando…',
+    account: 'Soy dueño o gerente: entrar con mi cuenta',
+    lostData:
+      'Este dispositivo estaba vinculado, pero sus datos ya no están aquí (la app se instaló de nuevo). Pide un código nuevo para vincularlo otra vez.',
+    /** Shown before a code is typed, on a device that still holds changes nobody received. */
+    pendingWarning: (count: number, location: string | null) =>
+      `Este dispositivo guarda ${count === 1 ? '1 cambio' : `${count} cambios`} sin enviar${
+        location === null ? '' : ` de ${location}`
+      }. No se borran. Para enviarlos, vincúlalo a esa misma sucursal.`,
+    errors: {
+      invalidCode:
+        'Ese código no es válido. Revisa que esté bien escrito; si ya pasaron unos minutos, pide uno nuevo.',
+      usedCode: 'Ese código ya se usó. Cada código vincula un solo dispositivo: pide uno nuevo.',
+      offline:
+        'No hay conexión con el servidor, así que no se vinculó nada. Revisa el internet y vuelve a intentar con el mismo código.',
+      rateLimited: 'Demasiados intentos. Espera un minuto y vuelve a intentar.',
+      upgradeRequired: 'Hay que actualizar la app antes de vincular este dispositivo.',
+      otherLocation:
+        'Ese código es de otra sucursal, y este dispositivo guarda cambios sin enviar de la anterior. No se vinculó, para no perderlos: pide un código de la sucursal anterior.',
+      storage:
+        'El servidor aceptó el código, pero este dispositivo no pudo guardar su credencial. Pide un código nuevo e intenta otra vez.',
+      database:
+        'Este dispositivo no puede guardar datos ahora, así que no se vinculó y el código sigue sirviendo. Si la app está abierta en otra pestaña o ventana, ciérrala y vuelve a intentar.',
+      failed: 'No se pudo vincular. Intenta otra vez; si sigue igual, pide un código nuevo.',
+    },
+    // The first download, step by step.
+    preparingTitle: 'Preparando este dispositivo',
+    stepsLabel: 'Pasos para dejarlo listo',
+    stepPaired: 'Dispositivo vinculado',
+    stepPairedDetail: (name: string, prefix: string) =>
+      `${name} · sus folios empiezan con ${prefix}-`,
+    stepDownload: 'Descargar el menú, las mesas y el personal',
+    stepDownloadBusy: 'Descargando y guardando en este dispositivo…',
+    stepDownloadDone: (items: number, tables: number, staff: number) =>
+      `${items} platillos, ${tables} mesas y ${staff} personas guardados aquí.`,
+    stepReady: 'Vender, también sin internet',
+    stepDone: 'Hecho',
+    stepNow: 'En curso',
+    stepNext: 'Pendiente',
+    stepStopped: 'En pausa',
+    progressLabel: 'Descarga de los datos del restaurante',
+    waitingNetwork:
+      'Sin conexión. La descarga sigue sola en cuanto vuelva el internet: no hay que vincular de nuevo.',
+    downloadFailed:
+      'No se pudo descargar. Lo seguimos intentando; también puedes reintentar ahora.',
+    upgradeRequired: 'Hay que actualizar la app para terminar de preparar este dispositivo.',
+    otherLocation:
+      'Este dispositivo guarda cambios sin enviar de otra sucursal. Vincúlalo de nuevo a esa sucursal para enviarlos.',
+    retry: 'Reintentar la descarga',
+    readyTitle: 'Listo. Este dispositivo ya puede vender',
+    readyBody: 'Lo que se necesita para vender está guardado aquí: funciona también sin internet.',
+    continue: 'Entrar con PIN',
+    // The protected store did not answer.
+    storeErrorTitle: 'No pudimos leer la credencial de este dispositivo',
+    storeErrorBody:
+      'El almacén seguro del sistema no respondió. No se borró nada. Intenta de nuevo; si sigue igual, reinicia el dispositivo.',
+    databaseErrorTitle: 'No pudimos abrir los datos de este dispositivo',
+    databaseErrorBody:
+      'No se borró nada. Si la app está abierta en otra pestaña o ventana, ciérrala. Luego vuelve a abrir la app.',
+    // A device the server no longer knows.
+    revokedTitle: 'Este dispositivo ya no está vinculado',
+    revokedBody:
+      'Quien administra el restaurante lo desvinculó. Ya no puede vender ni sincronizar hasta que se vincule de nuevo.',
+    revokedPending: (count: number) =>
+      `${
+        count === 1
+          ? 'Hay 1 cambio guardado aquí que no se envió.'
+          : `Hay ${count} cambios guardados aquí que no se enviaron.`
+      } No se borran: se envían al vincular este dispositivo de nuevo a la misma sucursal.`,
+    revokedNothingPending: 'No quedó nada sin enviar en este dispositivo.',
+    pairAgain: 'Vincular de nuevo',
+    recheck: 'Volver a comprobar',
+    rechecking: 'Comprobando…',
+    stillRevoked: 'El servidor confirma que este dispositivo no está vinculado.',
+    recheckOffline: 'No hay conexión con el servidor. Intenta cuando vuelva.',
+    recheckUnknown: 'El servidor no respondió lo esperado. Intenta de nuevo en un momento.',
+    restored: 'Este dispositivo está vinculado otra vez.',
+  },
+
+  // ---- #141: the lock screen: who are you, and your PIN (/entrar on a paired device) --------
+  lock: {
+    whoTitle: '¿Quién eres?',
+    staffLabel: 'Personal de este dispositivo',
+    pinTitle: 'PIN',
+    pinEveryone: 'Cada quien entra con el suyo',
+    choose: 'Elige tu nombre para empezar',
+    typePin: 'Escribe tu PIN',
+    typePinEnter: 'Escribe tu PIN y toca Entrar',
+    change: 'Cambiar',
+    changeLabel: 'Cambiar de persona',
+    padLabel: 'Teclado del PIN',
+    enter: 'Entrar',
+    erase: 'Borrar',
+    eraseLabel: 'Borrar el último dígito',
+    /** For a screen reader: how many, never which. */
+    digitsTyped: (count: number) =>
+      count === 0
+        ? 'Ningún dígito escrito'
+        : count === 1
+          ? '1 dígito escrito'
+          : `${count} dígitos escritos`,
+    checking: 'Comprobando…',
+    wrong: (attemptsLeft: number) =>
+      attemptsLeft <= 0
+        ? 'PIN incorrecto.'
+        : attemptsLeft === 1
+          ? 'PIN incorrecto. Te queda 1 intento.'
+          : `PIN incorrecto. Te quedan ${attemptsLeft} intentos.`,
+    waiting: (time: string) => `Demasiados intentos. Espera ${time}.`,
+    waitSeconds: (seconds: number) => `${seconds} s`,
+    waitMinutes: (minutes: number, seconds: number) =>
+      seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} s`,
+    noPin: 'Sin PIN',
+    notAllowed: 'Ya no puedes entrar en este dispositivo. Pregúntale a tu gerente.',
+    unsupported:
+      'Este dispositivo no puede comprobar tu PIN. Actualiza la app; en un navegador, ábrela con https.',
+    deviceNotReady: 'Este dispositivo todavía no está listo para vender.',
+    failed: 'No se pudo comprobar el PIN. Intenta de nuevo.',
+    failedBefore: (count: number) =>
+      count === 1
+        ? 'Hubo 1 intento fallido con tu nombre desde la última vez que entraste.'
+        : `Hubo ${count} intentos fallidos con tu nombre desde la última vez que entraste. Si no fuiste tú, avisa a tu gerente.`,
+    footer: (device: string, location: string) =>
+      `${device} · vinculado a ${location}. El PIN funciona sin internet.`,
+    noStaffTitle: 'Nadie tiene PIN en este dispositivo',
+    noStaffBody:
+      'Quien administra el restaurante asigna los PIN en Personal. Aparecen aquí cuando el dispositivo sincroniza.',
+    /** In the account menu of a person who entered with a PIN. */
+    lockNow: 'Bloquear y cambiar de usuario',
+    pinRoleNote: 'Entraste con tu PIN. El dispositivo se bloquea solo si se queda sin uso.',
+    accountSubtitle: (role: string, device: string) => `${role} · ${device}`,
+  },
+
+  // ---- #141: the paired devices of the restaurant (/dispositivos/vinculados) ----------------
+  pairedDevices: {
+    title: 'Dispositivos vinculados',
+    listTitle: 'Dispositivos que pueden vender',
+    add: 'Vincular un dispositivo',
+    emptyTitle: 'Todavía no hay dispositivos vinculados',
+    emptyBody: 'Vincula la primera tablet o caja con un código.',
+    loadFailed: 'No se pudo cargar la lista de dispositivos.',
+    listLabel: 'Dispositivos vinculados',
+    thisDevice: 'Este dispositivo',
+    revoked: 'Desvinculado',
+    detail: (platform: string, prefix: string) => `${platform} · folios ${prefix}-`,
+    lastSeen: (when: string) => `Última conexión: ${when}`,
+    neverSeen: 'Todavía no se conecta',
+    platforms: {
+      ios: 'iPhone o iPad',
+      android: 'Android',
+      macos: 'Mac',
+      windows: 'Windows',
+      web: 'Navegador',
+    },
+    unpair: 'Desvincular',
+    unpairLabel: (name: string) => `Desvincular ${name}`,
+    unpairTitle: (name: string) => `¿Desvincular ${name}?`,
+    unpairBody:
+      'Deja de vender y de sincronizar en cuanto se conecte a internet. Lo que tenga sin enviar se queda guardado en el dispositivo, y se envía si lo vinculas de nuevo a la misma sucursal.',
+    unpairLost:
+      'Si el dispositivo se perdió y no vuelve a conectarse, seguirá abriendo con los PIN que ya tenía: cambia los PIN de tu equipo en Personal.',
+    unpairConfirm: 'Sí, desvincular',
+    unpairing: 'Desvinculando…',
+    unpaired: (name: string) => `${name} quedó desvinculado.`,
+    unpairFailed: 'No se pudo desvincular. Intenta de nuevo.',
+    keep: 'No, dejarlo',
+    codeTitle: 'Código para vincular',
+    codeLocation: 'Sucursal del dispositivo',
+    codeLead: 'Escríbelo en el dispositivo nuevo, en la pantalla "Vincula este dispositivo".',
+    codeLabel: 'Código',
+    /** Read by a screen reader digit by digit. */
+    codeSpoken: (code: string) => code.split('').join(' '),
+    codeExpires: (time: string) => `Vence en ${time}.`,
+    codeExpired: 'Este código ya venció.',
+    codeOnce: 'Sirve una sola vez y para un solo dispositivo. No lo mandes por mensaje.',
+    generating: 'Generando el código…',
+    newCode: 'Generar otro código',
+    generate: 'Generar código',
+    codeFailed: 'No se pudo generar el código. Intenta de nuevo.',
+    done: 'Listo',
   },
 
   states: {
@@ -352,6 +786,116 @@ export const es = {
     chooseBody: 'Cada una dice lo que va a tener.',
     accessTitle: 'Tu acceso',
     accessLead: (role: string) => `Con el rol de ${role}, aquí puedes:`,
+  },
+
+  // ---- What this device still has to send to the server (#143) -----------------------------
+  outbox: {
+    /** The button in every screen's header. Short: it shares the bar with the title. */
+    chip: {
+      sent: 'Todo enviado',
+      waiting: (count: number) => `${count} por enviar`,
+      attention: 'Revisar envíos',
+    },
+    /**
+     * The button's name for a screen reader, which has no cloud to look at: a word of context
+     * and then exactly what the button shows.
+     */
+    chipLabel: {
+      sent: 'Envíos al servidor: Todo enviado',
+      waiting: (count: number) => `Envíos al servidor: ${count} por enviar`,
+      attention: 'Envíos al servidor: Revisar envíos',
+    },
+    count: (count: number) => (count === 1 ? '1 cambio por enviar' : `${count} cambios por enviar`),
+    /** `since` is `ago(...)`: "hace 12 min". */
+    oldest: (since: string) => `El más antiguo es de ${since}.`,
+    ago(ms: number): string {
+      const minutes = Math.floor(ms / 60_000);
+      if (minutes < 1) return 'hace un momento';
+      if (minutes < 60) return `hace ${minutes} min`;
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return `hace ${hours} h`;
+      const days = Math.floor(hours / 24);
+      return days === 1 ? 'hace 1 día' : `hace ${days} días`;
+    },
+    /** In the connection bar, after "Sin conexión." */
+    savedHere: (count: number, since: string) =>
+      count === 1
+        ? `1 cambio guardado en este dispositivo, de ${since}.`
+        : `${count} cambios guardados en este dispositivo; el más antiguo, de ${since}.`,
+    see: 'Ver',
+    sending: (count: number) => (count === 1 ? 'Enviando 1 cambio…' : `Enviando ${count} cambios…`),
+    allSent: 'Todo enviado.',
+    retrying: 'Se vuelve a intentar solo.',
+    /** The red bar: something a person has to look at. */
+    refusedBar: (count: number) =>
+      count === 1 ? '1 cambio no se pudo enviar.' : `${count} cambios no se pudieron enviar.`,
+    refusedBarDetail: 'Sigue guardado en este dispositivo.',
+    staleBar: 'Hay cambios sin enviar desde hace más de un día.',
+    staleBadge: 'Más de un día sin enviar',
+    signInBar: 'Hay que iniciar sesión de nuevo para enviar lo de este dispositivo.',
+    updateBar: 'Hay que actualizar la app para enviar lo de este dispositivo.',
+
+    sheetTitle: 'Envíos al servidor',
+    sheetSubtitle: 'Lo que se vendió en este dispositivo',
+    sentTitle: 'Todo enviado',
+    sentDetail: 'Lo que se hizo en este dispositivo ya está en el servidor.',
+    lastSync: (time: string) => `Última sincronización: ${time}`,
+    /** What "all sent" allows, on each kind of device. */
+    safe: {
+      suspended: 'Ya puedes cerrar la app o apagar la pantalla.',
+      throttled: 'Ya puedes cerrar esta pestaña.',
+      continues: 'Ya puedes cerrar la app.',
+    },
+    reason: {
+      going: 'Se están enviando.',
+      offline: 'No hay conexión. Se envían solos en cuanto vuelva.',
+      unreachable: 'El servidor no responde. Se vuelve a intentar solo.',
+      busy: 'El servidor pidió esperar un momento. Se vuelve a intentar solo.',
+      failed: 'El último envío falló. Se vuelve a intentar solo.',
+      signIn: 'Hay que iniciar sesión de nuevo para enviarlos.',
+      update: 'Hay que actualizar la app para enviarlos.',
+    },
+    retryIn: (seconds: number) =>
+      seconds < 60
+        ? `Siguiente intento en ${seconds} s.`
+        : `Siguiente intento en ${Math.ceil(seconds / 60)} min.`,
+    notLost: 'Nada se pierde: todo está guardado en este dispositivo.',
+    /** What a person must do while something waits, on each kind of device. */
+    keepOpen: {
+      suspended:
+        'Deja la app abierta y en pantalla hasta ver «Todo enviado». Con la pantalla apagada o en otra app, no se envía nada.',
+      throttled: 'Deja esta pestaña abierta hasta ver «Todo enviado».',
+      continues: 'Puedes minimizar la ventana, pero no cierres la app hasta ver «Todo enviado».',
+    },
+    sendNow: 'Enviar ahora',
+    sendingNow: 'Enviando…',
+    waitingTitle: 'Por enviar',
+    refusedTitle: 'No se pudieron enviar',
+    refusedLead:
+      'El servidor no los aceptó. Siguen guardados aquí y no detienen lo demás. Avisa a soporte.',
+    refusedDetail: 'Detalle para soporte',
+    retryRefused: 'Intentar de nuevo',
+    flaggedTitle: 'Para revisar',
+    flaggedLead: 'Se guardaron en el servidor con estas observaciones.',
+    andMore: (count: number) => (count === 1 ? 'y 1 más' : `y ${count} más`),
+    entity: {
+      order: (folio: string | null) => (folio === null ? 'Cuenta' : `Cuenta ${folio}`),
+      shift: 'Turno de caja',
+      cash_movement: 'Movimiento de caja',
+    },
+    attempts: (count: number) => (count === 1 ? '1 intento' : `${count} intentos`),
+    flags: {
+      totals_mismatch:
+        'Los importes del dispositivo no coincidían con los del servidor. Se guardaron los del servidor.',
+      unknown_menu_item: 'Tiene un platillo que ya no está en el menú.',
+      unknown_staff: 'La registró alguien que ya no está en el personal.',
+      permission_missing: 'Tiene una cancelación, un descuento o una reapertura sin autorización.',
+      business_date_adjusted: 'Su fecha de operación se ajustó al corte del restaurante.',
+      shift_closed: 'Llegó un pago de un turno de caja que ya estaba cerrado.',
+      clock_skew: 'El reloj del dispositivo estaba desfasado.',
+      duplicate_folio: 'Otra cuenta tiene el mismo folio ese día.',
+      sync_conflict: 'Dos dispositivos la cambiaron a la vez. Revisa sus pagos y totales.',
+    },
   },
 
   // ---- Printing: the jobs, wherever a person is in the app (#167) --------------------------
@@ -613,6 +1157,9 @@ export const es = {
   settings: {
     title: 'Ajustes de la prueba',
     apiUrl: 'Servidor (URL del API)',
+    /** #141: why the address cannot be changed on a paired device. */
+    apiUrlPaired:
+      'Este dispositivo está vinculado con este servidor. Para cambiarlo hay que desvincularlo.',
     printer: 'Impresora (IP o IP:puerto)',
     printerHint: 'Ejemplo: 192.168.1.50 — el puerto 9100 es el normal',
     paper: 'Papel',
@@ -640,6 +1187,24 @@ export const es = {
     /** `id` is the start of the device's id; `prefix` starts its folios. */
     deviceValue: (id: string, prefix: string | null) =>
       prefix === null ? `${id} · sin vincular` : `${id} · folios ${prefix}-`,
+    // #141: the pairing of this device, and where its credential is kept.
+    pairing: 'Vinculación',
+    pairingValue: (state: 'paired' | 'revoked' | 'unpaired' | 'unavailable', store: string) =>
+      `${
+        {
+          paired: 'Vinculado',
+          revoked: 'Desvinculado por el servidor',
+          unpaired: 'Sin vincular',
+          unavailable: 'No se pudo leer',
+        }[state]
+      } · credencial en ${store}`,
+    secretStores: {
+      keychain: 'el Llavero de iOS',
+      keystore: 'el Keystore de Android',
+      credentialStore: 'el almacén de credenciales del sistema',
+      browserEncrypted: 'el navegador, cifrada (no es un almacén protegido)',
+      browserPlain: 'el navegador, sin cifrar',
+    },
     catalog: 'Catálogo',
     catalogValue: (items: number, tables: number, staff: number) =>
       `${items} platillos · ${tables} mesas · ${staff} personas`,

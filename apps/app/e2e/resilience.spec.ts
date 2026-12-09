@@ -32,10 +32,22 @@ test.describe('the connection bar', () => {
     await signInAs(page, 'owner');
     await inStep;
     await page.route(/\/v1\//, (route) => route.abort());
-    // The app comes back to the front (a tablet waking up): it checks the server.
+    // The app comes back to the front (a tablet waking up): it checks the server, and the
+    // device starts a pull. The pull reads the local database before it asks, so it can leave
+    // a moment after the check has already failed. It has to fail too before the server
+    // "comes back": a pull still on its way would bring the connection back by itself, and
+    // there would be nothing left to retry. (Seen in CI once the floor, which reads the same
+    // database, was the screen an owner lands on.)
+    const pullFailed = page
+      .waitForEvent('requestfailed', (request) => request.url().includes('/v1/pos/sync/pull'))
+      // Never happened, and the page is gone: that was the other answer below.
+      .catch(() => null);
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     const bar = page.locator('.conn');
     await expect(bar).toContainText(es.connection.serverUnreachable);
+    // Or no pull at all, when the device already knew: half a second is long for it to start
+    // one, and short of the two seconds after which the app asks again by itself.
+    await Promise.race([pullFailed, page.waitForTimeout(500)]);
 
     await page.unroute(/\/v1\//);
     await bar.getByRole('button', { name: es.connection.retry }).click();

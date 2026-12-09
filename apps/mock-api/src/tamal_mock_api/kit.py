@@ -93,11 +93,13 @@ def crud(
     write: Permission,
     what_es: str,
     can_delete: bool = True,
+    changed: Callable[[Any], None] | None = None,
 ) -> None:
     """Register list, create, read, update and archive for one resource.
 
     The mock answers from the demo restaurant and stores nothing: a create echoes what it
-    would have saved, an update returns the demo row with the change applied.
+    would have saved, an update returns the demo row with the change applied. `changed` is
+    for the few resources the mock does remember: it is given the updated row.
     """
     label = noun.replace("_", " ")
 
@@ -140,7 +142,10 @@ def crud(
         **perm(write),
     )
     def update_(id: UUID, body: update) -> resource:  # type: ignore[valid-type]
-        return patched(find(items(), id, what_es), body)
+        row = patched(find(items(), id, what_es), body)
+        if changed is not None:
+            changed(row)
+        return row
 
     if can_delete:
 

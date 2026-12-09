@@ -9,8 +9,10 @@ import type { SessionUser } from '../session/types';
 import { es } from '../strings';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { ErrorState, LoadingState } from '../ui/States';
+import { ToastSlot } from '../ui/ToastSlot';
 import { ConnectionBanner } from './ConnectionBanner';
 import { Navigation } from './Navigation';
+import { OutboxSheet } from './OutboxStatus';
 
 /**
  * Says the name of the new screen to a screen reader after a navigation. A web page that
@@ -69,6 +71,8 @@ function Frame({ user }: { user: SessionUser }) {
         <ConnectionBanner />
         {/* A ticket that did not print is said here, on every screen (printing/PrintJobs.tsx). */}
         <PrintAttention />
+        {/* What waits to reach the server, and why: the list behind the header's button (#143). */}
+        <OutboxSheet />
         <main id="contenido" ref={main} tabIndex={-1} className="screen">
           {/* One broken screen leaves the navigation standing; going elsewhere clears it. */}
           <ErrorBoundary
@@ -97,6 +101,8 @@ function Frame({ user }: { user: SessionUser }) {
             </Suspense>
           </ErrorBoundary>
         </main>
+        {/* Messages appear at the bottom of the screen's area, clear of the navigation. */}
+        <ToastSlot of="frame" />
       </div>
       <RouteAnnouncer />
     </div>

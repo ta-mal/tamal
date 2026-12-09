@@ -1,6 +1,7 @@
-//! The desktop shell: a window around the web app, plus the two things a web page cannot do
-//! on its own, talking to a printer over a socket and keeping a real SQLite file. The work is
-//! in the `tamal-native` crate; this file only exposes it to the web app as commands.
+//! The desktop shell: a window around the web app, plus the things a web page cannot do on its
+//! own: talking to a printer over a socket, keeping a real SQLite file and keeping a secret in
+//! the system's credential store. The work is in the `tamal-native` crate; this file only
+//! exposes it to the web app as commands.
 //!
 //! Every command is `async` so a slow printer or disk never freezes the window.
 
@@ -11,6 +12,7 @@ use serde_json::Value;
 use tamal_native::connection::{Connections, PrinterError};
 use tamal_native::db::{self, Connection, Row, Statement};
 use tamal_native::printer;
+use tamal_native::secrets::{Secrets, SystemStore};
 use tauri::{Manager, State};
 
 /// The one connection to the local database, shared by every command.
@@ -92,6 +94,26 @@ fn db_batch(state: State<'_, Db>, statements: Vec<Statement>) -> Result<(), Stri
     db::batch(&mut connection, &statements)
 }
 
+/// The system's credential store (the login Keychain, the Credential Manager), where the
+/// device credential of a paired POS is kept. `null` means "there is none"; an error means
+/// the store could not be read, which the app never treats as "not paired".
+type SecretStore = Secrets<SystemStore>;
+
+#[tauri::command(async)]
+fn secret_get(state: State<'_, SecretStore>, key: String) -> Result<Option<String>, String> {
+    state.get(&key)
+}
+
+#[tauri::command(async)]
+fn secret_set(state: State<'_, SecretStore>, key: String, value: String) -> Result<(), String> {
+    state.set(&key, &value)
+}
+
+#[tauri::command(async)]
+fn secret_remove(state: State<'_, SecretStore>, key: String) -> Result<(), String> {
+    state.remove(&key)
+}
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -100,6 +122,9 @@ pub fn run() {
             let connection = db::open(&dir.join("tamal.db"))?;
             app.manage(Db(Mutex::new(connection)));
             app.manage(Connections::new());
+            // One group of credentials per app: its identifier (`tauri.conf.json`).
+            let service = app.config().identifier.clone();
+            app.manage(Secrets::new(SystemStore::new(&service)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -110,7 +135,10 @@ pub fn run() {
             printer_close,
             db_version,
             db_query,
-            db_batch
+            db_batch,
+            secret_get,
+            secret_set,
+            secret_remove
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tamal desktop shell");

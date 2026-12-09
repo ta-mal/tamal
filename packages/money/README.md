@@ -28,7 +28,8 @@ not changed. Keep the result; the screens only read it.
 
 **A screen never does money arithmetic.** No `+`, `*`, `/` or `%` on an amount, a quantity, a
 percentage or a rate, in any component, hook or selector: not a subtotal, not "what is left to
-pay", not a tip suggestion. If the number is not in the computed order, it belongs in this
+pay", not a tip suggestion (`tipSuggestions` gives those), not the amount before a discount
+(`totals.gross` has it). If the number is not in the computed order, it belongs in this
 package, with a test, and in `money.py` if the server needs it too. Turning centavos into text
 (`$28.00`) is formatting, not arithmetic, and has one place of its own.
 
@@ -54,6 +55,7 @@ Same names as `money.py`, in camelCase.
 | `splitEvenly(total, parts)` | Equal parts; the first ones take the leftover centavos. |
 | `allocate(total, weights)` | Shares in proportion, by largest remainder; ties to the earlier one. |
 | `checkStatus(totals)` | `paid` when something was paid and nothing is due. |
+| `tipSuggestions(total, percents)` | The tip each percent suggests on a total, rounded half up (`PosSettings.tip_presets_pct`). |
 | `expectedCash({ openingFloat, cashPayments, cashIn, cashOut, withdrawals, corrections })` | What should be in the drawer. |
 | `roundHalfUp(value)` | A decimal string to the nearest integer; a half goes away from zero. |
 
@@ -82,6 +84,11 @@ when it goes out, checked both times. Nothing in between can overflow.
 | Tax rate | ten-thousandths | from 0 to 9.9999, 4 decimals | `MoneyError` |
 | Unit price with its modifiers | integer | ±(2^53 - 1) centavos | `MoneyError` |
 | Count (times a modifier is taken, number of a check) | integer | 1 to 9,999 | `MoneyError` |
+| Bills counted of one denomination | integer | 0 to 9,999 | `MoneyError` |
+| Tip percent | ten-thousandths | from 0 to 999.9999, 4 decimals | `MoneyError` |
+
+The gross of an order (its total plus its discount) is money too: lines that do not fit
+together before the discount are refused, whatever the discount leaves of them.
 
 These are the limits of the contract (`MONEY_LIMITS`; contract sections 1 and 4), and the
 server's models enforce the same ones: nothing is ever rounded to fit, and what one side

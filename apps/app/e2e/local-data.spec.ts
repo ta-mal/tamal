@@ -2,7 +2,7 @@ import type { Order, PosSnapshot } from '@tamal/api-client';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { API_URL } from '../playwright.config';
 import { es, formatCentavos } from '../src/strings';
-import { expect, navigation, signInAs, SIZES, test } from './fixtures';
+import { expect, signInAs, SIZES, test } from './fixtures';
 
 /**
  * The local database in a real browser (SQLite in WebAssembly, stored by the browser), through
@@ -135,7 +135,7 @@ test.describe('orders on the device', () => {
     await expect(fact(page, es.local.pending)).toHaveText('0');
   });
 
-  test('a test order goes through the write layer: saved, totalled, and waiting to be sent', async ({
+  test('a test order goes through the write layer: saved, totalled, and sent to the server', async ({
     page,
     request,
   }) => {
@@ -151,8 +151,9 @@ test.describe('orders on the device', () => {
     // The total is the order's own, computed by the money rules as the server will.
     await expect(page.locator('.diag-order-total strong')).not.toHaveText(formatCentavos(0));
     await expect(page.getByText(/Último toque guardado en \d+ ms/)).toBeVisible();
+    // Saved on the device first; the push loop takes it from there, in a moment.
     await openLocalPanel(page);
-    await expect(fact(page, es.local.pending)).toHaveText('1');
+    await expect(fact(page, es.local.pending)).toHaveText('0', { timeout: 15_000 });
 
     // It survives a reload: the order is on the device, not in the page.
     if (!(await page.getByText(es.notPersistent).isVisible())) {
@@ -207,12 +208,14 @@ test.describe('the database file', () => {
     await expect(again.locator('.diag-item').first()).toBeVisible();
     await openLocalPanel(again);
     await again.getByRole('button', { name: es.local.check }).click();
-    await expect(
-      again.getByText(/^Base de datos íntegra: \d+ pedidos, \d+ por enviar\.$/),
-    ).toBeVisible({ timeout: 15_000 });
-    // What was saved before the crash is there: the orders of the test, waiting to be sent.
-    const pending = Number(await fact(again, es.local.pending).innerText());
-    expect(pending).toBeGreaterThan(0);
+    const whole = again.getByText(/^Base de datos íntegra: \d+ pedidos, \d+ por enviar\.$/);
+    await expect(whole).toBeVisible({ timeout: 15_000 });
+    // What was saved before the crash is there: the orders of the test. The push loop was
+    // sending them as they were made, so few or none may still be waiting; whatever is,
+    // goes now (e2e/outbox.spec.ts kills the page in the middle of a push).
+    const orders = Number(/: (\d+) pedidos/.exec(await whole.innerText())?.[1]);
+    expect(orders).toBeGreaterThan(0);
+    await expect(fact(again, es.local.pending)).toHaveText('0', { timeout: 30_000 });
   });
 });
 
@@ -233,26 +236,7 @@ test.describe('the connection bar and the data on the device', () => {
     await expect(bar).toHaveCount(0);
   });
 
-  test('with no network, says how many changes are saved on the device', async ({
-    page,
-    context,
-  }) => {
-    await signInAs(page, 'waiter');
-    await navigation(page)
-      .getByRole('button', { name: /^Cuenta de/ })
-      .click();
-    await page.getByRole('link', { name: es.account.diagnostics }).click();
-    await expect(page.getByText(es.status.upToDate)).toBeVisible();
-    await page.locator('.diag-item:not([disabled])').first().click();
-    await expect(page.locator('.diag-order-lines li')).toHaveCount(1);
-    await page.getByRole('link', { name: es.common.back }).click();
-
-    const bar = page.locator('.conn');
-    await expect(bar).toHaveCount(0);
-    await context.setOffline(true);
-    await expect(bar).toContainText(es.connection.offline);
-    await expect(bar).toContainText(es.connection.pending(1));
-  });
+  // What the bar says of the changes that wait to be sent: e2e/outbox.spec.ts.
 
   test('a person who does not sell never opens the database', async ({ page }) => {
     const sqlite: string[] = [];

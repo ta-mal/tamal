@@ -14,6 +14,7 @@ import {
   addLine,
   addPayment,
   assignTo,
+  cancelIfEmpty,
   cancelOrder,
   cashCorrection,
   cashMovement,
@@ -22,6 +23,7 @@ import {
   closeShift,
   type CorrectionInput,
   type DiscountInput,
+  type LineInput,
   moveLines,
   type MoveTarget,
   moveToTable,
@@ -30,7 +32,10 @@ import {
   PosError,
   type Reason,
   recordPrint,
+  recordTicket,
+  removeLine,
   reopenOrder,
+  replaceLine,
   reversePayment,
   sendLines,
   setChannel,
@@ -39,6 +44,7 @@ import {
   setOrderDiscount,
   setOrderNote,
   splitEqually,
+  type TicketEvent,
   unsplit,
   type VoidLine,
   voidLine,
@@ -82,6 +88,14 @@ export interface PosCommands {
   // Orders
   openOrder(input: OpenOrderInput): Promise<Order>;
   addLine(orderId: string, input: AddLineInput): Promise<Order>;
+  /**
+   * Puts another line in the place of one that was not sent: a new quantity, other options,
+   * another note or seat. One step: the order never shows both lines, or neither.
+   */
+  replaceLine(orderId: string, lineId: string, input: AddLineInput): Promise<Order>;
+  /** Takes a line that was not sent off the order. No reason, no manager: nobody made it. */
+  removeLine(orderId: string, lineId: string): Promise<Order>;
+  /** Cancels a line a station received, with a reason. An unsent line: `removeLine`. */
   voidLine(orderId: string, lineId: string, input: VoidLine): Promise<Order>;
   /** Marks lines as sent to their station. Left out: every line not sent yet. */
   sendLines(orderId: string, lineIds?: readonly string[]): Promise<Order>;
@@ -100,11 +114,26 @@ export interface PosCommands {
   reversePayment(orderId: string, paymentId: string, reason: Reason): Promise<Order>;
   closeOrder(orderId: string): Promise<Order>;
   cancelOrder(orderId: string, reason: Reason): Promise<Order>;
+  /**
+   * Cancels an order nothing came of (no payment, nothing on it, nothing ever sent); any
+   * other order comes back as it is. Decided on the saved document, after every tap before it.
+   */
+  cancelIfEmpty(orderId: string, reason: Reason): Promise<Order>;
   reopenOrder(orderId: string, reason: Reason): Promise<Order>;
   recordPrint(
     orderId: string,
     kind: 'precheck_printed' | 'receipt_printed',
     checkId?: string,
+  ): Promise<Order>;
+  /**
+   * What happened to a ticket on its way to paper: it did not come out, it came out of
+   * another printer, or a copy was printed (contract section 5.6). On an order in any status.
+   * The printing service calls it (`printing/trail.ts`); a screen has no reason to.
+   */
+  recordTicket(
+    orderId: string,
+    kind: 'print_failed' | 'print_rerouted' | 'reprinted',
+    what: TicketEvent,
   ): Promise<Order>;
 
   // Cash
@@ -136,6 +165,12 @@ export interface AddLineInput {
   seat?: number | null;
   /** Left out: the first check of the split. */
   checkId?: string;
+  /**
+   * Join the unsent lines that are the same thing (dish, price, options, note, seat, check)
+   * into one line with the quantities added up. Decided inside the command, on the document
+   * as it is on the disk, so fast taps on one dish count every tap.
+   */
+  merge?: boolean;
 }
 
 export interface AddPaymentInput {
@@ -235,6 +270,24 @@ async function modifierGroups(tx: Tx, ids: readonly string[]): Promise<ModifierG
   return rows.map((row) => stored('modifier_groups', row.doc));
 }
 
+/** What a screen chose, with the dish and its groups as the menu on the device has them now. */
+async function lineInput(tx: Tx, input: AddLineInput): Promise<LineInput> {
+  const item = await catalogItem(tx, 'menu_items', input.menuItemId);
+  if (item === null) {
+    throw new PosError('not_found', `dish ${input.menuItemId} is not on this device`);
+  }
+  return {
+    item,
+    groups: await modifierGroups(tx, item.modifier_group_ids ?? []),
+    ...(input.options === undefined ? {} : { options: input.options }),
+    ...(input.qty === undefined ? {} : { qty: input.qty }),
+    note: input.note ?? null,
+    seat: input.seat ?? null,
+    ...(input.checkId === undefined ? {} : { checkId: input.checkId }),
+    ...(input.merge === undefined ? {} : { merge: input.merge }),
+  };
+}
+
 // The commands ---------------------------------------------------------------------------------
 
 /** The device's identity as last read from the database: it is asked on every command. */
@@ -294,26 +347,17 @@ export function createCommands(core: Core, staffId: string, memo: DeviceMemo): P
       }),
 
     addLine: (orderId, input) =>
-      onOrder(orderId, async (order, actor, tx) => {
-        const item = await catalogItem(tx, 'menu_items', input.menuItemId);
-        if (item === null) {
-          throw new PosError('not_found', `dish ${input.menuItemId} is not on this device`);
-        }
-        const groups = await modifierGroups(tx, item.modifier_group_ids ?? []);
-        return addLine(
-          order,
-          {
-            item,
-            groups,
-            ...(input.options === undefined ? {} : { options: input.options }),
-            ...(input.qty === undefined ? {} : { qty: input.qty }),
-            note: input.note ?? null,
-            seat: input.seat ?? null,
-            ...(input.checkId === undefined ? {} : { checkId: input.checkId }),
-          },
-          actor,
-        );
-      }),
+      onOrder(orderId, async (order, actor, tx) =>
+        addLine(order, await lineInput(tx, input), actor),
+      ),
+
+    replaceLine: (orderId, lineId, input) =>
+      onOrder(orderId, async (order, actor, tx) =>
+        replaceLine(order, lineId, await lineInput(tx, input), actor),
+      ),
+
+    removeLine: (orderId, lineId) =>
+      onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
 
     voidLine: (orderId, lineId, input) =>
       onOrder(orderId, (order, actor) => voidLine(order, lineId, input, actor)),
@@ -382,11 +426,17 @@ export function createCommands(core: Core, staffId: string, memo: DeviceMemo): P
     cancelOrder: (orderId, reason) =>
       onOrder(orderId, (order, actor) => cancelOrder(order, reason, actor)),
 
+    cancelIfEmpty: (orderId, reason) =>
+      onOrder(orderId, (order, actor) => cancelIfEmpty(order, reason, actor)),
+
     reopenOrder: (orderId, reason) =>
       onOrder(orderId, (order, actor) => reopenOrder(order, reason, actor)),
 
     recordPrint: (orderId, kind, checkId) =>
       onOrder(orderId, (order, actor) => recordPrint(order, kind, actor, checkId)),
+
+    recordTicket: (orderId, kind, what) =>
+      onOrder(orderId, (order, actor) => recordTicket(order, kind, what, actor)),
 
     openShift: (input) =>
       change(async (tx, actor) => {

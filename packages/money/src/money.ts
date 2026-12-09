@@ -18,6 +18,9 @@
  * 7. Tips are not sales: they are summed apart and never taxed.
  * 8. A check is paid when it has a live payment and nothing is due. Its status is computed,
  *    like its amounts.
+ * 9. The gross of a check or an order is its total plus its discount: what it would cost with
+ *    no discount.
+ * 10. A suggested tip is a percent of the total (with IVA, after discounts), rounded half up.
  *
  * What Python gets from its models, this file checks by hand (the `read...` functions): a
  * fact the server would refuse throws a `MoneyError` here, so a wrong amount is never computed
@@ -243,6 +246,7 @@ function lineAmounts(amounts: Amounts): LineAmounts {
 
 function totalsOf(total: bigint, tax: bigint, discount: bigint, paid: bigint, tip: bigint): Totals {
   return {
+    gross: carried(total + discount, 'gross', 0n) as Centavos,
     subtotal: carried(total - tax, 'subtotal', 0n) as Centavos,
     discount: carried(discount, 'discount', 0n) as Centavos,
     tax: carried(tax, 'tax', 0n) as Centavos,
@@ -430,7 +434,7 @@ export function computeOrder(order: Order): Order {
 }
 
 const AMOUNTS = ['gross', 'discount', 'net', 'tax'] as const;
-const TOTALS = ['subtotal', 'discount', 'tax', 'total', 'tip', 'paid', 'due'] as const;
+const TOTALS = ['gross', 'subtotal', 'discount', 'tax', 'total', 'tip', 'paid', 'due'] as const;
 
 function sameTotals(a: Totals, b: Totals | undefined): boolean {
   return b !== undefined && TOTALS.every((key) => a[key] === b[key]);
@@ -451,6 +455,31 @@ export function totalsMatch(order: Order): boolean {
     fresh.checks.every((check, i) => sameTotals(check.totals, order.checks[i]?.totals)) &&
     (fresh.lines ?? []).every((line, i) => sameAmounts(line.amounts, order.lines?.[i]?.amounts))
   );
+}
+
+/** One suggested tip: the percent it was asked for, and what it comes to. */
+export interface TipSuggestion {
+  percent: DecimalString;
+  amount: Centavos;
+}
+
+/**
+ * The tip each percent suggests for a check or an order: that percent of its `total` (with
+ * IVA, after discounts), rounded half up. In the order of `percents`
+ * (`PosSettings.tip_presets_pct`). A `MoneyError` for a negative percent, or a total or a tip
+ * the contract cannot carry.
+ */
+export function tipSuggestions(
+  total: Centavos,
+  percents: readonly DecimalString[],
+): TipSuggestion[] {
+  const base = integer(total, 'total', 0n);
+  return percents.map((percent) => {
+    const exact = scaled(percent, MONEY_LIMITS.percent, 'tip percent');
+    if (exact < 0n) throw new MoneyError('a tip percent cannot be negative');
+    const tip = divideHalfUp(base * exact, HUNDRED_PERCENT);
+    return { percent, amount: carried(tip, 'the tip', 0n) as Centavos };
+  });
 }
 
 /** The amounts of a cash shift, all in centavos. */

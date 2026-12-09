@@ -11,8 +11,10 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from tamal_contracts import pos as p
 from tamal_contracts.common import Cents, Page, Pct, Qty, Rate
+from tamal_contracts.identity import ReceiptHeader
 from tamal_contracts.inventory import CountLineInput, QtyInUnit
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role, permissions_of
+from tamal_contracts.sync import PosSnapshot, PullChanges, PullResponse, PushResponse
 
 QTY = TypeAdapter(Qty)
 RATE = TypeAdapter(Rate)
@@ -252,6 +254,78 @@ def test_the_clocks_of_an_order_start_empty() -> None:
         "split",
     }
     assert set(p.LineChangedAt.model_fields) == {"check", "discount"}
+
+
+def test_the_whole_numbers_of_a_pos_document_stop_at_9999() -> None:
+    """Seats, guests, equal parts, reopenings and bills counted are not money, and no
+    restaurant comes near 9,999 of any of them. Like check numbers and modifier quantities,
+    they are integers and nothing else."""
+    document = order([line(1, 1000)]).model_dump()
+    line_ = document["lines"][0]
+    places: list[tuple[dict[str, Any], str, int]] = [
+        (document, "guests", 1),
+        (document, "reopen_count", 0),
+        (line_, "seat", 1),
+    ]
+    for holder, name, least in places:
+        for good in (least, 9999):
+            holder[name] = good
+            p.Order.model_validate(document)
+        for bad in (least - 1, 10000, 2.0, "3", True):
+            holder[name] = bad
+            with pytest.raises(ValidationError):
+                p.Order.model_validate(document)
+        holder[name] = least
+    p.EqualPart(part=9999, parts=9999)
+    for part, parts in ((0, 2), (1, 1), (1, 10000), (10000, 10000), (3, 2)):
+        with pytest.raises(ValidationError):
+            p.EqualPart(part=part, parts=parts)
+    p.DenominationCount(denomination=50000, count=0)
+    p.DenominationCount(denomination=50000, count=9999)
+    for bad in (-1, 10000, 1.0):
+        with pytest.raises(ValidationError):
+            p.DenominationCount.model_validate({"denomination": 50000, "count": bad})
+
+
+def test_a_line_carries_the_short_name_it_was_sold_with() -> None:
+    document = order([line(1, 1000)]).model_dump()
+    assert document["lines"][0]["short_name"] is None
+    document["lines"][0]["short_name"] = "PASTOR"
+    assert p.Order.model_validate(document).lines[0].short_name == "PASTOR"
+    for bad in ("", "  ", "x" * 25):
+        document["lines"][0]["short_name"] = bad
+        with pytest.raises(ValidationError):
+            p.Order.model_validate(document)
+
+
+def test_what_happens_to_a_ticket_is_an_order_event() -> None:
+    for kind in ("print_failed", "print_rerouted", "reprinted"):
+        event = p.OrderEvent(
+            id=UUID(int=1),
+            kind=p.OrderEventKind(kind),
+            at=T0,
+            by=STAFF,
+            device_id=DEVICE,
+            data={"ticket": "kitchen", "station_id": str(UUID(int=7))},
+        )
+        assert event.model_dump(mode="json")["kind"] == kind
+
+
+def test_a_push_answers_no_cursor() -> None:
+    """A device must never move its cursor with a push (section 5.5)."""
+    assert "cursor" not in PushResponse.model_fields
+    assert {"cursor", "has_more", "reset_required"} <= set(PullResponse.model_fields)
+    assert {"shift_orders", "cash_movements"} <= set(PosSnapshot.model_fields)
+    assert "location" in PullChanges.model_fields
+    assert PullChanges().location is None
+
+
+def test_a_receipt_header_has_a_trade_name_and_a_tax_regime() -> None:
+    header = ReceiptHeader(trade_name="El Güero", tax_regime="601 General de Ley")
+    assert header.model_dump()["trade_name"] == "El Güero"
+    assert ReceiptHeader().trade_name is None and ReceiptHeader().tax_regime is None
+    with pytest.raises(ValidationError):
+        ReceiptHeader(trade_name="x" * 121)
 
 
 def test_a_correction_points_at_what_it_fixes() -> None:

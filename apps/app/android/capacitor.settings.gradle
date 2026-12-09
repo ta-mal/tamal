@@ -5,5 +5,8 @@ project(':capacitor-android').projectDir = new File('../../../node_modules/.pnpm
 include ':capacitor-community-sqlite'
 project(':capacitor-community-sqlite').projectDir = new File('../../../node_modules/.pnpm/@capacitor-community+sqlite@8.1.1_@capacitor+core@8.6.3/node_modules/@capacitor-community/sqlite/android')
 
+include ':tamal-capacitor-device'
+project(':tamal-capacitor-device').projectDir = new File('../node_modules/@tamal/capacitor-device/android')
+
 include ':tamal-capacitor-printer'
 project(':tamal-capacitor-printer').projectDir = new File('../node_modules/@tamal/capacitor-printer/android')

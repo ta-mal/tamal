@@ -23,7 +23,7 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import pos as p
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import BaseUnit
-from tamal_contracts.money import compute_order, expected_cash
+from tamal_contracts.money import compute_order
 from tamal_contracts.permissions import Role, permissions_of
 from tamal_contracts.sync import PosSettings, PosSnapshot
 
@@ -97,8 +97,10 @@ LOCATION = i.Location(
     business_day_cutoff=dt.time(5, 0),
     closed_weekdays=[1],
     receipt=i.ReceiptHeader(
+        trade_name="Taquería El Güero",
         legal_name="Taquería El Güero S.A. de C.V.",
         rfc="TEG200101AAA",
+        tax_regime="601 General de Ley Personas Morales",
         address="Av. Juárez 123, Centro, Guadalajara, Jal.",
         footer="¡Gracias por su visita!",
     ),
@@ -424,7 +426,7 @@ def item_id(key: str) -> UUID:
 # Orders --------------------------------------------------------------------------------------
 
 SHIFT = uid("shift:beto")
-_ZERO = p.Totals(subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
+_ZERO = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
 _NO_AMOUNTS = p.LineAmounts(gross=0, discount=0, net=0, tax=0)
 
 
@@ -445,6 +447,7 @@ def _line(
         id=uid(f"line:{key}"),
         menu_item_id=item.id,
         name=item.name,
+        short_name=item.short_name,
         qty=D(qty),
         unit_price=item.price,
         tax_rate=item.tax_rate,
@@ -720,42 +723,6 @@ CASH_MOVEMENTS = [
 ]
 
 
-def shift_report() -> p.ShiftReport:
-    payments = [pay for pay in CLOSED_ORDER.payments if pay.reversal is None]
-    by_method = []
-    for method in p.PaymentMethod:
-        mine = [pay for pay in payments if pay.method is method]
-        if mine:
-            by_method.append(
-                p.MethodTotal(
-                    method=method,
-                    count=len(mine),
-                    amount=sum(x.amount for x in mine),
-                    tips=sum(x.tip for x in mine),
-                )
-            )
-    cash = sum(x.amount + x.tip for x in payments if x.method is p.PaymentMethod.cash)
-    return p.ShiftReport(
-        shift=OPEN_SHIFT,
-        cashier_name="Beto",
-        orders_closed=1,
-        orders_cancelled=0,
-        orders_reopened=0,
-        net_sales=CLOSED_ORDER.totals.total,
-        tax=CLOSED_ORDER.totals.tax,
-        tips=CLOSED_ORDER.totals.tip,
-        discounts=CLOSED_ORDER.totals.discount,
-        courtesies=0,
-        voids_count=1,
-        voids_amount=next(line.amounts.gross for line in OPEN_ORDER.lines if line.void is not None),
-        by_method=by_method,
-        cash_movements=CASH_MOVEMENTS,
-        expected_cash=expected_cash(
-            OPEN_SHIFT.opening_float, cash, 0, 350000, 0, corrections=315000
-        ),
-    )
-
-
 def snapshot() -> PosSnapshot:
     return PosSnapshot(
         cursor="0",
@@ -771,6 +738,8 @@ def snapshot() -> PosSnapshot:
         staff=POS_STAFF,
         open_orders=[OPEN_ORDER],
         open_shifts=[OPEN_SHIFT],
+        shift_orders=[CLOSED_ORDER],
+        cash_movements=CASH_MOVEMENTS,
     )
 
 

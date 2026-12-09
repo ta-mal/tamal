@@ -97,6 +97,7 @@ export const LINE_FIELDS = {
   id: 'fixed',
   menu_item_id: 'fixed',
   name: 'fixed',
+  short_name: 'fixed',
   qty: 'fixed',
   unit_price: 'fixed',
   tax_rate: 'fixed',

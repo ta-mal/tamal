@@ -10,11 +10,13 @@ import {
   type ErrorCode,
   type IdempotentOperation,
   type Ingredient,
+  type Location,
   type Me,
   type MenuItem,
   type MenuItemCreate,
   type OperationName,
   type Order,
+  type OrderEventKind,
   type OrderLine,
   type OrderSummary,
   type PagedOperation,
@@ -22,9 +24,12 @@ import {
   PERMISSIONS,
   type PosSnapshot,
   type PosStaff,
+  type PullResponse,
+  type PushResponse,
   type Role,
   ROLE_PERMISSIONS,
   ROLES,
+  type ShiftReport,
   type Totals,
 } from './index';
 
@@ -100,6 +105,22 @@ describe('the shapes the app is built on', () => {
     expectTypeOf<PosSnapshot['menu_items']>().toEqualTypeOf<MenuItem[]>();
     expectTypeOf<PosSnapshot['open_orders']>().toEqualTypeOf<Order[]>();
     expectTypeOf<PosSnapshot['cursor']>().toBeString();
+    // What an open shift is made of travels with it (contract 0.3).
+    expectTypeOf<PosSnapshot['shift_orders']>().toEqualTypeOf<Order[]>();
+    expectTypeOf<PosSnapshot['cash_movements']>().toEqualTypeOf<CashMovement[]>();
+  });
+
+  it('gives no cursor with a push: only a snapshot and a pull move a device', () => {
+    expectTypeOf<PushResponse>().not.toHaveProperty('cursor');
+    expectTypeOf<PullResponse['cursor']>().toBeString();
+    expectTypeOf<NonNullable<PullResponse['changes']['location']>>().toEqualTypeOf<Location>();
+  });
+
+  it('carries what a ticket prints', () => {
+    expectTypeOf<Order['totals']['gross']>().toEqualTypeOf<Centavos>();
+    expectTypeOf<'print_failed' | 'print_rerouted' | 'reprinted'>().toExtend<OrderEventKind>();
+    expectTypeOf<ShiftReport['staff_names']>().toEqualTypeOf<Record<string, string>>();
+    expectTypeOf<ShiftReport['location_name']>().toBeString();
   });
 
   it('lists every role and every permission of the contract, and no other', () => {

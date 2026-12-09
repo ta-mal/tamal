@@ -28,7 +28,7 @@ import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { checkDatabase } from './check-database.mjs';
+import { checkDatabase, ordersOnServer } from './check-database.mjs';
 
 const APP_ID = 'mx.tamal.app';
 const API = 'http://127.0.0.1:8600';
@@ -82,6 +82,9 @@ async function kill(child) {
 // one byte, 0x12 = ready) and GS r 1 after a job (are you done: one byte, 0x00).
 const jobs = [];
 const verdicts = [];
+// What the app said about the system's protected store, where the device credential of a
+// paired POS is kept (#141; `src/pairing/selfTest.ts`): one line per run of the app.
+const stores = [];
 const waiting = [];
 const printer = createServer((socket) => {
   const printed = [];
@@ -106,6 +109,7 @@ const printer = createServer((socket) => {
     // The ticket of the test order, the verdict of the conversation, or the page in between.
     if (text.includes('Folio PRUEBA')) jobs.push(job);
     else if (text.includes('CONVERSACION')) verdicts.push(text);
+    else if (text.includes('ALMACEN SEGURO')) stores.push(text);
     for (const resolve of waiting.splice(0)) resolve();
   });
 });
@@ -126,6 +130,29 @@ async function checkConversation(count, label) {
     );
   }
   console.log(`ok  ${label}: asked the printer for its state and heard it confirm the job`);
+}
+/**
+ * The app saved a value in the system's protected store and read it back, through the same
+ * native code the device credential uses. `kept`: the value of the run before this one was
+ * still there, which is the whole point of a credential.
+ */
+async function checkSecureStore(count, label, { kept, required }) {
+  const deadline = Date.now() + 60_000;
+  while (stores.length < count) {
+    const left = deadline - Date.now();
+    if (left <= 0) throw new Error(`No word about the protected store (${count}) after 60 s.`);
+    await Promise.race([new Promise((resolve) => waiting.push(resolve)), sleep(left)]);
+  }
+  // The page wraps a long line: everything from the words on, as one line of plain text.
+  const page = stores[count - 1];
+  const verdict = page
+    .slice(page.indexOf('ALMACEN SEGURO'))
+    .replace(/[^\x20-\x7e]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const ok = verdict.includes(kept ? ': ok, kept across a restart' : ': ok');
+  if (!ok && required) throw new Error(`${label}: the protected store did not work: ${verdict}`);
+  console.log(`${ok ? 'ok ' : 'note'} ${label}: ${verdict}`);
 }
 async function nextJob(count, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
@@ -173,6 +200,8 @@ async function main() {
   let app = run(binary, []);
   checkTicket(await nextJob(1, 120_000), 'online');
   await checkConversation(1, 'online');
+  // The login Keychain on a Mac, the Credential Manager on Windows.
+  await checkSecureStore(1, 'online', { kept: false, required: true });
 
   // ---- killed while writing ----
   // After the ticket and the conversation the app saves orders without pause for ten seconds.
@@ -180,7 +209,9 @@ async function main() {
   await sleep(1500 + Math.random() * 2500);
   await kill(app);
   await sleep(500);
-  checkDatabase(dbPath, snapshot);
+  // The push loop sends each change as it is saved (#143): every order made on the device is
+  // either still waiting in its outbox or already on the server. None is in neither.
+  checkDatabase(dbPath, snapshot, await ordersOnServer(API, me.locations[0].id, snapshot.cursor));
 
   // ---- offline: no server, same data, still prints ----
   await stop(api);
@@ -189,6 +220,8 @@ async function main() {
   app = run(binary, []);
   checkTicket(await nextJob(2, 120_000), 'offline');
   await checkConversation(2, 'offline');
+  // The process was killed in between: what it saved before is still in the system's store.
+  await checkSecureStore(2, 'offline', { kept: true, required: true });
   const dishes = (job) => job.toString('latin1').match(/\d+ x [^\n]+/g);
   if (JSON.stringify(dishes(jobs[0])) !== JSON.stringify(dishes(jobs[1])))
     throw new Error('The offline ticket does not list the dishes saved while online.');

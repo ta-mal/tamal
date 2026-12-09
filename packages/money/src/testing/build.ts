@@ -34,6 +34,7 @@ const zero = centavos(0);
 
 export function noTotals(): Totals {
   return {
+    gross: zero,
     subtotal: zero,
     discount: zero,
     tax: zero,

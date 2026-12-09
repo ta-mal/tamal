@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.2.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.3.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -23,6 +23,8 @@ import type {
   CreateIngredientHeaders,
   CreateLocationHeaders,
   CreateMenuCategoryHeaders,
+  CreateMenuItemHeaders,
+  CreateModifierGroupHeaders,
   CreatePayrollEntryHeaders,
   CreateProductionBatchHeaders,
   CreatePurchaseHeaders,
@@ -3451,7 +3453,7 @@ export type OperationTypes = {
     pathParams: never;
     query: never;
     body: MenuItemCreate;
-    headers: never;
+    headers: CreateMenuItemHeaders;
     response: MenuItem;
     error: ErrorResponse;
   };
@@ -3459,7 +3461,7 @@ export type OperationTypes = {
     pathParams: never;
     query: never;
     body: ModifierGroupCreate;
-    headers: never;
+    headers: CreateModifierGroupHeaders;
     response: ModifierGroup;
     error: ErrorResponse;
   };

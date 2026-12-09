@@ -220,7 +220,13 @@ a list of printers. The queue deserves better (unsynced jobs are worth more than
 preference): `PrintQueueStore` and `PrinterConfigStore` are the two small interfaces to move
 onto the local database of #142, and no screen changes when they do.
 
-**What the contract lacks** (reported, not changed):
+**What the contract lacked.** Contract v0.3 (TM-257; `03-api-contract.md`, section 5.6) closed
+items 2 to 5: the events `print_failed`, `print_rerouted` and `reprinted`
+(`recordTicket` in `@tamal/pos-documents`; writing them when a job fails or is reprinted is
+still to do), `OrderLine.short_name` (the kitchen ticket prints it, and the `shortNames` input
+is gone), `ReceiptHeader.trade_name` and `tax_regime`, `Totals.gross` (the "Importe" row above
+a discount), `tipSuggestions` in `@tamal/money`, and `ShiftReport.location_name` and
+`staff_names`. Item 1 and the place of issue are still open. The list as it was reported:
 
 1. No copy of a device's printers on the server: a replaced or re-paired tablet is set up by
    hand again, and one device cannot start from another's list. A `printers` field on

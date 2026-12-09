@@ -33,9 +33,11 @@ that already exists; it is not SQL. Section and column conventions come from
 ## 3. POS tables (owner: Guillermo)
 
 Built by TM-121 (`supabase/migrations/20261201090000_pos_enum_values.sql`,
-`20261201090100_pos_tables.sql`) and TM-246 (`20261201100000_pos_per_fact_clocks.sql`, for
-contract v0.2: `03-api-contract.md` section 5.1). This section describes what those files
-create. Where it differs from the first draft of this document, the reason is in 3.5.
+`20261201090100_pos_tables.sql`), TM-246 (`20261201100000_pos_per_fact_clocks.sql`, for
+contract v0.2: `03-api-contract.md` section 5.1) and TM-257 (`20261201110000_pos_event_kinds.sql`,
+`20261201110100_pos_contract_v0_3.sql`, for contract v0.3: sections 4, 5.5 and 5.6). This
+section describes what those files create. Where it differs from the first draft of this
+document, the reason is in 3.5.
 
 ### 3.1 Enum changes
 
@@ -47,7 +49,8 @@ create. Where it differs from the first draft of this document, the reason is in
 
 New enums: `app.station_kind (kitchen, bar, other)`, `app.order_status (open, closed,
 cancelled)`, `app.split_mode (none, by_item, equal)`, `app.check_status (open, paid)`,
-`app.order_event_kind` (the twelve values of `OrderEventKind`), `app.shift_status (open,
+`app.order_event_kind` (the fifteen values of `OrderEventKind`, with `print_failed`,
+`print_rerouted` and `reprinted` of contract v0.3), `app.shift_status (open,
 closed)`, `app.cash_movement_kind (cash_in, cash_out, withdrawal, correction)`,
 `app.device_platform (ios, android, macos, windows, web)`.
 
@@ -98,15 +101,15 @@ order's by a composite foreign key.
 
 | Table | Columns |
 |---|---|
-| `pos_order` | `location_id`, `business_date`, `folio`, `channel`, `table_id`, `table_label`, `guests`, `status`, `split_mode`, `reopen_count`, `opened_at`, `opened_by`, `assigned_to`, `device_id`, `closed_at`, `cancelled_at`, `merged_into_order_id`, `note`, `discount jsonb`, `subtotal`, `discount_total`, `tax`, `total`, `tip`, `paid`, `due` (generated: `total - paid`), `flags text[]`, `client_updated_at`, `change_seq bigint`, and the seven clocks of `Order.changed_at`: `table_changed_at` (dates `table_id` and `table_label`), `guests_changed_at`, `assigned_to_changed_at`, `note_changed_at`, `channel_changed_at`, `discount_changed_at`, `split_changed_at` (dates `split_mode`, which checks are in the split and their numbers). Index `(tenant_id, location_id, business_date, folio)`, **not unique**. |
-| `pos_check` | `order_id`, `seq`, `label`, `equal_part int`, `equal_parts int`, `in_split boolean default true`, `status app.check_status`, `fiscal_status`, the same seven total columns. Unique `(tenant_id, order_id, seq)`, deferrable so a merge can renumber. A check that a line or a payment points at cannot be deleted; one that nothing points at can. `in_split` false: the last split leaves the check out, but something still points at it. `status`, `equal_part`, `in_split` and the amounts are written by the server. |
-| `pos_order_line` | `order_id`, `check_id` (a check of the same order), `menu_item_id`, `name`, `qty`, `unit_price bigint` (centavos with IVA, as `sale_line.unit_price`), `tax_rate`, `modifiers jsonb`, `note`, `seat`, `station_id`, `created_at_device`, `created_by`, `device_id`, `sent_at`, `void_at`, `void_by`, `void_authorized_by`, `void_reason_code`, `void_note`, `void_was_prepared`, `discount jsonb`, `gross`, `discount_total`, `net`, `tax`, and the two clocks of `OrderLine.changed_at`: `check_changed_at`, `discount_changed_at`. |
+| `pos_order` | `location_id`, `business_date`, `folio`, `channel`, `table_id`, `table_label`, `guests`, `status`, `split_mode`, `reopen_count`, `opened_at`, `opened_by`, `assigned_to`, `device_id`, `closed_at`, `cancelled_at`, `merged_into_order_id`, `note`, `discount jsonb`, `subtotal`, `discount_total`, `tax`, `total`, `tip`, `paid`, `due` (generated: `total - paid`), `gross` (generated: `total + discount_total`), `flags text[]`, `client_updated_at`, `change_seq bigint` (written by the database), and the seven clocks of `Order.changed_at`: `table_changed_at` (dates `table_id` and `table_label`), `guests_changed_at`, `assigned_to_changed_at`, `note_changed_at`, `channel_changed_at`, `discount_changed_at`, `split_changed_at` (dates `split_mode`, which checks are in the split and their numbers). Index `(tenant_id, location_id, business_date, folio)`, **not unique**. |
+| `pos_check` | `order_id`, `seq`, `label`, `equal_part int`, `equal_parts int`, `in_split boolean default true`, `status app.check_status`, `fiscal_status`, the same eight total columns (six stored, `due` and `gross` generated). Unique `(tenant_id, order_id, seq)`, deferrable so a merge can renumber. A check that a line or a payment points at cannot be deleted; one that nothing points at can. `in_split` false: the last split leaves the check out, but something still points at it. `status`, `equal_part`, `in_split` and the amounts are written by the server. |
+| `pos_order_line` | `order_id`, `check_id` (a check of the same order), `menu_item_id`, `name`, `short_name` (the item's short name when it was sold, 24 characters at most), `qty`, `unit_price bigint` (centavos with IVA, as `sale_line.unit_price`), `tax_rate`, `modifiers jsonb`, `note`, `seat`, `station_id`, `created_at_device`, `created_by`, `device_id`, `sent_at`, `void_at`, `void_by`, `void_authorized_by`, `void_reason_code`, `void_note`, `void_was_prepared`, `discount jsonb`, `gross`, `discount_total`, `net`, `tax`, and the two clocks of `OrderLine.changed_at`: `check_changed_at`, `discount_changed_at`. |
 | `pos_payment` | `order_id`, `check_id` (a check of the same order), `shift_id`, `method app.payment_method`, `amount`, `tip`, `tendered`, `change`, `reference`, `created_at_device`, `created_by`, `device_id`, `reversal_at`, `reversal_by`, `reversal_authorized_by`, `reversal_reason_code`, `reversal_note`. |
 | `pos_order_event` | `order_id`, `kind app.order_event_kind`, `at`, `by`, `authorized_by`, `device_id`, `reason_code`, `note`, `data jsonb`. **Append-only** (triggers and privileges as `audit_log`). |
 | `pos_shift` | `location_id`, `device_id`, `business_date`, `opened_at`, `opened_by`, `opening_float`, `status`, `closed_at`, `closed_by`, `counted jsonb`, `counted_cash`, `device_expected_cash`, `expected_cash` (server), `difference` (server), `close_note`, `flags text[]`, `client_updated_at`, `change_seq`. |
 | `pos_cash_movement` | `shift_id`, `location_id`, `kind`, `amount`, `reason_code`, `note`, `expense_category_id` (no foreign key until the ERP migration creates `expense_category`), `corrects_id`, `created_at_device`, `created_by`, `authorized_by`, `device_id`, `change_seq`, `flags text[]` (written when the movement arrives). **Append-only.** |
-| `sync_counter` | `location_id` (unique), `last_seq bigint`. Backend-only. `app.next_sync_seq(tenant, location)` adds one and returns it, and holds the row until the caller commits. |
-| `sync_change` | `location_id`, `seq bigint` (unique per location, from `sync_counter`), `entity_type`, `entity_id`, `deleted boolean`, `at`. The pull reads this for catalog rows. Backend-only. `app.record_sync_change(tenant, location, entity_type, entity_id, deleted)` writes it; a null location writes one row per location of the tenant (a tenant-level row: a menu item, a modifier group, the settings). |
+| `sync_counter` | `location_id` (unique), `last_seq bigint`. Backend-only. One row per location: the number of its last change. It only goes up and is never deleted (triggers). `app.next_sync_seq(tenant, location)` adds one and returns it, and holds the row until the caller commits; `app.lock_sync` takes the same lock without a number; `app.sync_head` reads the last committed number. |
+| `sync_change` | `location_id`, `seq bigint` (unique per location; written by the database from `sync_counter`), `entity_type`, `entity_id`, `deleted boolean`, `at`. The pull reads this for everything that is not an order, a shift or a cash movement. Backend-only. A row never changes; old rows can be deleted. `app.record_sync_change(tenant, location, entity_type, entity_id, deleted)` writes it; a null location writes one row per location of the tenant (a tenant-level row: a menu item, a modifier group). **Two kinds of rows are written by triggers**, whoever makes the change: `location` (entity = the location) when its `name`, `timezone`, `address`, `business_day_cutoff`, `closed_weekdays` or `receipt` changes, and `settings` (entity = the tenant, one row per location) when `tenant.settings` changes. |
 
 Rules the migration enforces:
 
@@ -121,7 +124,7 @@ Rules the migration enforces:
   `location_id`, `business_date` (decided when the order is first stored), `folio`, `opened_at`,
   `opened_by`, `device_id`. A check's `label`, order and location. A line, except `check_id`,
   `discount`, their two clocks, its four amounts (the server recomputes them after each merge)
-  and the two set-once facts below. A payment, except its reversal. A shift's opening
+  and the two set-once facts below; its `short_name` is fixed too, also when it has none. A payment, except its reversal. A shift's opening
   (`expected_cash`, `difference`, `business_date`, `flags`, `client_updated_at` and `change_seq`
   stay writable). Lines and payments cannot be deleted. Writing the same value again is not a
   change, so the merge can store a whole document without comparing column by column.
@@ -137,23 +140,76 @@ Rules the migration enforces:
   compare them: which value wins is the merge's work (`tamal_pos_core`). `client_updated_at`
   decides nothing.
 - **Flags.** `flags` on orders, shifts and cash movements takes only the values of
-  `tamal_contracts.pos.SyncFlag` (`app.is_sync_flags`; nine in contract v0.2, with
-  `duplicate_folio` and `sync_conflict`). A new flag in the contract needs a migration that
-  replaces that function; a test fails until it exists.
+  `tamal_contracts.pos.SyncFlag`: nine since contract v0.2, with `duplicate_folio` and
+  `sync_conflict`. The list is `app.sync_flags()`, and `app.is_sync_flags` checks against it. A
+  new flag in the contract needs a migration that replaces `app.sync_flags`; a test compares
+  the two lists and fails until they are equal.
+- **Bounds** (contract v0.3, `03-api-contract.md` section 4). Every whole number of a POS
+  document that is not money stops at 9,999: `guests`, `seat`, a check's `seq` and `equal_part`
+  from 1, `equal_parts` from 2, `reopen_count` from 0. A line's `tax_rate` is not negative.
+  The numbers inside `jsonb` columns (a modifier's `qty`, the `count` of a denomination in
+  `pos_shift.counted`) are the contract's to check, like everything else in those columns.
 - `pos_order.status`: `closed` needs `closed_at`; `cancelled` needs `cancelled_at`. A reopened
   order may keep the `closed_at` it had.
 - Every other check constraint repeats a rule the contract already validates (a void or a
   reversal is whole, `tendered = amount + tip + change`, a correction points at a movement and
   is not zero), so a document that passed validation is not refused by the database. Two rules
-  were the database's alone in contract v0, and v0.2 validates both: **no text column is
-  blank** (send null, not `""` or spaces), and a closed or cancelled order carries its time.
+  were the database's alone in contract v0. Since v0.2 the POS documents validate both: a
+  closed or cancelled order carries its time, and no text in an order, a shift or a cash
+  movement is blank (null, not `""` or spaces).
+- **Blank text outside the documents is still the API's to refuse.** Every text column of the
+  database refuses a blank, and the contract's other models do not (checked against v0.3): a
+  name of only spaces passes `PairRequest`, `StaffCreate`, `StationCreate`, `AreaCreate`,
+  `TableCreate` and the menu and modifier models (`Name` asks for one character, any
+  character), and `""` passes the optional texts (`short_name`, `sku`, `address`,
+  `app_version`). An endpoint that stores those must answer `422` itself, or store a blank
+  optional text as null; otherwise the insert fails with `23514`.
 - A row of another tenant or location is invisible (pgTAP isolation tests, as for every table).
 
-**Sync numbers.** `change_seq` on orders, shifts and cash movements and `seq` in `sync_change`
-come from the same per-location counter. A Postgres sequence would be wrong: two transactions can
-commit out of order and a pull between them would skip the lower number for ever. The counter row
-is locked until the writer commits, so numbers become visible in order. Take the number late in
-the transaction: every other writer of that location waits.
+**Sync numbers** (`03-api-contract.md` section 5.5: one sequence per location, a cursor is a
+place in it). `change_seq` on orders, shifts and cash movements and `seq` in `sync_change` come
+from the same per-location counter, `sync_counter`. The promise is that no change becomes
+visible with a number lower than one a device was already given. The hole to keep shut: one
+writer takes 5, another takes 6 and commits, a device pulls up to 6, then 5 commits and is never
+seen. A Postgres sequence has that hole. What shuts it here:
+
+- **One writer at a time.** `app.next_sync_seq` updates the location's counter row, and the row
+  stays locked until that transaction commits. The next writer of the location gets its number
+  only after the one before is visible (proven with two connections in
+  `packages/contracts/tests/test_sync_seq_db.py`).
+- **The database takes the number, in the statement that writes** (TM-257). Until then the lock
+  only helped a writer that called `next_sync_seq` in the same transaction as its write, and
+  wrote the number it got; a number taken on another connection, or written by hand, reopened
+  the hole. Now `touch_sync` triggers set `change_seq` on every insert and update of an order or
+  a shift and every insert of a cash movement, and `seq` on every insert into `sync_change`.
+  **What the writer sends in those columns is ignored.** The triggers are named to run last,
+  after the guards, so a refused write takes no lock.
+- **A change to a part is a change of the order.** A statement that inserts, updates or deletes
+  checks, lines, payments or events gives each order it touched a new number (the pull sends an
+  order whole, so the order's number is the only one). A push that writes an order and its
+  parts in several statements takes several numbers; gaps mean nothing.
+- **A counter never goes back and is never deleted**, and an order or a shift cannot move to
+  another location.
+
+What the endpoints do with it:
+
+- **Push.** One transaction per push (or per document). First `select app.lock_sync(tenant,
+  location)`: it takes the location's lock without a number, so two pushes of one location run
+  one after the other (also their read, merge and write of the same order) and neither can wait
+  for a row the other holds. Then read, merge and write. Send nothing for `change_seq`. A push
+  answers no cursor (contract v0.3), so it never needs the numbers. Do not write an order the
+  merge left unchanged: every write takes a number and the devices would pull it again.
+- **Pull.** Read `app.sync_head(tenant, location)` first: every change with a number up to it
+  is committed and visible. Answer only what has a number above the cursor and up to that head
+  (orders, shifts and cash movements by `change_seq`, the rest by `sync_change.seq`), oldest
+  first, and give the number of the last thing sent as the cursor. Reading the head first
+  matters when the pull is several queries: a change that commits between two of them has a
+  number above the head and waits for the next pull, instead of being skipped by one query and
+  passed by the cursor of another. A read-only `repeatable read` transaction does the same.
+- **Snapshot.** The same: head first, as the cursor, then the rows; in one `repeatable read`
+  transaction the snapshot and its cursor are one moment, and the first pull repeats nothing.
+- **Catalog changes** (menu, modifiers, floor, stations, staff) are still the API's to record,
+  with `app.record_sync_change` in the transaction that writes the row.
 
 **From live orders to facts.** When an order closes, the server writes it to `sale_ticket`,
 `sale_line` and `payment` under the tenant's `mermia_pos` source, one live batch per location
@@ -201,6 +257,9 @@ the service role.
 | One clock for the order (`client_updated_at`) | A `*_changed_at` column per fact that can change, on orders and lines (TM-246) | Contract v0.2: a device that changes the note must not undo a change of table it never saw. |
 | Checks replaced whole by the last writer | `pos_check.in_split`; the label, the order header and the check's order are fixed by trigger (TM-246) | Contract v0.2: nothing is moved to make a split fit, and "never changed" is enforced where the contract says the tables enforce it. |
 | `flags text[]`, any value | Only the contract's flags, on orders, shifts and cash movements (TM-246) | A typo in a flag would hide a document from `GET /v1/orders?flagged=true`. |
+| `change_seq` and `sync_change.seq` written by the backend with `app.next_sync_seq` | Written by triggers, whatever the writer sends; a part of an order that changes moves the order; the counter never goes back (TM-257) | The lock only closed the commit-order hole for a writer that took its number in the writing transaction. Now no writer can do otherwise. |
+| The backend records a change of the location or the settings | Triggers on `location` and `tenant` (TM-257) | They are written by code that knows nothing of the POS (the back office, approved changes, admin scripts). |
+| A change of `name`, `timezone`, `business_day_cutoff` or `receipt` reaches the devices (the list of TM-257) | Also `address` and `closed_weekdays` | The contract's `Location` carries them, and a device keeps the location whole. |
 | Six total columns on the order, "seven" on the check | Six stored plus `due` generated, on both | `Totals` has seven fields. |
 | No enum for a check's status or an event's kind | `app.check_status`, `app.order_event_kind` | They are closed lists in the contract. |
 | `staff_location` and the link tables keyed by their pair | `id` plus a unique pair | Every table has `id` and `(tenant_id, id)`. |

@@ -4,8 +4,12 @@
 //   VITE_SELFTEST_PRINTER=127.0.0.1:9100 pnpm --filter @tamal/app build
 //   pnpm --filter @tamal/app exec cap sync ios
 //   xcodebuild build -project apps/app/ios/App/App.xcodeproj -scheme App -configuration Debug \
-//     -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO
-//   node apps/app/scripts/ios-smoke.mjs build/ios/Build/Products/Debug-iphonesimulator/App.app
+//     -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
+//     CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=
+//   TAMAL_IOS_SIGNED=1 node apps/app/scripts/ios-smoke.mjs build/ios/Build/Products/Debug-iphonesimulator/App.app
+//
+// (`CODE_SIGN_IDENTITY=-` signs the app "to run locally", with no team. A build made with
+// CODE_SIGNING_ALLOWED=NO also runs, but has no Keychain: leave TAMAL_IOS_SIGNED out for it.)
 //
 // It needs a Mac with Xcode. A simulator shares the Mac's network, so the app reaches the mock
 // API and the fake printer on 127.0.0.1. What it does:
@@ -28,12 +32,20 @@ import { existsSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { checkDatabase } from './check-database.mjs';
+import { checkDatabase, ordersOnServer } from './check-database.mjs';
 
 const APP_ID = 'mx.tamal.app';
 const API_PORT = Number(process.env.TAMAL_API_PORT ?? 8600);
 const API = `http://127.0.0.1:${API_PORT}`;
 const PRINTER_PORT = Number(process.env.TAMAL_PRINTER_PORT ?? 9100);
+// Set when the app under test was signed (a build from Xcode with a team): then its Keychain
+// must work, and the run fails if it does not.
+const SIGNED = process.env.TAMAL_IOS_SIGNED === '1';
+// How long a launch may take to print its ticket. On a Mac it is a few seconds. On a hosted
+// machine the simulator has only just booted and the app's first request can come more than
+// two minutes after the launch, so the limit is what the slowest of those needs, not what a
+// healthy run takes. The job's own limit (app-builds.yml) is what stops a run that hangs.
+const TICKET_MS = 8 * 60_000;
 
 const app = process.argv[2];
 if (!app || !existsSync(app)) {
@@ -62,6 +74,9 @@ function pickDevice() {
 // one byte, 0x12 = ready) and GS r 1 after a job (are you done: one byte, 0x00).
 const jobs = [];
 const verdicts = [];
+// What the app said about the system's protected store, where the device credential of a
+// paired POS is kept (#141; `src/pairing/selfTest.ts`): one line per run of the app.
+const stores = [];
 const waiting = [];
 const printer = createServer((socket) => {
   const printed = [];
@@ -85,6 +100,7 @@ const printer = createServer((socket) => {
     // The ticket of the test order, the verdict of the conversation, or the page in between.
     if (text.includes('Folio PRUEBA')) jobs.push(job);
     else if (text.includes('CONVERSACION')) verdicts.push(text);
+    else if (text.includes('ALMACEN SEGURO')) stores.push(text);
     for (const resolve of waiting.splice(0)) resolve();
   });
 });
@@ -102,6 +118,29 @@ async function checkConversation(count, label) {
     );
   }
   console.log(`ok  ${label}: asked the printer for its state and heard it confirm the job`);
+}
+/**
+ * The app saved a value in the system's protected store and read it back, through the same
+ * native code the device credential uses. `kept`: the value of the run before this one was
+ * still there, which is the whole point of a credential.
+ */
+async function checkSecureStore(count, label, { kept, required }) {
+  const deadline = Date.now() + 60_000;
+  while (stores.length < count) {
+    const left = deadline - Date.now();
+    if (left <= 0) throw new Error(`No word about the protected store (${count}) after 60 s.`);
+    await Promise.race([new Promise((resolve) => waiting.push(resolve)), sleep(left)]);
+  }
+  // The page wraps a long line: everything from the words on, as one line of plain text.
+  const page = stores[count - 1];
+  const verdict = page
+    .slice(page.indexOf('ALMACEN SEGURO'))
+    .replace(/[^\x20-\x7e]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const ok = verdict.includes(kept ? ': ok, kept across a restart' : ': ok');
+  if (!ok && required) throw new Error(`${label}: the protected store did not work: ${verdict}`);
+  console.log(`${ok ? 'ok ' : 'note'} ${label}: ${verdict}`);
 }
 async function nextJob(count, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
@@ -170,9 +209,13 @@ try {
 
   // ---- online: take the snapshot, save a test order, print ----
   simctl('launch', device.udid, APP_ID);
-  await nextJob(1, 180_000);
+  await nextJob(1, TICKET_MS);
   console.log(`ok  online: a ticket arrived: ${dishes(jobs[0])}`);
   await checkConversation(1, 'online');
+  // The Keychain of the simulator, through the plugin's Swift. A build that was not signed
+  // at all (CODE_SIGNING_ALLOWED=NO) has no Keychain of its own and says so: that is
+  // reported, not failed. The hardware check H14 does it on a real device.
+  await checkSecureStore(1, 'online', { kept: false, required: SIGNED });
 
   // ---- killed while writing ----
   // After the ticket and the conversation the app saves orders without pause for ten seconds.
@@ -181,7 +224,13 @@ try {
   if (pid === null) throw new Error('The app had already stopped by itself.');
   process.kill(pid, 'SIGKILL');
   await sleep(1000);
-  checkDatabase(databaseFile(device.udid), snapshot);
+  // The push loop sends each change as it is saved (#143): every order made on the device is
+  // either still waiting in its outbox or already on the server. None is in neither.
+  checkDatabase(
+    databaseFile(device.udid),
+    snapshot,
+    await ordersOnServer(API, me.locations[0].id, snapshot.cursor),
+  );
 
   // ---- offline: no server, the database the kill left, still prints ----
   // Stopped at once, not asked to: a server that is asked waits for its open connections,
@@ -192,8 +241,9 @@ try {
   for (let i = 0; i < 20 && (await apiAnswers()); i++) await sleep(250);
   if (await apiAnswers()) throw new Error('The mock API is still answering.');
   simctl('launch', device.udid, APP_ID);
-  await nextJob(2, 180_000);
+  await nextJob(2, TICKET_MS);
   await checkConversation(2, 'offline');
+  await checkSecureStore(2, 'offline', { kept: true, required: SIGNED });
   if (JSON.stringify(dishes(jobs[0])) !== JSON.stringify(dishes(jobs[1])))
     throw new Error('The offline ticket does not list the dishes saved while online.');
   console.log(`ok  offline: same order printed from the local database: ${dishes(jobs[1])}`);

@@ -29,19 +29,51 @@ export interface KeyValueStore {
 }
 
 /**
- * Where tokens live: the session of a login (#140) and the device token of a paired POS
- * (#141). On a phone this must be the Keychain or the Keystore, on a desktop the system's
+ * Where a `SecretStore` keeps its values, for the diagnostics screen and for the code that
+ * must know how much to trust it (docs/tamal/08-pairing-and-login.md, section 3).
+ *
+ * - `keychain`: the iOS Keychain, this device only, readable after the first unlock.
+ * - `keystore`: Android: encrypted with a key that never leaves the Android Keystore.
+ * - `credentialStore`: the desktop's own store (macOS Keychain, Windows Credential Manager).
+ * - `browserEncrypted`: a browser has no such store. The value is encrypted with a key the
+ *   page can use but not read; it stops a casual look, not someone with the browser's files.
+ * - `browserPlain`: the webview's plain storage, where nothing better exists (unit tests, a
+ *   page served without https).
+ */
+export type SecretStorageKind =
+  'keychain' | 'keystore' | 'credentialStore' | 'browserEncrypted' | 'browserPlain';
+
+/**
+ * Where tokens live: the session of a login (#140) and the device credential of a paired POS
+ * (#141). On a phone this is the Keychain or the Keystore, on a desktop the system's
  * credential store. Asynchronous because those are reached through a native bridge.
+ *
+ * A value that is not there answers `null`. A store that could not be read REJECTS: the two
+ * must never be confused, or a device whose store hiccuped would look un-paired.
  */
 export interface SecretStore {
   /**
-   * False while the values are only as safe as the webview's own storage. True once a shell
-   * keeps them in the system's protected store. Nothing sensitive may be saved while false.
+   * True when the system's protected store holds the values (`keychain`, `keystore`,
+   * `credentialStore`). False in a browser, whose limits the doc states plainly.
    */
   readonly isProtected: boolean;
+  readonly storage: SecretStorageKind;
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
   remove(key: string): Promise<void>;
+}
+
+/**
+ * A touch the hand feels, where the device can make one: a phone or a tablet. Never the only
+ * signal: whatever it says is also on the screen in words. Calls never throw and never wait.
+ */
+export interface Haptics {
+  /** False where nothing can vibrate: a desktop, most browsers. */
+  readonly isAvailable: boolean;
+  /** Something was refused: a wrong PIN. */
+  error(): void;
+  /** Something worked: the PIN was right. */
+  success(): void;
 }
 
 export interface PrinterAddress {
@@ -93,11 +125,36 @@ export interface PrinterTransport {
   connect(target: PrinterTarget, timeoutMs: number): Promise<PrinterConnection>;
 }
 
+/**
+ * What the system does with the app when it is not on screen. It decides what "your sales
+ * are safe" can promise (docs/tamal/06-local-data.md section 11):
+ *
+ * - `continues`: the app keeps running behind other windows, and keeps sending (desktop).
+ *   Quitting it stops it.
+ * - `throttled`: a tab that is not in front keeps running, slowly, until the browser decides
+ *   to unload it. Closing the tab stops it (web).
+ * - `suspended`: the system stops the app a few seconds after it leaves the screen, and wakes
+ *   it only when a person opens it again (iOS, Android). Nothing is sent in between.
+ */
+export type BackgroundBehaviour = 'continues' | 'throttled' | 'suspended';
+
+/** Whether the app is in front, and what happens to it when it is not. */
+export interface AppLifecycle {
+  readonly background: BackgroundBehaviour;
+  /**
+   * Calls `listener` when the app leaves the front (`background`: the last moment that is
+   * sure to run) and when it comes back (`foreground`). Returns how to stop.
+   */
+  onChange(listener: (where: 'foreground' | 'background') => void): () => void;
+}
+
 export interface Platform {
   readonly kind: PlatformKind;
+  readonly lifecycle: AppLifecycle;
   readonly app: AppInfo;
   readonly prefs: KeyValueStore;
   readonly secrets: SecretStore;
+  readonly haptics: Haptics;
   readonly printer: PrinterTransport;
   /**
    * How an address is written. A browser shows real paths (`/inventario`). Inside a shell the

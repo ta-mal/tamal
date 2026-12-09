@@ -55,12 +55,15 @@ select is(pg_temp.eval('{"app_role":"owner"}', $q$app.has_permission(null)$q$), 
 select is((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
            where p.pronamespace = 'app'::regnamespace
              and p.proname in ('next_sync_seq', 'record_sync_change', 'require_permission', 'guard_fact_update', 'block_delete',
-                               'guard_fixed_columns', 'is_sync_flags',
+                               'guard_fixed_columns', 'is_sync_flags', 'sync_flags', 'sync_head', 'lock_sync', 'touch_sync', 'touch_sync_order',
+                               'touch_sync_change', 'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
                                'staff_location_mirror_active', 'staff_push_active')
              and has_function_privilege('authenticated', p.oid, 'execute')),
           null, 'a session runs none of the sync, guard and policy-writing functions');
 select ok(has_function_privilege('service_role', 'app.next_sync_seq(uuid, uuid)', 'execute')
-          and has_function_privilege('service_role', 'app.record_sync_change(uuid, uuid, text, uuid, boolean)', 'execute'),
+          and has_function_privilege('service_role', 'app.record_sync_change(uuid, uuid, text, uuid, boolean)', 'execute')
+          and has_function_privilege('service_role', 'app.sync_head(uuid, uuid)', 'execute')
+          and has_function_privilege('service_role', 'app.lock_sync(uuid, uuid)', 'execute'),
           'the backend runs the sync functions');
 select ok(not has_function_privilege('service_role', 'app.require_permission(regclass, text)', 'execute'),
           'only a migration changes a policy');
@@ -210,6 +213,22 @@ select is(pg_temp.eval(:OWNER, $q$(select count(*) from public.device_pairing_co
 select is(pg_temp.eval(:OWNER, $q$(select count(*) from public.sync_change)$q$), 'ERR 42501', 'the change feed is backend-only');
 select is(pg_temp.eval(:OWNER, $q$(select count(*) from public.sync_counter)$q$), 'ERR 42501', 'the sync counters are backend-only');
 select is(pg_temp.eval(:OWNER, $q$app.next_sync_seq('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001')$q$), 'ERR 42501', 'a session cannot take a sync number');
+
+-- TM-257: a change of the location or of the settings is recorded for the devices; the record
+-- is the backend's, and what a session reads is what it read before
+update public.location set name = 'Centro Histórico', receipt = '{"trade_name":"El Centro"}' where id = 'a1a1a1a1-0000-7000-8000-000000000001';
+update public.tenant set settings = '{"tip_presets_pct":["10","15"]}' where id = 'aaaaaaaa-0000-7000-8000-000000000001';
+select is((select string_agg(entity_type, ',' order by entity_type) from public.sync_change where tenant_id = 'aaaaaaaa-0000-7000-8000-000000000001' and entity_type in ('location', 'settings')),
+          'location,settings,settings', 'one row for the location, and one per location of the tenant for the settings');
+select is(pg_temp.eval(:OWNER, $q$(select count(*) from public.sync_change)$q$), 'ERR 42501', 'no session reads those rows');
+select is(pg_temp.eval(:OWNER, $q$(select count(*) from public.sync_counter)$q$), 'ERR 42501', 'nor the counters they moved');
+select is(pg_temp.eval(:OWNER, $q$app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001')$q$), 'ERR 42501', 'nor where a location stands');
+select is(pg_temp.eval(:OWNER, $q$(select string_agg(name, ',' order by name) from public.location)$q$), 'Centro Histórico,Polanco', 'the owner of A reads the changed location, and only A''s');
+select is(pg_temp.eval('{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":["a2a2a2a2-0000-7000-8000-000000000002"],"app_role":"manager"}', $q$(select string_agg(name, ',' order by name) from public.location)$q$),
+          'Polanco', 'a manager of Polanco still does not read Centro');
+select is(pg_temp.eval('{"tenant_id":"bbbbbbbb-0000-7000-8000-000000000002","location_ids":null,"app_role":"owner"}', $q$(select string_agg(name, ',' order by name) from public.location)$q$),
+          'B uno', 'and tenant B reads its own location only');
+select is(pg_temp.eval(:OWNER, $q$(select settings ->> 'tip_presets_pct' from public.tenant)$q$), '["10", "15"]', 'the owner of A reads the changed settings of A');
 
 -- setup tables follow the plain classes: every role holds catalog.read ------------------------------
 insert into public.prep_station (tenant_id, location_id, name) values (:TA, :A1, 'Cocina A1'), (:TA, :A2, 'Cocina A2'), (:TB, :B1, 'Cocina B1');
