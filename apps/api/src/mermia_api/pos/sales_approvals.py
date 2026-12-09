@@ -27,19 +27,26 @@ the backend, for a person it authenticated, as with `confirm`'s pending changes.
 """
 
 import datetime as dt
+import logging
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+import psycopg
+
+from mermia_api.confirm.backfill import failure_reason
 from mermia_api.pos import cutover_drain
 from mermia_api.pos.cutover_drain import Drained
 from mermia_api.pos.reproject_chunk import Chunk
 from mermia_api.pos.sales_reproject import Conn, Reprojection, backend, reproject_in
 
-# TODO: #312 the back office's route for a manager: list the held sales (`sales_reproject.gaps`,
-# with each order's change_seq), "clear", "acknowledge" (merged_away rows) and "Tamal start date"
-# actions that call these, and a warning while a location has no start date; today only the
-# backend calls them.
+# The back office calls the `_in` variants inside the request's own transaction
+# (mermia_api.v1.sales_review, #312), after the rules of `sales_rules`; a date it set is
+# re-counted after the commit (`finish_cutover_after`).
+
+log = logging.getLogger(__name__)
+
+CONNECT_TIMEOUT_S = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,17 +75,24 @@ def clear_hold(
     """`user_id` approves the held order as they saw it (`change_seq`, from the reconcile); its
     facts are then projected. A later version answers `changed` and nothing is written."""
     with backend(conn):
-        answer = _call(
-            conn,
-            "select app.pos_sales_clear_hold(%s, %s, %s, %s)",
-            tenant_id,
-            order_id,
-            change_seq,
-            user_id,
-        )
-        if answer["code"] != "cleared":
-            return Approval(code=str(answer["code"]), reprojection=None)
-        done = reproject_in(conn, tenant_id, order_id=order_id)
+        return clear_hold_in(conn, tenant_id, order_id, change_seq=change_seq, user_id=user_id)
+
+
+def clear_hold_in(
+    conn: Conn, tenant_id: UUID, order_id: UUID, *, change_seq: int, user_id: UUID
+) -> Approval:
+    """`clear_hold` inside a transaction the caller runs as the backend."""
+    answer = _call(
+        conn,
+        "select app.pos_sales_clear_hold(%s, %s, %s, %s)",
+        tenant_id,
+        order_id,
+        change_seq,
+        user_id,
+    )
+    if answer["code"] != "cleared":
+        return Approval(code=str(answer["code"]), reprojection=None)
+    done = reproject_in(conn, tenant_id, order_id=order_id)
     return Approval(code="cleared", reprojection=done)
 
 
@@ -89,14 +103,21 @@ def acknowledge(
     (`change_seq`): `gaps` stops listing it until the order changes again. No fact is written,
     so nothing is re-projected. Only `merged_away` rows (`not_informational` otherwise)."""
     with backend(conn):
-        answer = _call(
-            conn,
-            "select app.pos_sales_acknowledge_gap(%s, %s, %s, %s)",
-            tenant_id,
-            order_id,
-            change_seq,
-            user_id,
-        )
+        return acknowledge_in(conn, tenant_id, order_id, change_seq=change_seq, user_id=user_id)
+
+
+def acknowledge_in(
+    conn: Conn, tenant_id: UUID, order_id: UUID, *, change_seq: int, user_id: UUID
+) -> Approval:
+    """`acknowledge` inside a transaction the caller runs as the backend."""
+    answer = _call(
+        conn,
+        "select app.pos_sales_acknowledge_gap(%s, %s, %s, %s)",
+        tenant_id,
+        order_id,
+        change_seq,
+        user_id,
+    )
     return Approval(code=str(answer["code"]), reprojection=None)
 
 
@@ -153,6 +174,24 @@ def finish_cutover(
     each (`cutover_drain.drain`). The connection must be idle. Safe to call any time: with
     nothing pending it does nothing."""
     return cutover_drain.drain(conn, tenant_id, location_id, chunk=chunk)
+
+
+def finish_cutover_after(url: str, tenant_id: UUID, location_id: UUID) -> Drained | None:
+    """`finish_cutover` once the request that wrote the date has committed (#312: the start
+    date route and an `autostart` pairing run it as a background task), on a connection of its
+    own. Never raises: the date already stands, and the hourly job carries on whatever is left
+    (at most 40 chunks a location per run).
+    None when it could not connect (logged with the error's class only)."""
+    try:
+        with psycopg.connect(url, connect_timeout=CONNECT_TIMEOUT_S) as conn:
+            return finish_cutover(conn, tenant_id, location_id)
+    except Exception as error:  # a background task: nobody is left to answer
+        log.log(
+            logging.WARNING if isinstance(error, psycopg.Error) else logging.ERROR,
+            "pos sales re-count after a start date move: tenant %s, location %s did not run: %s",
+            tenant_id, location_id, failure_reason(error),
+        )  # fmt: skip
+        return None
 
 
 def _approved(drained: Drained, code: str = "set") -> Approval:

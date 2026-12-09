@@ -13,6 +13,7 @@ from . import (
     pos_push,
     pos_report,
     pos_sync,
+    sales_review,
 )
 
 # At startup: a malformed POS setting or an ambiguous secret version stops the service here.
@@ -26,3 +27,4 @@ router.include_router(pos_sync.router)
 router.include_router(pos_push.router)  # its own router: a push is never answered 426
 router.include_router(pos_report.router)  # TM-176: a tablet's shift report (no 426 either)
 router.include_router(orders_shifts.router)  # TM-176: the back office reads orders and shifts
+router.include_router(sales_review.router)  # #312: held sales and the Tamal start date

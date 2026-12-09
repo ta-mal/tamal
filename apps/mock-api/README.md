@@ -17,8 +17,9 @@ What it does:
   `mermia_fixtures.tamal`; `supabase db reset` seeds the same restaurant, TM-124). Every example
   is built from the contract models, so an example that breaks the contract fails at import. Order amounts come from the money rules.
 - **Pick a role with the token.** `Authorization: Bearer mock-waiter` (or `mock-owner`,
-  `mock-manager`, `mock-cashier`, `mock-kitchen`) changes what `GET /v1/me` returns. No token
-  means owner. No permission is actually checked.
+  `mock-manager`, `mock-cashier`, `mock-kitchen`) changes what `GET /v1/me` returns;
+  `mock-manager-unlinked` is a manager whose account has no PIN linked yet (`staff_id` null).
+  No token means owner. No permission is actually checked.
 - **Pairs devices for real** (contract section 5.8). A QR from `POST
   /v1/devices/pairing-codes` (a `tamal_pair_` token in `qr_text`, named for one device) lives 5
   minutes and pairs one device; the lookup shows what it is for; the same device may ask
@@ -54,14 +55,18 @@ What it does:
   unknown item or a void without permission is flagged; it does not check the business date.
   Restart to reset.
 - **Serves example held sales and the Tamal start date** (section 5.9). `GET /v1/sales/review`
-  lists four example rows of the demo location (a sale held for 1 centavo paid over its total,
-  a paid order merged away, its emptied twin to acknowledge, payments that do not add up);
+  lists five example rows of the demo location (a sale held for 1 centavo paid over its total,
+  a paid order the demo manager merged away, its emptied twin to acknowledge, a sale held
+  because no PIN proved who changed it, payments that do not add up) and a held cash shift;
   clearing or acknowledging one with the `change_seq` it shows removes it until a restart, any
   other `change_seq` answers `409 version_conflict`. The start date begins unset (`not_set`,
   with the warning); `PUT /v1/sales/cutovers/{location_id}` refuses a date on or before
   `sr_sales_until` and a move that hands a held example's day back to Soft Restaurant. These
-  routes do check the role: `mock-support` reads but gets `403 role_not_allowed` on a write, a
-  PIN session gets `403 forbidden`, and a role without `reports.read` gets `403 forbidden`.
+  routes do check the role, as the real API ships it (`ownerdate`, #346): `mock-support` reads
+  but gets `403 role_not_allowed` on a write, a PIN session gets `403 forbidden`, and a role
+  without `reports.read` gets `403 forbidden`. `mock-manager` may not set the date
+  (`403 role_not_allowed`) and gets `403 cannot_clear_own_hold` on the order she merged and on
+  the one no PIN proved; `mock-manager-unlinked` gets it on every hold.
 - **Remembers a changed menu item, location and settings.** `PATCH /v1/menu/items/{id}` (a new
   price, `is_available` false), `PATCH /v1/locations/{id}` (the receipt header, the day
   cutoff) and `PATCH /v1/settings` are kept, and every POS device gets them in its next pull:

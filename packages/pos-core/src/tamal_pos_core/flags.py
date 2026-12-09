@@ -59,7 +59,11 @@ def _allowed(staff: Staff, permission: Permission, by: UUID, authorized_by: UUID
     return any(who is not None and permission in staff.get(who, ()) for who in (by, authorized_by))
 
 
-def _order_staff(order: Order) -> list[UUID | None]:
+def order_staff(order: Order) -> list[UUID | None]:
+    """Every person the order names: who opened, served, sold, discounted, voided, took or
+    reversed a payment, or did an event, and who authorized any of it. `unknown_staff` and
+    `permission_missing` read this list, and every act the PIN check reads is in it
+    (tests/test_order_staff.py), so it is also who "took part" in a held order (#312)."""
     ids: list[UUID | None] = [order.opened_by, order.assigned_to]
     if order.discount is not None:
         ids += [order.discount.by, order.discount.authorized_by]
@@ -134,7 +138,7 @@ def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
     ):
         flags.add(SyncFlag.unknown_menu_item)
     if ctx.staff is not None:
-        if not _known(_order_staff(order), ctx.staff):
+        if not _known(order_staff(order), ctx.staff):
             flags.add(SyncFlag.unknown_staff)
         if not _order_has_permissions(order, ctx.staff):
             flags.add(SyncFlag.permission_missing)

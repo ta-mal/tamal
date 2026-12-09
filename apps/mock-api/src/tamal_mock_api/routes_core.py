@@ -26,6 +26,7 @@ from tamal_mock_api.kit import (
     perm,
     user_bearer,
 )
+from tamal_mock_api.sales_review_rules import UNLINKED_TOKEN
 from tamal_mock_api.state import STATE
 
 
@@ -63,6 +64,8 @@ def get_me(auth: UserAuth) -> i.Me:
     pin_session = DEVICES.me(token)
     if pin_session is not None:
         return pin_session
+    if token == UNLINKED_TOKEN:  # a manager with no PIN linked to the account yet (#346)
+        return demo.me(Role.manager).model_copy(update={"staff_id": None})
     role = Role.owner
     if token.startswith("mock-") and token[5:] in Role.__members__:
         role = Role(token[5:])

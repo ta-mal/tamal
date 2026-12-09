@@ -258,7 +258,13 @@ def backend(conn: Conn) -> Iterator[None]:
     if conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
         raise ValueError("needs a connection that is not autocommit and has no transaction open")
     with conn.transaction():
-        conn.execute(f"set local role {BACKEND_ROLE}")
-        conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
-        conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+        become_backend(conn)
         yield
+
+
+def become_backend(conn: Conn) -> None:
+    """Inside a transaction the caller opened: run the rest of it as service_role, with this
+    module's time limits (a request's transaction switches back with `set local role`)."""
+    conn.execute(f"set local role {BACKEND_ROLE}")
+    conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+    conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")

@@ -1,0 +1,16 @@
+-- #312: under the `autostart` rule, a location's first pairing writes its start date
+-- (mermia_api.pos.sales_rules.start_on_pairing, in the pairing's transaction, as service_role).
+-- It took only the location's sync counter. Since TM-316 the SR guard takes the cut-over lock
+-- instead, so the two no longer excluded each other: an SR batch of the pairing day could become
+-- applied while the pairing wrote that day as the start, and both counted it.
+--
+-- The autostart path now takes the same locks as app.pos_sales_set_cutover, in the same order:
+-- app.pos_sales_lock_cutover, then app.lock_sync. The pairing's own locks come before both
+-- (app.pair_device: the address, the pairing ceiling, the device id, the location's folio
+-- prefix), and nothing that holds the cut-over lock or a sync counter waits for those, so the
+-- order 20261209090000_pos_sales_cutover_lock.sql states still holds: a slice's lock, then the
+-- cut-over lock, then sync counters.
+--
+-- service_role could already take any advisory lock with pg_advisory_xact_lock, so this grant
+-- gives it nothing new: it lets the backend name the one key instead of spelling it out.
+grant execute on function app.pos_sales_lock_cutover(uuid, uuid) to service_role;

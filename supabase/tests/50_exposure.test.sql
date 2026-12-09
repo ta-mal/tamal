@@ -81,7 +81,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- TM-291: a POS day's batch follows its orders, never rolled back
                               'pos_batch_stays_applied',
                               -- TM-291 round 3: no SR batch applies from a location's cut-over date on
-                              'pos_sales_sr_guard')), 0::bigint,
+                              'pos_sales_sr_guard',
+                              -- #349 round 4: a shift records everyone its values named, append-only
+                              'took_part')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -114,7 +116,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_payment:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
             'pos_pin_session:no_row_mutation,no_truncate',
             'pos_push_key:guard_fixed_columns',
-            'pos_shift:guard_fact_update,touch_sync',
+            'pos_shift:guard_fact_update,took_part,touch_sync',
             'prep_station:sync_catalog',
             'recipe:sync_catalog',
             'staff:staff_push_active,sync_catalog',

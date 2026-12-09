@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.10)
 
-Date: 2026-12-02. Status: **proposed, v0.10.1** (`API_VERSION` 0.10.1; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.10.2** (`API_VERSION` 0.10.2; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
@@ -21,7 +21,9 @@ business date at most a day from its own, a payment taken after its shift's clos
 the register's next drawer (`paid_into_closed`), and a snapshot carries the closed shifts its
 orders' payments name (`payment_shifts`), section 5.5; v0.10.1, 2026-12-08: text only, a payment taken after a
 close into the register's next drawer and reversed after that drawer's count stays in that
-drawer's money, section 5.5 rule 3).
+drawer's money, section 5.5 rule 3; v0.10.2, 2026-12-08: text only, `cannot_clear_own_hold`
+also covers a hold the caller can't be shown not to have taken part in, with its three Spanish
+lines, and the mock answers the real API's shipped rule, sections 2 and 5.9).
 The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
@@ -129,7 +131,7 @@ tenant's row answers `404`, not `403`.
 | 401 | `session_expired` | The PIN session token ran out, or the PIN session is over |
 | 403 | `forbidden` | Missing permission |
 | 403 | `role_not_allowed` | The role may not do this at this location (section 5.9) |
-| 403 | `cannot_clear_own_hold` | The held sale came from the caller's own change (section 5.9) |
+| 403 | `cannot_clear_own_hold` | The caller took part in the held order or cash shift, or that can't be ruled out (section 5.9) |
 | 404 | `not_found` | Not there, or not yours |
 | 404 | `pairing_code_invalid` | No such pairing code |
 | 409 | `version_conflict` | You sent a `version` that is no longer current |
@@ -1428,8 +1430,16 @@ are counted again before the answer. It answers `409`:
 admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). A PIN session may
 read but never act (`403 forbidden`): an approval needs the person's own account. A caller the
 rule refuses gets `403 role_not_allowed` (the role may not do this at this location) or
-`403 cannot_clear_own_hold` (the hold came from their own change), and the read models already
-say so in `can_act` and `can_set`. Every operation covers only the caller's own locations (as
+`403 cannot_clear_own_hold` (they took part in the held order or cash shift, or that can't be
+ruled out), and the read models already say so in `can_act` and `can_set`. The
+`cannot_clear_own_hold` answer and the row's `cannot_act_es` carry one of three lines
+(`tamal_contracts.sales_review`, since v0.10.2):
+
+| When | The app says |
+|---|---|
+| They took part (opened, sold, discounted, voided, took a payment, authorized, opened or closed the drawer) | No puedes liberar una cuenta o una caja en la que participaste. Pídeselo al dueño o a un administrador. |
+| No proven PIN says who made the change (`identity_unverified`), or the stored record can't be read | No podemos confirmar quién hizo este cambio, así que no puedes liberarlo. Pídeselo al dueño o a un administrador. |
+| Their account has no staff row (PIN) linked at the location, so taking part can't be ruled out | Tu usuario todavía no está vinculado a tu PIN en esta sucursal, así que no podemos confirmar si participaste. Pídeselo al dueño o a un administrador. | Every operation covers only the caller's own locations (as
 `GET /v1/me` lists them): the lists leave out the rest, and a `location_id` or an order of
 another location answers `404 not_found`, as another tenant's row does. The database functions
 behind these routes run as the backend and do not filter by location: the route does.
@@ -1439,10 +1449,14 @@ server's answers change.
 
 1. *Who may clear a hold or set the date* (`pos-sync.md`, "Who may clear a held sale, and who
    may set or move a location's Tamal start date?"). Option `ownerdate`: a manager clears
-   other people's holds but not one they caused (`cannot_clear_own_hold`), and only an owner
+   other people's holds but not one they took part in or can't be shown not to have
+   (`cannot_clear_own_hold`), and only an owner
    or admin sets or moves the date (`role_not_allowed`, `can_set` false for a manager).
-   Option `managersall`: an owner, admin or manager of the location does both. The mock
-   answers as main does today: the second.
+   Option `managersall`: an owner, admin or manager of the location does both. The real API
+   ships the first, as proposed (`mermia_api.pos.sales_rules`), and the mock answers the
+   same (#346): `mock-manager` is the demo manager with her PIN linked at the location,
+   `mock-manager-unlinked` a manager with no PIN linked yet (every manager on the real API
+   until the staff API links them, #157).
 2. *What a location with no date counts* (`data-model.md`, "What does a location with no
    Tamal start date count?"). Option `warn`: no POS sale counts, `status` `not_set`,
    `pos_counts_from` null and `warning_es` set. Option `autostart`: POS sales count from the
