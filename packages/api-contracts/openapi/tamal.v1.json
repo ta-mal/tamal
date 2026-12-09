@@ -3805,7 +3805,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers. Reports leave those days out until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today.",
+            "description": "Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers. Sales totals leave those days out and detail that includes them may still change until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today.",
             "title": "Recounting From"
           },
           "recounting_to": {
@@ -30411,7 +30411,7 @@
         "x-permission": "reports.read"
       },
       "put": {
-        "description": "Before the date the location's Soft Restaurant data counts; from it on, its Tamal sales do. The days it moves are counted again; while some are, the answer and later reads name them (`recounting_from` to `recounting_to`, since v0.11) and reports leave them out. The mock re-counts right after its answer, which names them. The same date again changes nothing. Who may: owner, admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
+        "description": "Before the date the location's Soft Restaurant data counts; from it on, its Tamal sales do. The days it moves are counted again; while some are, the answer and later reads name them (`recounting_from` to `recounting_to`, since v0.11) and sales totals leave them out. The mock re-counts right after its answer, which names them. The same date again changes nothing. Who may: owner, admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
         "operationId": "set_cutover",
         "parameters": [
           {

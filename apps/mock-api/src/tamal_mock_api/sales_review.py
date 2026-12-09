@@ -525,9 +525,9 @@ def get_cutover(location_id: UUID, caller: Caller) -> s.LocationCutover:
     summary="Set, move or remove a location's Tamal start date",
     description="Before the date the location's Soft Restaurant data counts; from it on, its "
     "Tamal sales do. The days it moves are counted again; while some are, the answer and later "
-    "reads name them (`recounting_from` to `recounting_to`, since v0.11) and reports leave them "
-    "out. The mock re-counts right after its answer, which names them. The same date again "
-    "changes nothing." + _ROLE_LINE,
+    "reads name them (`recounting_from` to `recounting_to`, since v0.11) and sales totals "
+    "leave them out. The mock re-counts right after its answer, which names them. The same "
+    "date again changes nothing." + _ROLE_LINE,
     responses=_CUTOVER_ERRORS,
     **perm(P.reports_read),
 )

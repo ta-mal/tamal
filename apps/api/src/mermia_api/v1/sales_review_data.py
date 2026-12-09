@@ -246,6 +246,7 @@ def recounting(conn: Conn, tenant_id: UUID, location_id: UUID) -> tuple[dt.date,
     """The days of the location's pending start-date re-count as they stand now, up to its
     business today (a move from or to no date runs to business tomorrow, which has no sales
     yet); None when nothing is left up to today (v0.11, #394)."""
+    # TODO: #407 name only pending days that have POS orders
     row = conn.execute(
         """select q.from_date, least(q.to_date, h.today)
            from public.pos_sales_cutover_pending q

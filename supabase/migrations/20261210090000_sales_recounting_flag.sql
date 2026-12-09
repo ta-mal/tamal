@@ -58,6 +58,7 @@ $$;
 -- re-counted at a location the caller sees, none otherwise. Runs as the caller.
 -- Never past a location's business today, as the back office's LocationCutover.recounting_to (a move
 -- from or to no date re-counts up to business tomorrow, which has no sales yet).
+-- TODO: #407 name only pending days that have POS orders.
 -- With several locations each one is named with its own days ("de Centro del 1 al 3 de diciembre, de
 -- Polanco del 28 al 30 de diciembre"): a location has one pending row, so its days are one span.
 create function app.sales_recounting_flag(locs uuid[], f date, t date) returns jsonb

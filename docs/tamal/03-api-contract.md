@@ -1429,7 +1429,7 @@ never after the location's business today) and `recounting_es`, the line the app
 ("Estamos recalculando las ventas del 1 al 3 de diciembre por el cambio de fecha de inicio. Las
 cifras de esos días pueden cambiar mientras tanto."). The answer to a move names the days it
 hands over, since its re-count runs after the answer; a later read names whatever is left: the
-app shows whatever it gets. Reports leave those days out until the re-count is done, and the sales readers flag them
+app shows whatever it gets. Until the re-count is done, sales totals leave those days out, detail that includes them (dishes, payments, cancellations) may still change, and the sales readers flag them
 (`recounting`). It answers `409`:
 
 | `code` | The app says |

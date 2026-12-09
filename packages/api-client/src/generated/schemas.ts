@@ -1215,7 +1215,7 @@ export interface LocationCutover {
   pos_counts_from: string | null;
   /** Since v0.11: what the app shows while the re-count runs, in plain Spanish (`recounting_es()`). Set exactly when `recounting_from` is. */
   recounting_es?: string | null;
-  /** Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers. Reports leave those days out until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today. */
+  /** Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers. Sales totals leave those days out and detail that includes them may still change until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today. */
   recounting_from?: string | null;
   /** Since v0.11: the last day still being re-counted, never after the location's business today (later days have no sales yet). Set exactly when `recounting_from` is, and not before it. */
   recounting_to?: string | null;
