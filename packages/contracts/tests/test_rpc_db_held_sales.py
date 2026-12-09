@@ -61,3 +61,33 @@ def test_held_sales_parse_with_the_contract(
     assert envelope.ok is ok
     held = envelope.meta.held_sales
     assert held is not None and held.count == count and held.amount.raw == raw
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "api.get_top_dishes(%s::jsonb, 'units', 'desc', 5, %s::uuid)",
+        "api.get_sales_breakdown(%s::jsonb, 'category', %s::uuid)",
+        "api.get_food_cost_pct(%s::jsonb, %s::uuid)",
+        "api.get_menu_engineering(%s::jsonb, %s::uuid)",
+    ],
+    ids=["top_dishes", "breakdown", "food_cost", "menu_engineering"],
+)
+def test_held_sales_parse_on_the_other_no_data_answers(db_url: str, call: str) -> None:
+    """#423: the four other sales readers' no_data answers carry it too."""
+    with psycopg.connect(db_url) as conn:
+        _hold(conn, "2026-10-12", "C-0003", 4500)
+        conn.execute("set local role authenticated")
+        conn.execute("select set_config('request.jwt.claims', %s, true)", [json.dumps(OWNER)])
+        conn.execute("set local app.today = '2026-10-12'")
+        row = conn.execute(
+            f"select {call}",
+            [json.dumps({"from": "2026-10-12", "to": "2026-10-12"}), CENTRO],
+        ).fetchone()
+        conn.rollback()
+    assert row is not None
+    envelope = RpcEnvelope[Any].model_validate(row[0])
+    assert envelope.ok is False
+    held = envelope.meta.held_sales
+    assert held is not None and held.count == 1 and held.amount.raw == 4500
+    assert held.counted.raw == 0

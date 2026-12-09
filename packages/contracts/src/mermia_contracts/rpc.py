@@ -161,8 +161,6 @@ class HeldSales(Model):
         return self
 
 
-# TODO: #423 held_sales on the no_data answers of get_top_dishes, get_sales_breakdown,
-# get_food_cost_pct and get_menu_engineering.
 class Meta(Model):
     """`period_resolved` is the one range a single-period RPC answered for (null for none, and
     for compare_periods, which carries both ranges in its data).
@@ -170,7 +168,9 @@ class Meta(Model):
     `held_sales` (#343) counts the POS sales held for review on the answer's days at the
     locations it covers: `period_resolved`'s days on the sales readers, one count over both
     periods of compare_periods, and the period of the no_data answers of get_sales_summary,
-    compare_periods, compare_locations and get_cancellations. Absent when there are none, and
+    compare_periods, compare_locations, get_cancellations, get_top_dishes, get_sales_breakdown
+    (except by staff, hour or channel), get_food_cost_pct and get_menu_engineering. Absent when
+    there are none, and
     on get_dish_margin, get_cost_alerts and get_data_status. The agent says them next to the
     figures ("hay 3 ventas por $1,234.50 en revisión"); on a no_data answer they are why the
     period looks empty."""
