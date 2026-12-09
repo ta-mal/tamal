@@ -57,8 +57,10 @@ def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
     ]
 
 
+# TODO: #410 calendar days, not open days: a register closed two days in a row keeps late cash
 NEXT_DRAWER_DAYS: Final = 2
-"""How many business days after a closed shift's own the register's next drawer may be (#385).
+"""How many days of business date after a closed shift's the register's next drawer may be
+(#385): calendar days between the two business dates, not days the place was open.
 The server reads look for it only that far (`order_reads._SHIFT_REPORT` and
 `sync_read._DRAWER_ORDERS`, `between ... - 2 and ...`), so the rule does too: then every server
 read that holds the payment puts it in the same drawer. A tablet's own sum can still differ in

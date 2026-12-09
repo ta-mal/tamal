@@ -1520,9 +1520,9 @@ server's answers change.
 - **A payment into a closed shift is placed by its register** (since v0.10, review R2-M1 of
   #377): a payment that names a shift and was taken after its close is money of the shift
   opened next on that shift's register and open then, of a business date at most two days
-  after the closed shift's (#385), else of the closed shift (section 5.5 rule 3). A register
-  closed for more than two calendar days in a row leaves a late payment in the closed shift's
-  money, listed in its `after_close`. It is right when the cash went into that register's drawer, which is where the
+  after the closed shift's (#385), else of the closed shift (section 5.5 rule 3). So a payment
+  taken while the register's open shift has a business date more than two days after the
+  closed shift's stays in the closed shift's money, listed in its `after_close` (#410). It is right when the cash went into that register's drawer, which is where the
   payment's shift points. Cash a tablet carried to another register's drawer is not known,
   and that drawer's count shows it. A cash movement into a shift after its close still counts
   in its expected cash, and is not listed.

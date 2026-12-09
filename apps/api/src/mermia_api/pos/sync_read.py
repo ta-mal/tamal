@@ -82,8 +82,8 @@ order by z.id"""
 # no longer open with a payment into a closed shift of an open shift's register (`device_id`),
 # taken after that one's close while the open one was: its cash may be in the open shift's
 # drawer (`tamal_pos_core.drawer_of` decides), so a tablet's expected cash is the server's. The
-# closed shift is at most two business days before the open one, the bound `drawer_of` keeps
-# (`NEXT_DRAWER_DAYS`, #385; `test_drawer_bound.py` pins it). Read before `_PAYMENT_SHIFTS`,
+# closed shift's business date is at most two days before the open one's, the bound `drawer_of`
+# keeps (`NEXT_DRAWER_DAYS`, #385; `test_drawer_bound.py` pins it). Read before `_PAYMENT_SHIFTS`,
 # which then names the closed shift. Indexed: `pos_shift (tenant_id, location_id) where open`,
 # `pos_shift (tenant_id, location_id, business_date)`, `pos_payment (tenant_id, shift_id)`.
 _DRAWER_ORDERS = """
