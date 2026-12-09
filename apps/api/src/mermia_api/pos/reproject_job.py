@@ -226,8 +226,10 @@ def heal(
             stopped=run.stopped or s.stopped,
         )  # fmt: skip
     for tenant in [*tenants, *failed]:  # a tenant whose own turn failed is covered too (#405)
+        if stop is not None and stop.is_set():  # a shutdown: no more warnings (#412)
+            break
         try:
-            move_budget.warn_if_stale(conn, tenant, today, warn_after)
+            move_budget.warn_if_stale(conn, tenant, today, warn_after, stop)
         except psycopg.Error:
             if conn.broken or conn.closed:
                 raise
