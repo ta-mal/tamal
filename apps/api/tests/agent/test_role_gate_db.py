@@ -48,6 +48,8 @@ def _call(db_url: str, sql: str, role: MemberRole) -> Any:
         "session": "account",
     }
     with psycopg.connect(db_url) as conn:
+        # the dish costs the cost RPCs read (as in test_rpc_db_forbidden.py); rolled back below
+        conn.execute("select app.compute_dish_costs(%s, '2026-09-01', '2026-10-12')", [TENANT])
         conn.execute("set local role authenticated")
         conn.execute("select set_config('request.jwt.claims', %s, true)", [json.dumps(claims)])
         conn.execute("set local app.today = '2026-10-12'")
@@ -91,5 +93,7 @@ def test_the_gate_refuses_exactly_the_roles_the_rpcs_refuse(
     db_url: str, role: MemberRole, rpc: str
 ) -> None:
     envelope = _call(db_url, CALLS[rpc], role)
-    forbidden = not envelope["ok"] and envelope["error"]["code"] == "forbidden"
-    assert forbidden is not may_use_agent(role), envelope
+    if may_use_agent(role):
+        assert envelope["ok"], envelope
+    else:
+        assert not envelope["ok"] and envelope["error"]["code"] == "forbidden", envelope
