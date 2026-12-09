@@ -106,7 +106,7 @@ def test_a_merge_away_and_a_payment_end_held_and_clear_to_the_same_facts(
         assert out["day"] == ("ticket", 14600, 2)  # accepted cost: counted in A and in B
 
     # a manager clears it (#318): A's lines, not voided by the merge, count once, in B; A keeps
-    # P and asks for a look, as when the merge voided them (the test below)
+    # P and stays listed as merged away until a person marks it as seen
     seq = held_seq(rig, a.id)
     done = sales_approvals.clear_hold(rig.conn, rig.tenant, a.id, change_seq=seq, user_id=LUPITA)
     assert done.code == "cleared"
@@ -114,7 +114,7 @@ def test_a_merge_away_and_a_payment_end_held_and_clear_to_the_same_facts(
     assert (got["status"], got["total"], got["tax"], got["subtotal"]) == ("paid", 0, 0, 0)
     assert [x for x in got["lines"] if not x["is_void"]] == []  # its lines are B's
     assert [y["amount"] for y in got["payments"]] == [a.payments[0].amount]  # P never drops out
-    assert gap(rig, a.id) == "payments_differ"
+    assert gap(rig, a.id) == "merged_away"
     assert "count there" in _detail(rig, a.id) and str(b.id) in _detail(rig, a.id)
     assert found(rig, b.id)["total"] == 7300
     assert day_sales(rig, day) == ("ticket", 7300, 2)  # 7300 once, not 14,600

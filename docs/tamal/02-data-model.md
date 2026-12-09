@@ -308,11 +308,13 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   clears it (`app.pos_sales_clear_hold`, audit-logged; `sales_approvals.clear_hold`) for the
   `change_seq` the reconcile showed them (`changed` if the order moved since), which approves the
   order at that version (kept in `pos_sales_hold_clear`) and re-projects it. Its next change, if
-  still flagged, is held again. A cleared closed merged-away order's lines that the merge did not
-  void count only in the order it went into, when that order is stored at the same location (one
-  stored later: the reconcile lists it `stale` until the re-project); it keeps its voids and
-  payments with total 0 and stays listed (`payments_differ`, or `merged_away` with no payment). A
-  cancelled one keeps its whole cancellation (#318, proposed).
+  still flagged, is held again. Clearing a closed merged-away order from its `held: merged_into`
+  row records where its lines end up (`pos_sales_hold_clear.merge_target`: the closed order its
+  merges end in at the same location); its lines the merge did not void then count only there,
+  and it keeps its voids and payments with total 0, listed `merged_away` until marked as seen. A
+  clearance that recorded nowhere keeps the lines; if somewhere appears later, the order is held
+  again as `held: merged_into` for a person. A cancelled one keeps its whole cancellation (#318,
+  proposed).
 - A `closed` order is a `paid` ticket, a `cancelled` one a `cancelled` ticket; an `open` order
   (also reopened) has none, and loses any it had. An empty order merged into another (no live
   line or payment) has a ticket as the order stands (its voided lines, no sale, no payment), and

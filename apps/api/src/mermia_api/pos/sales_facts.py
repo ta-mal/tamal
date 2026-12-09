@@ -7,8 +7,8 @@ which devices pushed it, the same merged order gives the same facts.
   not. An open order (also a reopened one) has no facts. Whether a merged-away order's facts are
   written is the database's call (`app.pos_sales_project`): held while it has a live line or
   payment, kept with its voids when it is empty and already had a ticket, none otherwise. Once
-  a person clears one that still has live lines, the database leaves those lines out when the
-  order it went into is stored at the same location, so they count once, there (#318).
+  a person clears a closed one that still has live lines and the clearance recorded where they
+  went, the database leaves those lines out, so they count once, there (#318).
 - The ticket's business date is the order's (`app.pos_project_order` reads it from the stored
   order): fixed when the order was first stored, from its opening and the 05:00 cutoff.
 - Amounts come from the one totals engine (`tamal_contracts.money`). The discount is on the lines

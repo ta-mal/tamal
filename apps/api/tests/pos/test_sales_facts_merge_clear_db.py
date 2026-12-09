@@ -1,9 +1,10 @@
 """TM-318 (#318): clearing a merged-away order whose lines the merge did not void.
 
-Once a manager clears it, its lines count once, in the order it went into, when that order is
-stored at the same location (`app.pos_sales_merge_target`); test_sales_facts_merge_db.py has the
-two-tablet case. Here the edges: the target stored only after the clearance, an order that took no
-payment, a cancelled one, and a target at another location (round 3 R3-1).
+Once a manager clears it from a `held: merged_into` row, its lines count once, in the order its
+merges end in at the same location (`app.pos_sales_merge_target`, recorded with the clearance);
+test_sales_facts_merge_db.py has the two-tablet case. Here the edges: the target stored only after
+the clearance, a row that showed another flag first, a cancelled order, a chain of merges, a loop,
+and a target at another location (round 3 R3-1). Lines never move without a person's clearance.
 """
 
 import datetime as dt
@@ -38,7 +39,14 @@ def _clear(rig: Rig, order_id: UUID) -> None:
     assert done.code == "cleared"
 
 
-def test_a_target_stored_after_the_clear_moves_the_lines_on_the_next_re_project(rig: Rig) -> None:
+def _moved(rig: Rig, order_id: UUID) -> tuple[object, ...]:
+    """(total, live lines, payments, reconcile reason) of a cleared order's ticket."""
+    got = found(rig, order_id)
+    live = [x for x in got["lines"] if not x["is_void"]]
+    return got["total"], len(live), [y["amount"] for y in got["payments"]], gap(rig, order_id)
+
+
+def test_a_target_stored_after_the_clear_is_held_again_for_a_person(rig: Rig) -> None:
     one, two = rig.device(), rig.device()
     cashier = rig.person("cashier")
     a = paid_order(rig, two, cashier, on(DAY), 2800, 4500)
@@ -52,26 +60,42 @@ def test_a_target_stored_after_the_clear_moves_the_lines_on_the_next_re_project(
     assert gap(rig, a.id) is None
     assert day_sales(rig, DAY) == ("ticket", 7300, 1)
 
-    rig.push(one, orders=[b])  # B arrives: the lines count twice until A is re-projected
+    rig.push(one, orders=[b])  # B arrives: the lines count twice, listed
     assert day_sales(rig, DAY) == ("ticket", 14600, 2)
-    assert gap(rig, a.id) == "stale"  # the reconcile shows it, and the hourly job heals stale rows
+    assert gap(rig, a.id) == "stale"  # the hourly job re-projects stale rows
 
-    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
-    got = found(rig, a.id)
-    assert (got["total"], [y["amount"] for y in got["payments"]]) == (0, [7300])
-    assert gap(rig, a.id) == "payments_differ"
+    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)  # no move without a person
+    assert _moved(rig, a.id) == (7300, 2, [7300], "held: merged_into")
+
+    _clear(rig, a.id)  # the person approves the move
+    assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")
+    assert day_sales(rig, DAY) == ("ticket", 7300, 2)
+    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)  # and a re-project keeps it
+    assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")
+
+    seen = sales_approvals.acknowledge(
+        rig.conn, rig.tenant, a.id, change_seq=held_seq(rig, a.id), user_id=LUPITA
+    )
+    assert seen.code == "acknowledged"
+    assert gap(rig, a.id) is None  # marked as seen: off the list, the figures unchanged
     assert day_sales(rig, DAY) == ("ticket", 7300, 2)
 
 
-def test_a_cleared_merge_that_took_no_payment_counts_no_ticket_and_stays_listed(rig: Rig) -> None:
+def test_a_row_that_showed_another_flag_first_is_held_again_as_a_merge(rig: Rig) -> None:
+    """Closed owing, A is `held: sync_conflict` first: the person never saw the merge, so the
+    first clearance moves nothing and holds it as `held: merged_into`; the second moves it. With
+    no payment, its ticket then counts as no ticket and stays listed."""
     day = DAY + dt.timedelta(days=1)
     one = rig.device()
     cashier = rig.person("cashier")
     a = edited(paid_order(rig, one, cashier, on(day), 2800, 4500), payments=[])  # closed, owing
     b = paid_order(rig, one, cashier, on(day, 15), 2800, 4500)
     rig.push(one, orders=[b, _merged(a, b.id, one, cashier)])
-    assert (gap(rig, a.id) or "").startswith("held: ")
+    assert gap(rig, a.id) == "held: sync_conflict"
 
+    _clear(rig, a.id)
+    assert gap(rig, a.id) == "held: merged_into"
+    assert day_sales(rig, day) == ("ticket", 7300, 1)  # A never had facts: B alone
     _clear(rig, a.id)
     got = found(rig, a.id)
     assert (got["status"], got["total"], got["payments"], got["voids_only"]) == (
@@ -126,3 +150,25 @@ def test_clearing_a_merge_into_another_locations_order_keeps_the_sale(rig: Rig) 
     assert (got["status"], got["total"]) == ("paid", 7300)  # its lines still count here
     assert gap(rig, order.id) is None
     assert day_sales(rig, day) == ("ticket", 7300, 1)
+
+
+def test_a_chain_of_merges_moves_the_lines_to_its_end_and_a_loop_keeps_them(rig: Rig) -> None:
+    day = DAY + dt.timedelta(days=4)
+    one = rig.device()
+    cashier = rig.person("cashier")
+    c = paid_order(rig, one, cashier, on(day, 16), 2800, 4500)  # where A's lines end up
+    b = paid_order(rig, one, cashier, on(day, 15), 1000)
+    a = paid_order(rig, one, cashier, on(day), 2800, 4500)
+    rig.push(one, orders=[c, b, a])
+    rig.push(one, orders=[_merged(b, c.id, one, cashier), _merged(a, b.id, one, cashier)])
+    assert gap(rig, a.id) == "held: merged_into"
+    _clear(rig, a.id)
+    assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")
+    assert day_sales(rig, day) == ("ticket", 1000 + 7300, 3)  # B's own 1000, C's 7300, A's 0
+
+    x = paid_order(rig, one, cashier, on(day, 17), 500)  # X into Y and Y into X: nowhere to go
+    y = paid_order(rig, one, cashier, on(day, 18), 600)
+    rig.push(one, orders=[x, y])
+    rig.push(one, orders=[_merged(x, y.id, one, cashier), _merged(y, x.id, one, cashier)])
+    _clear(rig, x.id)
+    assert _moved(rig, x.id) == (500, 1, [500], None)

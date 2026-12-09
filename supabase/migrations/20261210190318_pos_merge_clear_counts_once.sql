@@ -7,44 +7,69 @@
 -- day counted 14,600 for 7300 of food. The held row tells the person "Mientras no la revises, puede
 -- contarse dos veces": after the review it must count once.
 --
--- 1. app.pos_sales_merge_target: the order a merged-away order names is stored at the same
---    location, is not the order itself and was not merged away itself.
--- 2. app.pos_sales_project: on the write a clearance allows, a closed merged-away order that still
---    has live lines, whose target passes (1), leaves those lines out: they count in the order they
---    went into, as when the merge voids them
---    (test_clearing_a_merge_away_whose_lines_left_keeps_the_payment). Its voids, payments and tip
---    stay, its total is 0, and it always keeps a row in the reconcile: `payments_differ` when it
---    took payments (P never drops out of sight), `merged_away` otherwise (a person acknowledges it;
---    a ticket with no payment is voids_only, as TM-337's). Either names the order the lines went
---    into and what they were worth.
--- 3. app.pos_sales_gaps: a cleared order of that kind that still counts its lines because its
---    target was not stored when it was cleared is listed `stale` once the target is stored, so the
---    hourly re-project (TM-313) moves its lines; until then the reconcile shows it.
+-- Lines move only when a person approved exactly that: the move is decided when the hold is cleared
+-- and kept with the clearance, never by a later re-project on its own.
+-- 1. app.pos_sales_merge_target: where a merged-away order's lines end up, following merges at the
+--    same location (at most 10, no loops) to an order that is closed, not merged away and on a day
+--    POS counts (on or after the cut-over date); null when there is none.
+-- 2. pos_sales_hold_clear.merge_target: a clearance of a closed order whose row the person saw as
+--    `held: merged_into` records (1) as it stands then (null when there is none; section 4,
+--    app.pos_sales_clear_hold).
+-- 3. app.pos_sales_project, on the write a clearance allows:
+--    - a closed merged-away order with live lines whose clearance recorded a merge_target leaves
+--      those lines out: they count there, as when the merge voids them. Its voids, payments and
+--      tip stay, its total is 0, and it keeps a `merged_away` row naming the order and what the
+--      lines were worth, until a person acknowledges it (TM-338); with no payment its ticket is
+--      voids_only (TM-337);
+--    - one whose clearance recorded none, while (1) now finds one (the row showed another flag
+--      first, or the order arrived or closed after the clearance), is held again as
+--      `held: merged_into`, keeping the facts the clearance wrote: a person clears it again
+--      knowing the lines will move;
+--    - otherwise its lines stay, as before (a merge into an order this location does not have
+--      keeps the sale: TM-291 round 3 R3-1).
+-- 5. app.pos_sales_gaps: a cleared order of the second kind is listed `stale` (whatever row it has
+--    besides a hold or the cut-over), so the hourly re-project (TM-313) holds it for a person.
 -- Nothing else changes:
 -- - while held, the facts keep their last clean version, as before;
 -- - a cancelled order keeps its whole cancellation (a cancellation is no sale, so nothing counts
 --   twice in sales, and lowering it would hide a theft signal);
--- - a merge into an order this location does not have (none, another location's, itself, one
---   merged away) keeps its lines when cleared, so a tablet still cannot take a paid sale out of
---   the reports by naming an order that does not exist (TM-291 round 3 R3-1);
 -- - whether a cleared merged-away order is held again on its next change (#317) is untouched: the
---   hold check runs before this, as before.
+--   hold check for a change runs as before; the second case above holds no change, only a merge the
+--   person has not approved.
 -- Decision: docs/decisions/pos-sync.md, 2026-12-09 "A cleared merge counts its unvoided lines once,
 -- in the order they went into" (proposed).
 
 -- 1. ------------------------------------------------------------------------------------------------
-create function app.pos_sales_merge_target(p_tenant_id uuid, p_location_id uuid, p_order_id uuid, p_target uuid)
-returns boolean
+create function app.pos_sales_merge_target(p_tenant_id uuid, p_location_id uuid, p_order_id uuid)
+returns uuid
 language sql stable set search_path = ''
 as $$
-  select exists (select 1 from public.pos_order m
-                 where m.tenant_id = p_tenant_id and m.location_id = p_location_id and m.id = p_target
-                   and m.id <> p_order_id and m.merged_into_order_id is null)
+  with recursive chain (id, depth, seen) as (
+    select o.merged_into_order_id, 1, array[o.id]
+    from public.pos_order o
+    where o.tenant_id = p_tenant_id and o.location_id = p_location_id and o.id = p_order_id
+      and o.merged_into_order_id is not null
+    union all
+    select m.merged_into_order_id, c.depth + 1, c.seen || m.id
+    from chain c
+    join public.pos_order m on m.tenant_id = p_tenant_id and m.location_id = p_location_id and m.id = c.id
+    where m.merged_into_order_id is not null and not (m.id = any (c.seen)) and c.depth < 10
+  )
+  select m.id
+  from chain c
+  join public.pos_order m on m.tenant_id = p_tenant_id and m.location_id = p_location_id and m.id = c.id
+  join public.pos_sales_cutover k on k.tenant_id = p_tenant_id and k.location_id = p_location_id
+  where m.merged_into_order_id is null and m.status = 'closed' and not (m.id = any (c.seen))
+    and m.business_date >= k.cutover_date
+  limit 1
 $$;
-revoke all on function app.pos_sales_merge_target(uuid, uuid, uuid, uuid) from public;
+revoke all on function app.pos_sales_merge_target(uuid, uuid, uuid) from public;
 
--- 2. As 20261208220100_pos_voids_only_ticket.sql, leaving out a cleared merged-away order's live
--- lines. -------------------------------------------------------------------------------------------
+-- 2. ------------------------------------------------------------------------------------------------
+alter table public.pos_sales_hold_clear add column merge_target uuid;
+
+-- 3. As 20261208220100_pos_voids_only_ticket.sql, moving a cleared merged-away order's live lines
+-- only as its clearance recorded. ------------------------------------------------------------------
 create or replace function app.pos_sales_project(t uuid, loc uuid, p_order_id uuid, p_facts jsonb) returns text
 language plpgsql set search_path = ''
 as $$
@@ -71,6 +96,9 @@ declare
   moved_n integer := 0;
   moved_worth numeric := 0;
   no_sale boolean;
+  cleared boolean;
+  approved uuid;
+  unapproved boolean := false;
   st app.order_status;
   e_seq bigint;
   m_seq bigint;
@@ -126,12 +154,25 @@ begin
   -- keeps its last clean facts (none if it never had any), and the gap keeps its money in sight.
   -- Its lines may also count in the order it went into until it is cleared (TM-291 round 5).
   held := app.pos_sales_hold(t, p_order_id);
-  if cardinality(held) > 0
-     and not exists (select 1 from public.pos_sales_hold_clear c
-                     where c.tenant_id = t and c.order_id = p_order_id and c.change_seq = seq) then
+  select true, c.merge_target into cleared, approved from public.pos_sales_hold_clear c
+  where c.tenant_id = t and c.order_id = p_order_id and c.change_seq = seq;
+  cleared := coalesce(cleared, false);
+  -- TM-318: cleared, but its live lines now have somewhere to go that the person did not approve.
+  unapproved := cleared and approved is null and 'merged_into' = any (held) and st = 'closed'
+                and exists (select 1 from public.pos_order_line l
+                            where l.tenant_id = t and l.order_id = p_order_id
+                              and l.void_at is null and l.superseded_by is null)
+                and app.pos_sales_merge_target(t, loc, p_order_id) is not null;
+  if cardinality(held) > 0 and (not cleared or unapproved) then
     select coalesce(sum(y.amount), 0) into paid from public.pos_payment y
     where y.tenant_id = t and y.order_id = p_order_id and y.reversal_at is null;
-    if 'merged_into' = any (held) then
+    if unapproved then
+      perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'held: merged_into',
+        format('flagged %s, cleared; merged into order %s, stored here: its lines may also count there. Its facts '
+               'keep the cleared version until it is cleared again, which counts its lines only there; live '
+               'payments %s of a total of %s centavos', array_to_string(held, ', '), target, paid, o_total));
+      return 'held: merged_into';
+    elsif 'merged_into' = any (held) then
       -- TODO: #317 a cleared merged-away order is held again on its next change.
       -- The facts are not removed (like every other hold): a tablet could otherwise take a paid sale out
       -- of the reports by setting merged_into. Accepted cost: while held, the lines may count here and in
@@ -155,22 +196,21 @@ begin
     return null;
   end if;
 
-  -- TM-318: a merged-away order with live lines gets here only once its hold was cleared. Its live
-  -- lines went into the order it names, so when that order is stored at this location they count
-  -- there only: a paid ticket keeps its voids, payments and tip, with a live total of 0 (its sale
-  -- is the target's). A named order this location does not have keeps the lines (round 3 R3-1);
-  -- a cancelled ticket keeps its whole cancellation. Amounts are read as numeric (no cast here can
-  -- overflow before the bounds below).
-  if target is not null and not emptied and p_facts ->> 'status' = 'paid'
-     and app.pos_sales_merge_target(t, loc, p_order_id, target) then
+  -- TM-318: a merged-away order with live lines gets here only once its hold was cleared. When the
+  -- clearance approved where its lines went (approved), they count there only: a paid ticket keeps
+  -- its voids, payments and tip, with a live total of 0. Without that, its lines stay (round 3
+  -- R3-1); a cancelled ticket keeps its whole cancellation. Amounts are read as numeric (no cast
+  -- here can overflow before the bounds below).
+  if target is not null and not emptied and cleared and approved is not null and st = 'closed'
+     and p_facts ->> 'status' = 'paid' then
     select count(*), coalesce(sum((j ->> 'net')::numeric), 0) into moved_n, moved_worth
-    from jsonb_array_elements(p_facts -> 'lines') j where not (j ->> 'is_void')::boolean;
+    from jsonb_array_elements(p_facts -> 'lines') j where not coalesce((j ->> 'is_void')::boolean, false);
     if moved_n > 0 then
       p_facts := p_facts || jsonb_build_object(
         'lines', (select coalesce(jsonb_agg(x.j order by x.k), '[]'::jsonb)
                   from jsonb_array_elements(p_facts -> 'lines') with ordinality x(j, k)
-                  where (x.j ->> 'is_void')::boolean),
-        'subtotal', 0, 'tax', 0, 'total', 0);
+                  where coalesce((x.j ->> 'is_void')::boolean, false)),
+        'subtotal', 0, 'discount', 0, 'tax', 0, 'total', 0);
     end if;
   end if;
   -- TM-337's voids_only: an emptied merged-away order, or one whose lines moved and that took no
@@ -284,13 +324,18 @@ begin
     return 'unknown_item';
   end if;
   paid := (select coalesce(sum((j ->> 'amount')::numeric), 0) from jsonb_array_elements(p_facts -> 'payments') j);
+  -- TM-318: a cleared order whose lines moved stays listed until a person marks it as seen
+  -- (TM-338), naming where its lines count and the payments it keeps.
+  if moved_n > 0 then
+    perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'merged_away',
+      format('merged into order %s and cleared: its %s line(s) not voided here, worth %s centavos, count '
+             'there; the ticket keeps its voids and its payments of %s centavos and counts no sale',
+             target, moved_n, moved_worth, paid));
+    return 'merged_away';
+  end if;
   if p_facts ->> 'status' = 'paid' and paid <> (p_facts ->> 'total')::numeric then
     perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'payments_differ',
-      format('payments add up to %s of a total of %s centavos', paid, p_facts ->> 'total')
-      || case when moved_n > 0
-              then format('; merged into order %s: its %s line(s) not voided here, worth %s centavos, count there',
-                          target, moved_n, moved_worth)
-              else '' end);
+      format('payments add up to %s of a total of %s centavos', paid, p_facts ->> 'total'));
     return 'payments_differ';
   end if;
   -- TM-333 (2): the ticket of an emptied merged-away order is whole, but a person should see that
@@ -307,24 +352,84 @@ begin
              voids.n, voids.worth));
     return 'merged_away';
   end if;
-  -- TM-318: a cleared order whose lines moved and that took no payment is whole, but a person
-  -- should see that its lines count in the order it went into (acknowledged as TM-338 says).
-  if moved_n > 0 then
-    perform app.pos_sales_gap_note(t, loc, p_order_id, day, 'merged_away',
-      format('merged into order %s and cleared: its %s line(s) not voided here, worth %s centavos, count '
-             'there; the ticket keeps its voids and counts no sale', target, moved_n, moved_worth));
-    return 'merged_away';
-  end if;
   delete from public.pos_sales_gap g where g.tenant_id = t and g.order_id = p_order_id;
   return null;
 end
 $$;
 revoke all on function app.pos_sales_project(uuid, uuid, uuid, jsonb) from public;
 
--- 3. As 20261209200000_pos_cutover_batches.sql, plus: a closed merged-away order with live lines,
--- cleared (no gap), whose paid ticket still has a live line while app.pos_sales_merge_target now
--- holds (its target was stored after the clearance), is listed `stale`: a re-project moves its
--- lines to the target. A held one keeps its `held: ...` row, as before. --------------------------
+-- 4. As 20261208200000_pos_sales_facts.sql, plus: a clearance of a closed order whose row the
+-- person saw as `held: merged_into` records where its live lines go (merge_target, null when there
+-- is nowhere), and the audit row says so. What the person was shown is the gap row they cleared. --
+create or replace function app.pos_sales_clear_hold(p_tenant_id uuid, p_order_id uuid, p_change_seq bigint, p_user_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  loc uuid;
+  seq bigint;
+  why text;
+  g record;
+  held text[];
+  was jsonb;
+  now_is jsonb;
+  moves_to uuid;
+begin
+  select o.location_id into loc from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id;
+  if not found then
+    return jsonb_build_object('code', 'not_found');
+  end if;
+  why := app.pos_sales_approver(p_tenant_id, loc, p_user_id);
+  if why = 'not_member' then
+    return jsonb_build_object('code', 'not_found');
+  elsif why is not null then
+    insert into public.audit_log (tenant_id, actor_user_id, actor_kind, channel, action, entity_type, entity_id, after)
+    values (p_tenant_id, p_user_id, 'user', 'web', 'pos_sales.hold_refused', 'pos_order', p_order_id,
+            jsonb_build_object('reason', why));
+    return jsonb_build_object('code', 'forbidden', 'reason', why);
+  end if;
+  perform app.lock_sync(p_tenant_id, loc);
+  select o.change_seq into seq from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id;
+  if seq is distinct from p_change_seq then
+    return jsonb_build_object('code', 'changed', 'change_seq', seq);
+  end if;
+  select x.reason, x.detail into g from public.pos_sales_gap x where x.tenant_id = p_tenant_id and x.order_id = p_order_id;
+  if g.reason is null or g.reason not like 'held: %' then
+    return jsonb_build_object('code', 'not_held');
+  end if;
+  held := app.pos_sales_hold(p_tenant_id, p_order_id);
+  if g.reason = 'held: merged_into'
+     and exists (select 1 from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id and o.status = 'closed') then
+    moves_to := app.pos_sales_merge_target(p_tenant_id, loc, p_order_id);
+  end if;
+  select jsonb_build_object('status', s.status, 'total', s.total,
+           'paid', (select coalesce(sum(y.amount), 0) from public.payment y where y.tenant_id = s.tenant_id and y.ticket_id = s.id))
+    into was
+  from public.sale_ticket s where s.tenant_id = p_tenant_id and s.id = app.pos_sales_fact_id(p_tenant_id, 'order', p_order_id);
+  select jsonb_build_object('status', o.status, 'total', o.total,
+           'paid', (select coalesce(sum(y.amount), 0) from public.pos_payment y
+                    where y.tenant_id = o.tenant_id and y.order_id = o.id and y.reversal_at is null))
+    into now_is
+  from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id;
+  insert into public.pos_sales_hold_clear as c (tenant_id, location_id, order_id, change_seq, flags, cleared_by, merge_target)
+  values (p_tenant_id, loc, p_order_id, seq, held, p_user_id, moves_to)
+  on conflict (tenant_id, order_id) do update
+    set change_seq = excluded.change_seq, flags = excluded.flags, cleared_by = excluded.cleared_by,
+        merge_target = excluded.merge_target;
+  insert into public.audit_log (tenant_id, actor_user_id, actor_kind, channel, action, entity_type, entity_id, before, after)
+  values (p_tenant_id, p_user_id, 'user', 'web', 'pos_sales.hold_cleared', 'pos_order', p_order_id,
+          jsonb_build_object('reason', g.reason, 'detail', g.detail, 'ticket', was),
+          jsonb_build_object('change_seq', seq, 'flags', to_jsonb(held), 'order', now_is)
+            || case when moves_to is not null then jsonb_build_object('lines_count_in', moves_to) else '{}'::jsonb end);
+  return jsonb_build_object('code', 'cleared', 'location_id', loc, 'flags', to_jsonb(held));
+end
+$$;
+
+-- 5. As 20261209200000_pos_cutover_batches.sql, plus: a closed merged-away order with live lines,
+-- cleared at its present change_seq with no merge_target, for which app.pos_sales_merge_target now
+-- finds an order (the clearance showed another flag first, or that order was stored or closed
+-- after it), is listed `stale`, whatever row it has besides a hold or the cut-over: the hourly
+-- re-project then holds it as `held: merged_into` for a person to clear again. -------------------
 create or replace function app.pos_sales_gaps(
   p_tenant_id uuid, p_location_id uuid default null, p_from date default null, p_to date default null
 ) returns table (order_id uuid, location_id uuid, business_date date, reason text, detail text, change_seq bigint)
@@ -332,10 +437,12 @@ language sql stable security definer set search_path = ''
 as $$
   select x.id, x.location_id, x.business_date,
          case when x.pending then 'cut-over pending'
+              when x.moved_late then 'stale'
               else coalesce(x.reason, case when x.ticket_status is null then 'missing' else 'stale' end) end,
          case when x.pending then 'the location''s Tamal start date moved; this order is re-counted shortly'
-              when x.reason is null and x.moved_late
-                then 'the order it was merged into is stored now: its lines count there, re-counted shortly'
+              when x.moved_late
+                then 'cleared, but its lines may now also count in the order it was merged into: held again '
+                     'shortly for a person to clear'
               else coalesce(x.detail, case when x.ticket_status is null then 'a closed or cancelled order has no ticket'
                                            else 'the ticket does not say what its order says' end) end,
          x.change_seq
@@ -346,10 +453,14 @@ as $$
            g.reason = 'merged_away' and g.acknowledged_seq is not distinct from o.change_seq as acknowledged,
            q.id is not null and (o.status <> 'open' or s.status is not null or g.reason is not null) as pending,
            coalesce(o.merged_into_order_id is not null and o.status = 'closed' and s.status = 'paid'
-                    and g.id is null
-                    and exists (select 1 from public.sale_line l
-                                where l.tenant_id = s.tenant_id and l.ticket_id = s.id and not l.is_void)
-                    and app.pos_sales_merge_target(o.tenant_id, o.location_id, o.id, o.merged_into_order_id),
+                    and (g.reason is null or not (g.reason like 'held: %' or g.reason = 'before cut-over'))
+                    and exists (select 1 from public.pos_sales_hold_clear c
+                                where c.tenant_id = o.tenant_id and c.order_id = o.id
+                                  and c.change_seq = o.change_seq and c.merge_target is null)
+                    and exists (select 1 from public.pos_order_line l
+                                where l.tenant_id = o.tenant_id and l.order_id = o.id
+                                  and l.void_at is null and l.superseded_by is null)
+                    and app.pos_sales_merge_target(o.tenant_id, o.location_id, o.id) is not null,
                     false) as moved_late
     from public.pos_order o
     left join public.sale_ticket s on s.tenant_id = o.tenant_id and s.id = app.pos_sales_fact_id(o.tenant_id, 'order', o.id)
@@ -362,11 +473,11 @@ as $$
       and (p_from is null or o.business_date >= p_from) and (p_to is null or o.business_date <= p_to)
   ) x
   where x.pending
+     or x.moved_late
      or (not coalesce(x.acknowledged, false)
          and (x.reason is not null
               or (x.ticket_status is null and not x.emptied and x.status <> 'open')
               or (x.ticket_status is not null
-                  and (x.emptied or x.status = 'open' or (x.status = 'closed') <> (x.ticket_status = 'paid')
-                       or x.moved_late))))
+                  and (x.emptied or x.status = 'open' or (x.status = 'closed') <> (x.ticket_status = 'paid')))))
   order by x.business_date, x.id
 $$;
