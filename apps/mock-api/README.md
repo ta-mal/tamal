@@ -62,11 +62,13 @@ What it does:
   other `change_seq` answers `409 version_conflict`. The start date begins unset (`not_set`,
   with the warning); `PUT /v1/sales/cutovers/{location_id}` refuses a date on or before
   `sr_sales_until` and a move that hands a held example's day back to Soft Restaurant. These
-  routes do check the role, as the real API ships it (`ownerdate`, #346): `mock-support` reads
+  routes do check the role, as the real API ships it (`ownerdate`, ERMO's decision of
+  2026-12-08, #346): `mock-support` reads
   but gets `403 role_not_allowed` on a write, a PIN session gets `403 forbidden`, and a role
   without `reports.read` gets `403 forbidden`. `mock-manager` may not set the date
   (`403 role_not_allowed`) and gets `403 cannot_clear_own_hold` on the order she merged and on
-  the one no PIN proved; `mock-manager-unlinked` gets it on every hold.
+  the one no PIN proved; `mock-manager-unlinked` gets it on every hold. Clearing the held
+  shift with the float and count it lists as standing needs no `reason` (v0.12, #368).
 - **Remembers a changed menu item, location and settings.** `PATCH /v1/menu/items/{id}` (a new
   price, `is_available` false), `PATCH /v1/locations/{id}` (the receipt header, the day
   cutoff) and `PATCH /v1/settings` are kept, and every POS device gets them in its next pull:
@@ -78,7 +80,8 @@ What it does:
 - **Works a shift report out** from the documents it holds (`GET /v1/shifts/{id}`) with the
   real server's sum (`tamal_pos_core.shift_report`: since v0.9 a sale counts in the shift of
   its closing payment, contract section 5.5; since v0.10 decided when the order first ends,
-  with what changed after a shift's close in `after_close`), and puts what an open shift is
+  with what changed after a shift's close in `after_close`; since v0.12 each list of the
+  report holds at most 50 rows and counts the rest in `*_omitted`), and puts what an open shift is
   made of in the snapshot, with the closed shifts its orders' payments name
   (`payment_shifts`, v0.10), so a device that starts in the middle of a shift expects the same
   cash and lists no false stray.

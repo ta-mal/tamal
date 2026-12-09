@@ -255,7 +255,7 @@ def _raise_for(code: str) -> None:
     description="Approves the order as the person saw it (`change_seq`); its sales are then "
     "counted as it is now. Since v0.8 a held cash shift (a `shift` row) is cleared here too: its "
     "id in the path and `shift` in the body, the float and count that stand. Who may: "
-    "`mermia_api.pos.sales_rules` (ERMO's open rule).",
+    "`mermia_api.pos.sales_rules` (ERMO's decision of 2026-12-08, `ownerdate`).",
     response_model=s.SalesReviewResult,
     responses=_ERRORS,
     **perm(P.reports_read),
@@ -313,7 +313,8 @@ def get_cutover(location_id: UUID, s_: UserSession) -> s.LocationCutover:
     "/cutovers/{location_id}",
     summary="Set, move or remove a location's Tamal start date",
     description="The days it moves are counted again. The same date again changes nothing. "
-    "Who may: `mermia_api.pos.sales_rules` (ERMO's open rule).",
+    "Who may: an owner or admin only (`mermia_api.pos.sales_rules`, ERMO's decision of "
+    "2026-12-08, `ownerdate`).",
     response_model=s.LocationCutover,
     responses=_ERRORS,
     **perm(P.reports_read),

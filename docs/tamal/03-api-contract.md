@@ -1,6 +1,6 @@
-# 03 - Tamal API contract (v0.11)
+# 03 - Tamal API contract (v0.12)
 
-Date: 2026-12-02. Status: **proposed, v0.11.0** (`API_VERSION` 0.11.0; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.12.0** (`API_VERSION` 0.12.0; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
@@ -26,7 +26,10 @@ also covers a hold the caller can't be shown not to have taken part in, with its
 lines, and the mock answers the real API's shipped rule, sections 2 and 5.9; v0.11, 2026-12-08:
 a location's start date says which days are still being re-counted after a move
 (`recounting_from`, `recounting_to`, `recounting_es`), and `too_many_orders` is deprecated,
-section 5.9).
+section 5.9; v0.12, 2026-12-08: a shift report's `stray_payments`, `after_close` and
+`paid_into_closed` list at most 50 rows each and count the rest (`*_omitted`), section 5.5
+rule 7; keeping the values that stand on a held shift needs no new reason, and section 5.9
+records ERMO's two decided rules, `ownerdate` and `warn`).
 The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
@@ -996,6 +999,24 @@ that took it:
    its money by rule 3 when it was taken by the close). A shift's `paid_into_closed` lists,
    by `at`, the payments in its money that name an earlier shift of its register (rule 3),
    open or closed.
+7. **Long lists** (since v0.12, #384). `stray_payments`, `after_close` and `paid_into_closed`
+   each list at most 50 rows (`SHIFT_REPORT_LIST_MAX`), still in the list's own order, so a
+   tablet that keeps pushing payments into a closed shift or into no shift of the location
+   grows neither the answer nor the printed receipt. A device sets every row's time, so the
+   rows kept are not the earliest. In `after_close` the rows that touch the cash the drawer
+   counted come first: a refund of a cash payment in its money, and a cancel, reopen or kitchen
+   void of an order with such cash. A device can fake those only by adding that cash to the
+   expected cash, which the difference then shows; free floods (late payments, each refunded
+   or not, card payments, or orders with no payment) never push them out. Within those and
+   within the rest, the kinds take turns: the biggest `cancelled`, `reopened`, `voided`,
+   `refunded`, `paid` and `closed` row (by the counted cash it touches, else its `amount`),
+   then the second biggest of each, and so on; so hiding a row about counted cash costs at
+   least as much cash as that row touches (one junk order can give many rows: #418). In the
+   other two lists, the biggest amounts (`amount`, plus `tip` for a stray). Ties go to the
+   earliest. `stray_payments_omitted`,
+   `after_close_omitted` and `paid_into_closed_omitted` count the rows left out (0 when none
+   are). Every number of the report still counts every payment, listed or not. A tablet that
+   prints its own report applies the same cap and says how many rows it left out.
 
 **A closed shift's report is what its cashier counted.** It does not change when another
 shift closes, reopens or refunds an order it took a partial payment for: that sale was never
@@ -1407,8 +1428,11 @@ the standing recount, `Shift.recount`, when `received` no longer has it), `chang
 `POST /v1/sales/review/{order_id}/clear`, with the shift's id in the path and
 `{"change_seq": n, "shift": {"opening_float": 150000, "counted_cash": 150500, "reason": null}}`:
 the float and the count that stand from now on (`counted_cash` null for an open shift). Pick
-one a device sent, or enter another one with a `reason`; otherwise `422 validation_error`, as
-for a count on an open shift or none on a closed one. `shift` must be null for an order
+one a device sent, the one that stands, or enter another one with a `reason`; otherwise
+`422 validation_error`, as for a count on an open shift or none on a closed one. Since v0.12
+(#368) the values that stand after an earlier clearance (the row's `opening_float` and
+`counted_cash`, the resolution's) count as picked: keeping them needs no new `reason`, and
+the earlier `resolution.reason` stays while a value it justified still stands. `shift` must be null for an order
 (`422`). The rest is as for an order: `409 version_conflict`, `409 not_held`, the same `403`s,
 the `Idempotency-Key`, and an audit row with both sides. The answer's `order_id` is the
 shift's id. The decision is stored in the shift's `resolution` and the flag goes; the next
@@ -1439,8 +1463,9 @@ app shows whatever it gets. Until the re-count is done, sales totals leave those
 | `sr_sales_on_or_after` | Ya hay ventas de Soft Restaurant cargadas hasta ese día: elige uno después. |
 | `held_sales_in_range` | Hay ventas en revisión en los días que volverían a Soft Restaurant: revísalas primero. |
 
-**Who may.** Reading needs `reports.read`. Clearing, acknowledging and setting the date: owner,
-admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). A PIN session may
+**Who may.** Reading needs `reports.read`. Clearing and acknowledging: owner, admin, manager;
+setting, moving or removing the date: owner or admin only (ERMO's decision of 2026-12-08,
+`ownerdate`, docs/decisions/pos-sync.md; see "Decided by ERMO" below). A PIN session may
 read but never act (`403 forbidden`): an approval needs the person's own account. A caller the
 rule refuses gets `403 role_not_allowed` (the role may not do this at this location) or
 `403 cannot_clear_own_hold` (they took part in the held order or cash shift, or that can't be
@@ -1457,25 +1482,23 @@ ruled out), and the read models already say so in `can_act` and `can_set`. The
 another location answers `404 not_found`, as another tenant's row does. The database functions
 behind these routes run as the backend and do not filter by location: the route does.
 
-**Open, decided by ERMO before the pilot.** The contract carries either answer; only the
-server's answers change.
+**Decided by ERMO on 2026-12-08** (since v0.12 this section says so; until then it read
+"open"). The real API (`mermia_api.pos.sales_rules`) and the mock answer both rules the same
+way.
 
 1. *Who may clear a hold or set the date* (`pos-sync.md`, "Who may clear a held sale, and who
-   may set or move a location's Tamal start date?"). Option `ownerdate`: a manager clears
-   other people's holds but not one they took part in or can't be shown not to have
-   (`cannot_clear_own_hold`), and only an owner
-   or admin sets or moves the date (`role_not_allowed`, `can_set` false for a manager).
-   Option `managersall`: an owner, admin or manager of the location does both. The real API
-   ships the first, as proposed (`mermia_api.pos.sales_rules`), and the mock answers the
-   same (#346): `mock-manager` is the demo manager with her PIN linked at the location,
-   `mock-manager-unlinked` a manager with no PIN linked yet (every manager on the real API
-   until the staff API links them, #157).
+   may set or move a location's Tamal start date?"): `ownerdate`. A manager clears other
+   people's holds but not one they took part in or can't be shown not to have
+   (`cannot_clear_own_hold`), and only an owner or admin sets, moves or removes the date
+   (`role_not_allowed`, `can_set` false for a manager). In the mock, `mock-manager` is the
+   demo manager with her PIN linked at the location, `mock-manager-unlinked` a manager with
+   no PIN linked yet (every manager on the real API until the staff API links them, #157).
 2. *What a location with no date counts* (`data-model.md`, "What does a location with no
-   Tamal start date count?"). Option `warn`: no POS sale counts, `status` `not_set`,
-   `pos_counts_from` null and `warning_es` set. Option `autostart`: POS sales count from the
-   first pairing, `status` `from_first_pairing`, `pos_counts_from` = `first_paired_on`; a
-   location with no tablet paired yet is still `not_set`, since none of its POS sales exist.
-   The mock answers as main does today: the first.
+   Tamal start date count?"): `warn`. No POS sale counts until a date is set: `status`
+   `not_set`, `pos_counts_from` null and `warning_es` set, the notice the app shows. The
+   value `from_first_pairing` (the other option, `autostart`: POS sales counting from the
+   first pairing) stays in `CutoverStatus`, since removing it would be a breaking change,
+   but no server answers it.
 
 ## 6. Alert data
 

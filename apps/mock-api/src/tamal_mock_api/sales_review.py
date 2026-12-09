@@ -8,10 +8,10 @@ shift that two tablets closed with different counts. Their orders and that shift
 only (`GET /v1/orders/{id}` does not know them). It remembers what was cleared, acknowledged
 and set until it restarts.
 
-The two open rules (docs/decisions/pos-sync.md and data-model.md) are answered as the real API
-ships them (#346): who may act is `sales_review_rules` (`ownerdate`: a manager can't clear a
-hold they took part in or can't be shown not to have, and never sets the date), and a location
-with no date counts no POS sale (`warn`: `not_set`, with the warning).
+ERMO's two rules of 2026-12-08 (docs/decisions/pos-sync.md and data-model.md) are answered as
+the real API ships them (#346): who may act is `sales_review_rules` (`ownerdate`: a manager
+can't clear a hold they took part in or can't be shown not to have, and never sets the date),
+and a location with no date counts no POS sale (`warn`: `not_set`, with the warning).
 """
 
 import datetime as dt
@@ -300,8 +300,8 @@ _FORBIDDEN_403 = (
     "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). "
     "`role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: "
     "the caller took part in the held order or cash shift, or that can't be ruled out (one "
-    "of the three lines of contract 5.9). Who gets which is ERMO's open rule "
-    "(docs/decisions/pos-sync.md)."
+    "of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 "
+    "(`ownerdate`, docs/decisions/pos-sync.md)."
 )
 _REVIEW_ERRORS: dict[int | str, dict[str, Any]] = {
     403: {"model": ErrorResponse, "description": _FORBIDDEN_403},
@@ -327,7 +327,12 @@ _CUTOVER_ERRORS: dict[int | str, dict[str, Any]] = {
     },
 }
 _ROLE_LINE = (
-    " Who may: owner, admin, manager (subject to ERMO decision, see "
+    " Who may: an owner, admin or manager; a manager never clears a hold they took part in or "
+    "can't be shown not to have (ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md). "
+    "Needs the person's own account, not a PIN session."
+)
+_DATE_LINE = (
+    " Who may: an owner or admin only (ERMO's decision of 2026-12-08, "
     "docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session."
 )
 
@@ -407,12 +412,15 @@ def _clear_shift(body: s.SalesReviewDecision, caller: _Caller) -> s.SalesReviewR
         )  # fmt: skip
     if decision.counted_cash is None:  # the example shift is closed
         raise _invalid("a closed shift needs `counted_cash`", "Escribe el corte que vale.")
-    floats = {r.opening.opening_float for r in received if r.opening}
-    counts = {r.close.counted_cash for r in received if r.close}
+    # As the real API (#368): a value a device sent, or the one that stands (what the row lists:
+    # after an earlier clearance, its values), needs no reason.
+    standing = _shift_item(caller)
+    floats = {r.opening.opening_float for r in received if r.opening} | {standing.opening_float}
+    counts = {r.close.counted_cash for r in received if r.close} | {standing.counted_cash}
     sent = decision.opening_float in floats and decision.counted_cash in counts
     if not sent and decision.reason is None:
         raise _invalid(
-            "an amount no device sent needs `reason`",
+            "an amount no device sent and that does not stand needs `reason`",
             "Ningún dispositivo mandó ese monto. Escribe por qué es el correcto.",
         )
     REVIEW.done.add(shift_id)
@@ -470,7 +478,8 @@ def _decide(
     "counted as it is now. The order's next flagged change is held again. Since v0.8 a held "
     "cash shift (a `shift` row) is cleared here too: its id in the path and `shift` in the "
     "body, the float and count that stand (`422 validation_error` when they do not fit the "
-    "shift, or an amount no device sent comes without a `reason`)." + _ROLE_LINE,
+    "shift, or an amount that no device sent and that does not stand comes without a "
+    "`reason`; since v0.12 the values that stand need none)." + _ROLE_LINE,
     responses=_REVIEW_ERRORS,
     **perm(P.reports_read),
 )
@@ -527,7 +536,7 @@ def get_cutover(location_id: UUID, caller: Caller) -> s.LocationCutover:
     "Tamal sales do. The days it moves are counted again; while some are, the answer and later "
     "reads name them (`recounting_from` to `recounting_to`, since v0.11) and sales totals "
     "leave them out. The mock re-counts right after its answer, which names them. The same "
-    "date again changes nothing." + _ROLE_LINE,
+    "date again changes nothing." + _DATE_LINE,
     responses=_CUTOVER_ERRORS,
     **perm(P.reports_read),
 )

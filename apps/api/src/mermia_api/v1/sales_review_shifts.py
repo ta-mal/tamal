@@ -194,7 +194,7 @@ def raise_for(code: str, *, counted: bool) -> None:
         if counted:
             raise _invalid("an open shift takes no `counted_cash`", NO_COUNT_ES)
         raise _invalid("a closed shift needs `counted_cash`", COUNT_NEEDED_ES)
-    if code == "reason_needed":
-        # TODO: #368 re-picking a standing typed resolution's values should need no new reason
-        raise _invalid("an amount no device sent needs `reason`", REASON_NEEDED_ES)
+    if code == "reason_needed":  # neither a device sent it nor does it stand (#368)
+        raise _invalid("an amount no device sent and that does not stand needs `reason`",
+                       REASON_NEEDED_ES)  # fmt: skip
     raise RuntimeError(f"unexpected answer from the database: {code}")

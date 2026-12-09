@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.11.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.12.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -627,8 +627,8 @@ export interface CountSummary {
 }
 
 /**
- * Which POS sales of a location count in reports. With no date, which of the two
- * unset values a server answers is ERMO's open decision (docs/decisions/data-model.md).
+ * Which POS sales of a location count in reports. With no date the server answers
+ * `not_set` (ERMO's decision of 2026-12-08, `warn`, docs/decisions/data-model.md).
  */
 export type CutoverStatus = 'set' | 'not_set' | 'from_first_pairing';
 /**
@@ -1202,7 +1202,7 @@ export interface LocationCreate {
  * Soft Restaurant data counts; from it on, its Tamal sales do.
  */
 export interface LocationCutover {
-  /** Whether the caller may set, move or remove it. Who may is ERMO's open decision (docs/decisions/pos-sync.md); the server answers it. */
+  /** Whether the caller may set, move or remove it: an owner or admin only (ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md); the server answers it. */
   can_set: boolean;
   /** Why not, in plain Spanish. Set exactly when `can_set` is false. */
   cannot_set_es?: string | null;
@@ -1629,7 +1629,7 @@ export interface SalesReviewItem {
   /** What a person can do with this row: `clear` for `held`, `acknowledge` for `merged_away`, null for every other reason (no click changes it). */
   action: ReviewAction | null;
   business_date: string;
-  /** Whether the caller may take `action` on this row. Who may is ERMO's open decision (docs/decisions/pos-sync.md); the server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
+  /** Whether the caller may take `action` on this row, from their own account (never a PIN session). Who may (ERMO's decision of 2026-12-08, `ownerdate`, docs/decisions/pos-sync.md): an owner or admin; a manager acknowledges any `merged_away` row and clears a hold except one they took part in, one no proven PIN is behind, or any while no staff row at the location is linked to their account (`cannot_clear_own_hold`, contract 5.9); other roles never. The server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
   can_act: boolean;
   /** Why the caller may not, in plain Spanish. Set exactly when `action` is set and `can_act` is false. */
   cannot_act_es?: string | null;
@@ -1953,7 +1953,7 @@ export interface ShiftResolution {
   counted_cash: Centavos | null;
   /** Centavos, >= 0. */
   opening_float: Centavos;
-  /** Why, when the person entered an amount no device sent. */
+  /** Why, when the person entered an amount no device sent. Since v0.12 (#368) a later clearance that keeps a value this reason justified, with no new reason, keeps it. */
   reason?: string | null;
 }
 
@@ -2682,8 +2682,16 @@ export interface StrayPayment {
  * `paid_into_closed`.
  */
 export interface ShiftReport {
-  /** Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. */
+  /**
+   * Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. Since v0.12 (#384) at most 50: the rows that touch the counted cash first, then the rest, the kinds taking turns in each (`SHIFT_REPORT_LIST_MAX`); `after_close_omitted` counts the rest.
+   * @maxItems 50
+   */
   after_close?: AfterClose[];
+  /**
+   * Since v0.12 (#384): how many changes beyond the 50 listed are left out of `after_close`. Every number above still counts them.
+   * @minimum 0
+   */
+  after_close_omitted?: number;
   by_method: MethodTotal[];
   cash_movements: CashMovement[];
   cashier_name: string;
@@ -2709,8 +2717,16 @@ export interface ShiftReport {
   orders_cancelled: number;
   orders_closed: number;
   orders_reopened: number;
-  /** Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. */
+  /**
+   * Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. Since v0.12 (#384) at most 50, the biggest `amount`, then the earliest; `paid_into_closed_omitted` counts the rest.
+   * @maxItems 50
+   */
   paid_into_closed?: AfterClose[];
+  /**
+   * Since v0.12 (#384): how many such payments beyond the 50 listed are left out of `paid_into_closed`. Every number above still counts them.
+   * @minimum 0
+   */
+  paid_into_closed_omitted?: number;
   /** Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed after the shift's close counts here and in the money as live, and so does one in `paid_into_closed` (it is in this shift's drawer). */
   paid_not_in_sales?: Centavos;
   /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`). */
@@ -2718,8 +2734,16 @@ export interface ShiftReport {
   shift: Shift;
   /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement. An id the server does not know is left out. */
   staff_names: ShiftReportStaffNames;
-  /** Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them. */
+  /**
+   * Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them. Since v0.12 (#384) at most 50, the biggest (`amount` + `tip`), then the earliest; `stray_payments_omitted` counts the rest.
+   * @maxItems 50
+   */
   stray_payments?: StrayPayment[];
+  /**
+   * Since v0.12 (#384): how many stray payments beyond the 50 listed are left out of `stray_payments`. Like the listed ones, in no number.
+   * @minimum 0
+   */
+  stray_payments_omitted?: number;
   /** Centavos, >= 0. */
   tax: Centavos;
   /** Centavos, >= 0. */

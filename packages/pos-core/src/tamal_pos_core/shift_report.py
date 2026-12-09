@@ -28,6 +28,11 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
 - **Strays** (`stray_payments`): the live payments of the location's orders of the shift's
   business date that name no shift the caller knows of the location (#292). In no number.
 - **After the close** (`after_close`): what changed since the cashier counted (#377).
+- **Long lists** (since v0.12, #384): `stray_payments`, `after_close` and `paid_into_closed`
+  keep at most `SHIFT_REPORT_LIST_MAX` rows each (`_kept`: in `after_close` the rows that
+  touch the counted cash first, the kinds taking turns, biggest first; in the others the
+  biggest amounts), still in their own order;
+  `*_omitted` counts the rest. The numbers above count every payment, listed or not.
 
 Held orders and orders before the location's Tamal start date are counted like any other: the
 report is the drawer, and their cash is in it. The sales facts leave them out
@@ -35,10 +40,12 @@ report is the drawer, and their cash is in it. The sales facts leave them out
 """
 
 import datetime as dt
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 from uuid import UUID
 
 from tamal_contracts.pos import (
+    SHIFT_REPORT_LIST_MAX,
     AfterClose,
     AfterCloseKind,
     CashMovement,
@@ -312,6 +319,9 @@ def shift_report(
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     if shift.close is not None:
         people.add(shift.close.by)
+    strays = _strays(shift, ours, set(known))
+    after = _after_close(shift, sold, taken, known)
+    into_closed = _paid_into_closed(shift, taken, known)
     return ShiftReport(
         shift=shift,
         location_name=location_name,
@@ -353,7 +363,91 @@ def shift_report(
             for pay in o.payments
             if pay.reversal is None and pay.id not in in_money
         ),
-        stray_payments=_strays(shift, ours, set(known)),
-        after_close=_after_close(shift, sold, taken, known),
-        paid_into_closed=_paid_into_closed(shift, taken, known),
+        # TODO: #416 junk strays cost nothing, so they can push a real one out: page the rest
+        stray_payments=_kept(strays, [-(s.amount + s.tip) for s in strays]),
+        stray_payments_omitted=_omitted(strays),
+        after_close=_kept(after, _turns(after, _counted_cash(after, taken, payments))),
+        after_close_omitted=_omitted(after),
+        paid_into_closed=_kept(into_closed, [-c.amount for c in into_closed]),
+        paid_into_closed_omitted=_omitted(into_closed),
     )
+
+
+_KIND_TURN = {
+    kind: turn
+    for turn, kind in enumerate(
+        (
+            AfterCloseKind.cancelled,
+            AfterCloseKind.reopened,
+            AfterCloseKind.voided,
+            AfterCloseKind.refunded,
+            AfterCloseKind.paid,
+            AfterCloseKind.closed,
+        )
+    )
+}
+
+
+_ABOUT_AN_ORDER = frozenset(
+    {AfterCloseKind.cancelled, AfterCloseKind.reopened, AfterCloseKind.voided}
+)
+
+
+def _counted_cash(
+    rows: list[AfterClose], taken: list[Order], payments: list[Payment]
+) -> list[int | None]:
+    """How much of the cash this drawer counted each `after_close` row touches (#384, reviews
+    rounds 2 and 3), or None: a refund of a cash payment in the drawer's money (its amount and
+    tip), and a cancel, reopen or kitchen void of an order with such payments (their sum). A
+    device can fake one only by adding that much cash to the expected cash, which the difference
+    then shows; a card payment is not in the expected cash, so it never counts here."""
+    cash = {p.id: p.amount + p.tip for p in payments if p.method is PaymentMethod.cash}
+    # TODO: #418 every row of one order gets its whole cash: rank only its latest of each kind
+    of_order = {o.id: sum(cash.get(p.id, 0) for p in o.payments) for o in taken}
+    weights: list[int | None] = []
+    for c in rows:
+        if c.kind is AfterCloseKind.refunded:
+            weights.append(cash.get(c.payment_id) if c.payment_id is not None else None)
+        elif c.kind in _ABOUT_AN_ORDER and of_order.get(c.order_id, 0) > 0:
+            weights.append(of_order[c.order_id])
+        else:
+            weights.append(None)
+    return weights
+
+
+def _turns(rows: list[AfterClose], cash: list[int | None]) -> list[tuple[bool, int, int]]:
+    """Each `after_close` row's rank (#384): the rows that touch the counted cash (`cash` not
+    None) before the rest; within each, the kinds take turns, the biggest row of each kind
+    (cancelled, reopened, voided, refunded, paid, closed: by the counted cash it touches, else
+    its `amount`), then the second biggest of each, and so on. A flood of one kind never pushes a
+    row of another kind out, and hiding a row about the counted cash costs at least as much
+    cash as that row touches."""
+
+    def size(i: int) -> int:
+        counted = cash[i]
+        return rows[i].amount if counted is None else counted
+
+    ranks: list[tuple[bool, int, int]] = [(False, 0, 0)] * len(rows)
+    for first in (True, False):
+        for kind, turn in _KIND_TURN.items():
+            mine = [
+                i for i, c in enumerate(rows) if c.kind is kind and (cash[i] is not None) is first
+            ]
+            for place, i in enumerate(sorted(mine, key=lambda i: (-size(i), i))):
+                ranks[i] = (not first, place, turn)
+    return ranks
+
+
+def _kept[R: (StrayPayment, AfterClose)](rows: list[R], ranks: Sequence[Any]) -> list[R]:
+    """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
+    `ranks[i]`; the list's own order breaks a tie), listed in the list's own order. A device
+    sets every row's time, so the cap never keeps by time alone."""
+    if len(rows) <= SHIFT_REPORT_LIST_MAX:
+        return rows
+    order = sorted(range(len(rows)), key=lambda i: (ranks[i], i))
+    return [rows[i] for i in sorted(order[:SHIFT_REPORT_LIST_MAX])]
+
+
+def _omitted(rows: list[StrayPayment] | list[AfterClose]) -> int:
+    """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
+    return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)

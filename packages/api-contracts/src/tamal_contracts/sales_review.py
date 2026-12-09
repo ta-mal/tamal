@@ -5,15 +5,16 @@ sales facts until a person clears it; a `merged_away` row is information a perso
 seen; and a location's POS sales count in reports only from its Tamal start date (the
 cut-over date). docs/tamal/03-api-contract.md section 5.9.
 
-Two rules are ERMO's open decisions (docs/decisions/pos-sync.md and data-model.md). These
-models carry either answer without a change:
+Two rules ERMO decided on 2026-12-08 (docs/decisions/pos-sync.md and data-model.md):
 
-1. Who may clear a hold or set the date. Every row says whether the caller may act on it
+1. Who may clear a hold or set the date (`ownerdate`): an owner or admin clears any hold and
+   sets the date; a manager clears a hold except one they took part in or can't be shown not
+   to have, and never sets the date. Every row says whether the caller may act on it
    (`can_act`, `can_set`) and, when not, why in Spanish; a refused call answers `403` with
    `role_not_allowed` or `cannot_clear_own_hold`.
-2. What a location with no date counts. `CutoverStatus` has a value for each answer:
-   `not_set` (its POS sales do not count, with a warning) and `from_first_pairing` (they
-   count from the location's first pairing).
+2. What a location with no date counts (`warn`): no POS sale, `CutoverStatus.not_set` with a
+   warning, until a date is set. `from_first_pairing` (the option not taken) stays in the enum,
+   since removing it would break a client, but no server answers it.
 """
 
 import datetime as dt
@@ -154,9 +155,14 @@ class SalesReviewItem(Model):
         "for `merged_away`, null for every other reason (no click changes it)."
     )
     can_act: bool = Field(
-        description="Whether the caller may take `action` on this row. Who may is ERMO's "
-        "open decision (docs/decisions/pos-sync.md); the server answers it per row, so the "
-        "app greys the button out instead of guessing. Always false when `action` is null."
+        description="Whether the caller may take `action` on this row, from their own "
+        "account (never a PIN session). Who may (ERMO's decision of 2026-12-08, `ownerdate`, "
+        "docs/decisions/pos-sync.md): an owner or admin; a manager acknowledges any "
+        "`merged_away` row and clears a hold except one they took part in, one no proven PIN "
+        "is behind, or any while no staff row at the location is linked to their account "
+        "(`cannot_clear_own_hold`, contract 5.9); other roles never. The server answers it "
+        "per row, so the app greys the button out instead of guessing. Always false when "
+        "`action` is null."
     )
     cannot_act_es: SpanishText | None = Field(
         default=None,
@@ -269,12 +275,13 @@ class SalesReviewResult(Model):
 
 
 class CutoverStatus(StrEnum):
-    """Which POS sales of a location count in reports. With no date, which of the two
-    unset values a server answers is ERMO's open decision (docs/decisions/data-model.md)."""
+    """Which POS sales of a location count in reports. With no date the server answers
+    `not_set` (ERMO's decision of 2026-12-08, `warn`, docs/decisions/data-model.md)."""
 
     set = "set"  # a person set a date: POS sales count from `cutover_date` on
     not_set = "not_set"  # no date: no POS sale counts (SR data only), and `warning_es` says so
-    # no date: POS counts from the first pairing (none paired yet: still `not_set`)
+    # the option not taken (`autostart`): POS counting from the first pairing. Kept so no
+    # client breaks; no server answers it.
     from_first_pairing = "from_first_pairing"
 
 
@@ -299,8 +306,8 @@ class LocationCutover(Model):
         "must be after it (`409 sr_sales_on_or_after` otherwise). Null: none loaded."
     )
     can_set: bool = Field(
-        description="Whether the caller may set, move or remove it. Who may is ERMO's open "
-        "decision (docs/decisions/pos-sync.md); the server answers it."
+        description="Whether the caller may set, move or remove it: an owner or admin only "
+        "(ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md); the server answers it."
     )
     cannot_set_es: SpanishText | None = Field(
         default=None, description="Why not, in plain Spanish. Set exactly when `can_set` is false."
@@ -412,9 +419,8 @@ def recounting_es(first: dt.date, last: dt.date) -> str:
 
 
 CANNOT_SET_ES = "Solo el dueño o un administrador pueden cambiar la fecha de inicio."
-# Only for option `ownerdate` (a manager may not set the date): under any other answer a
-# manager may, so a refused caller gets ROLE_NOT_ALLOWED_ES instead.
-# The three lines of `403 cannot_clear_own_hold` (option `ownerdate`, v0.10.2, #347): the hold
+# A manager may not set the date (`ownerdate`, ERMO's decision of 2026-12-08).
+# The three lines of `403 cannot_clear_own_hold` (`ownerdate`, v0.10.2, #347): the hold
 # may be the manager's own (they took part in the order or the cash shift: opened it, sold,
 # gave a discount, opened or closed the drawer...), or that can't be ruled out.
 CANNOT_CLEAR_OWN_ES = (
@@ -437,6 +443,7 @@ unknown."""
 ROLE_NOT_ALLOWED_ES = (
     "Tu puesto no permite hacer esto en esta sucursal. Pídeselo al dueño o a un administrador."
 )
-"""The Spanish lines the two open rules need, so whichever ERMO picks the text is ready."""
+"""A role that may not act at this location (`role_not_allowed`): support or a POS role. A
+manager setting the date gets `CANNOT_SET_ES` instead."""
 ACCOUNT_NEEDED_ES = "Entra con tu cuenta para hacer esto, no con tu PIN."
 """A PIN session reads the list but never clears, acknowledges or sets the date."""

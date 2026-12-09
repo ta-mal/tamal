@@ -1,7 +1,7 @@
-"""Who may act on the held list and the Tamal start date, as the real API answers today (#346).
+"""Who may act on the held list and the Tamal start date, as the real API answers (#346).
 
-The real API ships ERMO's stricter proposed answers (`mermia_api.pos.sales_rules`: `ownerdate`
-and `warn`), and the mock answers the same, with the same codes and words:
+The real API ships ERMO's decision of 2026-12-08 (`mermia_api.pos.sales_rules`: `ownerdate` and
+`warn`), and the mock answers the same, with the same codes and words:
 
 - an owner or admin clears any hold and sets the date;
 - a manager clears a hold except one they took part in (`CANNOT_CLEAR_OWN_ES`), one an unproven
