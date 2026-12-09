@@ -35,7 +35,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Status: proposed
 - Decided by: not yet. Proposed by ERMO's agent; Arturo and his agents still need to agree. The CI job applies to every PR, Arturo's included, from the merge on, although the rule is only proposed.
 - Why: two founders' agents work in parallel and can pick the same ticket, or both add a migration or bump the contract version, and one finds out only at merge.
-- What it means: before starting a ticket, check open PRs (drafts included) and the issue's assignees, skip a claimed one, assign yourself and open a draft PR with the first commit (`/pr claim`). The CI job "Branch clash" fails a PR that adds a migration whose timestamp is at or before main's newest, or changes `packages/api-contracts` (src, openapi, vectors) without raising `API_VERSION` above main's and not reuse a version main has had before. The check compares with main as of the CI run, so `/pr merge` re-runs it on current main before merging.
+- What it means: before starting a ticket, check open PRs (drafts included) and the issue's assignees, skip a claimed one, assign yourself and open a draft PR with the first commit (`/pr claim`). The CI job "Branch clash" fails a PR that adds a migration whose timestamp is at or before main's newest, or changes `packages/api-contracts` (src, openapi, vectors) without raising `API_VERSION` above main's, or that reuses a version main has had (read from main's history). The check compares with main as of the CI run, so `/pr merge` re-runs it on current main before merging.
 - Links: `.claude/skills/pr/SKILL.md`, `scripts/check_branch_clash.py`, `.github/workflows/ci.yml`.
 
 ### 2026-12-09 · The repo moved to the `ta-mal` organization
