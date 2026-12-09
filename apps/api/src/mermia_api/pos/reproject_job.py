@@ -10,7 +10,7 @@ the reports until something re-projects it. This job does, for every tenant:
   every other tenant's run); those orders are listed as `cut-over pending` until then, and the
   readers count their days as missing. After every tenant's turn the run spends up to
   `MOVE_BUDGET_S` more on the moves still pending (#399, `move_budget`), and logs a WARNING for a
-  move pending in more than `WARN_AFTER_RUNS` runs in a row, with its orders left.
+  move pending for more than `WARN_AFTER` (by its row's age, #405), with its orders left.
 - It reads the reconcile (`sales_reproject.gaps`) and keeps the rows a re-project can change:
   `refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `missing` and `stale`. It leaves
   `before cut-over` (the location's SR data counts that day; a location with no date would
@@ -70,7 +70,7 @@ from mermia_api.admin.cli import db_label
 from mermia_api.confirm.backfill import failure_reason
 from mermia_api.costing.nightly import ServiceRoleError, become_service_role
 from mermia_api.pos import move_budget, sales_reproject
-from mermia_api.pos.move_budget import MOVE_BUDGET_S, WARN_AFTER_RUNS, MoveWatch
+from mermia_api.pos.move_budget import MOVE_BUDGET_S, WARN_AFTER
 from mermia_api.pos.reproject_chunk import LIST_ORDERS as LIST_ORDERS
 from mermia_api.pos.reproject_chunk import Chunk as Chunk
 from mermia_api.pos.reproject_chunk import run_chunk, try_cutover_lock
@@ -109,7 +109,6 @@ class Tried:
 
     def __init__(self) -> None:
         self.runs = 0
-        self.watch = MoveWatch()  # #399: runs in a row each start date move stayed pending
         self._last: dict[tuple[UUID, UUID, dt.date], int] = {}
 
     def order(self, tenant: UUID, days: Collection[Day]) -> list[Day]:
@@ -138,6 +137,7 @@ class TenantHeal:
     stopped: bool = False  # a shutdown cut this tenant short (#370)
     moves_done: int = 0  # locations whose re-count after a start date move finished (TM-314)
     moves_left: int = 0  # locations whose re-count is still pending (busy, failed, stopped, cap)
+    moves_unfit: frozenset[UUID] = frozenset()  # of those, busy or failed in this tenant's turn
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,24 +169,25 @@ def heal(
     stop: threading.Event | None = None,
     max_move_chunks: int = MOVE_CHUNKS,
     move_budget_s: float = MOVE_BUDGET_S,
-    warn_after_runs: int = WARN_AFTER_RUNS,
+    warn_after: dt.timedelta = WARN_AFTER,
     move_clock: Callable[[], float] = time.monotonic,
 ) -> HealResult:
     """Heal every tenant's facts (`only` narrows the tenants). `today` replaces every location's
     business today (`app.today`), as in tests or a rerun. `tried` is the memory of earlier runs
     (none: newest first). `max_move_chunks` caps each location's share of a pending start-date
     re-count this run; after every tenant's turn the run keeps re-counting the moves still
-    pending for `move_budget_s` seconds on `move_clock` (0: no; #399), and `tried.watch` logs a
-    WARNING for a move pending in more than `warn_after_runs` runs in a row. Once `stop` is set
-    (the service shuts down), the run ends after the chunk in progress: the location-day it cut
-    off and the rest count as deferred, and the tenants not reached are left out of the result."""
+    pending for `move_budget_s` seconds on `move_clock` (0: no; #399), and a WARNING is logged
+    for a move pending for more than `warn_after` (every tenant, a failed one too, #405). Once
+    `stop` is set (the service shuts down), the run ends after the chunk in progress: the
+    location-day it cut off and the rest count as deferred, and the tenants not reached are left
+    out of the result."""
     chunk = Chunk() if chunk is None else chunk
     if max_location_days < 1 or chunk.orders < 1 or not chunk.seconds > 0:
         raise ValueError("max_location_days and chunk.orders must be at least 1, seconds over 0")
     if max_move_chunks < 1:
         raise ValueError("max_move_chunks must be at least 1")
-    if move_budget_s < 0 or warn_after_runs < 1:
-        raise ValueError("move_budget_s cannot be negative and warn_after_runs must be at least 1")
+    if move_budget_s < 0 or warn_after <= dt.timedelta(0):
+        raise ValueError("move_budget_s cannot be negative and warn_after must be over 0")
     tried = Tried() if tried is None else tried
     tried.runs += 1
     tenants: dict[UUID, TenantHeal] = {}
@@ -211,6 +212,7 @@ def heal(
             spent = move_budget.spend(
                 conn, list(tenants), today=today, chunk=chunk, stop=stop,
                 move_chunks=max_move_chunks, budget_s=move_budget_s, clock=move_clock,
+                skip={t: run.moves_unfit for t, run in tenants.items()},
             )  # fmt: skip
         except Exception as error:  # the tenants' own results still count
             if conn.broken or conn.closed:
@@ -223,9 +225,9 @@ def heal(
             longest_hold_s=max(run.longest_hold_s, s.longest_hold_s),
             stopped=run.stopped or s.stopped,
         )  # fmt: skip
-    for tenant in tenants:
+    for tenant in [*tenants, *failed]:  # a tenant whose own turn failed is covered too (#405)
         try:
-            tried.watch.after_run(conn, tenant, today, warn_after_runs)
+            move_budget.warn_if_stale(conn, tenant, today, warn_after)
         except psycopg.Error:
             if conn.broken or conn.closed:
                 raise
@@ -245,7 +247,7 @@ def _heal_tenant(
     stop: threading.Event | None,
     move_chunks: int = MOVE_CHUNKS,
 ) -> TenantHeal:
-    moves_done, moves_left, longest, cut_short = move_budget.finish_moves(
+    moves_done, moves_left, longest, cut_short, unfit = move_budget.finish_moves(
         conn, tenant, today, chunk, stop, move_chunks
     )
     with _transaction(conn, today):  # the list reads under the same date as the re-project
@@ -300,6 +302,7 @@ def _heal_tenant(
         stopped=cut_short or cut > 0,
         moves_done=moves_done,
         moves_left=moves_left,
+        moves_unfit=unfit,
     )
     log.info(
         "pos sales re-project: tenant %s, %d location-days (%d deferred, %d busy, %d failed),"

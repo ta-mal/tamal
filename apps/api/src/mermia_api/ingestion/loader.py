@@ -230,19 +230,34 @@ def _apply(
     `_after_cutover`'s unlocked read and the apply; the SR guard then refuses it under the
     cut-over lock (55000). That rejects the batch with the Spanish issue the check gives, read
     again now that the move is visible, instead of escaping as an exception with the database's
-    English message. Any other 55000 is raised."""
+    English message; if the re-count finished meanwhile and nothing is left to read, a generic
+    `period.cutover_pending` issue (#400)."""
     try:
         with conn.transaction():  # a savepoint: the refusal rolls back only the apply
             row = conn.execute("select (app.apply_batch(%s)).status::text", (batch_id,)).fetchone()
-    except psycopg.errors.ObjectNotInPrerequisiteState:
-        refused = _after_cutover(conn, tenant_id, location_id, batch) if location_id else []
-        if not refused:  # not the SR guard's refusal: a bug, not this race
-            # TODO: #400 the re-count may have just finished: reject with a generic issue instead
+    except psycopg.errors.ObjectNotInPrerequisiteState as error:
+        if location_id is None:  # the guard needs a location: not this race, a bug
             raise
+        refused = _after_cutover(conn, tenant_id, location_id, batch)
+        if not refused:
+            # #400: the re-count finished between the refusal and the re-read (the savepoint
+            # rollback released the cut-over lock), so nothing is left to name: reject with a
+            # generic issue; a re-send loads
+            refused = [
+                _issue(
+                    IssueSeverity.error,
+                    "period.cutover_pending",
+                    "Estaba recalculando las ventas de esta sucursal por el cambio de fecha de "
+                    "inicio de Tamal; no cargué el reporte. Vuelve a subirlo.",
+                )
+            ]
         conn.execute(
             """update public.import_batch set status = 'rejected', stats = stats || %s
                where id = %s""",
-            (Jsonb({"db_error": "cutover_race"}), batch_id),
+            (
+                Jsonb({"db_error": "cutover_race", "db_message": error.diag.message_primary}),
+                batch_id,
+            ),
         )
         return "rejected", refused
     assert row is not None

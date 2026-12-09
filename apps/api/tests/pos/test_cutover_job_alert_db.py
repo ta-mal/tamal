@@ -5,6 +5,7 @@ The cap of #393 (`max_move_chunks`) is for fairness; the budget is for total tim
 100,000 orders is scaled down here to 18 orders in chunks of 3 with a cap of 2 chunks a round.
 """
 
+import datetime as dt
 import itertools
 import logging
 import threading
@@ -19,7 +20,7 @@ from test_cutover_batches_db import _pending
 from test_cutover_job_budget_db import _left_pending, no_date  # noqa: F401 (autouse fixture)
 from test_reproject_job_polish_db import _drop_tenant, _second_tenant
 
-from mermia_api.pos import move_budget, reproject_job
+from mermia_api.pos import cutover_drain, move_budget, reproject_job, sales_reproject
 from mermia_api.pos.reproject_job import Chunk, Tried
 
 pytestmark = pytest.mark.db
@@ -81,6 +82,39 @@ def test_the_budget_ends_the_run_when_it_is_spent(
     assert _pending(rig) is not None
 
 
+def test_a_location_that_failed_in_the_tenants_turn_is_not_tried_again_in_the_budget(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#404: a chunk that failed (or was busy) in the tenant's own turn waits for the next run."""
+    _left_pending(rig, monkeypatch, per_day=6)
+    real = sales_reproject.reproject_in
+
+    def always_fails(conn: Any, tenant_id: UUID, **kwargs: Any) -> Any:
+        raise psycopg.errors.LockNotAvailable("a push holds the location")
+
+    monkeypatch.setattr(sales_reproject, "reproject_in", always_fails)
+    calls: list[UUID] = []
+    real_drain = cutover_drain.drain
+
+    def counting(conn: Any, tenant: UUID, location: UUID, **kwargs: Any) -> Any:
+        calls.append(location)
+        return real_drain(conn, tenant, location, **kwargs)
+
+    monkeypatch.setattr(cutover_drain, "drain", counting)
+
+    result = reproject_job.heal(
+        rig.conn, only=[rig.tenant], chunk=SMALL, max_move_chunks=2, move_budget_s=300
+    )
+
+    assert calls == [rig.here]  # the tenant's own turn only
+    assert result.tenants[rig.tenant].moves_left == 1
+    monkeypatch.setattr(sales_reproject, "reproject_in", real)
+    assert (
+        reproject_job.heal(rig.conn, only=[rig.tenant], chunk=SMALL).tenants[rig.tenant].moves_done
+        == 1
+    )  # the next run finishes it
+
+
 def test_a_shutdown_ends_the_budget_and_marks_the_run_stopped(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -103,45 +137,85 @@ def test_a_shutdown_ends_the_budget_and_marks_the_run_stopped(
     assert _pending(rig) is not None
 
 
-def test_a_move_pending_for_many_runs_is_logged_as_a_warning(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def _age_pending(db_url: str, rig: Rig, hours: int) -> None:
+    """Makes the location's pending row `hours` old (committed, so the job's connection sees it)."""
+    with psycopg.connect(db_url, autocommit=True) as admin:
+        admin.execute(
+            "update public.pos_sales_cutover_pending"
+            " set created_at = now() - make_interval(hours => %s) where tenant_id = %s",
+            (hours, rig.tenant),
+        )
+
+
+def _run_once(rig: Rig, caplog: pytest.LogCaptureFixture, **kwargs: Any) -> list[str]:
+    caplog.clear()
+    reproject_job.heal(
+        rig.conn,
+        only=[rig.tenant],
+        chunk=SMALL,
+        max_move_chunks=1,
+        move_budget_s=0,
+        warn_after=dt.timedelta(hours=2),
+        **kwargs,
+    )
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def test_a_move_pending_for_long_is_logged_as_a_warning(
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     orders = _left_pending(rig, monkeypatch, per_day=6)  # 18 orders, 3 a run
-    tried = Tried()
     caplog.set_level(logging.INFO)
 
-    def run_once() -> list[str]:
-        caplog.clear()
-        reproject_job.heal(
-            rig.conn,
-            only=[rig.tenant],
-            chunk=SMALL,
-            max_move_chunks=1,
-            move_budget_s=0,
-            tried=tried,
-            warn_after_runs=2,
-        )
-        return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-
-    assert run_once() == [] and run_once() == []  # 2 runs: not yet "more than 2"
-    third = run_once()  # 9 of 18 re-counted
-    assert len(third) == 1
-    assert "pending for 3 runs in a row, 9 orders left" in third[0]
-    assert str(rig.tenant) in third[0] and not any(str(o.id) in third[0] for o in orders)
-    assert "pending for 4 runs in a row, 6 orders left" in run_once()[0]
-    run_once()
-    run_once()  # done
+    assert _run_once(rig, caplog) == []  # just created: not yet pending for over 2 hours
+    _age_pending(db_url, rig, hours=3)
+    warned = _run_once(rig, caplog)  # 6 of 18 re-counted
+    assert len(warned) == 1
+    assert "pending for 3 hours, 12 orders left" in warned[0]
+    assert str(rig.tenant) in warned[0] and not any(str(o.id) in warned[0] for o in orders)
+    assert len(_run_once(rig, caplog)) == 1  # still pending and still old
+    for _ in range(3):
+        _run_once(rig, caplog)  # done
     assert _pending(rig) is None
-    assert run_once() == []  # nothing pending: no warning, and the memory is cleared
-    assert not tried.watch._runs
+    assert _run_once(rig, caplog) == []  # nothing pending: no warning
+
+
+def test_a_new_process_still_knows_how_long_a_move_has_been_pending(
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#405: the age is the row's own, so a deploy (a fresh `Tried`) does not reset it."""
+    _left_pending(rig, monkeypatch, per_day=6)
+    _age_pending(db_url, rig, hours=5)
+    caplog.set_level(logging.INFO)
+
+    assert len(_run_once(rig, caplog, tried=Tried())) == 1
+
+
+def test_a_tenant_that_fails_every_run_still_gets_the_warning(
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#405: the warning is not skipped for a tenant whose own turn raised."""
+    _left_pending(rig, monkeypatch, per_day=6)
+    _age_pending(db_url, rig, hours=5)
+    caplog.set_level(logging.INFO)
+
+    def broken(conn: Any, tenant: UUID, *args: Any) -> reproject_job.TenantHeal:
+        raise psycopg.errors.QueryCanceled("statement timeout")
+
+    monkeypatch.setattr(reproject_job, "_heal_tenant", broken)
+
+    warnings = _run_once(rig, caplog)
+
+    assert any("pending for 5 hours" in w for w in warnings)
 
 
 def test_the_budget_and_the_warning_settings_are_checked(rig: Rig) -> None:
     with pytest.raises(ValueError, match="move_budget_s"):
         reproject_job.heal(rig.conn, only=[rig.tenant], move_budget_s=-1)
-    with pytest.raises(ValueError, match="warn_after_runs"):
-        reproject_job.heal(rig.conn, only=[rig.tenant], warn_after_runs=0)
+    with pytest.raises(ValueError, match="warn_after"):
+        reproject_job.heal(rig.conn, only=[rig.tenant], warn_after=dt.timedelta(0))
 
 
 def test_the_default_budget_and_warning_threshold() -> None:
-    assert move_budget.MOVE_BUDGET_S == 300.0 and move_budget.WARN_AFTER_RUNS == 6
+    assert move_budget.MOVE_BUDGET_S == 300.0
+    assert dt.timedelta(hours=6) == move_budget.WARN_AFTER
