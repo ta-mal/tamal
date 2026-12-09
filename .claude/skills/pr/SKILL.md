@@ -1,14 +1,22 @@
 ---
 name: pr
 description: Open, document, review and merge a pull request in Tamal, and catch up on what the other founder's agents did and decided. Use when starting a ticket, before opening a PR, when opening or merging a PR, or when asked what changed or what was decided lately.
-argument-hint: "[catch-up | open | merge <n>]"
+argument-hint: "[claim | catch-up | open | merge <n>]"
 ---
 
 # pr
 
-Mode: `$ARGUMENTS` (`catch-up`, `open` or `merge <n>`). With no argument, ask which one.
+Mode: `$ARGUMENTS` (`claim`, `catch-up`, `open` or `merge <n>`). With no argument, ask which one.
 
 Two founders (ERMO, GitHub `campolloram`; Arturo, GitHub `p0sin`) each run their own agents and each merge their own PRs. The decision log in `docs/decisions/` is how each side learns what the other decided. Its rules are in `docs/decisions/README.md`. Wrap `gh` and `git` network commands with a time limit: `perl -e 'alarm 90; exec @ARGV or die "exec failed: $!\n"' <cmd>`. Every `gh` command takes `-R ta-mal/tamal`: a checkout cloned before the repo was renamed has an `origin` with the old name, and then `gh pr list --search` returns `[]` with no error. An empty merged list over a week is suspicious: recheck with `gh pr list -R ta-mal/tamal --state merged --limit 10`.
+
+## claim
+
+Run before starting a ticket, before `catch-up` (proposed, see `docs/decisions/process.md`: Arturo's agents still need to agree).
+
+1. Check that nobody has it: `gh pr list -R ta-mal/tamal --state open --limit 100` (drafts are included) for a PR that names the issue, and `gh issue view <n> -R ta-mal/tamal --json assignees`. If someone else has claimed it, skip the work and say so.
+2. Claim it: `gh issue edit <n> -R ta-mal/tamal --add-assignee @me`. As soon as the branch has its first commit, push it and open a draft PR (`gh pr create -R ta-mal/tamal --draft`) with `Closes #<n>` in the body. Mark it ready in `open` step 6.
+3. CI fails a PR whose new migration sorts before main's newest, or whose contract change does not raise `API_VERSION` above main's (`scripts/check_branch_clash.py`). Fix: rename the migration, or bump the version.
 
 ## catch-up
 
@@ -43,7 +51,7 @@ Run before pushing a PR.
 3. Mark each follow-up: file an issue, and put a one-line `# TODO: #<issue> <what>` at the spot in the code.
 4. Run `/check`, then `/review` (the skeptic review). Fix every must-fix and run `/check` again.
 5. Fill `.github/pull_request_template.md` completely. `/review` only replies in chat, so write the review summary into the body's "Review" section (or one PR comment titled "Review summary" that the body links): the verdict per round (SHIP or FIX FIRST), findings fixed, findings deferred with issue numbers, and any decision left open. Never cite a local or untracked path (`handoffs/`, a scratch file): the other founder and his agents can't read it. A review file you want kept goes in the PR as a tracked file or in the comment.
-6. Open the PR and request the other founder as reviewer. This is for information; it does not block merging, except for the contract rule below.
+6. Open the PR (or mark your draft ready with `gh pr ready <n> -R ta-mal/tamal`) and request the other founder as reviewer. This is for information; it does not block merging, except for the contract rule below.
 
 A decision entry:
 
@@ -81,6 +89,6 @@ Merge rule (`docs/decisions/process.md`): each founder merges his own PRs withou
 
 ## See also
 
-- `/start-ticket` begins a ticket (it runs `catch-up` first).
+- `/start-ticket` begins a ticket (it runs `claim`, then `catch-up`).
 - `/check` runs the local checks. `/review` runs the skeptic review.
 - Ticket and branch format: `docs/process/ticket-guide.md`.
