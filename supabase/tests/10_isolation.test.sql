@@ -2,7 +2,7 @@
 -- (spec 7.2, 10.4). Fixtures are inserted with foreign keys switched off (replica mode) so one
 -- generic generator can fill all 65 tables; the integrity of the keys is proven in 40_integrity.
 -- TM-121: a table whose comment names a permission (perm=...) is also checked per app_role.
--- TM-265: and per kind of session: a PIN session never holds the five permissions that need an account.
+-- TM-265: and per kind of session: a PIN session never holds the six permissions that need an account.
 -- TM-265 (security review): main's tables name a permission too, so a cashier, a waiter or a
 -- kitchen login reads no costs, sales, purchases, pending changes or audit log; an LP table follows its parent.
 begin;
