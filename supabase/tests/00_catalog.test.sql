@@ -34,7 +34,7 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- TM-394: the readers' `recounting` flag and the Spanish days it names
                     'sales_recounting_flag', 'fmt_days_es',
                     -- TM-403: the same for the previous period of get_sales_summary
-                    'sales_recounting_words', 'sales_recounting_prior_flag',
+                    'sales_recounting_words', 'sales_recounting_prior_flag', 'sales_recounting_pos_days',
                     -- #343: the held POS sales of an answer's days (a definer that checks the tenant)
                     'sales_held', 'with_held_sales',
                     -- TM-148: the API's audit and Idempotency-Key calls, scoped by the claims it sets

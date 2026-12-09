@@ -243,19 +243,20 @@ def dates(conn: Conn, tenant_id: UUID, location_id: UUID) -> Dates:
 
 
 def recounting(conn: Conn, tenant_id: UUID, location_id: UUID) -> tuple[dt.date, dt.date] | None:
-    """The days of the location's pending start-date re-count as they stand now, up to its
-    business today (a move from or to no date runs to business tomorrow, which has no sales
-    yet); None when nothing is left up to today (v0.11, #394)."""
-    # TODO: #407 name only pending days that have POS orders
+    """The days of the location's pending start-date re-count as they stand now: from the
+    first to the last of them that has a POS order, up to its business today (a move from or to
+    no date runs to business tomorrow, which has no sales yet); None when no such day is left
+    (v0.11, #394; only days with POS orders since v0.13.1, #407)."""
     row = conn.execute(
-        """select q.from_date, least(q.to_date, h.today)
+        """select min(o.business_date), max(o.business_date)
            from public.pos_sales_cutover_pending q
            cross join (select app.business_today(%(location)s) as today) h
-           where q.tenant_id = %(tenant)s and q.location_id = %(location)s
-             and q.from_date <= h.today""",
+           join public.pos_order o on o.tenant_id = q.tenant_id and o.location_id = q.location_id
+             and o.business_date between q.from_date and least(q.to_date, h.today)
+           where q.tenant_id = %(tenant)s and q.location_id = %(location)s""",
         {"tenant": tenant_id, "location": location_id},
     ).fetchone()
-    return None if row is None else (row[0], row[1])
+    return None if row is None or row[0] is None else (row[0], row[1])
 
 
 def cutover(conn: Conn, who: Who, location_id: UUID) -> s.LocationCutover:

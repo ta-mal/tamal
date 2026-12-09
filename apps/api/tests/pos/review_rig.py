@@ -207,6 +207,10 @@ class Review:
                  and ts > now() - interval '1 hour'""",
             (self.rig.tenant,),
         )
+        self.admin.execute(  # the bare orders of the re-count tests (folio R-<date>, no ticket)
+            "delete from public.pos_order where tenant_id = %s and folio like 'R-2%%'",
+            (self.rig.tenant,),
+        )
         self.admin.execute("delete from public.membership where user_id = any(%s)", (self.users,))
         self.admin.execute("delete from public.app_user where id = any(%s)", (self.users,))
         self.admin.execute("set session_replication_role = origin")
