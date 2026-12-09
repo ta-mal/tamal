@@ -17,6 +17,15 @@
 
 alter table public.pos_shift add column resolved_reason_by uuid;
 
+-- The push never sets it (as the other resolved_* columns); the recount migration's list plus the new column.
+-- Before the fill below: the guard refuses a change to a column that is not on its list.
+drop trigger guard_fact_update on public.pos_shift;
+create trigger guard_fact_update before update on public.pos_shift
+  for each row execute function app.guard_fact_update(
+    'business_date,expected_cash,difference,flags,client_updated_at,change_seq,received,recount,'
+      'resolved_at,resolved_by,resolved_opening_float,resolved_counted_cash,resolved_reason,resolved_reason_by',
+    'closed_at:status,closed_at,closed_by,counted,counted_cash,device_expected_cash,close_note,close_recount_reason');
+
 update public.pos_shift s set resolved_reason_by = coalesce(
   (select a.actor_user_id from public.audit_log a
    where a.tenant_id = s.tenant_id and a.entity_type = 'pos_shift' and a.entity_id = s.id
@@ -29,14 +38,6 @@ where s.resolved_reason is not null;
 
 alter table public.pos_shift
   add constraint pos_shift_resolved_reason_by check (num_nonnulls(resolved_reason, resolved_reason_by) in (0, 2));
-
--- The push never sets it (as the other resolved_* columns); the recount migration's list plus the new column.
-drop trigger guard_fact_update on public.pos_shift;
-create trigger guard_fact_update before update on public.pos_shift
-  for each row execute function app.guard_fact_update(
-    'business_date,expected_cash,difference,flags,client_updated_at,change_seq,received,recount,'
-      'resolved_at,resolved_by,resolved_opening_float,resolved_counted_cash,resolved_reason,resolved_reason_by',
-    'closed_at:status,closed_at,closed_by,counted,counted_cash,device_expected_cash,close_note,close_recount_reason');
 
 -- 2. The document: as 20261209120000_pos_shift_recount.sql, plus `reason_by` in `resolution` ------------
 

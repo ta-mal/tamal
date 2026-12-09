@@ -76,7 +76,7 @@ def test_re_picking_a_typed_float_needs_no_new_reason_and_keeps_the_earlier_one(
     assert after["stands_without_reason"] is False
     assert CONFLICT not in stored_shift(rig, shift.id).flags
 
-    # a second keep by the owner again: the author is still the owner, found without walking back
+    # a second keep, by the manager again: the author is still the owner, found without walking back
     hold_again(rig, other_tablet, shift.model_copy(update={"opening_float": 4}))
     third = clear(rig, shift.id, seq_of(rig, shift.id), MANAGER, opening_float=99000,
                   counted_cash=None)  # fmt: skip
