@@ -164,14 +164,13 @@ def test_setting_moving_and_removing_the_date() -> None:
 
 
 def test_a_move_answers_the_days_it_re_counts() -> None:
-    """v0.11 (#394): the answer to a move names the days being re-counted, as the real route's
-    answer does (it re-counts right after); a later read has none left."""
+    """v0.11 (#394): the answer to a move names the days still being re-counted when it is
+    built; the mock re-counts right after its answer, so a later read has none left."""
     first = SR_SALES_UNTIL + dt.timedelta(days=1)
     answer = s.LocationCutover.model_validate(_set(first.isoformat()).json())
-    # From no date: the date on, up to the location's business tomorrow.
-    tomorrow = demo.TODAY + dt.timedelta(days=1)
-    assert (answer.recounting_from, answer.recounting_to) == (first, tomorrow)
-    assert answer.recounting_es == s.recounting_es(first, tomorrow)
+    # From no date: the date on, named up to business today (later days have no sales yet).
+    assert (answer.recounting_from, answer.recounting_to) == (first, demo.TODAY)
+    assert answer.recounting_es == s.recounting_es(first, demo.TODAY)
     assert _cutover().recounting_from is None and _cutover().recounting_es is None
     # The same date again re-counts nothing.
     assert s.LocationCutover.model_validate(_set(first.isoformat()).json()).recounting_from is None

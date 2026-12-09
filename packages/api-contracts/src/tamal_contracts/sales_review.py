@@ -313,12 +313,14 @@ class LocationCutover(Model):
     recounting_from: dt.date | None = Field(
         default=None,
         description="Since v0.11: the first day still being re-counted after a move of the "
-        "date. Reports leave those days out until it is done (seconds, or up to the next "
-        "hourly run). Null: no re-count is running.",
+        "date, as the server finds it when it answers. Reports leave those days out until it "
+        "is done (seconds, or up to the next hourly run). Null: nothing left to re-count up to "
+        "the location's business today.",
     )
     recounting_to: dt.date | None = Field(
         default=None,
-        description="Since v0.11: the last day still being re-counted. Set exactly when "
+        description="Since v0.11: the last day still being re-counted, never after the "
+        "location's business today (later days have no sales yet). Set exactly when "
         "`recounting_from` is, and not before it.",
     )
     recounting_es: SpanishText | None = Field(

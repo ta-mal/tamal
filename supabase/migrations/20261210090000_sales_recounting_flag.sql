@@ -9,8 +9,9 @@
 --   "Estoy recalculando las ventas [de <locations> ]del 10 al 12 de octubre por el cambio de fecha de
 --    inicio de Tamal; estas cifras pueden cambiar."
 --
--- The locations are named when the answer covers more than one. The days are the first and last day
--- of the period being re-counted, worded as tamal_contracts.sales_review.days_es words them.
+-- The locations are named, each with its own days, when the answer covers more than one. The days are
+-- the first and last day of the period being re-counted, worded as
+-- tamal_contracts.sales_review.days_es words them.
 --
 -- Where: app.rpc_ok, the one way every reader answers, adds the flag to a period answer (`r` given)
 -- that already flags `missing_days`. The re-counted days with sales are always missing days (owed,
@@ -18,9 +19,13 @@
 -- get_top_dishes, get_sales_breakdown, get_cancellations, get_food_cost_pct and
 -- get_menu_engineering, and never the readers that pass `r` for something other than sales days
 -- (get_dish_margin's cost date, get_cost_alerts' price window), which never flag missing days.
--- compare_locations already names a location whose whole period is being re-counted
--- (`recounting_locations`); its answer gets no second line. compare_periods (no `r`: it carries two
--- ranges) and get_data_status (no `r`) add the flag themselves below.
+-- compare_locations keeps its `recounting_locations` line (the locations with no figure at all) and
+-- also gets this one, which gives every re-counting location's days, those with a figure too.
+-- compare_periods (no `r`: it carries two ranges) and get_data_status (no `r`) add the flag
+-- themselves below.
+--
+-- TODO: #403 get_sales_summary flags only the current period's re-count; a previous period being
+-- re-counted still reads as the generic `previous_partial`.
 --
 -- No table, no write: the flag reads app.sales_recounting_days, the definer that checks the caller's
 -- tenant and locations (no service role in the readers).
@@ -51,21 +56,25 @@ $$;
 
 -- The `recounting` flag of a reader's answer over [f, t]: one flag when some day of it is being
 -- re-counted at a location the caller sees, none otherwise. Runs as the caller.
+-- With several locations each one is named with its own days ("de Centro del 1 al 3 de diciembre, de
+-- Polanco del 28 al 30 de diciembre"): a location has one pending row, so its days are one span.
 create function app.sales_recounting_flag(locs uuid[], f date, t date) returns jsonb
 language sql stable set search_path = ''
 as $$
   with r as (
-    select x.location_id, x.day from app.sales_recounting_days(locs, f, t) x
-  ), named as (
-    select string_agg(l.name, ', ' order by l.name) as names
-    from public.location l
-    where l.id in (select r.location_id from r)
+    select x.location_id, min(x.day) as first_day, max(x.day) as last_day
+    from app.sales_recounting_days(locs, f, t) x
+    group by x.location_id
+  ), spans as (
+    select string_agg(
+             case when cardinality(locs) > 1 then coalesce('de ' || l.name || ' ', '') else '' end
+             || app.fmt_days_es(r.first_day, r.last_day),
+             ', ' order by l.name, r.location_id) as words
+    from r left join public.location l on l.id = r.location_id
   )
   select case when exists (select 1 from r) then
     jsonb_build_array(app.flag('recounting',
-      'Estoy recalculando las ventas '
-      || case when cardinality(locs) > 1 then coalesce('de ' || (select names from named) || ' ', '') else '' end
-      || app.fmt_days_es((select min(r.day) from r), (select max(r.day) from r))
+      'Estoy recalculando las ventas ' || (select words from spans)
       || ' por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar.'))
   else '[]'::jsonb end
 $$;
@@ -82,7 +91,6 @@ as $$
     'flags', coalesce(flags, '[]')
       || case when r is not null
                and coalesce(flags, '[]') @> '[{"code": "missing_days"}]'
-               and not coalesce(flags, '[]') @> '[{"code": "recounting_locations"}]'
           then app.sales_recounting_flag(locs, r[1], r[2]) else '[]'::jsonb end,
     'meta', jsonb_build_object(
       'as_of', app.data_as_of(locs),

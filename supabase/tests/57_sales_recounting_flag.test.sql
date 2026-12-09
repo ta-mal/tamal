@@ -73,13 +73,24 @@ select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_menu_engineerin
 select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO'))),
           :ONE_LOC::jsonb, 'get_data_status, over its last 30 days');
 
--- compare_locations: a location with a figure and a day being re-counted is named with its days; one
--- with no figure at all is named once, in recounting_locations.
+-- compare_locations: every location being re-counted is named with its own days, one with a figure
+-- (Polanco, part of the period) and one with none (Centro, also in recounting_locations).
 select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L)', 'net_sales', :DAYS))),
           jsonb_build_array('Estoy recalculando las ventas de Centro del 10 de octubre' || :'TAIL'),
           'compare_locations names the location and its day');
-select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L)', 'net_sales', '{"from":"2026-10-10","to":"2026-10-10"}'))),
-          '[]', 'a location named in recounting_locations gets no second line');
+insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
+values (:'TENANT', :'POLANCO', '2026-10-04', '2026-10-06');
+create temp table two_locs as
+  select pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L)', 'net_sales', '{"from":"2026-10-06","to":"2026-10-10"}')) as r;
+select is((select pg_temp.recounting(r) from two_locs),
+          jsonb_build_array('Estoy recalculando las ventas de Centro del 10 de octubre, de Polanco del 6 de octubre' || :'TAIL'),
+          'two locations: each with its own days, not one span over both');
+select is((select jsonb_array_length(r #> '{data,rows}') from two_locs), 2, 'both still have a figure');
+delete from public.pos_sales_cutover_pending where tenant_id = :'TENANT' and location_id = :'POLANCO';
+select ok(pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L)', 'net_sales', '{"from":"2026-10-10","to":"2026-10-10"}')) -> 'flags'
+          @> jsonb_build_array(app.flag('recounting_locations', 'Estoy recalculando las ventas de: Centro.'),
+                               app.flag('recounting', 'Estoy recalculando las ventas de Centro del 10 de octubre' || :'TAIL')),
+          'a location with no figure keeps its recounting_locations line and gets its days');
 
 -- compare_periods: each period's days, once when both give the same line.
 select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.compare_periods(%L, %L, %L, %L)', 'net_sales',
@@ -114,6 +125,9 @@ select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%
 -- Who sees it ----------------------------------------------------------------------------------------
 select is(pg_temp.recounting(pg_temp.rpc(:POLANCO_MGR, format('api.get_sales_summary(%L)', :DAYS))),
           '[]', 'a member who cannot see Centro is not told about it');
+select is(pg_temp.rpc(:POLANCO_MGR, format('app.sales_recounting_flag(array[%L, %L]::uuid[], %L, %L)',
+            :'CENTRO', :'POLANCO', '2026-10-01', '2026-10-31')),
+          '[]', 'nor when they pass Centro''s id to the helper themselves');
 select is(pg_temp.rpc(:OTHER_TENANT, format('app.sales_recounting_flag(array[%L, %L]::uuid[], %L, %L)',
             :'CENTRO', :'POLANCO', '2026-10-01', '2026-10-31')),
           '[]', 'another tenant passing El Güero''s location ids gets nothing');

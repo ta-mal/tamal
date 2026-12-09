@@ -506,9 +506,10 @@ def get_cutover(location_id: UUID, caller: Caller) -> s.LocationCutover:
     "/cutovers/{location_id}",
     summary="Set, move or remove a location's Tamal start date",
     description="Before the date the location's Soft Restaurant data counts; from it on, its "
-    "Tamal sales do. The days it moves are counted again right after the answer, which names "
-    "them (`recounting_from` to `recounting_to`, since v0.11); reports leave them out until "
-    "then. The same date again changes nothing." + _ROLE_LINE,
+    "Tamal sales do. The days it moves are counted again; while some are, the answer and later "
+    "reads name them (`recounting_from` to `recounting_to`, since v0.11) and reports leave them "
+    "out. The mock re-counts right after its answer, which names them. The same date again "
+    "changes nothing." + _ROLE_LINE,
     responses=_CUTOVER_ERRORS,
     **perm(P.reports_read),
 )
@@ -536,13 +537,15 @@ def set_cutover(location_id: UUID, body: s.CutoverUpdate, caller: Caller) -> s.L
         )
     REVIEW.cutover = new
     # The days the move hands over, as app.pos_sales_set_cutover records them: from the earlier
-    # date up to the day before the later one, or up to business tomorrow when one side is none.
+    # date up to the day before the later one, or up to business tomorrow when one side is none;
+    # the answer names them up to business today (later days have no sales yet).
     first = min(day for day in (old, new) if day is not None)
     last = (
         demo.TODAY + dt.timedelta(days=1)
         if old is None or new is None
         else max(old, new) - dt.timedelta(days=1)
     )
+    last = min(last, demo.TODAY)
     return _cutover(caller, (first, last) if first <= last else None)
 
 

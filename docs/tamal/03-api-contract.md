@@ -1418,14 +1418,16 @@ count, or null), `first_paired_on`, `sr_sales_until` (the last day with Soft Res
 loaded: a new date must come after it), `can_set` with `cannot_set_es`, and `warning_es`.
 `PUT /v1/sales/cutovers/{location_id}` with `{"cutover_date": "2026-12-01"}` sets or moves it,
 `{"cutover_date": null}` removes it; the same date again changes nothing. The date commits
-with the request; the days it moves are counted again right after the answer (seconds for a
-month of orders; a re-count cut short is finished by the hourly job). No move is refused for
-its size. Since v0.11, while those days are being re-counted the read says which:
-`recounting_from` and `recounting_to` (the first and last day, both or neither) and
-`recounting_es`, the line the app shows ("Estamos recalculando las ventas del 1 al 3 de
-diciembre por el cambio de fecha de inicio. Las cifras de esos días pueden cambiar mientras
-tanto."); the answer to a move names the days it hands over. Reports leave those days out
-until the re-count is done, and the sales readers flag them (`recounting`). It answers `409`:
+first; then the days it moves are counted again (seconds for a month of orders; a re-count cut
+short is finished by the hourly job). No move is refused for its size. Since v0.11, while some
+of those days are still being re-counted, every read says which, as the server finds them when
+it answers: `recounting_from` and `recounting_to` (the first and last day, both or neither,
+never after the location's business today) and `recounting_es`, the line the app shows
+("Estamos recalculando las ventas del 1 al 3 de diciembre por el cambio de fecha de inicio. Las
+cifras de esos días pueden cambiar mientras tanto."). The answer to a move names them when its
+re-count runs after the answer, and has none when it finished first: the app shows whatever it
+gets. Reports leave those days out until the re-count is done, and the sales readers flag them
+(`recounting`). It answers `409`:
 
 | `code` | The app says |
 |---|---|
