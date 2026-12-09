@@ -1,6 +1,6 @@
-# 03 - Tamal API contract (v0.13)
+# 03 - Tamal API contract (v0.14)
 
-Date: 2026-12-02. Status: **proposed, v0.13.1** (`API_VERSION` 0.13.1; v0.13.1, 2026-12-08 (text
+Date: 2026-12-02. Status: **proposed, v0.14.0** (`API_VERSION` 0.14.0; v0.13.1, 2026-12-08 (text
 only): the days a start-date move names as being re-counted (`recounting_from`, `recounting_to`)
 and the sales readers' `recounting` flag are only those with POS orders, section 5.9; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
@@ -33,7 +33,10 @@ section 5.9; v0.12, 2026-12-08: a shift report's `stray_payments`, `after_close`
 rule 7; keeping the values that stand on a held shift needs no new reason, and section 5.9
 records ERMO's two decided rules, `ownerdate` and `warn`; v0.13, 2026-12-08: a shift's
 `resolution.reason_by` names who wrote the kept reason, section 5.9, and one order's many rows
-of a kind no longer all take its counted cash in `after_close`, section 5.5 rule 7).
+of a kind no longer all take its counted cash in `after_close`, section 5.5 rule 7; v0.14,
+2026-12-09: a snapshot's `payment_shifts` also holds the closed shift that is the drawer of a
+late payment, and the server report loads the next shifts of another register's closed shift
+that a payment names, section 5.5 rule 3 and section 8, no field changed).
 The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
@@ -908,7 +911,7 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 |---|---|
 | `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was (its cash may be in the open shift's drawer, section 5.5 rule 3). |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register), which no payment names. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -1571,7 +1574,11 @@ way.
   opened next on that shift's register and open then, of a business date at most two days
   after the closed shift's (#385), else of the closed shift (section 5.5 rule 3). So a payment
   taken while the register's open shift has a business date more than two days after the
-  closed shift's stays in the closed shift's money, listed in its `after_close` (#410). It is right when the cash went into that register's drawer, which is where the
+  closed shift's stays in the closed shift's money, listed in its `after_close` (#410). With
+  two shifts open at once on a register, the drawer is the latest opened, even if it has since
+  closed: a snapshot carries it in `payment_shifts`, so a tablet's own sum agrees (v0.14, #408),
+  and a shift report names that drawer on its `paid` row even when the payment is into another
+  register's closed shift. It is right when the cash went into that register's drawer, which is where the
   payment's shift points. Cash a tablet carried to another register's drawer is not known,
   and that drawer's count shows it. A cash movement into a shift after its close still counts
   in its expected cash, and is not listed.

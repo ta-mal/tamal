@@ -104,10 +104,13 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # it (the drawer of a payment taken after its close). The register's next drawer is looked for
 # up to two days of business date forward from the closed shift (and back from the drawer), as
 # `drawer_of` decides (`tamal_pos_core.shifts.NEXT_DRAWER_DAYS`, #385; `test_drawer_bound.py`
-# pins the two). So a shift left open for days reads only the days around its own. Each branch
-# of `candidate` uses an index: `pos_payment (tenant_id, shift_id)`, `pos_order (tenant_id,
-# location_id, business_date)`, `pos_shift (tenant_id, location_id, business_date)`.
-# TODO: #408 also load the next shifts of other registers' closed shifts that late payments name
+# pins the two). The same goes for another register's closed shift that a payment of these
+# orders names and that was paid after its close: its next shifts are loaded too, so a `paid` row
+# of `after_close` names the drawer `drawer_of` picks (#408). So a shift left open for days reads
+# only the days around its own. Each branch of `candidate` uses an index: `pos_payment (tenant_id,
+# shift_id)`, `pos_order (tenant_id, location_id, business_date)`, `pos_shift (tenant_id,
+# location_id, business_date)`.
+# TODO: #434 make the `late` CTE materialized and check its cost on a location with many shifts
 _SHIFT_REPORT = """
 with s as (
   select s.* from public.pos_shift s
@@ -145,6 +148,13 @@ with s as (
 ), ours as (
   select o.tenant_id, o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.id in (select id from candidate) and o.location_id = s.location_id
+), late as (
+  select n.device_id, n.business_date, y.created_at_device as taken
+  from s join ours o on o.tenant_id = s.tenant_id
+  join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id
+  join public.pos_shift n on n.tenant_id = y.tenant_id and n.id = y.shift_id
+  where n.location_id = s.location_id and n.id <> s.id and n.closed_at is not null
+    and y.created_at_device > n.closed_at
 )
 select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
        array(select app.pos_order_document(o.tenant_id, o.id)::text from ours o order by o.id),
@@ -161,6 +171,12 @@ select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
                      and z.business_date between s.business_date - 2 and s.business_date + 2)
                     or z.id in (select y.shift_id from public.pos_payment y
                                 join ours o on y.tenant_id = o.tenant_id and y.order_id = o.id)
+                    or exists (select 1 from late l
+                               where l.device_id = z.device_id
+                                 and z.business_date >= l.business_date
+                                 and z.business_date - l.business_date <= 2
+                                 and z.opened_at <= l.taken
+                                 and (z.closed_at is null or l.taken <= z.closed_at))
                     or (z.device_id = s.device_id and z.opened_at > s.closed_at
                         and z.business_date between s.business_date and s.business_date + 2
                         and z.opened_at <= (select max(y.created_at_device)

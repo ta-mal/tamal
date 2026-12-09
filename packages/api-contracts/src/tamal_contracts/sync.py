@@ -85,7 +85,10 @@ class PosSnapshot(Model):
         description="Since v0.10 (#380): the location's shifts that are not open and that a "
         "payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are "
         "every shift those orders were paid into, so a device's own shift report lists no "
-        "false stray and decides each sale as the server does.",
+        "false stray and decides each sale as the server does. Since v0.14 (#408) it also holds "
+        "the closed shift that is the drawer of a payment taken after its shift's close (section "
+        "5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks "
+        "the server's drawer.",
     )
 
 
