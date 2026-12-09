@@ -29,8 +29,9 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
   business date that name no shift the caller knows of the location (#292). In no number.
 - **After the close** (`after_close`): what changed since the cashier counted (#377).
 - **Long lists** (since v0.12, #384): `stray_payments`, `after_close` and `paid_into_closed`
-  keep their first `SHIFT_REPORT_LIST_MAX` rows; `*_omitted` counts the rest. The numbers
-  above count every payment, listed or not.
+  keep at most `SHIFT_REPORT_LIST_MAX` rows each (`_kept`: in `after_close` the kinds take
+  turns, biggest first; in the others the biggest amounts), still in their own order;
+  `*_omitted` counts the rest. The numbers above count every payment, listed or not.
 
 Held orders and orders before the location's Tamal start date are counted like any other: the
 report is the drawer, and their cash is in it. The sales facts leave them out
@@ -38,7 +39,8 @@ report is the drawer, and their cash is in it. The sales facts leave them out
 """
 
 import datetime as dt
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 from uuid import UUID
 
 from tamal_contracts.pos import (
@@ -360,13 +362,51 @@ def shift_report(
             for pay in o.payments
             if pay.reversal is None and pay.id not in in_money
         ),
-        stray_payments=strays[:SHIFT_REPORT_LIST_MAX],
+        stray_payments=_kept(strays, [-(s.amount + s.tip) for s in strays]),
         stray_payments_omitted=_omitted(strays),
-        after_close=after[:SHIFT_REPORT_LIST_MAX],
+        after_close=_kept(after, _turns(after)),
         after_close_omitted=_omitted(after),
-        paid_into_closed=into_closed[:SHIFT_REPORT_LIST_MAX],
+        paid_into_closed=_kept(into_closed, [-c.amount for c in into_closed]),
         paid_into_closed_omitted=_omitted(into_closed),
     )
+
+
+_KIND_TURN = {
+    kind: turn
+    for turn, kind in enumerate(
+        (
+            AfterCloseKind.cancelled,
+            AfterCloseKind.reopened,
+            AfterCloseKind.voided,
+            AfterCloseKind.refunded,
+            AfterCloseKind.paid,
+            AfterCloseKind.closed,
+        )
+    )
+}
+
+
+def _turns(rows: list[AfterClose]) -> list[tuple[int, int]]:
+    """Each `after_close` row's rank (#384): the kinds take turns, the biggest row of each kind
+    (cancelled, reopened, voided, refunded, paid, closed), then the second biggest of each, and
+    so on. A flood of one kind (late payments, or late payments each refunded) never pushes a
+    row of another kind out."""
+    ranks = [(0, 0)] * len(rows)
+    for kind, turn in _KIND_TURN.items():
+        mine = [i for i, c in enumerate(rows) if c.kind is kind]
+        for place, i in enumerate(sorted(mine, key=lambda i: (-rows[i].amount, i))):
+            ranks[i] = (place, turn)
+    return ranks
+
+
+def _kept[R: (StrayPayment, AfterClose)](rows: list[R], ranks: Sequence[Any]) -> list[R]:
+    """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
+    `ranks[i]`; the list's own order breaks a tie), listed in the list's own order. A device
+    sets every row's time, so the cap never keeps by time alone."""
+    if len(rows) <= SHIFT_REPORT_LIST_MAX:
+        return rows
+    order = sorted(range(len(rows)), key=lambda i: (ranks[i], i))
+    return [rows[i] for i in sorted(order[:SHIFT_REPORT_LIST_MAX])]
 
 
 def _omitted(rows: list[StrayPayment] | list[AfterClose]) -> int:

@@ -2,15 +2,28 @@
 
 `stray_payments`, `after_close` and `paid_into_closed` grow with every payment a tablet pushes
 into a closed shift or into no shift of the location. Each lists at most
-`SHIFT_REPORT_LIST_MAX` rows, the earliest by its order (`created_at` or `at`), and says how many
-more it left out (`*_omitted`). Every number of the report still counts every payment.
+`SHIFT_REPORT_LIST_MAX` rows, still in its own order (`created_at` or `at`), and says how many
+more it left out (`*_omitted`). A device sets every time, so the cap never keeps by time alone:
+in `after_close` the kinds take turns (biggest first); the other lists keep the biggest amounts;
+ties go to the earliest. Every number of the report still counts every payment.
 
 Every number is worked out by hand in the comments.
 """
 
 from uuid import UUID
 
-from pos_documents import at, edit, event, line, order, payment, shift, shift_close, uid
+from pos_documents import (
+    at,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    reversal,
+    shift,
+    shift_close,
+    uid,
+)
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SHIFT_REPORT_LIST_MAX as MAX
@@ -74,6 +87,68 @@ def test_paid_into_closed_lists_the_earliest_and_the_next_drawer_counts_every_pa
     closed = _report(A, orders, [A, A2])
     assert len(closed.after_close) == MAX and closed.after_close_omitted == 2 * N - MAX
     assert closed.expected_cash == 150000
+
+
+def test_a_flood_of_late_payments_never_pushes_a_refund_or_a_cancel_out() -> None:
+    """Review of #384: a device sets every time, so 50 junk late payments timed right after the
+    close must not hide a later refund or cancel."""
+    flood = [_paid(i, 31 + i / 100, A.id) for i in range(N)]
+    # a sale of A (paid by the close, at 10), refunded at 500 and then cancelled at 501
+    pay = payment(900, 5000, method="cash", t=10, shift_id=A.id)
+    sale = order([line(900, 5000)], payments=[pay], id=uid(9, 900), folio="A-0900")
+    sale = edit(sale, 20, status=p.OrderStatus.closed, closed_at=at(20),
+                events=[event(900, "closed", t=20)])  # fmt: skip
+    refunded = pay.model_copy(update={"reversal": reversal(500)})
+    cancelled = edit(sale, 501, payments=[refunded], status=p.OrderStatus.cancelled,
+                     events=[*sale.events, event(901, "cancelled", t=501)])  # fmt: skip
+    report = _report(A, [*flood, cancelled], [A])
+    kinds = [c.kind for c in report.after_close]
+    assert p.AfterCloseKind.refunded in kinds and p.AfterCloseKind.cancelled in kinds
+    assert len(report.after_close) == MAX
+    assert report.after_close_omitted == 2 * N + 2 - MAX
+    # still by `at`: the refund and the cancel are the last two
+    assert kinds[-2:] == [p.AfterCloseKind.refunded, p.AfterCloseKind.cancelled]
+    # the refund was taken by the close: still in A's money, as counted
+    assert report.expected_cash == 150000 + 5000 + N * 3000
+
+
+def test_a_flood_of_refunded_late_payments_never_pushes_a_cancel_out() -> None:
+    """Skeptic review of #384: late payments each refunded net 0 in the money but add `paid`,
+    `closed` and `refunded` rows; the kinds take turns, so a cancel (amount 0) stays listed."""
+
+    def refunded(i: int) -> p.Order:
+        late = _paid(i, 31 + i / 100, A.id)
+        back = late.payments[0].model_copy(update={"reversal": reversal(40 + i / 100)})
+        return late.model_copy(update={"payments": [back]})
+
+    flood = [refunded(i) for i in range(N)]
+    sale = order([line(900, 5000)], id=uid(9, 900), folio="A-0900")
+    sale = edit(sale, 20, status=p.OrderStatus.closed, closed_at=at(20),
+                events=[event(900, "closed", t=20)])  # fmt: skip
+    gone = edit(sale, 900, status=p.OrderStatus.cancelled,
+                events=[*sale.events, event(901, "cancelled", t=900)])  # fmt: skip
+    report = _report(A, [*flood, gone], [A])
+    kinds = [c.kind for c in report.after_close]
+    assert kinds[-1] is p.AfterCloseKind.cancelled  # kept, and still by `at`
+    assert {k: kinds.count(k) for k in set(kinds)} == {
+        p.AfterCloseKind.cancelled: 1,
+        p.AfterCloseKind.refunded: 17,
+        p.AfterCloseKind.paid: 16,
+        p.AfterCloseKind.closed: 16,
+    }
+    assert report.after_close_omitted == 3 * N + 1 - MAX
+    assert report.expected_cash == 150000  # every late payment was refunded
+
+
+def test_a_flood_of_small_strays_never_pushes_a_big_one_out() -> None:
+    flood = [_paid(i, 1 + i / 100, UNKNOWN) for i in range(N)]
+    big = _paid(900, 200, UNKNOWN)
+    big = big.model_copy(
+        update={"payments": [big.payments[0].model_copy(update={"amount": 900000})]}
+    )
+    report = _report(A, [*flood, big], [A])
+    assert report.stray_payments[-1].order_id == uid(9, 900)  # kept, and still by `created_at`
+    assert report.stray_payments_omitted == N + 1 - MAX
 
 
 def test_a_short_list_leaves_nothing_out() -> None:

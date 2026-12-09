@@ -1000,9 +1000,14 @@ that took it:
    by `at`, the payments in its money that name an earlier shift of its register (rule 3),
    open or closed.
 7. **Long lists** (since v0.12, #384). `stray_payments`, `after_close` and `paid_into_closed`
-   each list at most 50 rows (`SHIFT_REPORT_LIST_MAX`), the first in the list's order, so a
+   each list at most 50 rows (`SHIFT_REPORT_LIST_MAX`), still in the list's own order, so a
    tablet that keeps pushing payments into a closed shift or into no shift of the location
-   grows neither the answer nor the printed receipt. `stray_payments_omitted`,
+   grows neither the answer nor the printed receipt. A device sets every row's time, so the
+   rows kept are not the earliest. In `after_close` the kinds take turns: the biggest
+   (`amount`) `cancelled`, `reopened`, `voided`, `refunded`, `paid` and `closed` row, then the
+   second biggest of each, and so on, so a flood of one kind (late payments, or late payments
+   each refunded) never pushes a row of another kind out. In the other two lists, the biggest
+   amounts (`amount`, plus `tip` for a stray). Ties go to the earliest. `stray_payments_omitted`,
    `after_close_omitted` and `paid_into_closed_omitted` count the rows left out (0 when none
    are). Every number of the report still counts every payment, listed or not. A tablet that
    prints its own report applies the same cap and says how many rows it left out.

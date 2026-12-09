@@ -745,10 +745,14 @@ class AfterClose(Model):
 
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
-list at most this many rows, the earliest in the list's order; the `*_omitted` count says how
-many more there are. A tablet that keeps pushing payments into a closed shift, or into no shift
-of the location, grows the counts, not the answer nor the printed receipt. Every number of the
-report still counts every payment."""
+list at most this many rows, still in the list's own order; the `*_omitted` count says how many
+more there are. A device sets every row's time, so the rows kept are not the earliest: in
+`after_close` the kinds take turns (the biggest `cancelled`, `reopened`, `voided`, `refunded`,
+`paid` and `closed` row, then the second biggest of each, and so on); in the other two lists the
+biggest amounts (`amount`, plus `tip` for a stray); ties go to the earliest. A tablet that keeps
+pushing payments into a closed shift, or into no shift of the location, grows the counts, not
+the answer nor the printed receipt, and a flood of one kind never hides a row of another kind.
+Every number of the report still counts every payment."""
 Omitted = Annotated[int, Field(strict=True, ge=0)]
 
 
@@ -823,11 +827,12 @@ class ShiftReport(Model):
         description="Since v0.9 (#292): live payments of this location's orders of the "
         "shift's business date that name no shift of the location, by `created_at`. In no "
         "number above; every report of the location's shifts of that date lists them. Since "
-        "v0.12 (#384) the first 50 only; `stray_payments_omitted` counts the rest.",
+        "v0.12 (#384) at most 50, the biggest (`amount` + `tip`), then the earliest; "
+        "`stray_payments_omitted` counts the rest.",
     )
     stray_payments_omitted: Omitted = Field(
         default=0,
-        description="Since v0.12 (#384): how many stray payments after the 50 listed are left "
+        description="Since v0.12 (#384): how many stray payments beyond the 50 listed are left "
         "out of `stray_payments`. Like the listed ones, in no number.",
     )
     after_close: list[AfterClose] = Field(
@@ -838,11 +843,13 @@ class ShiftReport(Model):
         "a payment in the shift's drawer reversed (kept in the money above when it was taken "
         "by the close, as counted); a payment taken after the close into the shift or for one "
         "of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is "
-        "open. Since v0.12 (#384) the first 50 only; `after_close_omitted` counts the rest.",
+        "open. Since v0.12 (#384) at most 50, the kinds taking turns (the biggest `amount` of "
+        "each kind first, then the earliest; `SHIFT_REPORT_LIST_MAX`); `after_close_omitted` "
+        "counts the rest.",
     )
     after_close_omitted: Omitted = Field(
         default=0,
-        description="Since v0.12 (#384): how many changes after the 50 listed are left out of "
+        description="Since v0.12 (#384): how many changes beyond the 50 listed are left out of "
         "`after_close`. Every number above still counts them.",
     )
     paid_into_closed: list[AfterClose] = Field(
@@ -852,11 +859,11 @@ class ShiftReport(Model):
         "that name an earlier shift of its register and were taken after that shift's close, "
         "while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their "
         "cash went into this drawer, so they are in `by_method`, tips and the expected cash; "
-        "the closed shift's `after_close` lists each too. Since v0.12 (#384) the first 50 "
-        "only; `paid_into_closed_omitted` counts the rest.",
+        "the closed shift's `after_close` lists each too. Since v0.12 (#384) at most 50, the "
+        "biggest `amount`, then the earliest; `paid_into_closed_omitted` counts the rest.",
     )
     paid_into_closed_omitted: Omitted = Field(
         default=0,
-        description="Since v0.12 (#384): how many such payments after the 50 listed are left "
+        description="Since v0.12 (#384): how many such payments beyond the 50 listed are left "
         "out of `paid_into_closed`. Every number above still counts them.",
     )

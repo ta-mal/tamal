@@ -155,10 +155,14 @@ class SalesReviewItem(Model):
         "for `merged_away`, null for every other reason (no click changes it)."
     )
     can_act: bool = Field(
-        description="Whether the caller may take `action` on this row. Who may: an owner or "
-        "admin, or a manager for a hold they did not take part in (ERMO's decision of "
-        "2026-12-08, docs/decisions/pos-sync.md); the server answers it per row, so the app "
-        "greys the button out instead of guessing. Always false when `action` is null."
+        description="Whether the caller may take `action` on this row, from their own "
+        "account (never a PIN session). Who may (ERMO's decision of 2026-12-08, `ownerdate`, "
+        "docs/decisions/pos-sync.md): an owner or admin; a manager acknowledges any "
+        "`merged_away` row and clears a hold except one they took part in, one no proven PIN "
+        "is behind, or any while their account has no PIN linked at the location "
+        "(`cannot_clear_own_hold`, contract 5.9); other roles never. The server answers it "
+        "per row, so the app greys the button out instead of guessing. Always false when "
+        "`action` is null."
     )
     cannot_act_es: SpanishText | None = Field(
         default=None,

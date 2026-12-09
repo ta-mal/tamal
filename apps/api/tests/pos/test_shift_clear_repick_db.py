@@ -10,6 +10,7 @@ clearance picked still needs a reason; a pick of device-sent values only keeps n
 from uuid import UUID, uuid4
 
 import pytest
+from pairing_rig import OWNER
 from push_rig import Rig
 from test_shift_clear_db import audits, clear, held_open_shift, seq_of
 from test_shift_conflict_db import SENT, closed, opened, pushed, stored_shift, tablets
@@ -60,12 +61,15 @@ def test_re_picking_a_typed_float_needs_no_new_reason_and_keeps_the_earlier_one(
     assert again.code == "cleared"
     kept = resolution(rig, shift.id)
     assert (kept.opening_float, kept.reason) == (99000, WHY)
-    after = audits(rig, shift.id, "pos_shift.conflict_cleared")[-1][1]
+    before, after = audits(rig, shift.id, "pos_shift.conflict_cleared")[-1]
     assert (after["reason"], after["sent_by_a_device"], after["stands_from_resolution"]) == (
         WHY,
         False,
         True,
     )
+    assert after["reason_kept"] is True
+    # who wrote the kept reason stays on record
+    assert (before["resolved_reason"], before["resolved_by"]) == (WHY, str(OWNER))
     assert CONFLICT not in stored_shift(rig, shift.id).flags
 
     # held a third time, the person picks the float a tablet sent: the earlier reason goes
@@ -82,6 +86,7 @@ def test_re_picking_a_typed_float_needs_no_new_reason_and_keeps_the_earlier_one(
         True,
         False,
     )
+    assert after["reason_kept"] is False
 
 
 def test_re_picking_a_typed_count_needs_no_new_reason(

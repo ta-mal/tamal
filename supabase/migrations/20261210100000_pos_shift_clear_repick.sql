@@ -11,8 +11,11 @@
 -- 2. with no new reason, the earlier resolved_reason is kept while a value it justified still stands (one that
 --    only the earlier resolution has, no device sent), so the record still says why; a pick of values devices
 --    sent keeps no reason;
--- 3. the audit row's `after` says which: `sent_by_a_device` (as before: every value a device sent) and
---    `stands_from_resolution` (some value only the earlier resolution has), and `reason` is the one stored.
+-- 3. the audit row's `after` says which: `sent_by_a_device` (as before: every value a device sent),
+--    `stands_from_resolution` (some value only the earlier resolution has) and `reason_kept` (the stored
+--    `reason` is the earlier person's, not typed now); `before` adds `resolved_by` and `resolved_at`, so the
+--    kept reason's author stays on record. A clearance that keeps a typed float but types a new count with a
+--    new reason stores only the new reason; the earlier one stays in this row's `before`.
 -- Same signature and grants as 20261209120000_pos_shift_recount.sql.
 
 create or replace function app.pos_shift_clear_conflict(
@@ -90,10 +93,12 @@ begin
                              'received', s.received, 'recount', s.recount,
                              'resolved_opening_float', s.resolved_opening_float,
                              'resolved_counted_cash', s.resolved_counted_cash,
-                             'resolved_reason', s.resolved_reason),
+                             'resolved_reason', s.resolved_reason, 'resolved_by', s.resolved_by,
+                             'resolved_at', s.resolved_at),
           jsonb_build_object('change_seq', seq, 'opening_float', p_opening_float,
                              'counted_cash', p_counted_cash, 'reason', stored, 'sent_by_a_device', sent,
-                             'stands_from_resolution', leans));
+                             'stands_from_resolution', leans,
+                             'reason_kept', reason is null and stored is not null));
   return jsonb_build_object('code', 'cleared', 'location_id', loc, 'change_seq', seq);
 end
 $$;

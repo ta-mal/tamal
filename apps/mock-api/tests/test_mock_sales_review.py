@@ -256,7 +256,9 @@ def test_a_held_shift_is_cleared_by_picking_a_value_or_entering_one_with_a_reaso
 
 def test_keeping_the_values_that_stand_needs_no_reason() -> None:
     """v0.12 (#368), as `app.pos_shift_clear_conflict`: the float and count the row lists as
-    standing are taken as sent."""
+    standing are taken as sent. A regression guard only: the example shift has no earlier
+    clearance, so its standing values are also ones a tablet sent (the database test
+    `test_shift_clear_repick_db.py` covers a typed resolution)."""
     (row,) = _shifts()
     standing = {"opening_float": row.opening_float, "counted_cash": row.counted_cash}
     answer = _clear_shift(row, standing)

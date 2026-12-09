@@ -1629,7 +1629,7 @@ export interface SalesReviewItem {
   /** What a person can do with this row: `clear` for `held`, `acknowledge` for `merged_away`, null for every other reason (no click changes it). */
   action: ReviewAction | null;
   business_date: string;
-  /** Whether the caller may take `action` on this row. Who may: an owner or admin, or a manager for a hold they did not take part in (ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md); the server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
+  /** Whether the caller may take `action` on this row, from their own account (never a PIN session). Who may (ERMO's decision of 2026-12-08, `ownerdate`, docs/decisions/pos-sync.md): an owner or admin; a manager acknowledges any `merged_away` row and clears a hold except one they took part in, one no proven PIN is behind, or any while their account has no PIN linked at the location (`cannot_clear_own_hold`, contract 5.9); other roles never. The server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
   can_act: boolean;
   /** Why the caller may not, in plain Spanish. Set exactly when `action` is set and `can_act` is false. */
   cannot_act_es?: string | null;
@@ -2683,12 +2683,12 @@ export interface StrayPayment {
  */
 export interface ShiftReport {
   /**
-   * Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. Since v0.12 (#384) the first 50 only; `after_close_omitted` counts the rest.
+   * Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. Since v0.12 (#384) at most 50, the kinds taking turns (the biggest `amount` of each kind first, then the earliest; `SHIFT_REPORT_LIST_MAX`); `after_close_omitted` counts the rest.
    * @maxItems 50
    */
   after_close?: AfterClose[];
   /**
-   * Since v0.12 (#384): how many changes after the 50 listed are left out of `after_close`. Every number above still counts them.
+   * Since v0.12 (#384): how many changes beyond the 50 listed are left out of `after_close`. Every number above still counts them.
    * @minimum 0
    */
   after_close_omitted?: number;
@@ -2718,12 +2718,12 @@ export interface ShiftReport {
   orders_closed: number;
   orders_reopened: number;
   /**
-   * Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. Since v0.12 (#384) the first 50 only; `paid_into_closed_omitted` counts the rest.
+   * Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. Since v0.12 (#384) at most 50, the biggest `amount`, then the earliest; `paid_into_closed_omitted` counts the rest.
    * @maxItems 50
    */
   paid_into_closed?: AfterClose[];
   /**
-   * Since v0.12 (#384): how many such payments after the 50 listed are left out of `paid_into_closed`. Every number above still counts them.
+   * Since v0.12 (#384): how many such payments beyond the 50 listed are left out of `paid_into_closed`. Every number above still counts them.
    * @minimum 0
    */
   paid_into_closed_omitted?: number;
@@ -2735,12 +2735,12 @@ export interface ShiftReport {
   /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement. An id the server does not know is left out. */
   staff_names: ShiftReportStaffNames;
   /**
-   * Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them. Since v0.12 (#384) the first 50 only; `stray_payments_omitted` counts the rest.
+   * Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them. Since v0.12 (#384) at most 50, the biggest (`amount` + `tip`), then the earliest; `stray_payments_omitted` counts the rest.
    * @maxItems 50
    */
   stray_payments?: StrayPayment[];
   /**
-   * Since v0.12 (#384): how many stray payments after the 50 listed are left out of `stray_payments`. Like the listed ones, in no number.
+   * Since v0.12 (#384): how many stray payments beyond the 50 listed are left out of `stray_payments`. Like the listed ones, in no number.
    * @minimum 0
    */
   stray_payments_omitted?: number;
