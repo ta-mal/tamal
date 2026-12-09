@@ -85,6 +85,31 @@
       "title": "Flag",
       "type": "object"
     },
+    "HeldSales": {
+      "additionalProperties": false,
+      "description": "POS sales held for review (#343; Tamal contract section 5.9): orders a flagged change holds\nuntil an owner, admin or manager clears it. Their sales count at the order's last clean\nversion, or not at all for a new order, so the answer's figures may differ from them.\n`amount` sums the held orders' totals as the tablet last sent them (IVA included);\n`counted` sums what the figures already count of them (their last clean version's ticket, 0\nfor a new order). Never add `amount` to a figure: part of it may be in there already.",
+      "properties": {
+        "amount": {
+          "$ref": "#/$defs/Money"
+        },
+        "count": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "counted": {
+          "$ref": "#/$defs/Money"
+        }
+      },
+      "required": [
+        "count",
+        "amount",
+        "counted"
+      ],
+      "title": "HeldSales",
+      "type": "object"
+    },
     "LocationValue": {
       "additionalProperties": false,
       "properties": {
@@ -122,7 +147,7 @@
     },
     "Meta": {
       "additionalProperties": false,
-      "description": "`period_resolved` is the one range a single-period RPC answered for (null for none, and\nfor compare_periods, which carries both ranges in its data).",
+      "description": "`period_resolved` is the one range a single-period RPC answered for (null for none, and\nfor compare_periods, which carries both ranges in its data).\n\n`held_sales` (#343) counts the POS sales held for review on the answer's days at the\nlocations it covers: `period_resolved`'s days on the sales readers, one count over both\nperiods of compare_periods, and the period of the no_data answers of get_sales_summary,\ncompare_periods, compare_locations and get_cancellations. Absent when there are none, and\non get_dish_margin, get_cost_alerts and get_data_status. The agent says them next to the\nfigures (\"hay 3 ventas por $1,234.50 en revisión\"); on a no_data answer they are why the\nperiod looks empty.",
       "properties": {
         "as_of": {
           "format": "date-time",
@@ -149,6 +174,17 @@
           "default": null,
           "title": "Coverage Pct"
         },
+        "held_sales": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HeldSales"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "period_resolved": {
           "anyOf": [
             {
@@ -165,6 +201,29 @@
         "as_of"
       ],
       "title": "Meta",
+      "type": "object"
+    },
+    "Money": {
+      "additionalProperties": false,
+      "properties": {
+        "raw": {
+          "description": "unit=centavos",
+          "maximum": 9223372036854775807,
+          "minimum": -9223372036854775808,
+          "title": "Raw",
+          "type": "integer"
+        },
+        "text": {
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "raw",
+        "text"
+      ],
+      "title": "Money",
       "type": "object"
     },
     "Period": {

@@ -142,14 +142,43 @@ class Flag(Model):
     message: str | None = None
 
 
-# TODO: #343 carry the count and amount of held POS sales for the period (contract 5.9).
+class HeldSales(Model):
+    """POS sales held for review (#343; Tamal contract section 5.9): orders a flagged change holds
+    until an owner, admin or manager clears it. Their sales count at the order's last clean
+    version, or not at all for a new order, so the answer's figures may differ from them.
+    `amount` sums the held orders' totals as the tablet last sent them (IVA included);
+    `counted` sums what the figures already count of them (their last clean version's ticket, 0
+    for a new order). Never add `amount` to a figure: part of it may be in there already."""
+
+    count: Annotated[int, Field(strict=True, ge=1, le=2**31 - 1)]
+    amount: Money
+    counted: Money
+
+    @model_validator(mode="after")
+    def _amount_not_negative(self) -> HeldSales:
+        if self.amount.raw < 0:
+            raise ValueError(f"held sales sum order totals, never negative, got {self.amount.raw}")
+        return self
+
+
+# TODO: #423 held_sales on the no_data answers of get_top_dishes, get_sales_breakdown,
+# get_food_cost_pct and get_menu_engineering.
 class Meta(Model):
     """`period_resolved` is the one range a single-period RPC answered for (null for none, and
-    for compare_periods, which carries both ranges in its data)."""
+    for compare_periods, which carries both ranges in its data).
+
+    `held_sales` (#343) counts the POS sales held for review on the answer's days at the
+    locations it covers: `period_resolved`'s days on the sales readers, one count over both
+    periods of compare_periods, and the period of the no_data answers of get_sales_summary,
+    compare_periods, compare_locations and get_cancellations. Absent when there are none, and
+    on get_dish_margin, get_cost_alerts and get_data_status. The agent says them next to the
+    figures ("hay 3 ventas por $1,234.50 en revisión"); on a no_data answer they are why the
+    period looks empty."""
 
     as_of: AwareDatetime
     coverage_pct: ComputedPercent | None = None
     period_resolved: DateRange | None = None
+    held_sales: HeldSales | None = None
 
 
 class RpcErrorCode(StrEnum):
