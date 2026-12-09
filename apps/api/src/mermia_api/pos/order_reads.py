@@ -110,6 +110,7 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # only the days around its own. Each branch of `candidate` uses an index: `pos_payment (tenant_id,
 # shift_id)`, `pos_order (tenant_id, location_id, business_date)`, `pos_shift (tenant_id,
 # location_id, business_date)`.
+# TODO: #434 make the `late` CTE materialized and check its cost on a location with many shifts
 _SHIFT_REPORT = """
 with s as (
   select s.* from public.pos_shift s

@@ -62,7 +62,8 @@ NEXT_DRAWER_DAYS: Final = 2
 """How many days of business date after a closed shift's the register's next drawer may be
 (#385): calendar days between the two business dates, not days the place was open.
 The server reads look for it only that far (`order_reads._SHIFT_REPORT` and
-`sync_read._DRAWER_ORDERS`, `between ... - 2 and ...`), so the rule does too: then every server
+`sync_read._DRAWER_ORDERS` and `sync_read._PAYMENT_SHIFTS`, `between ... - 2 and ...` and
+`... - ... <= 2`), so the rule does too: then every server
 read that holds the payment puts it in the same drawer, and so does a tablet's own sum, since
 its snapshot carries the drawer's shift (`payment_shifts`, #408)."""
 
