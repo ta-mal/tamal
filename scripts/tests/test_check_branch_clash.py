@@ -55,6 +55,14 @@ def test_migration_with_same_timestamp_as_newest_fails() -> None:
     assert len(cbc.check_migrations(added, BASE_MIGRATIONS)) == 1
 
 
+def test_migration_with_same_timestamp_but_later_name_fails() -> None:
+    # "zeta" sorts after "sales", but Supabase keys a migration by its timestamp alone.
+    added = ["20261210170000_zeta.sql"]
+    errors = cbc.check_migrations(added, BASE_MIGRATIONS)
+    assert len(errors) == 1
+    assert "20261210170000_zeta.sql" in errors[0]
+
+
 def test_migration_check_reports_every_bad_file_and_skips_good_ones() -> None:
     added = ["20260101000000_old.sql", "20261212000000_ok.sql", "20261210170000_a_same.sql"]
     errors = cbc.check_migrations(added, BASE_MIGRATIONS)
@@ -213,6 +221,54 @@ def test_git_old_migration_fails(repo: Path, capsys: pytest.CaptureFixture[str])
     code, out = run_main(repo, capsys)
     assert code == 1
     assert "20261201000000_old.sql" in out and "20261210170000_base.sql" in out
+
+
+def test_git_accented_migration_name_is_still_checked(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # git quotes non-ASCII names in plain output; the check reads NUL-separated output.
+    write(repo, f"{MIGRATIONS}/20200101000000_café.sql", "select 2;\n")
+    commit_all(repo, "pr")
+    code, _ = run_main(repo, capsys)
+    assert code == 1
+
+
+def test_git_renamed_migration_counts_as_new(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "mv", f"{MIGRATIONS}/20261210170000_base.sql", f"{MIGRATIONS}/20261210160000_b.sql")
+    commit_all(repo, "pr")
+    code, _ = run_main(repo, capsys)
+    assert code == 1
+
+
+def test_git_unreadable_base_version_stops_the_check(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "main")
+    write(repo, VERSION_FILE, "API_VERSION = VERSION_FROM_SOMEWHERE\n")
+    commit_all(repo, "main: odd version line")
+    git(repo, "checkout", "pr")
+    write(repo, CONTRACT_SRC, "x = 2\n")
+    commit_all(repo, "pr")
+    code, out = run_main(repo, capsys)
+    assert code == 2
+    assert "API_VERSION" in out
+
+
+def test_git_merge_commit_head_is_judged_by_the_pr_changes(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # CI checks out a merge of the PR into base; main's own newer files must not blame the PR.
+    write(repo, f"{MIGRATIONS}/20261211000000_mine.sql", "select 2;\n")
+    commit_all(repo, "pr")
+    git(repo, "checkout", "main")
+    write(repo, f"{MIGRATIONS}/20261209000000_theirs_older.sql", "select 3;\n")
+    commit_all(repo, "main moved")
+    git(repo, "checkout", "-b", "merge-ref")
+    git(repo, "merge", "--no-ff", "-m", "merge", "pr")
+    code, _ = run_main(repo, capsys)
+    assert code == 0
 
 
 def test_git_migration_newer_on_main_since_branching_fails(

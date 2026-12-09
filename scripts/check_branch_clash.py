@@ -46,13 +46,19 @@ def check_migrations(added: Sequence[str], base_files: Sequence[str]) -> list[st
     """Error messages for added migrations that sort at or before base's newest one."""
     if not base_files:
         return []
-    newest = max(base_files)
+    # Supabase identifies a migration by its timestamp (the part before the first "_"), so a
+    # file with the same timestamp as the newest clashes whatever its name says after it.
+    newest = max(base_files, key=lambda f: (timestamp(f), f))
     return [
         f"Migration {name} sorts at or before {newest}, the newest migration on the base "
-        f"branch. Rename {name} with a timestamp later than {newest}."
+        f"branch. Rename {name} with a timestamp later than {timestamp(newest)}."
         for name in sorted(added)
-        if name <= newest
+        if timestamp(name) <= timestamp(newest)
     ]
+
+
+def timestamp(name: str) -> str:
+    return name.removesuffix(".sql").split("_", 1)[0]
 
 
 def contract_changed(paths: Sequence[str]) -> bool:
@@ -113,24 +119,30 @@ def git(*args: str) -> str:
     return result.stdout
 
 
-def read_version(ref: str) -> str | None:
+def read_version(ref: str, *, must_parse: bool = False) -> str | None:
+    """API_VERSION at `ref`; None when the file is missing (or, unless must_parse, unreadable)."""
     try:
         text = git("show", f"{ref}:{VERSION_FILE}")
     except GitError:
         return None
     match = _ASSIGN_RE.search(text)
+    if match is None and must_parse:
+        raise GitError(f'{VERSION_FILE} on {ref} has no API_VERSION = "x.y.z" line')
     return match.group(1) if match else None
 
 
 def lines(output: str) -> list[str]:
-    return [line for line in output.splitlines() if line]
+    """Split git `-z` output (NUL-separated, so accented file names stay unquoted)."""
+    return [line for line in output.split("\0") if line]
 
 
 def run(base: str) -> list[str]:
+    if base.startswith("-"):
+        raise GitError("the base ref must not start with '-'")
     git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
     base_migrations = [
         path.rsplit("/", 1)[-1]
-        for path in lines(git("ls-tree", "--name-only", base, f"{MIGRATIONS_DIR}/"))
+        for path in lines(git("ls-tree", "-z", "--name-only", base, f"{MIGRATIONS_DIR}/"))
         if path.endswith(".sql")
     ]
     # Three dots: what the PR changed since it branched off, not what base did meanwhile.
@@ -140,6 +152,7 @@ def run(base: str) -> list[str]:
         for path in lines(
             git(
                 "diff",
+                "-z",
                 "--name-only",
                 "--no-renames",
                 "--diff-filter=A",
@@ -151,11 +164,13 @@ def run(base: str) -> list[str]:
         if path.endswith(".sql") and path.count("/") == MIGRATIONS_DIR.count("/") + 1
     ]
     changed = lines(
-        git("diff", "--name-only", "--no-renames", f"{base}...HEAD", "--", f"{CONTRACT_DIR}/")
+        git("diff", "-z", "--name-only", "--no-renames", f"{base}...HEAD", "--", f"{CONTRACT_DIR}/")
     )
-    history = versions_in_log(git("log", "--format=", "-p", base, "--", VERSION_FILE))
+    history = versions_in_log(
+        git("log", "--format=", "--no-ext-diff", "--no-textconv", "-p", base, "--", VERSION_FILE)
+    )
     return check_migrations(added, base_migrations) + check_contract(
-        changed, read_version("HEAD"), read_version(base), history
+        changed, read_version("HEAD"), read_version(base, must_parse=True), history
     )
 
 
