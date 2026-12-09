@@ -47,6 +47,14 @@ select ok(has_function_privilege('authenticated', 'app.sales_recounting_flag(uui
           and not has_function_privilege('anon', 'app.fmt_days_es(date, date)', 'execute'),
           'the readers (authenticated) run the helpers; anon does not');
 
+-- TM-421 (#407): the flag names only the days that have POS orders. Both locations get one order on
+-- every day of Sep 1 - Oct 12, so every case below stands as before; the last section takes some away.
+insert into public.pos_order (tenant_id, location_id, business_date, folio, channel, opened_at, opened_by,
+                              assigned_to, device_id, client_updated_at)
+select :'TENANT', l.id, d::date, 'R-' || to_char(d, 'MMDD'), 'dine_in', now(), gen_random_uuid(),
+       gen_random_uuid(), gen_random_uuid(), now()
+from (values (:'CENTRO'::uuid), (:'POLANCO'::uuid)) l(id), generate_series('2026-09-01'::date, '2026-10-12', '1 day') d;
+
 insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
 values (:'TENANT', :'CENTRO', '2026-10-10', '2026-10-10');
 
@@ -187,6 +195,50 @@ update public.pos_sales_cutover_pending set from_date = '2026-10-04', to_date = 
 where tenant_id = :'TENANT' and location_id = :'CENTRO';
 select is(pg_temp.recounting(pg_temp.rpc(:POLANCO_MGR, format('api.get_sales_summary(%L)', :CUR))),
           '[]', 'a member who cannot see Centro gets no previous-period line either');
+-- TM-421 (#421): the previous-period helper itself, called directly with Centro's id.
+select is(pg_temp.rpc(:OWNER, format('app.sales_recounting_prior_flag(array[%L]::uuid[], %L, %L)',
+            :'CENTRO', '2026-10-01', '2026-10-31')),
+          jsonb_build_array(app.flag('recounting',
+            'En el periodo anterior estoy recalculando las ventas del 4 al 5 de octubre' || :'PRIOR_TAIL')),
+          'control: the owner gets the previous-period line from the helper');
+select is(pg_temp.rpc(:POLANCO_MGR, format('app.sales_recounting_prior_flag(array[%L, %L]::uuid[], %L, %L)',
+            :'CENTRO', :'POLANCO', '2026-10-01', '2026-10-31')),
+          '[]', 'a manager who cannot see Centro passing its id to the previous-period helper gets nothing');
+select is(pg_temp.rpc(:OTHER_TENANT, format('app.sales_recounting_prior_flag(array[%L, %L]::uuid[], %L, %L)',
+            :'CENTRO', :'POLANCO', '2026-10-01', '2026-10-31')),
+          '[]', 'another tenant passing El Güero''s location ids to the previous-period helper gets nothing');
+
+-- TM-421 (#407): only days with POS orders are named ------------------------------------------------
+-- Centro re-counts Oct 5-10 but sold on the tablets only from Oct 8: the first days are not named.
+update public.pos_sales_cutover_pending set from_date = '2026-10-05', to_date = '2026-10-10'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+delete from public.pos_order
+where tenant_id = :'TENANT' and location_id = :'CENTRO' and business_date between '2026-10-05' and '2026-10-07';
+\set WIDE '''{"from":"2026-10-04","to":"2026-10-11"}'''
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :WIDE, :'CENTRO'))),
+          jsonb_build_array('Estoy recalculando las ventas del 8 al 10 de octubre' || :'TAIL'),
+          'days before the first POS order are not named');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO'))),
+          jsonb_build_array('Estoy recalculando las ventas del 8 al 10 de octubre' || :'TAIL'),
+          'nor in get_data_status');
+-- No order on any pending day: no flag, but the days are still owed (missing_days says so).
+delete from public.pos_order
+where tenant_id = :'TENANT' and location_id = :'CENTRO' and business_date between '2026-10-08' and '2026-10-10';
+create temp table no_orders as
+  select pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :WIDE, :'CENTRO')) as r;
+select is(pg_temp.recounting((select r from no_orders)), '[]', 'no POS order on any pending day: nothing to name');
+select is((select r -> 'flags' -> 0 ->> 'message' from no_orders),
+          'Faltan datos de 6 de 8 días del periodo.',
+          'the pending days (Oct 5-10) still count as missing days');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO'))),
+          '[]', 'get_data_status adds no flag either');
+-- Several locations: Centro (no order on its pending days) is left out of the names, Polanco is named.
+insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
+values (:'TENANT', :'POLANCO', '2026-10-09', '2026-10-10');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L)', :WIDE))),
+          jsonb_build_array('Estoy recalculando las ventas de Polanco del 9 al 10 de octubre' || :'TAIL'),
+          'a location with no POS order on its pending days is not named');
+delete from public.pos_sales_cutover_pending where tenant_id = :'TENANT' and location_id = :'POLANCO';
 
 -- Once the re-count is done, no flag.
 delete from public.pos_sales_cutover_pending where tenant_id = :'TENANT' and location_id = :'CENTRO';

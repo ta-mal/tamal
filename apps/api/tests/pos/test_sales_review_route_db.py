@@ -180,13 +180,21 @@ def test_a_location_with_a_date_reads_it_and_an_owner_moves_it(review: Review) -
     )  # fmt: skip
     assert now.sr_sales_until == dt.date(2026, 10, 11) and now.first_paired_on is not None
 
+    for day in (dt.date(2026, 10, 14), dt.date(2026, 10, 18)):  # v0.13.1: the days with POS orders
+        review.admin.execute(
+            """insert into public.pos_order (tenant_id, location_id, business_date, folio, channel,
+                   opened_at, opened_by, assigned_to, device_id, client_updated_at, change_seq)
+               values (%s, %s, %s, %s, 'counter', now(), gen_random_uuid(), gen_random_uuid(),
+                       gen_random_uuid(), now(), 1)""",
+            (review.rig.tenant, here, day, f"R-{day.isoformat()}"),
+        )
     moved = review.put_date(OWNER, here, dt.date(2026, 10, 20))
     assert moved.status_code == 200, moved.text
     assert moved.json()["cutover_date"] == "2026-10-20"
     # v0.11 (#394): the move's answer names the days its re-count (after the answer) goes over;
     # the same date again changes nothing, and that re-count is done by then.
     assert (moved.json()["recounting_from"], moved.json()["recounting_to"]) == (
-        "2026-10-12", "2026-10-19",
+        "2026-10-14", "2026-10-18",
     )  # fmt: skip
     recount = ("recounting_from", "recounting_to", "recounting_es")
     again = review.put_date(OWNER, here, dt.date(2026, 10, 20)).json()

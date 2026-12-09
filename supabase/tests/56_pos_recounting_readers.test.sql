@@ -58,6 +58,14 @@ select ok(has_function_privilege('authenticated', 'app.sales_recounting_days(uui
           and not has_function_privilege('public', 'app.sales_recounting_days(uuid[], date, date)', 'execute'),
           'the readers (authenticated, no service role) may run it; anon and public may not');
 
+-- TM-421 (#407): the `recounting` flag names only days that have POS orders; both locations have one
+-- on every day of Oct 1-12.
+insert into public.pos_order (tenant_id, location_id, business_date, folio, channel, opened_at, opened_by,
+                              assigned_to, device_id, client_updated_at)
+select :'TENANT', l.id, d::date, 'R-' || to_char(d, 'MMDD'), 'dine_in', now(), gen_random_uuid(),
+       gen_random_uuid(), gen_random_uuid(), now()
+from (values (:'CENTRO'::uuid), (:'POLANCO'::uuid)) l(id), generate_series('2026-10-01'::date, '2026-10-12', '1 day') d;
+
 insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
 values (:'TENANT', :'CENTRO', '2026-10-10', '2026-10-10');
 

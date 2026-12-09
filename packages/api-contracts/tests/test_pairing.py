@@ -144,7 +144,7 @@ def test_the_contract_is_v0_11() -> None:
 def test_the_contract_is_v0_13() -> None:
     """v0.13 (#417): a shift's resolution names who wrote its kept reason (`reason_by`); v0.12
     (#384, #368) capped a shift report's lists and let a person keep the values that stand."""
-    assert API_VERSION == "0.13.0"
+    assert API_VERSION == "0.13.1"  # 0.13.1: text only, only days with POS orders are re-counted
     resolution = {"at": "2026-12-08T10:00:00Z", "by": str(UUID(int=1)), "opening_float": 1,
                   "counted_cash": None}  # fmt: skip
     assert ShiftResolution.model_validate(resolution).reason_by is None
