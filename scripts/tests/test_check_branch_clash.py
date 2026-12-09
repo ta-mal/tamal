@@ -195,11 +195,11 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def run_main(repo: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
+def run_main(repo: Path, capsys: pytest.CaptureFixture[str], base: str = "main") -> tuple[int, str]:
     cwd = Path.cwd()
     os.chdir(repo)
     try:
-        code = cbc.main(["--base", "main"])
+        code = cbc.main(["--base", base])
     finally:
         os.chdir(cwd)
     out = capsys.readouterr()
@@ -316,6 +316,60 @@ def test_git_pr_that_only_touches_docs_passes(
     write(repo, "docs/x.md", "hi\n")
     commit_all(repo, "pr")
     code, _ = run_main(repo, capsys)
+    assert code == 0
+
+
+# --- push to main: CI passes --base HEAD^1, the commit before the push (#445) ----------------
+
+
+def push_to_main(repo: Path, files: dict[str, str]) -> None:
+    git(repo, "checkout", "main")
+    for rel, text in files.items():
+        write(repo, rel, text)
+    commit_all(repo, "squash-merged PR")
+
+
+def test_push_to_main_with_a_newer_migration_and_a_bump_passes(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    push_to_main(
+        repo,
+        {
+            f"{MIGRATIONS}/20261211000000_new.sql": "select 2;\n",
+            CONTRACT_SRC: "x = 2\n",
+            VERSION_FILE: 'API_VERSION = "0.16.0"\n',
+        },
+    )
+    code, out = run_main(repo, capsys, base="HEAD^1")
+    assert code == 0
+    assert "no migration or contract version clash" in out
+
+
+def test_push_to_main_with_an_older_migration_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
+    code, out = run_main(repo, capsys, base="HEAD^1")
+    assert code == 1
+    assert "20261201000000_old.sql" in out and "20261210170000_base.sql" in out
+
+
+def test_push_to_main_with_a_contract_change_and_no_bump_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    push_to_main(repo, {CONTRACT_SRC: "x = 2\n"})
+    code, out = run_main(repo, capsys, base="HEAD^1")
+    assert code == 1
+    assert "0.15.0" in out
+
+
+def test_push_to_main_judges_only_the_pushed_commit(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # An earlier commit on main with an old migration is not the pushed commit's fault.
+    push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
+    push_to_main(repo, {"docs/x.md": "hi\n"})
+    code, _ = run_main(repo, capsys, base="HEAD^1")
     assert code == 0
 
 
