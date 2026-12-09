@@ -9,16 +9,19 @@ and the seed (supabase db reset loads it).
 import json
 import os
 from typing import Any
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
 
-from mermia_api.agent import may_use_agent
+from mermia_api.agent import may_use_agent, member_role
 from mermia_contracts.db.models import MemberRole
 
 pytestmark = pytest.mark.db
 
 TENANT = "03299e41-28bd-5779-bcc6-0e5e76580fad"
+OWNER_USER = "eb52f6ad-4d75-5b06-9881-9f68f4fb05a0"  # the seed's members
+MANAGER_USER = "240e45f0-ef48-5654-a835-8fbc70de15bc"
 
 # one RPC per set of permissions the read RPCs ask for (see 20261203200000_read_rpcs_require_role)
 CALLS = {
@@ -52,6 +55,34 @@ def _call(db_url: str, sql: str, role: MemberRole) -> Any:
         conn.rollback()
     assert row is not None
     return row[0]
+
+
+@pytest.mark.parametrize(
+    ("tenant", "user", "role"),
+    [
+        (TENANT, OWNER_USER, MemberRole.owner),
+        (TENANT, MANAGER_USER, MemberRole.manager),
+        (TENANT, str(uuid4()), None),  # no membership
+        (str(uuid4()), OWNER_USER, None),  # another tenant
+    ],
+)
+def test_member_role_reads_the_membership(
+    db_url: str, tenant: str, user: str, role: MemberRole | None
+) -> None:
+    with psycopg.connect(db_url) as conn:
+        assert member_role(conn, UUID(tenant), UUID(user)) == role
+
+
+def test_member_role_reads_a_pos_role(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        conn.execute(
+            "update public.membership set role = 'waiter', can_approve = '{}' where user_id = %s",
+            [MANAGER_USER],
+        )
+        role = member_role(conn, UUID(TENANT), UUID(MANAGER_USER))
+        conn.rollback()
+    assert role == MemberRole.waiter
+    assert not may_use_agent(role)
 
 
 @pytest.mark.parametrize("rpc", sorted(CALLS))
