@@ -26,6 +26,7 @@ create trigger guard_fact_update before update on public.pos_shift
       'resolved_at,resolved_by,resolved_opening_float,resolved_counted_cash,resolved_reason,resolved_reason_by',
     'closed_at:status,closed_at,closed_by,counted,counted_cash,device_expected_cash,close_note,close_recount_reason');
 
+-- TODO: #425 no test runs this fill on a database that already has shifts
 update public.pos_shift s set resolved_reason_by = coalesce(
   (select a.actor_user_id from public.audit_log a
    where a.tenant_id = s.tenant_id and a.entity_type = 'pos_shift' and a.entity_id = s.id
