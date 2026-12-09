@@ -30512,7 +30512,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15:support has none), or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15: support has none), or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {
@@ -30921,7 +30921,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15:support has none), or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15: support has none), or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {
@@ -31095,7 +31095,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15:support has none), or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15: support has none), or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {

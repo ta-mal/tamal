@@ -384,7 +384,7 @@ tables. The tenant, its locations, the menu, the floor and staff stay without a 
 **A PIN session reads less** (`03-api-contract.md` section 5.7). A token of `pos_session_token` lets
 a person who came in by PIN call the back office. When the backend reads for them as
 `authenticated`, it adds the claim `session: "pin"`; a person's own login carries `session:
-"account"`. `app.has_permission` gives the five permissions of
+"account"`. `app.has_permission` gives the six permissions of
 `PIN_SESSION_EXCLUDED_PERMISSIONS` (`staff.manage`, `devices.manage`, `settings.manage`,
 `finance.read`, `finance.write`, and since contract v0.15 `sales.review`) only when the claim says `account`: a PIN session, a claim that
 does not say, and any other value do not hold them, whatever the role. So no PIN session reads
