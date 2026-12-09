@@ -402,6 +402,7 @@ def _counted_cash(
     device can fake one only by adding that much cash to the expected cash, which the difference
     then shows; a card payment is not in the expected cash, so it never counts here."""
     cash = {p.id: p.amount + p.tip for p in payments if p.method is PaymentMethod.cash}
+    # TODO: #418 every row of one order gets its whole cash: rank only its latest of each kind
     of_order = {o.id: sum(cash.get(p.id, 0) for p in o.payments) for o in taken}
     weights: list[int | None] = []
     for c in rows:
@@ -419,8 +420,8 @@ def _turns(rows: list[AfterClose], cash: list[int | None]) -> list[tuple[bool, i
     None) before the rest; within each, the kinds take turns, the biggest row of each kind
     (cancelled, reopened, voided, refunded, paid, closed: by the counted cash it touches, else
     its `amount`), then the second biggest of each, and so on. A flood of one kind never pushes a
-    row of another kind out, and hiding a row about the counted cash costs as much cash, per
-    junk row, as that row touches."""
+    row of another kind out, and hiding a row about the counted cash costs at least as much
+    cash as that row touches."""
 
     def size(i: int) -> int:
         counted = cash[i]

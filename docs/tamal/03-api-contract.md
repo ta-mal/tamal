@@ -1010,8 +1010,8 @@ that took it:
    or not, card payments, or orders with no payment) never push them out. Within those and
    within the rest, the kinds take turns: the biggest `cancelled`, `reopened`, `voided`,
    `refunded`, `paid` and `closed` row (by the counted cash it touches, else its `amount`),
-   then the second biggest of each, and so on; so hiding a row about counted cash costs as
-   much cash per junk row as that row touches. In the
+   then the second biggest of each, and so on; so hiding a row about counted cash costs at
+   least as much cash as that row touches (one junk order can give many rows: #418). In the
    other two lists, the biggest amounts (`amount`, plus `tip` for a stray). Ties go to the
    earliest. `stray_payments_omitted`,
    `after_close_omitted` and `paid_into_closed_omitted` count the rows left out (0 when none
