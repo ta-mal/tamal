@@ -126,5 +126,5 @@ what production needs before real data is loaded.
 ## Visibility
 
 This repository is **private** (decided 2026-12-02, TM-126). It holds customer interviews,
-pricing and business plans. It lives at `mermia-tech/tamal` until the final name and domain
-are chosen (TM-130); then it moves to a GitHub organization.
+pricing and business plans. It lives at `ta-mal/tamal` (moved there from `mermia-tech/tamal` in December 2026); the final
+name and domain are still to be chosen (TM-130).
