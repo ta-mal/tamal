@@ -28,3 +28,9 @@ def test_the_reads_bound_the_next_drawer_as_the_rule_does() -> None:
     # the shifts open at the same time as the report's: another open drawer that may win
     near = f"z.business_date between s.business_date - {days} and s.business_date + {days})"
     assert near in _SHIFT_REPORT
+
+
+def test_the_late_payments_are_read_once_not_per_shift_row() -> None:
+    """#434: `late` is read inside an `exists` for each shift row of the location; folded into
+    it, the whole `ours` pipeline ran again per row (1.4 s at 1,500 shifts, 13 ms materialized)."""
+    assert "), late as materialized (" in _SHIFT_REPORT

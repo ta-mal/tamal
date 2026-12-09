@@ -169,6 +169,31 @@ def test_a_merged_away_row_is_acknowledged_once_seen(review: Review) -> None:
     assert error(review.acknowledge(LUPITA, held.id, held_at)) == NOT_INFO
 
 
+def test_support_may_not_acknowledge_a_merged_away_row(review: Review) -> None:
+    """#436: without `sales.review` the real API refuses `acknowledge` before the role rule: no
+    audit row, and the row stays listed for someone who may."""
+    out, seq = review.merged_away()
+    support = review.user("support")
+    forbidden = (403, "forbidden", "No tienes permiso para hacer esto.")
+    assert error(review.acknowledge(support, out.id, seq, key="k-436-ack")) == forbidden
+    assert review.audit("pos_sales.gap_acknowledged", out.id) == []
+    assert out.id in review.rows(LUPITA)
+
+
+def test_support_may_not_move_a_cutover_date(review: Review) -> None:
+    """#436: the real `PUT /v1/sales/cutovers/{location_id}` is refused for support, whatever the
+    date, and nothing is moved or logged."""
+    here = review.rig.here
+    support = review.user("support")
+    forbidden = (403, "forbidden", "No tienes permiso para hacer esto.")
+    assert error(review.put_date(support, here, dt.date(2026, 10, 20))) == forbidden
+    assert error(review.put_date(support, here, None)) == forbidden
+    assert review.audits("pos_sales.cutover_set", here) == []
+    assert review.audit("pos_sales.cutover_refused", here) == []
+    kept = review.get(OWNER, f"{CUTOVERS}/{here}").json()
+    assert kept["cutover_date"] == "2026-10-12"
+
+
 def test_a_location_with_a_date_reads_it_and_an_owner_moves_it(review: Review) -> None:
     here = review.rig.here
     answer = review.get(OWNER, f"{CUTOVERS}/{here}")

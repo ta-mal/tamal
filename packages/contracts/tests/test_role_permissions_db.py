@@ -71,7 +71,7 @@ def test_the_database_has_exactly_the_sync_flags_of_the_contract(db_url: str) ->
 
 
 def test_a_pin_session_holds_what_the_contract_says(db_url: str) -> None:
-    """The five permissions a PIN never opens are the contract's. For every role the policies'
+    """The six permissions a PIN never opens are the contract's. For every role the policies'
     answer is `pin_session_permissions` for a PIN session, the whole role for an account, and
     for a session that does not say how it came in the same as for a PIN."""
     claims = "select set_config('request.jwt.claims', %s, true)"

@@ -110,7 +110,9 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # only the days around its own. Each branch of `candidate` uses an index: `pos_payment (tenant_id,
 # shift_id)`, `pos_order (tenant_id, location_id, business_date)`, `pos_shift (tenant_id,
 # location_id, business_date)`.
-# TODO: #434 make the `late` CTE materialized and check its cost on a location with many shifts
+# `late` is `materialized` (#434): its one caller is an `exists` inside an `or` that reads each
+# shift row `z` of the location, and Postgres folds a CTE with one caller into it, so it re-ran
+# the whole `ours` pipeline for every shift row (1,500 shifts at one location: 1.4 s, now 13 ms).
 _SHIFT_REPORT = """
 with s as (
   select s.* from public.pos_shift s
@@ -148,7 +150,7 @@ with s as (
 ), ours as (
   select o.tenant_id, o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.id in (select id from candidate) and o.location_id = s.location_id
-), late as (
+), late as materialized (
   select n.device_id, n.business_date, y.created_at_device as taken
   from s join ours o on o.tenant_id = s.tenant_id
   join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id

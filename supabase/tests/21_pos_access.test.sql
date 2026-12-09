@@ -43,7 +43,7 @@ end $$;
 select is(pg_temp.eval('{"app_role":"owner"}', $q$app.has_permission('reports.read')$q$), 'true', 'an owner holds reports.read');
 select is(pg_temp.eval('{"app_role":"support"}', $q$app.has_permission('reports.read')$q$), 'true', 'support holds reports.read');
 select is(pg_temp.eval('{"app_role":"support"}', $q$app.has_permission('devices.manage')$q$), 'false', 'support does not manage devices');
--- TM-265: a PIN session holds its role's permissions less the five that need an account
+-- TM-265: a PIN session holds its role's permissions less the six that need an account
 select is(app.pin_session_excluded_permissions(), array['staff.manage', 'devices.manage', 'settings.manage', 'finance.read', 'finance.write', 'sales.review'],
           'what a PIN never opens: people, devices, settings, the money of the business and approving held sales');
 select is(pg_temp.eval('{"app_role":"manager","session":"pin"}', $q$app.has_permission('sales.review')$q$), 'false', 'a manager in by PIN may not review sales (#344)');
@@ -53,14 +53,14 @@ select is(pg_temp.eval('{"app_role":"owner","session":"account"}', $q$app.has_pe
 select is(pg_temp.eval('{"app_role":"owner","session":"pin"}', $q$app.has_permission('devices.manage')$q$), 'false', 'the same owner in by PIN does not');
 select is(pg_temp.eval('{"app_role":"owner","session":"pin"}', $q$app.has_permission('finance.read')$q$), 'false', 'nor sees the money of the business');
 select is(pg_temp.eval('{"app_role":"owner","session":"account"}', $q$app.has_permission('finance.read')$q$), 'true', 'which the account does');
-select is(pg_temp.eval('{"app_role":"owner"}', $q$app.has_permission('devices.manage')$q$), 'false', 'a claim that does not say how the person came in holds none of the five');
+select is(pg_temp.eval('{"app_role":"owner"}', $q$app.has_permission('devices.manage')$q$), 'false', 'a claim that does not say how the person came in holds none of the six');
 select is(pg_temp.eval('{"app_role":"owner","session":"ACCOUNT"}', $q$app.has_permission('settings.manage')$q$), 'false', 'the session is matched exactly');
 select is(pg_temp.eval('{"app_role":"owner","session":null}', $q$app.has_permission('staff.manage')$q$), 'false', 'a null session is not an account');
 select is(pg_temp.eval('{"app_role":"manager","session":"pin"}', $q$app.has_permission('reports.read')$q$), 'true', 'a manager in by PIN still reads the reports');
 select is(pg_temp.eval('{"app_role":"waiter","session":"pin"}', $q$app.has_permission('reports.read')$q$), 'false', 'a PIN adds nothing to a role');
 select is((select count(*) from unnest(enum_range(null::app.member_role)) r, unnest(app.pin_session_excluded_permissions()) p
            where pg_temp.eval(format('{"app_role":"%s","session":"pin"}', r), format('app.has_permission(%L)', p)) <> 'false'), 0::bigint,
-          'no role holds any of the five by PIN');
+          'no role holds any of the six by PIN');
 select is(pg_temp.eval('{"app_role":"waiter"}', $q$app.has_permission('reports.read')$q$), 'false', 'a waiter does not hold reports.read');
 select is(pg_temp.eval('{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":null}', $q$app.has_permission('reports.read')$q$), 'false', 'an absent app_role holds nothing');
 select is(pg_temp.eval('', $q$app.has_permission('reports.read')$q$), 'false', 'no claims hold nothing');
