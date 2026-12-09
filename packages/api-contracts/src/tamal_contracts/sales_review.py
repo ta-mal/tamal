@@ -15,6 +15,9 @@ Two rules ERMO decided on 2026-12-08 (docs/decisions/pos-sync.md and data-model.
 2. What a location with no date counts (`warn`): no POS sale, `CutoverStatus.not_set` with a
    warning, until a date is set. `from_first_pairing` (the option not taken) stays in the enum,
    since removing it would break a client, but no server answers it.
+
+Since v0.15 (#344) the three writes need the permission `sales.review` (owner, admin, manager;
+never a PIN session) instead of `reports.read`; the reads still need `reports.read`.
 """
 
 import datetime as dt
@@ -441,7 +444,6 @@ UNLINKED_ES = (
 )
 """The manager's account has no staff row linked at the location: whether they took part is
 unknown."""
-# TODO: #344 a `sales.review` permission instead of `reports.read` plus the role rule.
 ROLE_NOT_ALLOWED_ES = (
     "Tu puesto no permite hacer esto en esta sucursal. Pídeselo al dueño o a un administrador."
 )

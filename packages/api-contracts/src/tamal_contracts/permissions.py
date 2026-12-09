@@ -42,6 +42,9 @@ class Permission(StrEnum):
     finance_read = "finance.read"  # expenses, payroll, income statement, profit
     finance_write = "finance.write"
     reports_read = "reports.read"  # sales reports, orders, shifts
+    # Clear a held sale, acknowledge a merged-away order, set the Tamal start date (5.9). The role
+    # rule (`ownerdate`) still decides who of these may do which; this is the first gate.
+    sales_review = "sales.review"
     alerts_read = "alerts.read"
 
 
@@ -90,6 +93,7 @@ PIN_SESSION_EXCLUDED_PERMISSIONS = frozenset(
         _P.settings_manage,
         _P.finance_read,
         _P.finance_write,
+        _P.sales_review,  # the database records an account user, and a PIN is typed in view
     }
 )
 

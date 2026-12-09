@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.14.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.15.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.14.0';
+export const API_VERSION = '0.15.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -22,7 +22,7 @@ export interface OperationAccess {
 
 export const OPERATION_ACCESS = {
   acknowledgeAlert: { auth: 'userAuth', permission: 'alerts.read', idempotencyKey: false },
-  acknowledgeSalesReview: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: true },
+  acknowledgeSalesReview: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: true },
   archiveArea: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
   archiveExpense: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },
   archiveExpenseCategory: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },
@@ -37,7 +37,7 @@ export const OPERATION_ACCESS = {
   archiveStorageArea: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
   archiveSupplier: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   archiveTable: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
-  clearHeldSale: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: true },
+  clearHeldSale: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: true },
   closeCount: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
   confirmPurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   createArea: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
@@ -137,7 +137,7 @@ export const OPERATION_ACCESS = {
   reversePurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   revokeDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   saveCountLines: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
-  setCutover: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
+  setCutover: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: false },
   setStaffPin: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
   startCount: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: true },
   startPinSession: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
@@ -195,6 +195,7 @@ export const PERMISSIONS = [
   'finance.read',
   'finance.write',
   'reports.read',
+  'sales.review',
   'alerts.read',
 ] as const satisfies readonly Permission[];
 
@@ -222,6 +223,7 @@ export const ROLE_PERMISSIONS = {
     'purchasing.read',
     'purchasing.write',
     'reports.read',
+    'sales.review',
     'settings.manage',
     'staff.manage',
   ],
@@ -247,6 +249,7 @@ export const ROLE_PERMISSIONS = {
     'purchasing.read',
     'purchasing.write',
     'reports.read',
+    'sales.review',
     'settings.manage',
     'staff.manage',
   ],
@@ -270,6 +273,7 @@ export const ROLE_PERMISSIONS = {
     'purchasing.read',
     'purchasing.write',
     'reports.read',
+    'sales.review',
     'staff.manage',
   ],
   cashier: [

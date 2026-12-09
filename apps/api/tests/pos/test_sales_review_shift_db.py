@@ -188,8 +188,9 @@ def test_support_reads_but_never_clears_a_shift(review: Review) -> None:
     row = review.rows(support)[shift.id]
     assert (row["can_act"], row["cannot_act_es"]) == (False, s.ROLE_NOT_ALLOWED_ES)
     refused = review.clear_shift(support, shift.id, seq, **PICKED)
-    assert error(refused) == (403, "role_not_allowed", s.ROLE_NOT_ALLOWED_ES)
-    assert review.audit(REFUSED, shift.id) == [(support, {"reason": "role"})]
+    # no `sales.review` (#344): refused by the permission, so no audit row
+    assert error(refused) == (403, "forbidden", "No tienes permiso para hacer esto.")
+    assert review.audit(REFUSED, shift.id) == []
     assert held(review, shift.id)
 
 

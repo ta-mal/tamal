@@ -104,10 +104,9 @@ def test_reading_needs_reports_read_and_acting_an_approver(review: Review) -> No
 
     row = review.rows(support)[order.id]  # support reads, never acts
     assert (row["can_act"], row["cannot_act_es"]) == (False, s.ROLE_NOT_ALLOWED_ES)
-    assert error(review.clear(support, order.id, seq)) == (
-        403, "role_not_allowed", s.ROLE_NOT_ALLOWED_ES,
-    )  # fmt: skip
-    assert review.audit("pos_sales.hold_refused", order.id) == [(support, {"reason": "role"})]
+    # support lacks `sales.review` (#344): refused before the role rule, so no audit row
+    assert error(review.clear(support, order.id, seq)) == forbidden
+    assert review.audit("pos_sales.hold_refused", order.id) == []
     assert gap(review.rig, order.id) == "held: identity_unverified"
 
 

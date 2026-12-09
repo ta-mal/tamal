@@ -7366,6 +7366,7 @@
           "finance.read",
           "finance.write",
           "reports.read",
+          "sales.review",
           "alerts.read"
         ],
         "title": "Permission",
@@ -13502,7 +13503,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.14.0"
+    "version": "0.15.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -30511,7 +30512,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15: support has none), or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {
@@ -30599,7 +30600,7 @@
         "tags": [
           "Sales review"
         ],
-        "x-permission": "reports.read"
+        "x-permission": "sales.review"
       }
     },
     "/v1/sales/review": {
@@ -30920,7 +30921,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15: support has none), or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {
@@ -31008,7 +31009,7 @@
         "tags": [
           "Sales review"
         ],
-        "x-permission": "reports.read"
+        "x-permission": "sales.review"
       }
     },
     "/v1/sales/review/{order_id}/clear": {
@@ -31094,7 +31095,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15: support has none), or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {
@@ -31182,7 +31183,7 @@
         "tags": [
           "Sales review"
         ],
-        "x-permission": "reports.read"
+        "x-permission": "sales.review"
       }
     },
     "/v1/settings": {
@@ -35146,6 +35147,7 @@
     "devices.manage",
     "finance.read",
     "finance.write",
+    "sales.review",
     "settings.manage",
     "staff.manage"
   ],
@@ -35172,6 +35174,7 @@
       "purchasing.read",
       "purchasing.write",
       "reports.read",
+      "sales.review",
       "settings.manage",
       "staff.manage"
     ],
@@ -35209,6 +35212,7 @@
       "purchasing.read",
       "purchasing.write",
       "reports.read",
+      "sales.review",
       "staff.manage"
     ],
     "owner": [
@@ -35233,6 +35237,7 @@
       "purchasing.read",
       "purchasing.write",
       "reports.read",
+      "sales.review",
       "settings.manage",
       "staff.manage"
     ],

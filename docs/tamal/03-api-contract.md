@@ -1,6 +1,8 @@
-# 03 - Tamal API contract (v0.14)
+# 03 - Tamal API contract (v0.15)
 
-Date: 2026-12-02. Status: **proposed, v0.14.0** (`API_VERSION` 0.14.0; v0.13.1, 2026-12-08 (text
+Date: 2026-12-02. Status: **proposed, v0.15.0** (`API_VERSION` 0.15.0; v0.15.0, 2026-12-09: the
+permission `sales.review`, in `PIN_SESSION_EXCLUDED_PERMISSIONS`, is what clearing, acknowledging
+and setting the start date need, section 5.9; v0.14.0, #408: `payment_shifts` text, section 5.1; v0.13.1, 2026-12-08 (text
 only): the days a start-date move names as being re-counted (`recounting_from`, `recounting_to`)
 and the sales readers' `recounting` flag are only those with POS orders, section 5.9; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
@@ -234,11 +236,11 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | Method | Path | What it does | Needs |
 |---|---|---|---|
 | GET | `/v1/sales/review` | POS sales held or not whole, to review | `reports.read` |
-| POST | `/v1/sales/review/{order_id}/clear` | Clear a held sale | `reports.read` + rule |
-| POST | `/v1/sales/review/{order_id}/acknowledge` | Mark a merged-away order as seen | `reports.read` + rule |
+| POST | `/v1/sales/review/{order_id}/clear` | Clear a held sale | `sales.review` + rule |
+| POST | `/v1/sales/review/{order_id}/acknowledge` | Mark a merged-away order as seen | `sales.review` + rule |
 | GET | `/v1/sales/cutovers` | Every location's Tamal start date | `reports.read` |
 | GET | `/v1/sales/cutovers/{location_id}` | Read a location's Tamal start date | `reports.read` |
-| PUT | `/v1/sales/cutovers/{location_id}` | Set, move or remove a location's Tamal start date | `reports.read` + rule |
+| PUT | `/v1/sales/cutovers/{location_id}` | Set, move or remove a location's Tamal start date | `sales.review` + rule |
 
 **Menu**
 
@@ -1255,7 +1257,7 @@ is no token and nothing to call: everything the POS does works without one.
 
 What a PIN session may call is its role's permissions **minus**
 `PIN_SESSION_EXCLUDED_PERMISSIONS`: `staff.manage`, `devices.manage`, `settings.manage`,
-`finance.read`, `finance.write`. A PIN is typed where others can watch, so it does not open
+`finance.read`, `finance.write` and, since v0.15, `sales.review`. A PIN is typed where others can watch, so it does not open
 what changes who can do what (people, PINs, devices, settings) nor the money of the business.
 Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
 "pin"`, the device, the device's location alone, and that shorter list.
@@ -1305,7 +1307,7 @@ default:
 
 | Setting | Default | Trade |
 |---|---|---|
-| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The five above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
+| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The six above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
 | `DEFAULT_PIN_SESSION_MAX` (`tamal_pos_core.context`) | 12 hours | Shorter: work done long after a PIN is flagged sooner, and people type it more often. |
 | How long a PIN session token lasts (the mock: `STAFF_TOKEN_MINUTES`) | 10 minutes | Shorter: an un-paired device or an archived person loses the back office sooner. |
 | How fresh a PIN must be for a first token (the mock: `PIN_FRESH`) | 5 minutes | Longer: a PIN typed offline still opens reports when the network returns. |
@@ -1478,10 +1480,14 @@ app shows whatever it gets. Until the re-count is done, sales totals leave those
 | `sr_sales_on_or_after` | Ya hay ventas de Soft Restaurant cargadas hasta ese día: elige uno después. |
 | `held_sales_in_range` | Hay ventas en revisión en los días que volverían a Soft Restaurant: revísalas primero. |
 
-**Who may.** Reading needs `reports.read`. Clearing and acknowledging: owner, admin, manager;
+**Who may.** Reading needs `reports.read`. Clearing, acknowledging and setting the date need
+`sales.review` (since v0.15: owner, admin and manager hold it; support and the POS roles do not,
+so `x-permission` says so and an app hides the buttons from them; without it `403 forbidden`).
+Then, clearing and acknowledging: owner, admin, manager;
 setting, moving or removing the date: owner or admin only (ERMO's decision of 2026-12-08,
 `ownerdate`, docs/decisions/pos-sync.md; see "Decided by ERMO" below). A PIN session may
-read but never act (`403 forbidden`): an approval needs the person's own account. A caller the
+read but never act (`403 forbidden`): `sales.review` is in `PIN_SESSION_EXCLUDED_PERMISSIONS`
+(an approval needs the person's own account). A caller the
 rule refuses gets `403 role_not_allowed` (the role may not do this at this location) or
 `403 cannot_clear_own_hold` (they took part in the held order or cash shift, or that can't be
 ruled out), and the read models already say so in `can_act` and `can_set`. The
@@ -1552,9 +1558,9 @@ way.
   #349, the real API (#312). The mock's held rows are examples, unknown to
   `GET /v1/orders/{id}`; its answer to a move names the days it re-counts, and a later read
   has none left (its re-count is instant, so a client never sees a later read with days left
-  there; the real API's reads name them while its re-count runs). Approvals ride on
-  `reports.read` plus the role rule of section 5.9; a permission of their own would need a
-  migration (`app.role_permissions` copies the role table).
+  there; the real API's reads name them while its re-count runs). Since v0.15 the writes need
+  `sales.review` plus the role rule of section 5.9 (migration
+  `20261210160000_sales_review_permission.sql`).
 - **A device that starts in the middle of a shift** (since v0.9): its snapshot carries the
   orders with a payment for an open shift (`shift_orders`) and, since v0.10, the closed shifts
   their payments name (`payment_shifts`), not the orders with no payment into a shift of the

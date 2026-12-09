@@ -155,7 +155,12 @@ def test_the_contract_is_v0_13() -> None:
 def test_the_contract_is_v0_14() -> None:
     """v0.14 (#408): a snapshot's `payment_shifts` also holds the closed shift that is the
     drawer of a late payment (text and server rule; no field changed)."""
-    assert API_VERSION == "0.14.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 14, 0)
+
+
+def test_the_contract_is_v0_15() -> None:
+    """v0.15 (#344): `sales.review` is the permission of the section 5.9 writes."""
+    assert API_VERSION == "0.15.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
