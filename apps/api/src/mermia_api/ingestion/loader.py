@@ -235,8 +235,10 @@ def _apply(
     try:
         with conn.transaction():  # a savepoint: the refusal rolls back only the apply
             row = conn.execute("select (app.apply_batch(%s)).status::text", (batch_id,)).fetchone()
-    except psycopg.errors.ObjectNotInPrerequisiteState:
-        refused = _after_cutover(conn, tenant_id, location_id, batch) if location_id else []
+    except psycopg.errors.ObjectNotInPrerequisiteState as error:
+        if location_id is None:  # the guard needs a location: not this race, a bug
+            raise
+        refused = _after_cutover(conn, tenant_id, location_id, batch)
         if not refused:
             # #400: the re-count finished between the refusal and the re-read (the savepoint
             # rollback released the cut-over lock), so nothing is left to name: reject with a
@@ -252,7 +254,10 @@ def _apply(
         conn.execute(
             """update public.import_batch set status = 'rejected', stats = stats || %s
                where id = %s""",
-            (Jsonb({"db_error": "cutover_race"}), batch_id),
+            (
+                Jsonb({"db_error": "cutover_race", "db_message": error.diag.message_primary}),
+                batch_id,
+            ),
         )
         return "rejected", refused
     assert row is not None
