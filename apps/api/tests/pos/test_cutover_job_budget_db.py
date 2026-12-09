@@ -21,6 +21,7 @@ from test_cutover_batches_db import FIRST, _fails_once_at, _pending, _sell
 from test_reproject_job_polish_db import _drop_tenant, _second_tenant
 
 from mermia_api.pos import reproject_job, sales_approvals
+from mermia_api.pos.cutover_drain import Drained
 from mermia_api.pos.reproject_job import Chunk
 
 pytestmark = pytest.mark.db
@@ -136,3 +137,32 @@ def test_setting_the_same_date_with_nothing_pending_re_counts_nothing(rig: Rig) 
     again = sales_approvals.set_cutover(rig.conn, rig.tenant, rig.here, FIRST, user_id=OWNER)
 
     assert (again.code, again.reprojection) == ("unchanged", None)
+
+
+def test_a_busy_lock_with_nothing_pending_does_not_report_a_cut_re_count(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#400: an SR apply holds the cut-over lock the moment `unchanged` looks for a re-count:
+    `finish_cutover` answers `busy` with 0 orders, but there was nothing to re-count."""
+    _sell(rig, DAYS[:1], 2)
+    assert sales_approvals.set_cutover(rig.conn, rig.tenant, rig.here, FIRST, user_id=OWNER).code
+    assert _pending(rig) is None
+    busy = Drained("busy", 0, 0, 0.0)
+    monkeypatch.setattr(sales_approvals, "finish_cutover", lambda *a, **k: busy)
+
+    again = sales_approvals.set_cutover(rig.conn, rig.tenant, rig.here, FIRST, user_id=OWNER)
+
+    assert (again.code, again.reprojection) == ("unchanged", None)
+
+
+def test_a_busy_lock_with_a_re_count_pending_still_reports_it_cut(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _left_pending(rig, monkeypatch, per_day=2)
+    busy = Drained("busy", 0, 0, 0.0)
+    monkeypatch.setattr(sales_approvals, "finish_cutover", lambda *a, **k: busy)
+
+    again = sales_approvals.set_cutover(rig.conn, rig.tenant, rig.here, FIRST, user_id=OWNER)
+
+    assert again.code == "unchanged"
+    assert again.reprojection is not None and again.reprojection.cut

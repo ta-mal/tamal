@@ -140,8 +140,14 @@ def set_cutover(
         answer = set_cutover_in(conn, tenant_id, location_id, day, user_id=user_id)
     if answer.code == "unchanged":
         left = finish_cutover(conn, tenant_id, location_id, chunk=chunk)
-        # TODO: #400 `busy` with nothing pending reports a cut re-count
         if left.orders == 0 and left.outcome == "done":  # nothing was pending
+            return answer
+        # #400: `busy` re-counted nothing; with no pending row there was nothing to re-count
+        if (
+            left.orders == 0
+            and left.outcome == "busy"
+            and not _has_pending(conn, tenant_id, location_id)
+        ):
             return answer
         return _approved(left, "unchanged")
     if answer.code != "set":
@@ -192,6 +198,11 @@ def finish_cutover_after(url: str, tenant_id: UUID, location_id: UUID) -> Draine
             tenant_id, location_id, failure_reason(error),
         )  # fmt: skip
         return None
+
+
+def _has_pending(conn: Conn, tenant_id: UUID, location_id: UUID) -> bool:
+    """A re-count is left for the location (no lock)."""
+    return location_id in cutover_drain.pending_locations(conn, tenant_id)
 
 
 def _approved(drained: Drained, code: str = "set") -> Approval:
