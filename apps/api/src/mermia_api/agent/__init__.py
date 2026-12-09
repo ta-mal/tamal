@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 from uuid import UUID
 
+from mermia_api.agent.access import AGENT_PERMISSIONS, may_use_agent
 from mermia_api.agent.broker import Broker
 from mermia_api.agent.router import Match, menu, route
 from mermia_api.agent.templates import no_data, recounting, render
@@ -20,6 +21,7 @@ from mermia_contracts.agent import (
     TextMsg,
     parse_pending_action,
 )
+from mermia_contracts.db.models import MemberRole
 from mermia_contracts.rpc import (
     NO_ROLE_RPC_MESSAGE,
     RECOUNTING_RPC_MESSAGE,
@@ -41,18 +43,31 @@ FORBIDDEN = (
 NO_ROLE = (
     "No pude confirmar tu puesto en el restaurante. Pide al dueño que revise tu acceso en Tamal."
 )
+ROLE_REFUSED = (
+    "Tu puesto no tiene acceso a la información del restaurante por WhatsApp. "
+    "Si necesitas un dato, pídeselo al dueño o al gerente."
+)
+
+__all__ = ["AGENT_PERMISSIONS", "NO_ROLE", "ROLE_REFUSED", "answer", "may_use_agent"]
 
 
 def answer(
     request: AgentRequest,
     *,
+    role: MemberRole | None,
     locations: Mapping[UUID, str],
     rpc: RpcCall,
     broker: Broker,
     pending: PendingHandler,
 ) -> AgentResponse:
-    """Answers one message. `locations` names exactly the request's locations (the channel layer
-    loads them); a mismatch is a caller bug and must not be answered with a wrong scope."""
+    """Answers one message. `role` is the member's tenant_member.role and `locations` names
+    exactly the request's locations; the channel layer loads both from the database, never from
+    the message. A role the agent does not answer (#275) gets one fixed refusal before anything
+    else runs: no template RPC, no broker, no confirmation handler. A location mismatch is a
+    caller bug and must not be answered with a wrong scope."""
+    if not may_use_agent(role):
+        text = NO_ROLE if role is None or role not in set(MemberRole) else ROLE_REFUSED
+        return _reply(TextMsg(kind="text", text=text), "template")
     if set(locations) != set(request.location_ids):
         raise ValueError("locations must name exactly the request's location_ids")
     match = None
