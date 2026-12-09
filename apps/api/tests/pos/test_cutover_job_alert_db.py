@@ -21,7 +21,7 @@ from test_cutover_job_budget_db import _left_pending, no_date  # noqa: F401 (aut
 from test_reproject_job_polish_db import _drop_tenant, _second_tenant
 
 from mermia_api.pos import cutover_drain, move_budget, reproject_job, sales_reproject
-from mermia_api.pos.reproject_job import Chunk, Tried
+from mermia_api.pos.reproject_job import Chunk
 
 pytestmark = pytest.mark.db
 
@@ -180,15 +180,47 @@ def test_a_move_pending_for_long_is_logged_as_a_warning(
     assert _run_once(rig, caplog) == []  # nothing pending: no warning
 
 
-def test_a_new_process_still_knows_how_long_a_move_has_been_pending(
+def test_a_shutdown_ends_the_warnings_too(
     rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """#405: the age is the row's own, so a deploy (a fresh `Tried`) does not reset it."""
+    """#412: once `stop` is set the run logs no further warning (and counts no further orders)."""
     _left_pending(rig, monkeypatch, per_day=6)
     _age_pending(db_url, rig, hours=5)
     caplog.set_level(logging.INFO)
+    stop = threading.Event()
+    real = reproject_job._heal_tenant
 
-    assert len(_run_once(rig, caplog, tried=Tried())) == 1
+    def spy(conn: Any, *args: Any) -> reproject_job.TenantHeal:
+        run = real(conn, *args)
+        stop.set()  # the service shuts down once the tenant's own turn is over
+        return run
+
+    monkeypatch.setattr(reproject_job, "_heal_tenant", spy)
+
+    assert _run_once(rig, caplog, stop=stop) == []
+
+
+def test_the_orders_left_in_a_warning_are_counted_up_to_a_cap(
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#412: a huge leftover is not counted in full once an hour."""
+    _left_pending(rig, monkeypatch, per_day=6)  # 18 orders, 3 a run: 15 left at the warning
+    _age_pending(db_url, rig, hours=3)
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(move_budget, "ORDERS_LEFT_CAP", 5)
+
+    warned = _run_once(rig, caplog)
+
+    assert len(warned) == 1 and "at least 5 orders left to re-count" in warned[0]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"),
+    [(5 * 3600 + 59, "5 hours"), (3600, "1 hour"), (59 * 60 + 59, "59 minutes"), (30, "0 minutes")],
+)
+def test_the_age_in_a_warning_is_never_zero_hours(seconds: float, text: str) -> None:
+    """#412: a threshold under an hour is told in minutes, not as '0 hours'."""
+    assert move_budget.age_text(seconds) == text
 
 
 def test_a_tenant_that_fails_every_run_still_gets_the_warning(

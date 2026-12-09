@@ -42,6 +42,9 @@ WARN_AFTER = dt.timedelta(hours=6)
 """How long a location's move may stay pending before the job logs a WARNING each run (proposed:
 six hourly runs)."""
 
+ORDERS_LEFT_CAP = 10_000
+"""Most orders a warning counts per location (#412): a bigger leftover reads 'at least 10000'."""
+
 log = logging.getLogger(__name__)
 
 
@@ -151,12 +154,26 @@ def spend(
     return {t: Spent(done[t], left[t], longest[t], t in cut and left[t] > 0) for t in tenants}
 
 
+def age_text(seconds: float) -> str:
+    """The age of a pending move for the log: hours from one hour on, else whole minutes (#412:
+    a `warn_after` under an hour must not read '0 hours')."""
+    if seconds < 3600:
+        return f"{int(seconds // 60)} minutes"
+    hours = int(seconds // 3600)
+    return f"{hours} hour" if hours == 1 else f"{hours} hours"
+
+
 def warn_if_stale(
-    conn: Conn, tenant: UUID, today: dt.date | None, warn_after: dt.timedelta = WARN_AFTER
+    conn: Conn,
+    tenant: UUID,
+    today: dt.date | None,
+    warn_after: dt.timedelta = WARN_AFTER,
+    stop: threading.Event | None = None,
 ) -> None:
     """Logs a WARNING for each of the tenant's locations whose move has been pending for more
     than `warn_after`, by the row's own `created_at` (#405: it survives a restart and does not
-    depend on the tenant's turn having worked)."""
+    depend on the tenant's turn having worked). Once `stop` is set it logs and counts no more
+    (#412: a shutdown is not held up by the warnings)."""
     with sales_reproject.backend(conn):
         rows = conn.execute(
             "select location_id, extract(epoch from now() - created_at)"
@@ -168,20 +185,23 @@ def warn_if_stale(
     if not stale:
         return
     for location in cutover_drain.pending_locations(conn, tenant, today):
+        if stop is not None and stop.is_set():
+            return
         if location in stale:
-            _warn(conn, tenant, location, int(stale[location] // 3600), today)
+            _warn(conn, tenant, location, age_text(stale[location]), today)
 
 
-def _warn(conn: Conn, tenant: UUID, location: UUID, hours: int, today: dt.date | None) -> None:
+def _warn(conn: Conn, tenant: UUID, location: UUID, age: str, today: dt.date | None) -> None:
     try:
-        left = str(cutover_drain.orders_left(conn, tenant, location, today))
+        count = cutover_drain.orders_left(conn, tenant, location, today, cap=ORDERS_LEFT_CAP)
+        left = f"at least {count}" if count >= ORDERS_LEFT_CAP else str(count)
     except psycopg.Error:
         if conn.broken or conn.closed:
             raise
         left = "an unknown number of"
     log.warning(  # counts only: no order, person or amount
         "pos sales re-project: tenant %s, location %s: a start date move has stayed pending"
-        " for %d hours, %s orders left to re-count; its days count as missing in the"
+        " for %s, %s orders left to re-count; its days count as missing in the"
         " sales readers and SR uploads for them are refused until it is done",
-        tenant, location, hours, left,
+        tenant, location, age, left,
     )  # fmt: skip

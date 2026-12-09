@@ -138,12 +138,19 @@ def pending_locations(conn: Conn, tenant: UUID, today: dt.date | None = None) ->
     return [UUID(str(r[0])) for r in rows]
 
 
-def orders_left(conn: Conn, tenant: UUID, location: UUID, today: dt.date | None = None) -> int:
-    """Orders of the location's pending re-count still to do (a count in SQL, no lock)."""
+def orders_left(
+    conn: Conn,
+    tenant: UUID,
+    location: UUID,
+    today: dt.date | None = None,
+    cap: int = 2147483647,
+) -> int:
+    """Orders of the location's pending re-count still to do, counted up to `cap` (a count in
+    SQL, no lock)."""
     with _transaction(conn, today):
         row = conn.execute(
-            "select count(*) from app.pos_sales_pending_orders(%s, %s, 2147483647)",
-            (tenant, location),
+            "select count(*) from app.pos_sales_pending_orders(%s, %s, %s)",
+            (tenant, location, cap),
         ).fetchone()
     return int(row[0]) if row else 0
 
