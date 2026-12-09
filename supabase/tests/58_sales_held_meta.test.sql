@@ -145,6 +145,28 @@ select is((select (locs #>> '{error,code}') || '/' || (locs #>> '{meta,held_sale
 select is((select (cancels #>> '{error,code}') || '/' || (cancels #>> '{meta,held_sales,count}') from today_answers), 'no_data/1',
           'get_cancellations'' no_data says it too');
 
+-- #423: the four other sales readers' no_data answers say it too -----------------------------------------
+create temp table today_more as
+  select pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', :TODAY, 'units', :'CENTRO')) as dishes,
+         pg_temp.rpc(:OWNER, format('api.get_sales_breakdown(%L, %L, %L)', :TODAY, 'category', :'CENTRO')) as breakdown,
+         pg_temp.rpc(:OWNER, format('api.get_food_cost_pct(%L, %L)', :TODAY, :'CENTRO')) as food_cost,
+         pg_temp.rpc(:OWNER, format('api.get_menu_engineering(%L, %L)', :TODAY, :'CENTRO')) as engineering;
+select is((select (dishes #>> '{error,code}') || '/' || (dishes #>> '{meta,held_sales,count}') from today_more), 'no_data/1',
+          'get_top_dishes'' no_data says it too');
+select is((select (breakdown #>> '{error,code}') || '/' || (breakdown #>> '{meta,held_sales,count}') from today_more), 'no_data/1',
+          'get_sales_breakdown'' no_data says it too');
+select is((select (food_cost #>> '{error,code}') || '/' || (food_cost #>> '{meta,held_sales,count}') from today_more), 'no_data/1',
+          'get_food_cost_pct'' no_data says it too');
+select is((select (engineering #>> '{error,code}') || '/' || (engineering #>> '{meta,held_sales,count}') from today_more), 'no_data/1',
+          'get_menu_engineering'' no_data says it too');
+select is((select dishes #>> '{error,message}' || '|' || (food_cost #>> '{error,message}') from today_more),
+          'No dish sales loaded for the period|No costed dish sales for the period',
+          'the no_data messages stay as they were');
+select is(pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', :TODAY, 'units', :'POLANCO')) #>> '{error,code}',
+          'no_data', 'Polanco has no sales today either');
+select ok(not (pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', :TODAY, 'units', :'POLANCO')) -> 'meta' ? 'held_sales'),
+          'a no_data answer with no held sale on its days has no key');
+
 -- Who sees what ------------------------------------------------------------------------------------------
 select is(pg_temp.rpc(:POLANCO_MGR, format('api.get_sales_summary(%L)', :DAYS)) #> '{meta,held_sales}',
           jsonb_build_object('count', 1, 'amount', app.money(2000), 'counted', app.money(0)),
