@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.12.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.13.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1955,6 +1955,8 @@ export interface ShiftResolution {
   opening_float: Centavos;
   /** Why, when the person entered an amount no device sent. Since v0.12 (#368) a later clearance that keeps a value this reason justified, with no new reason, keeps it. */
   reason?: string | null;
+  /** Since v0.13 (#417): the person's account (user id) who wrote `reason`, kept with it when a later clearance keeps it; `by` is only the latest person. Null exactly when `reason` is null. */
+  reason_by?: string | null;
 }
 
 /**
