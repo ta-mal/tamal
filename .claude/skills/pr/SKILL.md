@@ -1,14 +1,22 @@
 ---
 name: pr
 description: Open, document, review and merge a pull request in Tamal, and catch up on what the other founder's agents did and decided. Use when starting a ticket, before opening a PR, when opening or merging a PR, or when asked what changed or what was decided lately.
-argument-hint: "[catch-up | open | merge <n>]"
+argument-hint: "[claim | catch-up | open | merge <n>]"
 ---
 
 # pr
 
-Mode: `$ARGUMENTS` (`catch-up`, `open` or `merge <n>`). With no argument, ask which one.
+Mode: `$ARGUMENTS` (`claim`, `catch-up`, `open` or `merge <n>`). With no argument, ask which one.
 
 Two founders (ERMO, GitHub `campolloram`; Arturo, GitHub `p0sin`) each run their own agents and each merge their own PRs. The decision log in `docs/decisions/` is how each side learns what the other decided. Its rules are in `docs/decisions/README.md`. Wrap `gh` and `git` network commands with a time limit: `perl -e 'alarm 90; exec @ARGV or die "exec failed: $!\n"' <cmd>`. Every `gh` command takes `-R ta-mal/tamal`: a checkout cloned before the repo was renamed has an `origin` with the old name, and then `gh pr list --search` returns `[]` with no error. An empty merged list over a week is suspicious: recheck with `gh pr list -R ta-mal/tamal --state merged --limit 10`.
+
+## claim
+
+Run before starting a ticket, before `catch-up` (proposed, see `docs/decisions/process.md`: Arturo and his agents still need to agree; the CI check applies to every PR from the merge on).
+
+1. Check that nobody has it: `gh pr list -R ta-mal/tamal --state open --limit 100` (drafts are included) for a PR that names the issue, and `gh issue view <n> -R ta-mal/tamal --json assignees`. If someone else has claimed it, skip the work and say so.
+2. Claim it: `gh issue edit <n> -R ta-mal/tamal --add-assignee @me`. As soon as the branch has its first commit, push it and open a draft PR (`gh pr create -R ta-mal/tamal --draft`) with `Closes #<n>` in the body. Mark it ready in `open` step 6.
+3. The "Branch clash" CI job fails a PR whose new migration has a timestamp at or before main's newest, or whose contract change does not raise `API_VERSION` above main's (`scripts/check_branch_clash.py`). It compares with main as of the CI run; `merge` re-runs it on current main. Fix: rename the migration, or bump the version.
 
 ## catch-up
 
@@ -43,7 +51,7 @@ Run before pushing a PR.
 3. Mark each follow-up: file an issue, and put a one-line `# TODO: #<issue> <what>` at the spot in the code.
 4. Run `/check`, then `/review` (the skeptic review). Fix every must-fix and run `/check` again.
 5. Fill `.github/pull_request_template.md` completely. `/review` only replies in chat, so write the review summary into the body's "Review" section (or one PR comment titled "Review summary" that the body links): the verdict per round (SHIP or FIX FIRST), findings fixed, findings deferred with issue numbers, and any decision left open. Never cite a local or untracked path (`handoffs/`, a scratch file): the other founder and his agents can't read it. A review file you want kept goes in the PR as a tracked file or in the comment.
-6. Open the PR and request the other founder as reviewer. This is for information; it does not block merging, except for the contract rule below.
+6. Open the PR (or mark your draft ready with `gh pr ready <n> -R ta-mal/tamal`) and request the other founder as reviewer. This is for information; it does not block merging, except for the contract rule below.
 
 A decision entry:
 
@@ -69,10 +77,10 @@ Apply in order. Stop at the first step that fails and say which.
 
 1. Author check: `gh pr view <n> -R ta-mal/tamal --json author --jq .author.login` must equal `gh api user -q .login`. If it does not, refuse: merging the other founder's PR is his job.
 2. Review: the PR body's "Review" section (or its "Review summary" comment) gives the skeptic verdict SHIP and the summary, with no local path. Your own PRs (author = you) need it.
-3. CI: `gh pr view <n> -R ta-mal/tamal --json statusCheckRollup,mergeable,mergeStateStatus`. There is at least one check (an empty list, as right after a push, fails this step), every check is SUCCESS, and `mergeable` is MERGEABLE.
+3. CI: `gh pr view <n> -R ta-mal/tamal --json statusCheckRollup,mergeable,mergeStateStatus,headRefOid`. There is at least one check (an empty list, as right after a push, fails this step), every check is SUCCESS, `mergeable` is MERGEABLE, and `mergeStateStatus` is CLEAN or HAS_HOOKS. Any other value fails: DRAFT (the PR was never marked ready: go back to `open` step 6), DIRTY (conflicts with main), BLOCKED, BEHIND or UNSTABLE (a check is failing or still running). UNKNOWN means GitHub is still working it out: read again after about 10 seconds and apply all of this step to the new output; fail if it stays UNKNOWN after three reads. Keep the last read's `headRefOid` for step 6. Main may have moved since CI ran: `git fetch origin`, note `git rev-parse origin/main`, check that `git rev-parse HEAD` in the PR's worktree equals that `headRefOid` (a mismatch fails the step), then run main's copy there: `clash=$(mktemp) && git show origin/main:scripts/check_branch_clash.py > "$clash" && python3 -I "$clash" --base origin/main; rm -f "$clash"`. It passes only when it prints "Branch clash check: no migration or contract version clash"; anything else fails the step, a `git show` error included (main has had the script since #444, so there is no fallback to the worktree's copy). On a clash, merge `origin/main`, renumber or bump, push, and wait for CI again.
 4. Decision log: `gh pr diff <n> -R ta-mal/tamal --name-only` includes a path under `docs/decisions/`, or the body's `## Decisions` section says `none`.
 5. Contract PRs (they change `packages/api-contracts` or `docs/tamal/03-api-contract.md`): the rule is open, see `docs/decisions/process.md`. The 2026-12-05 entry is `proposed`: a founder's own PRs may follow a proposed rule he decided himself (ERMO decided this one, and the log records it), so ERMO's own PRs may follow it (merge after steps 2 to 4). Any other contract PR needs the other founder's approval (`CLAUDE.md`, contract section 7). If in doubt, ask your founder.
-6. `gh pr merge <n> -R ta-mal/tamal --squash`. Keep the branch.
+6. `git fetch origin` again: if `git rev-parse origin/main` is not the commit noted in step 3, main moved after the clash check, so start again from step 3. Then `gh pr merge <n> -R ta-mal/tamal --squash --match-head-commit <headRefOid>`, with the `headRefOid` from step 3. GitHub then refuses the merge if anything was pushed to the PR after step 3's checks; if it does, start again from step 3. Keep the branch.
 7. Confirm the issues in "Closes" closed: `gh issue view <issue> -R ta-mal/tamal --json state`. Close by hand if not.
 8. The topic's `## Now` was already written in the PR as it reads after the merge. If something changed since, fix it in your next PR.
 9. Remove your worktree: `git worktree remove <path>` (no `--force` unless only your own untracked scratch is left).
@@ -81,6 +89,6 @@ Merge rule (`docs/decisions/process.md`): each founder merges his own PRs withou
 
 ## See also
 
-- `/start-ticket` begins a ticket (it runs `catch-up` first).
+- `/start-ticket` begins a ticket (it runs `claim`, then `catch-up`).
 - `/check` runs the local checks. `/review` runs the skeptic review.
 - Ticket and branch format: `docs/process/ticket-guide.md`.

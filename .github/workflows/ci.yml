@@ -79,6 +79,33 @@ jobs:
       - name: Vitest
         run: pnpm test
 
+  # TM-agent-sync: a PR must not add a migration that sorts before main's newest, nor change the
+  # contract without raising API_VERSION above main's. Only reads git, no secrets. The script is
+  # the one on the PR's merge commit, so a PR that edits it is judged in review, not by the check.
+  # It compares with main as it is when CI runs: two PRs that clash with each other can both be
+  # green, so `/pr merge` re-runs it on current main, and a push to main is checked against the
+  # commit before it.
+  branch-clash:
+    name: Branch clash (migrations, contract version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: No migration or contract version clash with the base branch
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        # TODO: #447 check every commit of a push to main (github.event.before), not only HEAD^1.
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then base="origin/${BASE_REF}"; else base="HEAD^1"; fi
+          python3 scripts/check_branch_clash.py --base "$base"
+
   db:
     name: Database (pgTAP, db and REST contract tests)
     runs-on: ubuntu-latest
