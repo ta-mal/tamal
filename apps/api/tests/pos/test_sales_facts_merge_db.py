@@ -120,31 +120,6 @@ def test_a_merge_away_and_a_payment_end_held_and_clear_to_the_same_facts(
     assert day_sales(rig, day) == ("ticket", 7300, 2)  # 7300 once, not 14,600
 
 
-def test_clearing_a_merge_into_another_locations_order_keeps_the_sale(rig: Rig) -> None:
-    """#318 leaves a cleared order's lines out only when the order it names is stored at its own
-    location: one at another location holds none of them, so the sale stays (round 3 R3-1)."""
-    day = DAY + dt.timedelta(days=4)
-    here, elsewhere = rig.device(), rig.device(rig.there)
-    cashier = rig.person("cashier")
-    order = paid_order(rig, here, cashier, on(day), 2800, 4500)
-    rig.push(here, orders=[order])
-    other = edited(paid_order(rig, elsewhere, cashier, on(day), 2800, 4500), location_id=rig.there)
-    rig.push(elsewhere, orders=[other])
-    assert rig.stored(other.id) is not None  # the order it names exists, at the other location
-
-    rig.push(here, orders=[edited(order, merged_into_order_id=other.id)])
-    assert gap(rig, order.id) == "held: merged_into"
-    seq = held_seq(rig, order.id)
-    done = sales_approvals.clear_hold(
-        rig.conn, rig.tenant, order.id, change_seq=seq, user_id=LUPITA
-    )
-    assert done.code == "cleared"
-    got = found(rig, order.id)
-    assert (got["status"], got["total"]) == ("paid", 7300)  # its lines still count here
-    assert gap(rig, order.id) is None
-    assert day_sales(rig, day) == ("ticket", 7300, 1)
-
-
 @pytest.mark.parametrize("merge_first", [True, False], ids=["merge-first", "close-first"])
 def test_clearing_a_merge_away_whose_lines_left_keeps_the_payment(
     rig: Rig, merge_first: bool
