@@ -63,8 +63,8 @@ NEXT_DRAWER_DAYS: Final = 2
 (#385): calendar days between the two business dates, not days the place was open.
 The server reads look for it only that far (`order_reads._SHIFT_REPORT` and
 `sync_read._DRAWER_ORDERS`, `between ... - 2 and ...`), so the rule does too: then every server
-read that holds the payment puts it in the same drawer. A tablet's own sum can still differ in
-one case (#408)."""
+read that holds the payment puts it in the same drawer, and so does a tablet's own sum, since
+its snapshot carries the drawer's shift (`payment_shifts`, #408)."""
 
 
 def _drawer(payment: Payment, known: dict[UUID, Shift]) -> UUID:
@@ -189,10 +189,19 @@ def payment_shifts(orders: Iterable[Order], shifts: Iterable[Shift]) -> list[Shi
     `shifts` (the location's) that are not open and that a payment of `orders` names, by id.
     With them a device
     that starts in the middle of a shift knows every shift its orders were paid into, so its
-    own report lists no false stray and decides each sale as the server does."""
-    named = {payment.shift_id for order in orders for payment in order.payments}
+    own report lists no false stray and decides each sale as the server does. Since v0.14
+    (#408) also the shift that is a payment's drawer (`drawer_of`) when it is not open: a
+    later-opened shift of the register that has since closed is neither in `open_shifts` nor
+    named by any payment, and without it a tablet would pick an earlier-opened open shift."""
+    held = list(shifts)
+    known = {s.id: s for s in held}
+    wanted: set[UUID] = set()
+    for order in orders:
+        for payment in order.payments:
+            wanted.add(payment.shift_id)
+            wanted.add(_drawer(payment, known))
     return sorted(
-        (s for s in shifts if s.id in named and s.status is not ShiftStatus.open),
+        (s for s in held if s.id in wanted and s.status is not ShiftStatus.open),
         key=lambda s: s.id,
     )
 
