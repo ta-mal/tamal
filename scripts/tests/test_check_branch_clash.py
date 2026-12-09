@@ -158,8 +158,10 @@ def test_history_versions_read_added_and_removed_lines() -> None:
 
 # --- git end to end (throwaway repos) ------------------------------------------------------
 
+# No inherited GIT_* variables: run from a git hook, GIT_DIR or GIT_INDEX_FILE would point the
+# throwaway repos' commits and checkouts at the real one.
 GIT_ENV = {
-    **os.environ,
+    **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_SYSTEM": os.devnull,
     "GIT_AUTHOR_NAME": "t",
@@ -367,6 +369,7 @@ def test_push_to_main_judges_only_the_pushed_commit(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # An earlier commit on main with an old migration is not the pushed commit's fault.
+    # TODO: #447 with a base of github.event.before, a two-commit push checks both commits.
     push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
     push_to_main(repo, {"docs/x.md": "hi\n"})
     code, _ = run_main(repo, capsys, base="HEAD^1")

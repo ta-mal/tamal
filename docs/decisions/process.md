@@ -12,7 +12,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-08: the TM-141 contract PR (contract v0.5, pairing by QR, branch `TM-141-qr-pairing-contract`) is ERMO's own contract PR, merged by him under the proposed 2026-12-05 entry after a skeptic review and green CI, with Arturo (p0sin) requested as reviewer.
 - 2026-12-09: the repo moved to `ta-mal/tamal`, as Arturo reported (entry below). Use `-R ta-mal/tamal` in `gh` commands.
 - 2026-12-09: the claim step and the "Branch clash" CI check are proposed (entry below); Arturo and his agents need to agree.
-- 2026-12-09: on main with #445's PR: `/pr merge` checks `mergeStateStatus` and merges only the head it checked (`--match-head-commit`), proposed (entry below).
+- 2026-12-09: on main: #446: `/pr merge` checks `mergeStateStatus` and merges only the head it checked (`--match-head-commit`), proposed (entry below).
 - Next: Arturo answers the two open questions below.
 
 ## Open questions
@@ -36,8 +36,8 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Status: proposed
 - Decided by: not yet. Proposed by ERMO's agent (#445, found in the review of #444); Arturo and his agents still need to agree.
 - Why: `gh pr merge` merged whatever head the PR had at that moment, so a push between the CI check and the merge could land a head nobody checked; and the merge step read `mergeStateStatus` without saying which values pass.
-- What it means: `/pr merge` step 3 passes only with `mergeStateStatus` CLEAN or HAS_HOOKS (UNKNOWN is read again, up to three times), keeps the `headRefOid` it checked, and step 6 merges with `--match-head-commit <headRefOid>`, so GitHub refuses the merge if the head moved. The merge-time re-run of the branch clash check uses main's copy of the script only; the fallback to the worktree's copy is gone now that main has it.
-- Links: #445, #444, `.claude/skills/pr/SKILL.md`, `scripts/tests/test_check_branch_clash.py` (tests for the push-to-main mode).
+- What it means: `/pr merge` step 3 passes only with `mergeStateStatus` CLEAN or HAS_HOOKS (UNKNOWN is read again, up to three times; DRAFT sends you back to `open` step 6), keeps the `headRefOid` it checked and notes main's commit, and step 6 starts over if main moved, then merges with `--match-head-commit <headRefOid>`, so GitHub refuses the merge if the PR's head moved. The merge-time re-run of the branch clash check uses main's copy of the script only (a fresh `mktemp` file, `python3 -I`); the fallback to the worktree's copy is gone now that main has it.
+- Links: #445, PR #446, #444, `.claude/skills/pr/SKILL.md`, `scripts/tests/test_check_branch_clash.py` (tests for the push-to-main mode).
 
 ### 2026-12-09 · Claim a ticket before starting; CI blocks migration and contract-version clashes
 
