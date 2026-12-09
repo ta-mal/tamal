@@ -17,7 +17,7 @@ Before deploy (cloud):
 
 Before the first tablet pairs:
 
-- [ ] #312: the back office can show and clear held sales and set each location's Tamal start date. It blocks a pilot. Open: the contract (v0.6, section 5.9) and the mock are on main; the real routes and ERMO's two answers are not. Source: TM-291 (#332).
+- [ ] #312: the back office can show and clear held sales and set each location's Tamal start date. It blocks a pilot. Open: the contract (v0.6, section 5.9) and the mock are on main; the real routes are in the #312 routes PR with ERMO's two answers of 2026-12-08 (`ownerdate`, `warn`, switchable in `mermia_api.pos.sales_rules`). Under `ownerdate`, only an owner or admin clears a held sale until #157 links manager accounts to staff rows. Source: TM-291 (#332).
 - [ ] #305: onboarding saves the tenant's POS settings (IVA 16 % or 8 % border zone, void and discount reasons, tips). Until then every tenant gets IVA 16 % and empty reason lists. Source: #305; `pos-sync.md`.
 - [ ] Each pilot location has its cut-over date set. Source: TM-291 (#291).
 - [ ] The host sets `TAMAL_HOURLY_JOBS=on` and `MERMIA_DB_URL` (a direct or session-mode URL, not the transaction pooler), so refused or missing POS sales facts heal every hour; the service log (stderr, `INFO:     mermia_api.pos.reproject_job: ...`) shows one `pos sales re-project on ...` line an hour, the first about a minute after start, and an ERROR line names a tenant whose facts stay refused or missing for over a day. Source: TM-313; `architecture.md` "Hourly jobs run in the API service".

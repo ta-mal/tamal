@@ -56,6 +56,8 @@ $$;
 
 -- The `recounting` flag of a reader's answer over [f, t]: one flag when some day of it is being
 -- re-counted at a location the caller sees, none otherwise. Runs as the caller.
+-- Never past a location's business today, as the back office's LocationCutover.recounting_to (a move
+-- from or to no date re-counts up to business tomorrow, which has no sales yet).
 -- With several locations each one is named with its own days ("de Centro del 1 al 3 de diciembre, de
 -- Polanco del 28 al 30 de diciembre"): a location has one pending row, so its days are one span.
 create function app.sales_recounting_flag(locs uuid[], f date, t date) returns jsonb
@@ -64,6 +66,7 @@ as $$
   with r as (
     select x.location_id, min(x.day) as first_day, max(x.day) as last_day
     from app.sales_recounting_days(locs, f, t) x
+    where x.day <= app.business_today(x.location_id)  -- as LocationCutover: later days have no sales
     group by x.location_id
   ), spans as (
     select string_agg(

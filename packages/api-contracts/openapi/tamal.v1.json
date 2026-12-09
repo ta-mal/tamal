@@ -3805,7 +3805,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers. Reports leave those days out until it is done (seconds, or up to the next hourly run). Null: nothing left to re-count up to the location's business today.",
+            "description": "Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers. Reports leave those days out until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today.",
             "title": "Recounting From"
           },
           "recounting_to": {
@@ -30474,7 +30474,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the hold came from the caller's own change. Who gets which is ERMO's open rule (docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which is ERMO's open rule (docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {
@@ -30883,7 +30883,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the hold came from the caller's own change. Who gets which is ERMO's open rule (docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which is ERMO's open rule (docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {
@@ -31057,7 +31057,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the hold came from the caller's own change. Who gets which is ERMO's open rule (docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which is ERMO's open rule (docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {

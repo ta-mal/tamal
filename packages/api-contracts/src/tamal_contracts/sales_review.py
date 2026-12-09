@@ -314,8 +314,8 @@ class LocationCutover(Model):
         default=None,
         description="Since v0.11: the first day still being re-counted after a move of the "
         "date, as the server finds it when it answers. Reports leave those days out until it "
-        "is done (seconds, or up to the next hourly run). Null: nothing left to re-count up to "
-        "the location's business today.",
+        "is done (usually seconds; a re-count cut short is finished by the hourly job). "
+        "Null: nothing left to re-count up to the location's business today.",
     )
     recounting_to: dt.date | None = Field(
         default=None,
@@ -413,10 +413,25 @@ def recounting_es(first: dt.date, last: dt.date) -> str:
 CANNOT_SET_ES = "Solo el dueño o un administrador pueden cambiar la fecha de inicio."
 # Only for option `ownerdate` (a manager may not set the date): under any other answer a
 # manager may, so a refused caller gets ROLE_NOT_ALLOWED_ES instead.
+# The three lines of `403 cannot_clear_own_hold` (option `ownerdate`, v0.10.2, #347): the hold
+# may be the manager's own (they took part in the order or the cash shift: opened it, sold,
+# gave a discount, opened or closed the drawer...), or that can't be ruled out.
 CANNOT_CLEAR_OWN_ES = (
-    "No puedes liberar una venta que cambiaste tú. Pide al dueño o a un administrador que la "
-    "revise."
+    "No puedes liberar una cuenta o una caja en la que participaste. Pídeselo al dueño o a un "
+    "administrador."
 )
+UNVERIFIED_ES = (
+    "No podemos confirmar quién hizo este cambio, así que no puedes liberarlo. Pídeselo al "
+    "dueño o a un administrador."
+)
+"""An unproven PIN is behind the hold (`identity_unverified`), or the stored record can't be
+read: only an owner or admin clears it."""
+UNLINKED_ES = (
+    "Tu usuario todavía no está vinculado a tu PIN en esta sucursal, así que no podemos "
+    "confirmar si participaste. Pídeselo al dueño o a un administrador."
+)
+"""The manager's account has no staff row linked at the location: whether they took part is
+unknown."""
 # TODO: #344 a `sales.review` permission instead of `reports.read` plus the role rule.
 ROLE_NOT_ALLOWED_ES = (
     "Tu puesto no permite hacer esto en esta sucursal. Pídeselo al dueño o a un administrador."

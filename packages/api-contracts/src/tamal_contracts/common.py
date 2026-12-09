@@ -167,7 +167,8 @@ class ErrorCode(StrEnum):
     # Held sales and the Tamal start date (contract 5.9). Which of the two 403s a server
     # answers, and to whom, follows ERMO's open rule (docs/decisions/pos-sync.md).
     role_not_allowed = "role_not_allowed"  # the role may not do this at this location
-    cannot_clear_own_hold = "cannot_clear_own_hold"  # the hold came from the caller's change
+    # the hold came from a change the caller took part in, or that can't be ruled out (v0.10.2)
+    cannot_clear_own_hold = "cannot_clear_own_hold"
     not_held = "not_held"  # nothing to clear: not held, or already cleared
     not_informational = "not_informational"  # only a merged_away row can be acknowledged
     sr_sales_on_or_after = "sr_sales_on_or_after"  # SR sales loaded on the new date or later

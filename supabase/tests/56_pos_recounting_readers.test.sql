@@ -105,8 +105,9 @@ select is((select jsonb_agg(x ->> 'name') from by_location, jsonb_array_elements
           '["Polanco"]', 'compare_locations ranks only the location whose day is not being re-counted');
 select is((select r -> 'flags' from by_location),
           jsonb_build_array(app.flag('recounting_locations', 'Estoy recalculando las ventas de: Centro.'),
-                            app.flag('missing_days', 'Faltan datos de 1 de 2 días del periodo.')),
-          'and says Centro is being re-counted, not that it has no data');
+                            app.flag('missing_days', 'Faltan datos de 1 de 2 días del periodo.'),
+                            app.flag('recounting', 'Estoy recalculando las ventas de Centro del 10 de octubre por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar.')),
+          'and says Centro is being re-counted, not that it has no data (since TM-394 with its days)');
 select is(pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L, %L)', 'net_sales', '{"from":"2026-10-10","to":"2026-10-10"}',
             array[:'CENTRO']::uuid[])) -> 'error',
           jsonb_build_object('code', 'no_data', 'message', :RECOUNTING),

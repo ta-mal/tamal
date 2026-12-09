@@ -66,6 +66,8 @@ select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_breakdown
           :ONE_LOC::jsonb, 'get_sales_breakdown');
 select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_cancellations(%L, %L, %L)', :DAYS, 'cancellations', :'CENTRO'))),
           :ONE_LOC::jsonb, 'get_cancellations');
+-- The cost readers need the backend's cost job's snapshots, as 75_rpcs_rest7.test.sql computes them.
+select ok(app.compute_dish_costs(:'TENANT', '2026-10-01', '2026-10-12') > 0, 'dish cost snapshots computed');
 select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_food_cost_pct(%L, %L)', :DAYS, :'CENTRO'))),
           :ONE_LOC::jsonb, 'get_food_cost_pct');
 select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_menu_engineering(%L, %L)', :DAYS, :'CENTRO'))),
@@ -121,6 +123,17 @@ where tenant_id = :'TENANT' and location_id = :'CENTRO';
 select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', '{"from":"2026-09-28","to":"2026-10-11"}', :'CENTRO'))),
           jsonb_build_array('Estoy recalculando las ventas del 30 de septiembre al 10 de octubre' || :'TAIL'),
           'only the days of the period, across two months');
+
+-- Never past business today (a move from or to no date re-counts up to business tomorrow).
+update public.pos_sales_cutover_pending set from_date = '2026-10-10', to_date = '2026-10-13'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+select is(pg_temp.rpc(:OWNER, format('app.sales_recounting_flag(array[%L]::uuid[], %L, %L)', :'CENTRO', '2026-10-01', '2026-10-31')),
+          jsonb_build_array(app.flag('recounting', 'Estoy recalculando las ventas del 10 al 12 de octubre' || :'TAIL')),
+          'the days end at business today');
+select is(pg_temp.rpc(:OWNER, format('app.sales_recounting_flag(array[%L]::uuid[], %L, %L)', :'CENTRO', '2026-10-13', '2026-10-31')),
+          '[]', 'only days after today: no flag');
+update public.pos_sales_cutover_pending set from_date = '2026-09-30', to_date = '2026-10-10'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
 
 -- Who sees it ----------------------------------------------------------------------------------------
 select is(pg_temp.recounting(pg_temp.rpc(:POLANCO_MGR, format('api.get_sales_summary(%L)', :DAYS))),

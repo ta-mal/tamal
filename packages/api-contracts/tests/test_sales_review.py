@@ -80,6 +80,20 @@ def test_either_answer_on_who_may_clear_fits_the_row() -> None:
     assert allowed.can_act and not own_hold.can_act
 
 
+def test_the_own_hold_refusals_say_what_happened_and_who_can_do_it() -> None:
+    """#347: the three lines `cannot_clear_own_hold` answers. The rule reads "took part" broadly
+    (opening the order or a discount counts), and an order or a cash shift may be the row."""
+    lines = (s.CANNOT_CLEAR_OWN_ES, s.UNVERIFIED_ES, s.UNLINKED_ES)
+    assert "participaste" in s.CANNOT_CLEAR_OWN_ES and "cambiaste" not in s.CANNOT_CLEAR_OWN_ES
+    assert "cuenta o una caja" in s.CANNOT_CLEAR_OWN_ES
+    assert "confirmar quién" in s.UNVERIFIED_ES
+    assert "PIN" in s.UNLINKED_ES and "sucursal" in s.UNLINKED_ES
+    for line in lines:
+        assert line.endswith("Pídeselo al dueño o a un administrador.")
+        assert len(line) <= 300  # SpanishText
+    assert len(set(lines)) == 3
+
+
 def test_a_merged_away_row_is_acknowledged_and_names_its_target() -> None:
     item = s.SalesReviewItem.model_validate(
         _item(

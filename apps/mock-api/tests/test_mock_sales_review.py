@@ -62,7 +62,11 @@ def _set(day: str | None, headers: dict[str, str] = OWNER) -> Any:
 def test_the_list_shows_why_each_sale_is_held_and_what_to_do() -> None:
     rows = _rows(location_id=LOC)
     causes = {row.held_because for row in rows if row.reason is s.ReviewReason.held}
-    assert causes == {s.HoldCause.sync_conflict, s.HoldCause.merged_into}
+    assert causes == {
+        s.HoldCause.sync_conflict,
+        s.HoldCause.merged_into,
+        s.HoldCause.identity_unverified,
+    }
     assert {row.reason for row in rows} >= {
         s.ReviewReason.merged_away,
         s.ReviewReason.payments_differ,
@@ -207,7 +211,28 @@ def test_a_held_shift_is_listed_with_every_value_the_tablets_sent() -> None:
     assert len(counts) == 2 and len({device for device, _ in counts}) == 2
     assert row.counted_cash in {count for _, count in counts}
     manager = {"authorization": "Bearer mock-manager"}
-    assert _shifts(manager)[0].can_act  # a manager of the location may, as for an order (main)
+    assert _shifts(manager)[0].can_act  # Marisol neither opened nor closed it
+
+
+def test_a_manager_may_not_clear_a_hold_that_may_be_theirs_nor_set_the_date() -> None:
+    """#346: the real API's shipped rule (`ownerdate`). Marisol merged one example; another is
+    held for an unproven PIN; a manager with no PIN linked to the account may clear none."""
+    manager = {"authorization": "Bearer mock-manager"}
+    unlinked = {"authorization": "Bearer mock-manager-unlinked"}
+    refused = {r.held_because for r in _rows(manager) if r.action and not r.can_act}
+    assert refused == {s.HoldCause.merged_into, s.HoldCause.identity_unverified}
+    assert not any(r.can_act for r in _rows(unlinked) if r.action is s.ReviewAction.clear)
+    assert [r.can_act for r in _shifts(unlinked)] == [False]
+    merged = next(r for r in _rows(manager) if r.held_because is s.HoldCause.merged_into)
+    path = f"/v1/sales/review/{merged.order_id}/clear"
+    answer = client.post(path, json={"change_seq": merged.change_seq}, headers=manager)
+    assert _error(answer, 403) == "cannot_clear_own_hold"
+    assert client.post(path, json={"change_seq": merged.change_seq}, headers=OWNER).is_success
+    assert not _cutover(manager).can_set
+    assert _error(_set("2026-12-01", manager), 403) == "role_not_allowed"
+    me = client.get("/v1/me", headers=unlinked).json()
+    assert (me["role"], me["staff_id"]) == ("manager", None)
+    assert client.get("/v1/me", headers=manager).json()["staff_id"] == str(demo.MARISOL)
 
 
 def test_a_held_shift_is_cleared_by_picking_a_value_or_entering_one_with_a_reason() -> None:

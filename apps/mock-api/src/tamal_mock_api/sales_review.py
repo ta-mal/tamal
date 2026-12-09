@@ -1,15 +1,17 @@
 """Held POS sales, the reconcile and the Tamal start date (contract 5.9, #312).
 
 The mock serves a few example rows of the demo location, so a client can build the screens:
-a sale held for 1 centavo paid over its total, an order merged away while it still had a
-payment, its emptied twin to acknowledge, a sale whose payments do not add up, and (v0.8)
-yesterday's cash shift that two tablets closed with different counts. Their orders and that
-shift are examples only (`GET /v1/orders/{id}` does not know them). It remembers what was
-cleared, acknowledged and set until it restarts.
+a sale held for 1 centavo paid over its total, an order merged away (by Marisol, the demo
+manager) while it still had a payment, its emptied twin to acknowledge, a sale held because no
+PIN proved who changed it, a sale whose payments do not add up, and (v0.8) yesterday's cash
+shift that two tablets closed with different counts. Their orders and that shift are examples
+only (`GET /v1/orders/{id}` does not know them). It remembers what was cleared, acknowledged
+and set until it restarts.
 
-The two open rules (docs/decisions/pos-sync.md and data-model.md) are answered here as main
-answers them today: an owner, admin or manager may act (no `cannot_clear_own_hold`), and a
-location with no date counts no POS sale (`not_set`, with the warning).
+The two open rules (docs/decisions/pos-sync.md and data-model.md) are answered as the real API
+ships them (#346): who may act is `sales_review_rules` (`ownerdate`: a manager can't clear a
+hold they took part in or can't be shown not to have, and never sets the date), and a location
+with no date counts no POS sale (`warn`: `not_set`, with the warning).
 """
 
 import datetime as dt
@@ -24,7 +26,7 @@ from tamal_contracts import sales_review as s
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.identity import SessionKind
 from tamal_contracts.permissions import Permission as P
-from tamal_contracts.permissions import Role, permissions_of
+from tamal_contracts.permissions import permissions_of
 from tamal_contracts.pos import OrderStatus
 from tamal_mock_api import demo
 from tamal_mock_api.devices import DEVICES
@@ -38,13 +40,14 @@ from tamal_mock_api.kit import (
     perm,
     user_bearer,
 )
+from tamal_mock_api.sales_review_rules import Caller as _Caller
+from tamal_mock_api.sales_review_rules import Refusal, account, refuse
 
 router = APIRouter(prefix="/v1/sales", tags=["Sales review"], dependencies=[Depends(user_bearer)])
 
 SR_SALES_UNTIL = demo.TODAY - dt.timedelta(days=2)
 """The demo location's last day of Soft Restaurant sales, for the mock."""
 FIRST_PAIRED_ON = demo.TODAY - dt.timedelta(days=1)
-_APPROVERS = frozenset({Role.owner, Role.admin, Role.manager})
 _YESTERDAY = demo.TODAY - dt.timedelta(days=1)
 
 
@@ -61,6 +64,8 @@ class _Row:
     held_because: s.HoldCause | None = None
     merged_into: UUID | None = None
     business_date: dt.date = _YESTERDAY
+    took_part: frozenset[UUID] = frozenset({demo.BETO, demo.ANA})
+    """Who the order names (the real API's `order_staff`): the waiter and the cashier."""
 
 
 _EXAMPLES = (
@@ -86,6 +91,7 @@ _EXAMPLES = (
         change_seq=4,
         held_because=s.HoldCause.merged_into,
         merged_into=demo.OPEN_ORDER.id,
+        took_part=frozenset({demo.BETO, demo.ANA, demo.MARISOL}),  # she merged the tables
     ),
     _Row(
         demo.uid("review:merged-away"),
@@ -97,6 +103,17 @@ _EXAMPLES = (
         counted_total=0,
         change_seq=3,
         merged_into=demo.OPEN_ORDER.id,
+    ),
+    _Row(
+        demo.uid("review:unverified"),
+        "B-0035",
+        OrderStatus.closed,
+        s.ReviewReason.held,
+        total=12500,
+        paid=12500,
+        counted_total=None,
+        change_seq=5,
+        held_because=s.HoldCause.identity_unverified,
     ),
     _Row(
         demo.uid("review:payments"),
@@ -149,6 +166,8 @@ _HELD_SHIFT = (
     ],
 )
 _SHIFT_SEQ = 12
+_SHIFT_TOOK_PART = frozenset({demo.OPEN_SHIFT.opened_by})
+"""Who opened and closed the example drawer: Beto, the cashier."""
 
 
 @dataclass
@@ -173,43 +192,41 @@ class ReviewState:
 REVIEW = ReviewState()
 
 
-@dataclass(frozen=True, slots=True)
-class _Caller:
-    role: Role
-    pin: bool
-
-    @property
-    def may_act(self) -> bool:
-        """Today's rule on main: an owner, admin or manager, with their own account."""
-        return self.role in _APPROVERS and not self.pin
-
-    @property
-    def why_not_es(self) -> str:
-        return s.ACCOUNT_NEEDED_ES if self.pin else s.ROLE_NOT_ALLOWED_ES
-
-
 def _caller(auth: UserAuth) -> _Caller:
     """The person behind the request, as `GET /v1/me` reads the mock's tokens. Without
-    `reports.read` the answer is `403 forbidden`."""
+    `reports.read` the answer is `403 forbidden`, in the real API's words."""
     token = auth.credentials if auth else ""
     me = DEVICES.me(token)
     if me is not None:
         caller = _Caller(role=me.role, pin=me.session is SessionKind.pin)
-    elif token.startswith("mock-") and token[5:] in Role.__members__:
-        caller = _Caller(role=Role(token[5:]), pin=False)
     else:
-        caller = _Caller(role=Role.owner, pin=False)
+        caller = account(token)
     if P.reports_read not in permissions_of(caller.role):
-        raise ApiError(403, ErrorCode.forbidden, "needs reports.read", "No tienes permiso.")
+        raise ApiError(
+            403,
+            ErrorCode.forbidden,
+            "Missing the permission for this operation.",
+            "No tienes permiso para hacer esto.",
+        )
     return caller
 
 
 Caller = Annotated[_Caller, Depends(_caller)]
 
 
+def _refusal(row: _Row, caller: _Caller, action: s.ReviewAction) -> Refusal | None:
+    """Why the caller may not take `action` on the row (a held row's clear also asks whether
+    the hold may be theirs, `sales_review_rules`)."""
+    if action is not s.ReviewAction.clear:
+        return caller.act_refusal(action)
+    unverified = row.held_because is s.HoldCause.identity_unverified
+    return caller.clear_refusal(row.took_part, unverified=unverified)
+
+
 def _item(row: _Row, caller: _Caller) -> s.SalesReviewItem:
     action = s.ACTION_OF.get(row.reason)
-    can_act = action is not None and caller.may_act
+    refusal = None if action is None else _refusal(row, caller, action)
+    can_act = action is not None and refusal is None
     return s.SalesReviewItem(
         order_id=row.order_id,
         location_id=demo.LOC,
@@ -225,13 +242,18 @@ def _item(row: _Row, caller: _Caller) -> s.SalesReviewItem:
         change_seq=row.change_seq,
         action=action,
         can_act=can_act,
-        cannot_act_es=caller.why_not_es if action is not None and not can_act else None,
+        cannot_act_es=None if refusal is None else refusal.message_es,
         why_es=s.why_es(row.reason, row.held_because),
     )
 
 
+def _shift_refusal(caller: _Caller) -> Refusal | None:
+    return caller.clear_refusal(_SHIFT_TOOK_PART, unverified=False)
+
+
 def _shift_item(caller: _Caller) -> s.ShiftReviewItem:
     shift_id, received = _HELD_SHIFT
+    refusal = _shift_refusal(caller)
     return s.ShiftReviewItem(
         shift_id=shift_id,
         location_id=demo.LOC,
@@ -241,8 +263,8 @@ def _shift_item(caller: _Caller) -> s.ShiftReviewItem:
         counted_cash=0,  # the kept close, while it is held
         received=received,
         change_seq=_SHIFT_SEQ,
-        can_act=caller.may_act,
-        cannot_act_es=None if caller.may_act else caller.why_not_es,
+        can_act=refusal is None,
+        cannot_act_es=None if refusal is None else refusal.message_es,
         why_es=s.WHY_SHIFT_ES,
     )
 
@@ -252,6 +274,7 @@ def _cutover(
 ) -> s.LocationCutover:
     """`recounting`: the days a move just handed over, re-counted right after the answer."""
     day = REVIEW.cutover
+    refusal = caller.set_refusal()
     return s.LocationCutover(
         recounting_from=recounting[0] if recounting else None,
         recounting_to=recounting[1] if recounting else None,
@@ -262,27 +285,10 @@ def _cutover(
         pos_counts_from=day,
         first_paired_on=FIRST_PAIRED_ON,
         sr_sales_until=SR_SALES_UNTIL,
-        can_set=caller.may_act,
-        cannot_set_es=None if caller.may_act else caller.why_not_es,
+        can_set=refusal is None,
+        cannot_set_es=None if refusal is None else refusal.message_es,
         warning_es=s.WARNING_NOT_SET_ES if day is None else None,
     )
-
-
-def _refuse_role(caller: _Caller) -> None:
-    if caller.pin:
-        raise ApiError(
-            403,
-            ErrorCode.forbidden,
-            "a PIN session may not approve sales or set the start date: use your account",
-            s.ACCOUNT_NEEDED_ES,
-        )
-    if not caller.may_act:
-        raise ApiError(
-            403,
-            ErrorCode.role_not_allowed,
-            "this role may not do this at this location",
-            s.ROLE_NOT_ALLOWED_ES,
-        )
 
 
 def _location(location_id: UUID | None) -> None:
@@ -293,7 +299,8 @@ def _location(location_id: UUID | None) -> None:
 _FORBIDDEN_403 = (
     "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). "
     "`role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: "
-    "the hold came from the caller's own change. Who gets which is ERMO's open rule "
+    "the caller took part in the held order or cash shift, or that can't be ruled out (one "
+    "of the three lines of contract 5.9). Who gets which is ERMO's open rule "
     "(docs/decisions/pos-sync.md)."
 )
 _REVIEW_ERRORS: dict[int | str, dict[str, Any]] = {
@@ -378,12 +385,16 @@ def _invalid(message: str, message_es: str) -> ApiError:
 def _clear_shift(body: s.SalesReviewDecision, caller: _Caller) -> s.SalesReviewResult:
     """A held shift: the decision says which float and count stand (contract 5.9, v0.8)."""
     shift_id, received = _HELD_SHIFT
-    _refuse_role(caller)
+    refuse(caller.act_refusal(s.ReviewAction.clear))
     decision = body.shift
     if decision is None:
         raise _invalid("a shift is cleared with `shift`", "Elige el fondo y el corte que valen.")
-    # As app.pos_shift_clear_conflict: the version first (a clearance moves it), then held.
+    # As the real API: whether the hold may be the caller's is asked only of the held shift at
+    # the version the person saw; any other answer is the database's.
     done = shift_id in REVIEW.done
+    if not done and body.change_seq == _SHIFT_SEQ:
+        refuse(_shift_refusal(caller))
+    # As app.pos_shift_clear_conflict: the version first (a clearance moves it), then held.
     if body.change_seq != _SHIFT_SEQ + (1 if done else 0):
         raise ApiError(
             409, ErrorCode.version_conflict, "the shift changed since it was listed",
@@ -414,9 +425,16 @@ def _decide(
     if action is s.ReviewAction.clear and order_id == _HELD_SHIFT[0]:
         return _clear_shift(body, caller)
     row = _row(order_id)
-    _refuse_role(caller)
+    refuse(caller.act_refusal(action))
     if body.shift is not None:
         raise _invalid("`shift` is only for a shift", "Esta venta no es una caja.")
+    held_as_seen = (
+        row.reason is s.ReviewReason.held
+        and row.order_id not in REVIEW.done
+        and body.change_seq == row.change_seq
+    )
+    if action is s.ReviewAction.clear and held_as_seen:  # as the real API: only then
+        refuse(_refusal(row, caller, action))
     if row.order_id in REVIEW.done or s.ACTION_OF.get(row.reason) is not action:
         if action is s.ReviewAction.clear:
             raise ApiError(
@@ -515,7 +533,7 @@ def get_cutover(location_id: UUID, caller: Caller) -> s.LocationCutover:
 )
 def set_cutover(location_id: UUID, body: s.CutoverUpdate, caller: Caller) -> s.LocationCutover:
     _location(location_id)
-    _refuse_role(caller)
+    refuse(caller.set_refusal())
     new, old = body.cutover_date, REVIEW.cutover
     if new == old:
         return _cutover(caller)
