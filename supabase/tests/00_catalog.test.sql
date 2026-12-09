@@ -35,6 +35,8 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'sales_recounting_flag', 'fmt_days_es',
                     -- TM-403: the same for the previous period of get_sales_summary
                     'sales_recounting_words', 'sales_recounting_prior_flag',
+                    -- #343: the held POS sales of an answer's days (a definer that checks the tenant)
+                    'sales_held', 'with_held_sales',
                     -- TM-148: the API's audit and Idempotency-Key calls, scoped by the claims it sets
                     'api_caller', 'api_idempotency_find', 'api_idempotency_keep', 'api_audit',
                     -- TM-141: an account makes a pairing QR for a location in its scope

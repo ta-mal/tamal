@@ -79,9 +79,11 @@ def _template(match: Match, locations: Mapping[UUID, str], rpc: RpcCall) -> Agen
         if envelope.ok:
             return _reply(render(match.rpc, match.args, envelope, locations), "template")
         if envelope.error is not None and envelope.error.code == RpcErrorCode.no_data:
+            # A period being re-counted (TM-314) gets the re-count reply alone, on purpose: until
+            # the re-count ends there are no figures to set its held sales (#343) against.
             if envelope.error.message == RECOUNTING_RPC_MESSAGE:
                 return _reply(recounting(match.rpc, match.args), "template")
-            return _reply(no_data(match.rpc, match.args), "template")
+            return _reply(no_data(match.rpc, match.args, envelope.meta.held_sales), "template")
         if envelope.error is not None and envelope.error.code == RpcErrorCode.forbidden:
             no_role = envelope.error.message == NO_ROLE_RPC_MESSAGE
             return _reply(TextMsg(kind="text", text=NO_ROLE if no_role else FORBIDDEN), "template")
