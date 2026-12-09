@@ -197,11 +197,23 @@ select is(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', '{"from":"
 select is(pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L, %L)', 'net_sales', '{"from":"2026-10-20","to":"2026-10-20"}',
             array[:'CENTRO']::uuid[])) #>> '{error,message}',
           'No net_sales data for the period', 'compare_locations: the generic message too');
-select ok(not (pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L)', 'net_sales', '{"from":"2026-10-20","to":"2026-10-20"}'))
-               -> 'flags' @> jsonb_build_array(app.flag('recounting_locations', 'Estoy recalculando las ventas de: Centro.'))),
-          'compare_locations does not name a location whose pending day has neither');
+-- Polanco sells on 2026-10-20 (a copy of its 10-09 row), Centro has nothing and a pending day there:
+-- Centro is named with the locations without a figure, not as being re-counted.
+insert into public.daily_sales_agg (tenant_id, location_id, source_id, batch_id, business_date, net_sales, tax,
+                                    tickets, guests, discounts, cancellations_amount, cancellations_count, payment_mix, tips)
+select tenant_id, location_id, source_id, batch_id, '2026-10-20', net_sales, tax, tickets, guests, discounts,
+       cancellations_amount, cancellations_count, payment_mix, tips
+from public.daily_sales_agg where location_id = :'POLANCO' and business_date = '2026-10-09';
+create temp table by_location_none as
+  select pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L)', 'net_sales', '{"from":"2026-10-20","to":"2026-10-20"}')) as r;
+select is((select jsonb_agg(x ->> 'name') from by_location_none, jsonb_array_elements(r #> '{data,rows}') x),
+          '["Polanco"]', 'compare_locations ranks Polanco only');
+select is((select r -> 'flags' from by_location_none) @> jsonb_build_array(app.flag('closed_locations', 'Centro no abre ese día.')), true,
+          'compare_locations puts Centro with the locations without a figure (10-20 is after business today, so no open day)');
+select is((select r -> 'flags' from by_location_none) @> jsonb_build_array(app.flag('recounting_locations', 'Estoy recalculando las ventas de: Centro.')), false,
+          'and not as being re-counted: its pending day has neither orders nor SR sales');
 
--- #431 (get_data_status): orders but no sales. 2026-10-13 is a Tuesday (weekday 2), business date 2026-10-14.
+-- #431 (get_data_status): orders but no sales. 2026-10-13 is a Tuesday (weekday 2); the business date is 2026-10-14.
 insert into public.pos_order (tenant_id, location_id, business_date, folio, channel, opened_at, opened_by,
                               assigned_to, device_id, client_updated_at)
 values (:'TENANT', :'CENTRO', '2026-10-13', 'R-1013', 'dine_in', now(), gen_random_uuid(),
