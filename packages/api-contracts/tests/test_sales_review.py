@@ -1,5 +1,6 @@
-"""Held sales and the Tamal start date (contract v0.6, section 5.9): the models carry either
-answer to ERMO's two open rules, and refuse rows that contradict themselves."""
+"""Held sales and the Tamal start date (contract v0.6, section 5.9): the models carry the
+answers to ERMO's two rules (decided 2026-12-08, `ownerdate` and `warn`; the enum keeps
+`from_first_pairing`), and refuse rows that contradict themselves."""
 
 import datetime as dt
 from typing import Any

@@ -589,7 +589,9 @@ class ShiftResolution(Model):
     )
     reason: Note | None = Field(
         default=None,
-        description="Why, when the person entered an amount no device sent.",
+        description="Why, when the person entered an amount no device sent. Since v0.12 "
+        "(#368) a later clearance that keeps a value this reason justified, with no new "
+        "reason, keeps it.",
     )
 
 
@@ -741,6 +743,15 @@ class AfterClose(Model):
     )
 
 
+SHIFT_REPORT_LIST_MAX = 50
+"""Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
+list at most this many rows, the earliest in the list's order; the `*_omitted` count says how
+many more there are. A tablet that keeps pushing payments into a closed shift, or into no shift
+of the location, grows the counts, not the answer nor the printed receipt. Every number of the
+report still counts every payment."""
+Omitted = Annotated[int, Field(strict=True, ge=0)]
+
+
 class ShiftReport(Model):
     """What prints at the end of a shift, computed by the server from what was synced.
 
@@ -808,24 +819,44 @@ class ShiftReport(Model):
     )
     stray_payments: list[StrayPayment] = Field(
         default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
         description="Since v0.9 (#292): live payments of this location's orders of the "
         "shift's business date that name no shift of the location, by `created_at`. In no "
-        "number above; every report of the location's shifts of that date lists them.",
+        "number above; every report of the location's shifts of that date lists them. Since "
+        "v0.12 (#384) the first 50 only; `stray_payments_omitted` counts the rest.",
+    )
+    stray_payments_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.12 (#384): how many stray payments after the 50 listed are left "
+        "out of `stray_payments`. Like the listed ones, in no number.",
     )
     after_close: list[AfterClose] = Field(
         default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
         description="Since v0.10 (#377): what changed after the shift's close, by `at`: the "
         "first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; "
         "a payment in the shift's drawer reversed (kept in the money above when it was taken "
         "by the close, as counted); a payment taken after the close into the shift or for one "
         "of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is "
-        "open.",
+        "open. Since v0.12 (#384) the first 50 only; `after_close_omitted` counts the rest.",
+    )
+    after_close_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.12 (#384): how many changes after the 50 listed are left out of "
+        "`after_close`. Every number above still counts them.",
     )
     paid_into_closed: list[AfterClose] = Field(
         default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
         description="Since v0.10 (review R2-M1 of #377): the payments in this shift's money "
         "that name an earlier shift of its register and were taken after that shift's close, "
         "while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their "
         "cash went into this drawer, so they are in `by_method`, tips and the expected cash; "
-        "the closed shift's `after_close` lists each too.",
+        "the closed shift's `after_close` lists each too. Since v0.12 (#384) the first 50 "
+        "only; `paid_into_closed_omitted` counts the rest.",
+    )
+    paid_into_closed_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.12 (#384): how many such payments after the 50 listed are left "
+        "out of `paid_into_closed`. Every number above still counts them.",
     )

@@ -165,7 +165,7 @@ class ErrorCode(StrEnum):
     pairing_code_used = "pairing_code_used"
     device_id_taken = "device_id_taken"  # the device id is already paired (elsewhere, or here)
     # Held sales and the Tamal start date (contract 5.9). Which of the two 403s a server
-    # answers, and to whom, follows ERMO's open rule (docs/decisions/pos-sync.md).
+    # answers, and to whom, follows ERMO's rule of 2026-12-08 (`ownerdate`, pos-sync.md).
     role_not_allowed = "role_not_allowed"  # the role may not do this at this location
     # the hold came from a change the caller took part in, or that can't be ruled out (v0.10.2)
     cannot_clear_own_hold = "cannot_clear_own_hold"

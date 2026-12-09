@@ -25,7 +25,8 @@ class ShiftClearance:
     """`cleared`; `changed` (the shift moved since the person saw it: show it again);
     `not_held`; `not_found` (no such shift, or the person is no member of the tenant);
     `forbidden` (not an owner, admin or manager of its location); `invalid` (a count for an open
-    shift or none for a closed one); `reason_needed` (an amount no device sent, with no reason).
+    shift or none for a closed one); `reason_needed` (an amount no device sent and that does not
+    stand, with no reason; since #368 the standing resolution's values need none).
     The route answers them as for a held sale: `409 version_conflict`, `409 not_held`, `404`,
     `403 role_not_allowed`, and `422 validation_error` for the last two."""
     change_seq: int | None = None

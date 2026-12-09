@@ -137,7 +137,13 @@ def test_the_contract_is_v0_10() -> None:
 def test_the_contract_is_v0_11() -> None:
     """v0.11 (#394, #395): a location's start date says which days are still being re-counted,
     and `too_many_orders` is deprecated."""
-    assert API_VERSION == "0.11.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 11, 0)
+
+
+def test_the_contract_is_v0_12() -> None:
+    """v0.12 (#384, #368): a shift report's lists have a cap and count the rest, and keeping
+    the values that stand on a held shift needs no new reason."""
+    assert API_VERSION == "0.12.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

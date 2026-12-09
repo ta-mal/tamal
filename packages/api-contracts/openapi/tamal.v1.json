@@ -1530,7 +1530,7 @@
         "type": "object"
       },
       "CutoverStatus": {
-        "description": "Which POS sales of a location count in reports. With no date, which of the two\nunset values a server answers is ERMO's open decision (docs/decisions/data-model.md).",
+        "description": "Which POS sales of a location count in reports. With no date the server answers\n`not_set` (ERMO's decision of 2026-12-08, `warn`, docs/decisions/data-model.md).",
         "enum": [
           "set",
           "not_set",
@@ -3719,7 +3719,7 @@
         "description": "A location's Tamal start date (`GET /v1/sales/cutovers`): before it the location's\nSoft Restaurant data counts; from it on, its Tamal sales do.",
         "properties": {
           "can_set": {
-            "description": "Whether the caller may set, move or remove it. Who may is ERMO's open decision (docs/decisions/pos-sync.md); the server answers it.",
+            "description": "Whether the caller may set, move or remove it: an owner or admin only (ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md); the server answers it.",
             "title": "Can Set",
             "type": "boolean"
           },
@@ -9963,7 +9963,7 @@
             "type": "string"
           },
           "can_act": {
-            "description": "Whether the caller may take `action` on this row. Who may is ERMO's open decision (docs/decisions/pos-sync.md); the server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null.",
+            "description": "Whether the caller may take `action` on this row. Who may: an owner or admin, or a manager for a hold they did not take part in (ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md); the server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null.",
             "title": "Can Act",
             "type": "boolean"
           },
@@ -10558,12 +10558,20 @@
         "properties": {
           "after_close": {
             "default": [],
-            "description": "Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open.",
+            "description": "Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. Since v0.12 (#384) the first 50 only; `after_close_omitted` counts the rest.",
             "items": {
               "$ref": "#/components/schemas/AfterClose"
             },
+            "maxItems": 50,
             "title": "After Close",
             "type": "array"
+          },
+          "after_close_omitted": {
+            "default": 0,
+            "description": "Since v0.12 (#384): how many changes after the 50 listed are left out of `after_close`. Every number above still counts them.",
+            "minimum": 0.0,
+            "title": "After Close Omitted",
+            "type": "integer"
           },
           "by_method": {
             "items": {
@@ -10668,12 +10676,20 @@
           },
           "paid_into_closed": {
             "default": [],
-            "description": "Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too.",
+            "description": "Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. Since v0.12 (#384) the first 50 only; `paid_into_closed_omitted` counts the rest.",
             "items": {
               "$ref": "#/components/schemas/AfterClose"
             },
+            "maxItems": 50,
             "title": "Paid Into Closed",
             "type": "array"
+          },
+          "paid_into_closed_omitted": {
+            "default": 0,
+            "description": "Since v0.12 (#384): how many such payments after the 50 listed are left out of `paid_into_closed`. Every number above still counts them.",
+            "minimum": 0.0,
+            "title": "Paid Into Closed Omitted",
+            "type": "integer"
           },
           "paid_not_in_sales": {
             "default": 0,
@@ -10709,12 +10725,20 @@
           },
           "stray_payments": {
             "default": [],
-            "description": "Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them.",
+            "description": "Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them. Since v0.12 (#384) the first 50 only; `stray_payments_omitted` counts the rest.",
             "items": {
               "$ref": "#/components/schemas/StrayPayment"
             },
+            "maxItems": 50,
             "title": "Stray Payments",
             "type": "array"
+          },
+          "stray_payments_omitted": {
+            "default": 0,
+            "description": "Since v0.12 (#384): how many stray payments after the 50 listed are left out of `stray_payments`. Like the listed ones, in no number.",
+            "minimum": 0.0,
+            "title": "Stray Payments Omitted",
+            "type": "integer"
           },
           "tax": {
             "description": "Centavos, >= 0.",
@@ -10815,7 +10839,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why, when the person entered an amount no device sent.",
+            "description": "Why, when the person entered an amount no device sent. Since v0.12 (#368) a later clearance that keeps a value this reason justified, with no new reason, keeps it.",
             "title": "Reason"
           }
         },
@@ -13465,7 +13489,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -30411,7 +30435,7 @@
         "x-permission": "reports.read"
       },
       "put": {
-        "description": "Before the date the location's Soft Restaurant data counts; from it on, its Tamal sales do. The days it moves are counted again; while some are, the answer and later reads name them (`recounting_from` to `recounting_to`, since v0.11) and sales totals leave them out. The mock re-counts right after its answer, which names them. The same date again changes nothing. Who may: owner, admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
+        "description": "Before the date the location's Soft Restaurant data counts; from it on, its Tamal sales do. The days it moves are counted again; while some are, the answer and later reads name them (`recounting_from` to `recounting_to`, since v0.11) and sales totals leave them out. The mock re-counts right after its answer, which names them. The same date again changes nothing. Who may: an owner or admin only (ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
         "operationId": "set_cutover",
         "parameters": [
           {
@@ -30474,7 +30498,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which is ERMO's open rule (docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {
@@ -30802,7 +30826,7 @@
     },
     "/v1/sales/review/{order_id}/acknowledge": {
       "post": {
-        "description": "Only a `merged_away` row. The list leaves it out until the order changes again; no sale changes. Who may: owner, admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
+        "description": "Only a `merged_away` row. The list leaves it out until the order changes again; no sale changes. Who may: an owner, admin or manager; a manager never clears a hold they took part in or can't be shown not to have (ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
         "operationId": "acknowledge_sales_review",
         "parameters": [
           {
@@ -30883,7 +30907,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which is ERMO's open rule (docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {
@@ -30976,7 +31000,7 @@
     },
     "/v1/sales/review/{order_id}/clear": {
       "post": {
-        "description": "Approves the order as the person saw it (`change_seq`); its sales are then counted as it is now. The order's next flagged change is held again. Since v0.8 a held cash shift (a `shift` row) is cleared here too: its id in the path and `shift` in the body, the float and count that stand (`422 validation_error` when they do not fit the shift, or an amount no device sent comes without a `reason`). Who may: owner, admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
+        "description": "Approves the order as the person saw it (`change_seq`); its sales are then counted as it is now. The order's next flagged change is held again. Since v0.8 a held cash shift (a `shift` row) is cleared here too: its id in the path and `shift` in the body, the float and count that stand (`422 validation_error` when they do not fit the shift, or an amount that no device sent and that does not stand comes without a `reason`; since v0.12 the values that stand need none). Who may: an owner, admin or manager; a manager never clears a hold they took part in or can't be shown not to have (ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
         "operationId": "clear_held_sale",
         "parameters": [
           {
@@ -31057,7 +31081,7 @@
                 }
               }
             },
-            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which is ERMO's open rule (docs/decisions/pos-sync.md)."
+            "description": "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). `role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: the caller took part in the held order or cash shift, or that can't be ruled out (one of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 (`ownerdate`, docs/decisions/pos-sync.md)."
           },
           "404": {
             "content": {

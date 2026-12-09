@@ -28,6 +28,9 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
 - **Strays** (`stray_payments`): the live payments of the location's orders of the shift's
   business date that name no shift the caller knows of the location (#292). In no number.
 - **After the close** (`after_close`): what changed since the cashier counted (#377).
+- **Long lists** (since v0.12, #384): `stray_payments`, `after_close` and `paid_into_closed`
+  keep their first `SHIFT_REPORT_LIST_MAX` rows; `*_omitted` counts the rest. The numbers
+  above count every payment, listed or not.
 
 Held orders and orders before the location's Tamal start date are counted like any other: the
 report is the drawer, and their cash is in it. The sales facts leave them out
@@ -39,6 +42,7 @@ from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from tamal_contracts.pos import (
+    SHIFT_REPORT_LIST_MAX,
     AfterClose,
     AfterCloseKind,
     CashMovement,
@@ -312,6 +316,9 @@ def shift_report(
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     if shift.close is not None:
         people.add(shift.close.by)
+    strays = _strays(shift, ours, set(known))
+    after = _after_close(shift, sold, taken, known)
+    into_closed = _paid_into_closed(shift, taken, known)
     return ShiftReport(
         shift=shift,
         location_name=location_name,
@@ -353,7 +360,15 @@ def shift_report(
             for pay in o.payments
             if pay.reversal is None and pay.id not in in_money
         ),
-        stray_payments=_strays(shift, ours, set(known)),
-        after_close=_after_close(shift, sold, taken, known),
-        paid_into_closed=_paid_into_closed(shift, taken, known),
+        stray_payments=strays[:SHIFT_REPORT_LIST_MAX],
+        stray_payments_omitted=_omitted(strays),
+        after_close=after[:SHIFT_REPORT_LIST_MAX],
+        after_close_omitted=_omitted(after),
+        paid_into_closed=into_closed[:SHIFT_REPORT_LIST_MAX],
+        paid_into_closed_omitted=_omitted(into_closed),
     )
+
+
+def _omitted(rows: list[StrayPayment] | list[AfterClose]) -> int:
+    """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
+    return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)
