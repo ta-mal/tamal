@@ -27,9 +27,10 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Annotated, Any
 
 import psycopg
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from psycopg.rows import dict_row
 
+from mermia_api.pos import sales_approvals, sales_rules
 from mermia_api.server_secret import ServerSecrets, UnknownSecretVersion
 from tamal_contracts import identity as i
 from tamal_contracts import pin
@@ -49,7 +50,7 @@ from .pos_device import (
     secret_version_missing,
     token_hash,
 )
-from .session import UserSession
+from .session import UserSession, db_url
 from .writes import audit
 
 log = logging.getLogger(__name__)
@@ -281,6 +282,7 @@ def pair_device(
     response: Response,
     secrets: PosSecrets,
     connect: PairingConnect,
+    tasks: BackgroundTasks,
 ) -> i.PairResponse:
     address = _address(request, secrets)
     token = new_device_token()
@@ -315,6 +317,18 @@ def pair_device(
                 )
             except UnknownSecretVersion:
                 raise secret_version_missing(device) from None
+            # #312: under `autostart` a location's first tablet starts its POS sales counting;
+            # as with a person's move (TM-314), the location's re-count runs after the commit.
+            started = sales_rules.start_on_pairing(
+                cur.connection, device.tenant_id, device.location_id
+            )
+            if started is not None:
+                tasks.add_task(
+                    sales_approvals.finish_cutover_after,
+                    db_url(),
+                    device.tenant_id,
+                    device.location_id,
+                )
     if row["outcome"] != "paired":
         raise _refusal(row["outcome"], row["retry_after"], address, "pair")
     _never_cached(response)
