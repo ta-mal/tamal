@@ -16,7 +16,8 @@ from sales_rig import OWNER, SALES_TODAY, on, paid_order, summary
 
 from mermia_api.pos import cutover_drain, reproject_chunk, sales_approvals
 from mermia_api.pos.reproject_job import Chunk
-from mermia_contracts.rpc import RECOUNTING_RPC_MESSAGE
+from mermia_contracts.rpc import RECOUNTING_FLAG, RECOUNTING_RPC_MESSAGE
+from tamal_contracts.sales_review import days_es
 
 pytestmark = pytest.mark.db
 
@@ -33,6 +34,37 @@ def _days(answer: dict[str, Any]) -> list[dict[str, str]]:
     """The answer's missing_days flags (POS tickets carry no guests: `partial_data` is always
     there, and is not what this file tests)."""
     return [f for f in answer["flags"] if f["code"] == "missing_days"]
+
+
+def _recounting(answer: dict[str, Any]) -> list[str]:
+    """The messages of the answer's `recounting` flags (TM-394)."""
+    return [f["message"] for f in answer["flags"] if f["code"] == RECOUNTING_FLAG]
+
+
+def _recounting_es(day: dt.date) -> str:
+    return (
+        f"Estoy recalculando las ventas {days_es(day, day)} por el cambio de fecha de inicio de "
+        "Tamal; estas cifras pueden cambiar."
+    )
+
+
+@pytest.mark.parametrize(
+    "first, last",
+    [
+        (dt.date(2026, 12, 1), dt.date(2026, 12, 1)),
+        (dt.date(2026, 12, 1), dt.date(2026, 12, 31)),
+        (dt.date(2026, 1, 31), dt.date(2026, 2, 1)),
+        (dt.date(2026, 12, 31), dt.date(2027, 1, 1)),
+    ],
+)
+def test_the_sql_words_the_days_as_the_contract_does(
+    conn: psycopg.Connection[Any], first: dt.date, last: dt.date
+) -> None:
+    """The agent's flag (app.fmt_days_es) and the back office's line
+    (tamal_contracts.sales_review.days_es) name the same days the same way."""
+    row = conn.execute("select app.fmt_days_es(%s, %s)", (first, last)).fetchone()
+    conn.rollback()
+    assert row is not None and row[0] == days_es(first, last)
 
 
 @pytest.fixture(autouse=True)
@@ -102,11 +134,13 @@ def test_a_day_being_re_counted_is_missing_and_the_covered_days_stay_exact(
         assert week["data"]["net_sales"]["raw"] == covered_net, (n, week)
         assert week["data"]["tickets"] == 2 * PER_DAY, (n, week)
         assert _days(week) == _missing(1, 3), (n, week)
+        assert _recounting(week) == [_recounting_es(DAYS[0])], (n, week)  # TM-394
         assert week["meta"]["coverage_pct"] < 100
         assert not day["ok"] and day["error"] == RECOUNTING, (n, day)
 
     after = summary(watcher, rig, DAYS[0], DAYS[2])
     assert _days(after) == [] and after["meta"]["coverage_pct"] == 100
+    assert _recounting(after) == []
     assert after["data"]["tickets"] == 3 * PER_DAY
     alone = summary(watcher, rig, DAYS[0], DAYS[0])
     assert alone["ok"] and alone["data"]["tickets"] == PER_DAY and _days(alone) == []

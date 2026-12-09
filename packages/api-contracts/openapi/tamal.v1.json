@@ -2309,6 +2309,7 @@
         "type": "object"
       },
       "ErrorCode": {
+        "description": "What went wrong, for the app to act on (contract section 2). `too_many_orders` is\ndeprecated since v0.11 (#395): no server answers it, since a move of the Tamal start date\nis never refused for its size; it is removed in the next breaking change of the contract.",
         "enum": [
           "unauthenticated",
           "device_revoked",
@@ -3779,6 +3780,46 @@
             ],
             "description": "The first business date whose POS sales count in reports. Null: none count. Equals `cutover_date` when one is set.",
             "title": "Pos Counts From"
+          },
+          "recounting_es": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.11: what the app shows while the re-count runs, in plain Spanish (`recounting_es()`). Set exactly when `recounting_from` is.",
+            "title": "Recounting Es"
+          },
+          "recounting_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers. Sales totals leave those days out and detail that includes them may still change until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today.",
+            "title": "Recounting From"
+          },
+          "recounting_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.11: the last day still being re-counted, never after the location's business today (later days have no sales yet). Set exactly when `recounting_from` is, and not before it.",
+            "title": "Recounting To"
           },
           "sr_sales_until": {
             "anyOf": [
@@ -13424,7 +13465,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.10.2"
+    "version": "0.11.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -30370,7 +30411,7 @@
         "x-permission": "reports.read"
       },
       "put": {
-        "description": "Before the date the location's Soft Restaurant data counts; from it on, its Tamal sales do. The days it moves are counted again. The same date again changes nothing. Who may: owner, admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
+        "description": "Before the date the location's Soft Restaurant data counts; from it on, its Tamal sales do. The days it moves are counted again; while some are, the answer and later reads name them (`recounting_from` to `recounting_to`, since v0.11) and sales totals leave them out. The mock re-counts right after its answer, which names them. The same date again changes nothing. Who may: owner, admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). Needs the person's own account, not a PIN session.",
         "operationId": "set_cutover",
         "parameters": [
           {
@@ -30453,7 +30494,7 @@
                 }
               }
             },
-            "description": "`sr_sales_on_or_after`: Soft Restaurant sales are loaded on that day or later (see `sr_sales_until`). `held_sales_in_range`: a day that would go back to Soft Restaurant has a held sale; clear it first. `too_many_orders`: the move would re-count too many orders at once; pick a closer date."
+            "description": "`sr_sales_on_or_after`: Soft Restaurant sales are loaded on that day or later (see `sr_sales_until`). `held_sales_in_range`: a day that would go back to Soft Restaurant has a held sale; clear it first. No move is refused for its size (`too_many_orders` is deprecated since v0.11)."
           },
           "422": {
             "content": {

@@ -242,11 +242,31 @@ def dates(conn: Conn, tenant_id: UUID, location_id: UUID) -> Dates:
     )
 
 
+def recounting(conn: Conn, tenant_id: UUID, location_id: UUID) -> tuple[dt.date, dt.date] | None:
+    """The days of the location's pending start-date re-count as they stand now, up to its
+    business today (a move from or to no date runs to business tomorrow, which has no sales
+    yet); None when nothing is left up to today (v0.11, #394)."""
+    # TODO: #407 name only pending days that have POS orders
+    row = conn.execute(
+        """select q.from_date, least(q.to_date, h.today)
+           from public.pos_sales_cutover_pending q
+           cross join (select app.business_today(%(location)s) as today) h
+           where q.tenant_id = %(tenant)s and q.location_id = %(location)s
+             and q.from_date <= h.today""",
+        {"tenant": tenant_id, "location": location_id},
+    ).fetchone()
+    return None if row is None else (row[0], row[1])
+
+
 def cutover(conn: Conn, who: Who, location_id: UUID) -> s.LocationCutover:
     d = dates(conn, who.tenant_id, location_id)
     counts = sales_rules.counting(d.date, d.set_by)
     refusal = sales_rules.set_refusal(who.role, pin=who.pin)
+    days = recounting(conn, who.tenant_id, location_id)
     return s.LocationCutover(
+        recounting_from=None if days is None else days[0],
+        recounting_to=None if days is None else days[1],
+        recounting_es=None if days is None else s.recounting_es(*days),
         location_id=location_id,
         status=counts.status,
         cutover_date=counts.cutover_date,

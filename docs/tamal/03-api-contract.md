@@ -1,6 +1,6 @@
-# 03 - Tamal API contract (v0.10)
+# 03 - Tamal API contract (v0.11)
 
-Date: 2026-12-02. Status: **proposed, v0.10.2** (`API_VERSION` 0.10.2; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.11.0** (`API_VERSION` 0.11.0; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
@@ -23,7 +23,10 @@ orders' payments name (`payment_shifts`), section 5.5; v0.10.1, 2026-12-08: text
 close into the register's next drawer and reversed after that drawer's count stays in that
 drawer's money, section 5.5 rule 3; v0.10.2, 2026-12-08: text only, `cannot_clear_own_hold`
 also covers a hold the caller can't be shown not to have taken part in, with its three Spanish
-lines, and the mock answers the real API's shipped rule, sections 2 and 5.9).
+lines, and the mock answers the real API's shipped rule, sections 2 and 5.9; v0.11, 2026-12-08:
+a location's start date says which days are still being re-counted after a move
+(`recounting_from`, `recounting_to`, `recounting_es`), and `too_many_orders` is deprecated,
+section 5.9).
 The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
@@ -140,7 +143,7 @@ tenant's row answers `404`, not `403`.
 | 409 | `pairing_code_used` | Another device already paired with this code |
 | 409 | `device_id_taken` | This device id is already paired: to another location or restaurant, or still here |
 | 409 | `not_held`, `not_informational` | Nothing to clear or acknowledge on that row now (section 5.9) |
-| 409 | `sr_sales_on_or_after`, `held_sales_in_range`, `too_many_orders` | The Tamal start date cannot move there (section 5.9) |
+| 409 | `sr_sales_on_or_after`, `held_sales_in_range` | The Tamal start date cannot move there (section 5.9). `too_many_orders` is deprecated since v0.11: no server answers it, and it is removed in the next breaking change |
 | 410 | `pairing_code_expired` | The pairing code is too old |
 | 402 | `plan_limit_reached` | The plan's photo captures for the month are used up |
 | 413 | `payload_too_large` | A push over 1 MiB (section 5.2) |
@@ -1419,14 +1422,22 @@ from it on, its Tamal sales do. `GET /v1/sales/cutovers` lists every location's
 count, or null), `first_paired_on`, `sr_sales_until` (the last day with Soft Restaurant sales
 loaded: a new date must come after it), `can_set` with `cannot_set_es`, and `warning_es`.
 `PUT /v1/sales/cutovers/{location_id}` with `{"cutover_date": "2026-12-01"}` sets or moves it,
-`{"cutover_date": null}` removes it; the same date again changes nothing. The days it moves
-are counted again before the answer. It answers `409`:
+`{"cutover_date": null}` removes it; the same date again changes nothing. The date commits
+first; then the days it moves are counted again (seconds for a month of orders; a re-count cut
+short is finished by the hourly job). No move is refused for its size. Since v0.11, while some
+of those days are still being re-counted, every read says which, as the server finds them when
+it answers: `recounting_from` and `recounting_to` (the first and last day, both or neither,
+never after the location's business today) and `recounting_es`, the line the app shows
+("Estamos recalculando las ventas del 1 al 3 de diciembre por el cambio de fecha de inicio. Las
+cifras de esos días pueden cambiar mientras tanto."). The answer to a move names the days it
+hands over, since its re-count runs after the answer; a later read names whatever is left: the
+app shows whatever it gets. Until the re-count is done, sales totals leave those days out, detail that includes them (dishes, payments, cancellations) may still change, and the sales readers flag them
+(`recounting`). It answers `409`:
 
 | `code` | The app says |
 |---|---|
 | `sr_sales_on_or_after` | Ya hay ventas de Soft Restaurant cargadas hasta ese día: elige uno después. |
 | `held_sales_in_range` | Hay ventas en revisión en los días que volverían a Soft Restaurant: revísalas primero. |
-| `too_many_orders` | Ese cambio mueve demasiadas ventas de una vez: elige una fecha más cercana. |
 
 **Who may.** Reading needs `reports.read`. Clearing, acknowledging and setting the date: owner,
 admin, manager (subject to ERMO decision, see docs/decisions/pos-sync.md). A PIN session may
@@ -1499,9 +1510,11 @@ server's answers change.
   `.../lookup` and `POST /v1/devices/pair`, #324) and the push checks pushed PIN sessions
   (#307); only the PIN-session token route (`POST /v1/pos/sessions`) is not built yet.
   Section 5.5 says what the sync endpoints do with the sync numbers.
-- **Held sales and the start date** (since v0.6) are in the contract and the mock only: the
-  real routes come next (#312). The mock's held rows are examples, unknown to
-  `GET /v1/orders/{id}`, and it never answers `too_many_orders`. Approvals ride on
+- **Held sales and the start date** (since v0.6) are in the contract, the mock and, since
+  #349, the real API (#312). The mock's held rows are examples, unknown to
+  `GET /v1/orders/{id}`; its answer to a move names the days it re-counts, and a later read
+  has none left (its re-count is instant, so a client never sees a later read with days left
+  there; the real API's reads name them while its re-count runs). Approvals ride on
   `reports.read` plus the role rule of section 5.9; a permission of their own would need a
   migration (`app.role_permissions` copies the role table).
 - **A device that starts in the middle of a shift** (since v0.9): its snapshot carries the

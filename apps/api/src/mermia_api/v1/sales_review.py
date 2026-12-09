@@ -339,7 +339,6 @@ def set_cutover(
             )
         with _backend(s_):
             read = _set(s_, who, location_id, body.cutover_date)
-        # TODO: #394 say in the answer that the location's days are being re-counted
         tasks.add_task(sales_approvals.finish_cutover_after, db_url(), who.tenant_id, location_id)
         return JSONResponse(read.model_dump(mode="json"))
 

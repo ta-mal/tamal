@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.10.2).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.11.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -811,6 +811,11 @@ export interface DishCostDetail {
   target_food_cost_pct: DecimalString;
 }
 
+/**
+ * What went wrong, for the app to act on (contract section 2). `too_many_orders` is
+ * deprecated since v0.11 (#395): no server answers it, since a move of the Tamal start date
+ * is never refused for its size; it is removed in the next breaking change of the contract.
+ */
 export type ErrorCode =
   | 'unauthenticated'
   | 'device_revoked'
@@ -1208,6 +1213,12 @@ export interface LocationCutover {
   location_id: string;
   /** The first business date whose POS sales count in reports. Null: none count. Equals `cutover_date` when one is set. */
   pos_counts_from: string | null;
+  /** Since v0.11: what the app shows while the re-count runs, in plain Spanish (`recounting_es()`). Set exactly when `recounting_from` is. */
+  recounting_es?: string | null;
+  /** Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers. Sales totals leave those days out and detail that includes them may still change until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today. */
+  recounting_from?: string | null;
+  /** Since v0.11: the last day still being re-counted, never after the location's business today (later days have no sales yet). Set exactly when `recounting_from` is, and not before it. */
+  recounting_to?: string | null;
   /** The last business date with Soft Restaurant sales loaded. A new date must be after it (`409 sr_sales_on_or_after` otherwise). Null: none loaded. */
   sr_sales_until: string | null;
   status: CutoverStatus;

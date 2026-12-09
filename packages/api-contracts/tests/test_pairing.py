@@ -131,7 +131,13 @@ def test_the_contract_is_v0_9() -> None:
 def test_the_contract_is_v0_10() -> None:
     """v0.10 (#377 to #380): a sale is decided when its order first ends, a closed shift lists
     what changed after its close, and a snapshot carries the shifts its payments name."""
-    assert API_VERSION == "0.10.2"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 10, 2)
+
+
+def test_the_contract_is_v0_11() -> None:
+    """v0.11 (#394, #395): a location's start date says which days are still being re-counted,
+    and `too_many_orders` is deprecated."""
+    assert API_VERSION == "0.11.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

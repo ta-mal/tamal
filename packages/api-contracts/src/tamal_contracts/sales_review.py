@@ -310,9 +310,38 @@ class LocationCutover(Model):
         description="What the app shows while it matters, in plain Spanish: set when no "
         "POS sale counts (`not_set`), or when they count from a date nobody chose.",
     )
+    recounting_from: dt.date | None = Field(
+        default=None,
+        description="Since v0.11: the first day still being re-counted after a move of the "
+        "date, as the server finds it when it answers. Sales totals leave those days out and "
+        "detail that includes them may still change until it is done (usually seconds; a "
+        "re-count cut short is finished by the hourly job). Null: nothing left to re-count up "
+        "to the location's business today.",
+    )
+    recounting_to: dt.date | None = Field(
+        default=None,
+        description="Since v0.11: the last day still being re-counted, never after the "
+        "location's business today (later days have no sales yet). Set exactly when "
+        "`recounting_from` is, and not before it.",
+    )
+    recounting_es: SpanishText | None = Field(
+        default=None,
+        description="Since v0.11: what the app shows while the re-count runs, in plain "
+        "Spanish (`recounting_es()`). Set exactly when `recounting_from` is.",
+    )
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
+        if (self.recounting_from is None) != (self.recounting_to is None):
+            raise ValueError("a re-count names its first and last day")
+        if (self.recounting_es is None) != (self.recounting_from is None):
+            raise ValueError("recounting_es is set exactly while a re-count runs")
+        if (
+            self.recounting_from is not None
+            and self.recounting_to is not None
+            and self.recounting_from > self.recounting_to
+        ):
+            raise ValueError("a re-count's first day is not after its last")
         if (self.status is CutoverStatus.set) != (self.cutover_date is not None):
             raise ValueError("cutover_date is set exactly when status is set")
         if self.status is CutoverStatus.set and self.pos_counts_from != self.cutover_date:
@@ -342,6 +371,46 @@ WARNING_FROM_FIRST_PAIRING_ES = (
     "Las ventas de Tamal cuentan desde el día en que se vinculó la primera tableta. Si antes "
     "usabas Soft Restaurant, elige tu fecha de inicio."
 )
+_MONTHS_ES = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+
+
+def days_es(first: dt.date, last: dt.date) -> str:
+    """A span of days in Spanish: "del 1 de diciembre", "del 1 al 3 de diciembre", "del 28 de
+    noviembre al 3 de diciembre"; the years only when they differ. The SQL readers' `recounting`
+    flag words its days the same way (`app.fmt_days_es`)."""
+
+    def day(d: dt.date, year: bool) -> str:
+        return f"{d.day} de {_MONTHS_ES[d.month - 1]}" + (f" de {d.year}" if year else "")
+
+    if first == last:
+        return f"del {day(first, False)}"
+    if (first.year, first.month) == (last.year, last.month):
+        return f"del {first.day} al {day(last, False)}"
+    years = first.year != last.year
+    return f"del {day(first, years)} al {day(last, years)}"
+
+
+def recounting_es(first: dt.date, last: dt.date) -> str:
+    """`LocationCutover.recounting_es` for a re-count of the days from `first` to `last`."""
+    return (
+        f"Estamos recalculando las ventas {days_es(first, last)} por el cambio de fecha de "
+        "inicio. Las cifras de esos días pueden cambiar mientras tanto."
+    )
+
+
 CANNOT_SET_ES = "Solo el dueño o un administrador pueden cambiar la fecha de inicio."
 # Only for option `ownerdate` (a manager may not set the date): under any other answer a
 # manager may, so a refused caller gets ROLE_NOT_ALLOWED_ES instead.

@@ -10,6 +10,8 @@ select * from no_plan();
 
 \set CENTRO '705e8e51-376b-5785-adbb-405eff4e2a22'
 \set POLANCO 'fdda5e3b-6bcd-5c48-a6de-f524be37463e'
+-- TM-394 (20261210090000_sales_recounting_flag.sql): the `recounting` flag after missing_days.
+\set RECOUNT_ES '''Estoy recalculando las ventas del 10 de octubre por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar.'''
 \set TENANT '03299e41-28bd-5779-bcc6-0e5e76580fad'
 \set RECOUNTING '''the period''''s sales are being re-counted'''
 
@@ -76,8 +78,9 @@ select is((select (r #>> '{data,tickets}')::bigint from summary),
           (select tickets from day_sales where business_date = '2026-10-09'),
           'tickets are exactly the covered day''s');
 select is((select r -> 'flags' from summary),
-          jsonb_build_array(app.flag('missing_days', 'Faltan datos de 1 de 2 días del periodo.')),
-          'the day being re-counted is a missing day');
+          jsonb_build_array(app.flag('missing_days', 'Faltan datos de 1 de 2 días del periodo.'),
+                            app.flag('recounting', :RECOUNT_ES)),
+          'the day being re-counted is a missing day, and since TM-394 it is named');
 select is((select r #>> '{meta,coverage_pct}' from summary), '50', 'and coverage says so');
 
 select is(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', '{"from":"2026-10-10","to":"2026-10-10"}', :'CENTRO')) -> 'error',
@@ -89,7 +92,8 @@ select is(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', '{"from":"
 -- the other readers -------------------------------------------------------------------------------
 select is(pg_temp.rpc(:OWNER, format('api.compare_periods(%L, %L, %L, %L)', 'net_sales',
             '{"from":"2026-10-09","to":"2026-10-10"}', '{"from":"2026-10-02","to":"2026-10-03"}', :'CENTRO')) -> 'flags',
-          jsonb_build_array(app.flag('missing_days', 'Faltan datos de algunos días: la comparación es aproximada.')),
+          jsonb_build_array(app.flag('missing_days', 'Faltan datos de algunos días: la comparación es aproximada.'),
+                            app.flag('recounting', :RECOUNT_ES)),
           'compare_periods flags it without calling the day one with no data');
 select is(pg_temp.rpc(:OWNER, format('api.compare_periods(%L, %L, %L, %L)', 'net_sales',
             '{"from":"2026-10-10","to":"2026-10-10"}', '{"from":"2026-10-03","to":"2026-10-03"}', :'CENTRO')) -> 'error',
@@ -101,8 +105,9 @@ select is((select jsonb_agg(x ->> 'name') from by_location, jsonb_array_elements
           '["Polanco"]', 'compare_locations ranks only the location whose day is not being re-counted');
 select is((select r -> 'flags' from by_location),
           jsonb_build_array(app.flag('recounting_locations', 'Estoy recalculando las ventas de: Centro.'),
-                            app.flag('missing_days', 'Faltan datos de 1 de 2 días del periodo.')),
-          'and says Centro is being re-counted, not that it has no data');
+                            app.flag('missing_days', 'Faltan datos de 1 de 2 días del periodo.'),
+                            app.flag('recounting', 'Estoy recalculando las ventas de Centro del 10 de octubre por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar.')),
+          'and says Centro is being re-counted, not that it has no data (since TM-394 with its days)');
 select is(pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L, %L)', 'net_sales', '{"from":"2026-10-10","to":"2026-10-10"}',
             array[:'CENTRO']::uuid[])) -> 'error',
           jsonb_build_object('code', 'no_data', 'message', :RECOUNTING),
@@ -119,7 +124,8 @@ select ok(pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO')) #> '
 -- A closed weekday with sales, being re-counted, is owed: its sales are left out, so it is flagged.
 update public.location set closed_weekdays = '{6}' where id = :'CENTRO';  -- 2026-10-10 is a Saturday
 select is(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', '{"from":"2026-10-09","to":"2026-10-10"}', :'CENTRO')) -> 'flags',
-          jsonb_build_array(app.flag('missing_days', 'Faltan datos de 1 de 2 días del periodo.')),
+          jsonb_build_array(app.flag('missing_days', 'Faltan datos de 1 de 2 días del periodo.'),
+                            app.flag('recounting', :RECOUNT_ES)),
           'a closed day being re-counted is flagged, not dropped silently');
 update public.location set closed_weekdays = '{}' where id = :'CENTRO';
 

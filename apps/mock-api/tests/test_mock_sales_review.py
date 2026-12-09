@@ -167,6 +167,28 @@ def test_setting_moving_and_removing_the_date() -> None:
     assert _cutover().status is s.CutoverStatus.not_set
 
 
+def test_a_move_answers_the_days_it_re_counts() -> None:
+    """v0.11 (#394): the answer to a move names the days still being re-counted when it is
+    built; the mock re-counts right after its answer, so a later read has none left."""
+    first = SR_SALES_UNTIL + dt.timedelta(days=1)
+    answer = s.LocationCutover.model_validate(_set(first.isoformat()).json())
+    # From no date: the date on, named up to business today (later days have no sales yet).
+    assert (answer.recounting_from, answer.recounting_to) == (first, demo.TODAY)
+    assert answer.recounting_es == s.recounting_es(first, demo.TODAY)
+    assert _cutover().recounting_from is None and _cutover().recounting_es is None
+    # The same date again re-counts nothing.
+    assert s.LocationCutover.model_validate(_set(first.isoformat()).json()).recounting_from is None
+    # A move between two dates: from the earlier one to the day before the later one (the held
+    # examples are cleared first, or their day could not go back to SR).
+    for row in _rows():
+        if row.action is s.ReviewAction.clear:
+            path = f"/v1/sales/review/{row.order_id}/clear"
+            client.post(path, json={"change_seq": row.change_seq}, headers=OWNER)
+    later = first + dt.timedelta(days=1)
+    moved = s.LocationCutover.model_validate(_set(later.isoformat()).json())
+    assert (moved.recounting_from, moved.recounting_to) == (first, first)
+
+
 # Held cash shifts (v0.8, #293) ------------------------------------------------------------------
 
 
