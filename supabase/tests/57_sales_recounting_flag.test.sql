@@ -227,8 +227,9 @@ where tenant_id = :'TENANT' and location_id = :'CENTRO' and business_date betwee
 create temp table no_orders as
   select pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :WIDE, :'CENTRO')) as r;
 select is(pg_temp.recounting((select r from no_orders)), '[]', 'no POS order on any pending day: nothing to name');
-select ok((select r -> 'flags' @> '[{"code": "missing_days"}]' from no_orders),
-          'the pending days still count as missing days');
+select is((select r -> 'flags' -> 0 ->> 'message' from no_orders),
+          'Faltan datos de 6 de 8 días del periodo.',
+          'the pending days (Oct 5-10) still count as missing days');
 select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO'))),
           '[]', 'get_data_status adds no flag either');
 -- Several locations: Centro (no order on its pending days) is left out of the names, Polanco is named.

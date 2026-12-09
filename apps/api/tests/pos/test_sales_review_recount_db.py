@@ -63,7 +63,7 @@ def _order_on(review: Review, location: UUID, day: dt.date) -> None:
 
 
 def test_a_read_names_only_the_re_counted_days_that_have_pos_orders(review: Review) -> None:
-    """v0.12.1 (#407): days with no POS order are not named; none at all: no re-count."""
+    """v0.13.1 (#407): days with no POS order are not named; none at all: no re-count."""
     here = review.rig.here
     _leave_pending(review, DAY, SALES_TODAY)
     assert _cutover(review, here).recounting_from is None, "no order on any pending day"
@@ -113,7 +113,7 @@ def test_a_moved_date_answers_at_once_and_its_days_are_re_counted_after(review: 
     read = s.LocationCutover.model_validate(moved.json())
     assert (read.status, read.cutover_date) == (s.CutoverStatus.set, DAY + dt.timedelta(days=1))
     # v0.11 (#394): the answer names the days its re-count (after the answer) goes over.
-    # v0.12.1 (#407): only days with POS orders, from the seed's first order to DAY's.
+    # v0.13.1 (#407): only days with POS orders, from the seed's first order to DAY's.
     first = review.one(
         """select min(business_date) from public.pos_order
            where location_id = %s and business_date between %s and %s""",

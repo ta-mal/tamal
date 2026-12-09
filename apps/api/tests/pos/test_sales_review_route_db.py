@@ -180,7 +180,7 @@ def test_a_location_with_a_date_reads_it_and_an_owner_moves_it(review: Review) -
     )  # fmt: skip
     assert now.sr_sales_until == dt.date(2026, 10, 11) and now.first_paired_on is not None
 
-    for day in (dt.date(2026, 10, 14), dt.date(2026, 10, 18)):  # v0.12.1: the days with POS orders
+    for day in (dt.date(2026, 10, 14), dt.date(2026, 10, 18)):  # v0.13.1: the days with POS orders
         review.admin.execute(
             """insert into public.pos_order (tenant_id, location_id, business_date, folio, channel,
                    opened_at, opened_by, assigned_to, device_id, client_updated_at, change_seq)

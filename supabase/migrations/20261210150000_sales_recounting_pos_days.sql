@@ -12,7 +12,11 @@
 -- how an owner learns that figures may change, speaks only of days where something can change.
 --
 -- The backend's LocationCutover.recounting_from/recounting_to follow the same rule
--- (mermia_api.v1.sales_review_data.recounting, contract v0.12.1).
+-- (mermia_api.v1.sales_review_data.recounting, contract v0.13.1).
+--
+-- TODO: #431 app.sales_no_data and compare_locations' `recounting_locations` (20261209200000) still
+-- count every pending day, so a period whose pending days have no POS order can still answer "being
+-- re-counted"; the days may hold SR sales that are owed, so it needs its own look.
 --
 -- No table, no write: a definer reads pos_order (backend-side RLS needs the permission and the
 -- location), after app.sales_recounting_days has checked the caller's tenant and locations.
