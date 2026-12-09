@@ -189,6 +189,63 @@ def test_junk_cancels_never_push_out_the_cancel_of_a_paid_sale() -> None:
     assert gone.id in {c.order_id for c in report.after_close}
 
 
+def _card_sale(i: int, amount: int, t: float = 10) -> p.Order:
+    """Order `i`: `amount` by card into A at `t` (by the close: in A's money, not its cash)."""
+    pay = payment(i, amount, method="card", t=t, shift_id=A.id)
+    doc = order([line(i, amount)], payments=[pay], id=uid(9, i), folio=f"A-{i:04d}")
+    return edit(doc, 20, status=p.OrderStatus.closed, closed_at=at(20),
+                events=[event(i, "closed", t=20)])  # fmt: skip
+
+
+def test_card_floods_never_push_out_a_row_about_counted_cash() -> None:
+    """Skeptic round 3 of #384: card payments are in the drawer's money but not its expected
+    cash, so junk card sales cancelled after the close, or big card payments refunded after it,
+    cost nothing to the difference and must not out-rank a row about counted cash."""
+
+    def cancelled(i: int) -> p.Order:
+        s = _card_sale(i, 1)
+        return edit(s, 31 + i / 100, status=p.OrderStatus.cancelled,
+                    events=[*s.events, event(1000 + i, "cancelled", t=31 + i / 100)])  # fmt: skip
+
+    cancels = [cancelled(i) for i in range(2 * N)]
+    sale = _counted_sale(0)
+    gone = edit(sale, 900, status=p.OrderStatus.cancelled,
+                events=[*sale.events, event(1900, "cancelled", t=900)])  # fmt: skip
+    report = _report(A, [*cancels, gone], [A])
+    assert gone.id in {c.order_id for c in report.after_close}
+
+    def refunded(s: p.Order) -> p.Order:
+        back = s.payments[0].model_copy(update={"reversal": reversal(40)})
+        return s.model_copy(update={"payments": [back]})
+
+    big = [refunded(_card_sale(i, 900000)) for i in range(N)]
+    real = sale.model_copy(
+        update={"payments": [sale.payments[0].model_copy(update={"reversal": reversal(500)})]}
+    )
+    report = _report(A, [*big, real], [A])
+    refunds = [c.payment_id for c in report.after_close if c.kind is p.AfterCloseKind.refunded]
+    assert real.payments[0].id in refunds
+
+
+def test_hiding_a_cancel_of_counted_cash_costs_as_much_cash_per_junk_row() -> None:
+    """Skeptic round 3 of #384: among rows about counted cash, the biggest counted cash wins,
+    so a cent of cash per junk order does not push out the cancel of a 50.00 cash sale."""
+
+    def junk(i: int) -> p.Order:
+        pay = payment(i, 1, method="cash", t=10, shift_id=A.id)
+        doc = order([line(i, 1)], payments=[pay], id=uid(9, i), folio=f"A-{i:04d}")
+        doc = edit(doc, 20, status=p.OrderStatus.closed, closed_at=at(20),
+                   events=[event(i, "closed", t=20)])  # fmt: skip
+        return edit(doc, 31 + i / 100, status=p.OrderStatus.cancelled,
+                    events=[*doc.events, event(1000 + i, "cancelled", t=31 + i / 100)])  # fmt: skip
+
+    sale = _counted_sale(0)
+    gone = edit(sale, 900, status=p.OrderStatus.cancelled,
+                events=[*sale.events, event(1900, "cancelled", t=900)])  # fmt: skip
+    report = _report(A, [*[junk(i) for i in range(2 * N)], gone], [A])
+    assert gone.id in {c.order_id for c in report.after_close}
+
+
 def test_a_flood_of_small_strays_never_pushes_a_big_one_out() -> None:
     flood = [_paid(i, 1 + i / 100, UNKNOWN) for i in range(N)]
     big = _paid(900, 200, UNKNOWN)

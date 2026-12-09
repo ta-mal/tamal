@@ -30,7 +30,7 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
 - **After the close** (`after_close`): what changed since the cashier counted (#377).
 - **Long lists** (since v0.12, #384): `stray_payments`, `after_close` and `paid_into_closed`
   keep at most `SHIFT_REPORT_LIST_MAX` rows each (`_kept`: in `after_close` the rows that
-  touch the counted money first, the kinds taking turns, biggest first; in the others the
+  touch the counted cash first, the kinds taking turns, biggest first; in the others the
   biggest amounts), still in their own order;
   `*_omitted` counts the rest. The numbers above count every payment, listed or not.
 
@@ -366,7 +366,7 @@ def shift_report(
         # TODO: #416 junk strays cost nothing, so they can push a real one out: page the rest
         stray_payments=_kept(strays, [-(s.amount + s.tip) for s in strays]),
         stray_payments_omitted=_omitted(strays),
-        after_close=_kept(after, _turns(after, _touch_money(after, taken, in_money))),
+        after_close=_kept(after, _turns(after, _counted_cash(after, taken, payments))),
         after_close_omitted=_omitted(after),
         paid_into_closed=_kept(into_closed, [-c.amount for c in into_closed]),
         paid_into_closed_omitted=_omitted(into_closed),
@@ -393,31 +393,47 @@ _ABOUT_AN_ORDER = frozenset(
 )
 
 
-def _touch_money(rows: list[AfterClose], taken: list[Order], in_money: set[UUID]) -> list[bool]:
-    """Which `after_close` rows touch the money this drawer counted (#384, reviews round 2): a
-    refund of a payment in it, and a cancel, reopen or kitchen void of an order with a payment
-    in it. A device can fake those only by putting the payment in this drawer's money, which the
-    expected cash and the difference then show."""
-    paid_here = {o.id for o in taken if any(pay.id in in_money for pay in o.payments)}
-    return [
-        (c.kind is AfterCloseKind.refunded and c.payment_id in in_money)
-        or (c.kind in _ABOUT_AN_ORDER and c.order_id in paid_here)
-        for c in rows
-    ]
+def _counted_cash(
+    rows: list[AfterClose], taken: list[Order], payments: list[Payment]
+) -> list[int | None]:
+    """How much of the cash this drawer counted each `after_close` row touches (#384, reviews
+    rounds 2 and 3), or None: a refund of a cash payment in the drawer's money (its amount and
+    tip), and a cancel, reopen or kitchen void of an order with such payments (their sum). A
+    device can fake one only by adding that much cash to the expected cash, which the difference
+    then shows; a card payment is not in the expected cash, so it never counts here."""
+    cash = {p.id: p.amount + p.tip for p in payments if p.method is PaymentMethod.cash}
+    of_order = {o.id: sum(cash.get(p.id, 0) for p in o.payments) for o in taken}
+    weights: list[int | None] = []
+    for c in rows:
+        if c.kind is AfterCloseKind.refunded:
+            weights.append(cash.get(c.payment_id) if c.payment_id is not None else None)
+        elif c.kind in _ABOUT_AN_ORDER and of_order.get(c.order_id, 0) > 0:
+            weights.append(of_order[c.order_id])
+        else:
+            weights.append(None)
+    return weights
 
 
-def _turns(rows: list[AfterClose], first: list[bool]) -> list[tuple[bool, int, int]]:
-    """Each `after_close` row's rank (#384): the rows that touch the counted money (`first`)
-    before the rest; within each, the kinds take turns, the biggest row of each kind
-    (cancelled, reopened, voided, refunded, paid, closed), then the second biggest of each, and
-    so on. A flood of one kind never pushes a row of another kind out, and no flood a device can
-    make for free pushes out a row about the money this drawer counted."""
+def _turns(rows: list[AfterClose], cash: list[int | None]) -> list[tuple[bool, int, int]]:
+    """Each `after_close` row's rank (#384): the rows that touch the counted cash (`cash` not
+    None) before the rest; within each, the kinds take turns, the biggest row of each kind
+    (cancelled, reopened, voided, refunded, paid, closed: by the counted cash it touches, else
+    its `amount`), then the second biggest of each, and so on. A flood of one kind never pushes a
+    row of another kind out, and hiding a row about the counted cash costs as much cash, per
+    junk row, as that row touches."""
+
+    def size(i: int) -> int:
+        counted = cash[i]
+        return rows[i].amount if counted is None else counted
+
     ranks: list[tuple[bool, int, int]] = [(False, 0, 0)] * len(rows)
-    for tier in (True, False):
+    for first in (True, False):
         for kind, turn in _KIND_TURN.items():
-            mine = [i for i, c in enumerate(rows) if c.kind is kind and first[i] is tier]
-            for place, i in enumerate(sorted(mine, key=lambda i: (-rows[i].amount, i))):
-                ranks[i] = (not tier, place, turn)
+            mine = [
+                i for i, c in enumerate(rows) if c.kind is kind and (cash[i] is not None) is first
+            ]
+            for place, i in enumerate(sorted(mine, key=lambda i: (-size(i), i))):
+                ranks[i] = (not first, place, turn)
     return ranks
 
 

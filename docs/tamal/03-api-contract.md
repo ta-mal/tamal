@@ -1003,13 +1003,15 @@ that took it:
    each list at most 50 rows (`SHIFT_REPORT_LIST_MAX`), still in the list's own order, so a
    tablet that keeps pushing payments into a closed shift or into no shift of the location
    grows neither the answer nor the printed receipt. A device sets every row's time, so the
-   rows kept are not the earliest. In `after_close` the rows that touch the money the drawer
-   counted come first: a refund of a payment in it, and a cancel, reopen or kitchen void of an
-   order with a payment in it. A device can fake those only by adding a payment to that money,
-   which the expected cash and the difference then show; free floods (late payments, each
-   refunded or not, or orders with no payment) never push them out. Within those and within
-   the rest, the kinds take turns: the biggest (`amount`) `cancelled`, `reopened`, `voided`,
-   `refunded`, `paid` and `closed` row, then the second biggest of each, and so on. In the
+   rows kept are not the earliest. In `after_close` the rows that touch the cash the drawer
+   counted come first: a refund of a cash payment in its money, and a cancel, reopen or kitchen
+   void of an order with such cash. A device can fake those only by adding that cash to the
+   expected cash, which the difference then shows; free floods (late payments, each refunded
+   or not, card payments, or orders with no payment) never push them out. Within those and
+   within the rest, the kinds take turns: the biggest `cancelled`, `reopened`, `voided`,
+   `refunded`, `paid` and `closed` row (by the counted cash it touches, else its `amount`),
+   then the second biggest of each, and so on; so hiding a row about counted cash costs as
+   much cash per junk row as that row touches. In the
    other two lists, the biggest amounts (`amount`, plus `tip` for a stray). Ties go to the
    earliest. `stray_payments_omitted`,
    `after_close_omitted` and `paid_into_closed_omitted` count the rows left out (0 when none

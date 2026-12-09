@@ -2683,7 +2683,7 @@ export interface StrayPayment {
  */
 export interface ShiftReport {
   /**
-   * Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. Since v0.12 (#384) at most 50: the rows that touch the counted money first, then the rest, the kinds taking turns in each (`SHIFT_REPORT_LIST_MAX`); `after_close_omitted` counts the rest.
+   * Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. Since v0.12 (#384) at most 50: the rows that touch the counted cash first, then the rest, the kinds taking turns in each (`SHIFT_REPORT_LIST_MAX`); `after_close_omitted` counts the rest.
    * @maxItems 50
    */
   after_close?: AfterClose[];
