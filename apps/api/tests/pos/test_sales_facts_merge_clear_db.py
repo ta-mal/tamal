@@ -1,10 +1,11 @@
 """TM-318 (#318): clearing a merged-away order whose lines the merge did not void.
 
-Once a manager clears it from a `held: merged_into` row, its lines count once, in the order its
-merges end in at the same location (`app.pos_sales_merge_target`, recorded with the clearance);
-test_sales_facts_merge_db.py has the two-tablet case. Here the edges: the target stored only after
-the clearance, a row that showed another flag first, a cancelled order, a chain of merges, a loop,
-and a target at another location (round 3 R3-1). Lines never move without a person's clearance.
+Once a manager clears it from a `held: merged_into` row, its lines count once, in the order the
+row named when that order's sale counts at the same location (`app.pos_sales_merge_target`,
+recorded with the clearance); test_sales_facts_merge_db.py has the two-tablet case. Here the
+edges: the target stored after the clearance or no longer counted, a row that showed another flag
+first, a cancelled order, targets that do not count (a chain, a loop, a held one) and a target at
+another location (round 3 R3-1). Lines never move without a person's clearance.
 """
 
 import datetime as dt
@@ -152,23 +153,52 @@ def test_clearing_a_merge_into_another_locations_order_keeps_the_sale(rig: Rig) 
     assert day_sales(rig, day) == ("ticket", 7300, 1)
 
 
-def test_a_chain_of_merges_moves_the_lines_to_its_end_and_a_loop_keeps_them(rig: Rig) -> None:
+def test_a_target_that_does_not_count_keeps_the_lines(rig: Rig) -> None:
+    """The lines move only to an order whose sale counts: not one merged on (A into B into C,
+    the person is shown B), not a loop, not one held with no ticket (closed owing)."""
     day = DAY + dt.timedelta(days=4)
     one = rig.device()
     cashier = rig.person("cashier")
-    c = paid_order(rig, one, cashier, on(day, 16), 2800, 4500)  # where A's lines end up
+    c = paid_order(rig, one, cashier, on(day, 16), 2800, 4500)
     b = paid_order(rig, one, cashier, on(day, 15), 1000)
     a = paid_order(rig, one, cashier, on(day), 2800, 4500)
     rig.push(one, orders=[c, b, a])
     rig.push(one, orders=[_merged(b, c.id, one, cashier), _merged(a, b.id, one, cashier)])
-    assert gap(rig, a.id) == "held: merged_into"
     _clear(rig, a.id)
-    assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")
-    assert day_sales(rig, day) == ("ticket", 1000 + 7300, 3)  # B's own 1000, C's 7300, A's 0
+    assert _moved(rig, a.id) == (7300, 2, [7300], None)
 
-    x = paid_order(rig, one, cashier, on(day, 17), 500)  # X into Y and Y into X: nowhere to go
+    x = paid_order(rig, one, cashier, on(day, 17), 500)  # X into Y and Y into X
     y = paid_order(rig, one, cashier, on(day, 18), 600)
     rig.push(one, orders=[x, y])
     rig.push(one, orders=[_merged(x, y.id, one, cashier), _merged(y, x.id, one, cashier)])
     _clear(rig, x.id)
     assert _moved(rig, x.id) == (500, 1, [500], None)
+
+    owing = edited(paid_order(rig, one, cashier, on(day, 19), 700), payments=[])
+    rig.push(one, orders=[owing])  # held, never counted: no ticket
+    z = paid_order(rig, one, cashier, on(day, 20), 800)
+    rig.push(one, orders=[z])
+    rig.push(one, orders=[_merged(z, owing.id, one, cashier)])
+    _clear(rig, z.id)
+    assert _moved(rig, z.id) == (800, 1, [800], None)
+
+
+def test_a_target_that_stops_counting_holds_the_order_again(rig: Rig) -> None:
+    """A's lines moved to B; B is reopened: a person decides again, and the lines come back."""
+    day = DAY + dt.timedelta(days=5)
+    one = rig.device()
+    cashier = rig.person("cashier")
+    a = paid_order(rig, one, cashier, on(day), 2800, 4500)
+    b = paid_order(rig, one, cashier, on(day, 15), 2800, 4500)
+    rig.push(one, orders=[a, b])
+    rig.push(one, orders=[_merged(a, b.id, one, cashier)])
+    _clear(rig, a.id)
+    assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")
+
+    reopened = edited(b, status=p.OrderStatus.open, reopen_count=1)  # open, or held: not counted
+    rig.push(one, orders=[reopened])
+    assert gap(rig, a.id) == "stale"
+    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
+    assert _moved(rig, a.id) == (0, 0, [7300], "held: merged_into")  # nothing moves on its own
+    _clear(rig, a.id)
+    assert _moved(rig, a.id) == (7300, 2, [7300], None)  # the lines count in A again
