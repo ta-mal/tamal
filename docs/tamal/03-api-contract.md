@@ -956,9 +956,11 @@ that took it:
    after its `close.at` (the `shift_closed` case of section 5.2: a waiter tablet that has not
    pulled the close yet, or the register itself after another tablet's earlier close) went
    into the register's drawer, so it is money of the shift of the location opened on the
-   named shift's register (`Shift.device_id`) and open then (`opened_at <= created_at`, and
-   no close or `close.at >= created_at`; the latest opened, then the lowest id); with none,
-   it stays money of the closed shift. Either way it is listed: the closed shift's
+   named shift's register (`Shift.device_id`), of a business date from the named shift's to
+   two days after it (#385: the reads look no further, so no two reports count it), and
+   open then (`opened_at <= created_at`, and no close or `close.at >= created_at`); of
+   those, the latest opened, then the lowest id. With none, it stays money of the closed
+   shift. Either way it is listed: the closed shift's
    `after_close` has it (`paid`, with `drawer_shift_id` saying whose money it is), and the
    next shift's `paid_into_closed` has it. When it stays in the closed shift, that shift's
    difference changes by exactly that listed row, and a recount after it has it too. One taken
@@ -1518,8 +1520,10 @@ server's answers change.
   lists it in `after_close`, and no drawer's expected cash takes the refund out.
 - **A payment into a closed shift is placed by its register** (since v0.10, review R2-M1 of
   #377): a payment that names a shift and was taken after its close is money of the shift
-  opened next on that shift's register and open then, else of the closed shift (section 5.5
-  rule 3). It is right when the cash went into that register's drawer, which is where the
+  opened next on that shift's register and open then, of a business date at most two days
+  after the closed shift's (#385), else of the closed shift (section 5.5 rule 3). So a payment
+  taken while the register's open shift has a business date more than two days after the
+  closed shift's stays in the closed shift's money, listed in its `after_close` (#410). It is right when the cash went into that register's drawer, which is where the
   payment's shift points. Cash a tablet carried to another register's drawer is not known,
   and that drawer's count shows it. A cash movement into a shift after its close still counts
   in its expected cash, and is not listed.

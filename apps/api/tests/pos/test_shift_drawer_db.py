@@ -14,6 +14,7 @@ tablet that has not pulled S1's close takes L, 30.00 cash naming S1, at 210, and
   (A 11600 + 1000 tip, L 3000) and the 20.00 cash-in: 217600.
 """
 
+import datetime as dt
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -145,3 +146,79 @@ def test_a_tablet_that_starts_in_the_next_shift_holds_the_late_cash(register: Re
     for field in ("by_method", "tips", "expected_cash", "paid_not_in_sales", "paid_into_closed"):
         assert getattr(tablet, field) == getattr(served, field), field
     assert tablet.expected_cash == FLOAT + 3000
+
+
+LATER = 3 * 1440  # three days, in the rig's minutes
+
+
+def test_cash_taken_three_business_days_after_the_close_is_counted_once(
+    world: tuple[Rig, Pairing],
+) -> None:
+    """#385 (1): the register opens S1d three business days after S1. A waiter tablet still
+    holding S1 takes L there: 30.00 cash naming S1 and 10.00 card naming a shift nobody has,
+    so S1d's report loads L another way (a stray of its business date). S1's report never
+    loads S1d (it looks for the next drawer up to two business days on), so the 30.00 stays in
+    S1's money and listed; S1d's report, which knows S1 through the payment, agrees (before
+    #385 it counted the 30.00 too: the day was 30.00 over)."""
+    day = push_day(*world)
+    rig, centro, who = day.rig, day.centro, day.cashier
+    sent = at(LATER + 300)
+    s1d = day.shift.model_copy(
+        update={
+            "id": uuid4(), "business_date": day.shift.business_date + dt.timedelta(days=3),
+            "opened_at": at(LATER + 205), "status": p.ShiftStatus.open, "close": None,
+            "updated_at": at(LATER + 205), "flags": [], "received": [], "recount": None,
+        }
+    )  # fmt: skip
+    answer = rig.push(centro, shifts=[s1d], sent=sent)
+    assert all(x.code is None for x in answer.results), answer
+    waiter_tablet = rig.device(rig.here)
+    day.tokens[waiter_tablet] = give_token(rig, waiter_tablet)
+    check = uuid4()
+    late = rig.order(
+        waiter_tablet, who, [rig.line(waiter_tablet, check, who, price=4000, t=LATER + 208)],
+        check=check, t=LATER + 208, business_date=s1d.business_date, opened_at=at(LATER + 208),
+    )  # fmt: skip
+    pays = [
+        p.Payment(
+            id=uuid4(), check_id=check, shift_id=shift_id, method=method, amount=amount,
+            created_at=at(LATER + 210), created_by=who, device_id=waiter_tablet,
+        )
+        for shift_id, method, amount in (
+            (day.shift.id, p.PaymentMethod.cash, 3000), (uuid4(), p.PaymentMethod.card, 1000),
+        )
+    ]  # fmt: skip
+    closing = p.OrderEvent(
+        id=uuid4(), kind=p.OrderEventKind.closed, at=at(LATER + 211), by=who,
+        device_id=waiter_tablet,
+    )  # fmt: skip
+    late = edited(
+        late, payments=pays, events=[*late.events, closing], status=p.OrderStatus.closed,
+        closed_at=at(LATER + 211), updated_at=at(LATER + 211),
+    )  # fmt: skip
+    answer = rig.push(waiter_tablet, orders=[late], sent=sent)
+    assert all(x.code is None for x in answer.results), answer
+    s1 = _report(day, centro, day.shift.id)
+    later = _report(day, centro, s1d.id)
+    assert late.id in {s.order_id for s in later.stray_payments}  # S1d's report loaded L
+    cash = [c for c in s1.after_close if c.payment_id == pays[0].id]
+    assert [c.drawer_shift_id for c in cash] == [day.shift.id]
+    assert (s1.expected_cash, s1.difference) == (114600 + 3000, 400 - 3000)
+    assert (later.expected_cash, later.paid_into_closed) == (FLOAT, [])
+    # every peso of cash taken is in exactly one drawer's expected cash
+    total = s1.expected_cash + later.expected_cash
+    assert total == FLOAT + FLOAT + (11600 + 1000) + 3000 + day.cash_in.amount
+    # a tablet that starts in S1d does not take the 30.00 either (the snapshot's bound)
+    got = day.qr.api.get(
+        "/v1/pos/snapshot",
+        params={"location_id": str(rig.here)},
+        headers=auth(day.tokens[waiter_tablet]),
+    )
+    assert got.status_code == 200, got.text
+    snap = PosSnapshot.model_validate(got.json())
+    tablet = shift_report(
+        s1d, snap.open_orders + snap.shift_orders, snap.cash_movements,
+        location_name=later.location_name, names={},
+        shifts=snap.open_shifts + snap.payment_shifts,
+    )  # fmt: skip
+    assert tablet.expected_cash == FLOAT

@@ -2,8 +2,9 @@
 count every sale once, and with the documented exclusion they add up to what the sales facts
 project: every closed order of the location and business date, at its own totals.
 
-Shifts: A on device 0, open from 0 to 30 (closed); B on device 1, open from 20; a shift left
-open for 30 days on device 3. Orders (the sale's shift worked out by hand):
+Shifts: A on device 0, open from 0 to 30 (closed); B on device 1, open from 20; A2 on device 0,
+the register's next drawer, open from 42 (#385); a shift left open for 30 days on device 3.
+Orders (the sale's shift worked out by hand):
 
 1. 200.00: 80.00 cash into A at 10, 120.00 card into B at 50, closed at 51 on device 1 -> B (#377).
 2. 100.00 card into A at 20, closed at 21; the payment is given back at 70, after A's close ->
@@ -23,10 +24,13 @@ open for 30 days on device 3. Orders (the sale's shift worked out by hand):
 10. 30.00 cash into A at 35, after A's count at 30, closed at 36 on device 0 -> A's sale; no
    shift opened on device 0 after A, so the register's drawer is still A's and the cash is in
    A's money (review R2-M1); listed, as its first end after the close is (#383).
+11. 20.00 cash into A at 47 on device 1 (a waiter tablet that has not pulled A's close), closed
+   at 48 on device 1 -> A's sale; A2 was open on A's register then, so the cash is in A2's
+   drawer (review R2-M1, #385); A lists it, A2's `paid_into_closed` too.
 
-Facts: 20000 + 10000 + 25000 + 0 + 20000 + 15000 + 4000 + 5000 + 3000 = 102000 in 9 tickets.
-Reports: A = 10000 + 25000 + 20000 + 5000 + 3000 = 63000 (5), B = 20000 + 0 + 15000 = 35000
-(3), stale 0.
+Facts: 20000 + 10000 + 25000 + 0 + 20000 + 15000 + 4000 + 5000 + 3000 + 2000 = 104000 in 10
+tickets. Reports: A = 10000 + 25000 + 20000 + 5000 + 3000 + 2000 = 65000 (6), B = 20000 + 0 +
+15000 = 35000 (3), A2 0, stale 0.
 """
 
 import datetime as dt
@@ -54,10 +58,11 @@ from tamal_pos_core.shifts import orders_of_open_shifts, payment_shifts
 DEV1, DEV3 = UUID(int=21), UUID(int=23)
 A = shift(1, close=shift_close(30, counted=158000))
 B = shift(2, device_id=DEV1, opened_at=at(20))
+A2 = shift(3, opened_at=at(42))  # device 0, after A's close
 STALE = shift(
     4, device_id=DEV3, opened_at=at(-30 * 86400), business_date=A.business_date - dt.timedelta(30)
 )
-SHIFTS = [A, B, STALE]
+SHIFTS = [A, B, A2, STALE]
 UNKNOWN = uid(8, 99)
 
 
@@ -108,7 +113,10 @@ def _day() -> list[p.Order]:
         payments=[payment(91, 5000, method="cash", t=45, device=1, shift_id=B.id)],
     )  # fmt: skip
     ten = _closed(_o(10, 3000, payment(101, 3000, method="cash", t=35, shift_id=A.id)), 36, 0)
-    return [one, two, three, four, five, six, seven, eight, nine, ten]
+    eleven = _closed(
+        _o(11, 2000, payment(111, 2000, method="cash", t=47, device=1, shift_id=A.id)), 48, 1
+    )
+    return [one, two, three, four, five, six, seven, eight, nine, ten, eleven]
 
 
 def _report(s: p.Shift, orders: list[p.Order], shifts: list[p.Shift]) -> p.ShiftReport:
@@ -118,17 +126,18 @@ def _report(s: p.Shift, orders: list[p.Order], shifts: list[p.Shift]) -> p.Shift
 def test_the_days_shift_reports_plus_the_exclusion_are_the_days_sales_facts() -> None:
     orders = _day()
     facts = [o for o in orders if o.status is p.OrderStatus.closed and counts_as_ticket(o)]
-    assert (sum(o.totals.total for o in facts), len(facts)) == (102000, 9)
+    assert (sum(o.totals.total for o in facts), len(facts)) == (104000, 10)
     reports = {s.id: _report(s, orders, SHIFTS) for s in SHIFTS}
-    a, b, stale = reports[A.id], reports[B.id], reports[STALE.id]
-    assert (a.net_sales, a.orders_closed) == (63000, 5)
+    a, b, a2, stale = reports[A.id], reports[B.id], reports[A2.id], reports[STALE.id]
+    assert (a.net_sales, a.orders_closed) == (65000, 6)
     assert (b.net_sales, b.orders_closed) == (35000, 3)
+    assert (a2.net_sales, a2.orders_closed) == (0, 0)
     assert (stale.net_sales, stale.orders_closed, stale.courtesies) == (0, 0, 0)
     # the one documented exclusion: no shift of Centro was open when it ended
     excluded = [o for o in facts if sale_shift_id(o, SHIFTS) is None]
     assert [o.id for o in excluded] == [uid(9, 7)]
     sold = sum(r.net_sales for r in reports.values())
-    assert sold + sum(o.totals.total for o in excluded) == 102000
+    assert sold + sum(o.totals.total for o in excluded) == 104000
     assert sum(r.orders_closed for r in reports.values()) + len(excluded) == len(facts)
     # each sale is in exactly one report
     for o in facts:
@@ -140,18 +149,24 @@ def test_the_days_shift_reports_plus_the_exclusion_are_the_days_sales_facts() ->
         (p.AfterCloseKind.paid, uid(9, 10)), (p.AfterCloseKind.closed, uid(9, 10)),
         (p.AfterCloseKind.reopened, uid(9, 3)), (p.AfterCloseKind.reopened, uid(9, 9)),
         (p.AfterCloseKind.paid, uid(9, 3)), (p.AfterCloseKind.paid, uid(9, 9)),
+        (p.AfterCloseKind.paid, uid(9, 11)), (p.AfterCloseKind.closed, uid(9, 11)),
         (p.AfterCloseKind.paid, uid(9, 5)), (p.AfterCloseKind.closed, uid(9, 5)),
         (p.AfterCloseKind.refunded, uid(9, 2)),
     ]  # fmt: skip
     # A's cash: 80.00 (1), 200.00 (3), 80.00 (5) and 30.00 (8); the refunded 100.00 was a card;
-    # and 10's 30.00, taken after the count, into the register's drawer, still A's (no next
-    # shift opened on device 0: review R2-M1), and listed; not 9's 50.00, B's drawer took it
+    # and 10's 30.00, taken after the count, into the register's drawer, still A's (A2 opened
+    # on device 0 only at 42: review R2-M1), and listed; not 9's 50.00, B's drawer took it;
+    # not 11's 20.00, taken at 47 into the register's next drawer, A2's
     assert a.expected_cash == 150000 + 8000 + 20000 + 8000 + 3000 + 3000
     assert a.after_close[0].drawer_shift_id == A.id
+    assert a.after_close[6].drawer_shift_id == A2.id
     assert b.expected_cash == 150000 + 5000
-    assert (a.sales_paid_elsewhere, b.paid_not_in_sales) == (
-        5000 + 12000 + 5000,
+    assert a2.expected_cash == 150000 + 2000
+    assert [c.order_id for c in a2.paid_into_closed] == [uid(9, 11)]
+    assert (a.sales_paid_elsewhere, b.paid_not_in_sales, a2.paid_not_in_sales) == (
+        5000 + 12000 + 5000 + 2000,
         5000 + 5000,
+        2000,
     )
     card = p.MethodTotal(method=p.PaymentMethod.card, count=1, amount=10000, tips=0)
     assert card in a.by_method
@@ -159,8 +174,9 @@ def test_the_days_shift_reports_plus_the_exclusion_are_the_days_sales_facts() ->
 
 def test_the_days_expected_cash_is_every_peso_of_cash_taken() -> None:
     """Review R2-M1: the day's drawers together expect the floats, every live cash payment
-    (amount and tip) into a shift of Centro, and the cash movements (none here): orders 9 and
-    10 included, so no peso falls out between a closed shift and the next."""
+    (amount and tip) into a shift of Centro, and the cash movements (none here): orders 9, 10
+    and 11 included, so no peso falls out between a closed shift and the next (#385: 11 goes
+    through the register's next drawer, A2)."""
     orders = _day()
     known = {s.id for s in SHIFTS}
     taken = [
@@ -170,10 +186,10 @@ def test_the_days_expected_cash_is_every_peso_of_cash_taken() -> None:
         if pay.method is p.PaymentMethod.cash and pay.reversal is None and pay.shift_id in known
     ]
     cash = sum(pay.amount + pay.tip for pay in taken)
-    # 80.00 (1), 200.00 (3), 80.00 (5), 30.00 (8), 50.00 (9), 30.00 (10)
-    assert cash == 8000 + 20000 + 8000 + 3000 + 5000 + 3000 == 47000
+    # 80.00 (1), 200.00 (3), 80.00 (5), 30.00 (8), 50.00 (9), 30.00 (10), 20.00 (11)
+    assert cash == 8000 + 20000 + 8000 + 3000 + 5000 + 3000 + 2000 == 49000
     expected = sum(_report(s, orders, SHIFTS).expected_cash for s in SHIFTS)
-    assert expected == sum(s.opening_float for s in SHIFTS) + cash == 497000
+    assert expected == sum(s.opening_float for s in SHIFTS) + cash == 649000
 
 
 def test_a_tablet_that_starts_mid_shift_lists_no_false_stray() -> None:
@@ -192,4 +208,19 @@ def test_a_tablet_that_starts_mid_shift_lists_no_false_stray() -> None:
     assert all(s in server.stray_payments for s in tablet.stray_payments)
     # what the tablet holds of B's sales and money is the server's
     for field in ("by_method", "tips", "expected_cash", "paid_not_in_sales"):
+        assert getattr(tablet, field) == getattr(server, field), field
+
+
+def test_a_tablet_that_starts_in_the_registers_next_drawer_holds_the_late_cash() -> None:
+    """#385 (4): a tablet that starts at 55 on A's register, in A2, holds order 11 (paid into
+    the closed A at 47, while A2 was open) and A, so its expected cash is the server's."""
+    orders = _day()
+    open_orders = [o for o in orders if o.status is p.OrderStatus.open]
+    held = open_orders + orders_of_open_shifts(orders, SHIFTS)  # the server knows them all
+    assert uid(9, 11) in {o.id for o in held}
+    named = payment_shifts(held, SHIFTS)
+    server = _report(A2, orders, SHIFTS)
+    tablet = _report(A2, held, [B, A2, *named])
+    assert tablet.expected_cash == server.expected_cash == 150000 + 2000
+    for field in ("by_method", "tips", "paid_not_in_sales", "paid_into_closed"):
         assert getattr(tablet, field) == getattr(server, field), field
