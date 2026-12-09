@@ -10,6 +10,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-07: `docs/ai-context/` is deprecated (entry below). Its files carry a banner.
 - 2026-12-07: `CLAUDE.md`, `docs/tamal/03-api-contract.md` section 7 and `docs/process/ticket-guide.md` still say "both devs approve contract changes" and "the other dev reviews the same day". They stay in force until both founders agree otherwise.
 - 2026-12-08: the TM-141 contract PR (contract v0.5, pairing by QR, branch `TM-141-qr-pairing-contract`) is ERMO's own contract PR, merged by him under the proposed 2026-12-05 entry after a skeptic review and green CI, with Arturo (p0sin) requested as reviewer.
+- 2026-12-09: the repo moved to `ta-mal/tamal`, as Arturo reported (entry below). Use `-R ta-mal/tamal` in `gh` commands.
 - Next: Arturo answers the two open questions below.
 
 ## Open questions
@@ -27,6 +28,14 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Decides: both founders. Asked: 2026-12-07. Until answered: merge as the 2026-12-03 entry says (ERMO reported it as agreed) and request the other founder as reviewer.
 
 ## Decisions
+
+### 2026-12-09 · The repo moved to the `ta-mal` organization
+
+- Status: active
+- Recorded by: this PR (TM-org-move), by ERMO's agent; Arturo (p0sin) moved the repo and told ERMO, who relayed it in chat on 2026-12-09. Not reviewed by Arturo.
+- Why: Arturo moved the repo from `mermia-tech/tamal` to `ta-mal/tamal`. It is a GitHub transfer: the old name redirects, and issues, PRs and branches came with it.
+- What it means: the repo is `ta-mal/tamal`. Point `origin` at it and pass `-R ta-mal/tamal` to `gh`. Older entries and specs that name `mermia-tech` are history and stay as written.
+- Links: `.claude/skills/pr/SKILL.md`, `README.md` ("Visibility").
 
 ### 2026-12-07 · Decision log in the repo, and the `/pr` skill
 

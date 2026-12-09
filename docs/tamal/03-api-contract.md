@@ -1596,7 +1596,7 @@ way.
   order goes by rule 2; when the shift arrives, the payment decides it by rule 1. Either way
   the sale can leave a report after its count, and `after_close` does not list it. No cash or
   tips move, and the day still counts each sale once. See
-  https://github.com/mermia-tech/tamal/issues/383.
+  https://github.com/ta-mal/tamal/issues/383.
 - **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
   USB webcam until #319 decides another way.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**
