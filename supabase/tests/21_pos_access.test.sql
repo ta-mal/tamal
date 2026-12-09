@@ -6,7 +6,9 @@ begin;
 select * from no_plan();
 
 -- app.role_permissions: the table of tamal_contracts.permissions -------------------------------
-select is(cardinality(app.role_permissions('owner')), 23, 'owner holds the 23 permissions');
+select is(cardinality(app.role_permissions('owner')), 24, 'owner holds the 24 permissions');
+select is((select array_agg(r::text order by r::text) from unnest(enum_range(null::app.member_role)) r where 'sales.review' = any (app.role_permissions(r::text))),
+          array['admin', 'manager', 'owner'], 'sales.review (#344): owner, admin and manager hold it, support does not');
 select is(app.role_permissions('admin'), app.role_permissions('owner'), 'admin holds what the owner holds');
 select is((select array_agg(p order by p) from unnest(app.role_permissions('owner')) p where p <> all (app.role_permissions('manager'))),
           array['finance.read', 'finance.write', 'settings.manage'], 'a manager lacks profit and settings, nothing else');
@@ -42,8 +44,10 @@ select is(pg_temp.eval('{"app_role":"owner"}', $q$app.has_permission('reports.re
 select is(pg_temp.eval('{"app_role":"support"}', $q$app.has_permission('reports.read')$q$), 'true', 'support holds reports.read');
 select is(pg_temp.eval('{"app_role":"support"}', $q$app.has_permission('devices.manage')$q$), 'false', 'support does not manage devices');
 -- TM-265: a PIN session holds its role's permissions less the five that need an account
-select is(app.pin_session_excluded_permissions(), array['staff.manage', 'devices.manage', 'settings.manage', 'finance.read', 'finance.write'],
-          'what a PIN never opens: people, devices, settings and the money of the business');
+select is(app.pin_session_excluded_permissions(), array['staff.manage', 'devices.manage', 'settings.manage', 'finance.read', 'finance.write', 'sales.review'],
+          'what a PIN never opens: people, devices, settings, the money of the business and approving held sales');
+select is(pg_temp.eval('{"app_role":"manager","session":"pin"}', $q$app.has_permission('sales.review')$q$), 'false', 'a manager in by PIN may not review sales (#344)');
+select is(pg_temp.eval('{"app_role":"manager","session":"account"}', $q$app.has_permission('sales.review')$q$), 'true', 'a manager in with their account may');
 select is((select count(*) from unnest(app.pin_session_excluded_permissions()) p where p <> all (app.role_permissions('owner'))), 0::bigint, 'each of them is a permission');
 select is(pg_temp.eval('{"app_role":"owner","session":"account"}', $q$app.has_permission('devices.manage')$q$), 'true', 'an owner in with their account manages devices');
 select is(pg_temp.eval('{"app_role":"owner","session":"pin"}', $q$app.has_permission('devices.manage')$q$), 'false', 'the same owner in by PIN does not');

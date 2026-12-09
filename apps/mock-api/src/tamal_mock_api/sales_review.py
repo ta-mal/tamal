@@ -201,17 +201,29 @@ def _caller(auth: UserAuth) -> _Caller:
         caller = _Caller(role=me.role, pin=me.session is SessionKind.pin)
     else:
         caller = account(token)
-    if P.reports_read not in permissions_of(caller.role):
+    _need(P.reports_read, caller)
+    return caller
+
+
+def _need(permission: P, caller: _Caller) -> None:
+    if permission not in permissions_of(caller.role):
         raise ApiError(
             403,
             ErrorCode.forbidden,
             "Missing the permission for this operation.",
             "No tienes permiso para hacer esto.",
         )
+
+
+def _approver(caller: Annotated[_Caller, Depends(_caller)]) -> _Caller:
+    """The three writes need `sales.review` besides reading (#344); the role rule still decides
+    who of those may do which."""
+    _need(P.sales_review, caller)
     return caller
 
 
 Caller = Annotated[_Caller, Depends(_caller)]
+Approver = Annotated[_Caller, Depends(_approver)]
 
 
 def _refusal(row: _Row, caller: _Caller, action: s.ReviewAction) -> Refusal | None:
@@ -297,7 +309,8 @@ def _location(location_id: UUID | None) -> None:
 
 
 _FORBIDDEN_403 = (
-    "`forbidden`: no `reports.read`, or a PIN session (these need the person's own account). "
+    "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.14: "
+    "support has none), or a PIN session (these need the person's own account). "
     "`role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: "
     "the caller took part in the held order or cash shift, or that can't be ruled out (one "
     "of the three lines of contract 5.9). Who gets which follows ERMO's rule of 2026-12-08 "
@@ -481,12 +494,12 @@ def _decide(
     "shift, or an amount that no device sent and that does not stand comes without a "
     "`reason`; since v0.12 the values that stand need none)." + _ROLE_LINE,
     responses=_REVIEW_ERRORS,
-    **perm(P.reports_read),
+    **perm(P.sales_review),
 )
 def clear_held_sale(
     order_id: UUID,
     body: s.SalesReviewDecision,
-    caller: Caller,
+    caller: Approver,
     idempotency_key: IdempotencyKey = None,
 ) -> s.SalesReviewResult:
     return _decide(order_id, body, caller, s.ReviewAction.clear)
@@ -498,12 +511,12 @@ def clear_held_sale(
     description="Only a `merged_away` row. The list leaves it out until the order changes "
     "again; no sale changes." + _ROLE_LINE,
     responses=_REVIEW_ERRORS,
-    **perm(P.reports_read),
+    **perm(P.sales_review),
 )
 def acknowledge_sales_review(
     order_id: UUID,
     body: s.SalesReviewDecision,
-    caller: Caller,
+    caller: Approver,
     idempotency_key: IdempotencyKey = None,
 ) -> s.SalesReviewResult:
     return _decide(order_id, body, caller, s.ReviewAction.acknowledge)
@@ -538,9 +551,9 @@ def get_cutover(location_id: UUID, caller: Caller) -> s.LocationCutover:
     "leave them out. The mock re-counts right after its answer, which names them. The same "
     "date again changes nothing." + _DATE_LINE,
     responses=_CUTOVER_ERRORS,
-    **perm(P.reports_read),
+    **perm(P.sales_review),
 )
-def set_cutover(location_id: UUID, body: s.CutoverUpdate, caller: Caller) -> s.LocationCutover:
+def set_cutover(location_id: UUID, body: s.CutoverUpdate, caller: Approver) -> s.LocationCutover:
     _location(location_id)
     refuse(caller.set_refusal())
     new, old = body.cutover_date, REVIEW.cutover

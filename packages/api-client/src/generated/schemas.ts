@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.13.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.14.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -370,6 +370,7 @@ export type Permission =
   | 'finance.read'
   | 'finance.write'
   | 'reports.read'
+  | 'sales.review'
   | 'alerts.read';
 /**
  * Lets one paired device check a PIN with no network. Made for that device: it needs the

@@ -419,11 +419,23 @@ def test_a_pin_session_may_not_change_who_can_do_what_or_see_the_money() -> None
     assert manager == set(permissions_of(Role.manager)) - {
         Permission.staff_manage,
         Permission.devices_manage,
+        Permission.sales_review,
     }
     owner = set(pin_session_permissions(Role.owner))
     assert owner == set(Permission) - PIN_SESSION_EXCLUDED_PERMISSIONS
     assert Permission.finance_read not in owner and Permission.settings_manage not in owner
     assert pin_session_permissions(Role.waiter) == permissions_of(Role.waiter)
+
+
+def test_sales_review_is_for_owner_admin_manager_and_needs_an_account() -> None:
+    """#344: clearing a held sale, acknowledging a gap and setting the start date have a
+    permission of their own. Only the roles that may approve hold it; a PIN session never does."""
+    holders = {role for role in Role if Permission.sales_review in ROLE_PERMISSIONS[role]}
+    assert holders == {Role.owner, Role.admin, Role.manager}
+    assert Permission.sales_review in PIN_SESSION_EXCLUDED_PERMISSIONS
+    for role in Role:
+        assert Permission.sales_review not in pin_session_permissions(role)
+    assert Permission.reports_read in ROLE_PERMISSIONS[Role.support]  # support still reads
 
 
 def test_what_v0_4_added_to_the_documents() -> None:

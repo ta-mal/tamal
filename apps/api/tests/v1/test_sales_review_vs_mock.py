@@ -69,9 +69,12 @@ def test_clear_and_acknowledge_refuse_as_the_mock_does(mock: TestClient) -> None
     not_info = mock.post(f"{review}/{HELD}/acknowledge", json={"change_seq": 7}, headers=OWNER)
     assert said(not_info) == ours("not_informational")
     role = mock.post(f"{review}/{HELD}/clear", json={"change_seq": 7}, headers=SUPPORT)
-    assert said(role) == ours("forbidden")
+    # support lacks `sales.review` (#344): the permission answer, before the role rule's
+    assert said(role) == raised(forbidden())
     r = sales_rules.ROLE_NOT_ALLOWED
-    assert said(role) == (403, r.code.value, r.message, r.message_es)
+    assert said(role) != (403, r.code.value, r.message, r.message_es)
+    # the database's own `forbidden` (a role that got past the permission) still says so
+    assert ours("forbidden") == (403, r.code.value, r.message, r.message_es)
 
 
 def shift_ours(code: str, *, counted: bool = True) -> tuple[int, str, str, str]:
@@ -102,7 +105,7 @@ def test_a_shift_clear_refuses_as_the_mock_does_in_the_databases_order(mock: Tes
     )
     assert said(post(12, opening_float=100000, counted_cash=99999)) == shift_ours("reason_needed")
     role = mock.post(clear, json={"change_seq": 12, "shift": picked}, headers=SUPPORT)
-    assert said(role) == ours("forbidden")
+    assert said(role) == raised(forbidden())  # no `sales.review` (#344)
     assert post(12, **picked).status_code == 200
     assert said(post(12, **picked)) == shift_ours("changed")  # the version before not_held
     assert said(post(13, **picked)) == shift_ours("not_held")
@@ -170,6 +173,7 @@ def _operation(spec: dict[str, Any], path: str, method: str) -> tuple[Any, ...]:
         ("/v1/sales/review", "get"),
         ("/v1/sales/review/{order_id}/clear", "post"),
         ("/v1/sales/review/{order_id}/acknowledge", "post"),
+        ("/v1/sales/cutovers/{location_id}", "put"),
     ],
 )
 def test_the_real_api_describes_the_review_as_the_contract(path: str, method: str) -> None:

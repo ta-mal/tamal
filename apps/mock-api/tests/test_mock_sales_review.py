@@ -123,9 +123,26 @@ def test_support_sees_the_list_but_may_not_act() -> None:
         json={"change_seq": held.change_seq},
         headers=support,
     )
-    assert _error(refused, 403) == "role_not_allowed"
+    assert _error(refused, 403) == "forbidden"  # no `sales.review` (#344), before the role rule
     assert not _cutover(support).can_set
-    assert _error(_set("2026-12-01", support), 403) == "role_not_allowed"
+    assert _error(_set("2026-12-01", support), 403) == "forbidden"
+
+
+def test_the_three_writes_need_sales_review_and_the_reads_reports_read() -> None:
+    paths = client.get("/openapi.json").json()["paths"]
+    need = {
+        (path, method): op["x-permission"]
+        for path, item in paths.items()
+        if path.startswith("/v1/sales/")
+        for method, op in item.items()
+    }
+    writes = {
+        ("/v1/sales/review/{order_id}/clear", "post"),
+        ("/v1/sales/review/{order_id}/acknowledge", "post"),
+        ("/v1/sales/cutovers/{location_id}", "put"),
+    }
+    assert {k for k, v in need.items() if v == "sales.review"} == writes
+    assert {v for k, v in need.items() if k not in writes} == {"reports.read"}
 
 
 def test_a_role_without_reports_is_refused() -> None:

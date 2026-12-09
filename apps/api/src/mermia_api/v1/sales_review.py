@@ -170,7 +170,7 @@ def _decide(
     key: str | None,
     action: s.ReviewAction,
 ) -> JSONResponse:
-    s_.require(P.reports_read)
+    s_.require(P.sales_review)
     scope = _scope(s_)
     who = _who(s_)
     refused_action = (
@@ -258,7 +258,7 @@ def _raise_for(code: str) -> None:
     "`mermia_api.pos.sales_rules` (ERMO's decision of 2026-12-08, `ownerdate`).",
     response_model=s.SalesReviewResult,
     responses=_ERRORS,
-    **perm(P.reports_read),
+    **perm(P.sales_review),
 )
 def clear_held_sale(
     order_id: UUID,
@@ -275,7 +275,7 @@ def clear_held_sale(
     description="Only a `merged_away` row. The list leaves it out until the order changes again.",
     response_model=s.SalesReviewResult,
     responses=_ERRORS,
-    **perm(P.reports_read),
+    **perm(P.sales_review),
 )
 def acknowledge_sales_review(
     order_id: UUID,
@@ -317,7 +317,7 @@ def get_cutover(location_id: UUID, s_: UserSession) -> s.LocationCutover:
     "2026-12-08, `ownerdate`).",
     response_model=s.LocationCutover,
     responses=_ERRORS,
-    **perm(P.reports_read),
+    **perm(P.sales_review),
 )
 def set_cutover(
     location_id: UUID, body: s.CutoverUpdate, s_: UserSession, tasks: BackgroundTasks
@@ -325,7 +325,7 @@ def set_cutover(
     """The date, its audit row and the days it moves commit with the request (TM-314); those
     days are re-counted in short chunks after the answer, on a connection of their own, and
     count as missing days until then (the hourly job finishes a re-count that did not)."""
-    s_.require(P.reports_read)
+    s_.require(P.sales_review)
     if location_id not in _scope(s_):
         raise not_found("location")
     who = _who(s_)
