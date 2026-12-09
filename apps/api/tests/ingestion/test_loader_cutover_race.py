@@ -104,3 +104,32 @@ def test_a_rejected_batch_is_not_a_duplicate_so_a_re_send_loads_again(
 
     assert (again.status, again.duplicate) == ("applied", False)
     assert item_net(conn, "2026-10-12") == 65000
+
+
+def test_a_re_count_that_finishes_before_the_re_read_still_rejects_the_batch(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#400: the guard refused (a re-count held the lock), and by the re-read it is done and the
+    row gone: reject with the generic pending issue (a re-send loads), never raise the 55000."""
+    _changes_after_the_check(monkeypatch, lambda c: pending(c, "2026-10-12", "2026-10-20"))
+    first_check = loader._after_cutover  # the wrapper above: it reads for real
+    reads: list[int] = []
+
+    def finished(
+        c: psycopg.Connection[Any], tenant: Any, location: Any, batch: NormalizedBatch
+    ) -> list[Any]:
+        reads.append(1)
+        if len(reads) == 1:
+            return first_check(c, tenant, location, batch)
+        return []  # the re-read after the refusal finds nothing
+
+    monkeypatch.setattr(loader, "_after_cutover", finished)
+
+    r = loader.load(
+        conn, report("12/10/2026", PASTOR), source_id=CENTRO_ITEMS, expected_day=DAY(2026, 10, 12)
+    )
+
+    assert (r.status, [i.code for i in r.issues]) == ("rejected", ["period.cutover_pending"])
+    assert "Vuelve a subirlo" in r.issues[0].message_es
+    assert status(conn, r.batch_id) == "rejected"
+    assert item_net(conn, "2026-10-12") is None
