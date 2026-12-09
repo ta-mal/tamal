@@ -140,7 +140,7 @@ def test_a_move_over_30_busy_days_lets_a_push_in_within_its_wait(
     monkeypatch.setattr(sales_approvals, "MAX_REPROJECT_ORDERS", 100_000, raising=False)
     outcome: list[Any] = []
     move_ended: list[float] = []
-    chunk_sizes: list[int] = []  # orders per committed-or-tried chunk, counted not timed (#419)
+    chunk_sizes: list[int] = []  # orders listed for each chunk, counted not timed (#419)
     real_run_chunk = reproject_chunk.run_chunk
 
     def counting_run_chunk(conn: Any, tenant: UUID, ids: list[UUID], *rest: Any, **kw: Any) -> Any:
