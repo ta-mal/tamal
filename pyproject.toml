@@ -38,7 +38,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["apps", "packages"]
+files = ["apps", "packages", "scripts"]
 # node_modules: the JS packages that share apps/ and packages/ bring Python files of their own.
 exclude = ['/\.venv/', '/node_modules/']
 # Name modules by path so same-named test files in different members do not clash.
@@ -56,10 +56,11 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/pos-core/src",
     "$MYPY_CONFIG_FILE_DIR/packages/pos-core/tests",
     "$MYPY_CONFIG_FILE_DIR/packages/fixtures/src",
+    "$MYPY_CONFIG_FILE_DIR/scripts",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["apps", "packages"]
+testpaths = ["apps", "packages", "scripts"]
 addopts = ["--import-mode=importlib"]
 # Lets the CFDI tests share apps/api/tests/ingestion/_cfdi_builder.py, and the Tamal contract tests
 # share packages/api-contracts/tests/build_vectors.py, and the merge tests share
@@ -72,6 +73,7 @@ pythonpath = [
   "apps/api/tests/v1",
   "packages/api-contracts/tests",
   "packages/pos-core/tests",
+  "scripts",
 ]
 markers = [
   "db: needs the local Supabase database (MERMIA_DB_URL)",
