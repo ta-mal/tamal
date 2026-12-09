@@ -140,6 +140,14 @@ def test_a_move_over_30_busy_days_lets_a_push_in_within_its_wait(
     monkeypatch.setattr(sales_approvals, "MAX_REPROJECT_ORDERS", 100_000, raising=False)
     outcome: list[Any] = []
     move_ended: list[float] = []
+    chunk_sizes: list[int] = []  # orders listed for each chunk, counted not timed (#419)
+    real_run_chunk = reproject_chunk.run_chunk
+
+    def counting_run_chunk(conn: Any, tenant: UUID, ids: list[UUID], *rest: Any, **kw: Any) -> Any:
+        chunk_sizes.append(len(ids))
+        return real_run_chunk(conn, tenant, ids, *rest, **kw)
+
+    monkeypatch.setattr(cutover_drain, "run_chunk", counting_run_chunk, raising=True)
 
     def move() -> None:
         try:
@@ -199,9 +207,12 @@ def test_a_move_over_30_busy_days_lets_a_push_in_within_its_wait(
     assert done.code == "set" and done.reprojection is not None
     assert not done.reprojection.cut  # finished inline
     assert done.reprojection.orders >= len(orders)
-    # one chunk held the lock for a small part of the move, never all of it (relative, so a loaded
-    # machine does not trip it)
-    assert 0 < done.longest_hold_s < moved_in / 4, (done.longest_hold_s, moved_in)
+    # The move ran in many short chunks, never one transaction for all of it. Counted in orders,
+    # not seconds, so a slow runner cannot trip it (#419; a time-boxed chunk only gets smaller).
+    assert sum(chunk_sizes) >= len(orders), chunk_sizes
+    assert len(chunk_sizes) >= 4, chunk_sizes
+    assert max(chunk_sizes) <= len(orders) / 4, chunk_sizes
+    assert done.longest_hold_s > 0, done.longest_hold_s  # a chunk did hold the lock
     assert _pending(rig) is None
     counted = _tickets(rig.conn, rig.tenant, rig.here)
     assert sum(counted.values()) == len(orders) + 1  # and the push's own order
