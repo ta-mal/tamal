@@ -155,10 +155,14 @@ def spend(
 
 
 def age_text(seconds: float) -> str:
-    """The age of a pending move for the log: hours from one hour on, else whole minutes (#412:
-    a `warn_after` under an hour must not read '0 hours')."""
+    """The age of a pending move for the log: hours from one hour on, else whole minutes, and
+    'less than a minute' under 60 s (#412: a `warn_after` under an hour must not read '0 hours';
+    #429: nor '1 minutes' or '0 minutes')."""
+    if seconds < 60:
+        return "less than a minute"
     if seconds < 3600:
-        return f"{int(seconds // 60)} minutes"
+        minutes = int(seconds // 60)
+        return "1 minute" if minutes == 1 else f"{minutes} minutes"
     hours = int(seconds // 3600)
     return f"{hours} hour" if hours == 1 else f"{hours} hours"
 

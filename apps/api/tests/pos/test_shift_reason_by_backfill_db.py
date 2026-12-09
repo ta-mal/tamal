@@ -86,6 +86,29 @@ def test_the_fill_names_who_typed_the_reason_not_who_kept_it(
     assert _backfilled(db_url, shift) == OWNER
 
 
+def test_the_fill_names_the_latest_typist_when_two_clearances_share_a_timestamp(
+    rig: Rig, db_url: str, tablets: tuple[UUID, UUID, UUID, UUID]
+) -> None:
+    """#429: with two typing clearances at the same `ts`, `order by ts desc, id desc` decides:
+    the later (greater, time-ordered) audit id wins, here the manager's."""
+    owner_tablet, other_tablet, cashier, _ = tablets
+    shift = held_open_shift(rig, owner_tablet, other_tablet, cashier)
+    first = clear(rig, shift.id, seq_of(rig, shift.id), OWNER, opening_float=99000,
+                  counted_cash=None, reason=WHY)  # fmt: skip
+    assert first.code == "cleared"
+    hold_again(rig, other_tablet, shift.model_copy(update={"opening_float": 2}))
+    second = clear(rig, shift.id, seq_of(rig, shift.id), MANAGER, opening_float=98000,
+                   counted_cash=None, reason="Otro billete")  # fmt: skip
+    assert second.code == "cleared"
+    same_ts = (
+        "set local session_replication_role = replica",  # the audit log refuses updates
+        "update public.audit_log set ts = '2026-12-01 12:00:00+00' where entity_id = %(id)s"
+        " and action = 'pos_shift.conflict_cleared'",
+    )
+
+    assert _backfilled(db_url, shift.id, same_ts) == MANAGER
+
+
 def test_the_fill_falls_back_to_the_latest_person_when_no_clearance_typed_it(
     rig: Rig, db_url: str, tablets: tuple[UUID, UUID, UUID, UUID]
 ) -> None:

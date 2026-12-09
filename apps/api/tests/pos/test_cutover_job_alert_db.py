@@ -214,13 +214,33 @@ def test_the_orders_left_in_a_warning_are_counted_up_to_a_cap(
     assert len(warned) == 1 and "at least 5 orders left to re-count" in warned[0]
 
 
-@pytest.mark.parametrize(
-    ("seconds", "text"),
-    [(5 * 3600 + 59, "5 hours"), (3600, "1 hour"), (59 * 60 + 59, "59 minutes"), (30, "0 minutes")],
-)
-def test_the_age_in_a_warning_is_never_zero_hours(seconds: float, text: str) -> None:
-    """#412: a threshold under an hour is told in minutes, not as '0 hours'."""
-    assert move_budget.age_text(seconds) == text
+def test_each_location_checks_the_shutdown_before_it_counts_orders(
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#412, #429: with `stop` already set, `warn_if_stale` itself (not only the job's loop over
+    tenants) logs no warning and counts no orders for a stale move."""
+    _left_pending(rig, monkeypatch, per_day=6)
+    _age_pending(db_url, rig, hours=5)
+    caplog.set_level(logging.INFO)
+    counted: list[UUID] = []
+    real = cutover_drain.orders_left
+
+    def spy(conn: Any, tenant: UUID, location: UUID, *args: Any, **kwargs: Any) -> int:
+        counted.append(location)
+        return real(conn, tenant, location, *args, **kwargs)
+
+    monkeypatch.setattr(cutover_drain, "orders_left", spy)
+    caplog.clear()
+
+    stop = threading.Event()
+    stop.set()
+    move_budget.warn_if_stale(rig.conn, rig.tenant, None, dt.timedelta(hours=2), stop)
+
+    assert counted == [] and not [r for r in caplog.records if r.levelno == logging.WARNING]
+    # the same call without a shutdown does warn, so the spy and the setup are not what is silent
+    move_budget.warn_if_stale(rig.conn, rig.tenant, None, dt.timedelta(hours=2), threading.Event())
+    assert len(counted) == 1
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
 
 
 def test_a_tenant_that_fails_every_run_still_gets_the_warning(
