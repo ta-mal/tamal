@@ -171,7 +171,7 @@ def test_a_merged_away_row_is_acknowledged_once_seen(review: Review) -> None:
 
 def test_support_may_not_acknowledge_a_merged_away_row(review: Review) -> None:
     """#436: without `sales.review` the real API refuses `acknowledge` before the role rule: no
-    audit row, and the row stays listed for someone who may."""
+    acknowledgement is logged, and the row stays listed for someone who may."""
     out, seq = review.merged_away()
     support = review.user("support")
     forbidden = (403, "forbidden", "No tienes permiso para hacer esto.")
