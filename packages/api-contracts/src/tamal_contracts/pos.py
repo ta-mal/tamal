@@ -593,6 +593,12 @@ class ShiftResolution(Model):
         "(#368) a later clearance that keeps a value this reason justified, with no new "
         "reason, keeps it.",
     )
+    reason_by: UUID | None = Field(
+        default=None,
+        description="Since v0.13 (#417): the person's account (user id) who wrote `reason`, "
+        "kept with it when a later clearance keeps it; `by` is only the latest person. Null "
+        "exactly when `reason` is null.",
+    )
 
 
 SHIFT_RECEIVED_PER_DEVICE = 2
@@ -752,8 +758,9 @@ of a cash payment in its money; a cancel, reopen or kitchen void of an order wit
 device can fake those only by adding that cash to the expected cash, which the difference
 shows); then the rest. Within each, the kinds take turns (the biggest `cancelled`, `reopened`,
 `voided`, `refunded`, `paid` and `closed` row, by the counted cash it touches, else its
-`amount`; then the second biggest of each, and so on). In the other two lists the biggest
-amounts (`amount`, plus `tip` for a stray). Ties go to the earliest. A tablet that keeps
+`amount`; then the second biggest of each, and so on); an order gives its counted cash only to
+its latest `cancelled`, `reopened` and `voided` row (v0.13, #418). In the other two lists the
+biggest amounts (`amount`, plus `tip` for a stray). Ties go to the earliest. A tablet that keeps
 pushing payments into a closed shift, or into no shift of the location, grows the counts, not
 the answer nor the printed receipt. Every number of the report still counts every payment."""
 Omitted = Annotated[int, Field(strict=True, ge=0)]

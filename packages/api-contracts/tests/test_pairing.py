@@ -17,6 +17,7 @@ from tamal_contracts.identity import (
     PairingCodeLookup,
     PairRequest,
 )
+from tamal_contracts.pos import ShiftResolution
 
 T0 = dt.datetime(2026, 12, 8, 12, tzinfo=dt.UTC)
 LOC = UUID(int=1)
@@ -140,10 +141,15 @@ def test_the_contract_is_v0_11() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 11, 0)
 
 
-def test_the_contract_is_v0_12() -> None:
-    """v0.12 (#384, #368): a shift report's lists have a cap and count the rest, and keeping
-    the values that stand on a held shift needs no new reason."""
-    assert API_VERSION == "0.12.0"
+def test_the_contract_is_v0_13() -> None:
+    """v0.13 (#417): a shift's resolution names who wrote its kept reason (`reason_by`); v0.12
+    (#384, #368) capped a shift report's lists and let a person keep the values that stand."""
+    assert API_VERSION == "0.13.0"
+    resolution = {"at": "2026-12-08T10:00:00Z", "by": str(UUID(int=1)), "opening_float": 1,
+                  "counted_cash": None}  # fmt: skip
+    assert ShiftResolution.model_validate(resolution).reason_by is None
+    typed = {**resolution, "reason": "Faltaba un billete", "reason_by": str(UUID(int=2))}
+    assert ShiftResolution.model_validate(typed).reason_by == UUID(int=2)
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
