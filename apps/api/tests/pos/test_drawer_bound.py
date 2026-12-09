@@ -7,7 +7,7 @@ snapshot, or two shift reports, could again put the same cash in two drawers.
 """
 
 from mermia_api.pos.order_reads import _SHIFT_REPORT
-from mermia_api.pos.sync_read import _DRAWER_ORDERS
+from mermia_api.pos.sync_read import _DRAWER_ORDERS, _PAYMENT_SHIFTS
 from tamal_pos_core.shifts import NEXT_DRAWER_DAYS
 
 
@@ -21,6 +21,10 @@ def test_the_reads_bound_the_next_drawer_as_the_rule_does() -> None:
     assert f"z.business_date between s.business_date and s.business_date + {days}\n" in (
         _SHIFT_REPORT
     )
+    # #408: the next drawer of another register's closed shift (the report's `late` payments,
+    # and the snapshot's `payment_shifts`), as many days after as the rule allows
+    assert f"z.business_date - l.business_date <= {days}\n" in _SHIFT_REPORT
+    assert f"d.business_date - n.business_date <= {days}\n" in _PAYMENT_SHIFTS
     # the shifts open at the same time as the report's: another open drawer that may win
     near = f"z.business_date between s.business_date - {days} and s.business_date + {days})"
     assert near in _SHIFT_REPORT

@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.14)
 
-Date: 2026-12-02. Status: **proposed, v0.14.0** (`API_VERSION` 0.13.0; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.14.0** (`API_VERSION` 0.14.0; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
