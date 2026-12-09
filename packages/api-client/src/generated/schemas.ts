@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.12.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.13.1).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1215,7 +1215,7 @@ export interface LocationCutover {
   pos_counts_from: string | null;
   /** Since v0.11: what the app shows while the re-count runs, in plain Spanish (`recounting_es()`). Set exactly when `recounting_from` is. */
   recounting_es?: string | null;
-  /** Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers; since v0.12.1 only days that have POS orders count, so days before the tablets sold are not named. Sales totals leave the pending days out and detail that includes them may still change until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today. */
+  /** Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers; since v0.13.1 only days that have POS orders count, so days before the tablets sold are not named. Sales totals leave the pending days out and detail that includes them may still change until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today. */
   recounting_from?: string | null;
   /** Since v0.11: the last day still being re-counted, never after the location's business today (later days have no sales yet). Set exactly when `recounting_from` is, and not before it. */
   recounting_to?: string | null;
@@ -1955,6 +1955,8 @@ export interface ShiftResolution {
   opening_float: Centavos;
   /** Why, when the person entered an amount no device sent. Since v0.12 (#368) a later clearance that keeps a value this reason justified, with no new reason, keeps it. */
   reason?: string | null;
+  /** Since v0.13 (#417): the person's account (user id) who wrote `reason`, kept with it when a later clearance keeps it; `by` is only the latest person. Null exactly when `reason` is null. */
+  reason_by?: string | null;
 }
 
 /**

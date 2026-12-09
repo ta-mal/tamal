@@ -1,6 +1,6 @@
-# 03 - Tamal API contract (v0.12)
+# 03 - Tamal API contract (v0.13)
 
-Date: 2026-12-02. Status: **proposed, v0.12.1** (`API_VERSION` 0.12.1; v0.12.1, 2026-12-08 (text
+Date: 2026-12-02. Status: **proposed, v0.13.1** (`API_VERSION` 0.13.1; v0.13.1, 2026-12-08 (text
 only): the days a start-date move names as being re-counted (`recounting_from`, `recounting_to`)
 and the sales readers' `recounting` flag are only those with POS orders, section 5.9; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
@@ -31,7 +31,9 @@ a location's start date says which days are still being re-counted after a move
 section 5.9; v0.12, 2026-12-08: a shift report's `stray_payments`, `after_close` and
 `paid_into_closed` list at most 50 rows each and count the rest (`*_omitted`), section 5.5
 rule 7; keeping the values that stand on a held shift needs no new reason, and section 5.9
-records ERMO's two decided rules, `ownerdate` and `warn`).
+records ERMO's two decided rules, `ownerdate` and `warn`; v0.13, 2026-12-08: a shift's
+`resolution.reason_by` names who wrote the kept reason, section 5.9, and one order's many rows
+of a kind no longer all take its counted cash in `after_close`, section 5.5 rule 7).
 The POS half was drafted
 for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
 reshape as he implements it.
@@ -1013,7 +1015,11 @@ that took it:
    within the rest, the kinds take turns: the biggest `cancelled`, `reopened`, `voided`,
    `refunded`, `paid` and `closed` row (by the counted cash it touches, else its `amount`),
    then the second biggest of each, and so on; so hiding a row about counted cash costs at
-   least as much cash as that row touches (one junk order can give many rows: #418). In the
+   least as much cash as that row touches. One order gives its counted cash to its latest
+   `cancelled`, latest `reopened` and latest `voided` row only (since v0.13, #418); its older
+   rows rank with the rest, so cancelling and reopening one order many times costs that cash
+   once. A cash movement pushed into a closed shift after its count raises `shift_closed`
+   (section 5.2) and stays a line of its own in `cash_movements`. In the
    other two lists, the biggest amounts (`amount`, plus `tip` for a stray). Ties go to the
    earliest. `stray_payments_omitted`,
    `after_close_omitted` and `paid_into_closed_omitted` count the rows left out (0 when none
@@ -1434,7 +1440,11 @@ one a device sent, the one that stands, or enter another one with a `reason`; ot
 `422 validation_error`, as for a count on an open shift or none on a closed one. Since v0.12
 (#368) the values that stand after an earlier clearance (the row's `opening_float` and
 `counted_cash`, the resolution's) count as picked: keeping them needs no new `reason`, and
-the earlier `resolution.reason` stays while a value it justified still stands. `shift` must be null for an order
+the earlier `resolution.reason` stays while a value it justified still stands, and since v0.13
+(#417) `resolution.reason_by` is the person who wrote it (`resolution.by` is only the latest
+person). A value that only the earlier resolution has, taken as picked, stands with no reason
+on record when that resolution had none (a device's pick pushed out of `received` since): the
+audit row says `stands_without_reason`. `shift` must be null for an order
 (`422`). The rest is as for an order: `409 version_conflict`, `409 not_held`, the same `403`s,
 the `Idempotency-Key`, and an audit row with both sides. The answer's `order_id` is the
 shift's id. The decision is stored in the shift's `resolution` and the flag goes; the next
@@ -1453,7 +1463,7 @@ first; then the days it moves are counted again (seconds for a month of orders; 
 short is finished by the hourly job). No move is refused for its size. Since v0.11, while some
 of those days are still being re-counted, every read says which, as the server finds them when
 it answers: `recounting_from` and `recounting_to` (the first and last day that has POS orders, both or neither,
-never after the location's business today; since v0.12.1 days with no order are not named) and `recounting_es`, the line the app shows
+never after the location's business today; since v0.13.1 days with no order are not named) and `recounting_es`, the line the app shows
 ("Estamos recalculando las ventas del 1 al 3 de diciembre por el cambio de fecha de inicio. Las
 cifras de esos días pueden cambiar mientras tanto."). The answer to a move names the days it
 hands over, since its re-count runs after the answer; a later read names whatever is left: the

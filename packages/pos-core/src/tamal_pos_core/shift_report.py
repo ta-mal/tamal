@@ -400,15 +400,28 @@ def _counted_cash(
     rounds 2 and 3), or None: a refund of a cash payment in the drawer's money (its amount and
     tip), and a cancel, reopen or kitchen void of an order with such payments (their sum). A
     device can fake one only by adding that much cash to the expected cash, which the difference
-    then shows; a card payment is not in the expected cash, so it never counts here."""
+    then shows; a card payment is not in the expected cash, so it never counts here. An order's
+    cash goes only to its latest row of each kind (#418), since one order's many rows cost that
+    cash once."""
     cash = {p.id: p.amount + p.tip for p in payments if p.method is PaymentMethod.cash}
-    # TODO: #418 every row of one order gets its whole cash: rank only its latest of each kind
     of_order = {o.id: sum(cash.get(p.id, 0) for p in o.payments) for o in taken}
+    # #418: one order's many rows of a kind cost its cash once, so only its latest row of each
+    # kind (by `at`, then list order) takes the order's cash; its older rows rank with the rest
+    latest: dict[tuple[UUID, AfterCloseKind], int] = {}
+    for i, c in enumerate(rows):
+        if c.kind in _ABOUT_AN_ORDER:
+            key = (c.order_id, c.kind)
+            if key not in latest or rows[latest[key]].at <= c.at:
+                latest[key] = i
     weights: list[int | None] = []
-    for c in rows:
+    for i, c in enumerate(rows):
         if c.kind is AfterCloseKind.refunded:
             weights.append(cash.get(c.payment_id) if c.payment_id is not None else None)
-        elif c.kind in _ABOUT_AN_ORDER and of_order.get(c.order_id, 0) > 0:
+        elif (
+            c.kind in _ABOUT_AN_ORDER
+            and latest[(c.order_id, c.kind)] == i
+            and of_order.get(c.order_id, 0) > 0
+        ):
             weights.append(of_order[c.order_id])
         else:
             weights.append(None)

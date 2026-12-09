@@ -246,7 +246,7 @@ def recounting(conn: Conn, tenant_id: UUID, location_id: UUID) -> tuple[dt.date,
     """The days of the location's pending start-date re-count as they stand now: from the
     first to the last of them that has a POS order, up to its business today (a move from or to
     no date runs to business tomorrow, which has no sales yet); None when no such day is left
-    (v0.11, #394; only days with POS orders since v0.12.1, #407)."""
+    (v0.11, #394; only days with POS orders since v0.13.1, #407)."""
     row = conn.execute(
         """select min(o.business_date), max(o.business_date)
            from public.pos_sales_cutover_pending q

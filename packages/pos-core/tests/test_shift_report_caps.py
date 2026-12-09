@@ -246,6 +246,29 @@ def test_hiding_a_cancel_of_counted_cash_costs_as_much_cash_per_junk_row() -> No
     assert gone.id in {c.order_id for c in report.after_close}
 
 
+def test_one_order_cancelled_and_reopened_many_times_never_pushes_a_real_cancel_out() -> None:
+    """#418: every row of one order used to weigh the order's whole counted cash, so one order
+    with 50.01 of cash, cancelled and reopened 60 times after the close, out-ranked the cancel
+    of a 50.00 sale. Now only an order's latest row of each kind ranks with the counted cash;
+    its older rows rank with the rest."""
+    junk = _counted_sale(1, amount=5001)
+    events = list(junk.events)
+    for i in range(60):
+        events.append(event(2000 + 2 * i, "cancelled", t=31 + i))
+        events.append(event(2001 + 2 * i, "reopened", t=31.5 + i))
+    junk = edit(junk, 200, status=p.OrderStatus.open, events=events)
+    sale = _counted_sale(0)
+    gone = edit(sale, 900, status=p.OrderStatus.cancelled,
+                events=[*sale.events, event(1900, "cancelled", t=900)])  # fmt: skip
+    report = _report(A, [junk, gone], [A])
+    assert len(report.after_close) == MAX
+    assert gone.id in {c.order_id for c in report.after_close}
+    # the junk order's latest cancel and latest reopen are in the first tier: both are listed
+    mine = [c for c in report.after_close if c.order_id == junk.id]
+    assert {c.kind for c in mine} >= {p.AfterCloseKind.cancelled, p.AfterCloseKind.reopened}
+    assert max(c.at for c in mine) == at(31.5 + 59)
+
+
 def test_a_flood_of_small_strays_never_pushes_a_big_one_out() -> None:
     flood = [_paid(i, 1 + i / 100, UNKNOWN) for i in range(N)]
     big = _paid(900, 200, UNKNOWN)
