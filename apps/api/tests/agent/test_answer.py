@@ -4,12 +4,13 @@
 import logging
 import subprocess
 import sys
+from functools import partial
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 
-from mermia_api.agent import answer
+from mermia_api import agent
 from mermia_api.agent.broker import StubBroker
 from mermia_contracts.agent import (
     AgentRequest,
@@ -18,8 +19,10 @@ from mermia_contracts.agent import (
     PendingAction,
     TextMsg,
 )
+from mermia_contracts.db.models import MemberRole
 from mermia_contracts.rpc import NO_ROLE_RPC_MESSAGE, RECOUNTING_RPC_MESSAGE, RpcEnvelope
 
+answer = partial(agent.answer, role=MemberRole.owner)  # the role gate: test_role_gate.py
 UNAVAILABLE = "No pude consultar eso ahora, inténtalo en un momento."
 
 

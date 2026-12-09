@@ -1,15 +1,19 @@
 """#343: a template reply says the POS sales held for review on the answer's days, copying the
 meta's count and money texts, both next to the figures and when the period has no counted sales."""
 
+from functools import partial
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 
-from mermia_api.agent import answer
+from mermia_api import agent
 from mermia_api.agent.templates import held_line, no_data, render
 from mermia_contracts.agent import AgentRequest, AgentResponse, PendingAction, TextMsg
+from mermia_contracts.db.models import MemberRole
 from mermia_contracts.rpc import HeldSales, RpcEnvelope
+
+answer = partial(agent.answer, role=MemberRole.owner)  # the role gate: test_role_gate.py
 
 CENTRO = "705e8e51-376b-5785-adbb-405eff4e2a22"
 
