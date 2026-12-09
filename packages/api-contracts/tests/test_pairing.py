@@ -144,12 +144,23 @@ def test_the_contract_is_v0_11() -> None:
 def test_the_contract_is_v0_13() -> None:
     """v0.13 (#417): a shift's resolution names who wrote its kept reason (`reason_by`); v0.12
     (#384, #368) capped a shift report's lists and let a person keep the values that stand."""
-    assert API_VERSION == "0.14.0"  # 0.14.0: `sales.review` permission for the 5.9 writes
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 13, 1)
     resolution = {"at": "2026-12-08T10:00:00Z", "by": str(UUID(int=1)), "opening_float": 1,
                   "counted_cash": None}  # fmt: skip
     assert ShiftResolution.model_validate(resolution).reason_by is None
     typed = {**resolution, "reason": "Faltaba un billete", "reason_by": str(UUID(int=2))}
     assert ShiftResolution.model_validate(typed).reason_by == UUID(int=2)
+
+
+def test_the_contract_is_v0_14() -> None:
+    """v0.14 (#408): a snapshot's `payment_shifts` also holds the closed shift that is the
+    drawer of a late payment (text and server rule; no field changed)."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 14, 0)
+
+
+def test_the_contract_is_v0_15() -> None:
+    """v0.15 (#344): `sales.review` is the permission of the section 5.9 writes."""
+    assert API_VERSION == "0.15.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

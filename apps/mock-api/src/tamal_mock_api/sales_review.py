@@ -309,7 +309,7 @@ def _location(location_id: UUID | None) -> None:
 
 
 _FORBIDDEN_403 = (
-    "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.14: "
+    "`forbidden`: no `reports.read` (a read) or no `sales.review` (a write, since v0.15:"
     "support has none), or a PIN session (these need the person's own account). "
     "`role_not_allowed`: the role may not do this at this location. `cannot_clear_own_hold`: "
     "the caller took part in the held order or cash shift, or that can't be ruled out (one "

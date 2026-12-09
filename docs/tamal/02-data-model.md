@@ -386,7 +386,7 @@ a person who came in by PIN call the back office. When the backend reads for the
 `authenticated`, it adds the claim `session: "pin"`; a person's own login carries `session:
 "account"`. `app.has_permission` gives the five permissions of
 `PIN_SESSION_EXCLUDED_PERMISSIONS` (`staff.manage`, `devices.manage`, `settings.manage`,
-`finance.read`, `finance.write`, and since contract v0.14 `sales.review`) only when the claim says `account`: a PIN session, a claim that
+`finance.read`, `finance.write`, and since contract v0.15 `sales.review`) only when the claim says `account`: a PIN session, a claim that
 does not say, and any other value do not hold them, whatever the role. So no PIN session reads
 `pos_device`, nor will one read the finance tables that use `require_permission`. A test holds
 the list equal to the contract's.

@@ -16,7 +16,7 @@ Two rules ERMO decided on 2026-12-08 (docs/decisions/pos-sync.md and data-model.
    warning, until a date is set. `from_first_pairing` (the option not taken) stays in the enum,
    since removing it would break a client, but no server answers it.
 
-Since v0.14 (#344) the three writes need the permission `sales.review` (owner, admin, manager;
+Since v0.15 (#344) the three writes need the permission `sales.review` (owner, admin, manager;
 never a PIN session) instead of `reports.read`; the reads still need `reports.read`.
 """
 
