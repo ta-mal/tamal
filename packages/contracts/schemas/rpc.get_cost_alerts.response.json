@@ -130,7 +130,7 @@
     },
     "Meta": {
       "additionalProperties": false,
-      "description": "`period_resolved` is the one range a single-period RPC answered for (null for none, and\nfor compare_periods, which carries both ranges in its data).\n\n`held_sales` (#343) counts the POS sales held for review on the answer's days at the\nlocations it covers: `period_resolved`'s days on the sales readers, one count over both\nperiods of compare_periods, and the period of the no_data answers of get_sales_summary,\ncompare_periods, compare_locations and get_cancellations. Absent when there are none, and\non get_dish_margin, get_cost_alerts and get_data_status. The agent says them next to the\nfigures (\"hay 3 ventas por $1,234.50 en revisión\"); on a no_data answer they are why the\nperiod looks empty.",
+      "description": "`period_resolved` is the one range a single-period RPC answered for (null for none, and\nfor compare_periods, which carries both ranges in its data).\n\n`held_sales` (#343) counts the POS sales held for review on the answer's days at the\nlocations it covers: `period_resolved`'s days on the sales readers, one count over both\nperiods of compare_periods, and the period of the no_data answers of get_sales_summary,\ncompare_periods, compare_locations, get_cancellations, get_top_dishes, get_sales_breakdown\n(except by staff, hour or channel), get_food_cost_pct and get_menu_engineering. Absent when\nthere are none, and\non get_dish_margin, get_cost_alerts and get_data_status. The agent says them next to the\nfigures (\"hay 3 ventas por $1,234.50 en revisión\"); on a no_data answer they are why the\nperiod looks empty.",
       "properties": {
         "as_of": {
           "format": "date-time",
