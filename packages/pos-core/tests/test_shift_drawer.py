@@ -209,3 +209,11 @@ def test_a_next_shift_of_an_earlier_business_date_is_not_the_drawer() -> None:
     late = _late()
     earlier = shift(8, opened_at=at(31), business_date=A.business_date - dt.timedelta(1))
     assert drawer_of(late.payments[0], [A, earlier]) == A.id
+
+
+def test_a_closed_shift_of_the_last_date_there_is_does_not_break_the_rule() -> None:
+    """A tablet can push any business date; the bound takes no date past the last one."""
+    last = dt.date.max
+    end = A.model_copy(update={"business_date": last})
+    pay = _late().payments[0]
+    assert drawer_of(pay, [end, A2.model_copy(update={"business_date": last})]) == A2.id

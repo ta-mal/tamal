@@ -21,3 +21,6 @@ def test_the_reads_bound_the_next_drawer_as_the_rule_does() -> None:
     assert f"z.business_date between s.business_date and s.business_date + {days}\n" in (
         _SHIFT_REPORT
     )
+    # the shifts open at the same time as the report's: another open drawer that may win
+    near = f"z.business_date between s.business_date - {days} and s.business_date + {days})"
+    assert near in _SHIFT_REPORT

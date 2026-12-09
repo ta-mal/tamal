@@ -60,8 +60,9 @@ def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
 NEXT_DRAWER_DAYS: Final = 2
 """How many business days after a closed shift's own the register's next drawer may be (#385).
 The server reads look for it only that far (`order_reads._SHIFT_REPORT` and
-`sync_read._DRAWER_ORDERS`, `between ... - 2 and ...`), so the rule does too: then every read
-that holds the payment puts it in the same drawer, whichever shifts it loaded."""
+`sync_read._DRAWER_ORDERS`, `between ... - 2 and ...`), so the rule does too: then every server
+read that holds the payment puts it in the same drawer. A tablet's own sum can still differ in
+one case (#408)."""
 
 
 def _drawer(payment: Payment, known: dict[UUID, Shift]) -> UUID:
@@ -69,13 +70,13 @@ def _drawer(payment: Payment, known: dict[UUID, Shift]) -> UUID:
     when = payment.created_at
     if named is None or named.close is None or when <= named.close.at:
         return payment.shift_id
-    last = named.business_date + dt.timedelta(days=NEXT_DRAWER_DAYS)
+    bound = dt.timedelta(days=NEXT_DRAWER_DAYS)  # a difference: no date + days to overflow
     then = [
         s
         for s in known.values()
         if s.location_id == named.location_id
         and s.device_id == named.device_id
-        and named.business_date <= s.business_date <= last
+        and dt.timedelta(0) <= s.business_date - named.business_date <= bound
         and s.opened_at <= when
         and (s.close is None or when <= s.close.at)
     ]
