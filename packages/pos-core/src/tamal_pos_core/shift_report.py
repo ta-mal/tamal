@@ -29,8 +29,9 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
   business date that name no shift the caller knows of the location (#292). In no number.
 - **After the close** (`after_close`): what changed since the cashier counted (#377).
 - **Long lists** (since v0.12, #384): `stray_payments`, `after_close` and `paid_into_closed`
-  keep at most `SHIFT_REPORT_LIST_MAX` rows each (`_kept`: in `after_close` the kinds take
-  turns, biggest first; in the others the biggest amounts), still in their own order;
+  keep at most `SHIFT_REPORT_LIST_MAX` rows each (`_kept`: in `after_close` the rows that
+  touch the counted money first, the kinds taking turns, biggest first; in the others the
+  biggest amounts), still in their own order;
   `*_omitted` counts the rest. The numbers above count every payment, listed or not.
 
 Held orders and orders before the location's Tamal start date are counted like any other: the
@@ -362,9 +363,10 @@ def shift_report(
             for pay in o.payments
             if pay.reversal is None and pay.id not in in_money
         ),
+        # TODO: #416 junk strays cost nothing, so they can push a real one out: page the rest
         stray_payments=_kept(strays, [-(s.amount + s.tip) for s in strays]),
         stray_payments_omitted=_omitted(strays),
-        after_close=_kept(after, _turns(after)),
+        after_close=_kept(after, _turns(after, _touch_money(after, taken, in_money))),
         after_close_omitted=_omitted(after),
         paid_into_closed=_kept(into_closed, [-c.amount for c in into_closed]),
         paid_into_closed_omitted=_omitted(into_closed),
@@ -386,16 +388,36 @@ _KIND_TURN = {
 }
 
 
-def _turns(rows: list[AfterClose]) -> list[tuple[int, int]]:
-    """Each `after_close` row's rank (#384): the kinds take turns, the biggest row of each kind
+_ABOUT_AN_ORDER = frozenset(
+    {AfterCloseKind.cancelled, AfterCloseKind.reopened, AfterCloseKind.voided}
+)
+
+
+def _touch_money(rows: list[AfterClose], taken: list[Order], in_money: set[UUID]) -> list[bool]:
+    """Which `after_close` rows touch the money this drawer counted (#384, reviews round 2): a
+    refund of a payment in it, and a cancel, reopen or kitchen void of an order with a payment
+    in it. A device can fake those only by putting the payment in this drawer's money, which the
+    expected cash and the difference then show."""
+    paid_here = {o.id for o in taken if any(pay.id in in_money for pay in o.payments)}
+    return [
+        (c.kind is AfterCloseKind.refunded and c.payment_id in in_money)
+        or (c.kind in _ABOUT_AN_ORDER and c.order_id in paid_here)
+        for c in rows
+    ]
+
+
+def _turns(rows: list[AfterClose], first: list[bool]) -> list[tuple[bool, int, int]]:
+    """Each `after_close` row's rank (#384): the rows that touch the counted money (`first`)
+    before the rest; within each, the kinds take turns, the biggest row of each kind
     (cancelled, reopened, voided, refunded, paid, closed), then the second biggest of each, and
-    so on. A flood of one kind (late payments, or late payments each refunded) never pushes a
-    row of another kind out."""
-    ranks = [(0, 0)] * len(rows)
-    for kind, turn in _KIND_TURN.items():
-        mine = [i for i, c in enumerate(rows) if c.kind is kind]
-        for place, i in enumerate(sorted(mine, key=lambda i: (-rows[i].amount, i))):
-            ranks[i] = (place, turn)
+    so on. A flood of one kind never pushes a row of another kind out, and no flood a device can
+    make for free pushes out a row about the money this drawer counted."""
+    ranks: list[tuple[bool, int, int]] = [(False, 0, 0)] * len(rows)
+    for tier in (True, False):
+        for kind, turn in _KIND_TURN.items():
+            mine = [i for i, c in enumerate(rows) if c.kind is kind and first[i] is tier]
+            for place, i in enumerate(sorted(mine, key=lambda i: (-rows[i].amount, i))):
+                ranks[i] = (not tier, place, turn)
     return ranks
 
 

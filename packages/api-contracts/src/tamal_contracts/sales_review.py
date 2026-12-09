@@ -159,7 +159,7 @@ class SalesReviewItem(Model):
         "account (never a PIN session). Who may (ERMO's decision of 2026-12-08, `ownerdate`, "
         "docs/decisions/pos-sync.md): an owner or admin; a manager acknowledges any "
         "`merged_away` row and clears a hold except one they took part in, one no proven PIN "
-        "is behind, or any while their account has no PIN linked at the location "
+        "is behind, or any while no staff row at the location is linked to their account "
         "(`cannot_clear_own_hold`, contract 5.9); other roles never. The server answers it "
         "per row, so the app greys the button out instead of guessing. Always false when "
         "`action` is null."

@@ -746,13 +746,15 @@ class AfterClose(Model):
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
 list at most this many rows, still in the list's own order; the `*_omitted` count says how many
-more there are. A device sets every row's time, so the rows kept are not the earliest: in
-`after_close` the kinds take turns (the biggest `cancelled`, `reopened`, `voided`, `refunded`,
-`paid` and `closed` row, then the second biggest of each, and so on); in the other two lists the
-biggest amounts (`amount`, plus `tip` for a stray); ties go to the earliest. A tablet that keeps
-pushing payments into a closed shift, or into no shift of the location, grows the counts, not
-the answer nor the printed receipt, and a flood of one kind never hides a row of another kind.
-Every number of the report still counts every payment."""
+more there are. A device sets every row's time and amount, so the rows kept are not the
+earliest. In `after_close` the rows that touch the money the drawer counted come first (a refund
+of a payment in it; a cancel, reopen or kitchen void of an order with a payment in it: a device
+can fake those only by adding to the expected cash); then the rest. Within each, the kinds take
+turns (the biggest `cancelled`, `reopened`, `voided`, `refunded`, `paid` and `closed` row, then
+the second biggest of each, and so on). In the other two lists the biggest amounts (`amount`,
+plus `tip` for a stray). Ties go to the earliest. A tablet that keeps pushing payments into a
+closed shift, or into no shift of the location, grows the counts, not the answer nor the printed
+receipt. Every number of the report still counts every payment."""
 Omitted = Annotated[int, Field(strict=True, ge=0)]
 
 
@@ -843,9 +845,9 @@ class ShiftReport(Model):
         "a payment in the shift's drawer reversed (kept in the money above when it was taken "
         "by the close, as counted); a payment taken after the close into the shift or for one "
         "of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is "
-        "open. Since v0.12 (#384) at most 50, the kinds taking turns (the biggest `amount` of "
-        "each kind first, then the earliest; `SHIFT_REPORT_LIST_MAX`); `after_close_omitted` "
-        "counts the rest.",
+        "open. Since v0.12 (#384) at most 50: the rows that touch the counted money first, "
+        "then the rest, the kinds taking turns in each (`SHIFT_REPORT_LIST_MAX`); "
+        "`after_close_omitted` counts the rest.",
     )
     after_close_omitted: Omitted = Field(
         default=0,

@@ -1629,7 +1629,7 @@ export interface SalesReviewItem {
   /** What a person can do with this row: `clear` for `held`, `acknowledge` for `merged_away`, null for every other reason (no click changes it). */
   action: ReviewAction | null;
   business_date: string;
-  /** Whether the caller may take `action` on this row, from their own account (never a PIN session). Who may (ERMO's decision of 2026-12-08, `ownerdate`, docs/decisions/pos-sync.md): an owner or admin; a manager acknowledges any `merged_away` row and clears a hold except one they took part in, one no proven PIN is behind, or any while their account has no PIN linked at the location (`cannot_clear_own_hold`, contract 5.9); other roles never. The server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
+  /** Whether the caller may take `action` on this row, from their own account (never a PIN session). Who may (ERMO's decision of 2026-12-08, `ownerdate`, docs/decisions/pos-sync.md): an owner or admin; a manager acknowledges any `merged_away` row and clears a hold except one they took part in, one no proven PIN is behind, or any while no staff row at the location is linked to their account (`cannot_clear_own_hold`, contract 5.9); other roles never. The server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
   can_act: boolean;
   /** Why the caller may not, in plain Spanish. Set exactly when `action` is set and `can_act` is false. */
   cannot_act_es?: string | null;
@@ -2683,7 +2683,7 @@ export interface StrayPayment {
  */
 export interface ShiftReport {
   /**
-   * Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. Since v0.12 (#384) at most 50, the kinds taking turns (the biggest `amount` of each kind first, then the earliest; `SHIFT_REPORT_LIST_MAX`); `after_close_omitted` counts the rest.
+   * Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. Since v0.12 (#384) at most 50: the rows that touch the counted money first, then the rest, the kinds taking turns in each (`SHIFT_REPORT_LIST_MAX`); `after_close_omitted` counts the rest.
    * @maxItems 50
    */
   after_close?: AfterClose[];

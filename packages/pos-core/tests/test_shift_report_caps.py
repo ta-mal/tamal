@@ -140,6 +140,55 @@ def test_a_flood_of_refunded_late_payments_never_pushes_a_cancel_out() -> None:
     assert report.expected_cash == 150000  # every late payment was refunded
 
 
+def _counted_sale(n: int, amount: int = 5000) -> p.Order:
+    """Order 900 + n: `amount` cash into A at 10 (by the close: counted), closed at 20."""
+    pay = payment(900 + n, amount, method="cash", t=10, shift_id=A.id)
+    sale = order([line(900 + n, amount)], payments=[pay], id=uid(9, 900 + n),
+                 folio=f"A-{900 + n:04d}")  # fmt: skip
+    return edit(sale, 20, status=p.OrderStatus.closed, closed_at=at(20),
+                events=[event(900 + n, "closed", t=20)])  # fmt: skip
+
+
+def test_big_free_refunds_never_push_out_a_refund_of_counted_cash() -> None:
+    """Reviews round 2 of #384: 53 late payments of 9,000.00, each refunded, cost nothing (in no
+    money) and out-rank by amount; a refund of 50.00 the close counted is still listed, because
+    a row about the counted money comes first."""
+
+    def free(i: int) -> p.Order:
+        late = _paid(i, 31 + i / 100, A.id)
+        pay = late.payments[0].model_copy(update={"amount": 900000, "reversal": reversal(40)})
+        return late.model_copy(update={"payments": [pay]})
+
+    sale = _counted_sale(0)
+    real = sale.model_copy(
+        update={"payments": [sale.payments[0].model_copy(update={"reversal": reversal(500)})]}
+    )
+    report = _report(A, [*[free(i) for i in range(N)], real], [A])
+    refunds = [c.payment_id for c in report.after_close if c.kind is p.AfterCloseKind.refunded]
+    assert real.payments[0].id in refunds
+    # the counted 50.00 stays in A's money (taken by the close); the free ones are in none
+    assert report.expected_cash == 150000 + 5000
+
+
+def test_junk_cancels_never_push_out_the_cancel_of_a_paid_sale() -> None:
+    """A cancel has amount 0, so junk orders (no payment) closed before the close and cancelled
+    right after it would win on time; the cancel of a sale paid into this drawer comes first."""
+
+    def junk(i: int) -> p.Order:
+        doc = order([], id=uid(9, i), folio=f"A-{i:04d}")
+        doc = edit(doc, 20, status=p.OrderStatus.closed, closed_at=at(20),
+                   events=[event(i, "closed", t=20)])  # fmt: skip
+        return edit(doc, 31 + i / 100, status=p.OrderStatus.cancelled,
+                    events=[*doc.events, event(1000 + i, "cancelled", t=31 + i / 100)])  # fmt: skip
+
+    sale = _counted_sale(0)
+    gone = edit(sale, 900, status=p.OrderStatus.cancelled,
+                events=[*sale.events, event(1900, "cancelled", t=900)])  # fmt: skip
+    report = _report(A, [*[junk(i) for i in range(2 * N)], gone], [A])
+    assert len(report.after_close) == MAX
+    assert gone.id in {c.order_id for c in report.after_close}
+
+
 def test_a_flood_of_small_strays_never_pushes_a_big_one_out() -> None:
     flood = [_paid(i, 1 + i / 100, UNKNOWN) for i in range(N)]
     big = _paid(900, 200, UNKNOWN)

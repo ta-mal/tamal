@@ -79,6 +79,7 @@ begin
   if not ((float_sent or float_resolved) and (count_sent or count_resolved)) and reason is null then
     return jsonb_build_object('code', 'reason_needed');
   end if;
+  -- TODO: #417 a kept reason should name who wrote it (resolved_by is the latest person)
   stored := coalesce(reason, case when leans then s.resolved_reason end);
   update public.pos_shift x set
     flags = array_remove(x.flags, 'sync_conflict'), resolved_at = now(), resolved_by = p_user_id,
