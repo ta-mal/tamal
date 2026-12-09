@@ -9,7 +9,6 @@ from pydantic import ValidationError
 
 from tamal_contracts import API_VERSION
 from tamal_contracts.common import ErrorCode
-from tamal_contracts.pos import ShiftResolution
 from tamal_contracts.identity import (
     PAIRING_CODE_PREFIX,
     PAIRING_QR_PREFIX,
@@ -18,6 +17,7 @@ from tamal_contracts.identity import (
     PairingCodeLookup,
     PairRequest,
 )
+from tamal_contracts.pos import ShiftResolution
 
 T0 = dt.datetime(2026, 12, 8, 12, tzinfo=dt.UTC)
 LOC = UUID(int=1)

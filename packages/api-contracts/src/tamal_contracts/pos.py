@@ -759,8 +759,8 @@ device can fake those only by adding that cash to the expected cash, which the d
 shows); then the rest. Within each, the kinds take turns (the biggest `cancelled`, `reopened`,
 `voided`, `refunded`, `paid` and `closed` row, by the counted cash it touches, else its
 `amount`; then the second biggest of each, and so on); an order gives its counted cash only to
-its latest `cancelled`, `reopened` and `voided` row (v0.13, #418). In the other two lists the biggest
-amounts (`amount`, plus `tip` for a stray). Ties go to the earliest. A tablet that keeps
+its latest `cancelled`, `reopened` and `voided` row (v0.13, #418). In the other two lists the
+biggest amounts (`amount`, plus `tip` for a stray). Ties go to the earliest. A tablet that keeps
 pushing payments into a closed shift, or into no shift of the location, grows the counts, not
 the answer nor the printed receipt. Every number of the report still counts every payment."""
 Omitted = Annotated[int, Field(strict=True, ge=0)]

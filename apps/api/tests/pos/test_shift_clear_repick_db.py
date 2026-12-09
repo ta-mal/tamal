@@ -113,17 +113,18 @@ def test_a_value_only_a_pushed_out_device_pick_has_stands_with_no_reason_on_reco
 ) -> None:
     owner_tablet, other_tablet, cashier, _ = tablets
     shift = held_open_shift(rig, owner_tablet, other_tablet, cashier)  # 1,000.00 and 0.01
-    assert clear(rig, shift.id, seq_of(rig, shift.id), opening_float=100000,
+    # the person picks the other tablet's 0.01 (a device pick: no reason)
+    assert clear(rig, shift.id, seq_of(rig, shift.id), opening_float=1,
                  counted_cash=None).code == "cleared"  # fmt: skip
-    # the picked 1,000.00 is no longer what the shift kept and no `received` opening has it:
-    # simulate the push-out by moving the stored opening and the received list off it
+    # that value is no longer in `received` (pushed out since) and the shift is held again:
+    # simulate it by emptying `received` and setting the flag
     rig.conn.execute(
-        "update public.pos_shift set opening_float = 7, flags = flags || array['sync_conflict'], "
+        "update public.pos_shift set flags = flags || array['sync_conflict'], "
         "received = '[]'::jsonb, change_seq = change_seq + 1 where id = %s",
         (shift.id,),
     )
     rig.conn.commit()
-    again = clear(rig, shift.id, seq_of(rig, shift.id), opening_float=100000, counted_cash=None)
+    again = clear(rig, shift.id, seq_of(rig, shift.id), opening_float=1, counted_cash=None)
     assert again.code == "cleared"
     assert (resolution(rig, shift.id).reason, resolution(rig, shift.id).reason_by) == (None, None)
     after = audits(rig, shift.id, "pos_shift.conflict_cleared")[-1][1]
