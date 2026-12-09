@@ -19,6 +19,7 @@ from mermia_contracts.rpc import (
     ComparePeriodsData,
     DataStatusData,
     FoodCostData,
+    HeldSales,
     RpcEnvelope,
     SalesBreakdownData,
     SalesSummaryData,
@@ -63,10 +64,37 @@ def render(
     data = RPC_DATA[rpc].validate_python(envelope.data)
     lines = _RENDERERS[rpc](data, args, locations)
     lines += [flag.message for flag in envelope.flags if flag.message]
+    if envelope.meta.held_sales is not None:
+        lines.append(held_line(envelope.meta.held_sales))
     return TextMsg(kind="text", text="\n".join(lines))
 
 
-def no_data(rpc: str, args: dict[str, Any]) -> TextMsg:
+def held_line(held: HeldSales) -> str:
+    """#343: the POS sales held for review on the answer's days, as the meta counts them. Copies
+    the meta's count and money texts; never adds them to a figure (part may be in it already).
+    `counted` is what the sales were worth before the held change, so it may exceed `amount` (a
+    discount or void without permission); a reviewer may also reject the change."""
+    one = held.count == 1
+    sales = f"{held.count} venta{'' if one else 's'} en revisión"
+    them = "la" if one else "las"
+    if held.counted.raw == 0:
+        return f"Hay {sales} por {held.amount.text} que no cuento mientras alguien {them} revisa."
+    return (
+        f"Hay {sales} ({held.amount.text} según la tableta); mientras alguien {them} revisa, "
+        f"cuento {held.counted.text}, lo que valía{'' if one else 'n'} antes del cambio."
+    )
+
+
+def no_data(rpc: str, args: dict[str, Any], held: HeldSales | None = None) -> TextMsg:
+    """The reply to a no_data error; with the held POS sales of the period when the meta has
+    some (#343): they may be why the period looks empty."""
+    reply = _no_data(rpc, args)
+    if held is None:
+        return reply
+    return TextMsg(kind="text", text=f"{reply.text}\n{held_line(held)}")
+
+
+def _no_data(rpc: str, args: dict[str, Any]) -> TextMsg:
     if rpc == "compare_periods":
         return TextMsg(kind="text", text="No tengo datos completos para comparar esas semanas.")
     if "period" not in args:
