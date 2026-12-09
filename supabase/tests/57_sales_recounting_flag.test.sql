@@ -145,6 +145,49 @@ select is(pg_temp.rpc(:OTHER_TENANT, format('app.sales_recounting_flag(array[%L,
             :'CENTRO', :'POLANCO', '2026-10-01', '2026-10-31')),
           '[]', 'another tenant passing El Güero''s location ids gets nothing');
 
+-- TM-403: get_sales_summary also names the days of the PREVIOUS period being re-counted ------------
+\set PRIOR_TAIL ' por el cambio de fecha de inicio de Tamal; la comparación puede cambiar.'
+\set CUR '''{"from":"2026-10-07","to":"2026-10-09"}'''
+-- Only the previous period (Oct 4-6) has days being re-counted: the current one is complete, so the
+-- owner reads previous_partial and which days, not only that the comparison is approximate.
+update public.pos_sales_cutover_pending set from_date = '2026-10-04', to_date = '2026-10-05'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+create temp table prior_only as
+  select pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :CUR, :'CENTRO')) as r;
+select is((select jsonb_agg(f ->> 'code') from prior_only, jsonb_array_elements(r -> 'flags') f),
+          '["previous_partial", "recounting"]'::jsonb,
+          'previous period re-counted, current complete: previous_partial then recounting, no missing_days');
+select is((select r -> 'flags' -> 1 ->> 'message' from prior_only),
+          'En el periodo anterior estoy recalculando las ventas del 4 al 5 de octubre' || :'PRIOR_TAIL',
+          'the line says it is the previous period and which days');
+-- Both periods: the current period's line keeps its own words and comes last.
+update public.pos_sales_cutover_pending set from_date = '2026-10-05', to_date = '2026-10-08'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :CUR, :'CENTRO'))),
+          jsonb_build_array('En el periodo anterior estoy recalculando las ventas del 5 al 6 de octubre' || :'PRIOR_TAIL',
+                            'Estoy recalculando las ventas del 7 al 8 de octubre' || :'TAIL'),
+          'both periods: one line each, with its own days');
+-- Several locations: the previous period's line names each location.
+insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
+values (:'TENANT', :'POLANCO', '2026-10-04', '2026-10-04');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L)', :CUR)))
+            -> 0 #>> '{}',
+          'En el periodo anterior estoy recalculando las ventas de Centro del 5 al 6 de octubre, de Polanco del 4 de octubre'
+            || :'PRIOR_TAIL',
+          'several locations: each named with its own days in the previous period');
+delete from public.pos_sales_cutover_pending where tenant_id = :'TENANT' and location_id = :'POLANCO';
+-- A previous period with no re-count says nothing new (the current one's line is unchanged).
+update public.pos_sales_cutover_pending set from_date = '2026-10-08', to_date = '2026-10-08'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :CUR, :'CENTRO'))),
+          jsonb_build_array('Estoy recalculando las ventas del 8 de octubre' || :'TAIL'),
+          'only the current period re-counted: no previous-period line');
+-- A caller who cannot see the location is not told about its days.
+update public.pos_sales_cutover_pending set from_date = '2026-10-04', to_date = '2026-10-05'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+select is(pg_temp.recounting(pg_temp.rpc(:POLANCO_MGR, format('api.get_sales_summary(%L)', :CUR))),
+          '[]', 'a member who cannot see Centro gets no previous-period line either');
+
 -- Once the re-count is done, no flag.
 delete from public.pos_sales_cutover_pending where tenant_id = :'TENANT' and location_id = :'CENTRO';
 select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :DAYS, :'CENTRO'))),
