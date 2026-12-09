@@ -570,9 +570,12 @@ sign-in has no role at all. The agent matches on it; test_rpc_db_forbidden.py pi
 RECOUNTING_FLAG: Final = "recounting"
 """The code of the flag a sales reader adds after `missing_days` when some of those days are being
 re-counted after a move of a location's Tamal start date (TM-394, migration 20261210090000). Its
-message is es-MX and names the days ("Estoy recalculando las ventas del 10 al 12 de octubre por el
-cambio de fecha de inicio de Tamal; estas cifras pueden cambiar."), with the locations when the
-answer covers several; the agent shows it as it shows every flag."""
+message is es-MX and names the days that have POS orders ("Estoy recalculando las ventas del 10 al
+12 de octubre por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar."), with the
+locations when the answer covers several; the agent shows it as it shows every flag. A second one
+follows `previous_partial` in get_sales_summary when days of the previous period are being
+re-counted ("En el periodo anterior estoy recalculando ...; la comparación puede cambiar.", TM-403);
+compare_periods gives one per period. The current period's own flag comes last."""
 
 RECOUNTING_RPC_MESSAGE: Final = "the period's sales are being re-counted"
 """The message of a no_data error when the period's only days with sales are being re-counted after

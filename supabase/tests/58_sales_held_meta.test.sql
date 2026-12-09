@@ -167,6 +167,38 @@ select is(pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => 
 select ok(not (pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', :TODAY, 'units', :'POLANCO')) -> 'meta' ? 'held_sales'),
           'a no_data answer with no held sale on its days has no key');
 
+-- #426 (1): a breakdown by staff, hour or channel with no ticket data keeps its own no_data answer, with
+-- no held_sales, even though a held sale sits on the day (C-0007 above).
+create temp table no_ticket_data as
+  select d.dim, pg_temp.rpc(:OWNER, format('api.get_sales_breakdown(%L, %L, %L)', :TODAY, d.dim, :'CENTRO')) as r
+  from unnest(array['staff', 'hour', 'channel']) as d(dim);
+select is((select string_agg(dim || ': ' || (r #>> '{error,code}') || ' / ' || (r #>> '{error,message}'), '; ' order by dim)
+           from no_ticket_data),
+          'channel: no_data / The source has no ticket data to break sales down by channel; '
+          'hour: no_data / The source has no ticket data to break sales down by hour; '
+          'staff: no_data / The source has no ticket data to break sales down by staff',
+          'by staff, hour or channel: the source-has-no-ticket-data no_data, as before');
+select is((select count(*) from no_ticket_data where coalesce(r -> 'meta' ? 'held_sales', false)), 0::bigint,
+          'and none of them carries held_sales');
+
+-- #426 (2): a day being re-counted answers the re-count message on the four readers, not "no data" ------
+insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
+values (:'TENANT', :'CENTRO', '2026-10-12', '2026-10-12');
+create temp table recounted_today as
+  select pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', :TODAY, 'units', :'CENTRO')) as dishes,
+         pg_temp.rpc(:OWNER, format('api.get_sales_breakdown(%L, %L, %L)', :TODAY, 'category', :'CENTRO')) as breakdown,
+         pg_temp.rpc(:OWNER, format('api.get_food_cost_pct(%L, %L)', :TODAY, :'CENTRO')) as food_cost,
+         pg_temp.rpc(:OWNER, format('api.get_menu_engineering(%L, %L)', :TODAY, :'CENTRO')) as engineering;
+select is((select dishes #>> '{error,code}' || '/' || (dishes #>> '{error,message}') from recounted_today),
+          'no_data/the period''s sales are being re-counted', 'get_top_dishes answers the re-count message');
+select is((select breakdown #>> '{error,code}' || '/' || (breakdown #>> '{error,message}') from recounted_today),
+          'no_data/the period''s sales are being re-counted', 'get_sales_breakdown answers the re-count message');
+select is((select food_cost #>> '{error,code}' || '/' || (food_cost #>> '{error,message}') from recounted_today),
+          'no_data/the period''s sales are being re-counted', 'get_food_cost_pct answers the re-count message');
+select is((select engineering #>> '{error,code}' || '/' || (engineering #>> '{error,message}') from recounted_today),
+          'no_data/the period''s sales are being re-counted', 'get_menu_engineering answers the re-count message');
+delete from public.pos_sales_cutover_pending where tenant_id = :'TENANT' and location_id = :'CENTRO';
+
 -- Who sees what ------------------------------------------------------------------------------------------
 select is(pg_temp.rpc(:POLANCO_MGR, format('api.get_sales_summary(%L)', :DAYS)) #> '{meta,held_sales}',
           jsonb_build_object('count', 1, 'amount', app.money(2000), 'counted', app.money(0)),

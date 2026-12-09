@@ -143,7 +143,7 @@ def test_the_contract_is_v0_11() -> None:
 def test_the_contract_is_v0_12() -> None:
     """v0.12 (#384, #368): a shift report's lists have a cap and count the rest, and keeping
     the values that stand on a held shift needs no new reason."""
-    assert API_VERSION == "0.12.0"
+    assert API_VERSION == "0.12.1"  # 0.12.1: text only, only days with POS orders are re-counted
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.12)
 
-Date: 2026-12-02. Status: **proposed, v0.12.0** (`API_VERSION` 0.12.0; v0.5, 2026-12-08: a device
+Date: 2026-12-02. Status: **proposed, v0.12.1** (`API_VERSION` 0.12.1; v0.12.1, 2026-12-08 (text
+only): the days a start-date move names as being re-counted (`recounting_from`, `recounting_to`)
+and the sales readers' `recounting` flag are only those with POS orders, section 5.9; v0.5, 2026-12-08: a device
 pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
 POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
 pairing proves it is the first device with a retry secret, and the pairing models refuse a
@@ -1450,8 +1452,8 @@ loaded: a new date must come after it), `can_set` with `cannot_set_es`, and `war
 first; then the days it moves are counted again (seconds for a month of orders; a re-count cut
 short is finished by the hourly job). No move is refused for its size. Since v0.11, while some
 of those days are still being re-counted, every read says which, as the server finds them when
-it answers: `recounting_from` and `recounting_to` (the first and last day, both or neither,
-never after the location's business today) and `recounting_es`, the line the app shows
+it answers: `recounting_from` and `recounting_to` (the first and last day that has POS orders, both or neither,
+never after the location's business today; since v0.12.1 days with no order are not named) and `recounting_es`, the line the app shows
 ("Estamos recalculando las ventas del 1 al 3 de diciembre por el cambio de fecha de inicio. Las
 cifras de esos días pueden cambiar mientras tanto."). The answer to a move names the days it
 hands over, since its re-count runs after the answer; a later read names whatever is left: the
