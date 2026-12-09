@@ -7,8 +7,10 @@ the reports until something re-projects it. This job does, for every tenant:
 - First it carries on the re-count of any move of a location's Tamal start date that a crash, a
   failed chunk or a busy cut-over lock left pending (`cutover_drain`, TM-314), in the same short
   chunks, at most `max_move_chunks` a location per run (#393: one huge move must not hold up
-  every other tenant's run; the rest waits for the next run); those orders are listed as
-  `cut-over pending` until then, and the readers count their days as missing.
+  every other tenant's run); those orders are listed as `cut-over pending` until then, and the
+  readers count their days as missing. After every tenant's turn the run spends up to
+  `MOVE_BUDGET_S` more on the moves still pending (#399, `move_budget`), and logs a WARNING for a
+  move pending in more than `WARN_AFTER_RUNS` runs in a row, with its orders left.
 - It reads the reconcile (`sales_reproject.gaps`) and keeps the rows a re-project can change:
   `refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `missing` and `stale`. It leaves
   `before cut-over` (the location's SR data counts that day; a location with no date would
@@ -56,9 +58,9 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 from uuid import UUID
 
@@ -67,7 +69,8 @@ import psycopg
 from mermia_api.admin.cli import db_label
 from mermia_api.confirm.backfill import failure_reason
 from mermia_api.costing.nightly import ServiceRoleError, become_service_role
-from mermia_api.pos import cutover_drain, sales_reproject
+from mermia_api.pos import move_budget, sales_reproject
+from mermia_api.pos.move_budget import MOVE_BUDGET_S, WARN_AFTER_RUNS, MoveWatch
 from mermia_api.pos.reproject_chunk import LIST_ORDERS as LIST_ORDERS
 from mermia_api.pos.reproject_chunk import Chunk as Chunk
 from mermia_api.pos.reproject_chunk import run_chunk, try_cutover_lock
@@ -75,7 +78,6 @@ from mermia_api.pos.sales_reproject import BEFORE_CUTOVER, Conn, Gap
 
 MAX_LOCATION_DAYS = 24
 """Location-days a tenant re-projects per run: one day of one location's orders each."""
-# TODO: #399 spend a whole-run budget on moves after every tenant's turn; warn on a stuck move
 MOVE_CHUNKS = 40
 """Chunks of a pending start-date re-count a location gets per run (#393): each holds the sync
 lock about `Chunk.seconds`, so about 10 s of re-count a location an hour (some 4,000 orders
@@ -107,6 +109,7 @@ class Tried:
 
     def __init__(self) -> None:
         self.runs = 0
+        self.watch = MoveWatch()  # #399: runs in a row each start date move stayed pending
         self._last: dict[tuple[UUID, UUID, dt.date], int] = {}
 
     def order(self, tenant: UUID, days: Collection[Day]) -> list[Day]:
@@ -165,18 +168,25 @@ def heal(
     tried: Tried | None = None,
     stop: threading.Event | None = None,
     max_move_chunks: int = MOVE_CHUNKS,
+    move_budget_s: float = MOVE_BUDGET_S,
+    warn_after_runs: int = WARN_AFTER_RUNS,
+    move_clock: Callable[[], float] = time.monotonic,
 ) -> HealResult:
     """Heal every tenant's facts (`only` narrows the tenants). `today` replaces every location's
     business today (`app.today`), as in tests or a rerun. `tried` is the memory of earlier runs
     (none: newest first). `max_move_chunks` caps each location's share of a pending start-date
-    re-count this run. Once `stop` is set (the service shuts down), the run ends after the
-    chunk in progress: the location-day it cut off and the rest count as deferred, and the
-    tenants not reached are left out of the result."""
+    re-count this run; after every tenant's turn the run keeps re-counting the moves still
+    pending for `move_budget_s` seconds on `move_clock` (0: no; #399), and `tried.watch` logs a
+    WARNING for a move pending in more than `warn_after_runs` runs in a row. Once `stop` is set
+    (the service shuts down), the run ends after the chunk in progress: the location-day it cut
+    off and the rest count as deferred, and the tenants not reached are left out of the result."""
     chunk = Chunk() if chunk is None else chunk
     if max_location_days < 1 or chunk.orders < 1 or not chunk.seconds > 0:
         raise ValueError("max_location_days and chunk.orders must be at least 1, seconds over 0")
     if max_move_chunks < 1:
         raise ValueError("max_move_chunks must be at least 1")
+    if move_budget_s < 0 or warn_after_runs < 1:
+        raise ValueError("move_budget_s cannot be negative and warn_after_runs must be at least 1")
     tried = Tried() if tried is None else tried
     tried.runs += 1
     tenants: dict[UUID, TenantHeal] = {}
@@ -195,6 +205,31 @@ def heal(
                 raise
             failed[tenant] = failure_reason(error)
             log.error("pos sales re-project failed for tenant %s: %s", tenant, failed[tenant])
+    spent: dict[UUID, move_budget.Spent] = {}
+    if move_budget_s > 0 and tenants:  # #399: every tenant has had its turn; the rest is moves'
+        try:
+            spent = move_budget.spend(
+                conn, list(tenants), today=today, chunk=chunk, stop=stop,
+                move_chunks=max_move_chunks, budget_s=move_budget_s, clock=move_clock,
+            )  # fmt: skip
+        except Exception as error:  # the tenants' own results still count
+            if conn.broken or conn.closed:
+                raise
+            log.error("pos sales re-project: moves budget failed: %s", failure_reason(error))
+    for t, s in spent.items():
+        run = tenants[t]
+        tenants[t] = replace(
+            run, moves_done=run.moves_done + s.done, moves_left=s.left,
+            longest_hold_s=max(run.longest_hold_s, s.longest_hold_s),
+            stopped=run.stopped or s.stopped,
+        )  # fmt: skip
+    for tenant in tenants:
+        try:
+            tried.watch.after_run(conn, tenant, today, warn_after_runs)
+        except psycopg.Error:
+            if conn.broken or conn.closed:
+                raise
+            log.warning("pos sales re-project: tenant %s: pending moves not checked", tenant)
     return HealResult(
         tenants=tenants, failed=failed, stopped=stopped or any(t.stopped for t in tenants.values())
     )
@@ -210,7 +245,7 @@ def _heal_tenant(
     stop: threading.Event | None,
     move_chunks: int = MOVE_CHUNKS,
 ) -> TenantHeal:
-    moves_done, moves_left, longest, cut_short = _finish_moves(
+    moves_done, moves_left, longest, cut_short = move_budget.finish_moves(
         conn, tenant, today, chunk, stop, move_chunks
     )
     with _transaction(conn, today):  # the list reads under the same date as the re-project
@@ -280,40 +315,6 @@ def _heal_tenant(
             tenant, stuck,
         )  # fmt: skip
     return run
-
-
-def _finish_moves(
-    conn: Conn,
-    tenant: UUID,
-    today: dt.date | None,
-    chunk: Chunk,
-    stop: threading.Event | None,
-    move_chunks: int = MOVE_CHUNKS,
-) -> tuple[int, int, float, bool]:
-    """Re-counts the days a move of a location's start date left pending (TM-314: a crash, a
-    failed chunk or a busy cut-over lock), before the reconcile is read, at most `move_chunks`
-    chunks a location (#393; the rest counts as left and waits for the next run). Answers the
-    locations finished and left, the longest lock hold and whether a shutdown cut it short."""
-    done = left = 0
-    longest = 0.0
-    for location in cutover_drain.pending_locations(conn, tenant, today):
-        if stop is not None and stop.is_set():
-            left += 1
-            continue
-        drained = cutover_drain.drain(
-            conn,
-            tenant,
-            location,
-            chunk=chunk,
-            today=today,
-            stop=stop,
-            held_level=logging.INFO,
-            max_chunks=move_chunks,
-        )
-        longest = max(longest, drained.longest_hold_s)
-        done += drained.outcome == "done"
-        left += drained.outcome != "done"
-    return done, left, longest, stop is not None and stop.is_set() and left > 0
 
 
 def _tenants(conn: Conn, only: Collection[UUID] | None) -> list[UUID]:
