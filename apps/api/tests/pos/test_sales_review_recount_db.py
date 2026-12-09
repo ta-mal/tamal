@@ -114,13 +114,9 @@ def test_a_moved_date_answers_at_once_and_its_days_are_re_counted_after(review: 
     assert (read.status, read.cutover_date) == (s.CutoverStatus.set, DAY + dt.timedelta(days=1))
     # v0.11 (#394): the answer names the days its re-count (after the answer) goes over.
     # v0.13.1 (#407): only days with POS orders, from the seed's first order to DAY's.
-    first = review.one(
-        """select min(business_date) from public.pos_order
-           where location_id = %s and business_date between %s and %s""",
-        here,
-        START,
-        DAY,
-    )
+    first = dt.date(
+        2026, 12, 1
+    )  # the seed's own orders at `here` start that day (supabase/seed.sql)
     assert (read.recounting_from, read.recounting_to) == (first, DAY)
     assert read.recounting_es == s.recounting_es(first, DAY)
     assert _pending(review, here) == 0, "the moved days were left for the hourly job"

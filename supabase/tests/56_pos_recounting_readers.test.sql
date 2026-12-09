@@ -148,5 +148,85 @@ select is((select r #>> '{meta,coverage_pct}' from after_done), '100', 'full cov
 select ok(not (pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO')) #> '{data,missing_business_days}' ? '2026-10-10'),
           'get_data_status no longer lists it');
 
+-- TM-421 follow-up: the POS-days helper is as tight as its sibling -------------------------------------
+select ok(has_function_privilege('authenticated', 'app.sales_recounting_pos_days(uuid[], date, date)', 'execute')
+          and not has_function_privilege('anon', 'app.sales_recounting_pos_days(uuid[], date, date)', 'execute')
+          and not has_function_privilege('public', 'app.sales_recounting_pos_days(uuid[], date, date)', 'execute'),
+          'pos_days: authenticated may run it; anon and public may not');
+select ok(has_function_privilege('authenticated', 'app.sales_recounting_live_days(uuid[], date, date)', 'execute')
+          and not has_function_privilege('anon', 'app.sales_recounting_live_days(uuid[], date, date)', 'execute')
+          and not has_function_privilege('public', 'app.sales_recounting_live_days(uuid[], date, date)', 'execute')
+          and has_function_privilege('authenticated', 'app.sales_recounting_status_flag(uuid[], date, date)', 'execute')
+          and not has_function_privilege('anon', 'app.sales_recounting_status_flag(uuid[], date, date)', 'execute')
+          and not has_function_privilege('public', 'app.sales_recounting_status_flag(uuid[], date, date)', 'execute'),
+          'live_days and status_flag: authenticated may run them; anon and public may not');
+
+insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
+values (:'TENANT', :'CENTRO', '2026-10-10', '2026-10-10');
+create function pg_temp.days_of(claims text, fn text, locs uuid[]) returns bigint
+language plpgsql as $$
+declare n bigint;
+begin
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', claims, true);
+  execute format('select count(*) from %s($1, ''2026-10-01'', ''2026-10-31'')', fn) into n using locs;
+  reset role;
+  return n;
+end $$;
+select is(pg_temp.days_of(:OWNER, 'app.sales_recounting_pos_days', array[:'CENTRO', :'POLANCO']::uuid[]), 1::bigint,
+          'pos_days: the owner sees the one pending day with orders');
+select is(pg_temp.days_of(:OTHER_TENANT, 'app.sales_recounting_pos_days', array[:'CENTRO', :'POLANCO']::uuid[]), 0::bigint,
+          'pos_days: another tenant passing El Güero''s location ids gets no rows');
+select is(pg_temp.days_of(:OTHER_TENANT, 'app.sales_recounting_live_days', array[:'CENTRO', :'POLANCO']::uuid[]), 0::bigint,
+          'live_days: another tenant gets no rows either');
+select is(pg_temp.days_of(:POLANCO_MGR, 'app.sales_recounting_live_days', array[:'CENTRO']::uuid[]), 0::bigint,
+          'live_days: a member who cannot see Centro gets nothing for it');
+
+-- #431: a pending day with a POS order or SR sales keeps the re-count message; one with neither does not.
+-- 2026-10-10 has SR sales and a POS order; drop the order: the SR sales alone still owe the day.
+delete from public.pos_order where location_id = :'CENTRO' and business_date = '2026-10-10';
+select is(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', '{"from":"2026-10-10","to":"2026-10-10"}', :'CENTRO')) -> 'error',
+          jsonb_build_object('code', 'no_data', 'message', :RECOUNTING),
+          'a pending day with SR sales but no POS order: still "being re-counted"');
+-- 2026-10-20 has neither.
+update public.pos_sales_cutover_pending set from_date = '2026-10-20', to_date = '2026-10-20'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+select is(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', '{"from":"2026-10-20","to":"2026-10-20"}', :'CENTRO')) -> 'error',
+          jsonb_build_object('code', 'no_data', 'message', 'No sales loaded for the period'),
+          'a pending day with no POS order and no SR sales: the generic message');
+select is(pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L, %L)', 'net_sales', '{"from":"2026-10-20","to":"2026-10-20"}',
+            array[:'CENTRO']::uuid[])) #>> '{error,message}',
+          'No net_sales data for the period', 'compare_locations: the generic message too');
+-- Polanco sells on 2026-10-20 (a copy of its 10-09 row), Centro has nothing and a pending day there:
+-- Centro is named with the locations without a figure, not as being re-counted.
+insert into public.daily_sales_agg (tenant_id, location_id, source_id, batch_id, business_date, net_sales, tax,
+                                    tickets, guests, discounts, cancellations_amount, cancellations_count, payment_mix, tips)
+select tenant_id, location_id, source_id, batch_id, '2026-10-20', net_sales, tax, tickets, guests, discounts,
+       cancellations_amount, cancellations_count, payment_mix, tips
+from public.daily_sales_agg where location_id = :'POLANCO' and business_date = '2026-10-09';
+create temp table by_location_none as
+  select pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L)', 'net_sales', '{"from":"2026-10-20","to":"2026-10-20"}')) as r;
+select is((select jsonb_agg(x ->> 'name') from by_location_none, jsonb_array_elements(r #> '{data,rows}') x),
+          '["Polanco"]', 'compare_locations ranks Polanco only');
+select is((select r -> 'flags' from by_location_none) @> jsonb_build_array(app.flag('closed_locations', 'Centro no abre ese día.')), true,
+          'compare_locations puts Centro with the locations without a figure (10-20 is after business today, so no open day)');
+select is((select r -> 'flags' from by_location_none) @> jsonb_build_array(app.flag('recounting_locations', 'Estoy recalculando las ventas de: Centro.')), false,
+          'and not as being re-counted: its pending day has neither orders nor SR sales');
+
+-- #431 (get_data_status): orders but no sales. 2026-10-13 is a Tuesday (weekday 2); the business date is 2026-10-14.
+insert into public.pos_order (tenant_id, location_id, business_date, folio, channel, opened_at, opened_by,
+                              assigned_to, device_id, client_updated_at)
+values (:'TENANT', :'CENTRO', '2026-10-13', 'R-1013', 'dine_in', now(), gen_random_uuid(),
+        gen_random_uuid(), gen_random_uuid(), now());
+update public.pos_sales_cutover_pending set from_date = '2026-10-13', to_date = '2026-10-13'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+update public.location set closed_weekdays = '{2}' where id = :'CENTRO';
+select is(pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO'), '2026-10-14') -> 'flags', '[]',
+          'get_data_status: a closed day with orders but no sales is not listed as missing, so it is not named either');
+update public.location set closed_weekdays = '{}' where id = :'CENTRO';
+select is(pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO'), '2026-10-14') -> 'flags',
+          jsonb_build_array(app.flag('recounting', 'Estoy recalculando las ventas del 13 de octubre por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar.')),
+          'get_data_status: an open day with orders is listed as missing, and named');
+
 select * from finish();
 rollback;
