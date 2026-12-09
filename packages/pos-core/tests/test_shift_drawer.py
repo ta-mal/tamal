@@ -10,6 +10,7 @@ none, it stays in the closed shift's money. Either way the closed shift's `after
 Every number is worked out by hand in the comments.
 """
 
+import datetime as dt
 from uuid import UUID
 
 from pos_documents import (
@@ -28,7 +29,7 @@ from pos_documents import (
 
 from tamal_contracts import pos as p
 from tamal_pos_core.shift_report import sale_shift_id, shift_report
-from tamal_pos_core.shifts import drawer_of, expected_cash_of, orders_of_open_shifts
+from tamal_pos_core.shifts import counted, drawer_of, expected_cash_of, orders_of_open_shifts
 
 DEV1 = UUID(int=21)
 A = shift(1, close=shift_close(30, counted=150000))  # device 0, open from 0, counted at 30
@@ -167,3 +168,44 @@ def test_two_shifts_open_on_the_register_take_the_latest_opened() -> None:
     twin = shift(3, opened_at=at(33))  # opened with `second`: the lowest id
     assert twin.id == uid(8, 3) < second.id
     assert drawer_of(late.payments[0], [A, second, twin]) == twin.id
+
+
+DAY = 86400.0
+
+
+def _days_later(days: int, n: int = 7) -> p.Shift:
+    """A shift opened on A's register `days` business days after A, at that day's 31."""
+    return shift(
+        n, opened_at=at(days * DAY + 31), business_date=A.business_date + dt.timedelta(days)
+    )
+
+
+def test_a_next_shift_more_than_two_business_days_later_is_not_the_drawer() -> None:
+    """#385 (1): the server reads look for a closed shift's next drawer only up to two business
+    days after it (`order_reads._SHIFT_REPORT`, `sync_read._DRAWER_ORDERS`), so the rule does
+    too: otherwise the next shift's report and the closed shift's both count the cash when the
+    next one loads the order another way. Past the bound the cash stays the closed shift's."""
+    late3 = _late(t=3 * DAY + 35)
+    d3 = _days_later(3)
+    assert drawer_of(late3.payments[0], [A, d3]) == A.id
+    assert counted(A, late3.payments[0], [A, d3])
+    assert not counted(d3, late3.payments[0], [A, d3])
+    # whichever shifts a read holds, exactly one counts it: A's report knows D3 or not
+    assert _report(A, [late3], [A]).expected_cash == 153000
+    assert _report(A, [late3], [A, d3]).expected_cash == 153000
+    assert _report(d3, [late3], [A, d3]).expected_cash == 150000
+    assert _report(d3, [late3], [A, d3]).paid_into_closed == []
+    assert orders_of_open_shifts([late3], [A, d3]) == []
+    # at two business days it still is the drawer
+    late2 = _late(t=2 * DAY + 35)
+    d2 = _days_later(2)
+    assert drawer_of(late2.payments[0], [A, d2]) == d2.id
+    assert _report(d2, [late2], [A, d2]).expected_cash == 153000
+    assert _report(A, [late2], [A, d2]).expected_cash == 150000
+
+
+def test_a_next_shift_of_an_earlier_business_date_is_not_the_drawer() -> None:
+    """The reads also look only from the closed shift's own business date on."""
+    late = _late()
+    earlier = shift(8, opened_at=at(31), business_date=A.business_date - dt.timedelta(1))
+    assert drawer_of(late.payments[0], [A, earlier]) == A.id

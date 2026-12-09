@@ -957,8 +957,9 @@ that took it:
    pulled the close yet, or the register itself after another tablet's earlier close) went
    into the register's drawer, so it is money of the shift of the location opened on the
    named shift's register (`Shift.device_id`) and open then (`opened_at <= created_at`, and
-   no close or `close.at >= created_at`; the latest opened, then the lowest id); with none,
-   it stays money of the closed shift. Either way it is listed: the closed shift's
+   no close or `close.at >= created_at`; the latest opened, then the lowest id), of a
+   business date from the named shift's to two days after it (#385: the reads look no
+   further, so no two reports count it); with none, it stays money of the closed shift. Either way it is listed: the closed shift's
    `after_close` has it (`paid`, with `drawer_shift_id` saying whose money it is), and the
    next shift's `paid_into_closed` has it. When it stays in the closed shift, that shift's
    difference changes by exactly that listed row, and a recount after it has it too. One taken

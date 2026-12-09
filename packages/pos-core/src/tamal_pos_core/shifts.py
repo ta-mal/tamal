@@ -7,7 +7,9 @@ for an open shift (`open_orders`, `shift_orders`, `cash_movements`), so a device
 the middle of a shift gets the same number as the server.
 """
 
+import datetime as dt
 from collections.abc import Iterable
+from typing import Final
 from uuid import UUID
 
 from tamal_contracts.money import expected_cash
@@ -55,17 +57,25 @@ def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
     ]
 
 
+NEXT_DRAWER_DAYS: Final = 2
+"""How many business days after a closed shift's own the register's next drawer may be (#385).
+The server reads look for it only that far (`order_reads._SHIFT_REPORT` and
+`sync_read._DRAWER_ORDERS`, `between ... - 2 and ...`), so the rule does too: then every read
+that holds the payment puts it in the same drawer, whichever shifts it loaded."""
+
+
 def _drawer(payment: Payment, known: dict[UUID, Shift]) -> UUID:
-    # TODO: #385 bound the next-shift lookup as the server reads do, so no two reads disagree
     named = known.get(payment.shift_id)
     when = payment.created_at
     if named is None or named.close is None or when <= named.close.at:
         return payment.shift_id
+    last = named.business_date + dt.timedelta(days=NEXT_DRAWER_DAYS)
     then = [
         s
         for s in known.values()
         if s.location_id == named.location_id
         and s.device_id == named.device_id
+        and named.business_date <= s.business_date <= last
         and s.opened_at <= when
         and (s.close is None or when <= s.close.at)
     ]
@@ -79,7 +89,8 @@ def drawer_of(payment: Payment, shifts: Iterable[Shift]) -> UUID:
     """The shift whose drawer holds a payment's money (since v0.10, review R2-M1 of #377): a
     drawer stays its shift's until the next shift opens on that register. A payment that names
     a shift of `shifts` and was taken after that shift's close is the money of the shift of the
-    same location opened on the same register (`device_id`) and open when it was taken
+    same location opened on the same register (`device_id`), of a business date from the closed
+    shift's to `NEXT_DRAWER_DAYS` after it (#385), and open when it was taken
     (`opened_at <= created_at`, and no close or `close.at >= created_at`; the latest opened,
     then the lowest id); with none, still the closed shift's. Every other payment is the money
     of the shift it names (contract 03 section 5.5 rule 3). `shifts` are the location's shifts

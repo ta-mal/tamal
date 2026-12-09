@@ -70,6 +70,7 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # payment of the snapshot's orders names (`tamal_pos_core.payment_shifts`). Read after
 # `app.pos_snapshot_documents`, in the same repeatable read transaction, so no migration replaces
 # that function; `pos_payment (tenant_id, order_id)` is indexed.
+# TODO: #408 carry a register's later-opened, since closed, shift so the tablet picks its drawer
 _PAYMENT_SHIFTS = """
 select distinct z.id
 from public.pos_payment y
@@ -80,10 +81,11 @@ order by z.id"""
 # Also in `shift_orders` (contract v0.10, review R2-M1 of #377): the location's orders that are
 # no longer open with a payment into a closed shift of an open shift's register (`device_id`),
 # taken after that one's close while the open one was: its cash may be in the open shift's
-# drawer (`tamal_pos_core.drawer_of` decides), so a tablet's expected cash is the server's.
-# Read before `_PAYMENT_SHIFTS`, which then names the closed shift. Indexed:
-# `pos_shift (tenant_id, location_id) where open`, `pos_shift (tenant_id, location_id,
-# business_date)`, `pos_payment (tenant_id, shift_id)`.
+# drawer (`tamal_pos_core.drawer_of` decides), so a tablet's expected cash is the server's. The
+# closed shift is at most two business days before the open one, the bound `drawer_of` keeps
+# (`NEXT_DRAWER_DAYS`, #385; `test_drawer_bound.py` pins it). Read before `_PAYMENT_SHIFTS`,
+# which then names the closed shift. Indexed: `pos_shift (tenant_id, location_id) where open`,
+# `pos_shift (tenant_id, location_id, business_date)`, `pos_payment (tenant_id, shift_id)`.
 _DRAWER_ORDERS = """
 select distinct y.order_id
 from public.pos_shift s
