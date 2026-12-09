@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from tamal_contracts import sales_review as s
+from tamal_contracts.common import ErrorCode
 
 DAY = dt.date(2026, 12, 1)
 
@@ -143,6 +144,58 @@ def test_either_answer_on_no_date_fits_the_read_model() -> None:
 def test_a_start_date_that_contradicts_itself_is_refused(extra: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         s.LocationCutover.model_validate(_cutover(**extra))
+
+
+def test_a_re_count_in_progress_names_its_days() -> None:
+    """v0.11 (#394): while the days a move hands over are re-counted, the read says which."""
+    days = {"recounting_from": "2026-11-28", "recounting_to": "2026-12-01"}
+    text = s.recounting_es(dt.date(2026, 11, 28), DAY)
+    row = s.LocationCutover.model_validate(_cutover(**days, recounting_es=text))
+    assert (row.recounting_from, row.recounting_to) == (dt.date(2026, 11, 28), DAY)
+    assert s.LocationCutover.model_validate(_cutover()).recounting_from is None
+
+
+@pytest.mark.parametrize(
+    "first, last, days",
+    [
+        (DAY, DAY, "del 1 de diciembre"),
+        (dt.date(2026, 12, 1), dt.date(2026, 12, 3), "del 1 al 3 de diciembre"),
+        (dt.date(2026, 11, 28), dt.date(2026, 12, 3), "del 28 de noviembre al 3 de diciembre"),
+        (
+            dt.date(2026, 12, 30),
+            dt.date(2027, 1, 2),
+            "del 30 de diciembre de 2026 al 2 de enero de 2027",
+        ),
+    ],
+)
+def test_the_re_counted_days_read_as_spanish(first: dt.date, last: dt.date, days: str) -> None:
+    assert s.days_es(first, last) == days
+    assert s.recounting_es(first, last) == (
+        f"Estamos recalculando las ventas {days} por el cambio de fecha de inicio. Las cifras "
+        "de esos días pueden cambiar mientras tanto."
+    )
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"recounting_from": "2026-12-01"},  # a start with no end
+        {"recounting_to": "2026-12-01"},
+        {"recounting_from": "2026-12-02", "recounting_to": "2026-12-01", "recounting_es": "Sí."},
+        {"recounting_from": "2026-12-01", "recounting_to": "2026-12-01"},  # no Spanish line
+        {"recounting_es": "Estamos recalculando."},  # a line with no days
+    ],
+)
+def test_a_re_count_that_contradicts_itself_is_refused(extra: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        s.LocationCutover.model_validate(_cutover(**extra))
+
+
+def test_too_many_orders_is_deprecated_and_never_answered() -> None:
+    """v0.11 (#395): no move is refused for its size since TM-314. The value stays until the
+    next breaking change, so a client that knows it still parses."""
+    assert ErrorCode.too_many_orders in ErrorCode
+    assert "`too_many_orders` is deprecated" in " ".join((ErrorCode.__doc__ or "").split())
 
 
 def test_removing_the_date_is_sent_on_purpose() -> None:

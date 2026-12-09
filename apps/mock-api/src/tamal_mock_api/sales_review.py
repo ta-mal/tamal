@@ -247,9 +247,15 @@ def _shift_item(caller: _Caller) -> s.ShiftReviewItem:
     )
 
 
-def _cutover(caller: _Caller) -> s.LocationCutover:
+def _cutover(
+    caller: _Caller, recounting: tuple[dt.date, dt.date] | None = None
+) -> s.LocationCutover:
+    """`recounting`: the days a move just handed over, re-counted right after the answer."""
     day = REVIEW.cutover
     return s.LocationCutover(
+        recounting_from=recounting[0] if recounting else None,
+        recounting_to=recounting[1] if recounting else None,
+        recounting_es=s.recounting_es(*recounting) if recounting else None,
         location_id=demo.LOC,
         status=s.CutoverStatus.not_set if day is None else s.CutoverStatus.set,
         cutover_date=day,
@@ -309,8 +315,8 @@ _CUTOVER_ERRORS: dict[int | str, dict[str, Any]] = {
         "model": ErrorResponse,
         "description": "`sr_sales_on_or_after`: Soft Restaurant sales are loaded on that "
         "day or later (see `sr_sales_until`). `held_sales_in_range`: a day that would go "
-        "back to Soft Restaurant has a held sale; clear it first. `too_many_orders`: the "
-        "move would re-count too many orders at once; pick a closer date.",
+        "back to Soft Restaurant has a held sale; clear it first. No move is refused for its "
+        "size (`too_many_orders` is deprecated since v0.11).",
     },
 }
 _ROLE_LINE = (
@@ -500,8 +506,9 @@ def get_cutover(location_id: UUID, caller: Caller) -> s.LocationCutover:
     "/cutovers/{location_id}",
     summary="Set, move or remove a location's Tamal start date",
     description="Before the date the location's Soft Restaurant data counts; from it on, its "
-    "Tamal sales do. The days it moves are counted again. The same date again changes "
-    "nothing." + _ROLE_LINE,
+    "Tamal sales do. The days it moves are counted again right after the answer, which names "
+    "them (`recounting_from` to `recounting_to`, since v0.11); reports leave them out until "
+    "then. The same date again changes nothing." + _ROLE_LINE,
     responses=_CUTOVER_ERRORS,
     **perm(P.reports_read),
 )
@@ -528,7 +535,15 @@ def set_cutover(location_id: UUID, body: s.CutoverUpdate, caller: Caller) -> s.L
             "primero.",
         )
     REVIEW.cutover = new
-    return _cutover(caller)
+    # The days the move hands over, as app.pos_sales_set_cutover records them: from the earlier
+    # date up to the day before the later one, or up to business tomorrow when one side is none.
+    first = min(day for day in (old, new) if day is not None)
+    last = (
+        demo.TODAY + dt.timedelta(days=1)
+        if old is None or new is None
+        else max(old, new) - dt.timedelta(days=1)
+    )
+    return _cutover(caller, (first, last) if first <= last else None)
 
 
 def _held_from(old: dt.date, new: dt.date | None) -> bool:

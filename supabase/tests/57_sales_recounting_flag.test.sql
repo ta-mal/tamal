@@ -1,0 +1,129 @@
+-- TM-394. Layer: the sales readers add a `recounting` flag naming the days being re-counted after a
+-- move of a location's Tamal start date (supabase/migrations/20261210090000_sales_recounting_flag.sql),
+-- after the `missing_days` flag TM-314 already gives them. On the seed (El Güero, SR sales every day to
+-- 2026-10-11, today 2026-10-12): the Spanish days, every period reader, the readers that must not
+-- flag, who sees the flag, and no flag once the re-count is done.
+begin;
+select * from no_plan();
+
+\set CENTRO '705e8e51-376b-5785-adbb-405eff4e2a22'
+\set POLANCO 'fdda5e3b-6bcd-5c48-a6de-f524be37463e'
+\set TENANT '03299e41-28bd-5779-bcc6-0e5e76580fad'
+\set TAIL ' por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar.'
+
+-- Runs an RPC expression as a member with the given claims and business date.
+create function pg_temp.rpc(claims text, expr text, today text default '2026-10-12') returns jsonb
+language plpgsql as $$
+declare r jsonb;
+begin
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', claims, true);
+  perform set_config('app.today', today, true);
+  execute 'select ' || expr into r;
+  reset role;
+  return r;
+end $$;
+
+-- The messages of an answer's `recounting` flags, in order.
+create function pg_temp.recounting(answer jsonb) returns jsonb
+language sql as $$
+  select coalesce(jsonb_agg(x ->> 'message' order by n), '[]')
+  from jsonb_array_elements(answer -> 'flags') with ordinality as f(x, n)
+  where x ->> 'code' = 'recounting'
+$$;
+
+\set OWNER '''{"app_role":"owner","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
+\set POLANCO_MGR '''{"app_role":"manager","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
+\set OTHER_TENANT '''{"app_role":"owner","tenant_id":"5d0c1f4e-0000-4000-8000-000000000001","location_ids":null}'''
+
+-- The days in Spanish, as tamal_contracts.sales_review.days_es words them -------------------------
+select is(app.fmt_days_es('2026-12-01', '2026-12-01'), 'del 1 de diciembre', 'one day');
+select is(app.fmt_days_es('2026-12-01', '2026-12-03'), 'del 1 al 3 de diciembre', 'days of one month');
+select is(app.fmt_days_es('2026-11-28', '2026-12-03'), 'del 28 de noviembre al 3 de diciembre', 'two months');
+select is(app.fmt_days_es('2026-12-30', '2027-01-02'), 'del 30 de diciembre de 2026 al 2 de enero de 2027',
+          'two years: each day says its year');
+select ok(has_function_privilege('authenticated', 'app.sales_recounting_flag(uuid[], date, date)', 'execute')
+          and not has_function_privilege('anon', 'app.sales_recounting_flag(uuid[], date, date)', 'execute')
+          and not has_function_privilege('anon', 'app.fmt_days_es(date, date)', 'execute'),
+          'the readers (authenticated) run the helpers; anon does not');
+
+insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date)
+values (:'TENANT', :'CENTRO', '2026-10-10', '2026-10-10');
+
+-- Every period reader -----------------------------------------------------------------------------
+\set DAYS '''{"from":"2026-10-09","to":"2026-10-10"}'''
+\set ONE_LOC '''["Estoy recalculando las ventas del 10 de octubre por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar."]'''
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :DAYS, :'CENTRO'))),
+          :ONE_LOC::jsonb, 'get_sales_summary names the day being re-counted');
+select is((pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :DAYS, :'CENTRO')) -> 'flags') -> 0 ->> 'code',
+          'missing_days', 'after the missing_days flag, which still says how many days are missing');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L)', :DAYS))),
+          jsonb_build_array('Estoy recalculando las ventas de Centro del 10 de octubre' || :'TAIL'),
+          'an answer over several locations names the one being re-counted');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', :DAYS, 'units', :'CENTRO'))),
+          :ONE_LOC::jsonb, 'get_top_dishes');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_breakdown(%L, %L, %L)', :DAYS, 'category', :'CENTRO'))),
+          :ONE_LOC::jsonb, 'get_sales_breakdown');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_cancellations(%L, %L, %L)', :DAYS, 'cancellations', :'CENTRO'))),
+          :ONE_LOC::jsonb, 'get_cancellations');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_food_cost_pct(%L, %L)', :DAYS, :'CENTRO'))),
+          :ONE_LOC::jsonb, 'get_food_cost_pct');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_menu_engineering(%L, %L)', :DAYS, :'CENTRO'))),
+          :ONE_LOC::jsonb, 'get_menu_engineering');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO'))),
+          :ONE_LOC::jsonb, 'get_data_status, over its last 30 days');
+
+-- compare_locations: a location with a figure and a day being re-counted is named with its days; one
+-- with no figure at all is named once, in recounting_locations.
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L)', 'net_sales', :DAYS))),
+          jsonb_build_array('Estoy recalculando las ventas de Centro del 10 de octubre' || :'TAIL'),
+          'compare_locations names the location and its day');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.compare_locations(%L, %L)', 'net_sales', '{"from":"2026-10-10","to":"2026-10-10"}'))),
+          '[]', 'a location named in recounting_locations gets no second line');
+
+-- compare_periods: each period's days, once when both give the same line.
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.compare_periods(%L, %L, %L, %L)', 'net_sales',
+            :DAYS, '{"from":"2026-10-02","to":"2026-10-03"}', :'CENTRO'))),
+          :ONE_LOC::jsonb, 'compare_periods names the day in period_a');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.compare_periods(%L, %L, %L, %L)', 'net_sales',
+            :DAYS, :DAYS, :'CENTRO'))),
+          :ONE_LOC::jsonb, 'the same line for both periods is said once');
+
+-- Readers that are not about sales days never say it ------------------------------------------------
+update public.pos_sales_cutover_pending set from_date = '2026-09-01', to_date = '2026-10-12'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_dish_margin(%L, %L)', 'tacos al pastor', :'CENTRO'))),
+          '[]', 'get_dish_margin (a cost date, not sales days)');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_cost_alerts(%L, %L)', '"last_30d"', :'CENTRO'))),
+          '[]', 'get_cost_alerts (a price window, not sales days)');
+
+-- Two periods with days being re-counted: a line each, with its own days.
+update public.pos_sales_cutover_pending set from_date = '2026-09-01', to_date = '2026-10-05'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.compare_periods(%L, %L, %L, %L)', 'net_sales',
+            '{"from":"2026-10-03","to":"2026-10-11"}', '{"from":"2026-08-28","to":"2026-09-02"}', :'CENTRO'))),
+          jsonb_build_array('Estoy recalculando las ventas del 3 al 5 de octubre' || :'TAIL',
+                            'Estoy recalculando las ventas del 1 al 2 de septiembre' || :'TAIL'),
+          'compare_periods says each period''s days');
+update public.pos_sales_cutover_pending set from_date = '2026-09-30', to_date = '2026-10-10'
+where tenant_id = :'TENANT' and location_id = :'CENTRO';
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', '{"from":"2026-09-28","to":"2026-10-11"}', :'CENTRO'))),
+          jsonb_build_array('Estoy recalculando las ventas del 30 de septiembre al 10 de octubre' || :'TAIL'),
+          'only the days of the period, across two months');
+
+-- Who sees it ----------------------------------------------------------------------------------------
+select is(pg_temp.recounting(pg_temp.rpc(:POLANCO_MGR, format('api.get_sales_summary(%L)', :DAYS))),
+          '[]', 'a member who cannot see Centro is not told about it');
+select is(pg_temp.rpc(:OTHER_TENANT, format('app.sales_recounting_flag(array[%L, %L]::uuid[], %L, %L)',
+            :'CENTRO', :'POLANCO', '2026-10-01', '2026-10-31')),
+          '[]', 'another tenant passing El Güero''s location ids gets nothing');
+
+-- Once the re-count is done, no flag.
+delete from public.pos_sales_cutover_pending where tenant_id = :'TENANT' and location_id = :'CENTRO';
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_sales_summary(%L, %L)', :DAYS, :'CENTRO'))),
+          '[]', 'no re-count, no flag');
+select is(pg_temp.recounting(pg_temp.rpc(:OWNER, format('api.get_data_status(%L)', :'CENTRO'))),
+          '[]', 'nor in get_data_status');
+
+select * from finish();
+rollback;

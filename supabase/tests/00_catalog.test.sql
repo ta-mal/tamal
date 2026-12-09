@@ -31,6 +31,8 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- TM-314: the days a move of the Tamal start date is re-counting (a definer that
                     -- checks the tenant), which the readers leave out, and their no_data answer
                     'sales_recounting_days', 'sales_no_data',
+                    -- TM-394: the readers' `recounting` flag and the Spanish days it names
+                    'sales_recounting_flag', 'fmt_days_es',
                     -- TM-148: the API's audit and Idempotency-Key calls, scoped by the claims it sets
                     'api_caller', 'api_idempotency_find', 'api_idempotency_keep', 'api_audit',
                     -- TM-141: an account makes a pairing QR for a location in its scope

@@ -143,6 +143,10 @@ class Page[T](Model):
 
 
 class ErrorCode(StrEnum):
+    """What went wrong, for the app to act on (contract section 2). `too_many_orders` is
+    deprecated since v0.11 (#395): no server answers it, since a move of the Tamal start date
+    is never refused for its size; it is removed in the next breaking change of the contract."""
+
     unauthenticated = "unauthenticated"  # no token, or one the server does not know
     device_revoked = "device_revoked"  # the token of a device that was un-paired
     session_expired = "session_expired"  # the token of a PIN session that ended
@@ -168,8 +172,8 @@ class ErrorCode(StrEnum):
     not_informational = "not_informational"  # only a merged_away row can be acknowledged
     sr_sales_on_or_after = "sr_sales_on_or_after"  # SR sales loaded on the new date or later
     held_sales_in_range = "held_sales_in_range"  # a day going back to SR has a held sale
-    # TODO: #395 deprecate or remove too_many_orders (both devs approve)
-    too_many_orders = "too_many_orders"  # the move would re-count too many orders at once
+    # Deprecated since v0.11 (#395): never answered. Removed in the next breaking change.
+    too_many_orders = "too_many_orders"
     unavailable = "unavailable"
     internal = "internal"
 
