@@ -136,6 +136,22 @@ def lines(output: str) -> list[str]:
     return [line for line in output.split("\0") if line]
 
 
+def push_base(before: str) -> str:
+    """The base for a push to main: the common ancestor of the tip before the push and HEAD.
+
+    That is `before` itself for an ordinary push, so every pushed commit is compared with what
+    main had. After a force push the old tip is no ancestor, and its common ancestor with HEAD
+    still covers every new commit. With no old tip to use (a new branch sends all zeros; a tip
+    the checkout does not have) it falls back to the commit before the last one.
+    """
+    if before.startswith("-"):
+        raise GitError("the before ref must not start with '-'")
+    try:
+        return git("merge-base", before, "HEAD").strip()
+    except GitError:
+        return "HEAD^1"
+
+
 def run(base: str) -> list[str]:
     if base.startswith("-"):
         raise GitError("the base ref must not start with '-'")
@@ -186,12 +202,21 @@ def run(base: str) -> list[str]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
-    parser.add_argument("--base", required=True, help="the base ref, for example origin/main")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--base", help="the base ref, for example origin/main")
+    group.add_argument(
+        "--before",
+        help="a push to main: the tip before the push (github.event.before); every commit "
+        "pushed since is checked",
+    )
     args = parser.parse_args(argv)
+    base = args.base
     try:
-        errors = run(args.base)
+        if base is None:
+            base = push_base(args.before)
+        errors = run(base)
     except GitError as err:
-        print(f"Branch clash check could not run: {err} (base ref: {args.base})", file=sys.stderr)
+        print(f"Branch clash check could not run: {err} (base ref: {base})", file=sys.stderr)
         return 2
     for error in errors:
         print(f"ERROR: {error}", file=sys.stderr)

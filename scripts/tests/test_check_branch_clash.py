@@ -202,11 +202,17 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def run_main(repo: Path, capsys: pytest.CaptureFixture[str], base: str = "main") -> tuple[int, str]:
+def run_main(
+    repo: Path,
+    capsys: pytest.CaptureFixture[str],
+    base: str = "main",
+    before: str | None = None,
+) -> tuple[int, str]:
+    """Run the script in `repo`: `--base <base>`, or `--before <before>` (a push to main)."""
     cwd = Path.cwd()
     os.chdir(repo)
     try:
-        code = cbc.main(["--base", base])
+        code = cbc.main([f"--before={before}"] if before is not None else ["--base", base])
     finally:
         os.chdir(cwd)
     out = capsys.readouterr()
@@ -385,12 +391,12 @@ def head(repo: Path) -> str:
 def test_push_of_two_commits_checks_the_first_one_too(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # CI passes `github.event.before` (the tip before the push) as the base, so a clash in an
+    # CI passes `github.event.before` (the tip before the push) as `--before`, so a clash in an
     # earlier commit of a multi-commit push is not hidden behind a harmless last commit (#447).
     before = head(repo)
     push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
     push_to_main(repo, {"docs/x.md": "hi\n"})
-    code, out = run_main(repo, capsys, base=before)
+    code, out = run_main(repo, capsys, before=before)
     assert code == 1
     assert "20261201000000_old.sql" in out
 
@@ -399,8 +405,52 @@ def test_push_of_two_clean_commits_passes(repo: Path, capsys: pytest.CaptureFixt
     before = head(repo)
     push_to_main(repo, {f"{MIGRATIONS}/20261211000000_new.sql": "select 2;\n"})
     push_to_main(repo, {"docs/x.md": "hi\n"})
-    code, _ = run_main(repo, capsys, base=before)
+    code, _ = run_main(repo, capsys, before=before)
     assert code == 0
+
+
+def test_push_after_a_force_push_still_checks_every_new_commit(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The old tip is no ancestor of the new main: the common ancestor is the base.
+    git(repo, "checkout", "main")
+    push_to_main(repo, {"docs/old-tip.md": "old\n"})
+    old_tip = head(repo)
+    git(repo, "reset", "--hard", "HEAD^1")
+    push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
+    push_to_main(repo, {"docs/x.md": "hi\n"})
+    code, out = run_main(repo, capsys, before=old_tip)
+    assert code == 1
+    assert "20261201000000_old.sql" in out
+
+
+@pytest.mark.parametrize("before", ["0" * 40, "f" * 40, ""])
+def test_push_with_no_usable_old_tip_falls_back_to_the_last_commit(
+    repo: Path, capsys: pytest.CaptureFixture[str], before: str
+) -> None:
+    # A new branch sends all zeros; a tip the checkout lacks is unknown: judge the last commit.
+    push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
+    code, out = run_main(repo, capsys, before=before)
+    assert code == 1
+    assert "20261201000000_old.sql" in out
+
+
+def test_before_and_base_are_exclusive_and_one_is_required(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for argv in ([], ["--base", "main", "--before", "main"]):
+        with pytest.raises(SystemExit) as exit_info:
+            cbc.main(argv)
+        assert exit_info.value.code == 2
+    capsys.readouterr()
+
+
+def test_a_before_ref_that_looks_like_an_option_is_refused(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out = run_main(repo, capsys, before="--output=x")
+    assert code == 2
+    assert "must not start with" in out
 
 
 def test_git_color_setting_does_not_hide_a_reused_version(
