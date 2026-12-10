@@ -45,7 +45,9 @@ def _receipts(late: list[UUID], closes: dict[UUID, dt.datetime] | None = None) -
     `RECEIVED`, before it (a fact with no time is taken as stored from the start). A's close
     was stored at `COUNT`."""
     facts = {A.id: RECEIVED, B.id: RECEIVED} | {x: LATE for x in late}
-    return Receipts(facts=facts, closes={A.id: COUNT, **(closes or {})})
+    return Receipts(
+        payments=facts, events=facts, shifts=facts, closes={A.id: COUNT, **(closes or {})}
+    )
 
 
 def _sold(n: int, t: float, device: int, *pays: p.Payment, kind: str = "closed") -> p.Order:
@@ -79,6 +81,19 @@ def test_a_late_payment_into_a_shift_the_server_lacked_moves_the_sale_and_says_w
     assert a.moved_sales_omitted == 0
     b = _report(B, [sale], receipts)
     assert (b.orders_closed, b.net_sales, b.moved_sales) == (1, 5000, [])  # B is still open
+
+
+def test_a_payment_that_carries_a_shifts_id_does_not_take_its_time() -> None:
+    """A device picks the ids: a payment stored before the count may carry the id of Beto's
+    shift, stored after it. Each kind keeps its own time, so the move is still listed."""
+    pay = payment(1, 5000, t=25, device=1, shift_id=B.id).model_copy(update={"id": B.id})
+    sale = _sold(1, 25, 0, pay)
+    receipts = Receipts(
+        payments={B.id: RECEIVED}, events={}, shifts={A.id: RECEIVED, B.id: LATE},
+        closes={A.id: COUNT},
+    )  # fmt: skip
+    a = _report(A, [sale], receipts)
+    assert [(m.from_shift_id, m.to_shift_id) for m in a.moved_sales] == [(A.id, B.id)]
 
 
 def test_a_payment_that_arrives_after_the_count_moves_the_sale_too() -> None:
@@ -133,6 +148,23 @@ def test_an_end_to_no_shift_says_so() -> None:
     ]
 
 
+def test_a_sale_from_no_shift_that_comes_in_says_so() -> None:
+    """Order 6 closed at -500, before any shift opened, unpaid: in no shift's sale at the
+    count. A 50.00 payment into Ana's shift, stamped then by a clock behind, arrives after the
+    count and decides it: Ana's report gains the sale and lists where it came from (none)."""
+    sale = _sold(6, -500, 0)
+    pay = payment(6, 5000, t=-500, shift_id=A.id)
+    paid = edit(sale, -500, payments=[pay])
+    a = _report(A, [paid], _receipts([pay.id]))
+    assert (a.orders_closed, a.net_sales) == (1, 5000)
+    assert a.moved_sales == [
+        p.MovedSale(
+            order_id=paid.id, folio="A-0006", amount=5000, from_shift_id=None, to_shift_id=A.id,
+            other_cashier_id=None,
+        )
+    ]  # fmt: skip
+
+
 def test_nothing_is_listed_when_the_sale_stayed_put() -> None:
     """Order 4 closed at 25 with 50.00 into Ana's shift at 20: a payment into Beto's shift that
     arrives after the count, stamped after the close (a tip left later), does not move it."""
@@ -159,7 +191,7 @@ def test_a_tablets_own_sum_and_an_open_shift_list_no_moves() -> None:
     pay = payment(1, 5000, t=25, device=1, shift_id=B.id)
     sale = _sold(1, 25, 0, pay)
     assert _report(A, [sale], None).moved_sales == []
-    no_close = Receipts(facts={B.id: LATE}, closes={})
+    no_close = Receipts(payments={}, events={}, shifts={B.id: LATE}, closes={})
     assert _report(A, [sale], no_close).moved_sales == []
     a_open = A.model_copy(update={"status": p.ShiftStatus.open, "close": None})
     opened = shift_report(

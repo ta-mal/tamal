@@ -246,7 +246,8 @@ def shift_report(
     after = _after_close(shift, sold, taken, known)
     into_closed = _paid_into_closed(shift, taken, known)
     moved = [] if receipts is None else moved_sales(shift, ours, known, receipts)
-    people |= {m.other_cashier_id for m in moved if m.other_cashier_id is not None}
+    moved_kept = _kept(moved, [-m.amount for m in moved])
+    people |= {m.other_cashier_id for m in moved_kept if m.other_cashier_id is not None}
     return ShiftReport(
         shift=shift,
         location_name=location_name,
@@ -295,7 +296,7 @@ def shift_report(
         after_close_omitted=_omitted(after),
         paid_into_closed=_kept(into_closed, [-c.amount for c in into_closed]),
         paid_into_closed_omitted=_omitted(into_closed),
-        moved_sales=_kept(moved, [-m.amount for m in moved]),
+        moved_sales=moved_kept,
         moved_sales_omitted=_omitted(moved),
     )
 

@@ -1043,14 +1043,18 @@ that took it:
    shift the rules give, and the counted shift's report lists it in `moved_sales`: what the
    server had when it first stored the shift's close, against what it has now. A row is a sale
    that counted in this shift then and in another shift, or none, now (`to_shift_id`), or one
-   that counted in another shift then and here now (`from_shift_id`); `other_cashier_id` is who
-   opened the other shift, named in `staff_names`. `amount` is the order's `totals.total` when
+   that counted in another shift, or none, then and here now (`from_shift_id`; none: it ended
+   where no shift was open and a payment into this shift came later); `other_cashier_id` is
+   who opened the other shift, named in `staff_names`. A sale the server had no end of at the
+   count was in no report then, so it is not a move (a first close after the count is
+   `after_close`'s `closed`). `amount` is the order's `totals.total` when
    it is closed, else 0. The numbers above count the sale where it is now; no money moves (its
    payments stay in the drawers that took them, rule 3), so the counted cash and the
    difference never change. A printed or shown report says each row in Spanish, with its
    folio (wording proposed, not yet approved): "Venta de $50 movida al turno de Beto" (it
    left), "Venta de $50 movida desde el turno de Beto" (it came in), "Venta de $50 movida:
-   ya no cuenta en ningún turno" (no shift now). Only an order with a `closed` or `cancelled` event is listed (an end that
+   ya no cuenta en ningún turno" (no shift now), "Venta de $50 movida a este turno" (came in
+   from no shift). Only an order with a `closed` or `cancelled` event is listed (an end that
    is only `closed_at` or `cancelled_at` says nothing of when the server got it). The list is
    empty while the shift is open, and in a tablet's own sum, which has nothing the server
    received after the count. At most 50 rows (rule 7), the biggest `amount` first, then the
@@ -1626,7 +1630,10 @@ way.
   fact whose push started its transaction before the close's push but wrote after it (the
   database's `now()` is the transaction's start, so a fraction of a second around the count
   can read as before it); (d) a shift closed before v0.16, whose close time is an estimate
-  (the API's clock when it arrived, else its last update). A tablet's own sum lists no move.
+  (the API's clock when it arrived, else its last update); (e) a payment's reversal received
+  after the count but stamped before the order's first end, which can change the closing
+  payment (rule 1): the server keeps no time for when a reversal arrived, so the report reads
+  every reversal as known at the count. A tablet's own sum lists no move.
   No cash or tips move, and the day still counts each sale once.
 - **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
   USB webcam until #319 decides another way.

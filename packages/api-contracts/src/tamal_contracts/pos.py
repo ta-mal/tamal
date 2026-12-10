@@ -762,9 +762,10 @@ class MovedSale(Model):
         description="The sale: the order's `totals.total` when it is closed, else 0 (cancelled "
         "or reopened)."
     )
-    from_shift_id: UUID = Field(
+    from_shift_id: UUID | None = Field(
         description="The shift the sale counted in when the server stored this shift's close: "
-        "this shift, for a sale that left it."
+        "this shift, for a sale that left it. Null: it was in no shift's sale then (it ended "
+        "where no shift was open, and a payment into this shift came later)."
     )
     to_shift_id: UUID | None = Field(
         description="The shift it counts in now: this shift, for a sale that came in. Null: in "

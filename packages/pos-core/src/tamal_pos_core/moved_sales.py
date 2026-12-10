@@ -29,19 +29,23 @@ from tamal_pos_core.sale_shift import ENDS, first_end, sale_shift_id
 @dataclass(frozen=True, slots=True)
 class Receipts:
     """When the server first stored each fact, by its own clock (one clock for all of them:
-    the database's for the server, the mock's own)."""
+    the database's for the server, the mock's own). One map per kind, by id: a device picks
+    the ids, so a payment may carry a shift's id. A fact not in its map is taken as stored from
+    the start, before any count."""
 
-    facts: Mapping[UUID, dt.datetime]
-    """Payments, order events and shifts (their opening), by id. A fact not in it is taken as
-    stored from the start, before any count."""
+    payments: Mapping[UUID, dt.datetime]
+    events: Mapping[UUID, dt.datetime]
+    """Order events."""
+    shifts: Mapping[UUID, dt.datetime]
+    """Shifts: when their row was first stored (their opening, or a shift stored closed)."""
     closes: Mapping[UUID, dt.datetime]
     """When the server first stored each shift's close, by shift id. A closed shift not in it
     lists no move: when it was counted is not known."""
 
 
-def _known(receipts: Receipts, fact: UUID, count: dt.datetime) -> bool:
-    stored = receipts.facts.get(fact)
-    return stored is None or stored <= count
+def _known(stored: Mapping[UUID, dt.datetime], fact: UUID, count: dt.datetime) -> bool:
+    when = stored.get(fact)
+    return when is None or when <= count
 
 
 def _as_counted(order: Order, receipts: Receipts, count: dt.datetime) -> Order | None:
@@ -49,10 +53,10 @@ def _as_counted(order: Order, receipts: Receipts, count: dt.datetime) -> Order |
     None: no end of it was stored by then (it was in no shift's sale), or it never had an end
     event (its end is only `closed_at` or `cancelled_at`, which say nothing of when the server
     got them)."""
-    events = [e for e in order.events if _known(receipts, e.id, count)]
+    events = [e for e in order.events if _known(receipts.events, e.id, count)]
     if not any(e.kind in ENDS for e in events):
         return None
-    payments = [pay for pay in order.payments if _known(receipts, pay.id, count)]
+    payments = [pay for pay in order.payments if _known(receipts.payments, pay.id, count)]
     return order.model_copy(update={"events": events, "payments": payments})
 
 
@@ -61,7 +65,8 @@ def moved_sales(
 ) -> list[MovedSale]:
     """The sales of `orders` that left `shift` or came into it after the server stored its
     close: the sale at the count (the order and the shifts as the server had them then,
-    `_as_counted`) is not the sale now, and one of the two is `shift`. By when the order first
+    `_as_counted`, which needs an end stored by then; the sale then may be in no shift) is not
+    the sale now, and one of the two is `shift`. By when the order first
     ended, then its id. `shifts` are the location's shifts the caller holds, `shift` among
     them. Empty for an open shift, or one whose close has no receipt.
 
@@ -71,14 +76,16 @@ def moved_sales(
     count = receipts.closes.get(shift.id)
     if shift.close is None or count is None:
         return []
-    then = [s for s in shifts.values() if s.id == shift.id or _known(receipts, s.id, count)]
+    then = [s for s in shifts.values() if s.id == shift.id or _known(receipts.shifts, s.id, count)]
     found: list[tuple[dt.datetime, UUID, MovedSale]] = []
     for order in orders:
         counted = _as_counted(order, receipts, count)
-        before = None if counted is None else sale_shift_id(counted, then)
-        now = sale_shift_id(order, shifts.values())
         ended = first_end(order)
-        if before is None or before == now or shift.id not in (before, now) or ended is None:
+        if counted is None or ended is None:
+            continue  # no end of it was stored by the count: it was in no report then
+        before = sale_shift_id(counted, then)
+        now = sale_shift_id(order, shifts.values())
+        if before == now or shift.id not in (before, now):
             continue
         other = now if before == shift.id else before
         cashier = shifts[other].opened_by if other is not None and other in shifts else None

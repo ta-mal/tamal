@@ -116,9 +116,10 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # shift row `z` of the location, and Postgres folds a CTE with one caller into it, so it re-ran
 # the whole `ours` pipeline for every shift row (1,500 shifts at one location: 1.4 s, now 13 ms).
 # Moved sales (#383, contract v0.16): of a closed shift, also (4) the location's orders of a
-# business date at most a day from its own (rule 2's reach) with a payment, a payment's shift or
-# an end or reopen event the database stored after the shift's close (`close_received_at`): only
-# such a fact can move a sale after the count; and the shifts open at any end of those orders
+# business date at most a day from its own (rule 2's reach) with an end stored by the shift's
+# close (`close_received_at`: else it was in no report at the count) and a payment, a payment's
+# shift or an end or reopen event stored after it: only such a fact can move a sale after the
+# count; and the shifts open at any end of those orders
 # (`ends`, within a day of the order's business date), so the shift a moved sale went to, or came
 # from, is the one rule 2 picks. The answer carries when the database first stored each payment,
 # end or reopen event of the orders and each shift read (`created_at`, one clock), and the
@@ -161,6 +162,9 @@ with s as (
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where s.close_received_at is not null and o.location_id = s.location_id
     and o.business_date between s.business_date - 1 and s.business_date + 1
+    and exists (select 1 from public.pos_order_event k
+                where k.tenant_id = o.tenant_id and k.order_id = o.id
+                  and k.kind in ('closed', 'cancelled') and k.created_at <= s.close_received_at)
     and (exists (select 1 from public.pos_payment y
                  left join public.pos_shift z on z.tenant_id = y.tenant_id and z.id = y.shift_id
                  where y.tenant_id = o.tenant_id and y.order_id = o.id
@@ -177,6 +181,9 @@ with s as (
   select o.business_date, e.at from s join ours o on o.tenant_id = s.tenant_id
   join public.pos_order_event e on e.tenant_id = o.tenant_id and e.order_id = o.id
   where s.close_received_at is not null and e.kind in ('closed', 'cancelled')
+    and exists (select 1 from public.pos_order_event k
+                where k.tenant_id = o.tenant_id and k.order_id = o.id
+                  and k.kind in ('closed', 'cancelled') and k.created_at <= s.close_received_at)
     and (exists (select 1 from public.pos_payment y
                  left join public.pos_shift z on z.tenant_id = y.tenant_id and z.id = y.shift_id
                  where y.tenant_id = o.tenant_id and y.order_id = o.id
@@ -226,19 +233,20 @@ select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
              order by m.created_at_device, m.id),
        array(select app.pos_shift_document(z.tenant_id, z.id)::text from near z order by z.id),
        s.close_received_at,
-       (select coalesce(jsonb_object_agg(f.id, f.stored), '{}')::text from (
-          select y.id, y.created_at as stored from ours o
-          join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id
-          union all
-          select e.id, e.created_at from ours o
-          join public.pos_order_event e on e.tenant_id = o.tenant_id and e.order_id = o.id
-          where e.kind in ('closed', 'cancelled', 'reopened')
-          union all
-          select z.id, z.created_at from near z
-          union all
-          select s.id, s.created_at) f)
+       (select coalesce(jsonb_object_agg(y.id, y.created_at), '{}')::text from ours o
+        join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id),
+       (select coalesce(jsonb_object_agg(e.id, e.created_at), '{}')::text from ours o
+        join public.pos_order_event e on e.tenant_id = o.tenant_id and e.order_id = o.id
+        where e.kind in ('closed', 'cancelled', 'reopened')),
+       (select jsonb_object_agg(f.id, f.created_at)::text from (
+          select z.id, z.created_at from near z union all select s.id, s.created_at) f)
 from s
 join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id"""
+
+
+def _stored(text: str) -> dict[UUID, dt.datetime]:
+    """A `{id: when the database first stored it}` map of the shift report read (#383)."""
+    return {UUID(k): dt.datetime.fromisoformat(v) for k, v in json.loads(text).items()}
 
 
 def read_shift_report(
@@ -264,8 +272,12 @@ def read_shift_report(
     people |= {z.opened_by for z in others}  # the other side of a moved sale (#383)
     if shift.close is not None:
         people.add(shift.close.by)
-    stored = {UUID(k): dt.datetime.fromisoformat(v) for k, v in json.loads(row[7]).items()}
-    receipts = Receipts(facts=stored, closes={} if row[6] is None else {shift.id: row[6]})
+    receipts = Receipts(
+        payments=_stored(row[7]),
+        events=_stored(row[8]),
+        shifts=_stored(row[9]),
+        closes={} if row[6] is None else {shift.id: row[6]},
+    )
     return shift_report(
         shift,
         orders,
