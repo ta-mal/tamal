@@ -42,7 +42,7 @@ import psycopg
 import psycopg.errors
 from psycopg.pq import TransactionStatus
 
-from mermia_api.pos.drawer_sql import REACH, in_reach
+from mermia_api.pos.drawer_sql import REACH, in_reach, may_take
 
 CatalogEntity = Literal[
     "menu_category", "menu_item", "modifier_group", "area", "table", "station", "staff"
@@ -73,7 +73,9 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # (#408) the closed shift that is the drawer of a payment taken after its shift's close: the
 # same register, a business date from the named shift's to `NEXT_DRAWER_DAYS` open days after
 # (the location's `closed_weekdays`, since v0.19, #410: `drawer_sql.in_reach`), open when
-# the payment was taken, the latest opened then the lowest id (`tamal_pos_core.drawer_of`). A
+# the payment was taken, the latest opened then the lowest id, else (since v0.23, ERMO's #410
+# answer) the first opened after it, then the lowest id (`tamal_pos_core.drawer_of`,
+# `drawer_sql.may_take`). A
 # later-opened shift that has since closed is in no other part of the snapshot, and without it a
 # tablet would pick an earlier-opened open shift. Read after `app.pos_snapshot_documents`, in the
 # same repeatable read transaction, so no migration replaces that function; `pos_payment
@@ -90,9 +92,11 @@ where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status <> 
               and d.device_id = n.device_id
               and d.business_date between n.business_date and n.business_date + {REACH}
               and {in_reach("n.business_date", "d.business_date", "l.closed_weekdays")}
-              and d.opened_at <= y.created_at_device
-              and (d.closed_at is null or y.created_at_device <= d.closed_at)
-            order by d.opened_at desc, d.id limit 1)
+              and {may_take("d", "y.created_at_device")}
+            order by d.opened_at <= y.created_at_device desc,
+                     case when d.opened_at <= y.created_at_device then d.opened_at end desc,
+                     d.opened_at, d.id
+            limit 1)
     from public.pos_payment y
     join public.pos_shift n on n.tenant_id = y.tenant_id and n.id = y.shift_id
     join public.location l on l.tenant_id = n.tenant_id and l.id = n.location_id
@@ -102,8 +106,10 @@ where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status <> 
 order by z.id"""
 # Also in `shift_orders` (contract v0.10, review R2-M1 of #377): the location's orders that are
 # no longer open with a payment into a closed shift of an open shift's register (`device_id`),
-# taken after that one's close while the open one was: its cash may be in the open shift's
-# drawer (`tamal_pos_core.drawer_of` decides), so a tablet's expected cash is the server's. The
+# taken after that one's close (while the open one was, or since v0.23 before it opened, #410):
+# its cash may be in the open shift's drawer (`tamal_pos_core.drawer_of` decides; a shift
+# between them may take it instead, and `_PAYMENT_SHIFTS` then names that one), so a tablet's
+# expected cash is the server's. The
 # closed shift's business date is at most two open days before the open one's, the bound
 # `drawer_of` keeps (`NEXT_DRAWER_DAYS`, #385; open days by the location's `closed_weekdays`
 # since v0.19, #410: `drawer_sql.in_reach`; `test_drawer_bound.py` pins it). Read before
@@ -119,7 +125,7 @@ join public.pos_shift z on z.tenant_id = s.tenant_id and z.location_id = s.locat
   and z.business_date between s.business_date - {REACH} and s.business_date
   and {in_reach("z.business_date", "s.business_date", "l.closed_weekdays")}
 join public.pos_payment y on y.tenant_id = z.tenant_id and y.shift_id = z.id
-  and y.created_at_device > z.closed_at and y.created_at_device >= s.opened_at
+  and y.created_at_device > z.closed_at
 join public.pos_order o on o.tenant_id = y.tenant_id and o.id = y.order_id
   and o.location_id = s.location_id and o.status <> 'open'
 where s.tenant_id = %(tenant)s and s.location_id = %(location)s and s.status = 'open'

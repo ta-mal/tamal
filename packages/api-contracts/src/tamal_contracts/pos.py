@@ -721,7 +721,9 @@ class AfterCloseKind(StrEnum):
     cancelled = "cancelled"  # an order whose sale is the shift's was cancelled
     voided = "voided"  # a line of such an order was voided after a station got it
     refunded = "refunded"  # a payment in the shift's drawer was reversed: one taken by the close
-    # stays in its money; one taken after it is in none (neither it nor its refund was counted)
+    # stays in its money; one taken after it is in none (neither it nor its refund was counted);
+    # since v0.23 (#410) also a payment into the shift taken after the close and reversed before
+    # its drawer, a shift opened after it, opened
     paid = "paid"  # a payment into the shift, or for a sale of the shift, taken after the close;
     # in the money of the shift whose drawer took it, `drawer_shift_id` (contract 03 section 5.5
     # rule 3)
