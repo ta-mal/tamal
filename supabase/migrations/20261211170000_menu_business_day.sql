@@ -14,6 +14,7 @@
 -- `app.now` is a second test hook: the instant to use when `p_at` is null, instead of now(). Neither is
 -- ever set in production.
 
+-- TODO: #496 add the tenant to the location lookup; a row that starts on the calendar day before the cutoff.
 create function app.menu_business_day(p_place uuid, p_at timestamptz default null) returns date
 language plpgsql stable set search_path = ''
 as $$
