@@ -91,8 +91,9 @@ def test_a_waiter_cannot_read_orders(client: TestClient, accounts: dict[Role, UU
     assert r.json()["error"]["code"] == "forbidden"
 
 
-# The least body each write needs to get past validation to its permission check; a new write
-# route whose body has required fields adds itself here (its test answers 422 until then).
+# The least body each write needs to get past request validation, so the permission check is
+# what answers; a new write route whose body has required fields adds itself here (its test
+# answers 422 until then). Business rules may still refuse it afterwards (an invented category).
 BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/v1/devices/pairing-codes"): {"location_id": str(uuid4()), "device_name": "Caja"},
     ("PATCH", "/v1/devices/{id}"): {"name": "Caja"},
@@ -102,41 +103,55 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/v1/menu/items"): {"name": "Taco", "category_id": str(uuid4()), "price": 2500},
 }
 
-
-def _declared() -> list[tuple[str, str, Permission]]:
-    paths = app.openapi()["paths"]
-    return [
-        (method.upper(), path, Permission(op["x-permission"]))
-        for path, ops in paths.items()
-        for method, op in ops.items()
-        if "x-permission" in op
-    ]
+_OPS = [
+    (method.upper(), path, op)
+    for path, ops in app.openapi()["paths"].items()
+    for method, op in ops.items()
+]
+DECLARED = [(m, p, Permission(op["x-permission"])) for m, p, op in _OPS if "x-permission" in op]
 
 
-def _without(permission: Permission) -> Role | None:
-    return next((r for r in Role if permission not in ROLE_PERMISSIONS[r]), None)
+def _holders(permission: Permission) -> list[Role]:
+    return [r for r in Role if permission in ROLE_PERMISSIONS[r]]
 
 
 def test_only_catalog_read_is_held_by_every_role() -> None:
-    """The walk cannot test a permission every role holds; keep that list known."""
-    assert {p for _, _, p in _declared() if _without(p) is None} == {Permission.catalog_read}
+    """The walk cannot refuse a permission every role holds; keep that list known."""
+    assert {p for _, _, p in DECLARED if len(_holders(p)) == len(Role)} == {Permission.catalog_read}
 
 
-@pytest.mark.parametrize(
-    ("method", "path", "permission"),
-    [d for d in _declared() if _without(d[2]) is not None],
-    ids=lambda v: str(v),
-)
-def test_a_declared_route_refuses_a_role_without_its_permission(
+def test_every_account_route_but_me_declares_a_permission() -> None:
+    """The other direction: a route that checks a permission it does not declare."""
+    undeclared = {
+        (m, p)
+        for m, p, op in _OPS
+        if {"userAuth": []} in op.get("security", []) and "x-permission" not in op
+    }
+    assert undeclared == {("GET", "/v1/me")}
+
+
+def _call(client: TestClient, auth_id: UUID, method: str, path: str) -> Any:
+    url = re.sub(r"\{\w+\}", lambda _: str(uuid4()), path)
+    body = BODIES.get((method, path), {})
+    return client.request(method, url, headers=_as(auth_id), json=body)
+
+
+@pytest.mark.parametrize(("method", "path", "permission"), DECLARED, ids=str)
+def test_a_declared_route_answers_by_its_permission(
     client: TestClient,
     accounts: dict[Role, UUID],
     method: str,
     path: str,
     permission: Permission,
 ) -> None:
-    role = _without(permission)
-    assert role is not None
-    url = re.sub(r"\{\w+\}", lambda _: str(uuid4()), path)
-    body = BODIES.get((method, path), {})
-    r = client.request(method, url, headers=_as(accounts[role]), json=body)
-    assert r.status_code == 403, f"{role.value}: {r.status_code} {r.text}"
+    """Every role without the permission gets 403 forbidden; no role with it does, so a
+    route that refuses everyone (scope, PIN rules) cannot pass for the wrong reason."""
+    for role in Role:
+        if role in _holders(permission):
+            continue
+        r = _call(client, accounts[role], method, path)
+        assert r.status_code == 403, f"{role.value}: {r.status_code} {r.text}"
+        assert r.json()["error"]["code"] == "forbidden", r.text
+    for holder in _holders(permission):
+        r = _call(client, accounts[holder], method, path)
+        assert r.status_code not in (401, 403), f"{holder.value}: {r.status_code} {r.text}"
