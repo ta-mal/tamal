@@ -57,6 +57,7 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/pos-core/tests",
     "$MYPY_CONFIG_FILE_DIR/packages/fixtures/src",
     "$MYPY_CONFIG_FILE_DIR/scripts",
+    "$MYPY_CONFIG_FILE_DIR/scripts/tests",
 ]
 
 [tool.pytest.ini_options]
@@ -74,6 +75,7 @@ pythonpath = [
   "packages/api-contracts/tests",
   "packages/pos-core/tests",
   "scripts",
+  "scripts/tests",
 ]
 markers = [
   "db: needs the local Supabase database (MERMIA_DB_URL)",
