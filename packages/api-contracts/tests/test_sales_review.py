@@ -124,6 +124,20 @@ def test_every_reason_and_cause_has_its_spanish_line() -> None:
     assert all(0 < len(text) <= 300 for text in s.WHY_ES.values())
 
 
+def test_a_sale_charged_off_the_menu_price_is_held_and_cleared_like_any_hold() -> None:
+    """#310 (ERMO, 2026-12-10, "Flag any change"): the push's `price_changed` flag holds the
+    sale; the row is cleared like any other hold, and its Spanish line says why."""
+    from tamal_contracts.pos import SyncFlag
+
+    assert SyncFlag.price_changed.value == s.HoldCause.price_changed.value == "price_changed"
+    held = s.SalesReviewItem.model_validate(
+        _item(held_because="price_changed", why_es=s.why_es(s.ReviewReason.held,
+                                                            s.HoldCause.price_changed))
+    )  # fmt: skip
+    assert held.action is s.ReviewAction.clear
+    assert "precio" in held.why_es and "menú" in held.why_es
+
+
 def test_either_answer_on_no_date_fits_the_read_model() -> None:
     warn = s.LocationCutover.model_validate(
         _cutover(

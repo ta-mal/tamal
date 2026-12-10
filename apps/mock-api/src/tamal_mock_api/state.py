@@ -40,6 +40,7 @@ from tamal_contracts.sync import (
 from tamal_mock_api import demo
 from tamal_pos_core import (
     UNCHECKED,
+    MenuPrices,
     PushContext,
     StoredDocuments,
     Unchecked,
@@ -89,7 +90,9 @@ class PosState:
             shifts=as_json([demo.OPEN_SHIFT]),
             cash_movements=as_json(demo.CASH_MOVEMENTS),
         )
-        self.push(seed, received_at=None, device_id=demo.DEVICE, proof_keys=UNCHECKED)
+        self.push(
+            seed, received_at=None, device_id=demo.DEVICE, proof_keys=UNCHECKED, check_prices=False
+        )
         # The demo is where every cursor starts: sequence 0.
         self.seq = 0
         self.orders = {key: (0, order) for key, (_, order) in self.orders.items()}
@@ -109,11 +112,14 @@ class PosState:
         *,
         device_id: UUID,
         proof_keys: dict[UUID, bytes] | Literal[Unchecked.pin_proofs],
+        check_prices: bool = True,
     ) -> list[PushResult]:
         """Merge a push into what the mock holds. Each changed document gets the next number
         of the sequence: that is what puts it in every device's next pull, also the pull of
         the device that pushed it. With `proof_keys` (a paired device), who did what is
-        checked against its PIN sessions; `UNCHECKED` (the demo device) checks nobody."""
+        checked against its PIN sessions; `UNCHECKED` (the demo device) checks nobody.
+        `check_prices=False` only for the demo's own history, which predates #310 (its
+        by-weight taco line has a fractional quantity)."""
         stored = StoredDocuments(
             orders={key: order for key, (_, order) in self.orders.items()},
             shifts={key: shift for key, (_, shift) in self.shifts.items()},
@@ -121,7 +127,11 @@ class PosState:
             pin_sessions=self.pin_sessions,
         )
         context = replace(
-            _CONTEXT, received_at=received_at, device_id=device_id, proof_keys=proof_keys
+            _CONTEXT,
+            received_at=received_at,
+            device_id=device_id,
+            proof_keys=proof_keys,
+            menu_prices=self.menu_prices() if check_prices else None,
         )
         merged = merge_push(request, stored, context)
         for session in merged.pin_sessions:
@@ -150,6 +160,21 @@ class PosState:
     def menu_items(self) -> list[MenuItem]:
         """The demo's menu, with the items that were changed since the mock started."""
         return [self.menu[m.id][1] if m.id in self.menu else m for m in demo.MENU_ITEMS]
+
+    def menu_prices(self) -> MenuPrices:
+        """What `price_changed` compares a pushed line with (#310). The demo has one price per
+        item for every day, the one the menu shows now."""
+        items = self.menu_items()
+        prices = {m.id: m.price for m in items}
+        groups = demo.MODIFIER_GROUPS
+        return MenuPrices(
+            price_on=lambda item, _day: prices.get(item),
+            open_price=frozenset(m.id for m in items if m.open_price),
+            option_deltas={o.id: o.price_delta for g in groups for o in g.options},
+            option_groups={o.id: g.id for g in groups for o in g.options},
+            group_max={g.id: g.max_select for g in groups},
+            item_groups={m.id: frozenset(m.modifier_group_ids) for m in items},
+        )
 
     def pos_settings(self) -> PosSettings:
         """The slice of the settings a device sells with."""

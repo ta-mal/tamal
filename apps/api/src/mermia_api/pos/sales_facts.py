@@ -135,9 +135,7 @@ def _line_fact(line: OrderLine) -> LineFact:
         id=line.id,
         menu_item_id=line.menu_item_id,
         qty=line.qty,
-        # TODO: #310 the device's price is never checked against the menu price, so a waiter
-        # without pos.discount can ring any price and it lands here unflagged.
-        unit_price=line.price,
+        unit_price=line.price,  # off the menu price: `price_changed` held the order (#310)
         discount=discount,
         tax=tax,
         net=net,

@@ -372,6 +372,10 @@ class SyncFlag(StrEnum):
     duplicate_folio = "duplicate_folio"  # another order of the location has this folio that day
     sync_conflict = "sync_conflict"  # devices disagreed: the merged order or shift needs a person
     identity_unverified = "identity_unverified"  # no proof that the person typed their PIN
+    # Since v0.16 (#310): a line arrived at another price than the menu's on the order's business
+    # date (or a fractional qty, or an option off the catalog), unless its item is `open_price`.
+    # It stays and holds the sale until a person clears it.
+    price_changed = "price_changed"
 
 
 class OrderChangedAt(Model):

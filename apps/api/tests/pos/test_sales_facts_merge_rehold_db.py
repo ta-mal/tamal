@@ -191,7 +191,7 @@ def test_a_table_move_after_the_target_stops_counting_is_held_again(rig: Rig) ->
     """The money is as cleared, but the order the lines went into was reopened: TM-318's check
     still holds it for a person, carried clearance or not."""
     day = DAY + dt.timedelta(days=5)
-    one, cashier, a = _cleared_merge(rig, day)
+    one, _, a = _cleared_merge(rig, day)
     b_id = a.merged_into_order_id
     assert b_id is not None
     b = rig.stored(b_id)
