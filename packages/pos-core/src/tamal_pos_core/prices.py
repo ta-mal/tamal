@@ -15,7 +15,8 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
 - its quantity has a fraction, which would charge a part of the plate, unless the item is marked
   "sold by weight" (#462, proposed: its `price` is per kilo and any quantity is fine, but one
   so small that a priced line charges 0 centavos is held, and since #470, proposed, one under
-  1 g, `MIN_WEIGHT_KG`);
+  1 g, `MIN_WEIGHT_KG`; since #477, proposed, one under the item's own minimum when an owner set
+  it, `MenuItem.min_weight_kg`, which is never below that 1 g);
 - one of its options is not the catalog's: another `price_delta`, an option the catalog does not
   have, of another group than the line says, or of a group the item does not offer; or an option
   that takes money off (`price_delta` below 0) is taken more than once (however it is listed), or
@@ -74,8 +75,8 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
     if line.menu_item_id in prices.by_weight:
         # Any weight from 1 g, and one that charges something: 0.0001 kg is a typo for 1 kg, and
         # 0.000001 kg would be a free plate.
-        # TODO: #477 a minimum weight per item, so a whole plate rung as 1 g is held too.
-        if line.qty < MIN_WEIGHT_KG or (
+        # #477 (proposed): the item's own minimum, when an owner set one, else the 1 g floor.
+        if line.qty < max(MIN_WEIGHT_KG, prices.min_weight.get(item, MIN_WEIGHT_KG)) or (
             line.price > 0 and round_half_up(line.qty * line.price) == 0
         ):
             return True

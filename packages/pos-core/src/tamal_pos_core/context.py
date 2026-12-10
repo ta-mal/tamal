@@ -51,6 +51,10 @@ class MenuPrices:
     """Items marked "sold by weight" (#462): priced per kilo, so a line of one may have any
     quantity; its price per kilo is still checked."""
 
+    min_weight: Mapping[UUID, Decimal] = field(default_factory=dict)
+    """#477 (proposed): the least, in kilos, a line of an item sold by weight may weigh. An item
+    not here has none set: the 1 g floor (`prices.MIN_WEIGHT_KG`) is all."""
+
     option_deltas: Mapping[UUID, int] = field(default_factory=dict)
     """Each modifier option's `price_delta` in the catalog. An option not here has none."""
 

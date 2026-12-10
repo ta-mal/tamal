@@ -18,8 +18,9 @@ and section 5.1 `price_changed`; the mock is apps/mock-api `routes_core.py`). Re
   changed), `menu_item.created` or `menu_item.archived`. The same values again change nothing and
   write none. A `version` that is not the item's answers `409 version_conflict`.
 - A new price or tax rate starts today, the location's business date, and never changes past sales
-  (the row in effect ends yesterday). A null clears `short_name`, `sku` or `station_id`, and puts
-  `tax_rate` back to the tenant's default; on any other field it is `422`.
+  (the row in effect ends yesterday). A null clears `short_name`, `sku`, `station_id` or
+  `min_weight_kg` (#477), and puts `tax_rate` back to the tenant's default; on any other field it
+  is `422`.
 - The answer is the item as a device at `location_id` sees it (`menu_reads.read_item`), read as the
   account after the permission checks (#470). A location the caller cannot see is `404` "menu item",
   and the change rolls back.
@@ -52,7 +53,7 @@ TAG = "Menu"
 MARKS = ("open_price", "sold_by_weight")
 """A body that sets only these (and `version`, `location_id`) goes to `app.set_menu_item_marks`."""
 _ALSO_TAKEN = frozenset({"version", "location_id"})
-NULLABLE = frozenset({"short_name", "sku", "station_id", "tax_rate"})
+NULLABLE = frozenset({"short_name", "sku", "station_id", "tax_rate", "min_weight_kg"})
 """The fields a null clears; on any other field a null is `422`."""
 
 CHANGED_ES = "Este platillo cambió desde que lo viste. Revísalo otra vez."
@@ -104,6 +105,10 @@ def _invalid(exc: psycopg.Error) -> ApiError:
     field = (
         exc.diag.message_detail if isinstance(exc, psycopg.errors.InvalidParameterValue) else None
     )
+    return _refusal(field)
+
+
+def _refusal(field: str | None) -> ApiError:
     return ApiError(
         422,
         ErrorCode.validation_error,
@@ -123,6 +128,22 @@ def _run(s: Session, item: UUID | None, event: str, what: str, call: Callable[[]
         raise not_found(what) from None
     except _REFUSED_BY_CATALOG as exc:
         raise _invalid(exc) from None
+
+
+def _own_location_only(s: Session, item: UUID, location_id: UUID) -> None:
+    """#488: a marks-only body with a `location_id` is `422 location_id` for an item of another
+    location, as every other body is (`app.update_menu_item`), before anything is written. The item
+    is read as the account (row-level security): one it cannot see is left to the function's
+    `403`/`404`."""
+    row = s.conn.execute(
+        "select i.location_id, app.can_see_location(%s) from public.menu_item i"
+        " where i.tenant_id = %s and i.id = %s and i.kind <> 'modifier'",
+        (location_id, s.caller.tenant_id, item),
+    ).fetchone()
+    if row is not None and row[0] is not None and row[0] != location_id:
+        if not row[1]:  # a location the caller cannot see is `404`, as for every other body
+            raise not_found("menu item")
+        raise _refusal("location_id")
 
 
 def _stale(version: int) -> ApiError:
@@ -147,7 +168,8 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate, s: UserSession) -> c.Menu
         raise _refused(s, id, event)
     _null_fields(body)
     if marks_only:  # #462: it writes the audit row `menu_item.marked` itself on a change
-        # TODO: #488 check a location_id sent with the marks alone (422 like the other bodies).
+        if body.location_id is not None:
+            _own_location_only(s, id, body.location_id)
         sql = "select outcome, version from app.set_menu_item_marks(%s, %s, %s, %s, %s)"
         args: tuple[Any, ...] = (id, body.open_price, body.sold_by_weight, body.version)
     else:  # #463: one audit row `menu_item.updated` with what changed
