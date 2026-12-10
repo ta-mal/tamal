@@ -19,7 +19,7 @@ tablet's own sum lists no move (nothing reached it after the count).
 
 import datetime as dt
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from tamal_contracts.pos import MovedSale, Order, OrderStatus, Shift
@@ -41,6 +41,11 @@ class Receipts:
     closes: Mapping[UUID, dt.datetime]
     """When the server first stored each shift's close, by shift id. A closed shift not in it
     lists no move: when it was counted is not known."""
+    ends: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """When the server first stored each order's `closed_at` or `cancelled_at`, by order id
+    (#466): an end the order may have with no `closed` or `cancelled` event. Unlike the maps
+    above, an order not in it has no such end on record: its `closed_at` and `cancelled_at`
+    are not read as known at the count, and an order ended only by them is not listed."""
 
 
 def _known(stored: Mapping[UUID, dt.datetime], fact: UUID, count: dt.datetime) -> bool:
@@ -48,13 +53,21 @@ def _known(stored: Mapping[UUID, dt.datetime], fact: UUID, count: dt.datetime) -
     return when is None or when <= count
 
 
+def _ended_by_fields(order: Order) -> bool:
+    """Whether the order has an end in its own fields (`first_end_of`'s fallback)."""
+    if order.status is OrderStatus.closed:
+        return order.closed_at is not None
+    return order.status is OrderStatus.cancelled and order.cancelled_at is not None
+
+
 def _as_counted(order: Order, receipts: Receipts, count: dt.datetime) -> Order | None:
-    """The order as the server had it at `count`: its events and payments stored by then.
-    None: no end of it was stored by then (it was in no shift's sale), or it never had an end
-    event (its end is only `closed_at` or `cancelled_at`, which say nothing of when the server
-    got them)."""
+    """The order as the server had it at `count`: its events and payments stored by then, and
+    its `closed_at` or `cancelled_at` when the server had stored one by then (#466; taken as
+    they are now). None: no end of it was stored by then, so it was in no shift's sale."""
     events = [e for e in order.events if _known(receipts.events, e.id, count)]
-    if not any(e.kind in ENDS for e in events):
+    stored = receipts.ends.get(order.id)
+    by_fields = _ended_by_fields(order) and stored is not None and stored <= count
+    if not by_fields and not any(e.kind in ENDS for e in events):
         return None
     payments = [pay for pay in order.payments if _known(receipts.payments, pay.id, count)]
     return order.model_copy(update={"events": events, "payments": payments})
@@ -82,9 +95,10 @@ def moved_sales(
     found: list[tuple[dt.datetime, UUID, MovedSale]] = []
     for order in orders:
         ended = first_end(order)
-        # TODO: #466 an end known only by `closed_at`/`cancelled_at` can give a false or missing row
-        if ended is None or not any(e.kind in ENDS for e in order.events):
-            continue  # its end is only `closed_at` or `cancelled_at`: no receipt time
+        if ended is None:
+            continue  # it never ended: in no shift's sale, then or now
+        if order.id not in receipts.ends and not any(e.kind in ENDS for e in order.events):
+            continue  # its end is only `closed_at` or `cancelled_at`, with no receipt time
         counted = _as_counted(order, receipts, count)
         if counted is not None:
             before = sale_shift_id(counted, then)

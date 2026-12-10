@@ -117,13 +117,15 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # the whole `ours` pipeline for every shift row (1,500 shifts at one location: 1.4 s, now 13 ms).
 # Moved sales (#383, contract v0.17): of a closed shift, also (4) the location's orders of a
 # business date at most a day from its own (rule 2's reach) with an end stored by the shift's
-# close (`close_received_at`: else it was in no report at the count) and a payment, a payment's
-# shift or an end or reopen event stored after it: only such a fact can move a sale after the
-# count; and the shifts open at any end of those orders
-# (`ends`, within a day of the order's business date), so the shift a moved sale went to, or came
-# from, is the one rule 2 picks. The answer carries when the database first stored each payment,
-# end or reopen event of the orders and each shift read (`created_at`, one clock), and the
-# shift's `close_received_at`, for `tamal_pos_core.moved_sales`.
+# close (`close_received_at`: else it was in no report at the count; an end event, or since #466
+# `closed_at`/`cancelled_at`, `end_received_at`) and a payment, a payment's shift or an end or
+# reopen event stored after it: only such a fact can move a sale after the count; and the shifts
+# open at any end of those orders (`ends`: their end events and their `closed_at` and
+# `cancelled_at`, within a day of the order's business date), so the shift a moved sale went to,
+# or came from, is the one rule 2 picks. The answer carries when the database first stored each
+# payment, end or reopen event of the orders and each shift read (`created_at`, one clock), each
+# order's `end_received_at` (#466), and the shift's `close_received_at`, for
+# `tamal_pos_core.moved_sales`.
 _SHIFT_REPORT = """
 with s as (
   select s.* from public.pos_shift s
@@ -162,9 +164,11 @@ with s as (
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
   where s.close_received_at is not null and o.location_id = s.location_id
     and o.business_date between s.business_date - 1 and s.business_date + 1
-    and exists (select 1 from public.pos_order_event k
-                where k.tenant_id = o.tenant_id and k.order_id = o.id
-                  and k.kind in ('closed', 'cancelled') and k.created_at <= s.close_received_at)
+    and (o.end_received_at <= s.close_received_at
+         or exists (select 1 from public.pos_order_event k
+                    where k.tenant_id = o.tenant_id and k.order_id = o.id
+                      and k.kind in ('closed', 'cancelled')
+                      and k.created_at <= s.close_received_at))
     and (exists (select 1 from public.pos_payment y
                  left join public.pos_shift z on z.tenant_id = y.tenant_id and z.id = y.shift_id
                  where y.tenant_id = o.tenant_id and y.order_id = o.id
@@ -174,16 +178,22 @@ with s as (
                       and e.kind in ('closed', 'cancelled', 'reopened')
                       and e.created_at > s.close_received_at))
 ), ours as (
-  select o.tenant_id, o.id, o.business_date
+  select o.tenant_id, o.id, o.business_date, o.end_received_at, o.closed_at, o.cancelled_at
   from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.id in (select id from candidate) and o.location_id = s.location_id
 ), ends as materialized (
-  select o.business_date, e.at from s join ours o on o.tenant_id = s.tenant_id
-  join public.pos_order_event e on e.tenant_id = o.tenant_id and e.order_id = o.id
-  where s.close_received_at is not null and e.kind in ('closed', 'cancelled')
-    and exists (select 1 from public.pos_order_event k
-                where k.tenant_id = o.tenant_id and k.order_id = o.id
-                  and k.kind in ('closed', 'cancelled') and k.created_at <= s.close_received_at)
+  select o.business_date, x.at from s join ours o on o.tenant_id = s.tenant_id
+  cross join lateral (
+    select e.at from public.pos_order_event e
+    where e.tenant_id = o.tenant_id and e.order_id = o.id and e.kind in ('closed', 'cancelled')
+    union all select o.closed_at where o.closed_at is not null
+    union all select o.cancelled_at where o.cancelled_at is not null) x
+  where s.close_received_at is not null
+    and (o.end_received_at <= s.close_received_at
+         or exists (select 1 from public.pos_order_event k
+                    where k.tenant_id = o.tenant_id and k.order_id = o.id
+                      and k.kind in ('closed', 'cancelled')
+                      and k.created_at <= s.close_received_at))
     and (exists (select 1 from public.pos_payment y
                  left join public.pos_shift z on z.tenant_id = y.tenant_id and z.id = y.shift_id
                  where y.tenant_id = o.tenant_id and y.order_id = o.id
@@ -239,7 +249,9 @@ select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
         join public.pos_order_event e on e.tenant_id = o.tenant_id and e.order_id = o.id
         where e.kind in ('closed', 'cancelled', 'reopened')),
        (select jsonb_object_agg(f.id, f.created_at)::text from (
-          select z.id, z.created_at from near z union all select s.id, s.created_at) f)
+          select z.id, z.created_at from near z union all select s.id, s.created_at) f),
+       (select coalesce(jsonb_object_agg(o.id, o.end_received_at), '{}')::text from ours o
+        where o.end_received_at is not null)
 from s
 join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id"""
 
@@ -277,6 +289,7 @@ def read_shift_report(
         events=_stored(row[8]),
         shifts=_stored(row[9]),
         closes={} if row[6] is None else {shift.id: row[6]},
+        ends=_stored(row[10]),
     )
     return shift_report(
         shift,
