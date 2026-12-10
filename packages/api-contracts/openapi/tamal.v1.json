@@ -4291,7 +4291,7 @@
           },
           "sold_by_weight": {
             "default": false,
-            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.19, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
+            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
             "title": "Sold By Weight",
             "type": "boolean"
           },
@@ -4417,7 +4417,7 @@
           },
           "sold_by_weight": {
             "default": false,
-            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.19, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
+            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
             "title": "Sold By Weight",
             "type": "boolean"
           },
@@ -4620,7 +4620,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.19, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
+            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
             "title": "Sold By Weight"
           },
           "sort_order": {
@@ -7761,7 +7761,7 @@
           },
           "payment_shifts": {
             "default": [],
-            "description": "Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer.",
+            "description": "Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open days (`location.closed_weekdays`), which the device uses for its own sum too.",
             "items": {
               "$ref": "#/components/schemas/Shift"
             },
@@ -8078,7 +8078,7 @@
                 "type": "null"
               }
             ],
-            "description": "The location, whole, when its name, time zone, day cutoff or receipt header changed."
+            "description": "The location, whole, when its name, time zone, day cutoff, receipt header, address or closed weekdays changed (since v0.19 a device counts a register's next drawer with `closed_weekdays`, #410)."
           },
           "menu_categories": {
             "$ref": "#/components/schemas/Changes_MenuCategory_",
@@ -10044,6 +10044,19 @@
             "title": "Change Seq",
             "type": "integer"
           },
+          "lines_go_to_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.20 (#457): the row's `lines_go_to_order_id` as the person saw it (null included), for a clear. When sent and the order's lines would now go elsewhere (the merge chain or the order at its end changed), the answer is `409 version_conflict` and nothing is approved: show the row again. Not sent (apps before v0.20, which show only `merged_into_order_id`): a clear whose lines would go to another order than that one (down a chain) is refused the same way.",
+            "title": "Lines Go To Order Id"
+          },
           "shift": {
             "anyOf": [
               {
@@ -10144,6 +10157,19 @@
             "description": "Since v0.8 the list also has `shift` rows.",
             "title": "Kind",
             "type": "string"
+          },
+          "lines_go_to_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.20 (#457): for a closed order held `merged_into`, the order a clearance moves its lines into now: the end of its merge chain (A into B into C gives C), when that order's sale counts at the same location. Null: a clearance keeps the lines in this order (no such order), and always for any other row. Send it back in `SalesReviewDecision.lines_go_to_order_id`.",
+            "title": "Lines Go To Order Id"
           },
           "location_id": {
             "format": "uuid",
@@ -13640,7 +13666,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.19.0"
+    "version": "0.21.0"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -1,9 +1,17 @@
-# 03 - Tamal API contract (v0.19)
+# 03 - Tamal API contract (v0.21)
 
-Date: 2026-12-02. Status: **proposed, v0.19.0** (`API_VERSION` 0.19.0; v0.19.0, 2026-12-10, #470: a
+Date: 2026-12-02. Status: **proposed, v0.21.0** (`API_VERSION` 0.21.0; v0.21.0, 2026-12-10, #470: a
 new line of an item sold by weight under 1 g (`qty` below 0.001) raises `price_changed`, and a
 refused mark (`403`) or an unknown `location_id` is answered after the permission check, section 3
-and 5.1; v0.18.0, 2026-12-10, #462: a
+and 5.1; v0.20.0, 2026-12-10, #457:
+a held merge's review row names where a clearance moves its lines
+(`SalesReviewItem.lines_go_to_order_id`), and a clear may send it back to be checked
+(`SalesReviewDecision.lines_go_to_order_id`), section 5.9; v0.19.0, 2026-12-10, #410:
+a payment taken into a closed shift goes to the register's next shift up to two open days of
+business date later, not two calendar days: a day counts unless it is one of the location's
+`closed_weekdays`, and the next shift's own day always counts (ERMO's "Count open days"),
+section 5.5 rule 3 and section 8; the two-day bound itself came with #385, 2026-12-08, as text
+with no version line; v0.18.0, 2026-12-10, #462: a
 menu item can be marked `sold_by_weight` (any quantity, its price per kilo still checked), a new line
 with an archived option or another tax rate than the menu's raises `price_changed`, and the real
 API's `PATCH /v1/menu/items/{id}` sets `open_price` and `sold_by_weight`, sections 3 and 5.1;
@@ -281,10 +289,10 @@ session). It changes only `open_price` and `sold_by_weight`; a body that sets an
 location sells needs a scope over every location, so a manager of one location marks only that
 location's own items (`403` otherwise); another tenant's or an out-of-scope item is `404`; an old
 `version` is `409 version_conflict`. Each change writes one audit row (`menu_item.marked`, the marks
-before and after; since v0.19 the database writes it with the change); the same values again write
+before and after; since v0.21 the database writes it with the change); the same values again write
 none. The answer is the item as a device at `location_id` sees it (the body's; else the item's own
 location; else the caller's first location with a price today), with `price` 0 when it has none
-there today. Since v0.19 the permissions are checked first: a `location_id` the caller cannot see
+there today. Since v0.21 the permissions are checked first: a `location_id` the caller cannot see
 is `404 not_found` ("menu item", as any out-of-scope row) only after them, and changes nothing.
 
 **Floor and stations**
@@ -790,7 +798,7 @@ does not make the other one go away. Exactly when each one is raised:
   order, the date the server works out), or there is no such price; or whose `qty` has a
   fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
   kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
-  centavos at a price above 0 is held; since v0.19, #470, so is a weight under 1 g, `qty` below
+  centavos at a price above 0 is held; since v0.21, #470, so is a weight under 1 g, `qty` below
   0.001, a typo such as 0.0001 for 1 kg); or whose `tax_rate` is not the menu's that date (since
   v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
   new default puts every menu item in the devices' next pull); or one of whose `modifiers` is off the catalog:
@@ -1025,7 +1033,14 @@ that took it:
    pulled the close yet, or the register itself after another tablet's earlier close) went
    into the register's drawer, so it is money of the shift of the location opened on the
    named shift's register (`Shift.device_id`), of a business date from the named shift's to
-   two days after it (#385: the reads look no further, so no two reports count it), and
+   two open days after it (#385: the reads look no further, so no two reports count it;
+   open days since v0.19, #410: the days strictly between count unless their ISO weekday is in
+   the location's `closed_weekdays`, and the next shift's own day always counts, so with no
+   closed days it is two calendar days, and at most 14 calendar days whatever the closed days;
+   `tamal_pos_core.shifts.in_drawer_reach`. A tablet uses its snapshot's or last pulled
+   `location.closed_weekdays`. Example: Saturday's shift closes, the location is closed Sunday
+   to Tuesday, and on Wednesday a waiter tablet takes 200.00 cash into Saturday's shift while
+   Wednesday's shift is open: the cash is Wednesday's), and
    open then (`opened_at <= created_at`, and no close or `close.at >= created_at`); of
    those, the latest opened, then the lowest id. With none, it stays money of the closed
    shift. Either way it is listed: the closed shift's
@@ -1513,7 +1528,21 @@ person saw it and counts its sales as the order is now. If the order changed sin
 showed it, the answer is `409 version_conflict` and nothing is approved: show it again. The
 order's next flagged change is held again; since #317 and #465 (server only, no field changed),
 an order cleared only for `merged_into` and `price_changed` stays cleared while its money is as
-cleared (a table move or a note keeps it). `POST .../acknowledge` does the same for a
+cleared (a table move or a note keeps it).
+
+A held merge (since v0.20, #457). A closed order held `merged_into` shows
+`lines_go_to_order_id`: the order a clearance moves its lines into now, the end of its merge
+chain (A merged into B and B into C gives C, while `merged_into_order_id` names B), when that
+order's sale counts; null means the lines stay in this order. Send it back with the clear
+(`{"change_seq": n, "lines_go_to_order_id": "<uuid or null>"}`): if the lines would now go
+elsewhere, the answer is `409 version_conflict` and nothing is approved. An app that does not
+send it showed only `merged_into_order_id`, so its clear gets the same `409` when the lines would
+go to another order than that one (down a chain). Once cleared, the order counts no ticket and
+no guests (its lines count in the other order), while its payments still count in the payment
+breakdown's money (not its ticket count); if any order of
+the chain changes so the lines would go elsewhere, it is held again.
+
+`POST .../acknowledge` does the same for a
 `merged_away` row: the list leaves it out until the order's money or the row changes again
 (#460), and no sale changes.
 Both answer `SalesReviewResult` (`outcome`, and `still_listed` when the order still has a row,
@@ -1667,10 +1696,14 @@ way.
   lists it in `after_close`, and no drawer's expected cash takes the refund out.
 - **A payment into a closed shift is placed by its register** (since v0.10, review R2-M1 of
   #377): a payment that names a shift and was taken after its close is money of the shift
-  opened next on that shift's register and open then, of a business date at most two days
-  after the closed shift's (#385), else of the closed shift (section 5.5 rule 3). So a payment
-  taken while the register's open shift has a business date more than two days after the
-  closed shift's stays in the closed shift's money, listed in its `after_close` (#410). With
+  opened next on that shift's register and open then, of a business date not before the
+  closed shift's and at most two open days after it (#385; open days since v0.19, #410), else
+  of the closed shift (section 5.5 rule 3). So a payment taken while the register's open shift is more than two open days after
+  the closed shift's business date stays in the closed shift's money, listed in its
+  `after_close`. Open days come from the location's normal `closed_weekdays` only: a one-off
+  closure (a holiday) still counts as an open day, and a change of `closed_weekdays` applies
+  to every week, past reports included (no history is kept, as for MR-98). A tablet that has
+  not pulled a change of `closed_weekdays` sums with the old days until it does. With
   two shifts open at once on a register, the drawer is the latest opened, even if it has since
   closed: a snapshot carries it in `payment_shifts`, so a tablet's own sum agrees (v0.14, #408),
   and a shift report names that drawer on its `paid` row even when the payment is into another

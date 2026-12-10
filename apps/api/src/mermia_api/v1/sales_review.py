@@ -206,13 +206,20 @@ def _decide(
                     own = sales_rules.own_holds(conn, who.tenant_id, who.user_id, [order_id])
                     if order_id in own:
                         raise refuse(own[order_id])
-            do = (
-                sales_approvals.clear_hold_in if action is s.ReviewAction.clear
-                else sales_approvals.acknowledge_in
-            )  # fmt: skip
-            done = do(
-                conn, who.tenant_id, order_id, change_seq=body.change_seq, user_id=who.user_id
-            )
+            if action is s.ReviewAction.clear:
+                done = sales_approvals.clear_hold_in(
+                    conn,
+                    who.tenant_id,
+                    order_id,
+                    change_seq=body.change_seq,
+                    user_id=who.user_id,
+                    lines_go_to=body.lines_go_to_order_id,
+                    check_lines="lines_go_to_order_id" in body.model_fields_set,
+                )
+            else:
+                done = sales_approvals.acknowledge_in(
+                    conn, who.tenant_id, order_id, change_seq=body.change_seq, user_id=who.user_id
+                )
             _raise_for(done.code)
             still = data.rows(conn, who, scope, location=location, order=order_id, before=True)
         outcome = (

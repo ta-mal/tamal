@@ -73,25 +73,51 @@ class Approval:
 
 
 def clear_hold(
-    conn: Conn, tenant_id: UUID, order_id: UUID, *, change_seq: int, user_id: UUID
+    conn: Conn,
+    tenant_id: UUID,
+    order_id: UUID,
+    *,
+    change_seq: int,
+    user_id: UUID,
+    lines_go_to: UUID | None = None,
+    check_lines: bool = False,
 ) -> Approval:
     """`user_id` approves the held order as they saw it (`change_seq`, from the reconcile); its
-    facts are then projected. A later version answers `changed` and nothing is written."""
+    facts are then projected. A later version answers `changed` and nothing is written. With
+    `check_lines` (#457), so does a held merge whose lines would now go elsewhere than
+    `lines_go_to` (the row's `lines_go_to_order_id` as the person saw it)."""
     with backend(conn):
-        return clear_hold_in(conn, tenant_id, order_id, change_seq=change_seq, user_id=user_id)
+        return clear_hold_in(
+            conn,
+            tenant_id,
+            order_id,
+            change_seq=change_seq,
+            user_id=user_id,
+            lines_go_to=lines_go_to,
+            check_lines=check_lines,
+        )
 
 
 def clear_hold_in(
-    conn: Conn, tenant_id: UUID, order_id: UUID, *, change_seq: int, user_id: UUID
+    conn: Conn,
+    tenant_id: UUID,
+    order_id: UUID,
+    *,
+    change_seq: int,
+    user_id: UUID,
+    lines_go_to: UUID | None = None,
+    check_lines: bool = False,
 ) -> Approval:
     """`clear_hold` inside a transaction the caller runs as the backend."""
     answer = _call(
         conn,
-        "select app.pos_sales_clear_hold(%s, %s, %s, %s)",
+        "select app.pos_sales_clear_hold(%s, %s, %s, %s, %s, %s)",
         tenant_id,
         order_id,
         change_seq,
         user_id,
+        lines_go_to,
+        check_lines,
     )
     if answer["code"] != "cleared":
         return Approval(code=str(answer["code"]), reprojection=None)

@@ -12,6 +12,7 @@ import datetime as dt
 from uuid import UUID, uuid4
 
 import pytest
+from merge_rig import listed
 from push_rig import Rig
 from sales_rig import LUPITA, day_sales, edited, found, gap, held_seq, on, paid_order
 
@@ -70,7 +71,7 @@ def test_a_target_stored_after_the_clear_is_held_again_for_a_person(rig: Rig) ->
 
     _clear(rig, a.id)  # the person approves the move
     assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")
-    assert day_sales(rig, DAY) == ("ticket", 7300, 2)
+    assert day_sales(rig, DAY) == ("ticket", 7300, 1)
     sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)  # and a re-project keeps it
     assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")
 
@@ -79,7 +80,7 @@ def test_a_target_stored_after_the_clear_is_held_again_for_a_person(rig: Rig) ->
     )
     assert seen.code == "acknowledged"
     assert gap(rig, a.id) is None  # marked as seen: off the list, the figures unchanged
-    assert day_sales(rig, DAY) == ("ticket", 7300, 2)
+    assert day_sales(rig, DAY) == ("ticket", 7300, 1)
 
 
 def test_a_row_that_showed_another_flag_first_is_held_again_as_a_merge(rig: Rig) -> None:
@@ -154,8 +155,8 @@ def test_clearing_a_merge_into_another_locations_order_keeps_the_sale(rig: Rig) 
 
 
 def test_a_target_that_does_not_count_keeps_the_lines(rig: Rig) -> None:
-    """The lines move only to an order whose sale counts: not one merged on (A into B into C,
-    the person is shown B), not a loop, not one held with no ticket (closed owing)."""
+    """The lines move only to an order whose sale counts: through a chain (A into B into C) to
+    its end, C (#457); not around a loop, not to one held with no ticket (closed owing)."""
     day = DAY + dt.timedelta(days=4)
     one = rig.device()
     cashier = rig.person("cashier")
@@ -164,8 +165,29 @@ def test_a_target_that_does_not_count_keeps_the_lines(rig: Rig) -> None:
     a = paid_order(rig, one, cashier, on(day), 2800, 4500)
     rig.push(one, orders=[c, b, a])
     rig.push(one, orders=[_merged(b, c.id, one, cashier), _merged(a, b.id, one, cashier)])
-    _clear(rig, a.id)
-    assert _moved(rig, a.id) == (7300, 2, [7300], None)
+    seq = held_seq(rig, a.id)
+    unseen = sales_approvals.clear_hold(rig.conn, rig.tenant, a.id, change_seq=seq, user_id=LUPITA)
+    assert unseen.code == "changed"  # an app that showed only B may not send the lines to C
+    assert gap(rig, a.id) == "held: merged_into"
+    seen = sales_approvals.clear_hold(
+        rig.conn,
+        rig.tenant,
+        a.id,
+        change_seq=seq,
+        user_id=LUPITA,
+        lines_go_to=c.id,
+        check_lines=True,
+    )
+    assert seen.code == "cleared"
+    assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")  # its lines count in C
+    [(_, detail)] = listed(rig, a.id)
+    assert str(c.id) in detail
+
+    # C stops counting: A is held again in C's push, as for a direct merge (#457 item 1)
+    stored_c = rig.stored(c.id)
+    assert stored_c is not None
+    rig.push(one, orders=[edited(stored_c, status=p.OrderStatus.open, reopen_count=1)])
+    assert gap(rig, a.id) == "held: merged_into"
 
     x = paid_order(rig, one, cashier, on(day, 17), 500)  # X into Y and Y into X
     y = paid_order(rig, one, cashier, on(day, 18), 600)
