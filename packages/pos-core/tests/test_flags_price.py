@@ -22,6 +22,7 @@ from tamal_pos_core.context import MenuPrices
 TACOS, FISH, UNPRICED = ITEMS[0], ITEMS[1], ITEMS[2]
 EXTRAS, SIDES = UUID(int=600), UUID(int=601)
 EXTRA_CHEESE, NO_ONION, NO_TORTILLA, FRIES = (UUID(int=n) for n in (500, 501, 502, 503))
+NO_CHEESE, NO_SALSA = UUID(int=504), UUID(int=505)
 TODAY = T0.date()
 YESTERDAY = TODAY - dt.timedelta(days=1)
 MENU = {(TACOS, TODAY): 12000, (TACOS, YESTERDAY): 11000, (FISH, TODAY): 30000}
@@ -29,8 +30,23 @@ MENU = {(TACOS, TODAY): 12000, (TACOS, YESTERDAY): 11000, (FISH, TODAY): 30000}
 PRICES = MenuPrices(
     price_on=lambda item, day: MENU.get((item, day)),
     open_price=frozenset({FISH}),
-    option_deltas={EXTRA_CHEESE: 1500, NO_ONION: 0, NO_TORTILLA: -500, FRIES: 3000},
-    option_groups={EXTRA_CHEESE: EXTRAS, NO_ONION: EXTRAS, NO_TORTILLA: EXTRAS, FRIES: SIDES},
+    option_deltas={
+        EXTRA_CHEESE: 1500,
+        NO_ONION: 0,
+        NO_TORTILLA: -500,
+        FRIES: 3000,
+        NO_CHEESE: -300,
+        NO_SALSA: -100,
+    },
+    option_groups={
+        EXTRA_CHEESE: EXTRAS,
+        NO_ONION: EXTRAS,
+        NO_TORTILLA: EXTRAS,
+        FRIES: SIDES,
+        NO_CHEESE: EXTRAS,
+        NO_SALSA: EXTRAS,
+    },
+    group_max={EXTRAS: 2, SIDES: 1},
     item_groups={TACOS: frozenset({EXTRAS})},
 )
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS, menu_prices=PRICES)
@@ -107,6 +123,17 @@ def test_an_option_off_the_catalog_is_flagged() -> None:
         mod(NO_TORTILLA, -500, qty=3),  # money off, taken three times
     ):
         assert flags(order([with_mods(odd)])) == [SyncFlag.price_changed], odd
+
+
+def test_money_off_options_are_counted_however_they_are_listed() -> None:
+    """24 copies of "sin tortilla" (-5 pesos) would ring the plate at 0; a group that allows 2
+    choices allows 2 money-off options, not 3."""
+    twice = with_mods(mod(NO_TORTILLA, -500), mod(NO_TORTILLA, -500))
+    assert flags(order([twice])) == [SyncFlag.price_changed]
+    two = with_mods(mod(NO_TORTILLA, -500), mod(NO_CHEESE, -300))
+    assert flags(order([two])) == []
+    three = with_mods(mod(NO_TORTILLA, -500), mod(NO_CHEESE, -300), mod(NO_SALSA, -100))
+    assert flags(order([three])) == [SyncFlag.price_changed]
 
 
 def test_a_discount_recorded_as_a_discount_is_not_a_price_change() -> None:

@@ -52,6 +52,9 @@ class MenuPrices:
     option_groups: Mapping[UUID, UUID] = field(default_factory=dict)
     """Each modifier option's group in the catalog."""
 
+    group_max: Mapping[UUID, int] = field(default_factory=dict)
+    """Each of those groups' `max_select`. A group not here allows 1."""
+
     item_groups: Mapping[UUID, Collection[UUID]] = field(default_factory=dict)
     """The modifier groups each item offers (active ones, as the snapshot lists them)."""
 

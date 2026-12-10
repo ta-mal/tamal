@@ -105,10 +105,10 @@ select results_eq(
            ('17000000-0000-7000-8000-000000000002', '{}'::text[])$$,
   'each item with the active modifier groups it offers');
 select results_eq(
-  $$select option_id::text, price_delta, group_id::text
+  $$select option_id::text, price_delta, group_id::text, max_select
     from app.pos_push_option_prices('d1d1d1d1-0000-7000-8000-000000000310',
       array['0c000000-0000-7000-8000-000000000001', '0c000000-0000-7000-8000-000000000002']::uuid[])$$,
-  $$values ('0c000000-0000-7000-8000-000000000001', 1500::bigint, '0b000000-0000-7000-8000-000000000001')$$,
+  $$values ('0c000000-0000-7000-8000-000000000001', 1500::bigint, '0b000000-0000-7000-8000-000000000001', 1)$$,
   'an option of the tenant keeps its price and group when archived; another tenant''s is not read');
 select throws_ok($$select * from app.pos_push_menu_prices(gen_random_uuid(), '{}'::uuid[], '{}'::date[])$$,
                  'P0002', null, 'an unknown device reads nothing');

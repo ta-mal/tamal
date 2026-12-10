@@ -767,8 +767,9 @@ does not make the other one go away. Exactly when each one is raised:
   order's `business_date` (the `menu_item_price` row the snapshot would read that day; for a new
   order, the date the server works out), or there is no such price; or whose `qty` has a
   fraction; or one of whose `modifiers` is off the catalog: another `price_delta` or `group_id`
-  than the option's, an option the catalog does not have, a group the item does not offer, or an
-  option with a negative `price_delta` taken more than once. Higher or lower, any difference. A
+  than the option's, an option the catalog does not have, a group the item does not offer, an
+  option with a negative `price_delta` taken more than once (in one entry or several), or more
+  such options of a group than its `max_select`. Higher or lower, any difference. A
   line of an item marked `MenuItem.open_price` ("precio abierto": market fish, the daily special,
   anything sold by weight) never raises it; a line of an item the catalog does not know is
   `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is

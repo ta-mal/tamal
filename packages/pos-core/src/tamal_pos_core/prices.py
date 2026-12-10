@@ -14,11 +14,15 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
   by weight; a by-weight item is marked open price);
 - one of its options is not the catalog's: another `price_delta`, an option the catalog does not
   have, of another group than the line says, or of a group the item does not offer; or an option
-  that takes money off (`price_delta` below 0) is taken more than once.
+  that takes money off (`price_delta` below 0) is taken more than once (however it is listed), or
+  more money-off options of a group than its `max_select`.
 A line of an item marked "open price" (market fish, the daily special) never is. A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
 """
+
+from collections import Counter
+from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderLine
 from tamal_pos_core.context import MenuPrices, PushContext
@@ -35,10 +39,18 @@ def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
             prices.option_deltas.get(m.option_id) != m.price_delta
             or prices.option_groups.get(m.option_id) != m.group_id
             or m.group_id not in offered
-            or (m.price_delta < 0 and m.qty > 1)
         ):
             return True
-    return False
+    # Money off: each option at most once, and no more of them in a group than it allows.
+    per_option: Counter[UUID] = Counter()
+    per_group: Counter[UUID] = Counter()
+    for m in line.modifiers:
+        if m.price_delta < 0:
+            per_option[m.option_id] += m.qty
+            per_group[m.group_id] += m.qty
+    return any(n > 1 for n in per_option.values()) or any(
+        n > prices.group_max.get(group, 1) for group, n in per_group.items()
+    )
 
 
 def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool:

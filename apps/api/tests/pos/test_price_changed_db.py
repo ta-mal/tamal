@@ -249,6 +249,7 @@ def test_the_push_reads_the_price_of_the_orders_day_and_the_mark(
     assert rig.item not in prices.open_price
     assert set(prices.item_groups[rig.item]) == {group}
     assert (prices.option_deltas[cheese], prices.option_groups[cheese]) == (1500, group)
+    assert prices.group_max[group] == 1  # the group's max_select (the column's default)
 
 
 def test_a_stored_order_is_priced_on_its_own_business_date() -> None:

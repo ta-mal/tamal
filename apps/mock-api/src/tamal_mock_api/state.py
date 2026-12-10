@@ -172,6 +172,7 @@ class PosState:
             open_price=frozenset(m.id for m in items if m.open_price),
             option_deltas={o.id: o.price_delta for g in groups for o in g.options},
             option_groups={o.id: g.id for g in groups for o in g.options},
+            group_max={g.id: g.max_select for g in groups},
             item_groups={m.id: frozenset(m.modifier_group_ids) for m in items},
         )
 

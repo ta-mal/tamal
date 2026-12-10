@@ -64,18 +64,22 @@ def load(
                 open_price.add(item_id)
     deltas: dict[UUID, int] = {}
     option_groups: dict[UUID, UUID] = {}
+    group_max: dict[UUID, int] = {}
     if options:
         rows = conn.execute(
-            "select option_id, price_delta, group_id from app.pos_push_option_prices(%s, %s)",
+            "select option_id, price_delta, group_id, max_select"
+            " from app.pos_push_option_prices(%s, %s)",
             (device_id, options),
         ).fetchall()
-        for option_id, delta, group_id in rows:
+        for option_id, delta, group_id, max_select in rows:
             deltas[option_id] = delta
             option_groups[option_id] = group_id
+            group_max[group_id] = max_select
     return MenuPrices(
         price_on=lambda item, day: prices.get((item, day)),
         open_price=frozenset(open_price),
         option_deltas=deltas,
         option_groups=option_groups,
+        group_max=group_max,
         item_groups=item_groups,
     )

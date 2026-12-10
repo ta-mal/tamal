@@ -94,7 +94,7 @@ WHY_ES: dict[ReviewReason | HoldCause, str] = {
     HoldCause.identity_unverified: "No sabemos quién hizo este cambio: nadie escribió su PIN. "
     "No cuenta en tus reportes hasta que lo revises.",
     # Proposed wording (#310, 2026-12-10): ERMO decided the rule, not this text.
-    HoldCause.price_changed: "Se cobró un producto a un precio distinto al del menú. "
+    HoldCause.price_changed: "Se registró un producto a un precio distinto al del menú. "
     "No cuenta en tus reportes hasta que lo revises.",
     HoldCause.merged_into: "Esta cuenta se juntó con otra, pero todavía tiene productos o "
     "pagos. Mientras no la revises, puede contarse dos veces.",

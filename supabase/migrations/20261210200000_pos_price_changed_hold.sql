@@ -9,7 +9,8 @@
 -- The push (tamal_pos_core.prices) raises the order flag `price_changed` when a line it has not
 -- received before is not at the menu price in effect at the location on the order's business date
 -- (or there is none), has a fractional quantity, or has an option off the catalog (another
--- `price_delta` or group, a group the item does not offer, a money-off option taken more than once).
+-- `price_delta` or group, a group the item does not offer, a money-off option taken more than once,
+-- more money-off options of a group than its max_select).
 -- The flag stays on the order until a person clears the hold: a later menu change never clears it.
 --
 -- 1. `menu_item.open_price`: the mark. Default false; whoever may change the menu sets it.
@@ -18,7 +19,7 @@
 -- 3. What the push reads to compare: the menu price per item and business date, with the same rule
 --    the snapshot uses (mermia_api.pos.documents: the location's row in effect that day, the latest
 --    `effective_from` first, then the highest id) with the modifier groups it offers, and each
---    option's catalog `price_delta` and group.
+--    option's catalog `price_delta`, group and the group's `max_select`.
 
 -- 1. The mark ------------------------------------------------------------------------------------------
 alter table public.menu_item add column open_price boolean not null default false;
@@ -89,10 +90,10 @@ begin
 end
 $$;
 
--- Each option the push names, of the device's tenant, with its catalog price_delta and its group
--- (archived ones too: an option keeps its price).
+-- Each option the push names, of the device's tenant, with its catalog price_delta, its group and
+-- the group's max_select (archived ones too: an option keeps its price).
 create function app.pos_push_option_prices(p_device_id uuid, p_options uuid[])
-returns table (option_id uuid, price_delta bigint, group_id uuid)
+returns table (option_id uuid, price_delta bigint, group_id uuid, max_select int)
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
@@ -100,7 +101,8 @@ declare
 begin
   select d.tenant_id into t from app.pos_push_device(p_device_id) d;
   return query
-    select o.id, o.price_delta::bigint, o.group_id from public.modifier_option o
+    select o.id, o.price_delta::bigint, o.group_id, g.max_select from public.modifier_option o
+    join public.modifier_group g on g.tenant_id = o.tenant_id and g.id = o.group_id
     where o.tenant_id = t and o.id = any (p_options);
 end
 $$;
