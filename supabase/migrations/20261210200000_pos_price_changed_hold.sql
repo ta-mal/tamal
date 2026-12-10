@@ -6,17 +6,19 @@
 -- clears a hold of an order they took part in). A menu item priced daily (market fish, the daily
 -- special) carries an "open price" mark, and its lines never do.
 --
--- The push (tamal_pos_core.flags.off_menu_price) raises the order flag `price_changed` when a line
--- that counts (not voided, not replaced) is not at the menu price in effect at the location on the
--- order's business date, when one of its options is not at the catalog's `price_delta`, or when there
--- is no menu price to compare with. Like every state flag it is worked out again on every push.
+-- The push (tamal_pos_core.prices) raises the order flag `price_changed` when a line it has not
+-- received before is not at the menu price in effect at the location on the order's business date
+-- (or there is none), has a fractional quantity, or has an option off the catalog (another
+-- `price_delta` or group, a group the item does not offer, a money-off option taken more than once).
+-- The flag stays on the order until a person clears the hold: a later menu change never clears it.
 --
 -- 1. `menu_item.open_price`: the mark. Default false; whoever may change the menu sets it.
 -- 2. `price_changed` is a flag the database accepts (app.sync_flags), it holds the order's sales facts
 --    (app.pos_sales_hold, after identity_unverified), and its gap reason is `held: price_changed`.
 -- 3. What the push reads to compare: the menu price per item and business date, with the same rule
 --    the snapshot uses (mermia_api.pos.documents: the location's row in effect that day, the latest
---    `effective_from` first, then the highest id), and each option's catalog `price_delta`.
+--    `effective_from` first, then the highest id) with the modifier groups it offers, and each
+--    option's catalog `price_delta` and group.
 
 -- 1. The mark ------------------------------------------------------------------------------------------
 alter table public.menu_item add column open_price boolean not null default false;
@@ -59,8 +61,9 @@ alter table public.pos_sales_gap add constraint pos_sales_gap_reason
 -- location: one row per item the push context knows (app.pos_push_context: active, not a modifier, of
 -- the location or of every location) and day, `price_gross` null when no row is in effect that day.
 -- The device is checked first, whatever the push names (an unknown or un-paired one: P0002).
+-- `group_ids`: the active modifier groups the item offers, as the snapshot lists them.
 create function app.pos_push_menu_prices(p_device_id uuid, p_menu_items uuid[], p_days date[])
-returns table (item_id uuid, on_day date, is_open boolean, price_gross bigint)
+returns table (item_id uuid, on_day date, is_open boolean, price_gross bigint, group_ids uuid[])
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
@@ -69,7 +72,10 @@ declare
 begin
   select d.tenant_id, d.location_id into t, loc from app.pos_push_device(p_device_id) d;
   return query
-    select i.id, x.day, i.open_price, pr.amount::bigint
+    select i.id, x.day, i.open_price, pr.amount::bigint,
+           array(select g.id from public.menu_item_modifier_group mg
+                 join public.modifier_group g on g.tenant_id = mg.tenant_id and g.id = mg.group_id
+                 where mg.tenant_id = t and mg.menu_item_id = i.id and g.is_active)
     from public.menu_item i
     cross join unnest(p_days) x(day)
     left join lateral (
@@ -83,10 +89,10 @@ begin
 end
 $$;
 
--- Each option the push names, of the device's tenant, with its catalog price_delta (archived ones too:
--- an option keeps its price).
+-- Each option the push names, of the device's tenant, with its catalog price_delta and its group
+-- (archived ones too: an option keeps its price).
 create function app.pos_push_option_prices(p_device_id uuid, p_options uuid[])
-returns table (option_id uuid, price_delta bigint)
+returns table (option_id uuid, price_delta bigint, group_id uuid)
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
@@ -94,7 +100,7 @@ declare
 begin
   select d.tenant_id into t from app.pos_push_device(p_device_id) d;
   return query
-    select o.id, o.price_delta::bigint from public.modifier_option o
+    select o.id, o.price_delta::bigint, o.group_id from public.modifier_option o
     where o.tenant_id = t and o.id = any (p_options);
 end
 $$;

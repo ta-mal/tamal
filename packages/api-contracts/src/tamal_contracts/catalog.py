@@ -13,10 +13,13 @@ from tamal_contracts.common import Cents, Model, Name, NonNegativeCents, Qty, Ra
 
 _OPEN_PRICE = (
     "Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily "
-    "special). A POS line of it at any price is fine; a line of any other item at another price "
-    "than the menu's that day raises `price_changed` and holds the sale for review. Set by who "
-    "may change the menu (`catalog.write`)."
+    "special, by weight). A POS line of it at any price and quantity is fine; a line of any "
+    "other item at another price than the menu's that day raises `price_changed` and holds the "
+    "sale for review. Set by who may change the menu (`catalog.write`)."
 )
+# TODO: #310 the real API's menu write route (only the mock has one) must require
+# `catalog.write`, audit-log a change of `open_price`, and stay out of the agent's tools
+# (any agent tool for it goes through `propose_change`).
 
 
 class MenuItemKind(StrEnum):

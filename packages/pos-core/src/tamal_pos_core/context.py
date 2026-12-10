@@ -49,6 +49,12 @@ class MenuPrices:
     option_deltas: Mapping[UUID, int] = field(default_factory=dict)
     """Each modifier option's `price_delta` in the catalog. An option not here has none."""
 
+    option_groups: Mapping[UUID, UUID] = field(default_factory=dict)
+    """Each modifier option's group in the catalog."""
+
+    item_groups: Mapping[UUID, Collection[UUID]] = field(default_factory=dict)
+    """The modifier groups each item offers (active ones, as the snapshot lists them)."""
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PushContext:

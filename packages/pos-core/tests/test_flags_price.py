@@ -1,9 +1,10 @@
-"""#310 (ERMO, 2026-12-10, "Flag any change"): a live line charged at another price than the
-menu's on the order's business date raises `price_changed`, which holds the sale until a manager
-clears it. An item marked "precio abierto" never does. Proposed, settled by his agent: a modifier
-at another price than the catalog's counts too (a negative option would otherwise undo the
-check); a discount recorded as a discount does not (`pos.discount` covers it); a voided or
-replaced line is no sale, so its price is not checked."""
+"""#310 (ERMO, 2026-12-10, "Flag any change"): a line charged at another price than the menu's
+on the order's business date raises `price_changed`, which holds the sale until a manager clears
+it. An item marked "precio abierto" never does. Each line is checked once, when the server first
+receives it, and the flag stays (`STICKY`): a later menu change never clears a hold nobody
+reviewed. Proposed, settled by his agent: options count (another price, another group, a group
+the item does not offer, a money-off option taken twice); a fractional quantity counts; a
+discount recorded as a discount does not (`pos.discount` covers it)."""
 
 import datetime as dt
 from dataclasses import replace
@@ -19,7 +20,8 @@ from tamal_pos_core import merge_order
 from tamal_pos_core.context import MenuPrices
 
 TACOS, FISH, UNPRICED = ITEMS[0], ITEMS[1], ITEMS[2]
-EXTRA_CHEESE, NO_ONION = UUID(int=500), UUID(int=501)
+EXTRAS, SIDES = UUID(int=600), UUID(int=601)
+EXTRA_CHEESE, NO_ONION, NO_TORTILLA, FRIES = (UUID(int=n) for n in (500, 501, 502, 503))
 TODAY = T0.date()
 YESTERDAY = TODAY - dt.timedelta(days=1)
 MENU = {(TACOS, TODAY): 12000, (TACOS, YESTERDAY): 11000, (FISH, TODAY): 30000}
@@ -27,7 +29,9 @@ MENU = {(TACOS, TODAY): 12000, (TACOS, YESTERDAY): 11000, (FISH, TODAY): 30000}
 PRICES = MenuPrices(
     price_on=lambda item, day: MENU.get((item, day)),
     open_price=frozenset({FISH}),
-    option_deltas={EXTRA_CHEESE: 1500, NO_ONION: 0},
+    option_deltas={EXTRA_CHEESE: 1500, NO_ONION: 0, NO_TORTILLA: -500, FRIES: 3000},
+    option_groups={EXTRA_CHEESE: EXTRAS, NO_ONION: EXTRAS, NO_TORTILLA: EXTRAS, FRIES: SIDES},
+    item_groups={TACOS: frozenset({EXTRAS})},
 )
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS, menu_prices=PRICES)
 
@@ -38,10 +42,14 @@ def flags(document: p.Order) -> list[SyncFlag]:
     return merged.result.flags
 
 
-def mod(option: UUID, delta: int) -> p.LineModifier:
+def mod(option: UUID, delta: int, *, group: UUID = EXTRAS, qty: int = 1) -> p.LineModifier:
     return p.LineModifier(
-        group_id=UUID(int=600), option_id=option, name="Opción", price_delta=delta
+        group_id=group, option_id=option, name="Opción", price_delta=delta, qty=qty
     )
+
+
+def with_mods(*mods: p.LineModifier) -> p.OrderLine:
+    return line(1, 12000).model_copy(update={"modifiers": list(mods)})
 
 
 def test_a_line_at_the_menu_price_raises_nothing() -> None:
@@ -62,9 +70,10 @@ def test_the_price_is_the_one_in_effect_on_the_orders_business_date() -> None:
     assert flags(order([line(1, 12000)], business_date=YESTERDAY)) == [SyncFlag.price_changed]
 
 
-def test_an_open_price_item_goes_through_at_any_price() -> None:
+def test_an_open_price_item_goes_through_at_any_price_and_quantity() -> None:
     """The fish of the day, priced by the kitchen at 380 pesos today, is not flagged."""
     assert flags(order([line(1, 38000, item=1)])) == []
+    assert flags(order([line(1, 38000, "0.75", item=1)])) == []  # by weight
 
 
 def test_an_item_with_no_menu_price_that_day_is_flagged() -> None:
@@ -77,19 +86,27 @@ def test_an_item_the_menu_does_not_have_is_left_to_unknown_menu_item() -> None:
     assert flags(order([stranger])) == [SyncFlag.unknown_menu_item]
 
 
-def test_a_modifier_at_its_catalog_price_raises_nothing() -> None:
-    with_cheese = line(1, 12000).model_copy(
-        update={"modifiers": [mod(EXTRA_CHEESE, 1500), mod(NO_ONION, 0)]}
-    )
-    assert flags(order([with_cheese])) == []
+def test_a_fraction_of_a_plate_is_a_price_change() -> None:
+    """The 120-peso plate at its price but a sixth of it charges 20 pesos."""
+    assert flags(order([line(1, 12000, "0.166667")])) == [SyncFlag.price_changed]
+    assert flags(order([line(1, 12000, "2")])) == []
 
 
-def test_a_modifier_at_another_price_or_unknown_is_flagged() -> None:
+def test_options_at_their_catalog_price_and_group_raise_nothing() -> None:
+    lunch = with_mods(mod(EXTRA_CHEESE, 1500, qty=2), mod(NO_ONION, 0), mod(NO_TORTILLA, -500))
+    assert flags(order([lunch])) == []
+
+
+def test_an_option_off_the_catalog_is_flagged() -> None:
     """A tablet could ring the plate at its price with an option worth -100 pesos."""
-    cheap = line(1, 12000).model_copy(update={"modifiers": [mod(EXTRA_CHEESE, -10000)]})
-    assert flags(order([cheap])) == [SyncFlag.price_changed]
-    unknown = line(1, 12000).model_copy(update={"modifiers": [mod(UUID(int=599), 0)]})
-    assert flags(order([unknown])) == [SyncFlag.price_changed]
+    for odd in (
+        mod(EXTRA_CHEESE, -10000),  # another price
+        mod(UUID(int=599), 0),  # an option the catalog does not have
+        mod(FRIES, 3000, group=EXTRAS),  # another group than its own
+        mod(FRIES, 3000, group=SIDES),  # a group the plate does not offer
+        mod(NO_TORTILLA, -500, qty=3),  # money off, taken three times
+    ):
+        assert flags(order([with_mods(odd)])) == [SyncFlag.price_changed], odd
 
 
 def test_a_discount_recorded_as_a_discount_is_not_a_price_change() -> None:
@@ -98,22 +115,40 @@ def test_a_discount_recorded_as_a_discount_is_not_a_price_change() -> None:
     assert flags(order([discounted])) == []
 
 
-def test_a_voided_or_replaced_line_is_not_checked() -> None:
+def test_every_line_the_push_brings_is_checked_voided_or_replaced_too() -> None:
     voided = line(1, 2000).model_copy(update={"void": void(1)})
-    assert SyncFlag.price_changed not in flags(order([voided]))
+    assert SyncFlag.price_changed in flags(order([voided]))
     wrong = line(1, 2000)
     right = line(2, 12000, t=1).model_copy(update={"replaces_line_id": wrong.id})
-    assert flags(order([wrong, right])) == []
+    assert SyncFlag.price_changed in flags(order([wrong, right]))
+    honest = line(3, 12000, t=2).model_copy(update={"replaces_line_id": right.id})
+    assert flags(order([right, honest])) == []
 
 
-def test_the_flag_goes_once_the_menu_says_the_price_is_open() -> None:
-    """A state flag: worked out again on every push, so marking the item later settles it."""
+def test_the_flag_stays_when_the_menu_changes_later() -> None:
+    """A manager who rang her own plate at 20 cannot clear the hold by marking the item open
+    price and pushing the order again: only a person's clearance settles it."""
     first = merge_order(None, order([line(1, 2000)]), KNOWS)
     assert first.result.flags == [SyncFlag.price_changed]
     assert first.document is not None
     opened = replace(KNOWS, menu_prices=replace(PRICES, open_price=frozenset({TACOS})))
     again = merge_order(first.document, edited(first.document, 5, note="mesa 4"), opened)
+    assert again.result.flags == [SyncFlag.price_changed]
+
+
+def test_a_stored_line_is_not_checked_again_after_a_price_change() -> None:
+    """A table rung at 120 before the owner moves the price to 130 is not held when it pays."""
+    first = merge_order(None, order([line(1, 12000)]), KNOWS)
+    assert first.result.flags == [] and first.document is not None
+    raised = {**MENU, (TACOS, TODAY): 13000}
+    later = replace(
+        KNOWS, menu_prices=replace(PRICES, price_on=lambda item, day: raised.get((item, day)))
+    )
+    again = merge_order(first.document, edited(first.document, 5, note="mesa 4"), later)
     assert again.result.flags == []
+    # a line it brings now is checked against the new price
+    more = edited(first.document, 6, lines=[*first.document.lines, line(2, 12000, t=6)])
+    assert merge_order(first.document, more, later).result.flags == [SyncFlag.price_changed]
 
 
 def test_without_menu_prices_the_check_is_off() -> None:

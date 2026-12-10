@@ -719,7 +719,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | describes | Since v0.16 (#310): a line was charged at another price than the menu's that day. It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day. It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -762,19 +762,24 @@ does not make the other one go away. Exactly when each one is raised:
   device sent a line meanwhile, the flag appears.
 - `identity_unverified`: section 5.7. Raised once, when the unproven thing arrives; it stays.
 - `price_changed` (since v0.16, #310; ERMO's decision of 2026-12-10, "Flag any change",
-  `docs/decisions/pos-sync.md`): the merged order has a line that counts (not voided, not
-  superseded) whose `price` is not the menu price in effect at the location on the order's
-  `business_date` (the `menu_item_price` row the snapshot would read that day), or there is no
-  such price, or one of its `modifiers` has another `price_delta` than the catalog's option (or an
-  option the catalog does not have). Higher or lower, any difference. A line of an item marked
-  `MenuItem.open_price` ("precio abierto": market fish, the daily special) never raises it; a
-  line of an item the catalog does not know is `unknown_menu_item`'s. A discount sent as a
-  discount leaves `price` at the menu's and is `permission_missing`'s business (`pos.discount`).
-  The order's sale is held until a person clears it (section 5.9). The app should sell at the
-  snapshot's price, take a discount for anything cheaper and offer a price only for open-price
-  items. Proposed by the agent, not decided by ERMO: options count, discounts are not price
-  changes, a day with no menu price is held, and `catalog.write` (owner, admin, manager) sets the
-  mark.
+  `docs/decisions/pos-sync.md`): the push brings a line the server did not have (voided or
+  superseded ones too) whose `price` is not the menu price in effect at the location on the
+  order's `business_date` (the `menu_item_price` row the snapshot would read that day; for a new
+  order, the date the server works out), or there is no such price; or whose `qty` has a
+  fraction; or one of whose `modifiers` is off the catalog: another `price_delta` or `group_id`
+  than the option's, an option the catalog does not have, a group the item does not offer, or an
+  option with a negative `price_delta` taken more than once. Higher or lower, any difference. A
+  line of an item marked `MenuItem.open_price` ("precio abierto": market fish, the daily special,
+  anything sold by weight) never raises it; a line of an item the catalog does not know is
+  `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
+  `permission_missing`'s business (`pos.discount`). Each line is checked once, when it first
+  arrives, so a later change of the menu neither clears the flag nor raises it for lines already
+  stored; the flag stays and the order's sale is held until a person clears it (section 5.9). The
+  app should sell at the snapshot's price, take a discount for anything cheaper and offer a price
+  only for open-price items. Proposed by the agent, not decided by ERMO: options and fractional
+  quantities count, discounts are not price changes, a day with no menu price is held, and
+  `catalog.write` (owner, admin, manager) sets the mark (only the mock has a menu write route
+  today, #310 follow-up).
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
   time zone and its cutoff. The server's date is stored.
 - `shift_closed`: a payment or a cash movement the server did not have, for a shift that

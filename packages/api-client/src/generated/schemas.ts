@@ -283,7 +283,7 @@ export interface MenuItem {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
   open_price?: boolean;
   /** With IVA, for the location asked for. */
   price: Centavos;
@@ -1318,7 +1318,7 @@ export interface MenuItemCreate {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
   open_price?: boolean;
   /** Centavos, >= 0. */
   price: Centavos;
@@ -1339,7 +1339,7 @@ export interface MenuItemUpdate {
   location_id?: string | null;
   modifier_group_ids?: string[] | null;
   name?: string | null;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
   open_price?: boolean | null;
   price?: Centavos | null;
   short_name?: string | null;

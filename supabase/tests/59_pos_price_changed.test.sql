@@ -1,9 +1,9 @@
 -- #310. Layer: integrity and push reads (supabase/migrations/20261210200000_pos_price_changed_hold.sql).
 -- A menu item can be marked open price; `price_changed` is a flag the database accepts, it holds an
 -- order's sales facts and is a gap reason; the push reads the menu price per item and business date
--- with the snapshot's rule, and each option's catalog price_delta, only as the backend. The flag
--- itself is raised by the push (tamal_pos_core.flags.off_menu_price; apps/api/tests/pos/
--- test_price_changed_db.py). Rows are written as postgres.
+-- with the snapshot's rule and the modifier groups each item offers, and each option's catalog
+-- price_delta and group, only as the backend. The flag itself is raised by the push
+-- (tamal_pos_core.prices; apps/api/tests/pos/test_price_changed_db.py). Rows are written as postgres.
 begin;
 select * from no_plan();
 
@@ -40,6 +40,10 @@ insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_
   (:TB, :B1, :THEIRS, 100, '2027-01-01', null);
 insert into public.modifier_group (tenant_id, id, name) values
   (:TA, '0b000000-0000-7000-8000-000000000001', 'Extras'), (:TB, '0b000000-0000-7000-8000-000000000002', 'Ajenos');
+insert into public.modifier_group (tenant_id, id, name, is_active) values
+  (:TA, '0b000000-0000-7000-8000-000000000003', 'Viejo', false);
+insert into public.menu_item_modifier_group (tenant_id, menu_item_id, group_id) values
+  (:TA, :TACOS, '0b000000-0000-7000-8000-000000000001'), (:TA, :TACOS, '0b000000-0000-7000-8000-000000000003');
 insert into public.modifier_option (tenant_id, id, group_id, name, price_delta, is_active) values
   (:TA, :CHEESE, '0b000000-0000-7000-8000-000000000001', 'Queso', 1500, false),
   (:TB, :ALIEN, '0b000000-0000-7000-8000-000000000002', 'Ajeno', 9, true);
@@ -92,10 +96,20 @@ select results_eq(
            ('17000000-0000-7000-8000-000000000002', '2027-02-01', true, 30000::bigint)$$,
   'the price in effect at the device''s location each day, none before the first; no archived or other tenant''s item');
 select results_eq(
-  $$select option_id::text, price_delta from app.pos_push_option_prices('d1d1d1d1-0000-7000-8000-000000000310',
+  $$select distinct item_id::text, group_ids::text[]
+    from app.pos_push_menu_prices('d1d1d1d1-0000-7000-8000-000000000310',
+           array['17000000-0000-7000-8000-000000000001', '17000000-0000-7000-8000-000000000002']::uuid[],
+           array['2027-02-01']::date[])
+    order by 1$$,
+  $$values ('17000000-0000-7000-8000-000000000001', array['0b000000-0000-7000-8000-000000000001']),
+           ('17000000-0000-7000-8000-000000000002', '{}'::text[])$$,
+  'each item with the active modifier groups it offers');
+select results_eq(
+  $$select option_id::text, price_delta, group_id::text
+    from app.pos_push_option_prices('d1d1d1d1-0000-7000-8000-000000000310',
       array['0c000000-0000-7000-8000-000000000001', '0c000000-0000-7000-8000-000000000002']::uuid[])$$,
-  $$values ('0c000000-0000-7000-8000-000000000001', 1500::bigint)$$,
-  'an option of the tenant keeps its price when archived; another tenant''s is not read');
+  $$values ('0c000000-0000-7000-8000-000000000001', 1500::bigint, '0b000000-0000-7000-8000-000000000001')$$,
+  'an option of the tenant keeps its price and group when archived; another tenant''s is not read');
 select throws_ok($$select * from app.pos_push_menu_prices(gen_random_uuid(), '{}'::uuid[], '{}'::date[])$$,
                  'P0002', null, 'an unknown device reads nothing');
 
