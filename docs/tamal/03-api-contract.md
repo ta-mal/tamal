@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.21)
 
-Date: 2026-12-02. Status: **proposed, v0.21.0** (`API_VERSION` 0.21.0; v0.21.0, 2026-12-10, #470: a
+Date: 2026-12-02. Status: **proposed, v0.21.1** (`API_VERSION` 0.21.1; v0.21.1, 2026-12-10, #472:
+a clear with no `lines_go_to_order_id` of a held merge whose lines would go down a chain is
+answered `426 upgrade_required`, not `409`, section 5.9; the server's shift report counts a
+cleared merge with no line of its own left as no ticket and no sale, like the day's sales,
+section 5.5; v0.21.0, 2026-12-10, #470: a
 new line of an item sold by weight under 1 g (`qty` below 0.001) raises `price_changed`, and a
 refused mark (`403`) or an unknown `location_id` is answered after the permission check, section 3
 and 5.1; v0.20.0, 2026-12-10, #457:
@@ -180,7 +184,7 @@ tenant's row answers `404`, not `403`.
 | 402 | `plan_limit_reached` | The plan's photo captures for the month are used up |
 | 413 | `payload_too_large` | A push over 1 MiB (section 5.2) |
 | 422 | `validation_error` | The body does not match the contract |
-| 426 | `upgrade_required` | The app version is below `min_app_version`. Never the answer to a push |
+| 426 | `upgrade_required` | The app version is below `min_app_version`, or (since v0.21.1) a sales review clear that only an updated app can make (section 5.9). Never the answer to a push |
 | 429 | `rate_limited` | Too many requests. Wait as long as `Retry-After` says |
 | 503 | `unavailable` | The server cannot answer now. Wait as long as `Retry-After` says |
 
@@ -1016,7 +1020,11 @@ that took it:
    order first ended unpaid and rule 2 applies: a cancelled order or a whole courtesy that is
    reopened and paid in another shift stays where it first ended, and the payment is listed
    there (rule 6). A payment that names no shift of the location (rule 5) is never the closing
-   payment (#379).
+   payment (#379). An order merged into another with no live line and no live payment is no
+   ticket (#337); since v0.21.1 (#472) the server's report also counts as no ticket and no sale
+   a merged-away order a manager cleared with no line of its own left (they count in the other
+   order, section 5.9), as the day's sales do: its payments stay in the money (rule 3) and in
+   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it.
 2. **An order with no payment into a shift of its location** (a whole courtesy; a cancelled
    order, with or without voids; an order paid only into another location's shift or an
    unknown one, #379) counts in the shift of its location that was open at its first end: the
@@ -1536,8 +1544,10 @@ chain (A merged into B and B into C gives C, while `merged_into_order_id` names 
 order's sale counts; null means the lines stay in this order. Send it back with the clear
 (`{"change_seq": n, "lines_go_to_order_id": "<uuid or null>"}`): if the lines would now go
 elsewhere, the answer is `409 version_conflict` and nothing is approved. An app that does not
-send it showed only `merged_into_order_id`, so its clear gets the same `409` when the lines would
-go to another order than that one (down a chain). Once cleared, the order counts no ticket and
+send it showed only `merged_into_order_id`, so its clear is refused when the lines would go to
+another order than that one (down a chain): since v0.21.1 (#472) with `426 upgrade_required`
+("Para aprobar esta venta hay que actualizar la app.", proposed words), since reloading would
+show the same row and get the same answer. Nothing is approved. Once cleared, the order counts no ticket and
 no guests (its lines count in the other order), while its payments still count in the payment
 breakdown's money (not its ticket count); if any order of
 the chain changes so the lines would go elsewhere, it is held again.

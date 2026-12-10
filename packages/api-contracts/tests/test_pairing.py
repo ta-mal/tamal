@@ -195,7 +195,14 @@ def test_the_contract_is_v0_20() -> None:
 
 def test_the_contract_is_v0_21() -> None:
     """v0.21 (#470): a line of an item sold by weight under 1 g (0.001) raises `price_changed`."""
-    assert API_VERSION == "0.21.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 21, 0)
+
+
+def test_the_contract_is_v0_21_1() -> None:
+    """v0.21.1 (#472): a clear with no `lines_go_to_order_id` of a held merge whose lines would
+    go down a chain is answered `426 upgrade_required`, and the server's shift report counts a
+    cleared merge as no ticket, like the day's sales."""
+    assert API_VERSION == "0.21.1"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

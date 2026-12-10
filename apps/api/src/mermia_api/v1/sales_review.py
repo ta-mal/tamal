@@ -54,6 +54,10 @@ _BUSY = (psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled)
 CHANGED_ES = "Esta venta cambió desde que la viste. Revísala otra vez."
 NOT_HELD_ES = "Esta venta ya no está en revisión. Actualiza la lista."
 NOT_INFORMATIONAL_ES = "Esta venta no se marca como vista: hay que revisarla. Actualiza la lista."
+UPDATE_APP = "this app cannot show where a merge chain's lines go: update it to clear this sale"
+UPDATE_APP_ES = "Para aprobar esta venta hay que actualizar la app."
+"""#472: an app before v0.20 clearing a held merge whose lines would go down a chain (proposed
+words, the mock's: `tamal_mock_api.sales_review.UPDATE_APP_ES`)."""
 HELD_IN_RANGE_ES = (
     "Hay ventas en revisión en los días que volverían a Soft Restaurant. Revísalas primero."
 )
@@ -119,6 +123,13 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     409: {"model": ErrorResponse, "description": "See contract 5.9."},
     422: {"model": ErrorResponse, "description": "`validation_error`: a shift's decision does "
           "not fit it, or `shift` on an order (since v0.8)."},
+}  # fmt: skip
+_CLEAR_ERRORS: dict[int | str, dict[str, Any]] = {
+    **_ERRORS,
+    426: {"model": ErrorResponse, "description": "The app is too old: update it. Since v0.21.1 "
+          "(#472) also `upgrade_required` when the body has no `lines_go_to_order_id` (an app "
+          "before v0.20) and the held merge's lines would go past `merged_into_order_id`, down "
+          "a merge chain: only an updated app shows where they go. Nothing is approved."},
 }  # fmt: skip
 
 
@@ -246,6 +257,8 @@ def _raise_for(code: str) -> None:
         raise _conflict(
             ErrorCode.version_conflict, "the order changed since it was listed", CHANGED_ES
         )
+    if code == "update_app":  # #472: a 409 here would come back on every reload
+        raise ApiError(426, ErrorCode.upgrade_required, UPDATE_APP, UPDATE_APP_ES)
     if code == "not_held":
         raise _conflict(ErrorCode.not_held, "the order is not held", NOT_HELD_ES)
     if code == "not_informational":
@@ -264,7 +277,7 @@ def _raise_for(code: str) -> None:
     "id in the path and `shift` in the body, the float and count that stand. Who may: "
     "`mermia_api.pos.sales_rules` (ERMO's decision of 2026-12-08, `ownerdate`).",
     response_model=s.SalesReviewResult,
-    responses=_ERRORS,
+    responses=_CLEAR_ERRORS,
     **perm(P.sales_review),
 )
 def clear_held_sale(
