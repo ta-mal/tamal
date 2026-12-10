@@ -87,6 +87,8 @@ class PosState:
         self.events_received: dict[UUID, dt.datetime] = {}
         self.shifts_received: dict[UUID, dt.datetime] = {}
         self.closes_received: dict[UUID, dt.datetime] = {}
+        # #466: when each order's `closed_at` or `cancelled_at` was first stored, by order id
+        self.ends_received: dict[UUID, dt.datetime] = {}
         self.location: tuple[int, Location] = (0, demo.LOCATION)
         self.settings: tuple[int, TenantSettings] = (0, demo.SETTINGS)
         # The demo documents go through the same merge, so what a device pulls is already in
@@ -158,6 +160,8 @@ class PosState:
                     self.payments_received.setdefault(pay.id, received_at)
                 for event in order.events:
                     self.events_received.setdefault(event.id, received_at)
+                if order.closed_at is not None or order.cancelled_at is not None:
+                    self.ends_received.setdefault(order.id, received_at)
         for movement in merged.cash_movements:
             self.cash[movement.id] = (self._next(), movement)
         return merged.results
@@ -303,6 +307,7 @@ class PosState:
                 events=self.events_received,
                 shifts=self.shifts_received,
                 closes=self.closes_received,
+                ends=self.ends_received,
             ),
             closed_weekdays=self.location[1].closed_weekdays,
         )

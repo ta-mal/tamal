@@ -87,7 +87,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- #383: when the database first stored a shift's close
                               'stamp_close',
                               -- #462: a new default tax rate puts every menu item in the next pull
-                              'sync_tax_default_changed')), 0::bigint,
+                              'sync_tax_default_changed',
+                              -- #466: when the database first stored an order's closed_at or cancelled_at
+                              'stamp_end')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -114,7 +116,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_cash_movement:no_row_mutation,no_truncate,touch_sync',
             'pos_check:guard_fixed_columns,touch_sync_order_del,touch_sync_order_ins,touch_sync_order_upd',
             'pos_device:guard_fixed_columns',
-            'pos_order:guard_fixed_columns,touch_sync,touch_sync_steps',
+            'pos_order:guard_fixed_columns,stamp_end,touch_sync,touch_sync_steps',
             'pos_order_event:no_row_mutation,no_truncate,touch_sync_order_ins',
             'pos_order_line:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
             'pos_payment:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
