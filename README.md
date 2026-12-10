@@ -50,6 +50,11 @@ CI (`.github/workflows/ci.yml`) runs ruff, mypy and pytest on every PR, plus pgT
 
 ## Database
 
+Once per clone or worktree, run `scripts/setup_local_signing_key.sh`, then
+`supabase stop && supabase start`. It writes the ES256 key local Auth signs session tokens with,
+as hosted Supabase does (`supabase/signing_keys.json`, gitignored; `--force` replaces it), so a
+real login works against the local API. Without it `supabase start` fails.
+
 ```bash
 supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 supabase db reset          # applies every migration from an empty database
@@ -97,8 +102,9 @@ uv run python -m mermia_contracts.tools.gen_db_models --check   # fail if it is 
 
 `mermia_contracts/db/models.py` is generated from the migrated database; never edit it. After
 any migration, run `supabase db reset` and regenerate. The exposure test through the Data API
-(`uv run pytest -m rest`) also needs `MERMIA_API_URL`, `MERMIA_JWT_SECRET` and `MERMIA_API_KEY`
-from `supabase status -o env`; they are local demo values.
+(`uv run pytest -m rest`) also needs `MERMIA_API_URL` and `MERMIA_API_KEY` from
+`supabase status -o env` (local demo values), and `MERMIA_SIGNING_KEYS_FILE`, the path of
+`supabase/signing_keys.json`: the tests sign their tokens with that local key.
 
 ## Units, conversion and rounding
 

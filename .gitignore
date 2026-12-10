@@ -20,6 +20,8 @@ legacy/eval/out/
 # Supabase local state
 **/supabase/.branches/
 **/supabase/.temp/
+# Local ES256 signing key (scripts/setup_local_signing_key.sh) and its temp files: never commit
+/supabase/signing_keys.json*
 
 # OS / editors
 .DS_Store
