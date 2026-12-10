@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.21.3).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.22.1).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1339,7 +1339,7 @@ export interface MenuItemUpdate {
   is_active?: boolean | null;
   is_available?: boolean | null;
   kind?: MenuItemKind | null;
-  /** Which location the new price is for. */
+  /** Which location the new price, tax rate, station and is_available are for. None: the item's own location, or every location for an item every location sells. */
   location_id?: string | null;
   modifier_group_ids?: string[] | null;
   name?: string | null;

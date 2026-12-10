@@ -49,7 +49,9 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- TM-159: an account un-pairs a device of a location in its scope
                     'revoke_device',
                     -- #462: an account sets a menu item's price-check marks in its scope
-                    'set_menu_item_marks'],
+                    'set_menu_item_marks',
+                    -- #463: an account creates, changes and archives menu items in its scope
+                    'update_menu_item', 'create_menu_item', 'archive_menu_item'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 select ok(has_schema_privilege('authenticated', 'app', 'usage'), 'authenticated has usage on app');

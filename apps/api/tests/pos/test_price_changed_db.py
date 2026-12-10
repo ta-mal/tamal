@@ -45,9 +45,11 @@ def menu(review: Review, db_url: str) -> Iterator[Rig]:
         ).fetchone()
     assert row is not None
     open_price(db_url, rig.item, False)
+    rig.sent_on_order_day = True  # #463: priced on the day received too
     try:
         yield rig
     finally:
+        rig.sent_on_order_day = False
         with psycopg.connect(db_url) as admin:
             admin.execute("set session_replication_role = replica")
             admin.execute("delete from public.menu_item_price where id = %s", (row[0],))
