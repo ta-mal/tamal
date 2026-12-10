@@ -8,6 +8,7 @@ stack only: the key is a throwaway test key. Nothing here touches a remote datab
 
 import json
 import os
+import secrets
 import time
 import urllib.error
 import urllib.request
@@ -56,12 +57,11 @@ def local_key() -> tuple[Any, str]:
 
 
 def mint(claims: dict[str, Any], key: Any = None, algorithm: str = "ES256") -> str:
-    """A token as Supabase Auth signs it; `key` signs with another key (a forgery)."""
+    """A token as Supabase Auth signs it; `key` or `algorithm` make a forgery (`none`: unsigned)."""
     local, kid = local_key()
     payload = {"exp": int(time.time()) + 300, **claims}
-    return jwt.encode(
-        payload, local if key is None else key, algorithm=algorithm, headers={"kid": kid}
-    )
+    signing = local if key is None and algorithm == "ES256" else key
+    return jwt.encode(payload, signing, algorithm=algorithm, headers={"kid": kid})
 
 
 def token(
@@ -197,7 +197,26 @@ def test_forged_and_expired_tokens_are_rejected(fixtures: None) -> None:
     other_key = ec.generate_private_key(ec.SECP256R1())  # same kid, another key
     assert call("location?select=name", mint(claims, other_key))[0] == 401
     assert call("location?select=name", mint(claims, "x" * 40, "HS256"))[0] == 401
+    assert call("location?select=name", mint(claims, None, "none"))[0] == 401
     assert call("location?select=name", mint({**claims, "exp": 1}))[0] == 401
+
+
+def test_a_real_login_is_signed_with_the_local_es256_key(fixtures: None) -> None:
+    # TM-451: Auth itself signs with the key file, not only PostgREST trusting it.
+    email = f"tm451-{secrets.token_hex(6)}@example.com"
+    login = {"email": email, "password": secrets.token_urlsafe(24)}
+    anon = env("MERMIA_API_KEY")
+    try:
+        assert call("signup", anon, "POST", login, base="/auth/v1/")[0] == 200
+        status, body = call("token?grant_type=password", anon, "POST", login, base="/auth/v1/")
+        assert status == 200, body[:200]
+        session = json.loads(body)["access_token"]
+        header = jwt.get_unverified_header(session)
+        assert (header["alg"], header["kid"]) == ("ES256", local_key()[1])
+        assert call("location?select=name", session)[0] == 200
+    finally:
+        with psycopg.connect(env("MERMIA_DB_URL"), autocommit=True) as conn:
+            conn.execute("delete from auth.users where email = %s", (email,))
 
 
 @pytest.mark.parametrize("table", X_TABLES)
