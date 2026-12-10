@@ -88,7 +88,8 @@ class PosSnapshot(Model):
         "false stray and decides each sale as the server does. Since v0.14 (#408) it also holds "
         "the closed shift that is the drawer of a payment taken after its shift's close (section "
         "5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks "
-        "the server's drawer.",
+        "the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open "
+        "days (`location.closed_weekdays`), which the device uses for its own sum too.",
     )
 
 
@@ -100,8 +101,9 @@ class Changes[T](Model):
 class PullChanges(Model):
     location: Location | None = Field(
         default=None,
-        description="The location, whole, when its name, time zone, day cutoff or receipt "
-        "header changed.",
+        description="The location, whole, when its name, time zone, day cutoff, receipt "
+        "header, address or closed weekdays changed (since v0.19 a device counts a register's "
+        "next drawer with `closed_weekdays`, #410).",
     )
     settings: PosSettings | None = None
     menu_categories: Changes[MenuCategory] = Changes[MenuCategory]()

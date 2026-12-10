@@ -185,13 +185,17 @@ class PosState:
 
     def menu_prices(self) -> MenuPrices:
         """What `price_changed` compares a pushed line with (#310). The demo has one price per
-        item for every day, the one the menu shows now."""
+        item for every day, the one the menu shows now, with its tax rate (#462)."""
         items = self.menu_items()
         prices = {m.id: m.price for m in items}
+        rates = {m.id: m.tax_rate for m in items}
         groups = demo.MODIFIER_GROUPS
         return MenuPrices(
             price_on=lambda item, _day: prices.get(item),
             open_price=frozenset(m.id for m in items if m.open_price),
+            by_weight=frozenset(m.id for m in items if m.sold_by_weight),
+            archived_options=frozenset(o.id for g in groups for o in g.options if not o.is_active),
+            tax_rate_on=lambda item, _day: rates.get(item),
             option_deltas={o.id: o.price_delta for g in groups for o in g.options},
             option_groups={o.id: g.id for g in groups for o in g.options},
             group_max={g.id: g.max_select for g in groups},
@@ -223,15 +227,21 @@ class PosState:
     def shift_orders(self) -> list[Order]:
         """The orders that are no longer open and have a payment for an open shift, or in an
         open shift's drawer (taken into a closed shift of its register after its close)."""
-        here = self.location[1].id
-        shifts = [s for _, s in self.shifts.values() if s.location_id == here]
-        return orders_of_open_shifts((o for _, o in self.orders.values()), shifts)
+        here = self.location[1]
+        shifts = [s for _, s in self.shifts.values() if s.location_id == here.id]
+        return orders_of_open_shifts(
+            (o for _, o in self.orders.values()), shifts, closed_weekdays=here.closed_weekdays
+        )
 
     def payment_shifts(self) -> list[Shift]:
         """The closed shifts the payments of the open orders and `shift_orders` name (#380)."""
         held = self.open_orders() + self.shift_orders()
-        here = self.location[1].id
-        return payment_shifts(held, (s for _, s in self.shifts.values() if s.location_id == here))
+        here = self.location[1]
+        return payment_shifts(
+            held,
+            (s for _, s in self.shifts.values() if s.location_id == here.id),
+            closed_weekdays=here.closed_weekdays,
+        )
 
     def cash_of_open_shifts(self) -> list[CashMovement]:
         open_ids = {shift.id for shift in self.open_shifts()}
@@ -283,7 +293,8 @@ class PosState:
         knows is listed as a stray (#358, #292); since v0.10 the sale is decided when the order
         first ends and a closed shift lists what changed after its close (#377 to #379); since
         v0.17 the sales that moved after its count, by when the mock first stored each fact
-        (#383)."""
+        (#383); since v0.19 a register's next drawer is counted in the location's open days
+        (#410)."""
         return shift_report(
             self.shifts[shift_id][1],
             [order for _, order in self.orders.values()],
@@ -298,6 +309,7 @@ class PosState:
                 closes=self.closes_received,
                 ends=self.ends_received,
             ),
+            closed_weekdays=self.location[1].closed_weekdays,
         )
 
 

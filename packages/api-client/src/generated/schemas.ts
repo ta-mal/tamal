@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.17.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.19.1).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -283,13 +283,15 @@ export interface MenuItem {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean;
   /** With IVA, for the location asked for. */
   price: Centavos;
   /** For kitchen tickets. */
   short_name?: string | null;
   sku?: string | null;
+  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that charges something is fine; the line's `price` is still checked against the menu's (another one, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  sold_by_weight?: boolean;
   sort_order?: number;
   /** Where its ticket prints. None = nowhere. */
   station_id?: string | null;
@@ -1318,12 +1320,14 @@ export interface MenuItemCreate {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean;
   /** Centavos, >= 0. */
   price: Centavos;
   short_name?: string | null;
   sku?: string | null;
+  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that charges something is fine; the line's `price` is still checked against the menu's (another one, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  sold_by_weight?: boolean;
   sort_order?: number;
   station_id?: string | null;
   /** None = the tenant's default. */
@@ -1339,11 +1343,13 @@ export interface MenuItemUpdate {
   location_id?: string | null;
   modifier_group_ids?: string[] | null;
   name?: string | null;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean | null;
   price?: Centavos | null;
   short_name?: string | null;
   sku?: string | null;
+  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that charges something is fine; the line's `price` is still checked against the menu's (another one, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  sold_by_weight?: boolean | null;
   sort_order?: number | null;
   station_id?: string | null;
   tax_rate?: DecimalString | null;
@@ -2337,7 +2343,7 @@ export interface PosSnapshot {
   modifier_groups: ModifierGroup[];
   open_orders: Order[];
   open_shifts: Shift[];
-  /** Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer. */
+  /** Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open days (`location.closed_weekdays`), which the device uses for its own sum too. */
   payment_shifts?: Shift[];
   settings: PosSettings;
   /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. */
@@ -2361,7 +2367,7 @@ export interface ProductionCreate {
 export interface PullChanges {
   areas?: ChangesArea;
   cash_movements?: CashMovement[];
-  /** The location, whole, when its name, time zone, day cutoff or receipt header changed. */
+  /** The location, whole, when its name, time zone, day cutoff, receipt header, address or closed weekdays changed (since v0.19 a device counts a register's next drawer with `closed_weekdays`, #410). */
   location?: Location | null;
   menu_categories?: ChangesMenuCategory;
   menu_items?: ChangesMenuItem;

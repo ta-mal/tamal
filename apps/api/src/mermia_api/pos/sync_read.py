@@ -42,6 +42,8 @@ import psycopg
 import psycopg.errors
 from psycopg.pq import TransactionStatus
 
+from mermia_api.pos.drawer_sql import REACH, in_reach
+
 CatalogEntity = Literal[
     "menu_category", "menu_item", "modifier_group", "area", "table", "station", "staff"
 ]
@@ -69,13 +71,14 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # `payment_shifts` (contract v0.10, #380): the location's shifts that are not open and that a
 # payment of the snapshot's orders names (`tamal_pos_core.payment_shifts`), and since v0.14
 # (#408) the closed shift that is the drawer of a payment taken after its shift's close: the
-# same register, a business date from the named shift's to `NEXT_DRAWER_DAYS` after, open when
+# same register, a business date from the named shift's to `NEXT_DRAWER_DAYS` open days after
+# (the location's `closed_weekdays`, since v0.19, #410: `drawer_sql.in_reach`), open when
 # the payment was taken, the latest opened then the lowest id (`tamal_pos_core.drawer_of`). A
 # later-opened shift that has since closed is in no other part of the snapshot, and without it a
 # tablet would pick an earlier-opened open shift. Read after `app.pos_snapshot_documents`, in the
 # same repeatable read transaction, so no migration replaces that function; `pos_payment
 # (tenant_id, order_id)` is indexed.
-_PAYMENT_SHIFTS = """
+_PAYMENT_SHIFTS = f"""
 select z.id from public.pos_shift z
 where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status <> 'open'
   and z.id in (
@@ -85,13 +88,14 @@ where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status <> 
     select (select d.id from public.pos_shift d
             where d.tenant_id = n.tenant_id and d.location_id = n.location_id
               and d.device_id = n.device_id
-              and d.business_date >= n.business_date
-              and d.business_date - n.business_date <= 2
+              and d.business_date between n.business_date and n.business_date + {REACH}
+              and {in_reach("n.business_date", "d.business_date", "l.closed_weekdays")}
               and d.opened_at <= y.created_at_device
               and (d.closed_at is null or y.created_at_device <= d.closed_at)
             order by d.opened_at desc, d.id limit 1)
     from public.pos_payment y
     join public.pos_shift n on n.tenant_id = y.tenant_id and n.id = y.shift_id
+    join public.location l on l.tenant_id = n.tenant_id and l.id = n.location_id
     where y.tenant_id = %(tenant)s and y.order_id = any(%(orders)s)
       and n.location_id = %(location)s and n.closed_at is not null
       and y.created_at_device > n.closed_at)
@@ -100,16 +104,20 @@ order by z.id"""
 # no longer open with a payment into a closed shift of an open shift's register (`device_id`),
 # taken after that one's close while the open one was: its cash may be in the open shift's
 # drawer (`tamal_pos_core.drawer_of` decides), so a tablet's expected cash is the server's. The
-# closed shift's business date is at most two days before the open one's, the bound `drawer_of`
-# keeps (`NEXT_DRAWER_DAYS`, #385; `test_drawer_bound.py` pins it). Read before `_PAYMENT_SHIFTS`,
-# which then names the closed shift. Indexed: `pos_shift (tenant_id, location_id) where open`,
-# `pos_shift (tenant_id, location_id, business_date)`, `pos_payment (tenant_id, shift_id)`.
-_DRAWER_ORDERS = """
+# closed shift's business date is at most two open days before the open one's, the bound
+# `drawer_of` keeps (`NEXT_DRAWER_DAYS`, #385; open days by the location's `closed_weekdays`
+# since v0.19, #410: `drawer_sql.in_reach`; `test_drawer_bound.py` pins it). Read before
+# `_PAYMENT_SHIFTS`, which then names the closed shift. Indexed: `pos_shift (tenant_id,
+# location_id) where open`, `pos_shift (tenant_id, location_id, business_date)`, `pos_payment
+# (tenant_id, shift_id)`.
+_DRAWER_ORDERS = f"""
 select distinct y.order_id
 from public.pos_shift s
+join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id
 join public.pos_shift z on z.tenant_id = s.tenant_id and z.location_id = s.location_id
   and z.device_id = s.device_id and z.id <> s.id and z.closed_at is not null
-  and z.business_date between s.business_date - 2 and s.business_date
+  and z.business_date between s.business_date - {REACH} and s.business_date
+  and {in_reach("z.business_date", "s.business_date", "l.closed_weekdays")}
 join public.pos_payment y on y.tenant_id = z.tenant_id and y.shift_id = z.id
   and y.created_at_device > z.closed_at and y.created_at_device >= s.opened_at
 join public.pos_order o on o.tenant_id = y.tenant_id and o.id = y.order_id
