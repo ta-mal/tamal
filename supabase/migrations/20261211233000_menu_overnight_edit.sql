@@ -9,8 +9,11 @@
 --    (price, tax rate, start) before and null after.
 -- 2. An owner who entered exactly the calendar day's price got "same": nothing changed, the business day kept
 --    its older price, and a tablet that had pulled the newer row stayed held `price_changed`. Now an overnight
---    edit is a change unless it equals both the business day's and the calendar day's row (proposed, the
---    recommended default: the row moves to the business day, the reading #507 suggested).
+--    edit is a change when a price or rate it names differs from the business day's row or the calendar
+--    day's (proposed, the recommended default: the row moves to the business day, the reading #507
+--    suggested); one equal to both changes nothing.
+-- Also (review): another row that starts on the same calendar day is dropped with the one the edit moves, and
+-- the business day's row is locked while it is read.
 -- Outside the overnight case nothing changes.
 
 create or replace function app.menu_set_place(
@@ -26,7 +29,7 @@ declare
   day_rate numeric;
   has_price boolean;
   overnight boolean := false;
-  priced boolean := p_changes ? 'price' or p_changes ? 'tax_rate';
+  priced boolean := false;
   station uuid;
   available boolean;
   new_price bigint;
@@ -49,7 +52,8 @@ begin
     from public.menu_item_price p
     where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
       and p.effective_from <= today and (p.effective_to is null or p.effective_to >= today)
-    order by p.effective_from desc, p.id desc limit 1;
+    order by p.effective_from desc, p.id desc limit 1
+    for update;
   end if;
   select ml.station_id, ml.is_available into station, available
   from public.menu_item_location ml
@@ -59,6 +63,11 @@ begin
   new_price := coalesce((p_changes ->> 'price')::bigint, case when has_price then cur.price_gross end);
   new_rate := case when p_changes ? 'tax_rate' then (p_changes ->> 'tax_rate')::numeric
                    when has_price then cur.tax_rate end;
+  -- overnight, the edit changes the prices only when a value it names differs from the business day's row or
+  -- the calendar day's (a client that echoes an unchanged price or rate changes nothing)
+  priced := overnight and (
+    (p_changes ? 'price' and (new_price is distinct from day_price or new_price is distinct from cur.price_gross))
+    or (p_changes ? 'tax_rate' and (new_rate is distinct from day_rate or new_rate is distinct from cur.tax_rate)));
   was := jsonb_build_object(
     'price', case when overnight then day_price when has_price then cur.price_gross end,
     'tax_rate', case when overnight then day_rate when has_price then cur.tax_rate end,
@@ -71,8 +80,9 @@ begin
                                                    else p_changes -> key end);
     end if;
   end loop;
-  if overnight and priced then
-    -- the business day ends up with the edit over the calendar day's row
+  if priced then
+    -- the business day ends up with the edit over the calendar day's row (a rate-only edit brings that row's
+    -- price with it, as since #496)
     now_is := now_is || jsonb_build_object('price', new_price, 'tax_rate', new_rate);
   end if;
   -- keep only what changes
@@ -80,9 +90,7 @@ begin
           where (was -> k) is distinct from (now_is -> k));
   now_is := (select coalesce(jsonb_object_agg(k, now_is -> k), '{}') from jsonb_object_keys(now_is) k
              where was ? k);
-  if overnight and priced and (now_is ? 'price' or now_is ? 'tax_rate'
-                               or new_price is distinct from cur.price_gross
-                               or new_rate is distinct from cur.tax_rate) then
+  if priced then
     -- the calendar day's row is replaced from the business day on: record it
     was := was || jsonb_build_object('upcoming', jsonb_build_object(
       'price', cur.price_gross, 'tax_rate', cur.tax_rate, 'from', cur.effective_from));
@@ -99,10 +107,11 @@ begin
     end if;
     if overnight then
       -- starts on the calendar day, past the business day the push prices on: the edit takes its place
-      -- from the business day on
+      -- from the business day on (another row that starts on the same calendar day goes too, or it would come
+      -- back at the cutoff unrecorded)
       delete from public.menu_item_price p
       where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
-        and p.id <> cur.id and p.effective_from >= today and p.effective_from < cur.effective_from;
+        and p.id <> cur.id and p.effective_from >= today and p.effective_from <= cur.effective_from;
       update public.menu_item_price p set effective_to = today - 1
       where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
         and p.id <> cur.id and p.effective_from < today and p.effective_to >= today;
