@@ -1,4 +1,4 @@
--- #477 (proposed): a minimum weight per item sold by weight (supabase/migrations/20261211180000_menu_min_weight.sql)
+-- #477 (proposed): a minimum weight per item sold by weight (supabase/migrations/20261211190000_menu_min_weight.sql)
 -- and #488 item 2: a category of one location only for that location's own items.
 -- app.update_menu_item and app.create_menu_item set `min_weight_kg` (a JSON string from 0.001 to 1000, a
 -- null clears it); the same value again changes nothing and writes no audit row; a waiter never sets it.

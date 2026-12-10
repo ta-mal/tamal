@@ -1,4 +1,4 @@
-# 03 - Tamal API contract (v0.23)
+# 03 - Tamal API contract (v0.24)
 
 Date: 2026-12-02. Status: **proposed, v0.24.0** (`API_VERSION` 0.24.0; v0.24.0, 2026-12-10, #477, proposed: an item
 sold by weight can have a minimum weight, `MenuItem.min_weight_kg` (kilos, from 0.001 to 1000, set on `POST` and
