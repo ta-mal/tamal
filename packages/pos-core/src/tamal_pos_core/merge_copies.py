@@ -6,22 +6,22 @@ received, so `price_changed` (`tamal_pos_core.prices.rung_off_menu`) would check
 menu, and after a price rise an honest merge was held, though nobody rang anything off the menu.
 
 A new line of an order is a copy, and is checked against the line it came from instead of the
-menu, when an order merged into it holds the same line as the server stored it before this push:
-same item, quantity, price, tax rate and options. That line was checked when the server first
-received it. Only an order merged into this one that:
+menu, when the same push merges into it an order that held the same line as the server stored
+it before this push: same item, quantity, price, tax rate and options. That line was checked
+when the server first received it. Only an order that:
 
-- the server held with no end (`closed_at` and `cancelled_at` empty: a closed or cancelled
-  order is not a table being merged) and without `price_changed` (a line that was itself off
-  the menu proves nothing);
-- names this order as where it merged, as the server holds it or as this push first sets it (a
-  merge is set once: an order sent with another target than the one stored backs nothing);
-- has a `merged_out` event, and is of the business date every new line of this order is checked
-  on (`prices.days_checked`: an order of another day, or a backdated one, backs nothing);
+- the server held unmerged, with no `merged_out` event, no end (`closed_at` and
+  `cancelled_at` empty: a closed or cancelled order is not a table being merged) and without
+  `price_changed` (a line that was itself off the menu proves nothing);
+- this push sends merged into this order (`merged_into_order_id`) with its `merged_out` event:
+  a merge is set once, so an order already merged backs nothing in a later push, whatever
+  target it is sent with, and no line backs copies twice;
+- is of the business date every new line of this order is checked on
+  (`prices.days_checked`: an order of another day, or a backdated one, backs nothing);
 
-and only its lines that are not superseded and that the merge voided: a void, as held or as
-this push brings it, at or after its first `merged_out` event less
-`PushContext.clock_skew_tolerance` (a void well before the merge was not moved; a live line was
-not moved either). A copy is created at or after the earliest such merge, less the same
+and only its lines that are not superseded, that the server held live and that this push voids
+at or after the `merged_out` event less `PushContext.clock_skew_tolerance` (a live line was not
+moved). A copy is created at or after the earliest such merge, less the same
 tolerance (a line rung before the merge is no copy of it). One copy per such line: lines the
 order already holds that match and were created since then use theirs up first (copies stored
 by an earlier push), so a copy dated before the merge is checked against the menu, and one dated
@@ -50,9 +50,9 @@ class MergedIn:
     lines: Sequence[OrderLine]
     """Its lines as the server held them before this push."""
     voided: Mapping[UUID, dt.datetime]
-    """When each of those lines was voided, as held or as this push brings it."""
+    """When this push voids each of those lines that the server held live."""
     merged_at: dt.datetime
-    """Its earliest `merged_out` event (held or pushed)."""
+    """Its earliest `merged_out` event, which this push brings."""
     business_date: dt.date
 
 
@@ -66,17 +66,17 @@ def _source(target: UUID, held: Order, sent: Order | None) -> MergedIn | None:
         return None
     if held.closed_at is not None or held.cancelled_at is not None:
         return None
-    sent_into = sent.merged_into_order_id if sent is not None else None
-    if (held.merged_into_order_id or sent_into) != target or sent_into not in (None, target):
+    # Only the push that merges it: the server held it unmerged, and this push sets the target.
+    if held.merged_into_order_id is not None or sent is None:
         return None
-    events = [*held.events, *(sent.events if sent is not None else ())]
-    outs = [e.at for e in events if e.kind is OrderEventKind.merged_out]
-    if not outs:
+    if sent.merged_into_order_id != target:
         return None
-    voided = {x.id: x.void.at for x in held.lines if x.void is not None}
-    for x in sent.lines if sent is not None else ():
-        if x.void is not None:
-            voided.setdefault(x.id, x.void.at)
+    held_outs = [e for e in held.events if e.kind is OrderEventKind.merged_out]
+    outs = [e.at for e in sent.events if e.kind is OrderEventKind.merged_out]
+    if held_outs or not outs:
+        return None
+    was_live = {x.id for x in held.lines if x.void is None}
+    voided = {x.id: x.void.at for x in sent.lines if x.void is not None and x.id in was_live}
     return MergedIn(
         lines=held.lines, voided=voided, merged_at=min(outs), business_date=held.business_date
     )
@@ -85,9 +85,9 @@ def _source(target: UUID, held: Order, sent: Order | None) -> MergedIn | None:
 def sources_of(
     target: UUID, stored: Iterable[Order], pushed: Mapping[UUID, Order]
 ) -> list[MergedIn]:
-    """The orders merged into `target` that may back its copies (see the module), from the
-    stored orders `stored` (each as the server held it before this push), with what `pushed`
-    brings for the same ids."""
+    """The orders this push merges into `target` that may back its copies (see the module),
+    from the stored orders the push names, `stored` (each as the server held it before this
+    push), with what `pushed` brings for the same ids."""
     found = (_source(target, held, pushed.get(held.id)) for held in stored)
     return [x for x in found if x is not None]
 

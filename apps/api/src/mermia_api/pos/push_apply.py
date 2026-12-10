@@ -325,9 +325,6 @@ def _merge_and_write(
         business_date_of=day_of,
         proof_keys=keys,
     )
-    merged_in = push_store.load_merge_sources(
-        conn, device.device_id, [o.id for o in orders]
-    )  # #481
     merged = merge_push(
         push_prepare.for_the_merge(request, docs.refused, owned),
         StoredDocuments(
@@ -335,7 +332,6 @@ def _merge_and_write(
             shifts=stored.shifts,
             cash_movements=stored.cash_movements,
             pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},
-            merge_sources={k: v for k, v in merged_in.items() if k not in stored.orders},
         ),
         ctx,
     )

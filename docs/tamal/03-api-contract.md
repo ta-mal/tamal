@@ -898,21 +898,19 @@ does not make the other one go away. Exactly when each one is raised:
   business date, or on the order's when that rate is not lower (since v0.22.4, #473, proposed;
   v0.22.0 asked for both): a tablet that was offline sold at its day's rate, and one that
   backdates an order to book less IVA is held. Since v0.24.2 (#481, proposed), a line a table
-  merge copied is checked against the line it came from instead of the menu. A new line created
-  no more than 5 minutes before the merge is a copy when an order of the location merged into
-  this one already had, before this push, a line with the same `menu_item_id`, `qty`, `price`,
-  `tax_rate` and `modifiers` that is not superseded and that the merge voided (a void, stored or
-  in this push, at most 5 minutes before that order's first `merged_out` event, or after it).
-  That order must: name this one in `merged_into_order_id` as the server holds it, or set it to
-  this one in this push when the server held none (an order sent with another target than the
-  stored one backs nothing); have been held by the server with no `closed_at` or
-  `cancelled_at` and without `price_changed`; have a `merged_out` event; and be of the one
-  business date this order's new lines are checked on (a backdated order or one of another day
-  is checked against the menu as before). Each such line backs one copy: lines this order
-  already holds that match and were created since 5 minutes before the merge use theirs first.
-  The server reads at most 200 such orders per push; one left out backs nothing. So an honest
-  merge after a price rise is not held, and a line the merged order gained in the same push
-  backs nothing. Each line is checked once, when it first
+  merge copied is checked against the line it came from instead of the menu, when the merge and
+  the copies come in one push. A new line created no more than 5 minutes before the merge is a
+  copy when an order the same push merges into this one (sets its `merged_into_order_id` to this
+  one, with its `merged_out` event) had, before this push, a live line with the same
+  `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded, that this push
+  voids (at most 5 minutes before that `merged_out` event, or after it). That order must have
+  been held by the server unmerged, with no `merged_out` event, no `closed_at` or
+  `cancelled_at` and without `price_changed`, and be of the one business date this order's new
+  lines are checked on (a backdated order or one of another day is checked against the menu as
+  before). Each such line backs one copy: lines this order already holds that match and were
+  created since 5 minutes before the merge use theirs first. So an honest merge after a price
+  rise is not held; copies sent in another push than the merge, and a line the merged order
+  gains in the same push, are checked against the menu. Each line is checked once, when it first
   arrives, so a later change of the menu neither clears the flag nor raises it for lines already
   stored; the flag stays and the order's sale is held until a person clears it (section 5.9). The
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price
