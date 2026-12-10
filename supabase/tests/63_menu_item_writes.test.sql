@@ -122,6 +122,6 @@ select ok(not has_function_privilege('authenticated', 'app.menu_writer()', 'exec
 select ok(not has_function_privilege('service_role', 'app.update_menu_item(uuid, jsonb, uuid, int, text)', 'execute'),
           'the backend role does not change the menu through the account''s function');
 
--- TODO: #488 a category of one location refused for another location's item.
+-- A category of one location refused for another location's item: supabase/tests/65_menu_min_weight.test.sql.
 select * from finish();
 rollback;

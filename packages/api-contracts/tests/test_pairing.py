@@ -233,7 +233,13 @@ def test_the_contract_is_v0_22_4() -> None:
     """v0.22.4 (#473), text only: a new line's tax rate is the tenant's default in effect on its
     order's business date; a line received on another business date may be at the rate of the
     day received, or at its order's day's when that is not lower."""
-    assert API_VERSION == "0.22.4"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 4)
+
+
+def test_the_contract_is_v0_22_5() -> None:
+    """v0.22.5 (#477, proposed): `MenuItem.min_weight_kg`, the least a line of an item sold by
+    weight may weigh."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 5)
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

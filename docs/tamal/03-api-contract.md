@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.22)
 
-Date: 2026-12-02. Status: **proposed, v0.22.4** (`API_VERSION` 0.22.4; v0.22.4, 2026-12-10, #473, text
+Date: 2026-12-02. Status: **proposed, v0.22.5** (`API_VERSION` 0.22.5; v0.22.5, 2026-12-10, #477, proposed: an item sold
+by weight can have a minimum weight, `MenuItem.min_weight_kg` (kilos, from 0.001 to 1000, set on `POST` and
+`PATCH /v1/menu/items`, a null clears it): a new line under it raises `price_changed`, and with none set
+the 1 g floor stays, sections 3 and 5.1; v0.22.4, 2026-12-10, #473, text
 only: the tax rate a new line is checked against is the tenant's default in effect on its order's
 business date (a change of the default starts with the business date it is made in), and a line
 received on another business date may be at the rate of the day received, or at its order's day's
@@ -861,7 +864,8 @@ does not make the other one go away. Exactly when each one is raised:
   fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
   kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
   centavos at a price above 0 is held; since v0.21, #470, so is a weight under 1 g, `qty` below
-  0.001, a typo such as 0.0001 for 1 kg); or whose `tax_rate` is not the menu's that date (since
+  0.001, a typo such as 0.0001 for 1 kg; since v0.22.5, #477, proposed, so is one under the item's
+  own `MenuItem.min_weight_kg` when set, such as a whole plate of 0.1 kg rung as 0.001); or whose `tax_rate` is not the menu's that date (since
   v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
   new default puts every menu item in the devices' next pull; since v0.22.4, #473, proposed, the
   default in effect that date: a change of the default starts with the business date it is made

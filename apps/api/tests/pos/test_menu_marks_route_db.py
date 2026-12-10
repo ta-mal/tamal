@@ -15,7 +15,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from pairing_rig import CENTRO, MANAGER, OWNER, TENANT, Pairing, pairing
+from pairing_rig import CENTRO, MANAGER, OWNER, POLANCO, TENANT, Pairing, pairing
 
 from mermia_api.v1 import menu
 from tamal_contracts.catalog import MenuItem
@@ -205,6 +205,23 @@ def test_an_unknown_item_or_location_is_not_found(m: Menu) -> None:
     assert error(elsewhere)[:2] == (404, "not_found")
     assert elsewhere.json()["error"]["message"] == "menu item not found"
     assert not m.is_open(m.fish) and m.audits(m.fish) == []  # the change rolled back
+
+
+def test_a_mark_with_another_location_than_the_items_own_is_422(m: Menu) -> None:
+    """#488: Centro's own special marked "for Polanco" is the `422 location_id` every other
+    body gets, not a `404` from the read after the write; nothing is written."""
+    answer = m.patch(OWNER, m.special, {"open_price": True, "location_id": str(POLANCO)})
+    assert error(answer)[:2] == (422, "validation_error")
+    assert [d["field"] for d in answer.json()["error"]["details"]] == ["location_id"]
+    assert not m.is_open(m.special) and m.audits(m.special) == []
+    # its own location, or an item every location sells at any location, still marks
+    assert (
+        m.patch(OWNER, m.special, {"open_price": True, "location_id": str(CENTRO)}).status_code
+        == 200
+    )
+    assert (
+        m.patch(OWNER, m.fish, {"open_price": True, "location_id": str(POLANCO)}).status_code == 200
+    )
 
 
 def test_the_permission_is_checked_before_the_location_asked(m: Menu) -> None:
