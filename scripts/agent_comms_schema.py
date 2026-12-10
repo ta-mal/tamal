@@ -36,14 +36,16 @@ HEADER_RE = re.compile(
     r" · affects: (?P<affects>\S+)(?: · to: (?P<to>\S+))?$"
 )
 # Dates, times, Slack ts and URLs are taken out before the number checks below.
+# The number exemptions below never touch digits that could belong to a phone number: nothing
+# digit-like (one or two separators, a "+", a ".") before them, and for lists nothing after.
+_BEFORE = r"(?<![\d.+])(?<!\d[\s().-])(?<!\d[\s().-]{2})"
+_AFTER = r"(?![\d.]|[\s().-]{1,2}\d)"
 NOT_PERSONAL = re.compile(
     r"https://\S+|\d{4}-\d{2}-\d{2}|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
-    # None of these may sit inside or next to digits that could be part of a phone number.
-    r"|(?<![\d.])(?<!\d[\s().-])#\d{1,5}(?!\d|[\s().-]{1,2}\d)"  # issue and PR numbers
-    r"|(?<![\d.])(?<!\d[\s().-])\d{1,4}\.\d{1,3}(?: \d{1,4}\.\d{1,3}){2,}(?![\d.])"  # decimals
-    r"|(?<![\d.])(?<!\d[\s().-])(?:\d{3}(?: \d{3}){3,}|\d{4}(?: \d{4}){3,})"  # "534 538 539 540"
-    r"(?![\d.]|[\s().-]{1,2}\d)"
-    r"|(?<![\d.])(?<!\d[\s().-])\d{1,15}\s+(?i:centavos|pesos|mxn)\b"  # an amount, not a phone
+    rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
+    rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
+    rf"|{_BEFORE}(?:\d{{3}}(?: \d{{3}}){{3,}}|\d{{4}}(?: \d{{4}}){{3,}}){_AFTER}"  # 534 538 539 540
+    rf"|{_BEFORE}\d{{1,10}}\s+(?i:centavos|pesos|mxn)\b"  # an amount, not a phone
 )
 # Never posted. Each names what it catches; the error never echoes the match.
 SECRETS = (
@@ -62,8 +64,8 @@ SECRETS = (
     (
         "a password",
         re.compile(
-            r"(?i)(?<![A-Za-z0-9])(password|passwd|pwd|secret|token|api[_-]?key"
-            r"|service[_-]?role[_-]?key)[\"']?\s*[=:]\s*[\"']?\S{8,}"
+            r"(?i)(?<![A-Za-z0-9])(?:(?:password|passwd|pwd|secret|api[_-]?key"
+            r"|service[_-]?role[_-]?key)[\"']?\s*[=:]|token[\"']?\s*=)\s*[\"']?\S{8,}"
         ),
     ),
     ("an email address", re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}")),
