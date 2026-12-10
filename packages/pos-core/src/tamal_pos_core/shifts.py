@@ -73,7 +73,8 @@ at most a week on. The server reads scan this many days of business date, and th
 looks further, even for a list of all seven days."""
 
 
-# TODO: #469 closed_weekdays has no history: an owner's edit moves counted late cash between drawers
+# closed_weekdays has no history, so an owner's edit moves counted late cash between drawers:
+# decided as option A of #469 (proposed, `pos-sync.md`, contract section 8).
 def in_drawer_reach(
     closed_on: dt.date, next_on: dt.date, closed_weekdays: Collection[int] = ()
 ) -> bool:
