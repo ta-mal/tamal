@@ -1,4 +1,4 @@
--- #383 cases 2 and 3 (contract v0.16, docs/tamal/03-api-contract.md section 5.5 rule 8): a shift
+-- #383 cases 2 and 3 (contract v0.17, docs/tamal/03-api-contract.md section 5.5 rule 8): a shift
 -- report lists the sales that moved after the shift's count (`ShiftReport.moved_sales`). Whether a
 -- sale moved is worked out from when the server first stored each fact, on one clock, the
 -- database's: pos_payment.created_at, pos_order_event.created_at and pos_shift.created_at (each

@@ -48,6 +48,14 @@ def verifier_key(salt: bytes) -> bytes:
     return hashlib.sha256(b"push tests: verifier key" + salt).digest()
 
 
+def open_price(db_url: str, item: UUID, value: bool) -> None:
+    """Mark the item open price (#310), or not, as the database owner with triggers off: no
+    catalog change reaches a device's pull, and the item's version stays."""
+    with psycopg.connect(db_url) as admin:
+        admin.execute("set session_replication_role = replica")
+        admin.execute("update public.menu_item set open_price = %s where id = %s", (value, item))
+
+
 def proof_keys(device: PushDevice, sealed: Mapping[UUID, bytes]) -> dict[UUID, bytes]:
     """The test stand-in for the server secret: open the sealed keys, derive the device's key."""
     key = verifier_key(device.verifier_key_salt)

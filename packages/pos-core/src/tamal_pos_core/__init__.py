@@ -15,6 +15,7 @@ a device that starts in the middle of a shift has to add up to.
 from tamal_pos_core.context import (
     DEFAULT_CLOCK_SKEW_TOLERANCE,
     UNCHECKED,
+    MenuPrices,
     PushContext,
     Unchecked,
     business_date,
@@ -44,6 +45,7 @@ __all__ = [
     "DEFAULT_CLOCK_SKEW_TOLERANCE",
     "UNCHECKED",
     "CheckedPush",
+    "MenuPrices",
     "Merged",
     "PushContext",
     "PushMerge",

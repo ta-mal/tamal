@@ -1,5 +1,5 @@
 """The sales that changed shift after a shift's count (contract 03 section 5.5 rule 8, since
-v0.16, #383 cases 2 and 3; ERMO's decision of 2026-12-10, "Show a moved line").
+v0.17, #383 cases 2 and 3; ERMO's decision of 2026-12-10, "Show a moved line").
 
 A sale is decided by the documents (`tamal_pos_core.sale_shift`), and documents reach the server
 in any order. Three kinds of fact can move a sale after the shift it counted in was counted:

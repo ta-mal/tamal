@@ -115,7 +115,7 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # `late` is `materialized` (#434): its one caller is an `exists` inside an `or` that reads each
 # shift row `z` of the location, and Postgres folds a CTE with one caller into it, so it re-ran
 # the whole `ours` pipeline for every shift row (1,500 shifts at one location: 1.4 s, now 13 ms).
-# Moved sales (#383, contract v0.16): of a closed shift, also (4) the location's orders of a
+# Moved sales (#383, contract v0.17): of a closed shift, also (4) the location's orders of a
 # business date at most a day from its own (rule 2's reach) with an end stored by the shift's
 # close (`close_received_at`: else it was in no report at the count) and a payment, a payment's
 # shift or an end or reopen event stored after it: only such a fact can move a sale after the

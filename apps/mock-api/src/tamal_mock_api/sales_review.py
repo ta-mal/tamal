@@ -115,6 +115,17 @@ _EXAMPLES = (
         change_seq=5,
         held_because=s.HoldCause.identity_unverified,
     ),
+    _Row(  # #310: the waiter rang a 120-peso taco plate at 20; the menu says 120
+        demo.uid("review:price"),
+        "B-0036",
+        OrderStatus.closed,
+        s.ReviewReason.held,
+        total=2000,
+        paid=2000,
+        counted_total=None,
+        change_seq=2,
+        held_because=s.HoldCause.price_changed,
+    ),
     _Row(
         demo.uid("review:payments"),
         "B-0034",

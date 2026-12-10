@@ -66,6 +66,7 @@ def test_the_list_shows_why_each_sale_is_held_and_what_to_do() -> None:
         s.HoldCause.sync_conflict,
         s.HoldCause.merged_into,
         s.HoldCause.identity_unverified,
+        s.HoldCause.price_changed,
     }
     assert {row.reason for row in rows} >= {
         s.ReviewReason.merged_away,

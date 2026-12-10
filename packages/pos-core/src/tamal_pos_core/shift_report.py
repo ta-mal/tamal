@@ -28,11 +28,11 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
 - **Strays** (`stray_payments`): the live payments of the location's orders of the shift's
   business date that name no shift the caller knows of the location (#292). In no number.
 - **After the close** (`after_close`): what changed since the cashier counted (#377).
-- **Moved sales** (`moved_sales`, since v0.16, #383): the sales that left the shift, or came
+- **Moved sales** (`moved_sales`, since v0.17, #383): the sales that left the shift, or came
   into it, after the server stored its close (`tamal_pos_core.moved_sales`). Only with
   `receipts`: a tablet's own sum has none.
 - **Long lists** (since v0.12, #384): `stray_payments`, `after_close`, `paid_into_closed` and
-  (v0.16) `moved_sales` keep at most `SHIFT_REPORT_LIST_MAX` rows each (`_kept`: in
+  (v0.17) `moved_sales` keep at most `SHIFT_REPORT_LIST_MAX` rows each (`_kept`: in
   `after_close` the rows that touch the counted cash first, the kinds taking turns, biggest
   first; in the others the biggest amounts), still in their own order;
   `*_omitted` counts the rest. The numbers above count every payment, listed or not.

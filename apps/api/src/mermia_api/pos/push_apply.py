@@ -47,7 +47,7 @@ import psycopg
 from psycopg.pq import TransactionStatus
 from pydantic import BaseModel
 
-from mermia_api.pos import push_prepare, push_store, sales_reproject
+from mermia_api.pos import menu_prices, push_prepare, push_store, sales_reproject
 from mermia_api.pos.push_store import Conn, PushDevice
 from tamal_contracts.pos import Order, SyncFlag
 from tamal_contracts.sync import (
@@ -312,15 +312,15 @@ def _merge_and_write(
     keys = early.keys
     if not early.still_good(device, known.sealed_pin_keys):  # a PIN changed while it waited
         keys = _derive(proof_keys, device, known.sealed_pin_keys)
+    day_of = partial(business_date, timezone=device.timezone, cutoff=device.business_day_cutoff)
     ctx = PushContext(
         location_id=device.location_id,
         device_id=device.device_id,
         received_at=received_at,
         menu_item_ids=known.menu_item_ids,
+        menu_prices=menu_prices.load(conn, device.device_id, orders, stored.orders, day_of),
         staff=known.staff,
-        business_date_of=partial(
-            business_date, timezone=device.timezone, cutoff=device.business_day_cutoff
-        ),
+        business_date_of=day_of,
         proof_keys=keys,
     )
     merged = merge_push(

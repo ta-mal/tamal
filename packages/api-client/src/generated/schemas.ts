@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.16.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.17.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -204,7 +204,8 @@ export type SyncFlag =
   | 'clock_skew'
   | 'duplicate_folio'
   | 'sync_conflict'
-  | 'identity_unverified';
+  | 'identity_unverified'
+  | 'price_changed';
 export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correction';
 /**
  * Cash that enters or leaves the drawer outside a sale. Append-only.
@@ -282,6 +283,8 @@ export interface MenuItem {
    * @maxLength 120
    */
   name: string;
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  open_price?: boolean;
   /** With IVA, for the location asked for. */
   price: Centavos;
   /** For kitchen tickets. */
@@ -953,7 +956,7 @@ export interface Health {
  * What holds a `held` order: the first of its flags, in this order, or the merge.
  */
 export type HoldCause =
-  'permission_missing' | 'sync_conflict' | 'identity_unverified' | 'merged_into';
+  'permission_missing' | 'sync_conflict' | 'identity_unverified' | 'price_changed' | 'merged_into';
 export interface StatementLines {
   /** Centavos, >= 0. */
   card_fees: Centavos;
@@ -1315,6 +1318,8 @@ export interface MenuItemCreate {
    * @maxLength 120
    */
   name: string;
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  open_price?: boolean;
   /** Centavos, >= 0. */
   price: Centavos;
   short_name?: string | null;
@@ -1334,6 +1339,8 @@ export interface MenuItemUpdate {
   location_id?: string | null;
   modifier_group_ids?: string[] | null;
   name?: string | null;
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  open_price?: boolean | null;
   price?: Centavos | null;
   short_name?: string | null;
   sku?: string | null;
@@ -1392,7 +1399,7 @@ export interface ModifierGroupUpdate {
 }
 
 /**
- * A sale that changed shift after a shift's count (since v0.16, #383): something the server
+ * A sale that changed shift after a shift's count (since v0.17, #383): something the server
  * received after it stored the shift's close (a payment from a tablet that was offline, a shift
  * it did not have yet, or an end from a tablet whose clock is behind) moved it, by the rules of
  * contract 03 section 5.5. A sale counts in one shift only; this row says where it went, or
@@ -2668,7 +2675,7 @@ export interface SalesReviewResult {
 }
 
 /**
- * The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement, and (since v0.16) each `moved_sales` row's `other_cashier_id`. An id the server does not know is left out.
+ * The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement, and (since v0.17) each `moved_sales` row's `other_cashier_id`. An id the server does not know is left out.
  */
 export type ShiftReportStaffNames = { [key: string]: string };
 
@@ -2734,12 +2741,12 @@ export interface ShiftReport {
    */
   location_name: string;
   /**
-   * Since v0.16 (#383): of a closed shift, the sales that changed shift after the server stored its close, by when the order first ended: one that counted here and now counts in another shift (`to_shift_id`), and one that counted in another shift and now counts here (`from_shift_id`). The numbers above count each sale where it is now; no money moved. Empty while the shift is open, and in a tablet's own sum (it knows nothing received after the count). At most 50, the biggest `amount`, then the earliest; `moved_sales_omitted` counts the rest.
+   * Since v0.17 (#383): of a closed shift, the sales that changed shift after the server stored its close, by when the order first ended: one that counted here and now counts in another shift (`to_shift_id`), and one that counted in another shift and now counts here (`from_shift_id`). The numbers above count each sale where it is now; no money moved. Empty while the shift is open, and in a tablet's own sum (it knows nothing received after the count). At most 50, the biggest `amount`, then the earliest; `moved_sales_omitted` counts the rest.
    * @maxItems 50
    */
   moved_sales?: MovedSale[];
   /**
-   * Since v0.16 (#383): how many moved sales beyond the 50 listed are left out of `moved_sales`.
+   * Since v0.17 (#383): how many moved sales beyond the 50 listed are left out of `moved_sales`.
    * @minimum 0
    */
   moved_sales_omitted?: number;
@@ -2765,7 +2772,7 @@ export interface ShiftReport {
   /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`). */
   sales_paid_elsewhere?: Centavos;
   shift: Shift;
-  /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement, and (since v0.16) each `moved_sales` row's `other_cashier_id`. An id the server does not know is left out. */
+  /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement, and (since v0.17) each `moved_sales` row's `other_cashier_id`. An id the server does not know is left out. */
   staff_names: ShiftReportStaffNames;
   /**
    * Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them. Since v0.12 (#384) at most 50, the biggest (`amount` + `tip`), then the earliest; `stray_payments_omitted` counts the rest.

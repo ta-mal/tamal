@@ -1,0 +1,70 @@
+"""#310 (ERMO, 2026-12-10, "Flag any change"): a POS line charged off the menu price holds the
+sale for review (`SyncFlag.price_changed`).
+
+A line is checked once, when the server first receives it: a line's price, quantity and options
+never change after that (contract 5.1), and a later change of the menu (a new price, the
+open-price mark) must never clear a hold nobody reviewed, so the flag stays on the order
+(`flags.STICKY`) until a person clears the hold. Every line the push brings is checked, voided or
+replaced ones too: an honest tablet rings every line at the menu's price.
+
+A line is off the menu (each rule but the first is proposed by ERMO's agent, not decided by him):
+- its `price` is not the menu price in effect at the location on the order's business date, or
+  there is none to compare with;
+- its quantity has a fraction, which would charge a part of the plate (no item is marked as sold
+  by weight; a by-weight item is marked open price);
+- one of its options is not the catalog's: another `price_delta`, an option the catalog does not
+  have, of another group than the line says, or of a group the item does not offer; or an option
+  that takes money off (`price_delta` below 0) is taken more than once (however it is listed), or
+  more money-off options of a group than its `max_select`.
+A line of an item marked "open price" (market fish, the daily special) never is. A line of an item
+the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
+`price` alone and is `permission_missing`'s (`pos.discount`).
+"""
+
+from collections import Counter
+from uuid import UUID
+
+from tamal_contracts.pos import Order, OrderLine
+from tamal_pos_core.context import MenuPrices, PushContext
+
+
+def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
+    if line.price != prices.price_on(line.menu_item_id, order.business_date):
+        return True
+    if line.qty != line.qty.to_integral_value():
+        return True
+    offered = prices.item_groups.get(line.menu_item_id, ())
+    for m in line.modifiers:
+        if (
+            prices.option_deltas.get(m.option_id) != m.price_delta
+            or prices.option_groups.get(m.option_id) != m.group_id
+            or m.group_id not in offered
+        ):
+            return True
+    # Money off: each option at most once, and no more of them in a group than it allows.
+    per_option: Counter[UUID] = Counter()
+    per_group: Counter[UUID] = Counter()
+    for m in line.modifiers:
+        if m.price_delta < 0:
+            per_option[m.option_id] += m.qty
+            per_group[m.group_id] += m.qty
+    return any(n > 1 for n in per_option.values()) or any(
+        n > prices.group_max.get(group, 1) for group, n in per_group.items()
+    )
+
+
+def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
+    """Whether a line of `merged` the server had not received before (`stored` is what it had)
+    is off the menu. False when the caller passes no menu prices."""
+    prices = ctx.menu_prices
+    if prices is None:
+        return False
+    seen = {line.id for line in stored.lines} if stored is not None else set()
+    for line in merged.lines:
+        if line.id in seen or line.menu_item_id in prices.open_price:
+            continue
+        if ctx.menu_item_ids is not None and line.menu_item_id not in ctx.menu_item_ids:
+            continue
+        if _off_menu(line, merged, prices):
+            return True
+    return False

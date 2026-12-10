@@ -59,7 +59,7 @@ closed)`, `app.cash_movement_kind (cash_in, cash_out, withdrawal, correction)`,
 | `location` | `business_day_cutoff time not null default '05:00'`, `receipt jsonb not null default '{}'` | Business date of a late-night sale; receipt header. `closed_weekdays` already exists. |
 | `tenant` | Settings stay in `settings jsonb`; the keys are `TenantSettings` in the contract | One typed shape instead of free keys. |
 | `menu_category` | `sort_order int default 0`, `is_active boolean default true` | The contract's `MenuCategory` has both. |
-| `menu_item` | `short_name text` (24 characters at most), `sort_order int default 0`, `sku text` | Kitchen tickets, order on the screen. Station and "86" are per location: `menu_item_location`. |
+| `menu_item` | `short_name text` (24 characters at most), `sort_order int default 0`, `sku text`; `open_price boolean not null default false` (#310) | Kitchen tickets, order on the screen. Station and "86" are per location: `menu_item_location`. `open_price` ("precio abierto"): a POS line of it at any price raises no `price_changed`. |
 | `staff` | `pos_role app.member_role`, `is_active boolean default true`, `user_id` (nullable, to `app_user`, one staff row per login in a tenant), `pin_salt bytea` (16 bytes or more), `pin_key_sealed bytea`, `pin_iterations int` (100,000 to 5,000,000), `pin_digits` (4 to 6): all four or none | POS people. The free-text `role` stays for imported staff ("mesero"); `Staff.role` in the contract is `pos_role`. The PIN columns are not selectable by `authenticated`. The server keeps no verifier: it keeps the pin key (PBKDF2 of the PIN), **sealed** (3.6), and makes a verifier for each device when the device asks. |
 
 `staff.location_id` stays for imported staff. POS staff use a link table:
@@ -308,7 +308,10 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   clears it (`app.pos_sales_clear_hold`, audit-logged; `sales_approvals.clear_hold`) for the
   `change_seq` the reconcile showed them (`changed` if the order moved since), which approves the
   order at that version (kept in `pos_sales_hold_clear`) and re-projects it. Its next change, if
-  still flagged, is held again. Clearing a closed merged-away order from its `held: merged_into`
+  still flagged, is held again, except for a merged-away order held by `merged_into` alone: it
+  stays cleared while its money is as the person cleared it (`pos_sales_hold_clear.money`; a
+  table move or a note keeps it, a dish, quantity, price, discount, void, tip or payment holds it
+  again; #317, ERMO 2026-12-10). Clearing a closed merged-away order from its `held: merged_into`
   row records where its lines go (`pos_sales_hold_clear.merge_target`: the order the row named,
   when its sale counts at the same location); its lines the merge did not void then count only
   there, and it keeps its voids and payments with total 0, listed `merged_away` until marked as

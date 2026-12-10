@@ -1,4 +1,4 @@
-"""#383 cases 2 and 3 (contract v0.16): a sale that moves after a shift's count is listed.
+"""#383 cases 2 and 3 (contract v0.17): a sale that moves after a shift's count is listed.
 
 ERMO's decision (2026-12-10, "Show a moved line"): when something the server receives after a
 shift's count (a payment from a tablet that was offline, a shift it did not have yet, or an end

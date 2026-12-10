@@ -1,4 +1,4 @@
-"""#383 cases 2 and 3 (contract v0.16): a sale that moves after a shift's count is listed in the
+"""#383 cases 2 and 3 (contract v0.17): a sale that moves after a shift's count is listed in the
 counted shift's report, against the database (minutes after T0, as the rig counts).
 
 ERMO's decision (2026-12-10, "Show a moved line"). At Centro, Ana's tablet opens her shift A at 0

@@ -1,0 +1,265 @@
+"""#310 (ERMO, 2026-12-10, "Flag any change"): a POS line charged at another price than the menu's
+holds the sale for a manager's review, through the held-sales flow of #312/#349.
+
+The rig's item gets a menu price of 120 pesos at `here` and loses the open-price mark the rig gives
+it. Pedro, a waiter, rings the 120-peso taco plate at 20: the push stores the order flagged
+`price_changed`, its sale stays out of the reports, and the owner (or a manager who took no part)
+sees it in the review list and clears it. The same plate at 120 goes through; so does a fish
+marked open price, at whatever the kitchen says today.
+"""
+
+import datetime as dt
+from collections.abc import Iterator
+from uuid import UUID, uuid4
+
+import psycopg
+import pytest
+from push_rig import Rig, open_price
+from review_rig import DAY, LUPITA, OWNER, Review, error, review
+from sales_rig import edited, found, gap, on, paid_order, ticket
+
+from mermia_api.pos import menu_prices
+from tamal_contracts import pos as p
+from tamal_contracts import sales_review as s
+
+pytestmark = [pytest.mark.db]
+__all__ = ["review"]
+
+PLATE = 12000  # the menu price, in centavos
+PRICE = p.SyncFlag.price_changed
+SINCE = dt.date(2027, 1, 1)
+
+
+@pytest.fixture
+def menu(review: Review, db_url: str) -> Iterator[Rig]:
+    """The rig's item at 120 pesos at `here` from `SINCE`, not open price."""
+    rig = review.rig
+    with psycopg.connect(db_url) as admin:
+        admin.execute("set session_replication_role = replica")
+        row = admin.execute(
+            """insert into public.menu_item_price (tenant_id, location_id, menu_item_id,
+                                                   price_gross, effective_from)
+               values (%s, %s, %s, %s, %s) returning id""",
+            (rig.tenant, rig.here, rig.item, PLATE, SINCE),
+        ).fetchone()
+    assert row is not None
+    open_price(db_url, rig.item, False)
+    try:
+        yield rig
+    finally:
+        with psycopg.connect(db_url) as admin:
+            admin.execute("set session_replication_role = replica")
+            admin.execute("delete from public.menu_item_price where id = %s", (row[0],))
+        open_price(db_url, rig.item, True)
+
+
+def _rung(rig: Rig, price: int, *, by: UUID, day: dt.date = DAY) -> p.Order:
+    """A paid order whose one line `by` rang at `price`; a cashier took the payment."""
+    tablet = rig.device()
+    cashier = rig.person("cashier")
+    order = paid_order(rig, tablet, cashier, on(day), price)
+    return edited(order, lines=[x.model_copy(update={"created_by": by}) for x in order.lines])
+
+
+def test_pedro_rings_the_plate_at_20_and_the_owner_sees_it_held(review: Review, menu: Rig) -> None:
+    review.linked_staff(LUPITA)  # the manager, linked at the location, took no part in it
+    pedro = menu.person("waiter")
+    order = _rung(menu, 2000, by=pedro)
+    answer = menu.push(menu.devices[-1], orders=[order])
+
+    assert PRICE in answer.results[0].flags  # (and clock_skew: the rig's clock is 2026)
+    assert gap(menu, order.id) == "held: price_changed"
+    assert ticket(menu, order.id) is None  # a new order: nothing counts until it is cleared
+    row = review.rows(OWNER)[order.id]
+    assert (row["reason"], row["held_because"], row["action"]) == ("held", "price_changed", "clear")
+    assert row["why_es"] == s.why_es(s.ReviewReason.held, s.HoldCause.price_changed)
+    assert (row["total"], row["counted_total"], row["can_act"]) == (2000, None, True)
+    assert review.rows(LUPITA)[order.id]["can_act"] is True
+
+    assert review.clear(OWNER, order.id, row["change_seq"]).status_code == 200
+    assert gap(menu, order.id) is None
+    assert found(menu, order.id)["total"] == 2000  # approved as it stands
+
+
+def test_a_manager_who_rang_the_price_may_not_clear_it(review: Review, menu: Rig) -> None:
+    mine = review.linked_staff(LUPITA)
+    order = _rung(menu, 2000, by=mine)
+    menu.push(menu.devices[-1], orders=[order])
+    seq = review.rows(OWNER)[order.id]["change_seq"]
+    assert error(review.clear(LUPITA, order.id, seq)) == (
+        403, "cannot_clear_own_hold", s.CANNOT_CLEAR_OWN_ES,
+    )  # fmt: skip
+    assert gap(menu, order.id) == "held: price_changed"
+    assert review.clear(OWNER, order.id, seq).status_code == 200
+
+
+def test_the_plate_at_its_menu_price_counts_at_once(review: Review, menu: Rig) -> None:
+    order = _rung(menu, PLATE, by=menu.person("waiter"))
+    assert PRICE not in menu.push(menu.devices[-1], orders=[order]).results[0].flags
+    assert gap(menu, order.id) is None
+    assert found(menu, order.id)["total"] == PLATE
+
+
+def test_an_open_price_fish_goes_through_at_todays_price(
+    review: Review, menu: Rig, db_url: str
+) -> None:
+    open_price(db_url, menu.item, True)  # the fish of the day: 380 pesos today
+    order = _rung(menu, 38000, by=menu.person("waiter"))
+    assert PRICE not in menu.push(menu.devices[-1], orders=[order]).results[0].flags
+    assert gap(menu, order.id) is None
+    assert found(menu, order.id)["total"] == 38000
+
+
+def test_a_line_priced_off_its_days_menu_is_held(review: Review, menu: Rig) -> None:
+    """The menu price is the one of the order's business date: the day before `SINCE` the plate
+    was not 120 pesos at this location (another price, or none to compare with), so it is held."""
+    order = _rung(menu, PLATE, by=menu.person("waiter"), day=SINCE - dt.timedelta(days=1))
+    assert PRICE in menu.push(menu.devices[-1], orders=[order]).results[0].flags
+    assert gap(menu, order.id) == "held: price_changed"
+
+
+def _noted(order: p.Order, minutes: int) -> p.Order:
+    """The same order, its note changed `minutes` after it closed (a later push of it)."""
+    at = order.updated_at + dt.timedelta(minutes=minutes)
+    clocks = order.changed_at.model_copy(update={"note": at})
+    return edited(order, note=f"mesa {minutes}", changed_at=clocks, updated_at=at)
+
+
+def test_marking_the_item_open_price_later_does_not_clear_the_hold(
+    review: Review, menu: Rig, db_url: str
+) -> None:
+    """Lupita, a manager, rings her own plate at 20 and may not clear it. Marking the item open
+    price and pushing the order again does not clear it either: only a person's review does."""
+    mine = review.linked_staff(LUPITA)
+    order = _rung(menu, 2000, by=mine)
+    menu.push(menu.devices[-1], orders=[order])
+    open_price(db_url, menu.item, True)
+    again = menu.push(menu.devices[-1], orders=[_noted(order, 5)])
+    assert PRICE in again.results[0].flags
+    assert gap(menu, order.id) == "held: price_changed"
+    assert ticket(menu, order.id) is None
+
+
+def test_a_line_rung_before_a_price_rise_is_not_held_when_the_order_comes_again(
+    review: Review, menu: Rig, db_url: str
+) -> None:
+    """A table rung at 120 before the owner moves the plate to 130 the same day is not held when
+    its order is pushed again: a line is checked once, when it first arrives."""
+    order = _rung(menu, PLATE, by=menu.person("waiter"))
+    menu.push(menu.devices[-1], orders=[order])
+    with psycopg.connect(db_url) as admin:
+        admin.execute("set session_replication_role = replica")
+        row = admin.execute(
+            """insert into public.menu_item_price (tenant_id, location_id, menu_item_id,
+                                                   price_gross, effective_from)
+               values (%s, %s, %s, 13000, %s) returning id""",
+            (menu.tenant, menu.here, menu.item, SINCE),
+        ).fetchone()
+    assert row is not None
+    try:
+        again = menu.push(menu.devices[-1], orders=[_noted(order, 5)])
+        assert PRICE not in again.results[0].flags
+        assert gap(menu, order.id) is None
+        assert found(menu, order.id)["total"] == PLATE
+    finally:
+        with psycopg.connect(db_url) as admin:
+            admin.execute("set session_replication_role = replica")
+            admin.execute("delete from public.menu_item_price where id = %s", (row[0],))
+
+
+@pytest.fixture
+def extras(menu: Rig, db_url: str) -> Iterator[tuple[UUID, UUID, UUID, UUID]]:
+    """A group "Extras" the plate offers, with "Queso" at 15 pesos, and a group "Lados" it does
+    not offer, with "Papas" at 30: (extras, cheese, sides, fries)."""
+    extras, sides, cheese, fries = uuid4(), uuid4(), uuid4(), uuid4()
+    t = menu.tenant
+    with psycopg.connect(db_url) as admin:
+        admin.execute("set session_replication_role = replica")
+        admin.execute(
+            "insert into public.modifier_group (tenant_id, id, name) values (%s, %s, 'Extras'),"
+            " (%s, %s, 'Lados')",
+            (t, extras, t, sides),
+        )
+        admin.execute(
+            "insert into public.modifier_option (tenant_id, id, group_id, name, price_delta)"
+            " values (%s, %s, %s, 'Queso', 1500), (%s, %s, %s, 'Papas', 3000)",
+            (t, cheese, extras, t, fries, sides),
+        )
+        admin.execute(
+            "insert into public.menu_item_modifier_group (tenant_id, menu_item_id, group_id)"
+            " values (%s, %s, %s)",
+            (t, menu.item, extras),
+        )
+    try:
+        yield extras, cheese, sides, fries
+    finally:
+        with psycopg.connect(db_url) as admin:
+            admin.execute("set session_replication_role = replica")
+            admin.execute(
+                "delete from public.menu_item_modifier_group"
+                " where tenant_id = %s and group_id = %s",
+                (t, extras),
+            )
+            admin.execute(
+                "delete from public.modifier_option where tenant_id = %s and id in (%s, %s)",
+                (t, cheese, fries),
+            )
+            admin.execute(
+                "delete from public.modifier_group where tenant_id = %s and id in (%s, %s)",
+                (t, extras, sides),
+            )
+
+
+def test_options_are_checked_against_the_catalog(
+    review: Review, menu: Rig, extras: tuple[UUID, UUID, UUID, UUID]
+) -> None:
+    """The plate with cheese at its price goes through; cheese at -100 pesos, or fries from a
+    group the plate does not offer, holds the sale."""
+    group, cheese, sides, fries = extras
+    waiter = menu.person("waiter")
+
+    def with_option(option: UUID, of: UUID, delta: int) -> p.Order:
+        order = _rung(menu, PLATE, by=waiter)
+        taken = p.LineModifier(group_id=of, option_id=option, name="Opción", price_delta=delta)
+        lines = [x.model_copy(update={"modifiers": [taken]}) for x in order.lines]
+        return edited(order, lines=lines)
+
+    for order, held in (
+        (with_option(cheese, group, 1500), False),
+        (with_option(cheese, group, -10000), True),
+        (with_option(fries, sides, 3000), True),
+    ):
+        flags = menu.push(menu.devices[-1], orders=[order]).results[0].flags
+        assert (PRICE in flags) is held, (order.lines[0].modifiers, flags)
+
+
+def test_the_push_reads_the_price_of_the_orders_day_and_the_mark(
+    review: Review, menu: Rig, extras: tuple[UUID, UUID, UUID, UUID]
+) -> None:
+    rig = menu
+    group, cheese, _, _ = extras
+    order = _rung(rig, PLATE, by=rig.person("waiter"))
+    taken = p.LineModifier(group_id=group, option_id=cheese, name="Queso", price_delta=1500)
+    order = edited(order, lines=[x.model_copy(update={"modifiers": [taken]}) for x in order.lines])
+    rig.conn.execute("set local role service_role")
+    prices = menu_prices.load(rig.conn, rig.devices[-1], [order], {}, lambda at: DAY)
+    rig.conn.rollback()
+    assert prices.price_on(rig.item, DAY) == PLATE
+    assert prices.price_on(rig.item, DAY + dt.timedelta(days=1)) is None  # not asked
+    assert rig.item not in prices.open_price
+    assert set(prices.item_groups[rig.item]) == {group}
+    assert (prices.option_deltas[cheese], prices.option_groups[cheese]) == (1500, group)
+    assert prices.group_max[group] == 1  # the group's max_select (the column's default)
+
+
+def test_a_stored_order_is_priced_on_its_own_business_date() -> None:
+    """The day asked for a pushed order the server has is the stored one's, never the tablet's;
+    for a new one, the server's from its opening."""
+    when = dt.datetime(2027, 1, 2, 12, tzinfo=dt.UTC)
+    pushed = p.Order.model_construct(id=uuid4(), opened_at=when, business_date=dt.date(2020, 1, 1))
+    stored = p.Order.model_construct(id=pushed.id, business_date=dt.date(2027, 1, 1))
+    server = dt.date(2027, 1, 2)
+    assert menu_prices.days_of([pushed], {pushed.id: stored}, lambda at: server) == {
+        stored.business_date
+    }
+    assert menu_prices.days_of([pushed], {}, lambda at: server) == {server}

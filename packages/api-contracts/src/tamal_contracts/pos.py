@@ -372,6 +372,10 @@ class SyncFlag(StrEnum):
     duplicate_folio = "duplicate_folio"  # another order of the location has this folio that day
     sync_conflict = "sync_conflict"  # devices disagreed: the merged order or shift needs a person
     identity_unverified = "identity_unverified"  # no proof that the person typed their PIN
+    # Since v0.16 (#310): a line arrived at another price than the menu's on the order's business
+    # date (or a fractional qty, or an option off the catalog), unless its item is `open_price`.
+    # It stays and holds the sale until a person clears it.
+    price_changed = "price_changed"
 
 
 class OrderChangedAt(Model):
@@ -750,7 +754,7 @@ class AfterClose(Model):
 
 
 class MovedSale(Model):
-    """A sale that changed shift after a shift's count (since v0.16, #383): something the server
+    """A sale that changed shift after a shift's count (since v0.17, #383): something the server
     received after it stored the shift's close (a payment from a tablet that was offline, a shift
     it did not have yet, or an end from a tablet whose clock is behind) moved it, by the rules of
     contract 03 section 5.5. A sale counts in one shift only; this row says where it went, or
@@ -783,7 +787,7 @@ class MovedSale(Model):
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
 list at most this many rows, still in the list's own order; the `*_omitted` count says how many
-more there are. Since v0.16 (#383) `moved_sales` too, the biggest `amount` first. A device
+more there are. Since v0.17 (#383) `moved_sales` too, the biggest `amount` first. A device
 sets every row's time and amount, so the rows kept are not the earliest. In `after_close` the
 rows that touch the cash the drawer counted come first (a refund of a cash payment in its
 money; a cancel, reopen or kitchen void of an order with such cash: a device can fake those
@@ -817,7 +821,7 @@ class ShiftReport(Model):
     cashier_name: str
     staff_names: dict[UUID, Name] = Field(
         description="The name of every staff id in this report: who opened and who closed "
-        "the shift, who recorded and who authorized each cash movement, and (since v0.16) "
+        "the shift, who recorded and who authorized each cash movement, and (since v0.17) "
         "each `moved_sales` row's `other_cashier_id`. An id the server does not know is left "
         "out."
     )
@@ -913,7 +917,7 @@ class ShiftReport(Model):
     moved_sales: list[MovedSale] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.16 (#383): of a closed shift, the sales that changed shift after "
+        description="Since v0.17 (#383): of a closed shift, the sales that changed shift after "
         "the server stored its close, by when the order first ended: one that counted here and "
         "now counts in another shift (`to_shift_id`), and one that counted in another shift and "
         "now counts here (`from_shift_id`). The numbers above count each sale where it is now; "
@@ -923,6 +927,6 @@ class ShiftReport(Model):
     )
     moved_sales_omitted: Omitted = Field(
         default=0,
-        description="Since v0.16 (#383): how many moved sales beyond the 50 listed are left "
+        description="Since v0.17 (#383): how many moved sales beyond the 50 listed are left "
         "out of `moved_sales`.",
     )

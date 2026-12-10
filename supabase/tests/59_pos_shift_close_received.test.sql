@@ -1,5 +1,5 @@
 -- #383. Layer: integrity. pos_shift.close_received_at is the database's clock when the shift's close
--- was first stored (supabase/migrations/20261210200000_pos_shift_close_received.sql): set by the
+-- was first stored (supabase/migrations/20261210220000_pos_shift_close_received.sql): set by the
 -- stamp_close trigger on the insert of a closed shift or the update that closes it, never by a
 -- writer, and kept when an earlier close replaces the kept one. A shift report compares it with the
 -- created_at of payments, order events and shifts to list the sales that moved after the count.

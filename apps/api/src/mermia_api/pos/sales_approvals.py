@@ -6,7 +6,10 @@
   or payments is held the same way: it keeps its last clean facts (none if it never had any),
   so while held a sale paid before the merge may also count in the order it went into. Clearing
   approves the order as the person reviewed it (its `change_seq`, from the reconcile) and
-  re-projects it; its next flagged change is held again.
+  re-projects it; its next flagged change is held again. A merged-away order cleared from its
+  `held: merged_into` row stays cleared while its money is as the person cleared it (a table
+  move or a note keeps it; a dish, quantity, price, discount, void, tip or payment holds it
+  again: #317, ERMO 2026-12-10, `app.pos_sales_carry_clear`).
 - `set_cutover`: a location's cut-over date is its Tamal start. Before it, its SR data counts
   and its POS orders project no facts; from it on, POS counts and no SR batch of those days
   applies. With none, no POS fact counts. Setting, moving or removing it re-counts the days it

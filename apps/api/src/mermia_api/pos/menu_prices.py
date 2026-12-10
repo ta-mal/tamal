@@ -1,0 +1,85 @@
+"""#310: what a push compares each new line with (`tamal_pos_core.MenuPrices`).
+
+ERMO's decision of 2026-12-10 ("Flag any change", docs/decisions/pos-sync.md): a line charged at
+another price than the menu's holds the sale for review (`price_changed`), unless its item is
+marked "open price". The menu price is the one in effect at the device's location on the order's
+business date, read as the snapshot reads it (`app.pos_push_menu_prices`, with the modifier groups
+the item offers); an option's is its catalog `price_delta` and group
+(`app.pos_push_option_prices`). Runs as the backend, in the push's transaction.
+"""
+
+import datetime as dt
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any
+from uuid import UUID
+
+import psycopg
+
+from tamal_contracts.pos import Order
+from tamal_pos_core import MenuPrices
+
+Conn = psycopg.Connection[Any]
+
+
+def days_of(
+    pushed: Iterable[Order],
+    stored: Mapping[UUID, Order],
+    business_date_of: Callable[[dt.datetime], dt.date],
+) -> set[dt.date]:
+    """The business date the merge gives each pushed order: a stored order keeps its own; a new
+    one gets the server's, worked out from its opening (never the date the tablet sends)."""
+    return {
+        stored[order.id].business_date if order.id in stored else business_date_of(order.opened_at)
+        for order in pushed
+    }
+
+
+def load(
+    conn: Conn,
+    device_id: UUID,
+    pushed: Iterable[Order],
+    stored: Mapping[UUID, Order],
+    business_date_of: Callable[[dt.datetime], dt.date],
+) -> MenuPrices:
+    """The menu prices of the items and options the pushed orders name, on their business dates.
+    Only lines the server has not received are checked, and those come with the push."""
+    pushed = list(pushed)
+    items = sorted({line.menu_item_id for order in pushed for line in order.lines})
+    options = sorted(
+        {m.option_id for order in pushed for line in order.lines for m in line.modifiers}
+    )
+    prices: dict[tuple[UUID, dt.date], int | None] = {}
+    open_price: set[UUID] = set()
+    item_groups: dict[UUID, frozenset[UUID]] = {}
+    if items:
+        rows = conn.execute(
+            "select item_id, on_day, is_open, price_gross, group_ids"
+            " from app.pos_push_menu_prices(%s, %s, %s)",
+            (device_id, items, sorted(days_of(pushed, stored, business_date_of))),
+        ).fetchall()
+        for item_id, day, is_open, price, groups in rows:
+            prices[(item_id, day)] = price
+            item_groups[item_id] = frozenset(groups)
+            if is_open:
+                open_price.add(item_id)
+    deltas: dict[UUID, int] = {}
+    option_groups: dict[UUID, UUID] = {}
+    group_max: dict[UUID, int] = {}
+    if options:
+        rows = conn.execute(
+            "select option_id, price_delta, group_id, max_select"
+            " from app.pos_push_option_prices(%s, %s)",
+            (device_id, options),
+        ).fetchall()
+        for option_id, delta, group_id, max_select in rows:
+            deltas[option_id] = delta
+            option_groups[option_id] = group_id
+            group_max[group_id] = max_select
+    return MenuPrices(
+        price_on=lambda item, day: prices.get((item, day)),
+        open_price=frozenset(open_price),
+        option_deltas=deltas,
+        option_groups=option_groups,
+        group_max=group_max,
+        item_groups=item_groups,
+    )

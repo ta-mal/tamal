@@ -1,4 +1,4 @@
-"""Contract v0.16 in the mock (#383): a closed shift's report lists a sale that moved after its
+"""Contract v0.17 in the mock (#383): a closed shift's report lists a sale that moved after its
 count, by when the mock first stored each fact.
 
 ERMO's example: Ana's shift closes at 18:00 with its cash counted. A sale her tablet closed at
