@@ -1,8 +1,8 @@
 -- #466. Layer: integrity. pos_order.end_received_at is the database's clock when an order's closed_at
 -- or cancelled_at was first stored (supabase/migrations/20261211000000_pos_order_end_received.sql):
 -- set by the stamp_end trigger on the insert of an ended order or the update that ends it, never by
--- a writer, and kept after that (null kept too, for an order ended before the migration, while its
--- end stays). A shift report compares it with the shift's close_received_at to
+-- a writer, and kept after that (null kept too, for an order ended before the migration, while it
+-- stays ended). A shift report compares it with the shift's close_received_at to
 -- know whether an order ended only by those columns was ended at the count.
 begin;
 select * from no_plan();
