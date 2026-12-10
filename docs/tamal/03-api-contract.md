@@ -1,8 +1,8 @@
 # 03 - Tamal API contract (v0.21)
 
 Date: 2026-12-02. Status: **proposed, v0.21.3** (`API_VERSION` 0.21.3; v0.21.3, 2026-12-10, #485, text only: the
-`why_es` of a held merge says the products move to the order the merge ends in only when that
-order already counts, and stay otherwise; v0.21.2, 2026-12-10, #456, text only: the
+`why_es` of a held merge says the products move to the order the merge ends in only when this
+order is paid and that one is at this location and already counts, and stay otherwise; v0.21.2, 2026-12-10, #456, text only: the
 `why_es` of a held merge says that clearing moves its products to the other order (when both
 are paid) and the payment stays, and the one of a `merged_away` row says the order keeps its
 payment if it has one, section 5.9;
@@ -1526,8 +1526,10 @@ those rows with the rest of the reconcile, by business date, filtered by `locati
 - why it is there: `reason` (`held`, `merged_away`, `payments_differ`, `unknown_item`,
   `refused`, `out_of_window`, `out_of_bounds`, `missing`, `stale`, `before_cutover`),
   `held_because` for a hold, and `why_es`, a plain Spanish line for the screen (since v0.21.2,
-  #456, a held merge's line says that approving moves the products to the other order when both
-  orders are already paid, and the payment stays on this one, and a `merged_away` row's line says the
+  #456, a held merge's line says that approving moves the products to the other order when it
+  is paid, and the payment stays on this one; since v0.21.3, #485, the products go to the last
+  order of the merge chain, only when this order is paid and that one is at this location and
+  already counts in the reports, and stay here otherwise; and a `merged_away` row's line says the
   order keeps its cancellations and, if it has one, its payment; the wording is proposed, ERMO
   decided the rule, not the text);
 - the money: `total` and `paid` now, and `counted_total`, what the reports count for it today

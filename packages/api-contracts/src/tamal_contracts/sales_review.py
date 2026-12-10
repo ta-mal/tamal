@@ -100,10 +100,10 @@ WHY_ES: dict[ReviewReason | HoldCause, str] = {
     # the payment stays), not this text.
     # Proposed wording (#485): the products stay when the order the merge ends in is held, is
     # still open, or is at another location, so the line names that order and the condition.
-    HoldCause.merged_into: "Esta cuenta se juntó con otra, pero todavía tiene productos o "
-    "pagos. Si la apruebas y ambas ya están cobradas, sus productos pasan a la cuenta donde "
-    "terminó la unión, si esa ya cuenta en tus ventas; si no, se quedan aquí. El pago se queda "
-    "aquí. Mientras no la revises, puede contarse dos veces.",
+    HoldCause.merged_into: "Esta cuenta se juntó con otra, pero aún tiene productos o "
+    "pagos. Si la apruebas y ya está cobrada, sus productos pasan a la última cuenta de la "
+    "unión, si es de esta sucursal y ya cuenta en tus reportes; si no, se quedan aquí. El pago "
+    "se queda aquí. Mientras no la revises, puede contarse dos veces.",
     ReviewReason.merged_away: "Esta cuenta se juntó con otra. Solo guarda sus cancelaciones "
     "y, si lo tiene, su pago, y no suma ventas. Márcala como vista.",
     ReviewReason.payments_differ: "Los pagos no suman lo mismo que el total de la cuenta. "
