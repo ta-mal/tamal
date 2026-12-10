@@ -194,6 +194,7 @@ class PosState:
             price_on=lambda item, _day: prices.get(item),
             open_price=frozenset(m.id for m in items if m.open_price),
             by_weight=frozenset(m.id for m in items if m.sold_by_weight),
+            min_weight={m.id: m.min_weight_kg for m in items if m.min_weight_kg is not None},
             archived_options=frozenset(o.id for g in groups for o in g.options if not o.is_active),
             tax_rate_on=lambda item, _day: rates.get(item),
             option_deltas={o.id: o.price_delta for g in groups for o in g.options},

@@ -239,7 +239,13 @@ def test_the_contract_is_v0_22_4_or_later() -> None:
 def test_the_contract_is_v0_23_0() -> None:
     """v0.23.0 (#410, ERMO's answer): late cash taken while no shift of the register is open
     goes to the first one opened after it (no new field)."""
-    assert API_VERSION == "0.23.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 23, 0)
+
+
+def test_the_contract_is_v0_24_0() -> None:
+    """v0.24.0 (#477, proposed): `MenuItem.min_weight_kg`, the least a line of an item sold by
+    weight may weigh."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 24, 0)
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
