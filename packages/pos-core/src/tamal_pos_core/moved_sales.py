@@ -20,6 +20,7 @@ tablet's own sum lists no move (nothing reached it after the count).
 import datetime as dt
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import takewhile
 from uuid import UUID
 
 from tamal_contracts.pos import MovedSale, Order, OrderStatus, Shift
@@ -82,8 +83,9 @@ def _columns_at(order: Order, history: Sequence[StoredEnd], count: dt.datetime) 
     received by `count` has them (#476); with none by then, it had no end in those columns.
     Last in the array, not the latest `received`: `received` is when the writing transaction
     began, and of two pushes that overlap the one that began first may write last, so its entry
-    is what the row held."""
-    then = [entry for entry in history if entry.received <= count]
+    is what the row held. Entries stop at the first one received after `count`: whatever was
+    written after it was stored after the count too."""
+    then = list(takewhile(lambda entry: entry.received <= count, history))
     if not then:
         return order.model_copy(
             update={"status": OrderStatus.open, "closed_at": None, "cancelled_at": None}
