@@ -198,6 +198,13 @@ def test_the_contract_is_v0_21() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 21, 0)
 
 
+def test_the_contract_is_v0_21_1() -> None:
+    """v0.21.1 (#472): a clear with no `lines_go_to_order_id` of a held merge whose lines would
+    go down a chain is answered `426 upgrade_required`, and the server's shift report counts a
+    cleared merge as no ticket, like the day's sales."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 21, 1)
+
+
 def test_the_contract_is_v0_22() -> None:
     """v0.22 (#463): a line received on another business date than its order's is also checked
     against that day's menu, and the real API serves the menu item routes."""

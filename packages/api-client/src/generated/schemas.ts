@@ -2719,7 +2719,11 @@ export interface StrayPayment {
  * change after the close. A payment taken after a shift's close is in the money of the
  * drawer that took it: the shift opened next on that register and open then, else the closed
  * shift itself (`AfterClose.drawer_shift_id`); the next shift lists it in
- * `paid_into_closed`.
+ * `paid_into_closed`. Since v0.21.1 (#472) the server's report counts an order merged into
+ * another that a manager cleared with no line of its own left (they count in the other order,
+ * or were voided) as no ticket and no sale, as the day's sales do; its payments stay in the
+ * money (`by_method`, `tips`, the expected cash) and in `paid_not_in_sales`. A tablet's own
+ * sum knows no clearance.
  */
 export interface ShiftReport {
   /**

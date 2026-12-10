@@ -27,6 +27,7 @@ from tamal_contracts import pos as p
 from tamal_contracts import sales_review as s
 from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
+from tamal_mock_api import sales_review as mock_review
 from tamal_mock_api import sales_review_rules as mock_rules
 from tamal_mock_api.app import app as mock_app
 from tamal_mock_api.sales_review import REVIEW, SR_SALES_UNTIL
@@ -75,6 +76,29 @@ def test_clear_and_acknowledge_refuse_as_the_mock_does(mock: TestClient) -> None
     assert said(role) != (403, r.code.value, r.message, r.message_es)
     # the database's own `forbidden` (a role that got past the permission) still says so
     assert ours("forbidden") == (403, r.code.value, r.message, r.message_es)
+
+
+def test_an_app_that_cannot_show_a_merge_chain_is_told_to_update() -> None:
+    """#472: a clear with no `lines_go_to_order_id` (an app before v0.20) of a held merge whose
+    lines would go down a chain is answered `426 upgrade_required` with the mock's words, not
+    a `409` it would get again on every reload. The mock never answers it (its examples keep
+    their lines), so both the real API and the contract describe the `426` on the clear."""
+    assert ours("update_app") == (
+        426,
+        "upgrade_required",
+        mock_review.UPDATE_APP,
+        mock_review.UPDATE_APP_ES,
+    )
+    path = "/v1/sales/review/{order_id}/clear"
+    real_426, contract_426 = (
+        spec["paths"][path]["post"]["responses"]["426"]["description"]
+        for spec in (real_app.openapi(), json.loads(CONTRACT.read_text()))
+    )
+    assert real_426 == contract_426
+    for spec in (real_app.openapi(), json.loads(CONTRACT.read_text())):
+        assert (
+            "lines_go_to_order_id" in spec["paths"][path]["post"]["responses"]["426"]["description"]
+        )
 
 
 def shift_ours(code: str, *, counted: bool = True) -> tuple[int, str, str, str]:
