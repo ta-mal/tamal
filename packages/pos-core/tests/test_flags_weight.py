@@ -5,6 +5,7 @@ menu's. A fraction of any other item still raises `price_changed`; open price st
 nothing."""
 
 from dataclasses import replace
+from decimal import Decimal
 
 from pos_documents import CTX, ITEMS, STAFF, line, order
 from test_flags_price import PRICES, flags
@@ -57,6 +58,37 @@ def test_a_weight_under_one_gram_is_held_even_when_it_charges_something() -> Non
     assert weighed(line(1, PER_KG, "0.0001", item=3)) == [SyncFlag.price_changed]
     assert weighed(line(1, PER_KG, "0.000999", item=3)) == [SyncFlag.price_changed]
     assert weighed(line(1, PER_KG, "0.001", item=3)) == []
+
+
+MIN_PLATE = Decimal("0.1")
+WITH_MINIMUM = replace(WEIGHS, menu_prices=replace(BY_WEIGHT, min_weight={ARRACHERA: MIN_PLATE}))
+
+
+def test_a_line_under_the_items_minimum_weight_is_held() -> None:
+    """#477 (proposed, the recommended default): a whole plate rung as 1 g ($0.48) is past the
+    1 g floor, so an owner may set the least a plate weighs (arrachera 0.1 kg). Under it is held;
+    the minimum itself and more go through."""
+    held = [SyncFlag.price_changed]
+
+    def with_minimum(qty: str) -> list[SyncFlag]:
+        plate = order([line(1, PER_KG, qty, item=3)])
+        return merge_order(None, plate, WITH_MINIMUM).result.flags
+
+    assert with_minimum("0.001") == held
+    assert with_minimum("0.099999") == held
+    assert with_minimum("0.1") == []
+    assert with_minimum("0.35") == []
+
+
+def test_without_a_minimum_the_one_gram_floor_stays() -> None:
+    assert weighed(line(1, PER_KG, "0.001", item=3)) == []
+    assert weighed(line(1, PER_KG, "0.0009", item=3)) == [SyncFlag.price_changed]
+
+
+def test_a_minimum_of_another_item_holds_nothing_here() -> None:
+    other = replace(BY_WEIGHT, min_weight={TACOS: Decimal("0.25")})
+    ctx = replace(WEIGHS, menu_prices=other)
+    assert merge_order(None, order([line(1, PER_KG, "0.001", item=3)]), ctx).result.flags == []
 
 
 def test_its_price_per_kilo_is_still_checked() -> None:

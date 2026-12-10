@@ -1,6 +1,6 @@
 -- #476. Layer: integrity. pos_order.end_history keeps an order's status, closed_at and cancelled_at
 -- each time a write changed them once it has an end receipt, with the database's clock
--- (supabase/migrations/20261211190000_pos_order_end_history.sql): written by the stamp_end trigger,
+-- (supabase/migrations/20261211200000_pos_order_end_history.sql): written by the stamp_end trigger,
 -- never by a writer, at most 32 entries (a 33rd change empties it for good). A shift report rebuilds
 -- an order at the count from the entry received last by then.
 begin;

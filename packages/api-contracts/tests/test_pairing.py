@@ -242,10 +242,16 @@ def test_the_contract_is_v0_23_0_or_later() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 23, 0)
 
 
-def test_the_contract_is_v0_23_1() -> None:
-    """v0.23.1 (#476), no new field: moved sales read an order's end columns as the server last
+def test_the_contract_is_v0_24_0() -> None:
+    """v0.24.0 (#477, proposed): `MenuItem.min_weight_kg`, the least a line of an item sold by
+    weight may weigh."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 24, 0)
+
+
+def test_the_contract_is_v0_24_1() -> None:
+    """v0.24.1 (#476), no new field: moved sales read an order's end columns as the server last
     stored them by the count."""
-    assert API_VERSION == "0.23.1"
+    assert API_VERSION == "0.24.1"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
