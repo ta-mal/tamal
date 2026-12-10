@@ -28,13 +28,18 @@ def days_of(
     pushed: Iterable[Order],
     stored: Mapping[UUID, Order],
     business_date_of: Callable[[dt.datetime], dt.date],
+    *,
+    today: dt.date | None = None,
 ) -> set[dt.date]:
     """The business date the merge gives each pushed order: a stored order keeps its own; a new
-    one gets the server's, worked out from its opening (never the date the tablet sends)."""
-    return {
+    one gets the server's, worked out from its opening (never the date the tablet sends). Plus
+    `today`, the server's business date at the push (#463): a line of an order of another day is
+    checked against that day's menu too (`tamal_pos_core.prices.days_checked`)."""
+    days = {
         stored[order.id].business_date if order.id in stored else business_date_of(order.opened_at)
         for order in pushed
     }
+    return days if today is None else days | {today}
 
 
 def load(
@@ -43,9 +48,12 @@ def load(
     pushed: Iterable[Order],
     stored: Mapping[UUID, Order],
     business_date_of: Callable[[dt.datetime], dt.date],
+    *,
+    today: dt.date | None = None,
 ) -> MenuPrices:
-    """The menu prices of the items and options the pushed orders name, on their business dates.
-    Only lines the server has not received are checked, and those come with the push."""
+    """The menu prices of the items and options the pushed orders name, on their business dates
+    and on `today` (see `days_of`). Only lines the server has not received are checked, and those
+    come with the push."""
     pushed = list(pushed)
     items = sorted({line.menu_item_id for order in pushed for line in order.lines})
     options = sorted(
@@ -60,7 +68,7 @@ def load(
         rows = conn.execute(
             "select item_id, on_day, is_open, price_gross, group_ids, is_by_weight, tax_rate"
             " from app.pos_push_menu_prices(%s, %s, %s)",
-            (device_id, items, sorted(days_of(pushed, stored, business_date_of))),
+            (device_id, items, sorted(days_of(pushed, stored, business_date_of, today=today))),
         ).fetchall()
         for item_id, day, is_open, price, groups, is_by_weight, rate in rows:
             prices[(item_id, day)] = price

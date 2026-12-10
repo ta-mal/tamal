@@ -105,7 +105,9 @@ class MenuItemUpdate(Model):
     kind: MenuItemKind | None = None
     price: NonNegativeCents | None = None
     location_id: UUID | None = Field(
-        default=None, description="Which location the new price is for."
+        default=None,
+        description="Which location the new price, tax rate, station and is_available are for. "
+        "None: the item's own location, or every location for an item every location sells.",
     )
     tax_rate: Rate | None = None
     station_id: UUID | None = None

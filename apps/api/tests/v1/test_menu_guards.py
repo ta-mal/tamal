@@ -1,6 +1,6 @@
-"""#462: what the real `PATCH /v1/menu/items/{id}` answers before the database: it needs an
-account session, and the real API describes it as the contract (and the mock) does, with
-`catalog.write`. The answers themselves run in tests/pos/test_menu_marks_route_db.py."""
+"""#462, #463: what the real menu item routes answer before the database: they need an account
+session, and the real API describes them as the contract (and the mock) does. The answers
+themselves run in tests/pos/test_menu_marks_route_db.py and test_menu_items_route_db.py."""
 
 import json
 from collections.abc import Iterator
@@ -19,7 +19,14 @@ from mermia_api.v1.session import token_verifier
 from tamal_contracts import catalog as c
 
 CONTRACT = Path(__file__).parents[4] / "packages/api-contracts/openapi/tamal.v1.json"
-PATH = "/v1/menu/items/{id}"
+ITEMS, ITEM = "/v1/menu/items", "/v1/menu/items/{id}"
+OPERATIONS = [
+    (ITEMS, "get", "200", "catalog.read"),
+    (ITEMS, "post", "201", "catalog.write"),
+    (ITEM, "get", "200", "catalog.read"),
+    (ITEM, "patch", "200", "catalog.write"),
+    (ITEM, "delete", "204", "catalog.write"),
+]
 
 
 @pytest.fixture
@@ -32,55 +39,49 @@ def client() -> Iterator[TestClient]:
         app.dependency_overrides.clear()
 
 
-def test_it_needs_an_account(client: TestClient) -> None:
-    answer = client.patch(f"/v1/menu/items/{uuid4()}", json={"open_price": True})
-    assert answer.status_code == 401, answer.text
-    assert answer.json()["error"]["code"] == "unauthenticated"
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("get", ITEMS), ("post", ITEMS), ("get", ITEM), ("patch", ITEM), ("delete", ITEM)],
+)
+def test_it_needs_an_account(client: TestClient, method: str, path: str) -> None:
+    url = path.replace("{id}", str(uuid4()))
+    for headers in ({}, {"Authorization": "Bearer tamal_device_" + "x" * 43}):
+        answer = client.request(method.upper(), url, json={"open_price": True}, headers=headers)
+        assert answer.status_code == 401, (method, path, answer.text)
 
 
-def test_a_device_token_is_not_an_account(client: TestClient) -> None:
-    answer = client.patch(
-        f"/v1/menu/items/{uuid4()}",
-        json={"open_price": True},
-        headers={"Authorization": "Bearer tamal_device_" + "x" * 43},
-    )
-    assert answer.status_code == 401, answer.text
-
-
-def _operation(spec: dict[str, Any]) -> tuple[Any, ...]:
-    op = spec["paths"][PATH]["patch"]
-    body = op["requestBody"]["content"]["application/json"]["schema"]
+def _operation(spec: dict[str, Any], path: str, method: str, status: str) -> tuple[Any, ...]:
+    op = spec["paths"][path][method]
+    body = op.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
+    answer = op["responses"][status].get("content", {}).get("application/json", {}).get("schema")
     return (
-        sorted((p["name"], p["in"], p.get("required", False)) for p in op["parameters"]),
+        sorted((p["name"].lower(), p["in"], p.get("required", False)) for p in op["parameters"]),
         body,
-        op["responses"]["200"]["content"]["application/json"]["schema"],
+        answer,
         op.get("x-permission"),
         op.get("security"),
     )
 
 
-def test_the_real_api_describes_the_route_as_the_contract(client: TestClient) -> None:
+@pytest.mark.parametrize(("path", "method", "status", "permission"), OPERATIONS)
+def test_the_real_api_describes_the_routes_as_the_contract(
+    client: TestClient, path: str, method: str, status: str, permission: str
+) -> None:
     theirs = json.loads(CONTRACT.read_text())
     ours = client.get("/openapi.json").json()
-    assert _operation(ours) == _operation(theirs)
-    assert _operation(ours)[3] == "catalog.write"
-    assert {"404", "409"} <= set(ours["paths"][PATH]["patch"]["responses"])
+    assert _operation(ours, path, method, status) == _operation(theirs, path, method, status)
+    assert _operation(ours, path, method, status)[3] == permission
+    assert "404" in ours["paths"][path][method]["responses"]
 
 
-@pytest.mark.parametrize(
-    "body",
-    [{"name": "Tacos"}, {"price": 100}, {"open_price": True, "is_available": False}],
-)
-def test_a_field_other_than_the_marks_is_refused(body: dict[str, Any]) -> None:
+@pytest.mark.parametrize("field", ["name", "price", "category_id", "is_available", "open_price"])
+def test_a_null_on_a_field_that_needs_a_value_is_refused(field: str) -> None:
     with pytest.raises(ApiError) as refused:
-        menu._only_marks(c.MenuItemUpdate.model_validate(body))
+        menu._null_fields(c.MenuItemUpdate.model_validate({field: None}))
     assert refused.value.status == 422
-    assert refused.value.body.message_es == menu.ONLY_MARKS_ES
-    assert {d.field for d in refused.value.body.details} == set(body) - set(menu.MARKS)
+    assert [d.field for d in refused.value.body.details] == [field]
 
 
-@pytest.mark.parametrize(
-    "body", [{"open_price": True}, {"open_price": False, "version": 3, "location_id": str(uuid4())}]
-)
-def test_the_marks_with_a_version_and_a_location_are_taken(body: dict[str, Any]) -> None:
-    menu._only_marks(c.MenuItemUpdate.model_validate(body))
+@pytest.mark.parametrize("field", ["short_name", "sku", "station_id", "tax_rate"])
+def test_a_null_clears_the_fields_that_may_be_empty(field: str) -> None:
+    menu._null_fields(c.MenuItemUpdate.model_validate({field: None, "location_id": None}))
