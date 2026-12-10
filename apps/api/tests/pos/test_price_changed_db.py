@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
-from push_rig import Rig, open_price, sold_by_weight
+from push_rig import Rig, min_weight, open_price, sold_by_weight
 from review_rig import DAY, LUPITA, OWNER, Review, error, review
 from sales_rig import edited, found, gap, on, paid_order, ticket
 
@@ -131,6 +131,28 @@ def test_350_grams_of_arrachera_sold_by_weight_go_through(review: Review, by_wei
     assert PRICE not in rig.push(rig.devices[-1], orders=[order]).results[0].flags
     assert gap(rig, order.id) is None
     assert found(rig, order.id)["total"] == 4200
+
+
+def test_a_whole_plate_rung_as_one_gram_is_held_once_a_minimum_is_set(
+    review: Review, by_weight: Rig, db_url: str
+) -> None:
+    """#477 (proposed): Pedro rings the whole 0.1 kg plate as 0.001 kg: 12 centavos. With no
+    minimum the 1 g floor lets it through; with the item's 0.1 kg it is held, and 0.35 is not."""
+    rig = by_weight
+    pedro = rig.person("waiter")
+    plain = _rung(rig, PLATE, by=pedro, qty="0.001")
+    assert PRICE not in rig.push(rig.devices[-1], orders=[plain]).results[0].flags
+    min_weight(db_url, rig.item, Decimal("0.1"))
+    try:
+        gram = _rung(rig, PLATE, by=pedro, qty="0.001")
+        assert PRICE in rig.push(rig.devices[-1], orders=[gram]).results[0].flags
+        assert gap(rig, gram.id) == "held: price_changed"
+        exact = _rung(rig, PLATE, by=pedro, qty="0.1")
+        assert PRICE not in rig.push(rig.devices[-1], orders=[exact]).results[0].flags
+        plate = _rung(rig, PLATE, by=pedro, qty="0.35")
+        assert PRICE not in rig.push(rig.devices[-1], orders=[plate]).results[0].flags
+    finally:
+        min_weight(db_url, rig.item, None)
 
 
 def test_arrachera_at_another_price_a_kilo_is_still_held(review: Review, by_weight: Rig) -> None:

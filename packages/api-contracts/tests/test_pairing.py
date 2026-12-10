@@ -242,10 +242,16 @@ def test_the_contract_is_v0_23_0_or_later() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 23, 0)
 
 
-def test_the_contract_is_v0_23_2() -> None:
-    """v0.23.2 (#481), no new field: a table merge's copy of a line is checked against that
+def test_the_contract_is_v0_24_0() -> None:
+    """v0.24.0 (#477, proposed): `MenuItem.min_weight_kg`, the least a line of an item sold by
+    weight may weigh."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 24, 0)
+
+
+def test_the_contract_is_v0_24_2() -> None:
+    """v0.24.2 (#481), no new field: a table merge's copy of a line is checked against that
     line, not the menu (`price_changed`)."""
-    assert API_VERSION == "0.23.2"
+    assert API_VERSION == "0.24.2"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

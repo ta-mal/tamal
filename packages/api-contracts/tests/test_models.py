@@ -561,3 +561,22 @@ def test_a_menu_item_is_not_sold_by_weight_unless_marked() -> None:
     assert catalog.MenuItemCreate.model_validate(create).sold_by_weight is False
     assert catalog.MenuItemUpdate().sold_by_weight is None
     assert catalog.MenuItemUpdate(sold_by_weight=True).sold_by_weight is True
+
+
+def test_a_menu_item_has_no_minimum_weight_unless_set() -> None:
+    """#477 (proposed): `min_weight_kg` is the least a line of an item sold by weight may weigh;
+    a decimal string from 0.001 (1 g) to 1000, null for none."""
+    item = {"id": str(UUID(int=1)), "name": "Arrachera por kilo", "category_id": str(UUID(int=2)),
+            "kind": "dish", "price": 48000, "tax_rate": "0.16", "version": 1}  # fmt: skip
+    assert catalog.MenuItem.model_validate(item).min_weight_kg is None
+    got = catalog.MenuItem.model_validate({**item, "min_weight_kg": "0.1"})
+    assert got.min_weight_kg == D("0.1")
+    assert got.model_dump(mode="json")["min_weight_kg"] == "0.1"
+    assert catalog.MenuItemUpdate().min_weight_kg is None
+    assert "min_weight_kg" not in catalog.MenuItemUpdate().model_fields_set
+    assert catalog.MenuItemUpdate(min_weight_kg=None).model_fields_set == {"min_weight_kg"}
+    create = {"name": "Arrachera por kilo", "category_id": str(UUID(int=2)), "price": 48000}
+    assert catalog.MenuItemCreate.model_validate({**create, "min_weight_kg": "0.25"})
+    for bad in ("0.0009", "0", "-1", "1000.1", 0.1):
+        with pytest.raises(ValidationError):
+            catalog.MenuItemUpdate.model_validate({"min_weight_kg": bad})

@@ -1,9 +1,12 @@
-# 03 - Tamal API contract (v0.23)
+# 03 - Tamal API contract (v0.24)
 
-Date: 2026-12-02. Status: **proposed, v0.23.2** (`API_VERSION` 0.23.2; v0.23.2, 2026-12-10, #481,
+Date: 2026-12-02. Status: **proposed, v0.24.2** (`API_VERSION` 0.24.2; v0.24.2, 2026-12-10, #481,
 proposed, no new field: a new line that is the same as a line of an order merged into this one
 (a table merge's copy) is checked against that line, not the menu, so an honest merge after a
-price rise is not held `price_changed`, section 5.1; v0.23.0, 2026-12-10, #410
+price rise is not held `price_changed`, section 5.1; v0.24.0, 2026-12-10, #477, proposed: an item
+sold by weight can have a minimum weight, `MenuItem.min_weight_kg` (kilos, from 0.001 to 1000, set on `POST` and
+`PATCH /v1/menu/items`, a null clears it): a new line under it raises `price_changed`, and with none set
+the 1 g floor stays, sections 3 and 5.1; v0.23.0, 2026-12-10, #410
 as ERMO answered it: cash taken into a closed shift while no shift of its register is open goes
 to the first shift opened on the register after it (within two open days), not to the closed
 shift: on a closed Sunday it is Wednesday's (his example; the same on an open day with no
@@ -333,15 +336,19 @@ caller's first location with a price today), and a location's list holds its own
 every location sells. The writes need `catalog.write` and follow the marks' rules above:
 
 - `PATCH` changes any field of `MenuItemUpdate`. A field of the item itself (name, short name,
-  category, kind, SKU, order, `is_active`, the marks, `modifier_group_ids`) of an item every location
+  category, kind, SKU, order, `is_active`, the marks, `min_weight_kg` since v0.24.0,
+  `modifier_group_ids`) of an item every location
   sells needs a scope over every location (`403` otherwise). A location's `price`, `tax_rate`,
   `station_id` and `is_available` are for the body's `location_id`, else the item's own location,
   else every location (a scope over all of them); one location in scope is enough for its own
   values, so a manager sets her location's price of a dish every location sells. Another location
   than an item's own is `422`. A new price or tax rate starts today (the location's business date)
   and never changes past sales: the price row in effect ends yesterday, or one that starts today is
-  changed. A null clears `short_name`, `sku` and `station_id`, and puts `tax_rate` back to the
-  tenant's default; on any other field it is `422`. A station needs one location. A category, group
+  changed. A null clears `short_name`, `sku`, `station_id` and (since v0.24.0, #477)
+  `min_weight_kg`, and puts `tax_rate` back to the tenant's default; on any other field it is
+  `422`. A `min_weight_kg` under 0.001 or over 1000 is `422 validation_error`. A body of the marks
+  alone with a `location_id` of another location than the item's own is `422` too (since v0.24.0,
+  #488). A station needs one location. A category, group
   or station the catalog does not have (or has archived), a group listed twice, or a station of
   another location is `422 validation_error` with the field in `details`, and changes nothing. One
   audit row per change, `menu_item.updated`, with only the fields that changed (a location's under
@@ -819,7 +826,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.23.2 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.24.2 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -869,7 +876,8 @@ does not make the other one go away. Exactly when each one is raised:
   fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
   kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
   centavos at a price above 0 is held; since v0.21, #470, so is a weight under 1 g, `qty` below
-  0.001, a typo such as 0.0001 for 1 kg); or whose `tax_rate` is not the menu's that date (since
+  0.001, a typo such as 0.0001 for 1 kg; since v0.24.0, #477, proposed, so is one under the item's
+  own `MenuItem.min_weight_kg` when set, such as a whole plate of 0.1 kg rung as 0.001); or whose `tax_rate` is not the menu's that date (since
   v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
   new default puts every menu item in the devices' next pull; since v0.22.4, #473, proposed, the
   default in effect that date: a change of the default starts with the business date it is made
@@ -889,7 +897,7 @@ does not make the other one go away. Exactly when each one is raised:
   the price changed between the two days. Its `tax_rate` must be the menu's on the server's
   business date, or on the order's when that rate is not lower (since v0.22.4, #473, proposed;
   v0.22.0 asked for both): a tablet that was offline sold at its day's rate, and one that
-  backdates an order to book less IVA is held. Since v0.23.2 (#481, proposed), a line a table
+  backdates an order to book less IVA is held. Since v0.24.2 (#481, proposed), a line a table
   merge copied is checked against the line it came from instead of the menu: a new line is a
   copy when an order of the location merged into this one (`merged_into_order_id`, as the server
   holds it or as the same push brings it) already had, before this push, a line with the same

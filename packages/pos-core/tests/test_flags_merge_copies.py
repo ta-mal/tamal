@@ -8,6 +8,7 @@ Tacos cost 110.00 when table 1's order A rang them; the menu now says 120.00. A 
 table 2's order B an hour in: A's line is voided and B gets a copy (times in seconds).
 """
 
+from typing import Any
 from uuid import UUID
 
 from pos_documents import at, event, line, order, uid, void
@@ -23,14 +24,14 @@ OLD = 11000
 MERGE_T = 3600
 
 
-def _source(*, voided_at: float | None = MERGE_T, into: UUID = B_ID, **header: object) -> p.Order:
+def _source(*, voided_at: float | None = MERGE_T, into: UUID = B_ID, **header: Any) -> p.Order:
     """Order A as the server holds it: one taco at the old price, merged into `into`."""
     taco = line(1, OLD, t=5)
     if voided_at is not None:
         taco = taco.model_copy(update={"void": void(voided_at)})
-    merged_out = event(1, "merged_out", t=MERGE_T)
-    fields = {"id": A_ID, "folio": "A-0001", "merged_into_order_id": into, "events": [merged_out]}
-    return order([taco], **(fields | header))
+    events = header.pop("events", [event(1, "merged_out", t=MERGE_T)])
+    fields: dict[str, Any] = {"id": A_ID, "folio": "A-0001", "merged_into_order_id": into}
+    return order([taco], events=events, **(fields | header))
 
 
 def _copy(n: int, price: int = OLD, *, t: float = MERGE_T) -> p.OrderLine:
