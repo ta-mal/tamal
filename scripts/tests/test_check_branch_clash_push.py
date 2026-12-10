@@ -10,9 +10,16 @@ from clash_git import (
     VERSION_FILE,
     git,
     head,
+    make_repo,
     push_to_main,
     run_main,
 )
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    return make_repo(tmp_path, monkeypatch)
+
 
 # --- push to main: CI passes --base HEAD^1, the commit before the push (#445) ----------------
 

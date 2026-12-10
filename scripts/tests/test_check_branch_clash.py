@@ -5,7 +5,16 @@ from pathlib import Path
 
 import check_branch_clash as cbc
 import pytest
-from clash_git import CONTRACT_SRC, MIGRATIONS, VERSION_FILE, commit_all, git, run_main, write
+from clash_git import (
+    CONTRACT_SRC,
+    MIGRATIONS,
+    VERSION_FILE,
+    commit_all,
+    git,
+    make_repo,
+    run_main,
+    write,
+)
 
 # --- parse_version -------------------------------------------------------------------------
 
@@ -152,6 +161,11 @@ def test_history_versions_read_added_and_removed_lines() -> None:
 
 
 # --- git end to end (throwaway repos) ------------------------------------------------------
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    return make_repo(tmp_path, monkeypatch)
 
 
 def test_git_clean_pr_passes(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
