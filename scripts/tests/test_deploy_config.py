@@ -81,6 +81,15 @@ def test_each_job_migrates_before_it_deploys() -> None:
         assert migrate < deploy < smoke, f"{name}: migrate, then deploy, then check"
 
 
+def test_each_job_makes_the_signing_key_before_it_migrates() -> None:
+    # TM-451: the CLI refuses to load config.toml while `signing_keys_path` names a missing file.
+    for name, job in _deploy_jobs().items():
+        runs = [step.get("run", "") for step in job["steps"]]
+        key = next((i for i, r in enumerate(runs) if "setup_local_signing_key.sh" in r), None)
+        migrate = next(i for i, r in enumerate(runs) if "supabase db push" in r)
+        assert key is not None and key < migrate, f"{name}: make the key file before db push"
+
+
 def test_the_smoke_check_expects_this_checkouts_api_version() -> None:
     assert smoke_health.expected_version() == API_VERSION
 

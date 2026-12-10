@@ -123,6 +123,10 @@ jobs:
         with:
           version: 2.121.0  # pinned: "latest" needs a GitHub API call that can be rate-limited
 
+      # TM-451: a throwaway ES256 key for this run only, so Auth signs as hosted Supabase does.
+      - name: Make the local signing key
+        run: scripts/setup_local_signing_key.sh
+
       # The API too (not only the database): the REST exposure tests call PostgREST and GraphQL.
       - name: Start Supabase
         run: supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
@@ -138,8 +142,9 @@ jobs:
       # reach backend-only tables through REST or GraphQL.
       - name: Run database and REST contract tests
         run: |
-          eval "$(supabase status -o env | grep -E '^(API_URL|JWT_SECRET|ANON_KEY)=')"
+          eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
           export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
-          export MERMIA_API_URL="$API_URL" MERMIA_JWT_SECRET="$JWT_SECRET" MERMIA_API_KEY="$ANON_KEY"
+          export MERMIA_API_URL="$API_URL" MERMIA_API_KEY="$ANON_KEY"
+          export MERMIA_SIGNING_KEYS_FILE="$GITHUB_WORKSPACE/supabase/signing_keys.json"
           uv sync --locked --all-packages --all-groups
           uv run pytest -m db

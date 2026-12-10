@@ -35,6 +35,11 @@ jobs:
         with:
           version: 2.121.0  # same pin as CI
 
+      # TM-451: the CLI refuses to load config.toml while its signing key file is missing. This
+      # throwaway key only lets `db push` start: the push sends migrations, never the key.
+      - name: Make the local signing key
+        run: scripts/setup_local_signing_key.sh
+
       - name: Migrate the staging database
         env:
           DB_URL: ${{ secrets.STAGING_DB_URL }}
