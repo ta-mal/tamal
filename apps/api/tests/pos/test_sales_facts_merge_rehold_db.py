@@ -1,0 +1,173 @@
+"""TM-317 (#317, ERMO 2026-12-10, "Only if money changes"): a merged-away order a manager cleared
+is held again only when what is owed changes.
+
+A later change that leaves the order's money as the person cleared it (a table move, a note)
+keeps the clearance: the facts are written as before and nobody is asked again, and the audit log
+says the clearance carried over. A change of a dish, a quantity, a price, a discount, a void, a
+payment or a tip (tips: proposed) holds it again as before. test_sales_facts_merge_clear_db.py
+has where the lines go once cleared (#318).
+"""
+
+import datetime as dt
+from uuid import UUID, uuid4
+
+import pytest
+from push_rig import Rig
+from sales_rig import (
+    LUPITA,
+    admin,
+    audited,
+    day_sales,
+    edited,
+    found,
+    gap,
+    held_seq,
+    on,
+    paid_order,
+)
+
+from mermia_api.pos import sales_approvals, sales_reproject
+from tamal_contracts import pos as p
+
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
+
+DAY = dt.date(2027, 5, 10)
+
+
+def _merged(order: p.Order, into: UUID, device: UUID, by: UUID) -> p.Order:
+    """`order` merged into `into` by `device`, its lines left as they were (not voided)."""
+    when = order.opened_at + dt.timedelta(minutes=40)
+    event = p.OrderEvent(
+        id=uuid4(), kind=p.OrderEventKind.merged_out, at=when, by=by, device_id=device
+    )
+    return edited(order, merged_into_order_id=into, events=[*order.events, event])
+
+
+def _clear(rig: Rig, order_id: UUID) -> None:
+    seq = held_seq(rig, order_id)
+    done = sales_approvals.clear_hold(
+        rig.conn, rig.tenant, order_id, change_seq=seq, user_id=LUPITA
+    )
+    assert done.code == "cleared"
+
+
+def _facts(rig: Rig, order_id: UUID) -> tuple[object, ...]:
+    """(total, live lines, payments, reconcile reason) of the order's ticket."""
+    got = found(rig, order_id)
+    live = [x for x in got["lines"] if not x["is_void"]]
+    return got["total"], len(live), [y["amount"] for y in got["payments"]], gap(rig, order_id)
+
+
+def _cleared_merge(rig: Rig, day: dt.date) -> tuple[UUID, UUID, p.Order]:
+    """Mesa 4 (A, paid 7300) merged into mesa 6 (B) and cleared by Lupe: A's lines count in B.
+    Returns (device, cashier, A as its tablet now has it)."""
+    one = rig.device()
+    cashier = rig.person("cashier")
+    a = paid_order(rig, one, cashier, on(day), 2800, 4500)
+    b = paid_order(rig, one, cashier, on(day, 15), 2800, 4500)
+    rig.push(one, orders=[a, b])
+    a = _merged(a, b.id, one, cashier)
+    rig.push(one, orders=[a])
+    assert gap(rig, a.id) == "held: merged_into"
+    _clear(rig, a.id)
+    assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
+    assert day_sales(rig, day) == ("ticket", 7300, 2)
+    return one, cashier, a
+
+
+def test_a_table_move_or_a_note_keeps_a_cleared_merge_cleared(rig: Rig) -> None:
+    one, _, a = _cleared_merge(rig, DAY)
+
+    at = on(DAY, 20)  # 8:15 pm: the waiter moves it to another table
+    moved = edited(a, table_label="Mesa 9", changed_at=p.OrderChangedAt(table=at), updated_at=at)
+    rig.push(one, orders=[moved])
+    stored = rig.stored(a.id)
+    assert stored is not None and stored.table_label == "Mesa 9"
+    assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")  # still cleared, not held
+    assert found(rig, a.id)["table_label"] == "Mesa 9"
+    assert day_sales(rig, DAY) == ("ticket", 7300, 2)
+
+    at += dt.timedelta(minutes=2)  # and writes a note
+    noted = edited(
+        moved,
+        note="cliente frecuente",
+        changed_at=p.OrderChangedAt(table=moved.changed_at.table, note=at),
+        updated_at=at,
+    )
+    rig.push(one, orders=[noted])
+    assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
+    assert day_sales(rig, DAY) == ("ticket", 7300, 2)
+
+    carried = audited(rig, "pos_sales.hold_carried", a.id)
+    assert [(who, kind) for who, kind, _, _ in carried] == [(None, "system"), (None, "system")]
+    before, after = carried[0][2], carried[0][3]
+    assert after["change_seq"] > before["change_seq"]
+    assert after["cleared_by"] == str(LUPITA)
+
+    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)  # the hourly job agrees
+    assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
+
+
+def test_a_discount_holds_a_cleared_merge_again(rig: Rig) -> None:
+    day = DAY + dt.timedelta(days=1)
+    one, _, a = _cleared_merge(rig, day)
+    manager = rig.person("manager")
+
+    at = on(day, 20)  # 8:20 pm: a discount on the cleared bill
+    off = p.Discount(
+        kind=p.DiscountKind.amount, amount=1000, reason_code="cortesia", at=at, by=manager
+    )
+    rig.push(
+        one,
+        orders=[edited(a, discount=off, changed_at=p.OrderChangedAt(discount=at), updated_at=at)],
+    )
+    assert (gap(rig, a.id) or "").startswith("held: ")
+    assert _facts(rig, a.id)[:3] == (0, 0, [7300])  # the facts keep the cleared version
+    assert day_sales(rig, day) == ("ticket", 7300, 2)
+    assert audited(rig, "pos_sales.hold_carried", a.id) == []
+
+
+def test_a_tip_change_alone_holds_a_cleared_merge_again(rig: Rig) -> None:
+    """A tip counts as money (proposed: the decision left tips open). The order raises no flag
+    of its own here, so only the money check holds it."""
+    day = DAY + dt.timedelta(days=2)
+    _, _, a = _cleared_merge(rig, day)
+
+    admin(
+        rig,
+        "update public.pos_order set tip = tip + 3000 where tenant_id = %s and id = %s",
+        rig.tenant,
+        a.id,
+    )
+    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
+    assert _facts(rig, a.id) == (0, 0, [7300], "held: merged_into")
+    assert day_sales(rig, day) == ("ticket", 7300, 2)
+
+    _clear(rig, a.id)  # the person looks again: cleared at the new amount
+    assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
+
+
+def test_a_cleared_merge_that_kept_its_lines_stays_cleared_after_a_table_move(rig: Rig) -> None:
+    """Merged into another location's order: the clearance keeps the sale here (round 3 R3-1),
+    and a table move keeps the clearance."""
+    day = DAY + dt.timedelta(days=3)
+    here, elsewhere = rig.device(), rig.device(rig.there)
+    cashier = rig.person("cashier")
+    order = paid_order(rig, here, cashier, on(day), 2800, 4500)
+    rig.push(here, orders=[order])
+    other = edited(paid_order(rig, elsewhere, cashier, on(day), 2800, 4500), location_id=rig.there)
+    rig.push(elsewhere, orders=[other])
+    order = _merged(order, other.id, here, cashier)
+    rig.push(here, orders=[order])
+    _clear(rig, order.id)
+    assert _facts(rig, order.id) == (7300, 2, [7300], None)
+
+    at = on(day, 20)
+    rig.push(
+        here,
+        orders=[
+            edited(order, table_label="Barra", changed_at=p.OrderChangedAt(table=at), updated_at=at)
+        ],
+    )
+    assert _facts(rig, order.id) == (7300, 2, [7300], None)
+    assert day_sales(rig, day) == ("ticket", 7300, 1)
