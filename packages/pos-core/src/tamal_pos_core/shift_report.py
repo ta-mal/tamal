@@ -17,8 +17,9 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
   is the shift's but one merged into another with no line and no payment left
   (`counts_as_ticket`): it is kept only for its voids, as `sale_ticket.voids_only` is in the
   sales facts (#337). The facts also mark a merged-away order a person cleared whose lines
-  count in another order, payment or not (#457); a shift report knows nothing of clearances,
-  so such an order that kept a payment is still one of its tickets.
+  count in another order, payment or not (#457); the server passes those (`voids_only`), so
+  its report counts them as no ticket and no sale, like the day's sales, while their payments
+  stay in the money and in `paid_not_in_sales` (#472). A tablet's own sum knows no clearance.
 - **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
 - **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.
 - **Money** (`tips`, `by_method`, `expected_cash`): the counted payments in the shift's drawer
@@ -84,12 +85,15 @@ UNKNOWN_CASHIER = "?"
 """`cashier_name` of a person the server does not know (the mock prints the same)."""
 
 
-def counts_as_ticket(order: Order) -> bool:
+def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool:
     """False for an order merged into another with no line that counts and no live payment: it
-    stays only for its voids (#337). Any other order of a shift is a ticket."""
-    # TODO: #472 a cleared merge that kept a payment is a ticket here but not in the day's sales
+    stays only for its voids (#337); and for a merged-away order in `voids_only`, the server's
+    facts for one a person cleared whose lines count in another order (#472). Any other order
+    of a shift is a ticket."""
     if order.merged_into_order_id is None:
         return True
+    if order.id in voids_only:
+        return False
     lines = any(line.void is None and line.superseded_by is None for line in order.lines)
     paid = any(payment.reversal is None for payment in order.payments)
     return lines or paid
@@ -205,6 +209,7 @@ def shift_report(
     shifts: Iterable[Shift],
     receipts: Receipts | None = None,
     closed_weekdays: Collection[int] = (),
+    voids_only: Collection[UUID] = (),
 ) -> ShiftReport:
     """The report of `shift`. `orders` and `cash_movements` may hold others: only what is the
     shift's, of its own location, is counted. `shifts` are the location's other shifts the
@@ -216,7 +221,9 @@ def shift_report(
     only) says when each fact was first stored, so the report lists the sales that moved after
     the count (`moved_sales`, #383); without it that list is empty. `closed_weekdays` are the
     shift's location's (`Location.closed_weekdays`): the register's next drawer is counted in
-    open days (`shifts.drawer_of`, #410)."""
+    open days (`shifts.drawer_of`, #410). `voids_only` (the server only, #472) are the orders
+    whose sales facts count no ticket (`sale_ticket.voids_only`): a merged-away one among them
+    is no ticket here either (`counts_as_ticket`)."""
     known = {s.id: s for s in shifts if s.location_id == shift.location_id} | {shift.id: shift}
     week = closed_weekdays
     ours = [order for order in orders if order.location_id == shift.location_id]
@@ -230,7 +237,7 @@ def shift_report(
         )
     ]
     sold = [o for o in ours if sale_shift_id(o, known.values()) == shift.id]
-    tickets = [order for order in sold if counts_as_ticket(order)]
+    tickets = [order for order in sold if counts_as_ticket(order, voids_only=voids_only)]
     closed = [order for order in tickets if order.status is OrderStatus.closed]
     in_sales = {order.id for order in closed}
     payments = counted_payments_of(shift, taken, shifts=known.values(), closed_weekdays=week)

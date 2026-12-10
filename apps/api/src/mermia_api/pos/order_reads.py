@@ -129,7 +129,9 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # (`ends`, within a day of the order's business date), so the shift a moved sale went to, or came
 # from, is the one rule 2 picks. The answer carries when the database first stored each payment,
 # end or reopen event of the orders and each shift read (`created_at`, one clock), and the
-# shift's `close_received_at`, for `tamal_pos_core.moved_sales`.
+# shift's `close_received_at`, for `tamal_pos_core.moved_sales`. And (#472) which of the orders'
+# sales facts count no ticket (`sale_ticket.voids_only`): a cleared merge whose lines count in
+# another order is no ticket in the report either, as in the day's sales.
 _SHIFT_REPORT = f"""
 with s as (
   select s.*, l.closed_weekdays as week from public.pos_shift s
@@ -248,7 +250,11 @@ select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
         where e.kind in ('closed', 'cancelled', 'reopened')),
        (select jsonb_object_agg(f.id, f.created_at)::text from (
           select z.id, z.created_at from near z union all select s.id, s.created_at) f),
-       s.week
+       s.week,
+       array(select o.id from ours o
+             join public.sale_ticket t on t.tenant_id = o.tenant_id
+              and t.id = app.pos_sales_fact_id(o.tenant_id, 'order', o.id)
+             where t.voids_only order by o.id)
 from s
 join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id"""
 
@@ -296,6 +302,7 @@ def read_shift_report(
         shifts=others,
         receipts=receipts,
         closed_weekdays=row[10],
+        voids_only=row[11],
     )
 
 

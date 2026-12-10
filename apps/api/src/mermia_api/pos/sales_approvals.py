@@ -57,9 +57,12 @@ class Approval:
     code: str
     """`cleared` or `set` (done and re-projected); `acknowledged` (done, nothing to re-project);
     `unchanged` (the date was already that); `changed` (the order moved since the person saw it:
-    show it again); `not_held` (nothing to clear); `not_informational` (only a `merged_away` row
-    can be acknowledged); `not_found` (no such order or location, or the person is no member of
-    the tenant); `forbidden` (not an owner, admin or manager of the location);
+    show it again); `update_app` (#472: a clear without `check_lines` of a held merge whose
+    lines would go past `merged_into_order_id`, down a chain: only an app on v0.20 or later
+    shows where they go); `not_held` (nothing to clear); `not_informational` (only a
+    `merged_away` row can be acknowledged); `not_found` (no such order or location, or the
+    person is no member of the tenant); `forbidden` (not an owner, admin or manager of the
+    location);
     `sr_sales_on_or_after` (SR sales already applied on the new date or later); `held_orders` (a
     day that would go back to SR has a held order: clear or review it first). Since TM-314 no move
     is refused for its size (`too_many_orders` is never answered). Since #393 `set_cutover`'s
@@ -85,7 +88,8 @@ def clear_hold(
     """`user_id` approves the held order as they saw it (`change_seq`, from the reconcile); its
     facts are then projected. A later version answers `changed` and nothing is written. With
     `check_lines` (#457), so does a held merge whose lines would now go elsewhere than
-    `lines_go_to` (the row's `lines_go_to_order_id` as the person saw it)."""
+    `lines_go_to` (the row's `lines_go_to_order_id` as the person saw it); without it, one whose
+    lines would go past `merged_into_order_id` answers `update_app` (#472)."""
     with backend(conn):
         return clear_hold_in(
             conn,
