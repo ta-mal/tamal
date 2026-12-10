@@ -353,15 +353,27 @@ def _merge_and_write(
     for m in cash:
         if m.shift_id in stored.elsewhere:
             refused[(PushEntity.cash_movement, m.id)] = (PushRejection.wrong_location, _ELSEWHERE)
+    # #481: an order merged into another goes before it: if it is not stored, the other's
+    # copies are held (`PushMerge.backed_by`).
+    # TODO: #517 test a merged order the database refuses, and this step without a database.
+    backing = {source for sources in merged.backed_by.values() for source in sources}
     writes: list[tuple[PushEntity, UUID, BaseModel]] = [
         *((PushEntity.pin_session, doc.id, doc) for doc in merged.pin_sessions),
         *((PushEntity.shift, doc.id, doc) for doc in merged.shifts),
-        *((PushEntity.order, doc.id, doc) for doc in merged.orders),
+        *((PushEntity.order, doc.id, doc) for doc in merged.orders if doc.id in backing),
+        *((PushEntity.order, doc.id, doc) for doc in merged.orders if doc.id not in backing),
         *((PushEntity.cash_movement, doc.id, doc) for doc in merged.cash_movements),
     ]
+    stored_now: set[UUID] = set()
+    held: set[UUID] = set()
     for entity, doc_id, doc in writes:
         if (entity, doc_id) in refused:
             continue
+        backers = merged.backed_by.get(doc_id, frozenset())
+        if isinstance(doc, Order) and not backers <= stored_now:
+            # one merged into it is refused (or, merged into each other, not stored yet)
+            doc = doc.model_copy(update={"flags": _with_price_changed(doc.flags)})
+            held.add(doc_id)
         if _too_big(doc):
             refused[(entity, doc_id)] = (PushRejection.out_of_range, _TOO_BIG)
             continue
@@ -385,6 +397,7 @@ def _merge_and_write(
             )
             continue
         if isinstance(doc, Order):
+            stored_now.add(doc_id)
             # TODO: #182 (Arturo) inventory events of this order go here: a line's first
             # `sent_at` consumes its recipe; a void gives it back, or is waste when
             # `was_prepared`. Idempotent per line (stock_movement's unique key).
@@ -399,7 +412,9 @@ def _merge_and_write(
         if (PushEntity.order, doc.id) not in refused and doc.id not in stored.orders
     ]
     twins = push_store.flag_folio_twins(conn, device.device_id, new_orders)
-    answers = [_answer(result, refused=refused, twins=twins) for result in merged.results]
+    answers = [
+        _answer(result, refused=refused, twins=twins, held=held) for result in merged.results
+    ]
     return push_prepare.in_push_order(request, docs.refused, answers)
 
 
@@ -426,13 +441,26 @@ def _answer(
     *,
     refused: Mapping[tuple[PushEntity, UUID], tuple[PushRejection, str]],
     twins: set[UUID],
+    held: set[UUID],
 ) -> PushResult:
+    """`held`: orders this push stored `price_changed` because an order merged into them was
+    not stored (#481)."""
     if result.outcome is PushOutcome.rejected:
         return result
     why = refused.get((result.entity, result.id))
     if why is not None:
         return _rejected(result, *why)
-    if result.entity is PushEntity.order and result.id in twins:
-        flags = {*result.flags, SyncFlag.duplicate_folio}
-        return result.model_copy(update={"flags": [flag for flag in SyncFlag if flag in flags]})
-    return result
+    if result.entity is not PushEntity.order:
+        return result
+    flags = set(result.flags)
+    if result.id in twins:
+        flags.add(SyncFlag.duplicate_folio)
+    if result.id in held:
+        flags.add(SyncFlag.price_changed)
+    if flags == set(result.flags):
+        return result
+    return result.model_copy(update={"flags": [flag for flag in SyncFlag if flag in flags]})
+
+
+def _with_price_changed(flags: list[SyncFlag]) -> list[SyncFlag]:
+    return [flag for flag in SyncFlag if flag in {*flags, SyncFlag.price_changed}]

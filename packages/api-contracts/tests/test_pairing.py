@@ -266,6 +266,12 @@ def test_the_contract_is_v0_25_0() -> None:
         DeviceUpdate.model_validate({})
 
 
+def test_the_contract_is_v0_25_1() -> None:
+    """v0.25.1 (#481), no new field: a table merge's copy of a line is checked against that
+    line, not the menu (`price_changed`)."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 25, 1)
+
+
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
     """#321: the same code and the same `device_id` pair again only with the same secret, so a
     photographed QR and a device id read off an order do not get a second token."""

@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.25)
 
-Date: 2026-12-02. Status: **proposed, v0.25.0** (`API_VERSION` 0.25.0; v0.25.0, 2026-12-10, #325, proposed: a manager
+Date: 2026-12-02. Status: **proposed, v0.25.1** (`API_VERSION` 0.25.1; v0.25.1, 2026-12-10, #481,
+proposed, no new field: a new line that is the same as a line of an order merged into this one
+(a table merge's copy) is checked against that line, not the menu, so an honest merge after a
+price rise is not held `price_changed`, section 5.1; v0.25.0, 2026-12-10, #325, proposed: a manager
 renames a device, `PATCH /v1/devices/{id}` with `{"name": ...}`, section 5.8; v0.24.1, 2026-12-10, #476,
 no new field: a closed shift's moved sales rebuild an order ended only by `closed_at` or
 `cancelled_at` with those columns and its status as the server last stored them by the count
@@ -829,7 +832,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower). It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.25.1 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -900,7 +903,22 @@ does not make the other one go away. Exactly when each one is raised:
   the price changed between the two days. Its `tax_rate` must be the menu's on the server's
   business date, or on the order's when that rate is not lower (since v0.22.4, #473, proposed;
   v0.22.0 asked for both): a tablet that was offline sold at its day's rate, and one that
-  backdates an order to book less IVA is held. Each line is checked once, when it first
+  backdates an order to book less IVA is held. Since v0.25.1 (#481, proposed), a line a table
+  merge copied is checked against the line it came from instead of the menu, when the merge and
+  the copies come in one push. A new line created no more than 5 minutes before the merge is a
+  copy when an order the same push merges into this one (sets its `merged_into_order_id` to this
+  one, with its `merged_out` event) had, before this push, a live line with the same
+  `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded, that this push
+  voids (at most 5 minutes before that `merged_out` event, or after it). That order must have
+  been held by the server unmerged, with no `merged_out` event, no `closed_at` or
+  `cancelled_at` and without `price_changed`, and be of the one business date this order's new
+  lines are checked on (a backdated order or one of another day is checked against the menu as
+  before), and the server must store it merged into this one: when it refuses that order (for
+  example `wrong_location`, `out_of_range`, or the database refuses it), it stays live and
+  unmerged and the copies are checked against the menu. Each such line backs one copy: lines this order already holds that match and were
+  created since 5 minutes before the merge use theirs first. So an honest merge after a price
+  rise is not held; copies sent in another push than the merge, and a line the merged order
+  gains in the same push, are checked against the menu. Each line is checked once, when it first
   arrives, so a later change of the menu neither clears the flag nor raises it for lines already
   stored; the flag stays and the order's sale is held until a person clears it (section 5.9). The
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price

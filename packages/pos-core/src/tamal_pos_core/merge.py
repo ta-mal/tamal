@@ -27,7 +27,7 @@ None) and the pushed one, and returns what to store and what to answer.
 import datetime as dt
 import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 from uuid import UUID
 
@@ -73,7 +73,8 @@ from tamal_pos_core.identity import (
     new_acts_of_shift,
     session_is_proven,
 )
-from tamal_pos_core.prices import rung_off_menu
+from tamal_pos_core.merge_copies import MergedIn, copied_lines
+from tamal_pos_core.prices import days_checked, rung_off_menu
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
     opening_of,
@@ -95,6 +96,10 @@ class Merged[T]:
     When `changed` is False there is nothing to write."""
 
     result: PushResult
+
+    backed_by: frozenset[UUID] = frozenset()
+    """#481: the orders merged into this one whose lines alone kept it from `price_changed`
+    (its copies are off the menu). A caller that fails to store one of them adds the flag."""
 
     @property
     def changed(self) -> bool:
@@ -446,8 +451,16 @@ def _finish[T: (Order, Shift)](
     return Merged(document=merged, result=result)
 
 
-def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged[Order]:
-    """Merge a pushed order into the stored one (None when the server never saw this id)."""
+def merge_order(
+    stored: Order | None,
+    pushed: Order,
+    ctx: PushContext,
+    *,
+    merged_in: Sequence[MergedIn] = (),
+) -> Merged[Order]:
+    """Merge a pushed order into the stored one (None when the server never saw this id).
+    `merged_in`: the orders merged into it, whose lines back the copies a table merge made
+    (#481, `merge_copies`)."""
     _same_id(stored, pushed)
     if pushed.location_id != ctx.location_id or (
         stored is not None and stored.location_id != ctx.location_id
@@ -483,10 +496,20 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
     # act either way: `as_sent` and `pushed` give the same acts here (#493).
     if _unproven(new_acts_of_order(stored, as_sent), ctx):
         flags.add(SyncFlag.identity_unverified)
-    if rung_off_menu(stored, merged, ctx):  # on the server's business date (#310)
+    # A table merge's copies are checked against the lines they came from, not the menu (#481).
+    copies = copied_lines(
+        stored, merged, merged_in, days=days_checked(merged, ctx),
+        tolerance=ctx.clock_skew_tolerance,
+    )  # fmt: skip
+    rung = merged.model_copy(update={"lines": [x for x in merged.lines if x.id not in copies]})
+    backed_by: frozenset[UUID] = frozenset()
+    if rung_off_menu(stored, rung, ctx):  # on the server's business date (#310)
         flags.add(SyncFlag.price_changed)
+    elif copies and rung_off_menu(stored, merged, ctx):
+        backed_by = frozenset(source.id for source in merged_in)
     flags |= state_flags_of_order(merged, ctx)
-    return _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
+    done = _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
+    return replace(done, backed_by=backed_by) if backed_by and done.changed else done
 
 
 # Shifts and cash ------------------------------------------------------------------------------
