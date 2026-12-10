@@ -197,7 +197,7 @@ def test_a_table_move_after_the_target_stops_counting_is_held_again(rig: Rig) ->
     b = rig.stored(b_id)
     assert b is not None
     rig.push(one, orders=[edited(b, status=p.OrderStatus.open, reopen_count=1)])
-    assert gap(rig, a.id) == "stale"
+    assert gap(rig, a.id) == "held: merged_into"  # in B's push (#457)
 
     at = on(day, 21)
     rig.push(
@@ -207,6 +207,62 @@ def test_a_table_move_after_the_target_stops_counting_is_held_again(rig: Rig) ->
         ],
     )
     assert _facts(rig, a.id) == (0, 0, [7300], "held: merged_into")
+
+
+def test_the_target_reopened_and_closed_again_lifts_the_hold_on_the_next_re_project(
+    rig: Rig,
+) -> None:
+    """TM-457: a change of B that keeps it counted (a table move) leaves A cleared. B reopened
+    holds A in that push; once B counts again, where the person sent the lines is right again,
+    so the next re-project of A (the hourly job lists it) lifts the hold with no new look and
+    nothing moves: the facts were kept as cleared."""
+    day = DAY + dt.timedelta(days=6)
+    one, _, a = _cleared_merge(rig, day)
+    assert a.merged_into_order_id is not None
+    b = rig.stored(a.merged_into_order_id)
+    assert b is not None
+    at = on(day, 20)
+    b = edited(b, table_label="Terraza", changed_at=p.OrderChangedAt(table=at), updated_at=at)
+    rig.push(one, orders=[b])
+    assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")  # B still counts: A as cleared
+
+    rig.push(one, orders=[edited(b, status=p.OrderStatus.open, reopen_count=1)])
+    assert gap(rig, a.id) == "held: merged_into"
+    again = rig.stored(b.id)
+    assert again is not None
+    closed = on(day, 22)
+    rig.push(
+        one,
+        orders=[edited(again, status=p.OrderStatus.closed, closed_at=closed, updated_at=closed)],
+    )
+    assert gap(rig, b.id) is None
+    assert gap(rig, a.id) == "held: merged_into"  # listed until A is re-projected
+    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
+    assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
+    assert day_sales(rig, day) == ("ticket", 7300, 2)
+
+
+def test_a_seen_cleared_merge_stays_seen_after_a_table_move(rig: Rig) -> None:
+    """#460 for a cleared merge whose lines went into B: marked as seen, a table move keeps it
+    off the list; a tip lists it again (held, as #317 holds a money change)."""
+    day = DAY + dt.timedelta(days=7)
+    one, _, a = _cleared_merge(rig, day)
+    done = sales_approvals.acknowledge(
+        rig.conn, rig.tenant, a.id, change_seq=held_seq(rig, a.id), user_id=LUPITA
+    )
+    assert done.code == "acknowledged"
+    assert gap(rig, a.id) is None
+
+    at = on(day, 20)
+    rig.push(
+        one,
+        orders=[
+            edited(a, table_label="Mesa 9", changed_at=p.OrderChangedAt(table=at), updated_at=at)
+        ],
+    )
+    assert gap(rig, a.id) is None  # still seen
+    assert len(audited(rig, "pos_sales.gap_ack_carried", a.id)) == 1
+    assert day_sales(rig, day) == ("ticket", 7300, 2)
 
 
 def test_a_cleared_merge_that_kept_its_lines_stays_cleared_after_a_table_move(rig: Rig) -> None:
