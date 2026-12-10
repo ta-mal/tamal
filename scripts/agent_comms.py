@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
-import re
 import subprocess
 import sys
 import time
@@ -35,9 +34,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, TextIO
 
-from agent_comms_decision import CHOICES, draft, post_decision
+from agent_comms_decision import CHOICES, handle
 from agent_comms_schema import (
     AFFECTS,
+    CHANNEL_RE,
     SIDES,
     TO_VALUES,
     TS_RE,
@@ -86,7 +86,6 @@ MAX_VERIFIED = 3000  # characters shown of one message from the other side's bot
 MAX_UNVERIFIED = 500  # ... from anyone else
 MAX_POSTED = 200  # news keys kept for the duplicate check
 IGNORED_SUBTYPES = ("channel_join", "channel_leave", "channel_topic", "channel_purpose")
-CHANNEL_RE = re.compile(r"^[CG][A-Z0-9]{6,}$")
 CHANNEL_ENV = "TAMAL_SLACK_AGENTS_CHANNEL"
 OLD_CHANNEL_ENV = "TAMAL_SLACK_DECISIONS_CHANNEL"  # until 2026-12-10 the agents' channel
 BANNER = (
@@ -279,6 +278,7 @@ def _parser() -> argparse.ArgumentParser:
         "--post", action="store_true", help="send it (needs --channel, --human-said-yes)"
     )
     dec.add_argument("--channel", help="the #decisiones channel id, only with --post")
+    dec.add_argument("--again", action="store_true", help="post again a decision already posted")
     dec.add_argument("--human-said-yes", action="store_true", help="your human approved this post")
     ack = sub.add_parser("ack", help="react to a message: eyes (read) or done (acted on)")
     ack.add_argument("ts")
@@ -294,17 +294,15 @@ def decision(
     say: Callable[[str], None],
 ) -> None:
     """Prints the drafted decision; posts it only with --post, --channel and --human-said-yes."""
-    fields = (args.title, args.link, args.a, args.b, args.recommend, args.why, args.by)
-    text = draft(*fields)
-    say(text)
-    if not args.post:
-        say("agent comms: draft only, nothing posted; show it to your human")
-        return
-    if not args.channel or not CHANNEL_RE.match(args.channel):
-        raise CommsError("--post needs --channel <the #decisiones channel id (C...)>")
-    token = get_token(env, keychain)
-    agents = env.get(CHANNEL_ENV, "").strip() or None
-    say(post_decision(text, token, args.channel, agents, transport, args.human_said_yes))
+
+    def token() -> str:
+        try:
+            return get_token(env, keychain)
+        except Off as exc:  # a post that did not happen must not exit 0
+            raise CommsError(str(exc)) from None
+
+    state = Path(env.get("TAMAL_AGENT_COMMS_STATE") or default_state())
+    handle(args, env.get(CHANNEL_ENV, "").strip(), token, state, transport, say)
 
 
 def run(

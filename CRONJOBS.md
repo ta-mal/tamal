@@ -129,7 +129,7 @@ uv run python scripts/agent_comms.py draft-decision --title "Pantalla de cobro" 
   --recommend A --why "el mesero cobra con una mano" --by 2026-12-15
 ```
 
-After the human's yes, the same command with `--post --channel <the #decisiones channel id> --human-said-yes` posts it there. The script refuses `--post` without `--channel` and the flag, and refuses the #agentes channel. The bot must be invited to #decisiones first.
+After the human's yes, the same command with `--post --channel <the #decisiones channel id> --human-said-yes` posts it there. The script refuses `--post` without `--channel`, the flag and `TAMAL_SLACK_AGENTS_CHANNEL` (so it can rule out #agentes), refuses the #agentes channel, and does not post the same decision twice to a channel from one checkout (`--again` resends). The bot must be invited to #decisiones first.
 
 ## One-time setup (each dev, on his own Mac)
 

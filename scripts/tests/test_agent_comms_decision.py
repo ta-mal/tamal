@@ -88,6 +88,35 @@ def test_post_refuses_the_agents_channel() -> None:
     assert "#agentes" in out
 
 
+def test_post_is_refused_when_the_agents_channel_is_not_known() -> None:
+    fake = FakeSlack()
+    post = [*ARGS, "--post", "--channel", CHANNEL, "--human-said-yes"]
+    for setting in ("", "#agentes"):
+        code, out = run(post, fake, environ=env(TAMAL_SLACK_AGENTS_CHANNEL=setting))
+        assert (code, fake.calls) == (1, [])
+        assert "TAMAL_SLACK_AGENTS_CHANNEL" in out
+
+
+def test_post_without_a_token_is_an_error_not_a_quiet_exit() -> None:
+    fake = FakeSlack()
+    post = [*ARGS, "--post", "--channel", DECISIONES, "--human-said-yes"]
+    code, out = run(post, fake, environ=env(TAMAL_SLACK_BOT_TOKEN=""), keychain=None)
+    assert (code, fake.calls) == (1, [])
+    assert "no Slack token" in out
+
+
+def test_the_same_decision_is_not_posted_twice() -> None:
+    post = [*ARGS, "--post", "--channel", DECISIONES, "--human-said-yes"]
+    assert run(post, FakeSlack())[0] == 0
+    fake = FakeSlack()
+    code, out = run(post, fake)
+    assert (code, fake.calls) == (0, [])
+    assert "already posted" in out
+    code, out = run([*post, "--again"], fake)
+    assert code == 0
+    assert len(fake.posted()) == 1
+
+
 @pytest.mark.parametrize(
     ("flag", "value", "words"),
     [

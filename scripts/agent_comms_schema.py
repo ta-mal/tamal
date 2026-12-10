@@ -26,6 +26,7 @@ SELECTORS = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 # Blank-looking characters outside those categories: Hangul fillers, grapheme joiner, blank braille.
 BLANKS = frozenset(map(chr, (0x3164, 0x115F, 0x1160, 0xFFA0, 0x034F, 0x2800)))
 
+CHANNEL_RE = re.compile(r"^[CG][A-Z0-9]{6,}$")
 TS_RE = re.compile(r"^\d{9,11}\.\d{6}$")
 USER_ID_RE = re.compile(r"^[UW][A-Z0-9]{6,}$")
 TICKET_RE = re.compile(r"^(TM-\d+|none)$")
