@@ -16,13 +16,14 @@
 -- A change starts with the business date it is made in, the whole day: an order of that same day sold
 -- before the tablet pulled the new rate is still held (the issue's case 2, option B, not done), and a
 -- person clears it. tamal_pos_core.prices accepts, for a line received on another business date than
--- its order's (#463), the rate of either day.
+-- its order's (#463), the rate of the day received, or its order's day's when that is not lower (a
+-- lower one could be a backdated order booking less IVA, and is held as a price is).
 
 -- 1. The history ------------------------------------------------------------------------------------------
 create table public.tenant_tax_rate_change (
   id uuid primary key default app.uuid_v7(),
   tenant_id uuid not null references public.tenant (id) on delete restrict,
-  changed_at timestamptz not null default now(),
+  changed_at timestamptz not null default clock_timestamp(),
   rate_before numeric(5,4) not null,
   rate_after numeric(5,4) not null,
   created_at timestamptz not null default now(),

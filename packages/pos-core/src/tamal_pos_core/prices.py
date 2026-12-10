@@ -22,9 +22,9 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
   more money-off options of a group than its `max_select`; or one of its options is archived
   (#462, proposed: an expired promo, as an archived item);
 - its `tax_rate` is not the menu's on its order's business date (#462, proposed: the rate the
-  snapshot gives, the price row's or the tenant's default, dated since #473) nor, for a line
-  received on another business date, on that date (#473, proposed: the rate takes no money, and a
-  tablet that was offline sold at its day's rate), when the caller passes one.
+  snapshot gives, the price row's or the tenant's default, dated since #473), when the caller
+  passes one; for a line received on another business date, the rate of that date, or its
+  order's date's when not lower (#473, proposed, `_rate_ok`).
 A line of an item marked "open price" (market fish, the daily special) never is. A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
@@ -55,6 +55,18 @@ def days_checked(order: Order, ctx: PushContext) -> tuple[dt.date, ...]:
     return (order.business_date,) if today == order.business_date else (order.business_date, today)
 
 
+def _rate_ok(rate: Decimal, rates: list[Decimal | None]) -> bool:
+    """Whether a line's tax rate is the menu's: `rates` are the rates of `days_checked`, its
+    order's day first and the day received last. A late line may be at the day received's rate
+    (the one the tablet pulled), or at its order's day's when that is not lower (#473, proposed:
+    a tablet that was offline sold at its day's rate; a lower one is held as a price is, since
+    the tablet could backdate the order to book less IVA)."""
+    ordered, received = rates[0], rates[-1]
+    return rate == received or (
+        rate == ordered and ordered is not None and received is not None and ordered >= received
+    )
+
+
 def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) -> bool:
     item = line.menu_item_id
     if any(line.price != prices.price_on(item, day) for day in days):
@@ -69,10 +81,8 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
             return True
     elif line.qty != line.qty.to_integral_value():
         return True
-    # The rate takes no money (the price is gross): a late line may be at its order's day's rate
-    # or at the one of the day received, which the tablet may have pulled (#473, proposed).
     rate_on = prices.tax_rate_on
-    if rate_on is not None and all(line.tax_rate != rate_on(item, day) for day in days):
+    if rate_on is not None and not _rate_ok(line.tax_rate, [rate_on(item, day) for day in days]):
         return True
     offered = prices.item_groups.get(line.menu_item_id, ())
     for m in line.modifiers:

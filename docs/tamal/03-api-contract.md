@@ -3,7 +3,8 @@
 Date: 2026-12-02. Status: **proposed, v0.22.2** (`API_VERSION` 0.22.2; v0.22.2, 2026-12-10, #473, text
 only: the tax rate a new line is checked against is the tenant's default in effect on its order's
 business date (a change of the default starts with the business date it is made in), and a line
-received on another business date may be at the rate of either day, `price_changed`, section 5.1;
+received on another business date may be at the rate of the day received, or at its order's day's
+when that is not lower, `price_changed`, section 5.1;
 v0.22.1, 2026-12-10, #485, text only: the
 `why_es` of a held merge says the products move to the order the merge ends in only when this
 order is paid and that one is at this location and counts in full, and stay otherwise; v0.22.0, 2026-12-10, #463: a
@@ -794,7 +795,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.2 the tax rate is the one in effect on the order's day, or on the day received). It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.2 the tax rate is the one in effect on the day received, or on the order's day when not lower). It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -861,9 +862,10 @@ does not make the other one go away. Exactly when each one is raised:
   or a new line on an order of an earlier day), its `price` must also be the menu's on the server's
   business date at the push: a tablet cannot sell at yesterday's lower price by sending
   yesterday's `opened_at`, and an order rung before midnight and sent after it is held only when
-  the price changed between the two days. Its `tax_rate` may be the menu's on either day (since
-  v0.22.2, #473, proposed; v0.22.0 asked for both): the rate takes no money from the price, which
-  is gross, and a tablet that was offline sold at its day's rate. Each line is checked once, when it first
+  the price changed between the two days. Its `tax_rate` must be the menu's on the server's
+  business date, or on the order's when that rate is not lower (since v0.22.2, #473, proposed;
+  v0.22.0 asked for both): a tablet that was offline sold at its day's rate, and one that
+  backdates an order to book less IVA is held. Each line is checked once, when it first
   arrives, so a later change of the menu neither clears the flag nor raises it for lines already
   stored; the flag stays and the order's sale is held until a person clears it (section 5.9). The
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price

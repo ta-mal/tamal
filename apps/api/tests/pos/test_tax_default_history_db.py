@@ -135,6 +135,29 @@ def test_a_change_before_the_cutoff_starts_with_the_business_day_before(
     assert prices.tax_rate_on(border.item, before) == IVA
 
 
+def test_a_change_back_is_read_day_by_day(border: Rig, db_url: str) -> None:
+    """16 % until `DAY` 10:00, 8 % until two days later at 10:00, then 16 % again."""
+    back = DAY + dt.timedelta(days=2)
+    with psycopg.connect(db_url, autocommit=True) as admin:
+        admin.execute(
+            """update public.tenant set settings = settings || '{"default_tax_rate": "0.16"}'
+               where id = %s""",
+            (border.tenant,),
+        )
+        admin.execute(
+            """update public.tenant_tax_rate_change set changed_at = %s
+               where tenant_id = %s and rate_after = 0.16""",
+            (on(back, 10), border.tenant),
+        )
+    days = [YESTERDAY, DAY, DAY + dt.timedelta(days=1), back, back + dt.timedelta(days=1)]
+    orders = [_rung(border, PLATE, by=border.person("waiter"), day=d) for d in days]
+    prices = menu_prices.load(
+        border.conn, border.devices[-1], orders, {}, lambda at: at.date(), today=back
+    )
+    assert prices.tax_rate_on is not None
+    assert [prices.tax_rate_on(border.item, d) for d in days] == [IVA, BORDER, BORDER, IVA, IVA]
+
+
 def test_each_change_is_recorded_once(border: Rig, db_url: str) -> None:
     with psycopg.connect(db_url, autocommit=True) as admin:
         assert _changes(admin, border) == [(IVA, BORDER)]

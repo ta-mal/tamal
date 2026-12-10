@@ -317,4 +317,10 @@ def test_a_new_default_tax_rate_reaches_the_items_in_the_next_pull(
                    and entity_type in ('settings', 'menu_item') and at >= %s""",
                 (rig.tenant, start[0]),
             )
+            # #473: and the two changes of the rate it kept.
+            admin.execute(
+                """delete from public.tenant_tax_rate_change
+                   where tenant_id = %s and changed_at >= %s""",
+                (rig.tenant, start[0]),
+            )
             admin.execute("set session_replication_role = origin")

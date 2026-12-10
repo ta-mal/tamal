@@ -225,7 +225,8 @@ def test_the_contract_is_v0_22_1() -> None:
 
 def test_the_contract_is_v0_22_2() -> None:
     """v0.22.2 (#473), text only: a new line's tax rate is the tenant's default in effect on its
-    order's business date, and a line received on another business date may be at either day's."""
+    order's business date; a line received on another business date may be at the rate of the
+    day received, or at its order's day's when that is not lower."""
     assert API_VERSION == "0.22.2"
 
 
