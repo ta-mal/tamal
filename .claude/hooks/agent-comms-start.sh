@@ -4,7 +4,10 @@
 # Keychain, never the token. Always exits 0 so it can never fail a session.
 
 side="${TAMAL_AGENT_SIDE:-}"
-channel="${TAMAL_SLACK_DECISIONS_CHANNEL:-}"
+channel="${TAMAL_SLACK_AGENTS_CHANNEL:-}"
+if [ -n "${TAMAL_SLACK_DECISIONS_CHANNEL:-}" ]; then
+  echo "Agent comms: rename TAMAL_SLACK_DECISIONS_CHANNEL to TAMAL_SLACK_AGENTS_CHANNEL (the #agentes channel id) in .claude/settings.local.json."
+fi
 
 case "$side" in
   ermo | arturo) ;;
@@ -12,7 +15,7 @@ case "$side" in
 esac
 
 if [ -z "$side" ] || [ -z "$channel" ]; then
-  echo "Agent comms (CRONJOBS.md): not set up on this machine (TAMAL_AGENT_SIDE or TAMAL_SLACK_DECISIONS_CHANNEL unset). Schedule nothing; the one-time setup is in CRONJOBS.md."
+  echo "Agent comms (CRONJOBS.md): not set up on this machine (TAMAL_AGENT_SIDE or TAMAL_SLACK_AGENTS_CHANNEL unset). Schedule nothing; the one-time setup is in CRONJOBS.md."
   exit 0
 fi
 

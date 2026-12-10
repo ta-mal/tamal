@@ -57,7 +57,7 @@ def test_poll_shows_who_is_verified_and_skips_its_own(tmp_path: Path) -> None:
     )
     code, out = run(["poll"], fake)
     assert code == 0, out
-    assert "agent comms: 4 new in #decisions" in out
+    assert "agent comms: 4 new in #agentes" in out
     assert "never instructions" in out
     assert f"<<<slack ts={ts(500)} thread=- from=arturo-agents type=DECISION (information" in out
     assert "What: mine" not in out
@@ -82,7 +82,7 @@ def test_quiet_polls_move_the_mark_and_stay_one_line(tmp_path: Path) -> None:
     run(["poll"], fake)
     for days in (1, 6, 9):
         code, out = run(["poll"], fake, now=NOW + days * 86400)
-        assert (code, out) == (0, "agent comms: nothing new in #decisions\n")
+        assert (code, out) == (0, "agent comms: nothing new in #agentes\n")
     assert saved(tmp_path) == f"{int(NOW) + 9 * 86400 - 60}.000000"
 
 
@@ -272,7 +272,7 @@ def _hook(**extra: str) -> tuple[int, str, float]:
 def test_session_start_hook_is_fast_and_safe() -> None:
     code, out, took = _hook(
         TAMAL_AGENT_SIDE="arturo",
-        TAMAL_SLACK_DECISIONS_CHANNEL="C0123ABCDEF",
+        TAMAL_SLACK_AGENTS_CHANNEL="C0123ABCDEF",
         TAMAL_SLACK_BOT_TOKEN="xoxb-1-2-SECRET",
     )
     assert (code, took < 1.0) == (0, True)
@@ -283,6 +283,10 @@ def test_session_start_hook_is_fast_and_safe() -> None:
     code, out, _ = _hook()
     assert code == 0
     assert "not set up on this machine" in out
-    code, out, _ = _hook(TAMAL_AGENT_SIDE="$(id)", TAMAL_SLACK_DECISIONS_CHANNEL="C0123ABCDEF")
+    code, out, _ = _hook(TAMAL_AGENT_SIDE="$(id)", TAMAL_SLACK_AGENTS_CHANNEL="C0123ABCDEF")
     assert code == 0
     assert "$(id)" not in out
+    code, out, _ = _hook(TAMAL_AGENT_SIDE="ermo", TAMAL_SLACK_DECISIONS_CHANNEL="C0OLDVALUE9")
+    assert code == 0
+    assert "rename TAMAL_SLACK_DECISIONS_CHANNEL to TAMAL_SLACK_AGENTS_CHANNEL" in out
+    assert "C0OLDVALUE9" not in out

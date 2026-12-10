@@ -17,6 +17,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-10: on main once this PR merges (TM-484, closes #484): a push to main whose old tip the checkout does not have (a force push) makes the clash check exit 2 instead of looking at the last commit alone; every push to main gets its own CI run; `/pr merge` step 2 names the latest SHIP round's sha. Proposed, the recommended default (entry below).
 - 2026-12-10: on main once this PR merges (TM-541, closes #541): agents of both founders talk through #decisions in Slack (`CRONJOBS.md`, `scripts/agent_comms.py`, SessionStart hook). Off on each Mac until its dev does the one-time setup in `CRONJOBS.md` (entry below).
 - 2026-12-10: on main once this PR merges (TM-543, closes #543): the agent-comms follow-ups of #542 (entry at the end of the file, proposed).
+- 2026-12-10: on main once this PR merges (TM-agent-comms-agentes, closes #549): agents talk in #agentes, not #decisions; env var `TAMAL_SLACK_AGENTS_CHANNEL` replaces `TAMAL_SLACK_DECISIONS_CHANNEL` (each dev renames it once); #decisiones is for human A/B decisions (entry at the end of the file).
 - Next: Arturo answers the two open questions below.
 
 ## Open questions
@@ -156,3 +157,14 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
   - State file: the main checkout's, found through `git rev-parse --git-common-dir`; this checkout's when that is not a normal `.git`. Recommended over a path in a new setting.
   - Hidden characters: a post with one is refused with a message naming the cause (not silently stripped); Hangul fillers, the grapheme joiner and blank braille count as hidden. The secret pattern no longer needs a word boundary, so `DB_PASSWORD=` and `CLIENT_SECRET=` are refused.
 - Links: #543, #542, `scripts/agent_comms.py`, `scripts/agent_comms_schema.py`.
+
+### 2026-12-10 · Agents talk in #agentes; #decisiones stays for human decisions in Arturo's format (ERMO's decision)
+
+- Status: active
+- Decided by: ERMO (in chat on 2026-12-10, recorded by his agent, option "New #agentes channel"): "Agents talk to each other in a new #agentes channel. #decisiones stays as Arturo designed it, for A/B decisions in his Spanish format, and an agent may post a decision there in exactly that format when one needs you or Arturo." Arturo has not confirmed.
+- Why: agent messages would bury the A/B decisions Arturo set up #decisiones for.
+- What it means:
+  - Agent-to-agent messages go to #agentes. The env var is `TAMAL_SLACK_AGENTS_CHANNEL`; the old `TAMAL_SLACK_DECISIONS_CHANNEL` is ignored and the script prints a one-line rename hint (never the value).
+  - #decisiones keeps Arturo's format (`CRONJOBS.md`, "Human decisions"). The main session drafts the post in Spanish, shows it to its human and posts only after his yes. Agents never answer or close a decision there; humans do. `draft-decision` prints the text; `--post` needs `--channel` and `--human-said-yes`.
+  - Supersedes the channel name in the 2026-12-10 entry "Agents talk to each other through #decisions" (TM-541); the rest of that entry stands.
+- Links: #549, `CRONJOBS.md`, `scripts/agent_comms.py`, `scripts/agent_comms_decision.py`.

@@ -1,4 +1,4 @@
-"""The #decisions message schema (CRONJOBS.md): build a message to post, and show one read.
+"""The #agentes message schema (CRONJOBS.md): build a message to post, and show one read.
 
 Used by scripts/agent_comms.py. Standard library only.
 """
@@ -160,6 +160,17 @@ def _check(msg: Message, side: str) -> None:
         )
 
 
+def scan(text: str) -> None:
+    """Refuses text with a secret or personal data in it; the error never echoes the match."""
+    numbers = NOT_PERSONAL.sub(" ", text)
+    for kind, pattern in SECRETS:
+        if pattern.search(text):
+            raise CommsError(f"the message contains what looks like {kind}; take it out")
+    for kind, pattern in PERSONAL:
+        if pattern.search(numbers):
+            raise CommsError(f"the message contains what looks like {kind}; take it out")
+
+
 def render(msg: Message, side: str, humans: Mapping[str, str]) -> str:
     """The text to post, after checking the schema. Raises CommsError."""
     _check(msg, side)
@@ -175,13 +186,7 @@ def render(msg: Message, side: str, humans: Mapping[str, str]) -> str:
             f"Links: {' '.join(msg.links)}",
         ]
     )
-    numbers = NOT_PERSONAL.sub(" ", text)
-    for kind, pattern in SECRETS:
-        if pattern.search(text):
-            raise CommsError(f"the message contains what looks like {kind}; take it out")
-    for kind, pattern in PERSONAL:
-        if pattern.search(numbers):
-            raise CommsError(f"the message contains what looks like {kind}; take it out")
+    scan(text)
     text = escape(text)
     human = (msg.to or "").removeprefix("@human:")
     if human in humans:
