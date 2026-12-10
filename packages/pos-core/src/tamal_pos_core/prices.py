@@ -97,6 +97,7 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     prices = ctx.menu_prices
     if prices is None:
         return False
+    # TODO: #481 a line the app copied in a table merge is new here, so checked against the menu.
     seen = {line.id for line in stored.lines} if stored is not None else set()
     days = days_checked(merged, ctx)
     for line in merged.lines:

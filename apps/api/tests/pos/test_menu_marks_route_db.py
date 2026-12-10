@@ -174,9 +174,28 @@ def test_a_cashier_never_marks(m: Menu) -> None:
     assert not m.is_open(m.fish)
 
 
-def test_another_field_is_refused_and_changes_nothing(m: Menu) -> None:
-    answer = m.patch(OWNER, m.fish, {"open_price": True, "name": "Otro"})
-    assert error(answer) == (422, "validation_error", menu.ONLY_MARKS_ES)
+def test_a_mark_with_another_field_is_one_update(m: Menu) -> None:
+    """#463: since the rest of the route, a mark set with another field is one change of the item,
+    audited as `menu_item.updated` (only a body of marks alone is `menu_item.marked`)."""
+    answer = m.patch(OWNER, m.fish, {"open_price": True, "name": "Pescado zarandeado"})
+    assert answer.status_code == 200, answer.text
+    assert (answer.json()["name"], answer.json()["open_price"]) == ("Pescado zarandeado", True)
+    assert m.audits(m.fish) == []
+    updated = m.qr.admin.execute(
+        "select before, after from public.audit_log where entity_id = %s and action = %s",
+        (m.fish, "menu_item.updated"),
+    ).fetchall()
+    assert updated == [
+        (
+            {"name": "Pescado del día", "open_price": False},
+            {"name": "Pescado zarandeado", "open_price": True},
+        )
+    ]
+
+
+def test_a_null_mark_is_refused_and_changes_nothing(m: Menu) -> None:
+    answer = m.patch(OWNER, m.fish, {"open_price": None})
+    assert error(answer) == (422, "validation_error", menu.CHECK_ES)
     assert not m.is_open(m.fish) and m.audits(m.fish) == []
 
 

@@ -195,7 +195,13 @@ def test_the_contract_is_v0_20() -> None:
 
 def test_the_contract_is_v0_21() -> None:
     """v0.21 (#470): a line of an item sold by weight under 1 g (0.001) raises `price_changed`."""
-    assert API_VERSION == "0.21.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 21, 0)
+
+
+def test_the_contract_is_v0_22() -> None:
+    """v0.22 (#463): a line received on another business date than its order's is also checked
+    against that day's menu, and the real API serves the menu item routes."""
+    assert API_VERSION == "0.22.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
