@@ -1,0 +1,31 @@
+name: Load test
+
+# TM-452: time a maximum-size push and over-cap pushes against staging, on demand.
+# It writes to the staging database: a tenant "Prueba de carga", its devices and fake orders.
+# Secret: STAGING_DB_URL. Variable: STAGING_API_URL.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    name: Staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --all-packages --all-groups
+
+      - name: Push to staging
+        env:
+          LOAD_DB_URL: ${{ secrets.STAGING_DB_URL }}
+        run: uv run python scripts/push_load.py "${{ vars.STAGING_API_URL }}"
