@@ -2,7 +2,8 @@
 
 ERMO's decision of 2026-12-10 ("Flag any change", docs/decisions/pos-sync.md): a line charged at
 another price than the menu's holds the sale for review (`price_changed`), unless its item is
-marked "open price"; an item marked "sold by weight" (#462) may have any quantity. The menu price
+marked "open price"; an item marked "sold by weight" (#462) may have any quantity; a new line at
+another tax rate than the snapshot's, or with an archived option, is held too (#462). The menu price
 is the one in effect at the device's location on the order's business date, read as the snapshot
 reads it (`app.pos_push_menu_prices`, with the modifier groups the item offers); an option's is its
 catalog `price_delta` and group (`app.pos_push_option_prices`). Runs as the backend, in the push's
@@ -11,6 +12,7 @@ transaction.
 
 import datetime as dt
 from collections.abc import Callable, Iterable, Mapping
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -50,17 +52,19 @@ def load(
         {m.option_id for order in pushed for line in order.lines for m in line.modifiers}
     )
     prices: dict[tuple[UUID, dt.date], int | None] = {}
+    rates: dict[tuple[UUID, dt.date], Decimal] = {}
     open_price: set[UUID] = set()
     by_weight: set[UUID] = set()
     item_groups: dict[UUID, frozenset[UUID]] = {}
     if items:
         rows = conn.execute(
-            "select item_id, on_day, is_open, price_gross, group_ids, is_by_weight"
+            "select item_id, on_day, is_open, price_gross, group_ids, is_by_weight, tax_rate"
             " from app.pos_push_menu_prices(%s, %s, %s)",
             (device_id, items, sorted(days_of(pushed, stored, business_date_of))),
         ).fetchall()
-        for item_id, day, is_open, price, groups, is_by_weight in rows:
+        for item_id, day, is_open, price, groups, is_by_weight, rate in rows:
             prices[(item_id, day)] = price
+            rates[(item_id, day)] = rate
             item_groups[item_id] = frozenset(groups)
             if is_open:
                 open_price.add(item_id)
@@ -69,16 +73,19 @@ def load(
     deltas: dict[UUID, int] = {}
     option_groups: dict[UUID, UUID] = {}
     group_max: dict[UUID, int] = {}
+    archived: set[UUID] = set()
     if options:
         rows = conn.execute(
-            "select option_id, price_delta, group_id, max_select"
+            "select option_id, price_delta, group_id, max_select, is_active"
             " from app.pos_push_option_prices(%s, %s)",
             (device_id, options),
         ).fetchall()
-        for option_id, delta, group_id, max_select in rows:
+        for option_id, delta, group_id, max_select, is_active in rows:
             deltas[option_id] = delta
             option_groups[option_id] = group_id
             group_max[group_id] = max_select
+            if not is_active:
+                archived.add(option_id)
     return MenuPrices(
         price_on=lambda item, day: prices.get((item, day)),
         open_price=frozenset(open_price),
@@ -87,4 +94,6 @@ def load(
         option_groups=option_groups,
         group_max=group_max,
         item_groups=item_groups,
+        archived_options=frozenset(archived),
+        tax_rate_on=lambda item, day: rates.get((item, day)),
     )

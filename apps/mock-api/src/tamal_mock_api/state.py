@@ -163,14 +163,17 @@ class PosState:
 
     def menu_prices(self) -> MenuPrices:
         """What `price_changed` compares a pushed line with (#310). The demo has one price per
-        item for every day, the one the menu shows now."""
+        item for every day, the one the menu shows now, with its tax rate (#462)."""
         items = self.menu_items()
         prices = {m.id: m.price for m in items}
+        rates = {m.id: m.tax_rate for m in items}
         groups = demo.MODIFIER_GROUPS
         return MenuPrices(
             price_on=lambda item, _day: prices.get(item),
             open_price=frozenset(m.id for m in items if m.open_price),
             by_weight=frozenset(m.id for m in items if m.sold_by_weight),
+            archived_options=frozenset(o.id for g in groups for o in g.options if not o.is_active),
+            tax_rate_on=lambda item, _day: rates.get(item),
             option_deltas={o.id: o.price_delta for g in groups for o in g.options},
             option_groups={o.id: g.id for g in groups for o in g.options},
             group_max={g.id: g.max_select for g in groups},

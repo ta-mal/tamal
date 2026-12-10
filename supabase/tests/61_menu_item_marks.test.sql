@@ -120,6 +120,36 @@ select results_eq(
            ('17000000-0000-7000-8000-000000001462', false, true)$$,
   'the push reads whether each item is sold by weight');
 
+-- Its tax rate that day, as the snapshot gives it: the price row's, else the tenant's default, else 0.16
+insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, tax_rate, effective_from, effective_to) values
+  (:TA, :A1, :FISH, 30000, 0.08, '2027-01-01', '2027-01-31'),
+  (:TA, :A1, :FISH, 31000, null, '2027-02-01', null);
+select results_eq(
+  $$select on_day::text, tax_rate
+    from app.pos_push_menu_prices('d1d1d1d1-0000-7000-8000-000000000462',
+           array['17000000-0000-7000-8000-000000000462']::uuid[], array['2027-01-15', '2027-02-15']::date[])
+    order by 1$$,
+  $$values ('2027-01-15', 0.08::numeric), ('2027-02-15', 0.16::numeric)$$,
+  'the price row''s tax rate, else 0.16 when the tenant saved none');
+update public.tenant set settings = coalesce(settings, '{}') || '{"default_tax_rate": "0.08"}' where id = :TA;
+select is((select tax_rate from app.pos_push_menu_prices('d1d1d1d1-0000-7000-8000-000000000462',
+             array['17000000-0000-7000-8000-000000000462']::uuid[], array['2027-02-15']::date[])),
+          0.08::numeric, 'else the tenant''s default (a border-zone restaurant)');
+
+-- Whether each option is archived (an expired promo): still read, with its price
+insert into public.modifier_group (tenant_id, id, name) values (:TA, '0b000000-0000-7000-8000-000000000462', 'Promos');
+insert into public.modifier_option (tenant_id, id, group_id, name, price_delta, is_active) values
+  (:TA, '0c000000-0000-7000-8000-000000000462', '0b000000-0000-7000-8000-000000000462', 'Promo -50', -5000, false),
+  (:TA, '0c000000-0000-7000-8000-000000001462', '0b000000-0000-7000-8000-000000000462', 'Queso', 1500, true);
+select results_eq(
+  $$select option_id::text, price_delta, is_active
+    from app.pos_push_option_prices('d1d1d1d1-0000-7000-8000-000000000462',
+      array['0c000000-0000-7000-8000-000000000462', '0c000000-0000-7000-8000-000000001462']::uuid[])
+    order by 1$$,
+  $$values ('0c000000-0000-7000-8000-000000000462', -5000::bigint, false),
+           ('0c000000-0000-7000-8000-000000001462', 1500::bigint, true)$$,
+  'an archived option is read with its price and says it is archived');
+
 -- Who may run what -----------------------------------------------------------------------------------
 select ok(has_function_privilege('authenticated', 'app.set_menu_item_marks(uuid, boolean, boolean, int)', 'execute')
           and not has_function_privilege('anon', 'app.set_menu_item_marks(uuid, boolean, boolean, int)', 'execute')
@@ -132,6 +162,10 @@ select ok(has_function_privilege('service_role', 'app.pos_push_menu_prices(uuid,
           and not has_function_privilege('authenticated', 'app.pos_push_menu_prices(uuid, uuid[], date[])', 'execute')
           and not has_function_privilege('anon', 'app.pos_push_menu_prices(uuid, uuid[], date[])', 'execute'),
           'only the backend reads the menu prices');
+select ok(has_function_privilege('service_role', 'app.pos_push_option_prices(uuid, uuid[])', 'execute')
+          and not has_function_privilege('authenticated', 'app.pos_push_option_prices(uuid, uuid[])', 'execute')
+          and not has_function_privilege('anon', 'app.pos_push_option_prices(uuid, uuid[])', 'execute'),
+          'only the backend reads the option prices');
 
 select * from finish();
 rollback;

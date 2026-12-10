@@ -10,6 +10,7 @@ marked open price, at whatever the kitchen says today.
 
 import datetime as dt
 from collections.abc import Iterator
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import psycopg
@@ -141,6 +142,32 @@ def test_a_fraction_of_an_item_not_sold_by_weight_is_still_held(review: Review, 
     order = _rung(menu, PLATE, by=menu.person("waiter"), qty="0.35")
     assert PRICE in menu.push(menu.devices[-1], orders=[order]).results[0].flags
     assert gap(menu, order.id) == "held: price_changed"
+
+
+def test_a_line_at_another_tax_rate_is_held(review: Review, menu: Rig) -> None:
+    """#462: the plate at its price but with 8 % IVA on a 16 % menu skews the IVA split."""
+    order = _rung(menu, PLATE, by=menu.person("waiter"))
+    eight = edited(
+        order, lines=[x.model_copy(update={"tax_rate": Decimal("0.08")}) for x in order.lines]
+    )
+    assert PRICE in menu.push(menu.devices[-1], orders=[eight]).results[0].flags
+    assert gap(menu, order.id) == "held: price_changed"
+
+
+def test_an_archived_option_on_a_new_line_is_held(
+    review: Review, menu: Rig, extras: tuple[UUID, UUID, UUID, UUID], db_url: str
+) -> None:
+    """#462: "Queso" archived (an expired promo would be the same) is no longer sold."""
+    group, cheese, _, _ = extras
+    with psycopg.connect(db_url) as admin:
+        admin.execute("set session_replication_role = replica")
+        admin.execute(
+            "update public.modifier_option set is_active = false where id = %s", (cheese,)
+        )
+    order = _rung(menu, PLATE, by=menu.person("waiter"))
+    taken = p.LineModifier(group_id=group, option_id=cheese, name="Queso", price_delta=1500)
+    order = edited(order, lines=[x.model_copy(update={"modifiers": [taken]}) for x in order.lines])
+    assert PRICE in menu.push(menu.devices[-1], orders=[order]).results[0].flags
 
 
 def test_a_line_priced_off_its_days_menu_is_held(review: Review, menu: Rig) -> None:
@@ -281,6 +308,8 @@ def test_the_push_reads_the_price_of_the_orders_day_and_the_mark(
     assert prices.price_on(rig.item, DAY + dt.timedelta(days=1)) is None  # not asked
     assert rig.item not in prices.open_price
     assert rig.item not in prices.by_weight
+    assert prices.tax_rate_on is not None and prices.tax_rate_on(rig.item, DAY) == Decimal("0.16")
+    assert cheese not in prices.archived_options
     assert set(prices.item_groups[rig.item]) == {group}
     assert (prices.option_deltas[cheese], prices.option_groups[cheese]) == (1500, group)
     assert prices.group_max[group] == 1  # the group's max_select (the column's default)

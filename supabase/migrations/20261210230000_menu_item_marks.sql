@@ -7,7 +7,10 @@
 -- 1. `menu_item.sold_by_weight` (proposed, the recommended default; ERMO had not answered): the item's
 --    price is per kilo, a POS line of it may have any quantity, and its price per kilo is still
 --    checked (tamal_pos_core.prices).
--- 2. app.pos_push_menu_prices also says whether each item is sold by weight.
+-- 2. app.pos_push_menu_prices also says whether each item is sold by weight and its tax rate that day
+--    (the snapshot's: the price row's, else the tenant's default), and app.pos_push_option_prices
+--    whether each option is archived: a new line at another tax rate, or with an archived option,
+--    raises `price_changed` (proposed by ERMO's agent, #462 items 4 and 5).
 -- 3. app.set_menu_item_marks: the real API's `PATCH /v1/menu/items/{id}` sets the two marks. A
 --    back-office write on an account session: an owner, admin or manager (`catalog.write`), never a
 --    PIN session and never the WhatsApp agent's tools (any agent tool for it goes through
@@ -19,29 +22,33 @@ comment on column public.menu_item.sold_by_weight is
   'Se vende por peso (#462): price per kilo, a POS line of any quantity; its price is still checked.';
 
 -- 2. What the push compares with -------------------------------------------------------------------------
--- As 20261210200000_pos_price_changed_hold.sql part 3, plus `is_by_weight`. The return type changes,
--- so the function is dropped and made again with the same grants.
+-- As 20261210200000_pos_price_changed_hold.sql part 3, plus `is_by_weight` and `tax_rate` (with the
+-- rule of mermia_api.pos.documents: the price row's rate, else the tenant's default, else 0.16). The
+-- return types change, so the functions are dropped and made again with the same grants.
 drop function app.pos_push_menu_prices(uuid, uuid[], date[]);
 create function app.pos_push_menu_prices(p_device_id uuid, p_menu_items uuid[], p_days date[])
 returns table (item_id uuid, on_day date, is_open boolean, price_gross bigint, group_ids uuid[],
-               is_by_weight boolean)
+               is_by_weight boolean, tax_rate numeric)
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
   t uuid;
   loc uuid;
+  tenant_rate numeric;
 begin
   select d.tenant_id, d.location_id into t, loc from app.pos_push_device(p_device_id) d;
+  select coalesce((tn.settings ->> 'default_tax_rate')::numeric, 0.16) into tenant_rate
+  from public.tenant tn where tn.id = t;
   return query
     select i.id, x.day, i.open_price, pr.amount::bigint,
            array(select g.id from public.menu_item_modifier_group mg
                  join public.modifier_group g on g.tenant_id = mg.tenant_id and g.id = mg.group_id
                  where mg.tenant_id = t and mg.menu_item_id = i.id and g.is_active),
-           i.sold_by_weight
+           i.sold_by_weight, coalesce(pr.rate, tenant_rate)
     from public.menu_item i
     cross join unnest(p_days) x(day)
     left join lateral (
-      select p.price_gross as amount from public.menu_item_price p
+      select p.price_gross as amount, p.tax_rate as rate from public.menu_item_price p
       where p.tenant_id = t and p.location_id = loc and p.menu_item_id = i.id
         and p.effective_from <= x.day and (p.effective_to is null or p.effective_to >= x.day)
       order by p.effective_from desc, p.id desc limit 1
@@ -50,8 +57,31 @@ begin
       and (i.location_id is null or i.location_id = loc);
 end
 $$;
-revoke all on function app.pos_push_menu_prices(uuid, uuid[], date[]) from public, anon, authenticated;
-grant execute on function app.pos_push_menu_prices(uuid, uuid[], date[]) to service_role;
+
+-- As 20261210200000_pos_price_changed_hold.sql part 3, plus `is_active`: archived options are still
+-- read (an option keeps its price), and the push holds a new line that takes one.
+drop function app.pos_push_option_prices(uuid, uuid[]);
+create function app.pos_push_option_prices(p_device_id uuid, p_options uuid[])
+returns table (option_id uuid, price_delta bigint, group_id uuid, max_select int, is_active boolean)
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  t uuid;
+begin
+  select d.tenant_id into t from app.pos_push_device(p_device_id) d;
+  return query
+    select o.id, o.price_delta::bigint, o.group_id, g.max_select, o.is_active from public.modifier_option o
+    join public.modifier_group g on g.tenant_id = o.tenant_id and g.id = o.group_id
+    where o.tenant_id = t and o.id = any (p_options);
+end
+$$;
+
+revoke all on function
+  app.pos_push_menu_prices(uuid, uuid[], date[]), app.pos_push_option_prices(uuid, uuid[])
+  from public, anon, authenticated;
+grant execute on function
+  app.pos_push_menu_prices(uuid, uuid[], date[]), app.pos_push_option_prices(uuid, uuid[])
+  to service_role;
 
 -- 3. The write -----------------------------------------------------------------------------------------
 -- The account of the request's claims (app.api_caller), on an account session, with catalog.write both

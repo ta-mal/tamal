@@ -15,7 +15,10 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
 - one of its options is not the catalog's: another `price_delta`, an option the catalog does not
   have, of another group than the line says, or of a group the item does not offer; or an option
   that takes money off (`price_delta` below 0) is taken more than once (however it is listed), or
-  more money-off options of a group than its `max_select`.
+  more money-off options of a group than its `max_select`; or one of its options is archived
+  (#462, proposed: an expired promo, as an archived item);
+- its `tax_rate` is not the menu's on that date (#462, proposed: the rate the snapshot gives, the
+  price row's or the tenant's default), when the caller passes one.
 A line of an item marked "open price" (market fish, the daily special) never is. A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
@@ -33,10 +36,15 @@ def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
         return True
     if line.qty != line.qty.to_integral_value() and line.menu_item_id not in prices.by_weight:
         return True
+    if prices.tax_rate_on is not None and line.tax_rate != prices.tax_rate_on(
+        line.menu_item_id, order.business_date
+    ):
+        return True
     offered = prices.item_groups.get(line.menu_item_id, ())
     for m in line.modifiers:
         if (
-            prices.option_deltas.get(m.option_id) != m.price_delta
+            m.option_id in prices.archived_options
+            or prices.option_deltas.get(m.option_id) != m.price_delta
             or prices.option_groups.get(m.option_id) != m.group_id
             or m.group_id not in offered
         ):
