@@ -14,7 +14,8 @@
 --
 -- Existing ended orders get the earliest created_at of their closed or cancelled events (those
 -- already count as known by then, so nothing they show changes). One ended before this migration
--- with no such event keeps null, also through later writes: its receipt is unknown, and a guess
+-- with no such event keeps null through writes that keep its end (a reopen that clears it, then
+-- a new end, is stamped then, which is when that end was first stored): its receipt is unknown, and a guess
 -- (its last write) could list a false row in a past report; it reads as before #466 (never listed
 -- by its columns alone).
 
