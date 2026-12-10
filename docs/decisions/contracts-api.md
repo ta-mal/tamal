@@ -24,6 +24,7 @@ Status (2026-12-10): contract v0.25.1 (text only: a table merge's copies of line
 - 2026-12-08: contract v0.13.0 with the TM-416 PR (branch `TM-416-review-nits`, issues #417 and #418, migration `20261210140000_pos_shift_reason_by.sql`): `ShiftResolution.reason_by` (additive, default null; set by the server) and the `after_close` ranking text (an order's counted cash goes to its latest row of each kind). Proposed, not reviewed by ERMO.
 - 2026-12-08: contract v0.12.0 with the TM-384 PR (branch `TM-384-contract-followups`, issues #384 and #368, migration `20261210100000_pos_shift_clear_repick.sql`): `ShiftReport.stray_payments_omitted`, `after_close_omitted` and `paid_into_closed_omitted` (defaults 0) and `maxItems` 50 on the three lists (`SHIFT_REPORT_LIST_MAX`); `ShiftResolution.reason` is kept when a later clearance keeps a value it justified; section 5.9 and the OpenAPI descriptions say who may as ERMO decided on 2026-12-08 (`ownerdate`, `warn`), no longer "subject to ERMO decision". Additive. Proposed: `pos-sync.md`, 2026-12-08 "A shift report lists at most 50 rows of each list" and "Keeping what stands on a held shift needs no new reason".
 - 2026-12-08: contract v0.11.0 with TM-394 and TM-395 (branch `TM-394-recount-pending`): `LocationCutover.recounting_from`, `recounting_to` and `recounting_es` (a location's start date says which days are still being re-counted after a move; additive, with defaults) and `ErrorCode.too_many_orders` deprecated (never answered since #314; removal: the next breaking change). Proposed: `pos-sync.md`, 2026-12-08 "The sales readers and the start date say which days are being re-counted". The real `GET` and `PUT /v1/sales/cutovers` fill the three fields (after v0.10.2, #349).
+- 2026-12-10: local Supabase and CI sign user tokens with an ES256 key (#451, on main with the TM-451 PR; ERMO, entry 2026-12-10 "Local Supabase and CI sign user tokens with an ES256 key"): run `scripts/setup_local_signing_key.sh` once per clone or worktree, then `supabase stop && supabase start`. This closes the signing-key part of #151.
 - Done: `GET /v1/health` (#306): no token, no database call, never `426`; `/health` stays for Render. Open: PIN sessions in `/me` (#141); local and CI ES256 signing key, pool and Render settings (#151, which replaces the POS connection cap with the pool); the conformance test (#150).
 - Waiting on: the contract-PR approval rule (`process.md`, "Does the merge rule cover PRs that change contracts?").
 
@@ -42,6 +43,14 @@ Status (2026-12-10): contract v0.25.1 (text only: a table merge's copies of line
 - The mock's snapshot sends `ModifierOption.ingredient_effects` (recipe quantities); the real server sends `[]`, because recipe quantities are costing data a POS role may not read. No app code reads the field today, and it defaults to `[]`, so nothing breaks yet. Options: (a) the real server sends them, matching the mock (decide whether a POS role may see recipe quantities); (b) the mock drops them and the contract says a device never gets them (a contract change: both devs approve). Decides: ERMO, then both devs for the contract. Found in the build of this PR (branch `TM-161-pos-routes`).
 
 ## Decisions
+
+### 2026-12-10 · Local Supabase and CI sign user tokens with an ES256 key, Supabase's way
+
+- Status: active
+- Decided by: ERMO (in chat, recorded by his agent), 2026-12-10, over "API accepts both locally" (HS256 too) and "leave it"; announced on issue #451
+- Why: the API checks account sessions only against the JWKS and only with ES256 or RS256 (2026-12-06 entry below), but local Supabase signed with the shared HS256 secret, so a real local login could not call the local API. Supabase documents a signing-key file for this (`supabase gen signing-key`, `[auth] signing_keys_path`).
+- What it means: each developer runs `scripts/setup_local_signing_key.sh` once per clone or worktree, then `supabase stop && supabase start`. The key file `supabase/signing_keys.json` is gitignored, never committed and never imported into a hosted project; the script refuses to write it where git would see it and never replaces one without `--force`. CI makes a throwaway key per run before `supabase start`. The REST exposure tests sign with that key (`MERMIA_SIGNING_KEYS_FILE`) and no longer read `MERMIA_JWT_SECRET`. The API's accepted algorithms do not change.
+- Links: issue #451 (parent #151), `scripts/setup_local_signing_key.sh`, `supabase/config.toml`, `.github/workflows/ci.yml`
 
 ### 2026-12-10 · A manager can rename a device (contract v0.25.0)
 

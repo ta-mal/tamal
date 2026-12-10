@@ -1,23 +1,24 @@
 """Exposure through PostgREST and GraphQL against the local Supabase stack (spec 7.2.5).
 
-Needs MERMIA_DB_URL (to insert and remove fixtures) and MERMIA_API_URL, MERMIA_JWT_SECRET and
-MERMIA_API_KEY (the local values printed by `supabase status -o env`). Local stack only: the
-JWT secret is a published demo value. Nothing here touches a remote database.
+Needs MERMIA_DB_URL (to insert and remove fixtures), MERMIA_API_URL and MERMIA_API_KEY (the local
+values printed by `supabase status -o env`) and MERMIA_SIGNING_KEYS_FILE (the local ES256 key file
+from scripts/setup_local_signing_key.sh, which the stack signs session tokens with; TM-451). Local
+stack only: the key is a throwaway test key. Nothing here touches a remote database.
 """
 
-import base64
-import hashlib
-import hmac
 import json
 import os
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
+from functools import cache
 from typing import Any
 
+import jwt
 import psycopg
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
 
 pytestmark = [pytest.mark.rest, pytest.mark.db]
 
@@ -43,16 +44,24 @@ def env(name: str) -> str:
     return value
 
 
-def b64(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+@cache
+def local_key() -> tuple[Any, str]:
+    """The stack's ES256 private key and its `kid`, from the file `signing_keys_path` names."""
+    path = env("MERMIA_SIGNING_KEYS_FILE")
+    with open(path, encoding="utf-8") as file:
+        jwk = json.load(file)[0]
+    if jwk.get("alg") != "ES256":
+        pytest.fail(f"{path} does not hold an ES256 key first")
+    return jwt.PyJWK(jwk).key, jwk["kid"]
 
 
-def mint(claims: dict[str, Any], secret: str | None = None) -> str:
-    secret = secret or env("MERMIA_JWT_SECRET")
-    head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    body = b64(json.dumps({"exp": int(time.time()) + 300, **claims}).encode())
-    sig = hmac.new(secret.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest()
-    return f"{head}.{body}.{b64(sig)}"
+def mint(claims: dict[str, Any], key: Any = None, algorithm: str = "ES256") -> str:
+    """A token as Supabase Auth signs it; `key` signs with another key (a forgery)."""
+    local, kid = local_key()
+    payload = {"exp": int(time.time()) + 300, **claims}
+    return jwt.encode(
+        payload, local if key is None else key, algorithm=algorithm, headers={"kid": kid}
+    )
 
 
 def token(
@@ -182,10 +191,13 @@ def fixtures() -> Iterator[None]:
 
 
 def test_forged_and_expired_tokens_are_rejected(fixtures: None) -> None:
-    forged = mint({"role": "authenticated", "tenant_id": TA, "location_ids": None}, "x" * 40)
-    assert call("location?select=name", forged)[0] == 401
-    expired = mint({"role": "authenticated", "tenant_id": TA, "location_ids": None, "exp": 1})
-    assert call("location?select=name", expired)[0] == 401
+    claims = {"role": "authenticated", "tenant_id": TA, "location_ids": None}
+    # positive control: the stack accepts a token signed with its own ES256 key
+    assert call("location?select=name", mint(claims))[0] == 200
+    other_key = ec.generate_private_key(ec.SECP256R1())  # same kid, another key
+    assert call("location?select=name", mint(claims, other_key))[0] == 401
+    assert call("location?select=name", mint(claims, "x" * 40, "HS256"))[0] == 401
+    assert call("location?select=name", mint({**claims, "exp": 1}))[0] == 401
 
 
 @pytest.mark.parametrize("table", X_TABLES)
