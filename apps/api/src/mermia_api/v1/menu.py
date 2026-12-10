@@ -147,6 +147,7 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate, s: UserSession) -> c.Menu
         raise _refused(s, id, event)
     _null_fields(body)
     if marks_only:  # #462: it writes the audit row `menu_item.marked` itself on a change
+        # TODO: #488 check a location_id sent with the marks alone (422 like the other bodies).
         sql = "select outcome, version from app.set_menu_item_marks(%s, %s, %s, %s, %s)"
         args: tuple[Any, ...] = (id, body.open_price, body.sold_by_weight, body.version)
     else:  # #463: one audit row `menu_item.updated` with what changed
