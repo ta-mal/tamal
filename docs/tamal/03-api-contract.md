@@ -644,8 +644,11 @@ The details:
    before the shift's `opened_at`: the device's clock was reset, and "the earliest stands"
    would let it replace every real fact. "Before" allows the 5 minutes of the `clock_skew`
    flag (section 5.2), and the subject's date is the one the server stored. When the server already
-   holds a void, reversal or close for that line, payment or shift, the pushed one is left
-   out; when it holds none, it is kept, so nothing is lost. Either way the server raises
+   holds a void, reversal or close for that line, payment or shift, the pushed one never
+   stands (a close is still recorded in `Shift.received` and holds the shift for a person to
+   pick); when it holds none, it is kept, so nothing is lost. A subject dated in the future
+   (past the server's clock by more than those 5 minutes) is itself a wrong clock: the rule
+   does not apply and the earliest fact stands as before. Either way the server raises
    `clock_skew` on the document, which holds the sale for a person like any flag.
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
