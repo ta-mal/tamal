@@ -126,8 +126,10 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
 }  # fmt: skip
 _CLEAR_ERRORS: dict[int | str, dict[str, Any]] = {
     **_ERRORS,
-    426: {"model": ErrorResponse, "description": "`upgrade_required` (since v0.20.1, #472): "
-          "no `lines_go_to_order_id` and the held merge's lines would go down a merge chain."},
+    426: {"model": ErrorResponse, "description": "The app is too old: update it. Since v0.20.1 "
+          "(#472) also `upgrade_required` when the body has no `lines_go_to_order_id` (an app "
+          "before v0.20) and the held merge's lines would go past `merged_into_order_id`, down "
+          "a merge chain: only an updated app shows where they go. Nothing is approved."},
 }  # fmt: skip
 
 

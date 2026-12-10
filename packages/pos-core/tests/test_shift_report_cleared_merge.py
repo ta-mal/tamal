@@ -1,7 +1,7 @@
 """#472: a cleared merge counts no ticket in the shift report, as in the day's sales.
 
 Table 4 (A) paid 73.00 by card into the shift, then was merged into table 7 (B), where its
-dishes were rung again; B paid the 31.00 left. A manager cleared A: the sales facts count its
+dishes were rung again; B paid its 104.00. A manager cleared A: the sales facts count its
 lines in B and mark A's ticket `voids_only` (#457 item 3), so the day says one ticket. The
 server passes those orders to the report (`voids_only`), and the report says one ticket too,
 while A's 73.00 stays in the card money (`paid_not_in_sales`). Proposed, the recommended
@@ -34,7 +34,7 @@ def _orders() -> list[p.Order]:
     )
     b = order(
         [line(1, 7300, device=2), line(2, 3100, device=2)],
-        payments=[payment(1, 3100, device=2, shift_id=THE_SHIFT.id)],
+        payments=[payment(1, 10400, device=2, shift_id=THE_SHIFT.id)],
         id=B,
         folio="A-0002",
     )
@@ -46,7 +46,7 @@ def test_a_cleared_merge_is_no_ticket_but_its_payment_stays_in_the_money() -> No
     report = _report(THE_SHIFT, orders, voids_only={A})
     assert (report.orders_closed, report.net_sales) == (1, 10400)
     assert report.by_method == [
-        p.MethodTotal(method=p.PaymentMethod.card, count=2, amount=7300 + 3100, tips=0)
+        p.MethodTotal(method=p.PaymentMethod.card, count=2, amount=7300 + 10400, tips=0)
     ]
     assert (report.paid_not_in_sales, report.sales_paid_elsewhere) == (7300, 0)
 

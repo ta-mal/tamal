@@ -90,6 +90,11 @@ def test_an_app_that_cannot_show_a_merge_chain_is_told_to_update() -> None:
         mock_review.UPDATE_APP_ES,
     )
     path = "/v1/sales/review/{order_id}/clear"
+    real_426, contract_426 = (
+        spec["paths"][path]["post"]["responses"]["426"]["description"]
+        for spec in (real_app.openapi(), json.loads(CONTRACT.read_text()))
+    )
+    assert real_426 == contract_426
     for spec in (real_app.openapi(), json.loads(CONTRACT.read_text())):
         assert (
             "lines_go_to_order_id" in spec["paths"][path]["post"]["responses"]["426"]["description"]
