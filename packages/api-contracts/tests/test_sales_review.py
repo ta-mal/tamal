@@ -128,13 +128,15 @@ def test_a_held_merge_says_clearing_moves_the_products_and_the_payment_stays() -
     """#456 (proposed wording): a manager who clears the row must not expect the payment to
     move with the products."""
     text = s.WHY_ES[s.HoldCause.merged_into]
-    assert "productos pasan a la otra cuenta" in text
-    assert "el pago se queda" in text
+    # The products move only when the other order is paid and counted: say so.
+    assert "la otra cuenta ya está cobrada, sus productos pasan a ella" in text
+    assert "el pago se queda aquí" in text
 
 
 def test_a_merged_away_row_says_the_order_keeps_its_payment() -> None:
     text = s.WHY_ES[s.ReviewReason.merged_away]
-    assert "su pago" in text
+    # A merge whose lines never moved has no payment: the line must not promise one.
+    assert "si lo tiene, su pago" in text
     assert "cancelaciones" in text and "Márcala como vista" in text
 
 
