@@ -15,11 +15,11 @@ _OPEN_PRICE = (
     "Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily "
     "special). A POS line of it at any price and quantity is fine; a line of any other item at "
     "another price than the menu's that day raises `price_changed` and holds the sale for "
-    "review. Set by who may change the menu (`catalog.write`), on the real API too since v0.17 "
+    "review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 "
     "(#462)."
 )
 _SOLD_BY_WEIGHT = (
-    "Since v0.17 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its "
+    "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its "
     "quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that "
     "charges something is fine; the line's `price` is still checked against the menu's (another "
     "one, or a weight that charges 0 centavos, raises "

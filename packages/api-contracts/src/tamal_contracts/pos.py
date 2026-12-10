@@ -753,20 +753,52 @@ class AfterClose(Model):
     )
 
 
+class MovedSale(Model):
+    """A sale that changed shift after a shift's count (since v0.17, #383): something the server
+    received after it stored the shift's close (a payment from a tablet that was offline, a shift
+    it did not have yet, or an end from a tablet whose clock is behind) moved it, by the rules of
+    contract 03 section 5.5. A sale counts in one shift only; this row says where it went, or
+    where it came from. No money moves: its payments stay in the drawers that took them."""
+
+    order_id: UUID
+    folio: str
+    amount: NonNegativeCents = Field(
+        description="The sale: the order's `totals.total` when it is closed, else 0 (cancelled "
+        "or reopened)."
+    )
+    from_shift_id: UUID | None = Field(
+        description="The shift the sale counted in when the server stored this shift's close: "
+        "this shift, for a sale that left it. Null: it was in no shift's sale then (it ended "
+        "where no shift was open and a payment into this shift came later, or the server had "
+        "no end of it yet: an offline tablet's sale, ended by the close, pushed after it)."
+    )
+    to_shift_id: UUID | None = Field(
+        description="The shift it counts in now: this shift, for a sale that came in. Null: in "
+        "no shift's sale now."
+    )
+    other_cashier_id: UUID | None = Field(
+        default=None,
+        description="Who opened the other shift (`to_shift_id` for a sale that left, "
+        "`from_shift_id` for one that came in); `staff_names` has the name when the server "
+        "knows the person. Null: there is no other shift.",
+    )
+
+
 SHIFT_REPORT_LIST_MAX = 50
 """Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
 list at most this many rows, still in the list's own order; the `*_omitted` count says how many
-more there are. A device sets every row's time and amount, so the rows kept are not the
-earliest. In `after_close` the rows that touch the cash the drawer counted come first (a refund
-of a cash payment in its money; a cancel, reopen or kitchen void of an order with such cash: a
-device can fake those only by adding that cash to the expected cash, which the difference
-shows); then the rest. Within each, the kinds take turns (the biggest `cancelled`, `reopened`,
-`voided`, `refunded`, `paid` and `closed` row, by the counted cash it touches, else its
-`amount`; then the second biggest of each, and so on); an order gives its counted cash only to
-its latest `cancelled`, `reopened` and `voided` row (v0.13, #418). In the other two lists the
-biggest amounts (`amount`, plus `tip` for a stray). Ties go to the earliest. A tablet that keeps
-pushing payments into a closed shift, or into no shift of the location, grows the counts, not
-the answer nor the printed receipt. Every number of the report still counts every payment."""
+more there are. Since v0.17 (#383) `moved_sales` too, the biggest `amount` first. A device
+sets every row's time and amount, so the rows kept are not the earliest. In `after_close` the
+rows that touch the cash the drawer counted come first (a refund of a cash payment in its
+money; a cancel, reopen or kitchen void of an order with such cash: a device can fake those
+only by adding that cash to the expected cash, which the difference shows); then the rest.
+Within each, the kinds take turns (the biggest `cancelled`, `reopened`, `voided`, `refunded`,
+`paid` and `closed` row, by the counted cash it touches, else its `amount`; then the second
+biggest of each, and so on); an order gives its counted cash only to its latest `cancelled`,
+`reopened` and `voided` row (v0.13, #418). In the other lists the biggest amounts (`amount`,
+plus `tip` for a stray). Ties go to the earliest. A tablet that keeps pushing payments into a
+closed shift, or into no shift of the location, grows the counts, not the answer nor the
+printed receipt. Every number of the report still counts every payment."""
 Omitted = Annotated[int, Field(strict=True, ge=0)]
 
 
@@ -789,8 +821,9 @@ class ShiftReport(Model):
     cashier_name: str
     staff_names: dict[UUID, Name] = Field(
         description="The name of every staff id in this report: who opened and who closed "
-        "the shift, who recorded and who authorized each cash movement. An id the server "
-        "does not know is left out."
+        "the shift, who recorded and who authorized each cash movement, and (since v0.17) "
+        "each `moved_sales` row's `other_cashier_id`. An id the server does not know is left "
+        "out."
     )
     orders_closed: int
     orders_cancelled: int
@@ -880,4 +913,20 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.12 (#384): how many such payments beyond the 50 listed are left "
         "out of `paid_into_closed`. Every number above still counts them.",
+    )
+    moved_sales: list[MovedSale] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.17 (#383): of a closed shift, the sales that changed shift after "
+        "the server stored its close, by when the order first ended: one that counted here and "
+        "now counts in another shift (`to_shift_id`), and one that counted in another shift and "
+        "now counts here (`from_shift_id`). The numbers above count each sale where it is now; "
+        "no money moved. Empty while the shift is open, and in a tablet's own sum (it knows "
+        "nothing received after the count). At most 50, the biggest `amount`, then the "
+        "earliest; `moved_sales_omitted` counts the rest.",
+    )
+    moved_sales_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.17 (#383): how many moved sales beyond the 50 listed are left "
+        "out of `moved_sales`.",
     )

@@ -1,4 +1,4 @@
--- #462. Layer: integrity, access and push reads (supabase/migrations/20261210230000_menu_item_marks.sql).
+-- #462. Layer: integrity, access and push reads (supabase/migrations/20261210235900_menu_item_marks.sql).
 -- A menu item can be marked sold by weight, and the push reads the mark. app.set_menu_item_marks: an
 -- account with catalog.write (its membership, not only its claims), never a PIN session, changes the
 -- price-check marks of a menu item of its tenant in its scope; an item of every location needs a scope

@@ -1,10 +1,12 @@
-# 03 - Tamal API contract (v0.17)
+# 03 - Tamal API contract (v0.18)
 
-Date: 2026-12-02. Status: **proposed, v0.17.0** (`API_VERSION` 0.17.0; v0.17.0, 2026-12-10, #462: a
+Date: 2026-12-02. Status: **proposed, v0.18.0** (`API_VERSION` 0.18.0; v0.18.0, 2026-12-10, #462: a
 menu item can be marked `sold_by_weight` (any quantity, its price per kilo still checked), a new line
 with an archived option or another tax rate than the menu's raises `price_changed`, and the real
 API's `PATCH /v1/menu/items/{id}` sets `open_price` and `sold_by_weight`, sections 3 and 5.1;
-v0.16.0, 2026-12-10, #310:
+v0.17.0, 2026-12-10, #383: a closed shift's report lists the sales that moved to another shift, or
+came in, after its count (`ShiftReport.moved_sales`, `moved_sales_omitted`, `MovedSale`), section
+5.5 rule 8 and section 8; v0.16.0, 2026-12-10, #310:
 a live order line, or one of its options, at another price than the menu's on the order's business
 date raises the flag `price_changed`, which holds the sale (`HoldCause.price_changed`), and a menu
 item can be marked `open_price`, sections 5.1 and 5.9; v0.15.0, 2026-12-09: the
@@ -261,7 +263,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/menu/items` | List menu items | `catalog.read` |
 | POST | `/v1/menu/items` | Create a menu item | `catalog.write` |
 | GET | `/v1/menu/items/{id}` | Read a menu item | `catalog.read` |
-| PATCH | `/v1/menu/items/{id}` | Update a menu item (real API since v0.17: `open_price` and `sold_by_weight` only, see below) | `catalog.write` |
+| PATCH | `/v1/menu/items/{id}` | Update a menu item (real API since v0.18: `open_price` and `sold_by_weight` only, see below) | `catalog.write` |
 | DELETE | `/v1/menu/items/{id}` | Archive a menu item | `catalog.write` |
 | GET | `/v1/menu/modifier-groups` | List modifier groups | `catalog.read` |
 | POST | `/v1/menu/modifier-groups` | Create a modifier group | `catalog.write` |
@@ -269,7 +271,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | PATCH | `/v1/menu/modifier-groups/{id}` | Update a modifier group | `catalog.write` |
 | DELETE | `/v1/menu/modifier-groups/{id}` | Archive a modifier group | `catalog.write` |
 
-The real API's `PATCH /v1/menu/items/{id}` (since v0.17, #462; the rest of the menu routes: #463)
+The real API's `PATCH /v1/menu/items/{id}` (since v0.18, #462; the rest of the menu routes: #463)
 takes `MenuItemUpdate` and answers `MenuItem`, as the mock, on an account session (never a PIN
 session). It changes only `open_price` and `sold_by_weight`; a body that sets any other field (but
 `version` and `location_id`) answers `422 validation_error` and changes nothing. An item every
@@ -734,7 +736,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.17 also another tax rate, or an archived option). It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option). It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -781,13 +783,13 @@ does not make the other one go away. Exactly when each one is raised:
   superseded ones too) whose `price` is not the menu price in effect at the location on the
   order's `business_date` (the `menu_item_price` row the snapshot would read that day; for a new
   order, the date the server works out), or there is no such price; or whose `qty` has a
-  fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.17: its `price` is per
+  fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
   kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
   centavos at a price above 0 is held); or whose `tax_rate` is not the menu's that date (since
-  v0.17: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
+  v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
   new default puts every menu item in the devices' next pull); or one of whose `modifiers` is off the catalog:
   another `price_delta` or `group_id` than the option's, an option the catalog does not have or
-  has archived (since v0.17), a group the item does not offer, an option with a negative
+  has archived (since v0.18), a group the item does not offer, an option with a negative
   `price_delta` taken more than once (in one entry or several), or more such options of a group
   than its `max_select`. Higher or lower, any difference. A line of an item marked
   `MenuItem.open_price` ("precio abierto": market fish, the daily special) never raises it; a
@@ -800,7 +802,7 @@ does not make the other one go away. Exactly when each one is raised:
   only for open-price items. Proposed by the agent, not decided by ERMO: options and fractional
   quantities count, discounts are not price changes, a day with no menu price is held, the
   sold-by-weight mark, archived options and the tax rate (#462), and `catalog.write` (owner,
-  admin, manager) sets the marks (on the real API since v0.17, section 3).
+  admin, manager) sets the marks (on the real API since v0.18, section 3).
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
   time zone and its cutoff. The server's date is stored.
 - `shift_closed`: a payment or a cash movement the server did not have, for a shift that
@@ -1074,14 +1076,47 @@ that took it:
    `after_close_omitted` and `paid_into_closed_omitted` count the rows left out (0 when none
    are). Every number of the report still counts every payment, listed or not. A tablet that
    prints its own report applies the same cap and says how many rows it left out.
+8. **A sale that moved after the count** (since v0.17, #383 cases 2 and 3; ERMO's decision of
+   2026-12-10, "Show a moved line"). Documents reach the server in any order, so a fact it
+   stores after a shift's close can move a sale the shift counted: a payment from a tablet that
+   was offline (the order had none, so rule 2 sent it to the shift open where it ended; now
+   rule 1 decides), a shift the server did not have (a payment into it read as a stray, rule 5,
+   and decides once the shift arrives), or an end from a tablet whose clock is behind (it
+   becomes the first end, rule 0, so another shift may be open then). The sale moves to the
+   shift the rules give, and the counted shift's report lists it in `moved_sales`: what the
+   server had when it first stored the shift's close, against what it has now. A row is a sale
+   that counted in this shift then and in another shift, or none, now (`to_shift_id`), or one
+   that counted in another shift, or none, then and here now (`from_shift_id`; none: it ended
+   where no shift was open and a payment into this shift came later, or the server had no end
+   of it at the count); `other_cashier_id` is who opened the other shift, named in
+   `staff_names`. A sale the server had no end of at the count was in no report then: it is
+   listed only when it counts here now and first ended by the close (an offline tablet's sale
+   pushed after the count); one that first ended after the close is `after_close`'s `closed`
+   or `cancelled` instead, and one that counts elsewhere never left this shift. `amount` is
+   the order's `totals.total` when
+   it is closed, else 0. The numbers above count the sale where it is now; no money moves (its
+   payments stay in the drawers that took them, rule 3), so the counted cash and the
+   difference never change. A printed or shown report says each row in Spanish, with its
+   folio (wording proposed, not yet approved): "Venta de $50 movida al turno de Beto" (it
+   left), "Venta de $50 movida desde el turno de Beto" (it came in), "Venta de $50 movida:
+   ya no cuenta en ningún turno" (no shift now), "Venta de $50 movida a este turno" (came in
+   from no shift). Only an order with a `closed` or `cancelled` event is listed (an end that
+   is only `closed_at` or `cancelled_at` says nothing of when the server got it). The list is
+   empty while the shift is open, and in a tablet's own sum, which has nothing the server
+   received after the count. At most 50 rows (rule 7), the biggest `amount` first, then the
+   earliest, listed by when each order first ended; `moved_sales_omitted` counts the rest.
+   The server takes "when it first stored" from its database clock: `pos_shift.close_received_at`
+   for the close, and `created_at` of each payment, order event and shift.
 
 **A closed shift's report is what its cashier counted.** It does not change when another
 shift closes, reopens or refunds an order it took a partial payment for: that sale was never
 its own (rule 0), and its money stays as counted (rule 3). An order whose sale is its own may
 still be reopened and changed later: the sale stays in it and follows the order, as the sales
 facts do (`docs/decisions/pos-sync.md`, open question "A late void or reversal changes a past
-day's sales"), and `after_close` says so; it never changes silently, but for the two known
-limits of section 8 (#383, "A sale can still move silently"). An order that first
+day's sales"), and `after_close` says so. A sale that moves to another shift after the count
+(a payment, a shift or an end the server got later) is listed in `moved_sales` (rule 8, since
+v0.17), so it never changes silently, but for the limits of section 8 ("A sale that moves
+after the count"). An order that first
 ended unpaid (cancelled, or a whole courtesy) and is reopened and paid in another shift keeps
 its sale here and its cash in the drawer that took it (rules 1 and 3). Where a refund's cash
 left is not known: a reversal names no shift (section 8). A payment that names it and was
@@ -1469,8 +1504,11 @@ every POS sale of the location is one.
 `POST /v1/sales/review/{order_id}/clear` with `{"change_seq": n}` approves the order as the
 person saw it and counts its sales as the order is now. If the order changed since the list
 showed it, the answer is `409 version_conflict` and nothing is approved: show it again. The
-order's next flagged change is held again. `POST .../acknowledge` does the same for a
-`merged_away` row: the list leaves it out until the order changes again, and no sale changes.
+order's next flagged change is held again; since #317 and #465 (server only, no field changed),
+an order cleared only for `merged_into` and `price_changed` stays cleared while its money is as
+cleared (a table move or a note keeps it). `POST .../acknowledge` does the same for a
+`merged_away` row: the list leaves it out until the order's money or the row changes again
+(#460), and no sale changes.
 Both answer `SalesReviewResult` (`outcome`, and `still_listed` when the order still has a row,
 for example `payments_differ` after a clearance). Both take an `Idempotency-Key`, so a retry
 after a lost answer gets the first answer instead of `409 not_held`. Both write an audit row,
@@ -1633,15 +1671,22 @@ way.
   payment's shift points. Cash a tablet carried to another register's drawer is not known,
   and that drawer's count shows it. A cash movement into a shift after its close still counts
   in its expected cash, and is not listed.
-- **A sale can still move silently** (#383, open): two cases need a product choice and are
-  left as they are. (2) An end event pushed later with an earlier clock (a second tablet,
-  clock behind, that also ended the order offline) becomes the order's first end; for an
-  order with no payment into a shift of the location, rule 2 may then pick that tablet's
-  shift. (3) A payment into a shift the server has not received yet reads as a stray, so the
-  order goes by rule 2; when the shift arrives, the payment decides it by rule 1. Either way
-  the sale can leave a report after its count, and `after_close` does not list it. No cash or
-  tips move, and the day still counts each sale once. See
-  https://github.com/ta-mal/tamal/issues/383.
+- **A sale that moves after the count** (since v0.17, #383): the report lists it
+  (`moved_sales`, section 5.5 rule 8) by comparing what the server had when it first stored
+  the shift's close with what it has now. Not listed: (a) a move caused only by another
+  shift's close stored after the count (when that close changes which shift was open where an
+  order ended, rule 2), since the report takes every close as it is now; (b) an order whose
+  end is only `closed_at` or `cancelled_at`, with no `closed` or `cancelled` event (and one
+  that had only those at the count and got an end event later reads as not seen at the
+  count: if it counts here now it is listed as coming from no shift); (c) a
+  fact whose push started its transaction before the close's push but wrote after it (the
+  database's `now()` is the transaction's start, so a fraction of a second around the count
+  can read as before it); (d) a shift closed before v0.17, whose close time is an estimate
+  (the API's clock when it arrived, else its last update); (e) a payment's reversal received
+  after the count but stamped before the order's first end, which can change the closing
+  payment (rule 1): the server keeps no time for when a reversal arrived, so the report reads
+  every reversal as known at the count. A tablet's own sum lists no move.
+  No cash or tips move, and the day still counts each sale once.
 - **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
   USB webcam until #319 decides another way.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**

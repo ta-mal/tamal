@@ -1,5 +1,5 @@
 """#462: the back office marks a menu item open price on the real API (`PATCH /v1/menu/items/{id}`,
-contract v0.17), against the database.
+contract v0.18), against the database.
 
 Rodrigo, the owner, marks the fish of the day "precio abierto": `200` with the item as Centro's
 devices see it (its price there, the mark on, the version up), one audit row `menu_item.marked`,

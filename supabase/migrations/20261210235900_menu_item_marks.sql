@@ -1,4 +1,4 @@
--- #462: the leftovers of #310's price-change hold (contract v0.17).
+-- #462: the leftovers of #310's price-change hold (contract v0.18).
 --
 -- #310 (20261210200000_pos_price_changed_hold.sql) added the "open price" mark, but only the mock had
 -- a route to set it, and an item sold by the kilo (a fractional quantity) was held every time unless
