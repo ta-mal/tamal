@@ -87,6 +87,7 @@ UNKNOWN_CASHIER = "?"
 def counts_as_ticket(order: Order) -> bool:
     """False for an order merged into another with no line that counts and no live payment: it
     stays only for its voids (#337). Any other order of a shift is a ticket."""
+    # TODO: #472 a cleared merge that kept a payment is a ticket here but not in the day's sales
     if order.merged_into_order_id is None:
         return True
     lines = any(line.void is None and line.superseded_by is None for line in order.lines)

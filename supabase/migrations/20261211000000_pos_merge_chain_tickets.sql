@@ -112,6 +112,7 @@ begin
   end if;
   -- Checked: the lines go where the person saw. Not checked (an app before v0.18): it saw only
   -- `merged_into_order_id`, so lines that would go further down a chain are refused too.
+  -- TODO: #472 such an app can never clear a chain: raise min_app_version or say to update.
   if coalesce(p_check_lines, false) then
     if moves_to is distinct from p_lines_to then
       return jsonb_build_object('code', 'changed', 'change_seq', seq);
