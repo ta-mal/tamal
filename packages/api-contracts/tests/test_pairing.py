@@ -223,6 +223,11 @@ def test_the_contract_is_v0_22_1() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 1)
 
 
+def test_the_contract_is_v0_22_2() -> None:
+    """v0.22.2 (#466): moved sales know when an order's end was first stored (text only)."""
+    assert API_VERSION == "0.22.2"
+
+
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
     """#321: the same code and the same `device_id` pair again only with the same secret, so a
     photographed QR and a device id read off an order do not get a second token."""
