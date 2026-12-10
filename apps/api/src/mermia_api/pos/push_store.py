@@ -222,6 +222,10 @@ def load_documents(
     )
 
 
+MERGE_SOURCES_READ = 200
+"""The most orders `app.pos_push_merge_sources` returns (its `limit`)."""
+
+
 def load_merge_sources(conn: Conn, device_id: UUID, orders: Iterable[UUID]) -> dict[UUID, Order]:
     """The stored orders of the device's location merged into one of `orders`
     (`app.pos_push_merge_sources`, #481), by id: their lines may back a table merge's copies.
@@ -232,6 +236,8 @@ def load_merge_sources(conn: Conn, device_id: UUID, orders: Iterable[UUID]) -> d
     rows = conn.execute(
         "select id, document from app.pos_push_merge_sources(%s, %s)", (device_id, ids)
     ).fetchall()
+    if len(rows) >= MERGE_SOURCES_READ:
+        log.warning("pos push: %d orders merged in, the rest back no copy", len(rows))
     found: dict[UUID, Order] = {}
     for doc_id, document in rows:
         try:

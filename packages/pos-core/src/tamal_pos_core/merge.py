@@ -74,7 +74,7 @@ from tamal_pos_core.identity import (
     session_is_proven,
 )
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
-from tamal_pos_core.prices import rung_off_menu
+from tamal_pos_core.prices import days_checked, rung_off_menu
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
     opening_of,
@@ -493,7 +493,10 @@ def merge_order(
     if _unproven(new_acts_of_order(stored, as_sent), ctx):
         flags.add(SyncFlag.identity_unverified)
     # A table merge's copies are checked against the lines they came from, not the menu (#481).
-    copies = copied_lines(stored, merged, merged_in, tolerance=ctx.clock_skew_tolerance)
+    copies = copied_lines(
+        stored, merged, merged_in, days=days_checked(merged, ctx),
+        tolerance=ctx.clock_skew_tolerance,
+    )  # fmt: skip
     rung = merged.model_copy(update={"lines": [x for x in merged.lines if x.id not in copies]})
     if rung_off_menu(stored, rung, ctx):  # on the server's business date (#310)
         flags.add(SyncFlag.price_changed)

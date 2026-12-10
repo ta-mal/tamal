@@ -8,10 +8,11 @@ Tacos cost 110.00 when table 1's order A rang them; the menu now says 120.00. A 
 table 2's order B an hour in: A's line is voided and B gets a copy (times in seconds).
 """
 
+import datetime as dt
 from typing import Any
 from uuid import UUID
 
-from pos_documents import at, event, line, order, uid, void
+from pos_documents import T0, at, event, line, order, uid, void
 from test_flags_price import KNOWS
 
 from tamal_contracts import pos as p
@@ -70,11 +71,12 @@ def test_a_copy_of_a_line_merged_in_is_not_held_but_any_other_line_is() -> None:
     assert _flags([two], merged_in={A_ID: a}) == [SyncFlag.price_changed]
 
 
-def test_only_a_line_the_source_still_had_at_its_merge_backs_a_copy() -> None:
+def test_only_a_line_the_merge_voided_backs_a_copy() -> None:
     copy = _target(_copy(10))
-    assert _flags([copy], merged_in={A_ID: _source(voided_at=None)}) == []
     # voided at the merge, a minute before its event: the merge's own void
     assert _flags([copy], merged_in={A_ID: _source(voided_at=MERGE_T - 60)}) == []
+    # still live in A: it was not moved, so A's sale still has it
+    assert _flags([copy], merged_in={A_ID: _source(voided_at=None)}) == [SyncFlag.price_changed]
     # voided long before the merge (an earlier void, not the merge's own)
     assert _flags([copy], merged_in={A_ID: _source(voided_at=60)}) == [SyncFlag.price_changed]
     # a source held for its own price is no proof of the price
@@ -83,6 +85,49 @@ def test_only_a_line_the_source_still_had_at_its_merge_backs_a_copy() -> None:
     # an order merged into another order backs nothing here
     elsewhere = _source(into=C_ID)
     assert _flags([copy], merged_in={A_ID: elsewhere}) == [SyncFlag.price_changed]
+    # an order the server held closed or cancelled was no table being merged
+    ends: list[dict[str, Any]] = [
+        {"status": p.OrderStatus.closed, "closed_at": at(100)},
+        {"status": p.OrderStatus.cancelled, "cancelled_at": at(100)},
+    ]
+    for ended in ends:
+        assert _flags([copy], merged_in={A_ID: _source(**ended)}) == [SyncFlag.price_changed]
+    # one of another business date: its prices were another day's
+    other_day = _source(business_date=T0.date() - dt.timedelta(days=1))
+    assert _flags([copy], merged_in={A_ID: other_day}) == [SyncFlag.price_changed]
+    # one with no `merged_out` event
+    assert _flags([copy], merged_in={A_ID: _source(events=[])}) == [SyncFlag.price_changed]
+
+
+def test_an_order_sent_with_another_target_backs_nothing() -> None:
+    """A is stored merged into B; a push sends A merged into C instead (C has the lower id, so
+    the merge would make C its target). A backs neither B's copy nor C's."""
+    a = _source()
+    low = uid(9, 0)
+    a_to_c = _source(into=low)
+    assert low < B_ID
+    copy_b = _target(_copy(10))
+    assert _flags([copy_b, a_to_c], stored={A_ID: a}) == [SyncFlag.price_changed]
+    copy_c = order([_copy(11)], id=low, folio="A-0003")
+    request = PushRequest(
+        device_id=KNOWS.device_id, location_id=KNOWS.location_id, sent_at=at(200),
+        orders=as_json([copy_c, a_to_c]),
+    )  # fmt: skip
+    result = merge_push(request, StoredDocuments(orders={A_ID: a}), KNOWS)
+    (c,) = [r for r in result.results if r.id == low]
+    assert c.flags == [SyncFlag.price_changed]
+
+
+def test_a_copy_dated_before_the_merge_is_no_copy() -> None:
+    """A copy is made at the merge. One dated more than 5 minutes before A's `merged_out` event
+    is checked against the menu, and a stored one dated within those 5 minutes uses up A's line
+    for good, so no later line goes through on it."""
+    a = _source()
+    early = _target(_copy(10, t=MERGE_T - 600))
+    assert _flags([early], merged_in={A_ID: a}) == [SyncFlag.price_changed]
+    stored = {B_ID: _target(_copy(10, t=MERGE_T - 1))}
+    again = _target(_copy(10, t=MERGE_T - 1), _copy(11))
+    assert _flags([again], stored=stored, merged_in={A_ID: a}) == [SyncFlag.price_changed]
 
 
 def test_the_merge_may_come_in_the_same_push_as_the_copies() -> None:

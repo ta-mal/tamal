@@ -8,9 +8,12 @@
 --
 -- app.pos_push_merge_sources gives the push, for the orders it names, the stored orders of the
 -- device's location whose stored merged_into_order_id is one of them (pos_order_merged_into_idx), as
--- whole documents, as app.pos_push_documents does for the orders it names. Runs as the backend, in
--- the push's transaction, which already holds the location's sync lock, so no other push changes
--- those orders meanwhile.
+-- whole documents, as app.pos_push_documents does for the orders it names. Only orders with no end
+-- (closed_at and cancelled_at empty): an ended order backs no copy. At most 200, the lowest ids: a
+-- source left out backs nothing, so its copies are checked against the menu (the safe side), and
+-- many orders pointed at one push's orders cost one bounded read. Runs as the backend, in the
+-- push's transaction, which already holds the location's sync lock, so no other push changes those
+-- orders meanwhile.
 create function app.pos_push_merge_sources(p_device_id uuid, p_orders uuid[])
 returns table (id uuid, document text)
 language plpgsql stable security definer set search_path = ''
@@ -24,7 +27,9 @@ begin
     select o.id, app.pos_order_document(t, o.id)::text
     from public.pos_order o
     where o.tenant_id = t and o.location_id = loc and o.merged_into_order_id = any (p_orders)
-    order by o.id;
+      and o.closed_at is null and o.cancelled_at is null
+    order by o.id
+    limit 200;
 end
 $$;
 revoke all on function app.pos_push_merge_sources(uuid, uuid[]) from public, anon, authenticated;
