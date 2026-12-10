@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -6,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import sentry_sdk
 from fastapi import FastAPI
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 from mermia_api import hourly, v1
 from mermia_api.v1 import errors
@@ -37,6 +39,9 @@ _HIDDEN: "KeyValueCollectionBehaviour" = {
 }
 sentry_sdk.init(
     release=os.environ.get("RENDER_GIT_COMMIT"),
+    # sentry-sdk 3 sends no log lines as events unless asked: ERROR lines become events, and no
+    # other log line leaves (level=None: no Sentry Logs).
+    integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
     data_collection={
         "user_info": False,
         "http_bodies": [],
