@@ -141,22 +141,28 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     left out by the caller, `merge_order` (#481, `merge_copies`).
 
     #517 (proposed): a line of an unknown item is not checked, and `unknown_menu_item` is worked
-    out again on every push, so when `stored` carries it, its lines whose item is known now are
-    checked too, once, on their order's own business date (the day they were rung)."""
+    out again on every push. So on the push that clears it (`stored` carries it and every item
+    of `merged` is known now), the lines the server held are checked too, on the same days as a
+    new line (`days_checked`: a tablet could backdate the order to an older, lower price). The
+    server does not know which of them were unknown, so lines checked on arrival are checked
+    again then: one rung before a price change of that day is held, and a person clears it."""
     prices = ctx.menu_prices
     if prices is None:
         return False
     seen = {line.id for line in stored.lines} if stored is not None else set()
-    unchecked = stored is not None and SyncFlag.unknown_menu_item in stored.flags
+    known = ctx.menu_item_ids
+    unchecked = (
+        stored is not None
+        and SyncFlag.unknown_menu_item in stored.flags
+        and known is not None
+        and all(line.menu_item_id in known for line in merged.lines)
+    )
     days = days_checked(merged, ctx)
     for line in merged.lines:
         if line.menu_item_id in prices.open_price:
             continue
-        if ctx.menu_item_ids is not None and line.menu_item_id not in ctx.menu_item_ids:
+        if known is not None and line.menu_item_id not in known:
             continue
-        if line.id not in seen:
-            if _off_menu(line, days, prices):
-                return True
-        elif unchecked and _off_menu(line, (merged.business_date,), prices):
+        if (line.id not in seen or unchecked) and _off_menu(line, days, prices):
             return True
     return False

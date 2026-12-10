@@ -136,4 +136,5 @@ def test_a_merge_the_database_refuses_backs_no_copy(merge: Merge) -> None:
     answer = rig.push(tablet, orders=[b, refused], sent=on(DAY, 15))
     held_b, refused_a = answer.results
     assert refused_a.code is PushRejection.invalid, answer
+    assert refused_a.message == push_apply._CLASH, answer  # the database's own refusal
     assert held_b.outcome is PushOutcome.applied and PRICE in held_b.flags, answer
