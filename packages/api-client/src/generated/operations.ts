@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.25.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.26.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -88,6 +88,7 @@ import type {
   ListStockMovementsParams,
   ListStockParams,
   ListStorageAreasParams,
+  ListStrayPaymentsParams,
   ListSuppliersParams,
   ListTablesParams,
   ListWasteParams,
@@ -133,6 +134,7 @@ import type {
   PageStockItem,
   PageStockMovement,
   PageStorageArea,
+  PageStrayPayment,
   PageSupplier,
   PageTable,
   PageWasteEntry,
@@ -2648,6 +2650,32 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  listStrayPayments: {
+    operationId: 'list_stray_payments',
+    operationName: 'listStrayPayments',
+    method: 'GET',
+    path: '/v1/shifts/{id}/stray-payments',
+    url: '/v1/shifts/{id}/stray-payments',
+    route: 'GET /v1/shifts/:id/stray-payments',
+    tag: 'orders-and-shifts',
+    tags: ['Orders and shifts'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: ['limit', 'cursor'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   listSuppliers: {
     operationId: 'list_suppliers',
     operationName: 'listSuppliers',
@@ -4376,6 +4404,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: PageStorageArea;
+    error: ErrorResponse;
+  };
+  listStrayPayments: {
+    pathParams: { id: string };
+    query: ListStrayPaymentsParams;
+    body: never;
+    headers: never;
+    response: PageStrayPayment;
     error: ErrorResponse;
   };
   listSuppliers: {

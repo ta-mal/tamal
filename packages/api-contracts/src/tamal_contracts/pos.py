@@ -886,7 +886,9 @@ class ShiftReport(Model):
     stray_payments_omitted: Omitted = Field(
         default=0,
         description="Since v0.12 (#384): how many stray payments beyond the 50 listed are left "
-        "out of `stray_payments`. Like the listed ones, in no number.",
+        "out of `stray_payments`. Like the listed ones, in no number. Since v0.26 (#416) "
+        "`GET /v1/shifts/{id}/stray-payments` lists every one, page by page, in the order "
+        "the 50 are kept, so its first page of 50 is this list.",
     )
     after_close: list[AfterClose] = Field(
         default=[],

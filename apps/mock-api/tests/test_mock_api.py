@@ -86,6 +86,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/orders/{demo.OPEN_ORDER.id}", {}),
     ("/v1/shifts", {}),
     (f"/v1/shifts/{demo.SHIFT}", {}),
+    (f"/v1/shifts/{demo.SHIFT}/stray-payments", {}),
     ("/v1/storage-areas", {}),
     (f"/v1/storage-areas/{demo.AREA_BAR}", {}),
     ("/v1/ingredients", {}),
@@ -997,7 +998,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.25.1"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.26.0"
     assert health.min_app_version == "0.1.0"
 
 
@@ -1072,6 +1073,9 @@ def test_a_pin_session_can_call_what_its_role_allows() -> None:
         headers=pin_auth,
     )
     assert _error(refused) == (403, "forbidden")
+    # so does every stray payment of a shift (#416, v0.26)
+    strays = client.get(f"/v1/shifts/{demo.SHIFT}/stray-payments", headers=pin_auth)
+    assert _error(strays) == (403, "forbidden")
     # un-pairing the device ends the tokens given through it too (checked at the end)
     # asking again with the same session is fine: that is how the token is renewed
     again = client.post(

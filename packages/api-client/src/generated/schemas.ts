@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.25.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.26.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2122,6 +2122,29 @@ export interface PageStorageArea {
   next_cursor?: string | null;
 }
 
+/**
+ * A live payment of one of the location's orders that names no shift of the location
+ * (since v0.9, #292): another location's shift, or an id no shift has. Its money went into no
+ * drawer of the location, so it is in no number of a shift report.
+ */
+export interface StrayPayment {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  folio: string;
+  method: PaymentMethod;
+  order_id: string;
+  payment_id: string;
+  /** The shift it names: another location's, or none. */
+  shift_id: string;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+}
+
+export interface PageStrayPayment {
+  items: StrayPayment[];
+  next_cursor?: string | null;
+}
+
 export type SupplierKind = 'cfdi' | 'market' | 'other';
 export interface Supplier {
   contact_name?: string | null;
@@ -2710,24 +2733,6 @@ export interface SalesReviewResult {
 export type ShiftReportStaffNames = { [key: string]: string };
 
 /**
- * A live payment of one of the location's orders that names no shift of the location
- * (since v0.9, #292): another location's shift, or an id no shift has. Its money went into no
- * drawer of the location, so it is in no number of a shift report.
- */
-export interface StrayPayment {
-  /** Centavos, >= 0. */
-  amount: Centavos;
-  folio: string;
-  method: PaymentMethod;
-  order_id: string;
-  payment_id: string;
-  /** The shift it names: another location's, or none. */
-  shift_id: string;
-  /** Centavos, >= 0. */
-  tip: Centavos;
-}
-
-/**
  * What prints at the end of a shift, computed by the server from what was synced.
  *
  * Since v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)
@@ -2814,7 +2819,7 @@ export interface ShiftReport {
    */
   stray_payments?: StrayPayment[];
   /**
-   * Since v0.12 (#384): how many stray payments beyond the 50 listed are left out of `stray_payments`. Like the listed ones, in no number.
+   * Since v0.12 (#384): how many stray payments beyond the 50 listed are left out of `stray_payments`. Like the listed ones, in no number. Since v0.26 (#416) `GET /v1/shifts/{id}/stray-payments` lists every one, page by page, in the order the 50 are kept, so its first page of 50 is this list.
    * @minimum 0
    */
   stray_payments_omitted?: number;
@@ -3546,6 +3551,16 @@ export type ListShiftsParams = {
   start?: string | null;
   end?: string | null;
   status?: ShiftStatus | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type ListStrayPaymentsParams = {
   /**
    * @minimum 1
    * @maximum 200

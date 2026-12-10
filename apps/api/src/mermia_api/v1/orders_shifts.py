@@ -9,10 +9,14 @@
 - `GET /v1/shifts/{id}`: the shift report, the same one a tablet reads
   (`GET /v1/pos/shifts/{id}/report`).
 
-Every route needs `reports.read`. The caller's locations are read as the person, so row-level
-security decides them (as `GET /v1/me` lists them); then the documents are read as the backend,
-filtered by them: a `location_id`, an order or a shift of any other location answers `404`, as
-another tenant's does. Nothing here writes.
+- `GET /v1/shifts/{id}/stray-payments` (v0.26, #416): every stray payment of the shift report,
+  a page at a time, the biggest first, so one the report's 50 left out can be found.
+
+Every route needs `reports.read`; the stray payments also `sales.review` (an owner, admin or
+manager with their own account: a PIN session never has it). The caller's locations are read
+as the person, so row-level security decides them (as `GET /v1/me` lists them); then the
+documents are read as the backend, filtered by them: a `location_id`, an order or a shift of any
+other location answers `404`, as another tenant's does. Nothing here writes.
 
 Held orders and orders before the location's Tamal start date are listed and counted like any
 other: these are the POS's documents, not the sales facts.
@@ -28,14 +32,15 @@ from uuid import UUID
 import psycopg
 from fastapi import APIRouter, Query
 
-from mermia_api.pos import order_reads
+from mermia_api.pos import order_reads, stray_reads
 from mermia_api.pos.order_reads import OrderFilter, ShiftFilter
 from tamal_contracts import pos as p
-from tamal_contracts.common import ErrorResponse, Page
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
+from tamal_pos_core.strays import StrayKey, decode_stray_cursor, encode_stray_cursor
 
 from .core import perm
-from .errors import not_found, unavailable
+from .errors import ApiError, not_found, unavailable
 from .pages import CursorParam, Limit, after, page
 from .session import Session, UserSession
 
@@ -142,3 +147,47 @@ def get_shift_report(id: UUID, s: UserSession) -> p.ShiftReport:
     if report is None:
         raise not_found("shift")
     return report
+
+
+def _stray_after(cursor: str | None) -> StrayKey | None:
+    """The place a stray page starts after. A cursor the server did not write answers 422."""
+    if cursor is None:
+        return None
+    try:
+        return decode_stray_cursor(cursor)
+    except ValueError as exc:
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "The cursor is not one this API wrote.",
+            "Revisa los datos e intenta de nuevo.",
+            [ErrorDetail(field="cursor", message="unknown cursor")],
+        ) from exc
+
+
+@router.get(
+    "/shifts/{id}/stray-payments",
+    summary="List every stray payment of a shift",
+    description="Since v0.26 (#416): every payment `stray_payments` of the shift report would "
+    "list, not only its 50, in the order the report keeps them: the biggest `amount` + `tip` "
+    "first, then the earliest, so the first page of 50 is the report's list. For an owner, "
+    "admin or manager with their own account, never a PIN session.",
+    **perm(P.sales_review),
+)
+def list_stray_payments(
+    id: UUID, s: UserSession, limit: Limit = 50, cursor: CursorParam = None
+) -> Page[p.StrayPayment]:
+    s.require(P.sales_review)
+    locations = _locations(s, None)
+    after_key = _stray_after(cursor)
+    with _backend(s):
+        rows = stray_reads.stray_rows(
+            s.conn, s.caller.tenant_id, id, locations, after_key, limit + 1
+        )
+    if rows is None:
+        raise not_found("shift")
+    more = len(rows) > limit
+    return Page[p.StrayPayment](
+        items=[row for _, row in rows[:limit]],
+        next_cursor=encode_stray_cursor(rows[limit - 1][0]) if more else None,
+    )

@@ -22,6 +22,7 @@ ROUTES = [
     "/v1/orders/{id}",
     "/v1/shifts",
     "/v1/shifts/{id}",
+    "/v1/shifts/{id}/stray-payments",
     "/v1/pos/shifts/{id}/report",
 ]
 
@@ -58,7 +59,10 @@ def test_the_real_api_describes_the_route_as_the_contract(client: TestClient, pa
     assert _described(ours) == _described(theirs)
 
 
-@pytest.mark.parametrize("path", ["/v1/orders", f"/v1/orders/{uuid4()}", "/v1/shifts"])
+@pytest.mark.parametrize(
+    "path",
+    ["/v1/orders", f"/v1/orders/{uuid4()}", "/v1/shifts", f"/v1/shifts/{uuid4()}/stray-payments"],
+)
 def test_the_back_office_needs_an_account(client: TestClient, path: str) -> None:
     for headers in ({}, {"Authorization": "Bearer tamal_device_" + "x" * 43}):
         answer = client.get(path, headers=headers)

@@ -80,6 +80,7 @@ from tamal_pos_core.shifts import (
     standing_count,
     standing_float,
 )
+from tamal_pos_core.strays import stray_payments
 
 UNKNOWN_CASHIER = "?"
 """`cashier_name` of a person the server does not know (the mock prints the same)."""
@@ -97,24 +98,6 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
     lines = any(line.void is None and line.superseded_by is None for line in order.lines)
     paid = any(payment.reversal is None for payment in order.payments)
     return lines or paid
-
-
-def _strays(shift: Shift, orders: Iterable[Order], known: set[UUID]) -> list[StrayPayment]:
-    found = [
-        (pay, order)
-        for order in orders
-        if order.location_id == shift.location_id and order.business_date == shift.business_date
-        for pay in order.payments
-        if pay.reversal is None and pay.shift_id not in known
-    ]
-    found.sort(key=lambda found_one: (found_one[0].created_at, found_one[0].id))
-    return [
-        StrayPayment(
-            order_id=order.id, folio=order.folio, payment_id=pay.id, method=pay.method,
-            amount=pay.amount, tip=pay.tip, shift_id=pay.shift_id,
-        )
-        for pay, order in found
-    ]  # fmt: skip
 
 
 def _paid(
@@ -286,7 +269,7 @@ def shift_report(
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     if shift.close is not None:
         people.add(shift.close.by)
-    strays = _strays(shift, ours, set(known))
+    strays = stray_payments(shift, ours, set(known))
     after = _after_close(shift, sold, taken, known, week)
     into_closed = _paid_into_closed(shift, taken, known, week)
     moved = [] if receipts is None else moved_sales(shift, ours, known, receipts)
@@ -333,7 +316,8 @@ def shift_report(
             for pay in o.payments
             if pay.reversal is None and pay.id not in in_money
         ),
-        # TODO: #416 junk strays cost nothing, so they can push a real one out: page the rest
+        # #416: junk strays cost nothing and can push a real one out of these 50; the back office
+        # pages through every one, in this same order (`strays.stray_payments_page`)
         stray_payments=_kept(strays, [-(s.amount + s.tip) for s in strays]),
         stray_payments_omitted=_omitted(strays),
         after_close=_kept(after, _turns(after, _counted_cash(after, taken, payments))),
