@@ -98,10 +98,12 @@ WHY_ES: dict[ReviewReason | HoldCause, str] = {
     "No cuenta en tus reportes hasta que lo revises.",
     # Proposed wording (#456, 2026-12-10): ERMO decided the rule (lines move to the other order,
     # the payment stays), not this text.
-    # TODO: #485 the products also stay when the other order is held or ends a chain still open.
-    HoldCause.merged_into: "Esta cuenta se juntó con otra, pero todavía tiene productos o "
-    "pagos. Si la apruebas y las dos cuentas ya están cobradas, sus productos pasan a la otra "
-    "y el pago se queda aquí. Mientras no la revises, puede contarse dos veces.",
+    # Proposed wording (#485): the products stay when the order the merge ends in is held, is
+    # still open, or is at another location, so the line names that order and the condition.
+    HoldCause.merged_into: "Esta cuenta se juntó con otra, pero aún tiene productos o "
+    "pagos. Si la apruebas y está cobrada, sus productos pasan a la cuenta final de la unión, "
+    "si es de esta sucursal y cuenta completa en tus reportes; si no, se quedan aquí. El pago "
+    "se queda aquí. Mientras no la revises, puede contarse dos veces.",
     ReviewReason.merged_away: "Esta cuenta se juntó con otra. Solo guarda sus cancelaciones "
     "y, si lo tiene, su pago, y no suma ventas. Márcala como vista.",
     ReviewReason.payments_differ: "Los pagos no suman lo mismo que el total de la cuenta. "
