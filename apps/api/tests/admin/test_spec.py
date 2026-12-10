@@ -1,5 +1,7 @@
 """MR-30: the onboarding spec. Pure: validation, defaults and the masked phone. No database."""
 
+# ruff: noqa: E501
+
 from pathlib import Path
 from typing import Any
 
@@ -20,11 +22,17 @@ def spec(**over: Any) -> dict[str, Any]:
         "tenant": {"name": "Taquería La Prueba", "rfc": "tlp200101ab1"},
         "locations": [{"name": "Centro"}, {"name": "Roma"}],
         "users": [
-            {"name": "Rosa", "phone": "+52 55 0000 0001", "role": "owner"},
+            {
+                "name": "Rosa",
+                "phone": "+52 55 0000 0001",
+                "role": "owner",
+                "email": "m1@example.com",
+            },
             {
                 "name": "Beto",
                 "phone": "+52 (55) 0000-0002",
                 "role": "manager",
+                "email": "m2@example.com",
                 "locations": ["Roma"],
             },
         ],
@@ -88,31 +96,31 @@ def test_can_approve_overrides_the_default() -> None:
 @pytest.mark.parametrize(
     ("users", "message"),
     [
-        ([{"name": "Beto", "phone": "+525500000002", "role": "manager", "locations": ["Roma"]}],
+        ([{"name": "Beto", "phone": "+525500000002", "role": "manager", "email": "m3@example.com", "locations": ["Roma"]}],
          "at least one owner"),
-        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner"},
-          {"name": "Beto", "phone": "+525500000002", "role": "manager"}],
+        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "m4@example.com"},
+          {"name": "Beto", "phone": "+525500000002", "role": "manager", "email": "m5@example.com"}],
          "must list its locations"),
-        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner"},
-          {"name": "Beto", "phone": "+525500000002", "role": "manager", "locations": ["Narvarte"]}],
+        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "m6@example.com"},
+          {"name": "Beto", "phone": "+525500000002", "role": "manager", "email": "m7@example.com", "locations": ["Narvarte"]}],
          "unknown location"),
-        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner"},
-          {"name": "Beto", "phone": "+52 55 0000 0001", "role": "manager", "locations": ["Roma"]}],
+        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "m8@example.com"},
+          {"name": "Beto", "phone": "+52 55 0000 0001", "role": "manager", "email": "m9@example.com", "locations": ["Roma"]}],
          "phone listed twice"),
-        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner"},
+        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "m10@example.com"},
           {"name": "Soporte", "phone": "+525500000004", "role": "support",
            "can_approve": ["recipe.upsert"]}],
          "support never approves"),
-        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "can_approve": ["x.y"]}],
+        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "m11@example.com", "can_approve": ["x.y"]}],
          "can_approve"),
-        ([{"name": "Rosa", "phone": "5500000001", "role": "owner"}], "E.164"),
-        ([{"name": "Rosa", "phone": "+52 55 abc", "role": "owner"}], "E.164"),
+        ([{"name": "Rosa", "phone": "5500000001", "role": "owner", "email": "m12@example.com"}], "E.164"),
+        ([{"name": "Rosa", "phone": "+52 55 abc", "role": "owner", "email": "m13@example.com"}], "E.164"),
         ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "no-at"}], "email"),
         ([{"name": "Rosa", "phone": "+525500000001", "role": "chef"}], "role"),
-        ([{"name": "  ", "phone": "+525500000001", "role": "owner"}], "name"),
-        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "locations": []}],
+        ([{"name": "  ", "phone": "+525500000001", "role": "owner", "email": "m14@example.com"}], "name"),
+        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "m15@example.com", "locations": []}],
          "at least 1 item"),
-        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "phone2": "x"}], "phone2"),
+        ([{"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "m16@example.com", "phone2": "x"}], "phone2"),
     ],
 )  # fmt: skip
 def test_bad_users_are_refused(users: list[dict[str, Any]], message: str) -> None:
@@ -219,7 +227,7 @@ def test_load_spec_reads_json_too(tmp_path: Path) -> None:
     path = tmp_path / "spec.json"
     path.write_text(
         '{"tenant": {"name": "X"}, "locations": [{"name": "A"}],'
-        ' "users": [{"name": "R", "phone": "+525500000001", "role": "owner"}]}'
+        ' "users": [{"name": "R", "phone": "+525500000001", "role": "owner", "email": "m17@example.com"}]}'
     )
     assert load_spec(path).tenant.name == "X"
 
@@ -237,14 +245,16 @@ def test_masking_keeps_the_country_code_and_last_four() -> None:
 
 
 def test_a_mexican_phone_is_stored_without_the_old_mobile_1() -> None:
-    users = [{"name": "Rosa", "phone": "+52 1 55 0000 0001", "role": "owner"}]
+    users = [
+        {"name": "Rosa", "phone": "+52 1 55 0000 0001", "role": "owner", "email": "m18@example.com"}
+    ]
     (owner,) = OnboardingSpec.model_validate(spec(users=users)).users
     assert owner.phone == "+525500000001"
 
 
 def test_the_same_phone_written_with_and_without_the_1_is_listed_twice() -> None:
     users = [
-        {"name": "Rosa", "phone": "+525500000001", "role": "owner"},
+        {"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "m19@example.com"},
         {"name": "Rosa2", "phone": "+5215500000001", "role": "admin"},
     ]
     with pytest.raises(ValidationError, match="phone listed twice"):
@@ -268,7 +278,15 @@ def test_an_email_listed_twice_is_refused() -> None:
 
 
 def test_existing_user_marks_a_person_of_another_tenant() -> None:
-    users = [{"name": "Rosa", "phone": "+525500000001", "role": "owner", "existing_user": True}]
+    users = [
+        {
+            "name": "Rosa",
+            "phone": "+525500000001",
+            "role": "owner",
+            "email": "m20@example.com",
+            "existing_user": True,
+        }
+    ]
     (owner,) = OnboardingSpec.model_validate(spec(users=users)).users
     assert owner.existing_user
 

@@ -5,6 +5,9 @@ nothing twice (see onboard.py for the natural keys). Pydantic validates everythi
 the database is touched. YAML is read with safe_load (a duplicate key is refused), so a JSON
 file works too. Phones are made canonical (mermia_api.phone: +52 1 ... becomes +52 ...).
 
+Users: an owner or manager needs an `email` (the script invites it); `phone` is optional. The
+tenant's `tax_zone` (general or border) only sets its first default IVA.
+
 Role defaults (09 section 5.1 and the El Güero seed): owner, admin and support see every
 location; a manager must list theirs. `can_approve` defaults per role and may be overridden
 with the C5 kinds (PendingKind), except for support, which never approves (09 section 2.1).
@@ -66,6 +69,9 @@ ROLE_APPROVALS: dict[MemberRole, tuple[PendingKind, ...]] = {
 # People who use the POS with a PIN: they never approve a change and work at named places.
 POS_ROLES = frozenset({MemberRole.cashier, MemberRole.waiter, MemberRole.kitchen})
 
+# Members with their own account (email): invited to Supabase Auth when the script creates them.
+INVITED_ROLES = frozenset({MemberRole.owner, MemberRole.manager})
+
 MASK_KEEP_START = 3  # "+52"
 MASK_KEEP_END = 4
 
@@ -83,6 +89,8 @@ class TenantSpec(Model):
     id: UUID | None = None  # required to touch an existing tenant (reruns); its name may change
     name: Text
     rfc: str | None = None
+    # Only the tenant's first default_tax_rate: general 16 %, border 8 % (never touched on a rerun)
+    tax_zone: Literal["general", "border"] = "general"
 
     @field_validator("rfc")
     @classmethod
@@ -171,8 +179,8 @@ class LocationSpec(Model):
 
 class UserSpec(Model):
     name: Text
-    phone: str
-    email: str | None = None
+    phone: str | None = None  # optional; with one, WhatsApp is set up as always
+    email: str | None = None  # required for owner and manager: the invitation goes there
     role: MemberRole
     locations: Literal["all"] | Annotated[list[Text], Field(min_length=1)] | None = None
     can_approve: tuple[PendingKind, ...] | None = None
@@ -187,8 +195,8 @@ class UserSpec(Model):
 
     @field_validator("phone")
     @classmethod
-    def _phone(cls, value: str) -> str:
-        return canonical_phone(value)
+    def _phone(cls, value: str | None) -> str | None:
+        return None if value is None else canonical_phone(value)
 
     @field_validator("email")
     @classmethod
@@ -202,6 +210,10 @@ class UserSpec(Model):
 
     @model_validator(mode="after")
     def _scope(self) -> UserSpec:
+        if self.role in INVITED_ROLES and self.email is None:
+            raise ValueError(f"a {self.role.value} needs an email: the invitation goes there")
+        if self.phone is None and self.email is None:
+            raise ValueError("a user needs a phone or an email")
         if self.role == MemberRole.manager and self.locations is None:
             raise ValueError("a manager must list its locations (or say 'all')")
         if self.role in POS_ROLES and self.locations is None:
@@ -240,7 +252,7 @@ class OnboardingSpec(Model):
         pins = [str(loc.id) for loc in self.locations if loc.id is not None]
         if len(set(pins)) < len(pins):
             raise ValueError(f"location id listed twice: {', '.join(sorted(_twice(pins)))}")
-        phones = [u.phone for u in self.users]
+        phones = [u.phone for u in self.users if u.phone is not None]
         if _twice(phones):
             raise ValueError(
                 f"phone listed twice: {', '.join(sorted(map(mask_phone, _twice(phones))))}"

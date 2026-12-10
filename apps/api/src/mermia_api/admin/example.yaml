@@ -1,11 +1,14 @@
-# Onboarding spec for `uv run python -m mermia_api.admin <file> --operator <you>` (MR-30).
-# The first run creates the tenant and prints its id: add it as tenant.id before any rerun.
-# Rerunning the same file changes nothing; edit it and rerun to update. Nothing is ever deleted.
-# Keep real specs out of git: they hold customers' phone numbers.
+# Onboarding spec for `uv run python -m mermia_api.admin <file> --operator <you>` (MR-30, TM-152).
+# One run creates the tenant with its settings, its locations and users, and invites each owner
+# and manager by email (needs TAMAL_SUPABASE_URL and TAMAL_SUPABASE_SERVICE_ROLE_KEY; --dry-run
+# invites nobody). The first run prints the tenant's id: add it as tenant.id before any rerun.
+# Rerunning the same file changes nothing and invites nobody again; edit it and rerun to update.
+# Nothing is ever deleted. Keep real specs out of git: they hold customers' emails and phones.
 
 tenant:
   name: Taquería La Ejemplo        # a new tenant: refused if one is named like it already
   rfc: TLE200101AB1                # optional
+  tax_zone: general                # general (IVA 16 %, default) | border (8 %); only the first settings
   # id: <uuid>                     # required on reruns: the id the first run printed
 
 locations:
@@ -24,13 +27,14 @@ locations:
 users:
   - name: Rosa                     # checked against the phone: a rerun may change case or accents,
                                    # not the name itself (a misspelt name is fixed in the database)
-    phone: "+52 55 0000 0001"      # E.164; spaces, dashes, parentheses and a +52 1 are dropped
-    email: rosa@example.com        # optional; for the Phase 2 dashboard login (not used yet)
+    email: rosa@example.com        # required for owner and manager: the invitation goes here
+    phone: "+52 55 0000 0001"      # optional; E.164, spaces, dashes and a +52 1 are dropped; with
+                                   # one, the WhatsApp agent knows this person
     role: owner                    # owner | manager | admin | support
     # locations: all               # default for owner, admin and support
     # existing_user: true          # only if this phone is already a member of another tenant
   - name: Beto
-    phone: "+52 55 0000 0002"
+    email: beto@example.com        # no phone: a member of the dashboard only
     role: manager
     locations: [Roma]              # required for a manager: a list of names above, or all
     # can_approve: [import_batch.approve, import_batch.rollback]   # the manager default

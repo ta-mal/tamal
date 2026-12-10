@@ -100,6 +100,9 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("PUT", "/v1/sales/cutovers/{location_id}"): {"cutover_date": "2026-12-01"},
     ("POST", "/v1/sales/review/{order_id}/clear"): {"change_seq": 1},
     ("POST", "/v1/sales/review/{order_id}/acknowledge"): {"change_seq": 1},
+    # A time zone the database refuses: a holder gets 422 and writes nothing (audit rows are
+    # append-only, so a write would keep this test's tenant from being deleted).
+    ("POST", "/v1/locations"): {"name": "Prueba", "timezone": "Not/AZone"},
     ("POST", "/v1/menu/items"): {"name": "Taco", "category_id": str(uuid4()), "price": 2500},
 }
 

@@ -1,22 +1,37 @@
-"""Session and settings: `GET /v1/health`, `GET /v1/me` and `GET /v1/locations/{id}`.
+"""Session and settings: `GET /v1/health`, `GET /v1/me` and the locations (TM-152).
+
+- `GET /v1/locations` and `GET /v1/locations/{id}`: `catalog.read`; row-level security keeps them
+  to the tenant and the account's locations (another tenant's is `404`).
+- `POST /v1/locations` and `PATCH /v1/locations/{id}`: `settings.manage` (owner, admin), on an
+  account session, checked again in the database (`app.settings_writer`). A `version` that is not
+  the location's answers `409 version_conflict`; the same values again write nothing. One audit row
+  each: `location.created`, `location.updated` (only what changed). The one function that makes a
+  location row is `app.insert_location`, which the onboarding script calls too.
 
 Signatures copied from apps/mock-api (`routes_core.py`); each later ticket adds its routes the
 same way, one module per domain.
 """
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from psycopg.types.json import Jsonb
 
 from tamal_contracts import API_VERSION
 from tamal_contracts import identity as i
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 
-from .errors import not_found
+from .errors import ApiError, forbidden, not_found
+from .pages import CursorParam, Limit, after, page
 from .pos_config import min_app_version
-from .session import UserSession
+from .session import Session, UserSession
+from .writes import IdempotencyKey, audit, idempotent
 
 
 def perm(permission: P) -> dict[str, Any]:
@@ -84,3 +99,116 @@ def get_location(id: UUID, s: UserSession) -> i.Location:
     if row is None:  # not there, or another tenant's: the same answer
         raise not_found("location")
     return _location(row)
+
+
+_RESPONSES: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
+    409: {"model": ErrorResponse, "description": "`version_conflict`: it changed meanwhile."},
+    422: {"model": ErrorResponse, "description": "`validation_error`: the database refuses it."},
+}
+_REFUSED_BY_DATABASE = (
+    psycopg.errors.CheckViolation,  # 23514: a bad time zone, a blank or long name
+    psycopg.errors.NotNullViolation,  # 23502
+    psycopg.errors.InvalidTextRepresentation,  # 22P02
+)
+CHANGED_ES = "Esta sucursal cambió desde que la viste. Revísala otra vez."
+CHECK_ES = "Revisa los datos e intenta de nuevo."
+
+
+def _write(call: Callable[[], Any]) -> Any:
+    """A location write in the database, its refusals as the API's answers."""
+    try:
+        return call()
+    except psycopg.errors.InsufficientPrivilege:
+        raise forbidden() from None
+    except psycopg.errors.NoDataFound:
+        raise not_found("location") from None
+    except _REFUSED_BY_DATABASE as exc:
+        column = exc.diag.column_name
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "The database refuses this location.",
+            CHECK_ES,
+            details=[ErrorDetail(field=column, message="refused")] if column else [],
+        ) from None
+
+
+def _read(s: Session, id: UUID) -> i.Location:
+    """The location as the account sees it, after a write."""
+    row = s.conn.execute(_LOCATION + " where id = %s", (id,)).fetchone()
+    if row is None:
+        raise not_found("location")
+    return _location(row)
+
+
+@router.get("/locations", tags=["Settings"], summary="List locations", **perm(P.catalog_read))
+def list_locations(
+    s: UserSession,
+    include_inactive: bool = False,  # the contract's parameter; a location is never archived
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[i.Location]:
+    s.require(P.catalog_read)
+    rows = s.conn.execute(
+        _LOCATION + " where id > %s order by id limit %s", (after(cursor), limit + 1)
+    ).fetchall()
+    return page([_location(r) for r in rows], limit, lambda loc: loc.id)
+
+
+@router.post(
+    "/locations",
+    tags=["Settings"],
+    status_code=201,
+    summary="Create a location",
+    response_model=i.Location,
+    responses=_RESPONSES,
+    **perm(P.settings_manage),
+)
+def create_location(
+    body: i.LocationCreate, s: UserSession, idempotency_key: IdempotencyKey = None
+) -> JSONResponse:
+    s.require(P.settings_manage)
+
+    def create() -> i.Location:
+        values = body.model_dump(mode="json")
+        row = _write(
+            lambda: s.conn.execute(
+                "select app.api_create_location(%s)", (Jsonb(values),)
+            ).fetchone()
+        )
+        audit(s, "location.created", "location", row[0], None, values)
+        return _read(s, row[0])
+
+    return idempotent(s, idempotency_key, "POST /v1/locations", body, create)
+
+
+@router.patch(
+    "/locations/{id}",
+    tags=["Settings"],
+    summary="Update a location",
+    responses=_RESPONSES,
+    **perm(P.settings_manage),
+)
+def update_location(id: UUID, body: i.LocationUpdate, s: UserSession) -> i.Location:
+    s.require(P.settings_manage)
+    # A null clears only the address; on any other field it means "leave it".
+    sent = body.model_dump(mode="json", include=body.model_fields_set - {"version"})
+    changes = {k: v for k, v in sent.items() if v is not None or k == "address"}
+    row = _write(
+        lambda: s.conn.execute(
+            "select outcome, old_values, new_values, new_version"
+            " from app.api_update_location(%s, %s, %s)",
+            (id, Jsonb(changes), body.version),
+        ).fetchone()
+    )
+    outcome, old, new, version = row
+    if outcome == "stale":
+        raise ApiError(
+            409, ErrorCode.version_conflict, f"The location is at version {version}.", CHANGED_ES
+        )
+    if outcome == "updated":
+        keys = [k for k in new if new[k] != old[k]]
+        before, after_ = {k: old[k] for k in keys}, {k: new[k] for k in keys}
+        audit(s, "location.updated", "location", id, before, after_)
+    return _read(s, id)
