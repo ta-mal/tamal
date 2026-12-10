@@ -1,0 +1,142 @@
+"""TM-149 done-when, against the local database: `GET /v1/me` lists each role's permissions,
+a waiter gets `403` on a report, and every route that declares a permission (`x-permission`)
+refuses a role without it.
+
+`perm()` only records the permission in the OpenAPI; the route checks it in its body. The walk
+below is what keeps the two together: a new route that declares and forgets to check fails it.
+"""
+
+import os
+import re
+from collections.abc import Iterator
+from typing import Any
+from uuid import UUID, uuid4
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from v1_rig import VERIFIER, token
+
+from mermia_api.main import app
+from mermia_api.v1.session import token_verifier
+from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role, permissions_of
+
+pytestmark = pytest.mark.db
+
+Conn = psycopg.Connection[Any]
+
+
+@pytest.fixture
+def admin() -> Iterator[Conn]:
+    url = os.environ.get("MERMIA_DB_URL")
+    if not url:
+        pytest.skip("MERMIA_DB_URL is not set")
+    with psycopg.connect(url, autocommit=True) as c:
+        yield c
+
+
+@pytest.fixture
+def accounts(admin: Conn) -> Iterator[dict[Role, UUID]]:
+    """A tenant with one member of each role, all locations: role -> Supabase account id."""
+    tenant = uuid4()
+    users = {role: (uuid4(), uuid4()) for role in Role}  # role -> (app_user id, auth id)
+    admin.execute("insert into public.tenant (id, name) values (%s, 'Roles TM-149')", (tenant,))
+    for role, (user, auth_id) in users.items():
+        admin.execute(
+            "insert into public.app_user (id, name, auth_user_id) values (%s, %s, %s)",
+            (user, f"Prueba {role.value}", auth_id),
+        )
+        admin.execute(
+            "insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)"
+            " values (%s, %s, %s, null, true)",
+            (tenant, user, role.value),
+        )
+    try:
+        yield {role: auth_id for role, (_, auth_id) in users.items()}
+    finally:
+        admin.execute("delete from public.membership where tenant_id = %s", (tenant,))
+        admin.execute(
+            "delete from public.app_user where id = any(%s)", ([u for u, _ in users.values()],)
+        )
+        admin.execute("delete from public.tenant where id = %s", (tenant,))
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    app.dependency_overrides[token_verifier] = lambda: VERIFIER
+    try:
+        with TestClient(app) as c:
+            yield c
+    finally:
+        app.dependency_overrides.clear()
+
+
+def _as(auth_id: UUID) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token(auth_id)}"}
+
+
+@pytest.mark.parametrize("role", list(Role))
+def test_me_lists_the_roles_permissions(
+    client: TestClient, accounts: dict[Role, UUID], role: Role
+) -> None:
+    me = client.get("/v1/me", headers=_as(accounts[role])).json()
+    assert me["role"] == role.value
+    assert me["permissions"] == [p.value for p in permissions_of(role)]
+
+
+def test_a_waiter_cannot_read_orders(client: TestClient, accounts: dict[Role, UUID]) -> None:
+    # The issue names GET /v1/finance/income-statement, which arrives with TM-196.
+    r = client.get("/v1/orders", headers=_as(accounts[Role.waiter]))
+    assert r.status_code == 403, r.text
+    assert r.json()["error"]["code"] == "forbidden"
+
+
+# The least body each write needs to get past validation to its permission check; a new write
+# route whose body has required fields adds itself here (its test answers 422 until then).
+BODIES: dict[tuple[str, str], dict[str, Any]] = {
+    ("POST", "/v1/devices/pairing-codes"): {"location_id": str(uuid4()), "device_name": "Caja"},
+    ("PATCH", "/v1/devices/{id}"): {"name": "Caja"},
+    ("PUT", "/v1/sales/cutovers/{location_id}"): {"cutover_date": "2026-12-01"},
+    ("POST", "/v1/sales/review/{order_id}/clear"): {"change_seq": 1},
+    ("POST", "/v1/sales/review/{order_id}/acknowledge"): {"change_seq": 1},
+    ("POST", "/v1/menu/items"): {"name": "Taco", "category_id": str(uuid4()), "price": 2500},
+}
+
+
+def _declared() -> list[tuple[str, str, Permission]]:
+    paths = app.openapi()["paths"]
+    return [
+        (method.upper(), path, Permission(op["x-permission"]))
+        for path, ops in paths.items()
+        for method, op in ops.items()
+        if "x-permission" in op
+    ]
+
+
+def _without(permission: Permission) -> Role | None:
+    return next((r for r in Role if permission not in ROLE_PERMISSIONS[r]), None)
+
+
+def test_only_catalog_read_is_held_by_every_role() -> None:
+    """The walk cannot test a permission every role holds; keep that list known."""
+    assert {p for _, _, p in _declared() if _without(p) is None} == {Permission.catalog_read}
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "permission"),
+    [d for d in _declared() if _without(d[2]) is not None],
+    ids=lambda v: str(v),
+)
+def test_a_declared_route_refuses_a_role_without_its_permission(
+    client: TestClient,
+    accounts: dict[Role, UUID],
+    method: str,
+    path: str,
+    permission: Permission,
+) -> None:
+    role = _without(permission)
+    assert role is not None
+    url = re.sub(r"\{\w+\}", lambda _: str(uuid4()), path)
+    body = BODIES.get((method, path), {})
+    r = client.request(method, url, headers=_as(accounts[role]), json=body)
+    assert r.status_code == 403, f"{role.value}: {r.status_code} {r.text}"
