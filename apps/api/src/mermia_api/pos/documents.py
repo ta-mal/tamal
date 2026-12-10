@@ -75,7 +75,7 @@ select i.id, i.name, i.short_name, i.category_id, i.kind::text, pr.price_gross,
              join public.modifier_group g on g.tenant_id = mg.tenant_id and g.id = mg.group_id
              where mg.tenant_id = i.tenant_id and mg.menu_item_id = i.id and g.is_active
              order by mg.sort_order, g.id),
-       i.open_price
+       i.open_price, i.sold_by_weight
 from {_IDS}
 join public.menu_item i on i.tenant_id = %(tenant)s and i.id = x.id
 join public.tenant t on t.id = i.tenant_id
@@ -92,6 +92,38 @@ left join public.prep_station st
   on st.tenant_id = i.tenant_id and st.id = ml.station_id and st.location_id = %(location)s
      and st.is_active
 order by x.n"""
+
+
+def menu_items(
+    conn: Conn,
+    tenant_id: UUID,
+    location_id: UUID,
+    ids: Sequence[UUID],
+    *,
+    unpriced: int | None = None,
+) -> list[c.MenuItem]:
+    """The items as a device at `location_id` sees them, in the order of `ids`. Also what the back
+    office's `PATCH /v1/menu/items/{id}` answers (#462), read there as the account, under
+    row-level security. `unpriced`: the `price` of an item with no price in effect there today
+    (a snapshot lists only priced items, so it never needs one)."""
+    if not ids:
+        return []
+    args = {"ids": list(ids), "tenant": tenant_id, "location": location_id}
+    rows: list[tuple[Any, ...]] = conn.execute(_MENU_ITEM, args).fetchall()
+
+    def price(found: Any) -> Any:
+        return unpriced if found is None else found
+
+    return [
+        c.MenuItem(
+            id=r[0], name=r[1], short_name=r[2], category_id=r[3], kind=c.MenuItemKind(r[4]),
+            price=price(r[5]), tax_rate=r[6], station_id=r[7],
+            sku=r[8], sort_order=r[9], is_active=r[10], is_available=r[11], has_recipe=r[12],
+            version=r[13], modifier_group_ids=list(r[14]), open_price=r[15],
+            sold_by_weight=r[16],
+        )
+        for r in rows
+    ]  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,15 +198,7 @@ class Reader:
         ]  # fmt: skip
 
     def menu_items(self, ids: Sequence[UUID]) -> list[c.MenuItem]:
-        return [
-            c.MenuItem(
-                id=r[0], name=r[1], short_name=r[2], category_id=r[3], kind=c.MenuItemKind(r[4]),
-                price=r[5], tax_rate=r[6], station_id=r[7], sku=r[8], sort_order=r[9],
-                is_active=r[10], is_available=r[11], has_recipe=r[12], version=r[13],
-                modifier_group_ids=list(r[14]), open_price=r[15],
-            )
-            for r in self._rows(_MENU_ITEM, ids)
-        ]  # fmt: skip
+        return menu_items(self.conn, self.tenant_id, self.location_id, ids)
 
     def modifier_groups(self, ids: Sequence[UUID]) -> list[c.ModifierGroup]:
         rows = self._rows(

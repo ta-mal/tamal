@@ -1,5 +1,5 @@
 -- TM-457 (#457 items 2 and 3): a chain of merges moves the lines to its end, and a cleared order
--- whose lines count in another order counts as no ticket (contract v0.18).
+-- whose lines count in another order counts as no ticket (contract v0.19).
 --
 -- 2. A chain, A merged into B and B into C: A's lines were rung again on B, whose lines went into
 --    C. app.pos_sales_merge_target named only an order merged nowhere, so clearing A kept its
@@ -65,7 +65,7 @@ grant execute on function app.pos_sales_lines_go_to(uuid, uuid) to service_role;
 
 -- As 20261210210317_pos_merge_clear_carries.sql section 5, plus: with p_check_lines, a clearance
 -- whose lines would now go elsewhere than p_lines_to (what the person saw) answers `changed` and
--- writes nothing. Without it (an app before v0.18, which shows only merged_into_order_id), a
+-- writes nothing. Without it (an app before v0.19, which shows only merged_into_order_id), a
 -- clearance whose lines would go to another order than that one (down a chain) answers
 -- `changed` too. The audit row records whether the check ran and what the person saw.
 create function app.pos_sales_clear_hold(
@@ -110,7 +110,7 @@ begin
      and exists (select 1 from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id and o.status = 'closed') then
     moves_to := app.pos_sales_merge_target(p_tenant_id, loc, p_order_id);
   end if;
-  -- Checked: the lines go where the person saw. Not checked (an app before v0.18): it saw only
+  -- Checked: the lines go where the person saw. Not checked (an app before v0.19): it saw only
   -- `merged_into_order_id`, so lines that would go further down a chain are refused too.
   -- TODO: #472 such an app can never clear a chain: raise min_app_version or say to update.
   if coalesce(p_check_lines, false) then

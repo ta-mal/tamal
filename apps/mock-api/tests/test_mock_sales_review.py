@@ -285,7 +285,7 @@ def test_keeping_the_values_that_stand_needs_no_reason() -> None:
 
 
 def test_a_held_merge_names_where_its_lines_go_and_a_clearance_checks_it() -> None:
-    """v0.18 (#457): the example merge went into an open order, so a clearance keeps its lines
+    """v0.19 (#457): the example merge went into an open order, so a clearance keeps its lines
     (`lines_go_to_order_id` null); a clearance that saw them going elsewhere is refused."""
     merged = next(r for r in _rows() if r.held_because is s.HoldCause.merged_into)
     assert merged.lines_go_to_order_id is None

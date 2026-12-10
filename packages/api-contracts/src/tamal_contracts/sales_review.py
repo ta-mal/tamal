@@ -155,7 +155,7 @@ class SalesReviewItem(Model):
     )
     lines_go_to_order_id: UUID | None = Field(
         default=None,
-        description="Since v0.18 (#457): for a closed order held `merged_into`, the order a "
+        description="Since v0.19 (#457): for a closed order held `merged_into`, the order a "
         "clearance moves its lines into now: the end of its merge chain (A into B into C "
         "gives C), when that order's sale counts at the same location. Null: a clearance "
         "keeps the lines in this order (no such order), and always for any other row. Send "
@@ -281,11 +281,11 @@ class SalesReviewDecision(Model):
     )
     lines_go_to_order_id: UUID | None = Field(
         default=None,
-        description="Since v0.18 (#457): the row's `lines_go_to_order_id` as the person saw "
+        description="Since v0.19 (#457): the row's `lines_go_to_order_id` as the person saw "
         "it (null included), for a clear. When sent and the order's lines would now go "
         "elsewhere (the merge chain or the order at its end changed), the answer is "
         "`409 version_conflict` and nothing is approved: show the row again. Not sent (apps "
-        "before v0.18, which show only `merged_into_order_id`): a clear whose lines would go "
+        "before v0.19, which show only `merged_into_order_id`): a clear whose lines would go "
         "to another order than that one (down a chain) is refused the same way.",
     )
 

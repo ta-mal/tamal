@@ -78,7 +78,7 @@ select is((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
                                'guard_fixed_columns', 'is_sync_flags', 'sync_flags', 'sync_head', 'lock_sync', 'touch_sync', 'touch_sync_order',
                                'touch_sync_change', 'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
                                'pairing_wait', 'pairing_failed', 'pairing_succeeded',
-                               'staff_location_mirror_active', 'staff_push_active')
+                               'staff_location_mirror_active', 'staff_push_active', 'sync_tax_default_changed')
              and has_function_privilege('authenticated', p.oid, 'execute')),
           null, 'a session runs none of the sync, guard and policy-writing functions');
 select ok(has_function_privilege('service_role', 'app.next_sync_seq(uuid, uuid)', 'execute')

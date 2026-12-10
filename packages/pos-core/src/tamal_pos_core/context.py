@@ -10,6 +10,7 @@ that forgets them cannot turn the identity checks off by accident.
 import datetime as dt
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from enum import Enum
 from typing import Final, Literal
 from uuid import UUID
@@ -46,6 +47,10 @@ class MenuPrices:
     open_price: Collection[UUID] = frozenset()
     """Items marked "precio abierto": a line of one at any price is fine."""
 
+    by_weight: Collection[UUID] = frozenset()
+    """Items marked "sold by weight" (#462): priced per kilo, so a line of one may have any
+    quantity; its price per kilo is still checked."""
+
     option_deltas: Mapping[UUID, int] = field(default_factory=dict)
     """Each modifier option's `price_delta` in the catalog. An option not here has none."""
 
@@ -57,6 +62,13 @@ class MenuPrices:
 
     item_groups: Mapping[UUID, Collection[UUID]] = field(default_factory=dict)
     """The modifier groups each item offers (active ones, as the snapshot lists them)."""
+
+    archived_options: Collection[UUID] = frozenset()
+    """Options the catalog has archived (#462): a new line with one is off the menu."""
+
+    tax_rate_on: Callable[[UUID, dt.date], Decimal | None] | None = None
+    """The tax rate of an item at the location on a business date, as the snapshot gives it
+    (#462): a new line at another one is off the menu. None: the rate is not checked."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

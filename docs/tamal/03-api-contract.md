@@ -1,12 +1,15 @@
-# 03 - Tamal API contract (v0.18)
+# 03 - Tamal API contract (v0.19)
 
-Date: 2026-12-02. Status: **proposed, v0.18.0** (`API_VERSION` 0.18.0; v0.18.0, 2026-12-10, #457:
+Date: 2026-12-02. Status: **proposed, v0.19.0** (`API_VERSION` 0.19.0; v0.19.0, 2026-12-10, #457:
 a held merge's review row names where a clearance moves its lines
 (`SalesReviewItem.lines_go_to_order_id`), and a clear may send it back to be checked
-(`SalesReviewDecision.lines_go_to_order_id`), section 5.9; v0.17.0, 2026-12-10, #383:
-a closed shift's report lists the sales that moved to another shift, or came in, after its
-count (`ShiftReport.moved_sales`, `moved_sales_omitted`, `MovedSale`), section 5.5 rule 8 and
-section 8; v0.16.0, 2026-12-10, #310:
+(`SalesReviewDecision.lines_go_to_order_id`), section 5.9; v0.18.0, 2026-12-10, #462: a
+menu item can be marked `sold_by_weight` (any quantity, its price per kilo still checked), a new line
+with an archived option or another tax rate than the menu's raises `price_changed`, and the real
+API's `PATCH /v1/menu/items/{id}` sets `open_price` and `sold_by_weight`, sections 3 and 5.1;
+v0.17.0, 2026-12-10, #383: a closed shift's report lists the sales that moved to another shift, or
+came in, after its count (`ShiftReport.moved_sales`, `moved_sales_omitted`, `MovedSale`), section
+5.5 rule 8 and section 8; v0.16.0, 2026-12-10, #310:
 a live order line, or one of its options, at another price than the menu's on the order's business
 date raises the flag `price_changed`, which holds the sale (`HoldCause.price_changed`), and a menu
 item can be marked `open_price`, sections 5.1 and 5.9; v0.15.0, 2026-12-09: the
@@ -263,13 +266,24 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/menu/items` | List menu items | `catalog.read` |
 | POST | `/v1/menu/items` | Create a menu item | `catalog.write` |
 | GET | `/v1/menu/items/{id}` | Read a menu item | `catalog.read` |
-| PATCH | `/v1/menu/items/{id}` | Update a menu item | `catalog.write` |
+| PATCH | `/v1/menu/items/{id}` | Update a menu item (real API since v0.18: `open_price` and `sold_by_weight` only, see below) | `catalog.write` |
 | DELETE | `/v1/menu/items/{id}` | Archive a menu item | `catalog.write` |
 | GET | `/v1/menu/modifier-groups` | List modifier groups | `catalog.read` |
 | POST | `/v1/menu/modifier-groups` | Create a modifier group | `catalog.write` |
 | GET | `/v1/menu/modifier-groups/{id}` | Read a modifier group | `catalog.read` |
 | PATCH | `/v1/menu/modifier-groups/{id}` | Update a modifier group | `catalog.write` |
 | DELETE | `/v1/menu/modifier-groups/{id}` | Archive a modifier group | `catalog.write` |
+
+The real API's `PATCH /v1/menu/items/{id}` (since v0.18, #462; the rest of the menu routes: #463)
+takes `MenuItemUpdate` and answers `MenuItem`, as the mock, on an account session (never a PIN
+session). It changes only `open_price` and `sold_by_weight`; a body that sets any other field (but
+`version` and `location_id`) answers `422 validation_error` and changes nothing. An item every
+location sells needs a scope over every location, so a manager of one location marks only that
+location's own items (`403` otherwise); another tenant's or an out-of-scope item is `404`; an old
+`version` is `409 version_conflict`. Each change writes one audit row (`menu_item.marked`, the marks
+before and after); the same values again write none. The answer is the item as a device at
+`location_id` sees it (the body's; else the item's own location; else the caller's first location
+with a price today), with `price` 0 when it has none there today.
 
 **Floor and stations**
 
@@ -725,7 +739,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day. It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option). It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -772,21 +786,26 @@ does not make the other one go away. Exactly when each one is raised:
   superseded ones too) whose `price` is not the menu price in effect at the location on the
   order's `business_date` (the `menu_item_price` row the snapshot would read that day; for a new
   order, the date the server works out), or there is no such price; or whose `qty` has a
-  fraction; or one of whose `modifiers` is off the catalog: another `price_delta` or `group_id`
-  than the option's, an option the catalog does not have, a group the item does not offer, an
-  option with a negative `price_delta` taken more than once (in one entry or several), or more
-  such options of a group than its `max_select`. Higher or lower, any difference. A
-  line of an item marked `MenuItem.open_price` ("precio abierto": market fish, the daily special,
-  anything sold by weight) never raises it; a line of an item the catalog does not know is
+  fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
+  kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
+  centavos at a price above 0 is held); or whose `tax_rate` is not the menu's that date (since
+  v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
+  new default puts every menu item in the devices' next pull); or one of whose `modifiers` is off the catalog:
+  another `price_delta` or `group_id` than the option's, an option the catalog does not have or
+  has archived (since v0.18), a group the item does not offer, an option with a negative
+  `price_delta` taken more than once (in one entry or several), or more such options of a group
+  than its `max_select`. Higher or lower, any difference. A line of an item marked
+  `MenuItem.open_price` ("precio abierto": market fish, the daily special) never raises it; a
+  line of an item the catalog does not know is
   `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
   `permission_missing`'s business (`pos.discount`). Each line is checked once, when it first
   arrives, so a later change of the menu neither clears the flag nor raises it for lines already
   stored; the flag stays and the order's sale is held until a person clears it (section 5.9). The
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price
   only for open-price items. Proposed by the agent, not decided by ERMO: options and fractional
-  quantities count, discounts are not price changes, a day with no menu price is held, and
-  `catalog.write` (owner, admin, manager) sets the mark (only the mock has a menu write route
-  today, #310 follow-up).
+  quantities count, discounts are not price changes, a day with no menu price is held, the
+  sold-by-weight mark, archived options and the tax rate (#462), and `catalog.write` (owner,
+  admin, manager) sets the marks (on the real API since v0.18, section 3).
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
   time zone and its cutoff. The server's date is stored.
 - `shift_closed`: a payment or a cash movement the server did not have, for a shift that
@@ -1492,7 +1511,7 @@ order's next flagged change is held again; since #317 and #465 (server only, no 
 an order cleared only for `merged_into` and `price_changed` stays cleared while its money is as
 cleared (a table move or a note keeps it).
 
-A held merge (since v0.18, #457). A closed order held `merged_into` shows
+A held merge (since v0.19, #457). A closed order held `merged_into` shows
 `lines_go_to_order_id`: the order a clearance moves its lines into now, the end of its merge
 chain (A merged into B and B into C gives C, while `merged_into_order_id` names B), when that
 order's sale counts; null means the lines stay in this order. Send it back with the clear

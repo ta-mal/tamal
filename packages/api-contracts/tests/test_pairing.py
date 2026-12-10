@@ -169,10 +169,22 @@ def test_the_contract_is_v0_16() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 16, 0)
 
 
+def test_the_contract_is_v0_17() -> None:
+    """v0.17 (#383): a closed shift's report lists the sales that moved after its count
+    (`ShiftReport.moved_sales`)."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 17, 0)
+
+
 def test_the_contract_is_v0_18() -> None:
-    """v0.18 (#457): a held merge's review row names where a clearance moves its lines
+    """v0.18 (#462): a menu item can be `sold_by_weight` (any quantity, its price per kilo still
+    checked); an archived option or another tax rate than the menu's raises `price_changed`."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 18, 0)
+
+
+def test_the_contract_is_v0_19() -> None:
+    """v0.19 (#457): a held merge's review row names where a clearance moves its lines
     (`SalesReviewItem.lines_go_to_order_id`), and a clearance may send it back to be checked."""
-    assert API_VERSION == "0.18.0"
+    assert API_VERSION == "0.19.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

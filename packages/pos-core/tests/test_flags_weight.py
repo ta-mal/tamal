@@ -1,0 +1,66 @@
+"""#462 (proposed, the recommended default; ERMO had not answered): an item marked "sold by
+weight" (`MenuItem.sold_by_weight`, "Arrachera por kilo, $480/kg") is priced per kilo. A line of it
+may have any quantity (0.35 kg is $168), and its `price`, per kilo, is still checked against the
+menu's. A fraction of any other item still raises `price_changed`; open price still checks
+nothing."""
+
+from dataclasses import replace
+
+from pos_documents import CTX, ITEMS, STAFF, line, order
+from test_flags_price import PRICES, flags
+
+from tamal_contracts import money
+from tamal_contracts import pos as p
+from tamal_contracts.pos import SyncFlag
+from tamal_pos_core import merge_order
+
+TACOS, FISH, ARRACHERA = ITEMS[0], ITEMS[1], ITEMS[3]
+PER_KG = 48000
+BY_WEIGHT = replace(
+    PRICES,
+    price_on=lambda item, day: PER_KG if item == ARRACHERA else PRICES.price_on(item, day),
+    by_weight=frozenset({ARRACHERA}),
+)
+WEIGHS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS, menu_prices=BY_WEIGHT)
+
+
+def weighed(*lines: p.OrderLine) -> list[SyncFlag]:
+    return merge_order(None, order(list(lines)), WEIGHS).result.flags
+
+
+def test_350_grams_of_arrachera_at_480_a_kilo_raise_nothing() -> None:
+    plate = line(1, PER_KG, "0.35", item=3)
+    assert weighed(plate) == []
+    assert money.line_gross(plate) == 16800  # $168
+
+
+def test_any_quantity_of_it_goes_through_a_whole_kilo_too() -> None:
+    assert weighed(line(1, PER_KG, "1.234", item=3)) == []
+    assert weighed(line(1, PER_KG, "2", item=3)) == []
+
+
+def test_a_weight_that_charges_nothing_is_held() -> None:
+    """A millionth of a kilo at $480 rounds to 0 centavos: a free plate, not a weighing."""
+    assert weighed(line(1, PER_KG, "0.000001", item=3)) == [SyncFlag.price_changed]
+    assert weighed(line(1, PER_KG, "0.00002", item=3)) == []  # 0.96 centavos: 1 centavo
+
+
+def test_its_price_per_kilo_is_still_checked() -> None:
+    assert weighed(line(1, 40000, "0.35", item=3)) == [SyncFlag.price_changed]
+
+
+def test_a_fraction_of_a_plate_not_sold_by_weight_is_still_held() -> None:
+    assert weighed(line(1, 12000, "0.5")) == [SyncFlag.price_changed]
+
+
+def test_open_price_still_checks_nothing() -> None:
+    assert weighed(line(1, 38000, "0.75", item=1)) == []
+
+
+def test_without_the_mark_the_fraction_is_held() -> None:
+    """The same arrachera before anyone marks it: #310's rule."""
+    unmarked = replace(BY_WEIGHT, by_weight=frozenset())
+    ctx = replace(WEIGHS, menu_prices=unmarked)
+    held = merge_order(None, order([line(1, PER_KG, "0.35", item=3)]), ctx)
+    assert held.result.flags == [SyncFlag.price_changed]
+    assert flags(order([line(1, 12000, "0.35")])) == [SyncFlag.price_changed]

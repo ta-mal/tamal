@@ -548,3 +548,16 @@ def test_a_menu_item_is_not_open_price_unless_marked() -> None:
     # only who may change the menu sets it (`catalog.write`: owner, admin, manager)
     may = {r for r, perms in ROLE_PERMISSIONS.items() if Permission.catalog_write in perms}
     assert may == {Role.owner, Role.admin, Role.manager}
+
+
+def test_a_menu_item_is_not_sold_by_weight_unless_marked() -> None:
+    """#462: "Arrachera por kilo" is priced per kilo and sold in any quantity; an update leaves
+    the mark alone."""
+    item = {"id": str(UUID(int=1)), "name": "Arrachera por kilo", "category_id": str(UUID(int=2)),
+            "kind": "dish", "price": 48000, "tax_rate": "0.16", "version": 1}  # fmt: skip
+    assert catalog.MenuItem.model_validate(item).sold_by_weight is False
+    assert catalog.MenuItem.model_validate({**item, "sold_by_weight": True}).sold_by_weight
+    create = {"name": "Arrachera por kilo", "category_id": str(UUID(int=2)), "price": 48000}
+    assert catalog.MenuItemCreate.model_validate(create).sold_by_weight is False
+    assert catalog.MenuItemUpdate().sold_by_weight is None
+    assert catalog.MenuItemUpdate(sold_by_weight=True).sold_by_weight is True
