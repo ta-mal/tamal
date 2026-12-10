@@ -178,7 +178,13 @@ def test_the_contract_is_v0_17() -> None:
 def test_the_contract_is_v0_18() -> None:
     """v0.18 (#462): a menu item can be `sold_by_weight` (any quantity, its price per kilo still
     checked); an archived option or another tax rate than the menu's raises `price_changed`."""
-    assert API_VERSION == "0.18.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 18, 0)
+
+
+def test_the_contract_is_v0_19() -> None:
+    """v0.19 (#410): a register's next drawer is counted in the location's open days
+    (section 5.5 rule 3)."""
+    assert API_VERSION == "0.19.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

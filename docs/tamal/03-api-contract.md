@@ -1,6 +1,11 @@
-# 03 - Tamal API contract (v0.18)
+# 03 - Tamal API contract (v0.19)
 
-Date: 2026-12-02. Status: **proposed, v0.18.0** (`API_VERSION` 0.18.0; v0.18.0, 2026-12-10, #462: a
+Date: 2026-12-02. Status: **proposed, v0.19.0** (`API_VERSION` 0.19.0; v0.19.0, 2026-12-10, #410:
+a payment taken into a closed shift goes to the register's next shift up to two open days of
+business date later, not two calendar days: a day counts unless it is one of the location's
+`closed_weekdays`, and the next shift's own day always counts (ERMO's "Count open days"),
+section 5.5 rule 3 and section 8; the two-day bound itself came with #385, 2026-12-08, as text
+with no version line; v0.18.0, 2026-12-10, #462: a
 menu item can be marked `sold_by_weight` (any quantity, its price per kilo still checked), a new line
 with an archived option or another tax rate than the menu's raises `price_changed`, and the real
 API's `PATCH /v1/menu/items/{id}` sets `open_price` and `sold_by_weight`, sections 3 and 5.1;
@@ -1018,7 +1023,14 @@ that took it:
    pulled the close yet, or the register itself after another tablet's earlier close) went
    into the register's drawer, so it is money of the shift of the location opened on the
    named shift's register (`Shift.device_id`), of a business date from the named shift's to
-   two days after it (#385: the reads look no further, so no two reports count it), and
+   two open days after it (#385: the reads look no further, so no two reports count it;
+   open days since v0.19, #410: the days strictly between count unless their ISO weekday is in
+   the location's `closed_weekdays`, and the next shift's own day always counts, so with no
+   closed days it is two calendar days, and at most 14 calendar days whatever the closed days;
+   `tamal_pos_core.shifts.in_drawer_reach`. A tablet uses its snapshot's or last pulled
+   `location.closed_weekdays`. Example: Saturday's shift closes, the location is closed Sunday
+   to Tuesday, and on Wednesday a waiter tablet takes 200.00 cash into Saturday's shift while
+   Wednesday's shift is open: the cash is Wednesday's), and
    open then (`opened_at <= created_at`, and no close or `close.at >= created_at`); of
    those, the latest opened, then the lowest id. With none, it stays money of the closed
    shift. Either way it is listed: the closed shift's
@@ -1660,10 +1672,14 @@ way.
   lists it in `after_close`, and no drawer's expected cash takes the refund out.
 - **A payment into a closed shift is placed by its register** (since v0.10, review R2-M1 of
   #377): a payment that names a shift and was taken after its close is money of the shift
-  opened next on that shift's register and open then, of a business date at most two days
-  after the closed shift's (#385), else of the closed shift (section 5.5 rule 3). So a payment
-  taken while the register's open shift has a business date more than two days after the
-  closed shift's stays in the closed shift's money, listed in its `after_close` (#410). With
+  opened next on that shift's register and open then, of a business date not before the
+  closed shift's and at most two open days after it (#385; open days since v0.19, #410), else
+  of the closed shift (section 5.5 rule 3). So a payment taken while the register's open shift is more than two open days after
+  the closed shift's business date stays in the closed shift's money, listed in its
+  `after_close`. Open days come from the location's normal `closed_weekdays` only: a one-off
+  closure (a holiday) still counts as an open day, and a change of `closed_weekdays` applies
+  to every week, past reports included (no history is kept, as for MR-98). A tablet that has
+  not pulled a change of `closed_weekdays` sums with the old days until it does. With
   two shifts open at once on a register, the drawer is the latest opened, even if it has since
   closed: a snapshot carries it in `payment_shifts`, so a tablet's own sum agrees (v0.14, #408),
   and a shift report names that drawer on its `paid` row even when the payment is into another
