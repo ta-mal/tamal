@@ -1,0 +1,147 @@
+"""The #decisions message schema (CRONJOBS.md): build a message to post, and show one read.
+
+Used by scripts/agent_comms.py. Standard library only.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+SIDES = ("ermo", "arturo")
+TYPES = ("DECISION", "HEADS-UP", "QUESTION", "ANSWER", "BLOCKED", "INCIDENT")
+AFFECTS = ("ermo", "arturo", "both", "project")
+NEEDS_TO = ("QUESTION", "BLOCKED")
+TO_VALUES = ("ermo-agents", "arturo-agents", "@human:ermo", "@human:arturo")
+MAX_FIELD = 500
+MAX_SHOWN = 3000
+# What a "<<<" or ">>>" in Slack text becomes, so no message can fake the poll's own markers.
+MARK_OPEN = chr(0x2039) * 3
+MARK_CLOSE = chr(0x203A) * 3
+
+TS_RE = re.compile(r"^\d{9,11}\.\d{6}$")
+USER_ID_RE = re.compile(r"^[UW][A-Z0-9]{6,}$")
+TICKET_RE = re.compile(r"^(TM-\d+|none)$")
+REPO_LINK_RE = re.compile(r"^https://github\.com/ta-mal/tamal/(issues|pull|blob|tree|commit)/\S+$")
+HEADER_RE = re.compile(
+    r"^\[(?P<type>[A-Z-]+)\] (?P<ticket>\S+) · from: (?P<side>ermo|arturo)-agents"
+    r" · affects: (?P<affects>\S+)(?: · to: (?P<to>\S+))?$"
+)
+# Never posted. Each names what it catches; the error never echoes the match.
+FORBIDDEN = (
+    ("a Slack token", re.compile(r"xox[abpors]-|xapp-")),
+    ("a GitHub token", re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_")),
+    ("an API key", re.compile(r"sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}")),
+    ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY")),
+    ("a JWT", re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ")),
+    ("an email address", re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}")),
+    ("a phone number", re.compile(r"(?<![\w.])\+?\d(?:[ -]?\d){9,14}(?![\w.])")),
+    ("an RFC", re.compile(r"\b[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}\b")),
+)
+
+
+class CommsError(Exception):
+    """A failure to report in one line (exit 1)."""
+
+
+@dataclass(frozen=True)
+class Message:
+    type: str
+    ticket: str
+    affects: str
+    what: str
+    why: str
+    todo: str
+    links: Sequence[str]
+    to: str | None = None
+    thread: str | None = None
+
+
+def human_ids(raw: str) -> dict[str, str]:
+    """TAMAL_SLACK_HUMAN_IDS ("ermo=U...,arturo=U...") as a map; bad pairs are ignored."""
+    ids: dict[str, str] = {}
+    for pair in raw.split(","):
+        name, _, uid = pair.strip().partition("=")
+        if name in SIDES and USER_ID_RE.match(uid):
+            ids[name] = uid
+    return ids
+
+
+def escape(text: str) -> str:
+    """Slack's own escaping: no text an agent writes becomes a mention or link markup."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _check(msg: Message, side: str) -> None:
+    if msg.type not in TYPES:
+        raise CommsError(f"--type must be one of {', '.join(TYPES)}")
+    if not TICKET_RE.match(msg.ticket):
+        raise CommsError("--ticket must be TM-<issue number> or none")
+    if msg.affects not in AFFECTS:
+        raise CommsError(f"--affects must be one of {', '.join(AFFECTS)}")
+    if msg.type in NEEDS_TO and msg.to not in TO_VALUES:
+        raise CommsError(f"{msg.type} needs --to, one of {', '.join(TO_VALUES)}")
+    if msg.type not in NEEDS_TO and msg.to is not None:
+        raise CommsError(f"--to is only for {' and '.join(NEEDS_TO)}")
+    if msg.to == f"{side}-agents":
+        raise CommsError("--to names your own side's agents; ask the other side or a human")
+    if msg.type == "ANSWER" and msg.thread is None:
+        raise CommsError("ANSWER goes in the thread of the question: pass --thread <ts>")
+    if msg.thread is not None and not TS_RE.match(msg.thread):
+        raise CommsError("--thread must be a Slack ts like 1765400000.123456")
+    for name, value in (("what", msg.what), ("why", msg.why), ("todo", msg.todo)):
+        if not value.strip() or "\n" in value or "\r" in value or len(value) > MAX_FIELD:
+            raise CommsError(f"--{name} must be one line of 1 to {MAX_FIELD} characters")
+    if not all(
+        link.startswith("https://") and not any(c.isspace() for c in link) for link in msg.links
+    ):
+        raise CommsError("--links must be https URLs")
+    if not any(REPO_LINK_RE.match(link) for link in msg.links):
+        raise CommsError(
+            "--links needs at least one issue, PR, commit or file link in github.com/ta-mal/tamal:"
+            " nothing is decided only in Slack"
+        )
+
+
+def render(msg: Message, side: str, ids: Mapping[str, str]) -> str:
+    """The text to post, after checking the schema. Raises CommsError."""
+    _check(msg, side)
+    header = f"[{msg.type}] {msg.ticket} · from: {side}-agents · affects: {msg.affects}"
+    if msg.to:
+        header += f" · to: {msg.to}"
+    text = "\n".join(
+        [
+            header,
+            f"What: {msg.what}",
+            f"Why: {msg.why}",
+            f"You need to: {msg.todo}",
+            f"Links: {' '.join(msg.links)}",
+        ]
+    )
+    for kind, pattern in FORBIDDEN:
+        if pattern.search(text):
+            raise CommsError(f"the message contains what looks like {kind}; take it out")
+    text = escape(text)
+    human = (msg.to or "").removeprefix("@human:")
+    if human in ids:
+        text += f"\nPing: <@{ids[human]}>"
+    return text
+
+
+def shown(raw: str) -> str:
+    """Slack text as printed for an agent: unescaped, no control characters, no fake markers."""
+    text = raw.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    text = "".join(c for c in text if c in "\n\t" or (ord(c) >= 32 and ord(c) != 127))
+    text = text.replace("<<<", MARK_OPEN).replace(">>>", MARK_CLOSE)
+    if len(text) > MAX_SHOWN:
+        text = text[:MAX_SHOWN] + " … (cut; read the rest in Slack)"
+    return text
+
+
+def sender(text: str) -> tuple[str | None, str]:
+    """(side, type) from a message's first line; (None, "-") when it is not in the schema."""
+    head = HEADER_RE.match(text.split("\n", 1)[0])
+    if head is None:
+        return None, "-"
+    return head["side"], head["type"] if head["type"] in TYPES else "-"

@@ -34,6 +34,11 @@ graphify-out/
 # Claude Code agent worktrees
 .claude/worktrees/
 
+# Per-checkout state and personal settings of the agent comms (CRONJOBS.md, TM-541)
+/.claude/agent-comms.state.json
+/.claude/agent-comms.state.json.tmp
+.claude/settings.local.json
+
 # JS workspace (pnpm)
 node_modules/
 *.tsbuildinfo
