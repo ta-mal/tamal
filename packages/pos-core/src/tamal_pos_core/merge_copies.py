@@ -66,6 +66,7 @@ def _key(line: OrderLine) -> LineKey:
 
 
 def _source(target: UUID, held: Order, merged: Order | None) -> MergedIn | None:
+    # TODO: #517 skip a source flagged `unknown_menu_item`: its lines were never price-checked.
     if held.id == target or SyncFlag.price_changed in held.flags:
         return None
     if held.closed_at is not None or held.cancelled_at is not None:
