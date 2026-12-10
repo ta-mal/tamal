@@ -108,7 +108,7 @@ def test_a_cleared_merge_also_flagged_price_changed_stays_cleared_after_a_table_
     assert gap(rig, a.id) == "held: merged_into"
     _clear(rig, a.id)  # the person approves the move: cleared for both flags
     assert _facts(rig, a.id) == (0, 0, [OFF], "merged_away")
-    assert day_sales(rig, DAY) == ("ticket", PLATE, 2)
+    assert day_sales(rig, DAY) == ("ticket", PLATE, 1)  # A's ticket is B's now (#457)
 
     rig.push(one, orders=[_moved(a, on(DAY, 20))])  # 8 pm: the waiter moves it to another table
     stored = rig.stored(a.id)
@@ -142,6 +142,33 @@ def test_a_cleared_price_change_stays_cleared_after_a_table_move(menu: Rig) -> N
     assert gap(rig, order.id) == "held: price_changed"
     _tip(rig, order.id, -3000)  # back to what the person cleared: cleared again
     assert _facts(rig, order.id) == (OFF, 1, [OFF], None)
+
+
+def test_another_option_at_the_same_price_holds_a_cleared_price_change_again(menu: Rig) -> None:
+    """The options are part of the money a price clearance reviewed (TM-457 round 1): a line
+    replaced by one with another off-catalog option at the same price is held again."""
+    rig = menu
+    day = DAY + dt.timedelta(days=3)
+    one, cashier = rig.device(), rig.person("cashier")
+    taken = p.LineModifier(group_id=uuid4(), option_id=uuid4(), name="Extra", price_delta=0)
+    order = paid_order(rig, one, cashier, on(day), PLATE)
+    order = edited(order, lines=[x.model_copy(update={"modifiers": [taken]}) for x in order.lines])
+    rig.push(one, orders=[order])
+    assert gap(rig, order.id) == "held: price_changed"  # an option the catalog does not have
+    _clear(rig, order.id)
+    assert _facts(rig, order.id) == (PLATE, 1, [PLATE], None)
+
+    old = order.lines[0]
+    other = taken.model_copy(update={"option_id": uuid4()})
+    at = on(day, 20)
+    new = old.model_copy(
+        update={"id": uuid4(), "modifiers": [other], "replaces_line_id": old.id, "created_at": at}
+    )
+    rig.push(one, orders=[edited(order, lines=[old, new], updated_at=at)])
+    stored = rig.stored(order.id)
+    assert stored is not None and stored.totals.total == PLATE  # the same money in every amount
+    assert gap(rig, order.id) == "held: price_changed"
+    assert audited(rig, "pos_sales.hold_carried", order.id) == []
 
 
 def test_another_flag_with_a_price_change_is_still_held_again(menu: Rig) -> None:

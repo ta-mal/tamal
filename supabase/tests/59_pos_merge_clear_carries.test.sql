@@ -132,6 +132,17 @@ select has_index('public', 'pos_order', 'pos_order_merged_into_idx',
                  'TM-457: the orders merged into one are found by an index, under the sync lock');
 select has_column('public', 'pos_sales_gap', 'acknowledged_as',
                   'TM-457: an acknowledgement records the money and the row the person saw');
+select ok(has_function_privilege('service_role', 'app.pos_sales_clear_hold(uuid, uuid, bigint, uuid, uuid, boolean)', 'execute')
+          and has_function_privilege('service_role', 'app.pos_sales_lines_go_to(uuid, uuid)', 'execute')
+          and not has_function_privilege('authenticated', 'app.pos_sales_clear_hold(uuid, uuid, bigint, uuid, uuid, boolean)', 'execute')
+          and not has_function_privilege('authenticated', 'app.pos_sales_lines_go_to(uuid, uuid)', 'execute')
+          and not has_function_privilege('anon', 'app.pos_sales_lines_go_to(uuid, uuid)', 'execute')
+          and not has_function_privilege('authenticated', 'app.pos_sales_merge_target(uuid, uuid, uuid)', 'execute'),
+          'TM-457 (#457 item 2): only the backend clears with the lines checked and reads where they go');
+select ok((select bool_and(prosecdef and proconfig @> array['search_path=""']) from pg_proc where oid in (
+             'app.pos_sales_clear_hold(uuid, uuid, bigint, uuid, uuid, boolean)'::regprocedure,
+             'app.pos_sales_lines_go_to(uuid, uuid)'::regprocedure)),
+          'TM-457: both are SECURITY DEFINER with an empty search_path');
 
 select * from finish();
 rollback;

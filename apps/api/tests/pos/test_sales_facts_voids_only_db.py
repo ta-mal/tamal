@@ -15,8 +15,9 @@ from uuid import UUID
 import pytest
 from merge_rig import cancellations, merged, reversed_, void
 from push_rig import Rig
-from sales_rig import day_sales, edited, found, gap, on, paid_order
+from sales_rig import LUPITA, day_sales, edited, found, gap, held_seq, on, paid_order
 
+from mermia_api.pos import sales_approvals
 from tamal_contracts import pos as p
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
@@ -107,6 +108,35 @@ def test_a_ticket_kept_only_for_its_voids_counts_as_no_ticket(rig: Rig) -> None:
     assert (got["status"], got["total"], got.get("voids_only")) == ("paid", 0, True)
     assert gap(rig, a.id) == "merged_away"
     assert found(rig, b.id).get("voids_only") is False
+
+
+def test_a_cleared_merge_whose_lines_went_into_b_counts_no_ticket_but_its_payment(
+    rig: Rig,
+) -> None:
+    """#457 item 3: A (2 guests, paid 73.00 by card) merged into B with its lines left on it, a
+    manager clears it and A's lines count in B (#318). A counts no ticket and no guests (the
+    readers' tickets, guests, average and the staff, channel and hour breakdowns are B's alone),
+    but its card payment is still in the payment breakdown's money: the money was taken."""
+    day = DAY + dt.timedelta(days=2)
+    tablet = rig.device()
+    cashier = rig.person("cashier")
+    a, b = _two_paid(rig, day, tablet, cashier)
+    rig.push(tablet, orders=[merged(a, b.id, cashier, tablet, on(day, 19))])
+    assert gap(rig, a.id) == "held: merged_into"
+    done = sales_approvals.clear_hold(
+        rig.conn, rig.tenant, a.id, change_seq=held_seq(rig, a.id), user_id=LUPITA
+    )
+    assert done.code == "cleared"
+    assert gap(rig, a.id) == "merged_away"
+
+    figures = _figures(rig, day)
+    # every card peso, in B's one ticket: the method's tickets agree with the day's
+    only_b = {**ONLY_B, "payment_method": [("card", 3100 + 7300, 1)]}
+    assert {k: figures[k] for k in only_b} == only_b
+    assert day_sales(rig, day) == ("ticket", 3100, 1)
+    got = found(rig, a.id)
+    assert (got["status"], got["total"], got.get("voids_only")) == ("paid", 0, True)
+    assert [y["amount"] for y in got["payments"]] == [7300]
 
 
 def test_a_fully_voided_paid_order_never_merged_still_counts_as_a_ticket(rig: Rig) -> None:
