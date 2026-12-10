@@ -1,6 +1,9 @@
-# 03 - Tamal API contract (v0.20)
+# 03 - Tamal API contract (v0.21)
 
-Date: 2026-12-02. Status: **proposed, v0.20.0** (`API_VERSION` 0.20.0; v0.20.0, 2026-12-10, #457:
+Date: 2026-12-02. Status: **proposed, v0.21.0** (`API_VERSION` 0.21.0; v0.21.0, 2026-12-10, #470: a
+new line of an item sold by weight under 1 g (`qty` below 0.001) raises `price_changed`, and a
+refused mark (`403`) or an unknown `location_id` is answered after the permission check, section 3
+and 5.1; v0.20.0, 2026-12-10, #457:
 a held merge's review row names where a clearance moves its lines
 (`SalesReviewItem.lines_go_to_order_id`), and a clear may send it back to be checked
 (`SalesReviewDecision.lines_go_to_order_id`), section 5.9; v0.19.0, 2026-12-10, #410:
@@ -286,9 +289,11 @@ session). It changes only `open_price` and `sold_by_weight`; a body that sets an
 location sells needs a scope over every location, so a manager of one location marks only that
 location's own items (`403` otherwise); another tenant's or an out-of-scope item is `404`; an old
 `version` is `409 version_conflict`. Each change writes one audit row (`menu_item.marked`, the marks
-before and after); the same values again write none. The answer is the item as a device at
-`location_id` sees it (the body's; else the item's own location; else the caller's first location
-with a price today), with `price` 0 when it has none there today.
+before and after; since v0.21 the database writes it with the change); the same values again write
+none. The answer is the item as a device at `location_id` sees it (the body's; else the item's own
+location; else the caller's first location with a price today), with `price` 0 when it has none
+there today. Since v0.21 the permissions are checked first: a `location_id` the caller cannot see
+is `404 not_found` ("menu item", as any out-of-scope row) only after them, and changes nothing.
 
 **Floor and stations**
 
@@ -793,7 +798,8 @@ does not make the other one go away. Exactly when each one is raised:
   order, the date the server works out), or there is no such price; or whose `qty` has a
   fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
   kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
-  centavos at a price above 0 is held); or whose `tax_rate` is not the menu's that date (since
+  centavos at a price above 0 is held; since v0.21, #470, so is a weight under 1 g, `qty` below
+  0.001, a typo such as 0.0001 for 1 kg); or whose `tax_rate` is not the menu's that date (since
   v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
   new default puts every menu item in the devices' next pull); or one of whose `modifiers` is off the catalog:
   another `price_delta` or `group_id` than the option's, an option the catalog does not have or
@@ -809,7 +815,8 @@ does not make the other one go away. Exactly when each one is raised:
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price
   only for open-price items. Proposed by the agent, not decided by ERMO: options and fractional
   quantities count, discounts are not price changes, a day with no menu price is held, the
-  sold-by-weight mark, archived options and the tax rate (#462), and `catalog.write` (owner,
+  sold-by-weight mark, archived options and the tax rate (#462), the 1 g minimum weight (#470),
+  and `catalog.write` (owner,
   admin, manager) sets the marks (on the real API since v0.18, section 3).
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
   time zone and its cutoff. The server's date is stored.
