@@ -101,8 +101,9 @@ class Changes[T](Model):
 class PullChanges(Model):
     location: Location | None = Field(
         default=None,
-        description="The location, whole, when its name, time zone, day cutoff or receipt "
-        "header changed.",
+        description="The location, whole, when its name, time zone, day cutoff, receipt "
+        "header, address or closed weekdays changed (since v0.18 a device counts a register's "
+        "next drawer with `closed_weekdays`, #410).",
     )
     settings: PosSettings | None = None
     menu_categories: Changes[MenuCategory] = Changes[MenuCategory]()

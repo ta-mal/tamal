@@ -8,6 +8,8 @@ days since v0.18, #410). The reads that load what it decides on test the same th
 reports, could again put the same cash in two drawers.
 """
 
+import pytest
+
 from mermia_api.pos.drawer_sql import in_reach
 from mermia_api.pos.order_reads import _SHIFT_REPORT
 from mermia_api.pos.sync_read import _DRAWER_ORDERS, _PAYMENT_SHIFTS
@@ -47,6 +49,16 @@ def test_no_read_keeps_the_old_two_day_bound() -> None:
         assert "business_date - 2 " not in sql
         assert "business_date + 2" not in sql
         assert "business_date <= 2" not in sql
+
+
+def test_the_sql_bound_takes_only_column_names_and_caps_its_series() -> None:
+    """Security review of #410: the day count is capped on its own, whatever order the planner
+    tests the range in (a tablet picks business dates), and only column names go in."""
+    sql = in_reach("z.business_date", "s.business_date", "s.week")
+    assert f"s.business_date - z.business_date - 1, {NEXT_DRAWER_REACH}))" in sql
+    for bad in ("1; drop table x", "'2026-12-05'", "s.week)"):
+        with pytest.raises(ValueError):
+            in_reach("z.business_date", "s.business_date", bad)
 
 
 def test_the_late_payments_are_read_once_not_per_shift_row() -> None:

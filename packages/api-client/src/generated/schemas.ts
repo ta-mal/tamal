@@ -2361,7 +2361,7 @@ export interface ProductionCreate {
 export interface PullChanges {
   areas?: ChangesArea;
   cash_movements?: CashMovement[];
-  /** The location, whole, when its name, time zone, day cutoff or receipt header changed. */
+  /** The location, whole, when its name, time zone, day cutoff, receipt header, address or closed weekdays changed (since v0.18 a device counts a register's next drawer with `closed_weekdays`, #410). */
   location?: Location | null;
   menu_categories?: ChangesMenuCategory;
   menu_items?: ChangesMenuItem;

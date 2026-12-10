@@ -11,11 +11,14 @@ narrows the scan. `apps/api/tests/pos/test_drawer_bound.py` pins the reads to th
 `test_drawer_bound_db.py` checks it against the rule on every set of closed weekdays.
 """
 
+import re
 from typing import Final
 
 from tamal_pos_core.shifts import NEXT_DRAWER_DAYS, NEXT_DRAWER_REACH
 
 REACH: Final = NEXT_DRAWER_REACH
+# A column (`z.business_date`), or a column plus a column in parentheses (a test's)
+_EXPRESSION: Final = re.compile(r"[a-z_.]+|\([a-z_.]+ \+ [a-z_.]+\)")
 
 
 def in_reach(closed: str, drawer: str, weekdays: str) -> str:
@@ -23,11 +26,16 @@ def in_reach(closed: str, drawer: str, weekdays: str) -> str:
     shift closed on business date `closed`, with `weekdays` the location's `closed_weekdays`
     (`smallint[]`, ISO): as `in_drawer_reach`, the days strictly between count unless closed,
     and the drawer's own day always counts. The three arguments are SQL expressions (column
-    names), never values from a request."""
+    names), never values from a request. The series is capped at `NEXT_DRAWER_REACH` days on its
+    own, so it stays small whichever order the planner tests the range in."""
+    for expression in (closed, drawer, weekdays):
+        if not _EXPRESSION.fullmatch(expression):
+            raise ValueError(f"not a column expression: {expression!r}")
     return (
         f"({drawer} - {closed} between 0 and {NEXT_DRAWER_REACH}"
         f" and least({drawer} - {closed}, 1)"
-        f" + (select count(*) from generate_series(1, {drawer} - {closed} - 1) g(n)"
+        f" + (select count(*) from generate_series(1, least({drawer} - {closed} - 1,"
+        f" {NEXT_DRAWER_REACH})) g(n)"
         f" where not (extract(isodow from {closed} + g.n)::smallint = any ({weekdays})))"
         f" <= {NEXT_DRAWER_DAYS})"
     )
