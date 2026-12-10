@@ -94,6 +94,9 @@ def test_only_an_open_unmerged_order_of_the_same_day_backs_copies() -> None:
     # held for its own price: no proof of the price
     flagged = _held(flags=[SyncFlag.price_changed])
     assert _flags([copy, _merged()], {A_ID: flagged}) == [SyncFlag.price_changed]
+    # #517: held with an unknown item: its lines were never price-checked
+    unchecked = {A_ID: _held(flags=[SyncFlag.unknown_menu_item])}
+    assert _flags([copy, _merged()], unchecked) == [SyncFlag.price_changed]
     # held closed or cancelled: no table being merged
     ends: list[dict[str, Any]] = [
         {"status": p.OrderStatus.closed, "closed_at": at(100)},

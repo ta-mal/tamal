@@ -348,7 +348,7 @@ def _merge_and_write(
             refused[(PushEntity.cash_movement, m.id)] = (PushRejection.wrong_location, _ELSEWHERE)
     # #481: an order merged into another goes before it: if it is not stored, the other's
     # copies are held (`PushMerge.backed_by`).
-    # TODO: #517 test a merged order the database refuses, and this step without a database.
+    # TODO: #533 test this step without a database (a fake store).
     backing = {source for sources in merged.backed_by.values() for source in sources}
     writes: list[tuple[PushEntity, UUID, BaseModel]] = [
         *((PushEntity.pin_session, doc.id, doc) for doc in merged.pin_sessions),
