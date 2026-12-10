@@ -45,7 +45,7 @@ NOT_PERSONAL = re.compile(
     rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
     rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
     rf"|{_BEFORE}(?:\d{{3}}(?: \d{{3}}){{3,}}|\d{{4}}(?: \d{{4}}){{3,}}){_AFTER}"  # 534 538 539 540
-    rf"|{_BEFORE}\d{{1,10}}\s+(?i:centavos|pesos|mxn)\b"  # an amount, not a phone
+    rf"|{_BEFORE}(?:\d{{1,10}}\s+(?i:centavos)|\d{{1,9}}\s+(?i:pesos|mxn))\b"  # an amount
 )
 # Never posted. Each names what it catches; the error never echoes the match.
 SECRETS = (
