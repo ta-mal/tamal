@@ -3,9 +3,11 @@ price per kilo still compared with the menu's. Marking it goes through the same 
 office uses."""
 
 import datetime as dt
+from collections.abc import Iterator
 from decimal import Decimal as D
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tamal_contracts import pos as p
@@ -13,9 +15,20 @@ from tamal_contracts.money import compute_order
 from tamal_contracts.sync import PushOutcome, PushRequest, PushResponse, as_json
 from tamal_mock_api import demo
 from tamal_mock_api.app import app
+from tamal_mock_api.state import STATE
 
 client = TestClient(app)
 ITEM = demo.ITEM[demo.item_id("P001")]
+
+
+@pytest.fixture(autouse=True)
+def demo_menu() -> Iterator[None]:
+    """#501 item 2: these tests patch the demo's item, and each patch bumps its version, which
+    `test_mock_api.py` reads (it expects the first patch to make version 2). Both start and end on
+    the demo's menu, so the two files pass in either order."""
+    STATE.menu.clear()
+    yield
+    STATE.menu.clear()
 
 
 def _weighed(price_delta: int = 0, qty: str = "0.35") -> p.Order:

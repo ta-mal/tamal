@@ -63,7 +63,7 @@ def load(
     rates: dict[tuple[UUID, dt.date], Decimal] = {}
     open_price: set[UUID] = set()
     by_weight: set[UUID] = set()
-    min_weight: dict[UUID, Decimal] = {}
+    min_weight: dict[tuple[UUID, dt.date], Decimal | None] = {}
     item_groups: dict[UUID, frozenset[UUID]] = {}
     if items:
         rows = conn.execute(
@@ -80,9 +80,7 @@ def load(
                 open_price.add(item_id)
             if is_by_weight:
                 by_weight.add(item_id)
-                # TODO: #501 date the minimum, so a line rung before it was set is not held.
-                if min_kg is not None:  # #477 (proposed)
-                    min_weight[item_id] = min_kg
+                min_weight[(item_id, day)] = min_kg  # #477, dated by #501 (proposed)
     deltas: dict[UUID, int] = {}
     option_groups: dict[UUID, UUID] = {}
     group_max: dict[UUID, int] = {}
@@ -103,7 +101,7 @@ def load(
         price_on=lambda item, day: prices.get((item, day)),
         open_price=frozenset(open_price),
         by_weight=frozenset(by_weight),
-        min_weight=min_weight,
+        min_weight_on=lambda item, day: min_weight.get((item, day)),
         option_deltas=deltas,
         option_groups=option_groups,
         group_max=group_max,

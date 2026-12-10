@@ -4,16 +4,17 @@ Owner: Guillermo. What must be true before the first POS tablet runs in a pilot 
 
 ## Now
 
-Status (2026-12-08): un-pairing from the API (#326) and per-tablet rate limits (#330) are done. The cloud environment (#151) is not set up, so the deploy and staging items cannot be done.
+Status (2026-12-10): staging runs (#151: #453, #449). The items ticked below hold on staging; production (#448) repeats them before the first tablet. What to do when staging breaks: [`../runbook.md`](../runbook.md).
 
 Before deploy (cloud):
 
-- [ ] `TAMAL_SERVER_SECRET_V1` is stored in the host's secret store. Pairing answers `500` without it. Source: #307; `pos-auth-pairing.md`.
-- [ ] #151: uvicorn runs with proxy headers and `--forwarded-allow-ips` set to the proxy only, never `*` (Arturo). The pairing brute-force limits depend on it: without it every tablet shares the proxy's address. Source: #151; #324 review.
-- [ ] The cloud Postgres version is 17 (`SHOW server_version`). On 16 or older, `transaction_timeout` fails and every push answers `500`. Local and CI run 17; the cloud version is unverified. Source: #329; `handoffs/push-resilience-review.md` finding 2.
-- [ ] Staging has the API and the database in one region. Time a max-size push (as many documents as fit under the 1 MiB body limit, up to the list limits: 200 orders, 200 cash movements, 50 shifts, 200 PIN sessions): it should finish in under about 4 s; if not, raise the cap or batch the writes before real tablets push. Then confirm a push past the cap answers `503` through the pooler, not `500`. Source: #329; `handoffs/push-resilience-review.md` findings 1 and 4.
-- [ ] The API runs as one instance with one worker (start command `uvicorn ... --workers 1`, no process manager that forks more) until the limiter moves to shared storage. #334's per-tablet rate limits live in the process's memory: every extra instance or worker keeps its own window, and a tablet gets that many times its budget. Source: #330 (PR #334); deploy note on #151; `pos-sync.md` entry "Each tablet has its own rate limits on the POS routes".
-- [ ] `supabase/seed.sql` is never loaded into a hosted database, staging included: its demo devices' tokens can be derived from the repository. Source: #307 security review F8; `pos-auth-pairing.md` entry "Device tokens have one shape, checked before the database".
+- [ ] Production runs on Render Starter and Supabase Pro, not the free plans staging uses: Render Free sleeps when idle and Supabase Free pauses a quiet project. Source: #151 spec; #448.
+- [x] 2026-12-10 (staging): `TAMAL_SERVER_SECRET_V1` is stored in the host's secret store. Pairing answers `500` without it. Source: #307; `pos-auth-pairing.md`.
+- [x] 2026-12-10 (staging): #151: uvicorn runs with proxy headers and `--forwarded-allow-ips` set to the proxy only, never `*` (Arturo). Render's hops and Cloudflare's published ranges are trusted, so the app sees each caller's own address (#508, live 2026-12-10). The pairing brute-force limits depend on it: without it every tablet shares the proxy's address. Source: #151; #324 review.
+- [x] 2026-12-10 (staging, 17.12): The cloud Postgres version is 17 (`SHOW server_version`). On 16 or older, `transaction_timeout` fails and every push answers `500`. Local and CI run 17; the cloud version is unverified. Source: #329; `handoffs/push-resilience-review.md` finding 2.
+- [ ] Staging has the API and the database in one region (done 2026-12-10: Render Virginia, Supabase us-east-1). Time a max-size push (#452) (as many documents as fit under the 1 MiB body limit, up to the list limits: 200 orders, 200 cash movements, 50 shifts, 200 PIN sessions): it should finish in under about 4 s; if not, raise the cap or batch the writes before real tablets push. Then confirm a push past the cap answers `503` through the pooler, not `500`. Source: #329; `handoffs/push-resilience-review.md` findings 1 and 4.
+- [x] 2026-12-10 (staging; `scripts/tests/test_deploy_config.py` keeps it): The API runs as one instance with one worker (start command `uvicorn ... --workers 1`, no process manager that forks more) until the limiter moves to shared storage. #334's per-tablet rate limits live in the process's memory: every extra instance or worker keeps its own window, and a tablet gets that many times its budget. Source: #330 (PR #334); deploy note on #151; `pos-sync.md` entry "Each tablet has its own rate limits on the POS routes".
+- [x] 2026-12-10 (the Deploy workflow never passes `--include-seed`; a test keeps it): `supabase/seed.sql` is never loaded into a hosted database, staging included: its demo devices' tokens can be derived from the repository. Source: #307 security review F8; `pos-auth-pairing.md` entry "Device tokens have one shape, checked before the database".
 
 Before the first tablet pairs:
 

@@ -91,7 +91,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- #466: when the database first stored an order's closed_at or cancelled_at
                               'stamp_end',
                               -- #473: each change of the default tax rate is kept, with its day
-                              'record_tax_default_change')), 0::bigint,
+                              'record_tax_default_change',
+                              -- #501: each change of an item's minimum weight is kept, with its day
+                              'record_min_weight_change')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -108,7 +110,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'import_batch:pos_batch_stays_applied,pos_sales_sr_guard',
             'location:sync_location_changed',
             'menu_category:sync_catalog',
-            'menu_item:sync_catalog',
+            'menu_item:record_min_weight_change,sync_catalog',
             'menu_item_location:sync_catalog',
             'menu_item_modifier_group:sync_catalog',
             'menu_item_price:sync_catalog',
