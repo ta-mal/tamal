@@ -170,13 +170,15 @@ def test_a_push_past_its_time_cap_is_503_with_retry_after_and_stores_nothing(
     waiter = rig.person("waiter")
     orders = [rig.order(tablet, waiter) for _ in range(2)]
     monkeypatch.setattr(push_apply, "PUSH_TIMEOUT", "300ms")
-    write = push_store.write
+    write_all = push_store.write_all
 
-    def slow(conn: push_store.Conn, device_id: UUID, document: Any) -> None:
-        time.sleep(0.4)
-        write(conn, device_id, document)
+    def slow(
+        conn: push_store.Conn, device_id: UUID, tenant_id: UUID, items: Any
+    ) -> list[push_store.Written]:
+        time.sleep(0.4 * len(items))  # TM-523: one call writes them all
+        return write_all(conn, device_id, tenant_id, items)
 
-    monkeypatch.setattr(push_store, "write", slow)
+    monkeypatch.setattr(push_store, "write_all", slow)
     answer = api.post(PUSH, json=push_body(tablet, rig.here, orders=orders), headers=auth(token))
     assert answer.status_code == 503, answer.text
     assert answer.headers["Retry-After"].isdigit()
