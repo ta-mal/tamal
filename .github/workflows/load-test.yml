@@ -6,6 +6,11 @@ name: Load test
 
 on:
   workflow_dispatch:
+    inputs:
+      sizes:
+        description: "Orders per push, space separated (empty: three maximum-size pushes)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -28,4 +33,5 @@ jobs:
       - name: Push to staging
         env:
           LOAD_DB_URL: ${{ secrets.STAGING_DB_URL }}
-        run: uv run python scripts/push_load.py "${{ vars.STAGING_API_URL }}"
+          SIZES: ${{ inputs.sizes }}
+        run: uv run python scripts/push_load.py "${{ vars.STAGING_API_URL }}" $SIZES

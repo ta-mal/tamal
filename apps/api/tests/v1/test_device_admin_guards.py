@@ -23,10 +23,12 @@ def client() -> Iterator[TestClient]:
         app.dependency_overrides.clear()
 
 
-@pytest.mark.parametrize("method", ["get", "delete"])
-def test_listing_and_un_pairing_need_an_account(client: TestClient, method: str) -> None:
+@pytest.mark.parametrize("method", ["get", "delete", "patch"])
+def test_listing_un_pairing_and_renaming_need_an_account(client: TestClient, method: str) -> None:
     path = "/v1/devices" if method == "get" else f"/v1/devices/{uuid4()}"
-    answer = client.request(method.upper(), path)
+    answer = client.request(
+        method.upper(), path, json={"name": "Barra"} if method == "patch" else None
+    )
     assert answer.status_code == 401, answer.text
     assert answer.json()["error"]["code"] == "unauthenticated"
 
@@ -48,3 +50,6 @@ def test_the_openapi_lists_both_routes_with_their_permission(client: TestClient)
     removal = paths["/v1/devices/{id}"]["delete"]
     assert removal["x-permission"] == "devices.manage"
     assert "204" in removal["responses"] and "404" in removal["responses"]
+    renaming = paths["/v1/devices/{id}"]["patch"]
+    assert renaming["x-permission"] == "devices.manage"
+    assert {"200", "404", "503"} <= set(renaming["responses"])
