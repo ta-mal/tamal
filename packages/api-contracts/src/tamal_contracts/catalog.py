@@ -11,6 +11,13 @@ from pydantic import Field
 
 from tamal_contracts.common import Cents, Model, Name, NonNegativeCents, Qty, Rate
 
+_OPEN_PRICE = (
+    "Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily "
+    "special). A POS line of it at any price is fine; a line of any other item at another price "
+    "than the menu's that day raises `price_changed` and holds the sale for review. Set by who "
+    "may change the menu (`catalog.write`)."
+)
+
 
 class MenuItemKind(StrEnum):
     dish = "dish"
@@ -61,6 +68,7 @@ class MenuItem(Model):
     has_recipe: bool = Field(
         default=False, description="Without a recipe a sale cannot discount stock."
     )
+    open_price: bool = Field(default=False, description=_OPEN_PRICE)
     version: int
 
 
@@ -76,6 +84,7 @@ class MenuItemCreate(Model):
     modifier_group_ids: list[UUID] = []
     sku: str | None = None
     sort_order: int = 0
+    open_price: bool = Field(default=False, description=_OPEN_PRICE)
 
 
 class MenuItemUpdate(Model):
@@ -94,6 +103,7 @@ class MenuItemUpdate(Model):
     sort_order: int | None = None
     is_active: bool | None = None
     is_available: bool | None = None
+    open_price: bool | None = Field(default=None, description=_OPEN_PRICE)
     version: int | None = None
 
 

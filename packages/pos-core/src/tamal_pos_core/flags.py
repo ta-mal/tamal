@@ -128,6 +128,29 @@ def needs_a_person(order: Order) -> bool:
     )
 
 
+def off_menu_price(order: Order, ctx: PushContext) -> bool:
+    """#310 (ERMO, 2026-12-10, "Flag any change"): a line that counts (not voided, not replaced)
+    is charged at another price than the menu's on the order's business date, or one of its
+    options at another `price_delta` than the catalog's, or there is no menu price to compare
+    with. A line of an "open price" item never is; one of an item the catalog does not know is
+    `unknown_menu_item`'s. A discount recorded as one leaves `price` alone (`pos.discount`)."""
+    prices = ctx.menu_prices
+    if prices is None:
+        return False
+    for line in order.lines:
+        if line.void is not None or line.superseded_by is not None:
+            continue
+        if line.menu_item_id in prices.open_price:
+            continue
+        if ctx.menu_item_ids is not None and line.menu_item_id not in ctx.menu_item_ids:
+            continue
+        if prices.price_on(line.menu_item_id, order.business_date) != line.price:
+            return True
+        if any(prices.option_deltas.get(m.option_id) != m.price_delta for m in line.modifiers):
+            return True
+    return False
+
+
 def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
     """Flags that depend only on the document as stored and on the catalog."""
     flags: set[SyncFlag] = set()
@@ -137,6 +160,8 @@ def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
         line.menu_item_id not in ctx.menu_item_ids for line in order.lines
     ):
         flags.add(SyncFlag.unknown_menu_item)
+    if off_menu_price(order, ctx):
+        flags.add(SyncFlag.price_changed)
     if ctx.staff is not None:
         if not _known(order_staff(order), ctx.staff):
             flags.add(SyncFlag.unknown_staff)

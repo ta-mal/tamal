@@ -36,6 +36,20 @@ class Unchecked(Enum):
 UNCHECKED: Final = Unchecked.pin_proofs
 
 
+@dataclass(frozen=True, slots=True)
+class MenuPrices:
+    """What `price_changed` compares a line with (#310). Prices with IVA, in centavos."""
+
+    price_on: Callable[[UUID, dt.date], int | None]
+    """The menu price of an item at the location on a business date. None: it has none."""
+
+    open_price: Collection[UUID] = frozenset()
+    """Items marked "precio abierto": a line of one at any price is fine."""
+
+    option_deltas: Mapping[UUID, int] = field(default_factory=dict)
+    """Each modifier option's `price_delta` in the catalog. An option not here has none."""
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PushContext:
     location_id: UUID
@@ -51,6 +65,9 @@ class PushContext:
 
     menu_item_ids: Collection[UUID] | None = None
     """The items of the catalog. None: `unknown_menu_item` is never raised."""
+
+    menu_prices: MenuPrices | None = None
+    """The menu's prices. None: `price_changed` is never raised."""
 
     staff: Mapping[UUID, Collection[Permission]] | None = None
     """Every known staff member and what they may do. None: `unknown_staff` and

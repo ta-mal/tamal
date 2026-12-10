@@ -18,6 +18,9 @@ Two rules ERMO decided on 2026-12-08 (docs/decisions/pos-sync.md and data-model.
 
 Since v0.15 (#344) the three writes need the permission `sales.review` (owner, admin, manager;
 never a PIN session) instead of `reports.read`; the reads still need `reports.read`.
+
+Since v0.16 (#310, ERMO 2026-12-10, "Flag any change") a line charged at another price than the
+menu's is held too (`HoldCause.price_changed`), and cleared like any other hold.
 """
 
 import datetime as dt
@@ -66,6 +69,7 @@ class HoldCause(StrEnum):
     permission_missing = "permission_missing"
     sync_conflict = "sync_conflict"
     identity_unverified = "identity_unverified"
+    price_changed = "price_changed"  # since v0.16 (#310): a line off the menu price that day
     merged_into = "merged_into"  # merged into another order while it still had lines or payments
 
 
@@ -88,6 +92,9 @@ WHY_ES: dict[ReviewReason | HoldCause, str] = {
     HoldCause.sync_conflict: "Las tabletas no coinciden en esta cuenta o los pagos no "
     "cuadran con el total. No cuenta en tus reportes hasta que la revises.",
     HoldCause.identity_unverified: "No sabemos quién hizo este cambio: nadie escribió su PIN. "
+    "No cuenta en tus reportes hasta que lo revises.",
+    # Proposed wording (#310, 2026-12-10): ERMO decided the rule, not this text.
+    HoldCause.price_changed: "Se cobró un producto a un precio distinto al del menú. "
     "No cuenta en tus reportes hasta que lo revises.",
     HoldCause.merged_into: "Esta cuenta se juntó con otra, pero todavía tiene productos o "
     "pagos. Mientras no la revises, puede contarse dos veces.",

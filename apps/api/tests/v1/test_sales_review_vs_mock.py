@@ -215,6 +215,7 @@ def test_the_mock_answers_the_shipped_rules_for_every_role(role: Role, pin: bool
 MANAGER = {"Authorization": "Bearer mock-manager"}  # Marisol, her PIN linked at the location
 UNLINKED = {"Authorization": f"Bearer {mock_rules.UNLINKED_TOKEN}"}
 MERGED_PAID, UNVERIFIED = demo.uid("review:merged-paid"), demo.uid("review:unverified")
+PRICE = demo.uid("review:price")  # #310: held for a line off the menu price
 
 
 def _why_not(mock: TestClient, headers: dict[str, str]) -> dict[Any, str | None]:
@@ -228,11 +229,11 @@ def test_a_manager_sees_and_gets_the_real_apis_own_hold_refusals(mock: TestClien
     own, unverified, unlinked = (r.message_es for r in _OWN_REFUSALS)
     assert _why_not(mock, MANAGER) == {
         HELD: None, MERGED_PAID: own, MERGED_AWAY: None, UNVERIFIED: unverified,
-        demo.uid("review:payments"): None, SHIFT: None,
+        demo.uid("review:payments"): None, SHIFT: None, PRICE: None,
     }  # fmt: skip
     assert _why_not(mock, UNLINKED) == {
         HELD: unlinked, MERGED_PAID: unlinked, MERGED_AWAY: None, UNVERIFIED: unverified,
-        demo.uid("review:payments"): None, SHIFT: unlinked,
+        demo.uid("review:payments"): None, SHIFT: unlinked, PRICE: unlinked,
     }  # fmt: skip
     review = "/v1/sales/review"
 

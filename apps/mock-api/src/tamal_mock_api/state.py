@@ -40,6 +40,7 @@ from tamal_contracts.sync import (
 from tamal_mock_api import demo
 from tamal_pos_core import (
     UNCHECKED,
+    MenuPrices,
     PushContext,
     StoredDocuments,
     Unchecked,
@@ -121,7 +122,11 @@ class PosState:
             pin_sessions=self.pin_sessions,
         )
         context = replace(
-            _CONTEXT, received_at=received_at, device_id=device_id, proof_keys=proof_keys
+            _CONTEXT,
+            received_at=received_at,
+            device_id=device_id,
+            proof_keys=proof_keys,
+            menu_prices=self.menu_prices(),
         )
         merged = merge_push(request, stored, context)
         for session in merged.pin_sessions:
@@ -150,6 +155,17 @@ class PosState:
     def menu_items(self) -> list[MenuItem]:
         """The demo's menu, with the items that were changed since the mock started."""
         return [self.menu[m.id][1] if m.id in self.menu else m for m in demo.MENU_ITEMS]
+
+    def menu_prices(self) -> MenuPrices:
+        """What `price_changed` compares a pushed line with (#310). The demo has one price per
+        item for every day, the one the menu shows now."""
+        items = self.menu_items()
+        prices = {m.id: m.price for m in items}
+        return MenuPrices(
+            price_on=lambda item, _day: prices.get(item),
+            open_price=frozenset(m.id for m in items if m.open_price),
+            option_deltas={o.id: o.price_delta for g in demo.MODIFIER_GROUPS for o in g.options},
+        )
 
     def pos_settings(self) -> PosSettings:
         """The slice of the settings a device sells with."""

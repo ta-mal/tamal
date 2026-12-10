@@ -1,6 +1,9 @@
-# 03 - Tamal API contract (v0.15)
+# 03 - Tamal API contract (v0.16)
 
-Date: 2026-12-02. Status: **proposed, v0.15.0** (`API_VERSION` 0.15.0; v0.15.0, 2026-12-09: the
+Date: 2026-12-02. Status: **proposed, v0.16.0** (`API_VERSION` 0.16.0; v0.16.0, 2026-12-10, #310:
+a live order line, or one of its options, at another price than the menu's on the order's business
+date raises the flag `price_changed`, which holds the sale (`HoldCause.price_changed`), and a menu
+item can be marked `open_price`, sections 5.1 and 5.9; v0.15.0, 2026-12-09: the
 permission `sales.review`, in `PIN_SESSION_EXCLUDED_PERMISSIONS`, is what clearing, acknowledging
 and setting the start date need, section 5.9; v0.14.0, #408: `payment_shifts` text, section 5.1; v0.13.1, 2026-12-08 (text
 only): the days a start-date move names as being re-counted (`recounting_from`, `recounting_to`)
@@ -716,6 +719,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
+| `price_changed` | describes | Since v0.16 (#310): a line was charged at another price than the menu's that day. It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -757,6 +761,20 @@ does not make the other one go away. Exactly when each one is raised:
   closed by the waiter who opened it. The rule looks at the merged order, so if another
   device sent a line meanwhile, the flag appears.
 - `identity_unverified`: section 5.7. Raised once, when the unproven thing arrives; it stays.
+- `price_changed` (since v0.16, #310; ERMO's decision of 2026-12-10, "Flag any change",
+  `docs/decisions/pos-sync.md`): the merged order has a line that counts (not voided, not
+  superseded) whose `price` is not the menu price in effect at the location on the order's
+  `business_date` (the `menu_item_price` row the snapshot would read that day), or there is no
+  such price, or one of its `modifiers` has another `price_delta` than the catalog's option (or an
+  option the catalog does not have). Higher or lower, any difference. A line of an item marked
+  `MenuItem.open_price` ("precio abierto": market fish, the daily special) never raises it; a
+  line of an item the catalog does not know is `unknown_menu_item`'s. A discount sent as a
+  discount leaves `price` at the menu's and is `permission_missing`'s business (`pos.discount`).
+  The order's sale is held until a person clears it (section 5.9). The app should sell at the
+  snapshot's price, take a discount for anything cheaper and offer a price only for open-price
+  items. Proposed by the agent, not decided by ERMO: options count, discounts are not price
+  changes, a day with no menu price is held, and `catalog.write` (owner, admin, manager) sets the
+  mark.
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
   time zone and its cutoff. The server's date is stored.
 - `shift_closed`: a payment or a cash movement the server did not have, for a shift that
@@ -1401,8 +1419,9 @@ Since v0.6 (#312). A closed POS order becomes sales facts, the rows every report
 (`docs/decisions/pos-sync.md`). Two things keep a sale out of them on purpose, and the back
 office handles both. Models: `tamal_contracts.sales_review`.
 
-**Held sales.** An order whose change was flagged `permission_missing`, `sync_conflict` or
-`identity_unverified`, or merged into another while it still had lines or payments, keeps its
+**Held sales.** An order whose change was flagged `permission_missing`, `sync_conflict`,
+`identity_unverified` or (since v0.16) `price_changed`, or merged into another while it still had
+lines or payments, keeps its
 last clean facts (none for a new order) until a person clears it. `GET /v1/sales/review` lists
 those rows with the rest of the reconcile, by business date, filtered by `location_id`,
 `start` and `end`. Each row (`SalesReviewItem`) says:
