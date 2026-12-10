@@ -12,7 +12,8 @@ when the server first received it. Only an order that:
 
 - the server held unmerged, with no `merged_out` event, no end (`closed_at` and
   `cancelled_at` empty: a closed or cancelled order is not a table being merged) and without
-  `price_changed` (a line that was itself off the menu proves nothing);
+  `price_changed` (a line that was itself off the menu proves nothing) or, since #517
+  (proposed), `unknown_menu_item` (a line of an unknown item was never price-checked);
 - this push merges into this order (`merged_into_order_id`) with its `merged_out` event, as the
   server merges it (`merge_push` merges these orders first): one the server rejects stays live
   and unmerged and backs nothing, and of two targets sent the one the server keeps counts. A
@@ -66,8 +67,9 @@ def _key(line: OrderLine) -> LineKey:
 
 
 def _source(target: UUID, held: Order, merged: Order | None) -> MergedIn | None:
-    # TODO: #517 skip a source flagged `unknown_menu_item`: its lines were never price-checked.
-    if held.id == target or SyncFlag.price_changed in held.flags:
+    # #517 (proposed): held with an unknown item, its lines were never price-checked.
+    unchecked = SyncFlag.price_changed in held.flags or SyncFlag.unknown_menu_item in held.flags
+    if held.id == target or unchecked:
         return None
     if held.closed_at is not None or held.cancelled_at is not None:
         return None

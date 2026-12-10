@@ -53,7 +53,8 @@ def load(
 ) -> MenuPrices:
     """The menu prices of the items and options the pushed orders name, on their business dates
     and on `today` (see `days_of`). Only lines the server has not received are checked, and those
-    come with the push."""
+    come with the push; since #517 also a stored order's lines once an unknown item of it is
+    known again, and a pushed order is whole, so those come with the push too."""
     pushed = list(pushed)
     items = sorted({line.menu_item_id for order in pushed for line in order.lines})
     options = sorted(
