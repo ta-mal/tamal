@@ -1,13 +1,13 @@
-"""#477 (proposed, the recommended default): the back office sets the least an item sold by weight may
-weigh on the real API (`min_weight_kg` on `POST` and `PATCH /v1/menu/items`, contract v0.22.5),
+"""#477 (proposed, the recommended default): the back office sets the least an item sold by weight
+may weigh on the real API (`min_weight_kg` on `POST` and `PATCH /v1/menu/items`, contract v0.22.5),
 against the database.
 
 Rodrigo, the owner, marks the fish sold by weight with a minimum of 0.1 kg: `200` with the item as
-Centro's devices see it ("0.1", the version up), one audit row `menu_item.updated` with the minimum
-before and after, and the change reaches the devices' next pull. "0.10" again is the same value and
-writes nothing; a null clears it. Lupita, manager of Centro only, sets it on Centro's own special but
-not on the fish every location sells (`403`). A weight under 1 g or over 1000 kg is `422` and
-changes nothing. A new item is created with one.
+Centro's devices see it ("0.1", the version up), one audit row `menu_item.updated` with the
+minimum before and after, and the change reaches the devices' next pull. "0.10" again is the same
+value and writes nothing; a null clears it. Lupita, manager of Centro only, sets it on Centro's own
+special but not on the fish every location sells (`403`). A weight under 1 g or over 1000 kg is
+`422` and changes nothing. A new item is created with one.
 """
 
 from collections.abc import Iterator

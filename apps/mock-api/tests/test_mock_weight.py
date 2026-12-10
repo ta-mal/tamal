@@ -19,7 +19,7 @@ ITEM = demo.ITEM[demo.item_id("P001")]
 
 
 def _weighed(price_delta: int = 0, qty: str = "0.35") -> p.Order:
-    """A new order whose one line is `qty` (0.35) of the item, at its menu price plus `price_delta`."""
+    """A new order whose one line is `qty` of the item, at its menu price plus `price_delta`."""
     check, now = uuid4(), dt.datetime.now(dt.UTC)
     zero = p.Totals(gross=0, subtotal=0, discount=0, tax=0, total=0, tip=0, paid=0, due=0)
     line = p.OrderLine(

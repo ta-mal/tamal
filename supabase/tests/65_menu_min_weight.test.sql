@@ -102,10 +102,10 @@ select is(pg_temp.as_caller(:OWN, 'owner', 'account',
 select is((select min_weight_kg from public.menu_item where id = :ARR), null, 'nothing was written');
 
 -- A new item -------------------------------------------------------------------------------------------------
-select is(pg_temp.as_caller(:OWN, 'owner', 'account',
-  $$select (select min_weight_kg::text from public.menu_item m where m.id = c.id)
-    from app.create_menu_item('{"name": "Tortillas", "category_id": "c0000000-0000-7000-8000-000000000477", "price": 3000, "sold_by_weight": true, "min_weight_kg": "0.25"}', null) c$$),
-  '0.250000', 'an item is created with one');
+create temp table made as select pg_temp.as_caller(:OWN, 'owner', 'account',
+  $$select id::text from app.create_menu_item('{"name": "Tortillas", "category_id": "c0000000-0000-7000-8000-000000000477", "price": 3000, "sold_by_weight": true, "min_weight_kg": "0.25"}', null)$$)::uuid as id;
+select is((select min_weight_kg from public.menu_item where id = (select id from made)),
+  0.25, 'an item is created with one');
 select is(pg_temp.as_caller(:OWN, 'owner', 'account',
   $$select id::text from app.create_menu_item('{"name": "Pozole", "category_id": "c0000000-0000-7000-8000-000000000477", "price": 3000, "min_weight_kg": "0"}', null)$$),
   'ERR 22023', 'a new item with no weight is refused');
@@ -113,13 +113,13 @@ select is(pg_temp.as_caller(:OWN, 'owner', 'account',
 -- #488 item 2: a category of one location only for that location's own items -------------------------------
 \set TO_CAT2 '''{"category_id": "c2000000-0000-7000-8000-000000000477"}'''
 select is(pg_temp.as_caller(:OWN, 'owner', 'account',
-  'select outcome from app.update_menu_item(''17010000-0000-7000-8000-000000000477'', ' || :TO_CAT2 || ', null, null)'),
+  'select outcome from app.update_menu_item(''17010000-0000-7000-8000-000000000477'', ' || quote_literal(:TO_CAT2) || ', null, null)'),
   'ERR 22023', 'Polanco''s category is not for Centro''s own item');
 select is(pg_temp.as_caller(:OWN, 'owner', 'account',
-  'select outcome from app.update_menu_item(''17000000-0000-7000-8000-000000000477'', ' || :TO_CAT2 || ', null, null)'),
+  'select outcome from app.update_menu_item(''17000000-0000-7000-8000-000000000477'', ' || quote_literal(:TO_CAT2) || ', null, null)'),
   'ERR 22023', 'nor for an item every location sells');
 select is(pg_temp.as_caller(:OWN, 'owner', 'account',
-  'select outcome from app.update_menu_item(''17020000-0000-7000-8000-000000000477'', ' || :TO_CAT2 || ', null, null)'),
+  'select outcome from app.update_menu_item(''17020000-0000-7000-8000-000000000477'', ' || quote_literal(:TO_CAT2) || ', null, null)'),
   'changed', 'but it is for Polanco''s own item');
 select is((select category_id from public.menu_item where id = :ITEM1), :CAT::uuid, 'Centro''s item kept its category');
 

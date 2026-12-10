@@ -16,10 +16,10 @@
 --    20261211150000_menu_item_writes.sql with only the minimum added.
 
 -- 1. The column ---------------------------------------------------------------------------------------
-alter table public.menu_item add column min_weight_kg numeric(9, 6)
+alter table public.menu_item add column min_weight_kg numeric(18, 6)
   constraint menu_item_min_weight_kg_range check (min_weight_kg between 0.001 and 1000);
-comment on column public.menu_item.min_weight_kg is
-  'Peso mínimo (#477): the least, in kilos, a POS line of an item sold by weight may weigh; less is held. Null: only the 1 g floor.';
+-- In kilos (the unit of a by-weight line's quantity).
+select app.tag('public.menu_item', 'unit=quantity', array['min_weight_kg']);
 
 -- 2. What the push compares with ----------------------------------------------------------------------
 -- As 20261211170000_tax_default_history.sql part 2, plus `min_weight_kg`. The return type changes, so the
