@@ -646,10 +646,11 @@ The details:
    flag (section 5.2), and the subject's date is the one the server stored. When the server already
    holds a void, reversal or close for that line, payment or shift, the pushed one never
    stands (a close is still recorded in `Shift.received` and holds the shift for a person to
-   pick); when it holds none, it is kept, so nothing is lost. A subject dated in the future
-   (past the server's clock by more than those 5 minutes) is itself a wrong clock: the rule
-   does not apply and the earliest fact stands as before. Either way the server raises
-   `clock_skew` on the document, which holds the sale for a person like any flag.
+   pick); when it holds none, it is kept, so nothing is lost. Either way the server raises
+   `clock_skew` on the document, which holds the sale for a person like any flag. Exception:
+   a subject dated in the future (past the server's clock by more than those 5 minutes) is
+   itself a wrong clock, so the rule does not apply to its facts and the earliest stands as
+   before.
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
