@@ -116,7 +116,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_payment:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
             'pos_pin_session:no_row_mutation,no_truncate',
             'pos_push_key:guard_fixed_columns',
-            'pos_shift:guard_fact_update,took_part,touch_sync',
+            'pos_shift:guard_fact_update,stamp_close,took_part,touch_sync',
             'prep_station:sync_catalog',
             'recipe:sync_catalog',
             'staff:staff_push_active,sync_catalog',

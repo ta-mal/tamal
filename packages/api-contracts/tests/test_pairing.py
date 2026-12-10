@@ -160,7 +160,13 @@ def test_the_contract_is_v0_14() -> None:
 
 def test_the_contract_is_v0_15() -> None:
     """v0.15 (#344): `sales.review` is the permission of the section 5.9 writes."""
-    assert API_VERSION == "0.15.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 15, 0)
+
+
+def test_the_contract_is_v0_16() -> None:
+    """v0.16 (#383): a closed shift's report lists the sales that moved after its count
+    (`ShiftReport.moved_sales`)."""
+    assert API_VERSION == "0.16.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

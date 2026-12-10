@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.15.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.16.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1392,6 +1392,26 @@ export interface ModifierGroupUpdate {
 }
 
 /**
+ * A sale that changed shift after a shift's count (since v0.16, #383): something the server
+ * received after it stored the shift's close (a payment from a tablet that was offline, a shift
+ * it did not have yet, or an end from a tablet whose clock is behind) moved it, by the rules of
+ * contract 03 section 5.5. A sale counts in one shift only; this row says where it went, or
+ * where it came from. No money moves: its payments stay in the drawers that took them.
+ */
+export interface MovedSale {
+  /** The sale: the order's `totals.total` when it is closed, else 0 (cancelled or reopened). */
+  amount: Centavos;
+  folio: string;
+  /** The shift the sale counted in when the server stored this shift's close: this shift, for a sale that left it. */
+  from_shift_id: string;
+  order_id: string;
+  /** Who opened the other shift (`to_shift_id` for a sale that left, `from_shift_id` for one that came in); `staff_names` has the name when the server knows the person. Null: there is no other shift. */
+  other_cashier_id?: string | null;
+  /** The shift it counts in now: this shift, for a sale that came in. Null: in no shift's sale now. */
+  to_shift_id: string | null;
+}
+
+/**
  * The clocks of an order: when each fact that can change was last changed, by the clock
  * of the device that changed it. Empty means "as created". The later change wins, fact by
  * fact, so a device that never saw a change of table cannot undo it by changing the note.
@@ -2648,7 +2668,7 @@ export interface SalesReviewResult {
 }
 
 /**
- * The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement. An id the server does not know is left out.
+ * The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement, and (since v0.16) each `moved_sales` row's `other_cashier_id`. An id the server does not know is left out.
  */
 export type ShiftReportStaffNames = { [key: string]: string };
 
@@ -2713,6 +2733,16 @@ export interface ShiftReport {
    * @maxLength 120
    */
   location_name: string;
+  /**
+   * Since v0.16 (#383): of a closed shift, the sales that changed shift after the server stored its close, by when the order first ended: one that counted here and now counts in another shift (`to_shift_id`), and one that counted in another shift and now counts here (`from_shift_id`). The numbers above count each sale where it is now; no money moved. Empty while the shift is open, and in a tablet's own sum (it knows nothing received after the count). At most 50, the biggest `amount`, then the earliest; `moved_sales_omitted` counts the rest.
+   * @maxItems 50
+   */
+  moved_sales?: MovedSale[];
+  /**
+   * Since v0.16 (#383): how many moved sales beyond the 50 listed are left out of `moved_sales`.
+   * @minimum 0
+   */
+  moved_sales_omitted?: number;
   /** With IVA, after discounts, without tips. */
   net_sales: Centavos;
   /** The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent. */
@@ -2735,7 +2765,7 @@ export interface ShiftReport {
   /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`). */
   sales_paid_elsewhere?: Centavos;
   shift: Shift;
-  /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement. An id the server does not know is left out. */
+  /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement, and (since v0.16) each `moved_sales` row's `other_cashier_id`. An id the server does not know is left out. */
   staff_names: ShiftReportStaffNames;
   /**
    * Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them. Since v0.12 (#384) at most 50, the biggest (`amount` + `tip`), then the earliest; `stray_payments_omitted` counts the rest.

@@ -47,6 +47,7 @@ from tamal_pos_core import (
     orders_of_open_shifts,
     payment_shifts,
 )
+from tamal_pos_core.moved_sales import Receipts
 from tamal_pos_core.shift_report import shift_report
 
 # What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
@@ -77,6 +78,11 @@ class PosState:
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
         self.menu: dict[UUID, tuple[int, MenuItem]] = {}
         self.pin_sessions: dict[UUID, PinSession] = {}
+        # When the mock first stored each payment, order event and shift, and each shift's
+        # close, by its own clock: a shift report lists the sales that moved after its count
+        # (#383). The demo's own documents have none (stored from the start).
+        self.received: dict[UUID, dt.datetime] = {}
+        self.closes_received: dict[UUID, dt.datetime] = {}
         self.location: tuple[int, Location] = (0, demo.LOCATION)
         self.settings: tuple[int, TenantSettings] = (0, demo.SETTINGS)
         # The demo documents go through the same merge, so what a device pulls is already in
@@ -128,8 +134,15 @@ class PosState:
             self.pin_sessions[session.id] = session
         for shift in merged.shifts:
             self.shifts[shift.id] = (self._next(), shift)
+            if received_at is not None:
+                self.received.setdefault(shift.id, received_at)
+                if shift.close is not None:
+                    self.closes_received.setdefault(shift.id, received_at)
         for order in merged.orders:
             self.orders[order.id] = (self._next(), order)
+            if received_at is not None:
+                for fact in [*(pay.id for pay in order.payments), *(e.id for e in order.events)]:
+                    self.received.setdefault(fact, received_at)
         for movement in merged.cash_movements:
             self.cash[movement.id] = (self._next(), movement)
         return merged.results
@@ -234,7 +247,9 @@ class PosState:
         (`tamal_pos_core.shift_report`) from every document the mock holds now: since v0.9 a
         sale counts in the shift of its closing payment, and a payment into no shift the mock
         knows is listed as a stray (#358, #292); since v0.10 the sale is decided when the order
-        first ends and a closed shift lists what changed after its close (#377 to #379)."""
+        first ends and a closed shift lists what changed after its close (#377 to #379); since
+        v0.16 the sales that moved after its count, by when the mock first stored each fact
+        (#383)."""
         return shift_report(
             self.shifts[shift_id][1],
             [order for _, order in self.orders.values()],
@@ -242,6 +257,7 @@ class PosState:
             location_name=self.location[1].name,
             names=_STAFF_NAMES,
             shifts=[shift for _, shift in self.shifts.values()],
+            receipts=Receipts(facts=self.received, closes=self.closes_received),
         )
 
 
