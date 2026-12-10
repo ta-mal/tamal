@@ -80,6 +80,7 @@ def load(
                 open_price.add(item_id)
             if is_by_weight:
                 by_weight.add(item_id)
+                # TODO: #501 date the minimum, so a line rung before it was set is not held.
                 if min_kg is not None:  # #477 (proposed)
                     min_weight[item_id] = min_kg
     deltas: dict[UUID, int] = {}
