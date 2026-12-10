@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.21)
 
-Date: 2026-12-02. Status: **proposed, v0.21.2** (`API_VERSION` 0.21.2; v0.21.2, 2026-12-10, #456, text only: the
+Date: 2026-12-02. Status: **proposed, v0.21.3** (`API_VERSION` 0.21.3; v0.21.3, 2026-12-10, #485, text only: the
+`why_es` of a held merge says the products move to the order the merge ends in only when that
+order already counts, and stay otherwise; v0.21.2, 2026-12-10, #456, text only: the
 `why_es` of a held merge says that clearing moves its products to the other order (when both
 are paid) and the payment stays, and the one of a `merged_away` row says the order keeps its
 payment if it has one, section 5.9;
