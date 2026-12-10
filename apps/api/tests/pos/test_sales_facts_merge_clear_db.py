@@ -61,9 +61,9 @@ def test_a_target_stored_after_the_clear_is_held_again_for_a_person(rig: Rig) ->
     assert gap(rig, a.id) is None
     assert day_sales(rig, DAY) == ("ticket", 7300, 1)
 
-    rig.push(one, orders=[b])  # B arrives: the lines count twice, listed
+    rig.push(one, orders=[b])  # B arrives: the lines count twice, held for a person at once
     assert day_sales(rig, DAY) == ("ticket", 14600, 2)
-    assert gap(rig, a.id) == "stale"  # the hourly job re-projects stale rows
+    assert gap(rig, a.id) == "held: merged_into"  # in B's push, not an hour later (#457)
 
     sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)  # no move without a person
     assert _moved(rig, a.id) == (7300, 2, [7300], "held: merged_into")
@@ -197,7 +197,7 @@ def test_a_target_that_stops_counting_holds_the_order_again(rig: Rig) -> None:
 
     reopened = edited(b, status=p.OrderStatus.open, reopen_count=1)  # open, or held: not counted
     rig.push(one, orders=[reopened])
-    assert gap(rig, a.id) == "stale"
+    assert gap(rig, a.id) == "held: merged_into"  # in B's push (#457)
     sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
     assert _moved(rig, a.id) == (0, 0, [7300], "held: merged_into")  # nothing moves on its own
     _clear(rig, a.id)
