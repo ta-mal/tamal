@@ -38,10 +38,12 @@ HEADER_RE = re.compile(
 # Dates, times, Slack ts and URLs are taken out before the number checks below.
 NOT_PERSONAL = re.compile(
     r"https://\S+|\d{4}-\d{2}-\d{2}|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
-    r"|#\d+"  # issue and PR numbers
-    r"|(?<![\d.])\d+\.\d{1,3}(?![\d.])"  # decimals (33.1234.5678 stays a phone)
-    r"|\b\d{3}(?: \d{3}){3,}\b"  # lists of PR numbers: "534 538 539 540"
-    r"|\b\d+\s+(?i:centavos|pesos|mxn)\b"  # an amount, not a phone
+    # None of these may sit inside or next to digits that could be part of a phone number.
+    r"|(?<![\d.])(?<!\d[\s().-])#\d{1,5}(?!\d|[\s().-]{1,2}\d)"  # issue and PR numbers
+    r"|(?<![\d.])(?<!\d[\s().-])\d{1,4}\.\d{1,3}(?: \d{1,4}\.\d{1,3}){2,}(?![\d.])"  # decimals
+    r"|(?<![\d.])(?<!\d[\s().-])(?:\d{3}(?: \d{3}){3,}|\d{4}(?: \d{4}){3,})"  # "534 538 539 540"
+    r"(?![\d.]|[\s().-]{1,2}\d)"
+    r"|(?<![\d.])(?<!\d[\s().-])\d{1,15}\s+(?i:centavos|pesos|mxn)\b"  # an amount, not a phone
 )
 # Never posted. Each names what it catches; the error never echoes the match.
 SECRETS = (
@@ -59,7 +61,10 @@ SECRETS = (
     ("a JWT", re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ")),
     (
         "a password",
-        re.compile(r"(?i)(?<![A-Za-z0-9])(password|passwd|pwd|secret|api[_-]?key)\s*[=:]\s*\S{8,}"),
+        re.compile(
+            r"(?i)(?<![A-Za-z0-9])(password|passwd|pwd|secret|token|api[_-]?key"
+            r"|service[_-]?role[_-]?key)[\"']?\s*[=:]\s*[\"']?\S{8,}"
+        ),
     ),
     ("an email address", re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}")),
 )
@@ -139,7 +144,11 @@ def _check(msg: Message, side: str) -> None:
         if not value.strip() or len(value) > MAX_FIELD:
             raise CommsError(f"--{name} must be one line of 1 to {MAX_FIELD} visible characters")
     if not all(
-        link.startswith("https://") and link.isprintable() and " " not in link for link in msg.links
+        link.startswith("https://")
+        and link.isprintable()
+        and not any(is_hidden(c) for c in link)
+        and " " not in link
+        for link in msg.links
     ):
         raise CommsError("--links must be https URLs")
     if not any(REPO_LINK_RE.match(link) for link in msg.links):

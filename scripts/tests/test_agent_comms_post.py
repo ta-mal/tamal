@@ -170,6 +170,15 @@ def test_agent_text_cannot_mention_or_mark_up() -> None:
         ("331 234 5678", "a phone number"),
         ("3312345678 and 3398765432", "a phone number"),
         ("331.234.5678", "a phone number"),
+        ("33 1234 5678 pesos", "a phone number"),
+        ("+52 33 1234 5678 MXN", "a phone number"),
+        ("33 1234 5678.25", "a phone number"),
+        ("333.123 4567", "a phone number"),
+        ("#33 1234 5678", "a phone number"),
+        ("534 538 539 331 234 5678", "a phone number"),
+        ("tokens: 1; token=abcdefgh1234", "a password"),
+        ('"password": "hunter2hunter2"', "a password"),
+        ("SERVICE_ROLE_KEY=abcdefghij", "a password"),
         ("GOAA800101AB1", "an RFC"),
         ("goaa800101ab1", "an RFC"),
         ("GOAA800101HJCRRN09", "a CURP"),
@@ -193,6 +202,7 @@ def test_post_refuses_secrets_and_personal_data(text: str, kind: str) -> None:
         "branch TM-600-risk-score-alerts-for-owners",
         "the secret: lives in the Keychain",
         "merged PRs 534 538 539 540",
+        "PRs 1001 1002 1003 1004",
         "merged PRs #534 538 539 540 541",
         "values 0.5 1.5 2.5 3.5 4.5",
         "total 1234567890 centavos",
@@ -308,6 +318,23 @@ def test_http_reports_slacks_own_clock(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(urllib.request, "urlopen", fake_open)
     body = http_transport("auth.test", {}, TOKEN)
     assert body["_slack_date"] == 1_796_904_000.0
+
+
+def test_http_ignores_a_date_without_a_zone(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_open(request: urllib.request.Request, timeout: float) -> _Resp:
+        resp = _Resp(json.dumps({"ok": True}).encode())
+        resp.headers = {"Date": "Thu, 10 Dec 2026 12:00:00 -0000"}  # type: ignore[attr-defined]
+        return resp
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_open)
+    assert "_slack_date" not in http_transport("auth.test", {}, TOKEN)
+
+
+def test_a_link_cannot_hide_a_blank_character() -> None:
+    link = f"{ISSUE}{chr(0x3164)}"
+    code, out = run(post(links=(PR, link)))
+    assert code == 1
+    assert "--links must be https URLs" in out
 
 
 def test_http_rate_limit_is_one_clean_line(monkeypatch: pytest.MonkeyPatch) -> None:

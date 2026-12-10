@@ -56,6 +56,7 @@ def default_state(root: Path = ROOT) -> Path:
         done = subprocess.run(
             ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
             cwd=root,
+            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
             capture_output=True,
             text=True,
             timeout=5,
@@ -193,7 +194,8 @@ def poll(
     saved = load_state(state)
     last = Decimal(saved.get("last_ts", "0"))
     me = slack.bot_user()
-    now = slack.clock if slack.clock is not None else now  # Slack's clock beats the Mac's
+    if slack.clock is not None:  # never later than the Mac says: a bad header can only delay
+        now = min(now, slack.clock)
     window = Decimal(int(now) - LOOKBACK_S)
     upto = Decimal(int(now) - SETTLE_S)
     if Decimal(0) < last < window:

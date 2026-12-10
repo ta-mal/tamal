@@ -107,11 +107,30 @@ def test_the_cutoff_follows_slacks_clock_not_the_macs(tmp_path: Path) -> None:
 def test_without_slacks_clock_the_poll_uses_the_macs() -> None:
     fake = FakeSlack(history=[msg(30, header("DECISION", "arturo") + "\nWhat: fresh")])
     assert "fresh" not in run(["poll"], fake)[1]
+    assert fake.calls[1][1]["latest"] == UPTO
+
+
+def test_a_slack_clock_ahead_of_the_mac_is_not_trusted(tmp_path: Path) -> None:
+    fake = FakeSlack(
+        history=[msg(30, header("DECISION", "arturo") + "\nWhat: fresh")], date=NOW + 9999
+    )
+    out = run(["poll"], fake)[1]
+    assert "fresh" not in out
+    assert saved(tmp_path) == UPTO
 
 
 def _git(cwd: Path, *argv: str) -> None:
     done = subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *argv],
+        [
+            "git",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.test",
+            "-c",
+            "commit.gpgsign=false",
+            *argv,
+        ],
         cwd=cwd,
         capture_output=True,
         timeout=30,

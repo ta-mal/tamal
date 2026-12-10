@@ -60,7 +60,9 @@ def http_transport(method: str, params: Mapping[str, str], token: str) -> dict[s
         raise CommsError(f"Slack {method}: unexpected reply")
     if date:  # Slack's own clock, for the poll's cutoff
         with contextlib.suppress(TypeError, ValueError):
-            body["_slack_date"] = parsedate_to_datetime(date).timestamp()
+            when = parsedate_to_datetime(date)
+            if when.tzinfo is not None:  # "-0000" has no zone: it would read as the Mac's time
+                body["_slack_date"] = when.timestamp()
     return body
 
 
