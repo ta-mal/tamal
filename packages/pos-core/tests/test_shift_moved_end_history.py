@@ -82,6 +82,18 @@ def test_an_earlier_closed_at_pushed_after_the_count_is_listed() -> None:
     assert _report(A, [now], then).moved_sales == []
 
 
+def test_of_two_overlapping_pushes_the_one_that_wrote_last_is_read() -> None:
+    """Two tablets push order 21 at once. The push that began later (closed at 15) writes
+    first; the one that began earlier (closed at 25) waits for the row and writes over it, so
+    its entry comes last with the earlier `received`, and the row holds 25. Both were stored
+    before the count, and Ana's tablet had 25 then as now: no sale moved. Reading the entry with
+    the latest `received` (15, Beto's) would list a "came in" that never happened."""
+    now = _ended(21, CLOSED, 25)
+    receipts = _receipts(now.id, _stored(BEFORE_COUNT, CLOSED, 15), _stored(RECEIVED, CLOSED, 25))
+    a = _report(A, [now], receipts)
+    assert (a.orders_closed, a.moved_sales) == (1, [])
+
+
 def test_a_cancel_after_the_count_replaces_the_close_it_had() -> None:
     """Order 22 closed at 25 by its columns before the count (Ana's), then stored cancelled at
     15 after it (in a real order a reopen comes between, since a close beats a cancel within one
