@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.22)
 
-Date: 2026-12-02. Status: **proposed, v0.22.2** (`API_VERSION` 0.22.2; v0.22.2, 2026-12-10, #466:
+Date: 2026-12-02. Status: **proposed, v0.22.3** (`API_VERSION` 0.22.3; v0.22.3, 2026-12-10, #296, proposed: a void,
+a reversal or a shift close dated before the thing it acts on is a reset device clock, never
+replaces a fact the server holds and raises `clock_skew`, section 5.1 rule 2a; v0.22.2, 2026-12-10, #466:
 no new field; a closed shift's moved sales (section 5.5 rule 8) know when the server first stored
 an order's `closed_at` or `cancelled_at`, so an order ended only by them is listed truly
 (section 8); v0.22.1, 2026-12-10, #485, text only: the
@@ -640,6 +642,18 @@ The details:
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands. Two
    different `merged_into_order_id` (it has no instant): the lower id. These choices mean
    nothing; they exist so that every server and every order of arrival picks the same one.
+2a. **A fact cannot be older than what it acts on** (v0.22.3, proposed, #296). A void dated
+   before its line's `created_at`, a reversal before its payment's `created_at`, a close
+   before the shift's `opened_at`: the device's clock was reset, and "the earliest stands"
+   would let it replace every real fact. "Before" allows the 5 minutes of the `clock_skew`
+   flag (section 5.2), and the subject's date is the one the server stored. When the server already
+   holds a void, reversal or close for that line, payment or shift, the pushed one never
+   stands (a close is still recorded in `Shift.received` and holds the shift for a person to
+   pick); when it holds none, it is kept, so nothing is lost. Either way the server raises
+   `clock_skew` on the document, which holds the sale for a person like any flag. Exception:
+   a subject dated in the future (past the server's clock by more than those 5 minutes) is
+   itself a wrong clock, so the rule does not apply to its facts and the earliest stands as
+   before.
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
