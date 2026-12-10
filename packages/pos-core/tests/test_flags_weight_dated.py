@@ -71,10 +71,31 @@ def test_without_the_history_the_items_current_minimum_holds_it() -> None:
 
 def test_an_order_dated_more_than_two_days_before_it_arrives_is_held_to_todays_minimum() -> None:
     # #512 (proposed, the recommended default): a tablet whose clock is wrong, or one that is
-    # tampered with, could date an order before the owner set the minimum. Up to two business
-    # days late the order's own day still counts (a tablet offline over a weekend night); older
-    # than that, the day received's minimum holds it.
+    # tampered with, could date an order before the owner set the minimum. Up to two calendar
+    # days between the order's business date and the day received, the order's own day still
+    # counts (a tablet offline overnight); further back, the day received's minimum holds it.
     assert not held("0.08", opened=T0 - dt.timedelta(days=2))
     assert held("0.08", opened=T0 - dt.timedelta(days=3))
     assert held("0.08", opened=T0 - dt.timedelta(days=30))
     assert not held("0.1", opened=T0 - dt.timedelta(days=3))
+    # A minimum lowered since the order's day: the day received's lower one, nothing extra held.
+    lowered = replace(
+        PRICES, min_weight_on=lambda item, day: D("0.1") if day == TODAY else D("0.2")
+    )
+    assert not held("0.15", opened=T0 - dt.timedelta(days=3), prices=lowered)
+    # An order dated in the future: its day's minimum is the current one, as the database gives.
+    current = replace(PRICES, min_weight_on=lambda item, day: D("0.1") if day >= TODAY else None)
+    assert held("0.08", opened=T0 + dt.timedelta(days=3), prices=current)
+
+
+def test_a_new_line_on_an_order_opened_more_than_two_days_back_is_held_to_todays_minimum() -> None:
+    # The window counts from the order's business date, not the line's: a line added to an order
+    # opened four days ago is held to the day received's minimum.
+    opened = T0 - dt.timedelta(days=4)
+    plate = line(1, PER_KG, "0.2", item=3)
+    stored = order([plate], opened_at=opened, business_date=DAY_OF(opened))
+    pushed = order(
+        [plate, line(2, PER_KG, "0.08", item=3)], opened_at=opened, business_date=DAY_OF(opened)
+    )
+    merged = merge_order(stored, pushed, KNOWS)
+    assert SyncFlag.price_changed in merged.result.flags

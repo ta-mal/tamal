@@ -69,18 +69,21 @@ def _rate_ok(rate: Decimal, rates: list[Decimal | None]) -> bool:
 
 
 LATE_MIN_WEIGHT_DAYS = 2
-"""#512 (proposed, the recommended default): how many business days before the day the server
-receives a line its order's day may be and still have that day's minimum weight count. An honest
-tablet offline overnight or over a long weekend night is within it; an order dated further back
-(a wrong or tampered clock) is held to the minimum of the day received."""
+"""#512 (proposed, the recommended default): how many calendar days the order's business date may
+be before the business date the server receives a line on and still have the order's day's
+minimum weight count. An honest tablet offline overnight is within it; an order dated further
+back (a wrong or tampered clock) is held to the minimum of the day received. Closed days count
+too, so a tablet offline over a closed stretch may be held, and a person clears it."""
 
 
 def _least_weight(item: UUID, days: tuple[dt.date, ...], prices: MenuPrices) -> Decimal:
     """The least a line of a by-weight item may weigh. With the dated minimum (#501, proposed),
     the lowest of the days checked (an unset day counts as the 1 g floor), so a plate rung before
-    the owner set or raised the minimum is not held; else the item's current minimum. Since #512
-    (proposed), an order dated more than `LATE_MIN_WEIGHT_DAYS` business days before the day
-    received is checked against that day's minimum only, so a backdated order cannot dodge it."""
+    the owner set or raised the minimum is not held; else the item's current minimum. `days` is
+    `days_checked`: the order's business date first, the day received last. Since #512
+    (proposed), an order dated more than `LATE_MIN_WEIGHT_DAYS` days before the day received is
+    checked against that day's minimum only; a backdate within the window still gets the lower
+    minimum of its day (the money stays right, as the price is checked on both days)."""
     if prices.min_weight_on is None:
         return max(MIN_WEIGHT_KG, prices.min_weight.get(item, MIN_WEIGHT_KG))
     on = prices.min_weight_on
