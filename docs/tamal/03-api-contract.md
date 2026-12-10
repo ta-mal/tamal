@@ -1,9 +1,11 @@
 # 03 - Tamal API contract (v0.22)
 
-Date: 2026-12-02. Status: **proposed, v0.22.1** (`API_VERSION` 0.22.1; v0.22.1, 2026-12-10, #466:
+Date: 2026-12-02. Status: **proposed, v0.22.2** (`API_VERSION` 0.22.2; v0.22.2, 2026-12-10, #466:
 no new field; a closed shift's moved sales (section 5.5 rule 8) know when the server first stored
 an order's `closed_at` or `cancelled_at`, so an order ended only by them is listed truly
-(section 8); v0.22.0, 2026-12-10, #463: a
+(section 8); v0.22.1, 2026-12-10, #485, text only: the
+`why_es` of a held merge says the products move to the order the merge ends in only when this
+order is paid and that one is at this location and counts in full, and stay otherwise; v0.22.0, 2026-12-10, #463: a
 new line received on another business date than its order's is also checked against the menu of
 the server's business date at the push (`price_changed`, section 5.1), and the real API serves the
 five menu item routes (section 3); v0.21.2, 2026-12-10, #456, text only: the
@@ -1175,7 +1177,7 @@ that took it:
    ya no cuenta en ningún turno" (no shift now), "Venta de $50 movida a este turno" (came in
    from no shift). An end that is only `closed_at` or `cancelled_at` (no `closed` or
    `cancelled` event) counts as known at the count when the server had first stored either of
-   them by then (since v0.22.1, #466: `pos_order.end_received_at`), taken as they are now. The list is
+   them by then (since v0.22.2, #466: `pos_order.end_received_at`), taken as they are now. The list is
    empty while the shift is open, and in a tablet's own sum, which has nothing the server
    received after the count. At most 50 rows (rule 7), the biggest `amount` first, then the
    earliest, listed by when each order first ended; `moved_sales_omitted` counts the rest.
@@ -1565,7 +1567,9 @@ those rows with the rest of the reconcile, by business date, filtered by `locati
   `refused`, `out_of_window`, `out_of_bounds`, `missing`, `stale`, `before_cutover`),
   `held_because` for a hold, and `why_es`, a plain Spanish line for the screen (since v0.21.2,
   #456, a held merge's line says that approving moves the products to the other order when both
-  orders are already paid, and the payment stays on this one, and a `merged_away` row's line says the
+  orders are paid, and the payment stays on this one; since v0.22.1, #485, the products go to the
+  last order of the merge chain, only when this order is paid and that one is at this location
+  and counts in the reports in full (no held row, no unknown item), and stay here otherwise; and a `merged_away` row's line says the
   order keeps its cancellations and, if it has one, its payment; the wording is proposed, ERMO
   decided the rule, not the text);
 - the money: `total` and `paid` now, and `counted_total`, what the reports count for it today
@@ -1776,7 +1780,7 @@ way.
   order ended, rule 2), since the report takes every close as it is now; (b) an order whose
   end is only `closed_at` or `cancelled_at` and whose `closed_at`, `cancelled_at` or status
   changed after the count (a later push with an earlier instant, a reopen): the report reads
-  them as they are now, with the time the server first stored either (since v0.22.1, #466;
+  them as they are now, with the time the server first stored either (since v0.22.2, #466;
   before it such an order was never listed, one that got its end event after the count read
   as coming from no shift, and an earlier cancel from another tablet that moved it was not
   listed; keeping the first end's time too is #476); an order ended before #466's
