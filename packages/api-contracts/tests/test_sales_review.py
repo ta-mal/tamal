@@ -124,6 +124,20 @@ def test_every_reason_and_cause_has_its_spanish_line() -> None:
     assert all(0 < len(text) <= 300 for text in s.WHY_ES.values())
 
 
+def test_a_held_merge_says_clearing_moves_the_products_and_the_payment_stays() -> None:
+    """#456 (proposed wording): a manager who clears the row must not expect the payment to
+    move with the products."""
+    text = s.WHY_ES[s.HoldCause.merged_into]
+    assert "productos pasan a la otra cuenta" in text
+    assert "el pago se queda" in text
+
+
+def test_a_merged_away_row_says_the_order_keeps_its_payment() -> None:
+    text = s.WHY_ES[s.ReviewReason.merged_away]
+    assert "su pago" in text
+    assert "cancelaciones" in text and "Márcala como vista" in text
+
+
 def test_a_sale_charged_off_the_menu_price_is_held_and_cleared_like_any_hold() -> None:
     """#310 (ERMO, 2026-12-10, "Flag any change"): the push's `price_changed` flag holds the
     sale; the row is cleared like any other hold, and its Spanish line says why."""
