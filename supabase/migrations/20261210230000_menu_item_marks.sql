@@ -10,7 +10,8 @@
 -- 2. app.pos_push_menu_prices also says whether each item is sold by weight and its tax rate that day
 --    (the snapshot's: the price row's, else the tenant's default), and app.pos_push_option_prices
 --    whether each option is archived: a new line at another tax rate, or with an archived option,
---    raises `price_changed` (proposed by ERMO's agent, #462 items 4 and 5).
+--    raises `price_changed` (proposed by ERMO's agent, #462 items 4 and 5). A new default tax rate
+--    puts every menu item in the devices' next pull, so they sell at the rate the push checks.
 -- 3. app.set_menu_item_marks: the real API's `PATCH /v1/menu/items/{id}` sets the two marks. A
 --    back-office write on an account session: an owner, admin or manager (`catalog.write`), never a
 --    PIN session and never the WhatsApp agent's tools (any agent tool for it goes through
@@ -57,6 +58,27 @@ begin
       and (i.location_id is null or i.location_id = loc);
 end
 $$;
+
+-- A tablet's `MenuItem.tax_rate` falls back to the tenant's default when the price row has none, but a
+-- change of tenant.settings records only the settings (20261202100000_pos_tables.sql part 5), so its
+-- next pull would keep the old rate and every new line would then be held. A change of
+-- `default_tax_rate` also records every menu item of the tenant, so each device's next pull carries
+-- them with the new rate. (An order of an earlier day pushed after the change is still checked against
+-- the new default: a person clears it; see docs/decisions/pos-sync.md.)
+create function app.sync_tax_default_changed() returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  perform app.record_sync_change(new.id, null, 'menu_item', i.id)
+  from public.menu_item i
+  where i.tenant_id = new.id and i.kind <> 'modifier'
+  order by i.id;
+  return null;
+end
+$$;
+create trigger sync_tax_default_changed after update on public.tenant
+  for each row when ((old.settings ->> 'default_tax_rate') is distinct from (new.settings ->> 'default_tax_rate'))
+  execute function app.sync_tax_default_changed();
 
 -- As 20261210200000_pos_price_changed_hold.sql part 3, plus `is_active`: archived options are still
 -- read (an option keeps its price), and the push holds a new line that takes one.

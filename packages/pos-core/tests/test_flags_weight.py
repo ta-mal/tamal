@@ -39,6 +39,12 @@ def test_any_quantity_of_it_goes_through_a_whole_kilo_too() -> None:
     assert weighed(line(1, PER_KG, "2", item=3)) == []
 
 
+def test_a_weight_that_charges_nothing_is_held() -> None:
+    """A millionth of a kilo at $480 rounds to 0 centavos: a free plate, not a weighing."""
+    assert weighed(line(1, PER_KG, "0.000001", item=3)) == [SyncFlag.price_changed]
+    assert weighed(line(1, PER_KG, "0.00002", item=3)) == []  # 0.96 centavos: 1 centavo
+
+
 def test_its_price_per_kilo_is_still_checked() -> None:
     assert weighed(line(1, 40000, "0.35", item=3)) == [SyncFlag.price_changed]
 

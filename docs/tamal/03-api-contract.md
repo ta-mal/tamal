@@ -782,9 +782,10 @@ does not make the other one go away. Exactly when each one is raised:
   order's `business_date` (the `menu_item_price` row the snapshot would read that day; for a new
   order, the date the server works out), or there is no such price; or whose `qty` has a
   fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.17: its `price` is per
-  kilo and any quantity is fine; the price per kilo is still checked); or whose `tax_rate` is not
-  the menu's that date (since v0.17: the price row's rate, else the tenant's
-  `default_tax_rate`, as the snapshot gives it); or one of whose `modifiers` is off the catalog:
+  kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
+  centavos at a price above 0 is held); or whose `tax_rate` is not the menu's that date (since
+  v0.17: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
+  new default puts every menu item in the devices' next pull); or one of whose `modifiers` is off the catalog:
   another `price_delta` or `group_id` than the option's, an option the catalog does not have or
   has archived (since v0.17), a group the item does not offer, an option with a negative
   `price_delta` taken more than once (in one entry or several), or more such options of a group
