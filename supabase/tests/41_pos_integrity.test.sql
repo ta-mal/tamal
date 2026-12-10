@@ -866,7 +866,12 @@ select is((select count(*) from public.sync_change where entity_type = 'location
 select is(pg_temp.recorded('settings'), '<none>', 'no change of the settings is recorded yet');
 select is(pg_temp.moved($$update public.tenant set settings = '{"default_tax_rate":"0.16","tip_presets_pct":["10","15","20"]}' where id = 'aaaaaaaa-0000-7000-8000-000000000001'$$), 1::bigint, 'new settings take the next number of every location of the tenant');
 select is(pg_temp.recorded('settings'), 'a1:true:false a2:true:false a3:true:false', 'one row per location, as a change of the tenant''s settings');
-select is((select bool_and(c.seq = app.sync_head(c.tenant_id, c.location_id)) from public.sync_change c where c.entity_type = 'settings'), true, 'each with the head of its own location');
+-- a settings change another tenant left behind (as a db test run before this file can) must not count (#479)
+-- (an older settings row of a location whose head has moved on since)
+insert into public.sync_change (tenant_id, location_id, seq, entity_type, entity_id) values (:TB, :B1, 1, 'settings', :TB);
+select app.record_sync_change(:TB, :B1, 'table', gen_random_uuid());
+select is((select bool_and(c.seq = app.sync_head(c.tenant_id, c.location_id)) from public.sync_change c where c.tenant_id = :TA and c.entity_type = 'settings'), true, 'each with the head of its own location');
+delete from public.sync_change where tenant_id = :TB;
 select is(pg_temp.moved($$update public.tenant set name = 'Tenant A, S.A.', settings = settings where id = 'aaaaaaaa-0000-7000-8000-000000000001'$$), 0::bigint, 'a change of the tenant that is not of its settings records nothing');
 select is(pg_temp.attempt('service_role', $$update public.tenant set settings = settings || '{"card_fee_pct":"3.5"}' where id = 'aaaaaaaa-0000-7000-8000-000000000001'$$), 'OK', 'the backend''s own write of the settings works, and is recorded');
 select is((select count(*) from public.sync_change where entity_type = 'settings' and tenant_id = 'aaaaaaaa-0000-7000-8000-000000000001'), 6::bigint, 'three more rows');
