@@ -17,6 +17,12 @@ sections 2 and 5.8).
   at most one push running (TM-327, `push_store.PushInFlight`), and pushes that start meanwhile
   wait behind the un-pairing, so a tablet that keeps pushing makes it wait for one push only.
 
+- `PATCH /v1/devices/{id}` (TM-513): `app.rename_device` sets `name` and nothing else, under the
+  same permission, scope and lock limits as un-pairing (a push holds the device's row until it
+  commits: past `LOCK_TIMEOUT` the answer is the retryable `503`). The name is the contract's
+  `DeviceName` (1 to 120 characters, not blank, else `422`), kept as sent. An un-paired device can
+  be renamed. One audit row `device.renamed` per rename, the name before and after.
+
 The tenant and the location never come from a body: from the session, and the device's own row.
 """
 
@@ -99,6 +105,51 @@ def list_devices(
         },
     ).fetchall()
     return page([_device(r) for r in rows], limit, lambda d: d.id)
+
+
+_RENAME_ERRORS: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
+    503: {"model": ErrorResponse, "description": "`unavailable`: a push holds the device; retry."},
+}
+
+
+@router.patch(
+    "/devices/{id}",
+    tags=[TAG],
+    summary="Rename a device",
+    description="Changes the name `GET /v1/devices` shows. The device keeps its id, folio "
+    "prefix and verifier key, so nothing it had not sent is flagged. An un-paired device can be "
+    "renamed too. Last write wins: `Device` has no version, and a name is cosmetic.",
+    responses=_RENAME_ERRORS,
+    **perm(P.devices_manage),
+)
+def rename_device(id: UUID, body: i.DeviceUpdate, s: UserSession) -> i.Device:
+    s.require(P.devices_manage)
+    s.conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+    s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+    try:
+        row = s.conn.execute(
+            "select * from app.rename_device(%s, %s)",
+            (id, body.name),
+        ).fetchone()
+    except psycopg.errors.InsufficientPrivilege:
+        raise forbidden() from None
+    except psycopg.errors.NoDataFound:
+        raise not_found("device") from None
+    except _BUSY as exc:
+        log.warning("device %s: renaming, answered 503 (%s)", id, exc.sqlstate)
+        raise unavailable(RETRY_AFTER) from None
+    assert row is not None
+    device = _device(row[1:])
+    audit(
+        s,
+        "device.renamed",
+        "pos_device",
+        id,
+        before={"name": row[0]},
+        after={"name": device.name, "location_id": str(device.location_id)},
+    )
+    return device
 
 
 @router.delete(

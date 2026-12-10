@@ -235,6 +235,57 @@ def test_an_un_pairing_out_of_scope_never_waits_on_the_device(
         assert outcome == "not found"
 
 
+# TM-513: a rename takes the device's row, not its lock ----------------------------------------
+
+
+def _rename(conn: Conn, device: UUID, name: str, who: UUID = OWNER) -> str:
+    _as(conn, who, "owner", None)
+    row = conn.execute("select old_name from app.rename_device(%s, %s)", (device, name)).fetchone()
+    assert row is not None
+    return "renamed"
+
+
+def test_a_rename_waits_for_a_push_that_already_began_and_then_goes_through(
+    db_url: str, device: UUID
+) -> None:
+    outcomes = _second_waits_for_first(
+        db_url, lambda c: _push_begin(c, device), lambda c: _rename(c, device, "Barra")
+    )
+    assert outcomes == ("begun", "renamed")
+    with psycopg.connect(db_url) as admin:
+        row = admin.execute("select name from public.pos_device where id = %s", (device,))
+        assert row.fetchone() == ("Barra",)
+
+
+def test_a_push_that_starts_during_a_rename_waits_and_is_not_refused(
+    db_url: str, device: UUID
+) -> None:
+    """A rename un-pairs nothing: the push that waited for it begins."""
+    outcomes = _second_waits_for_first(
+        db_url, lambda c: _rename(c, device, "Barra"), lambda c: _push_begin(c, device)
+    )
+    assert outcomes == ("renamed", "begun")
+
+
+def test_a_rename_out_of_scope_never_waits_on_the_device(db_url: str, polanco_device: UUID) -> None:
+    with psycopg.connect(db_url) as one, psycopg.connect(db_url) as two:
+        assert _push_begin(one, polanco_device) == "begun"
+        two.execute("set lock_timeout = '500ms'")
+        two.commit()
+        _as(two, MANAGER, "manager", [str(CENTRO)])
+        try:
+            two.execute("select * from app.rename_device(%s, 'Mía')", (polanco_device,))
+            outcome = "renamed"
+        except psycopg.errors.NoDataFound:
+            outcome = "not found"
+        except psycopg.errors.LockNotAvailable:
+            outcome = "waited on the device"
+        finally:
+            two.rollback()
+            one.rollback()
+        assert outcome == "not found"
+
+
 # TM-327: one push at a time per tablet ----------------------------------------------------------
 # Pushes of one location run one after the other (the sync lock), and each holds its device's
 # lock shared from its first statement. Without a cap per tablet, a tablet that keeps many pushes

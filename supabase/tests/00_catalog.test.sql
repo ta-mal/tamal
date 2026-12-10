@@ -48,6 +48,8 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'create_pairing_code',
                     -- TM-159: an account un-pairs a device of a location in its scope
                     'revoke_device',
+                    -- TM-513: an account renames a device of a location in its scope
+                    'rename_device',
                     -- #462: an account sets a menu item's price-check marks in its scope
                     'set_menu_item_marks',
                     -- #463: an account creates, changes and archives menu items in its scope
