@@ -48,11 +48,14 @@ from tamal_pos_core import (
     orders_of_open_shifts,
     payment_shifts,
 )
-from tamal_pos_core.moved_sales import Receipts
+from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
 
 # What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
 # (`demo.TODAY`), so a real clock would move every order a developer pushes.
+END_HISTORY_MAX = 32
+"""Entries of an order's end history, as the database trigger keeps (20261211210000)."""
+
 _CONTEXT = PushContext(
     location_id=demo.LOC,
     device_id=demo.DEVICE,
@@ -89,6 +92,9 @@ class PosState:
         self.closes_received: dict[UUID, dt.datetime] = {}
         # #466: when each order's `closed_at` or `cancelled_at` was first stored, by order id
         self.ends_received: dict[UUID, dt.datetime] = {}
+        # #502: each order's status, `closed_at` and `cancelled_at` every time they changed once
+        # it had an end, by order id, as the database's `pos_order.end_history` (#476)
+        self.end_history: dict[UUID, list[StoredEnd]] = {}
         self.location: tuple[int, Location] = (0, demo.LOCATION)
         self.settings: tuple[int, TenantSettings] = (0, demo.SETTINGS)
         # The demo documents go through the same merge, so what a device pulls is already in
@@ -154,17 +160,49 @@ class PosState:
                 if shift.close is not None:
                     self.closes_received.setdefault(shift.id, received_at)
         for order in merged.orders:
+            previous = self.orders[order.id][1] if order.id in self.orders else None
             self.orders[order.id] = (self._next(), order)
             if received_at is not None:
                 for pay in order.payments:
                     self.payments_received.setdefault(pay.id, received_at)
                 for event in order.events:
                     self.events_received.setdefault(event.id, received_at)
-                if order.closed_at is not None or order.cancelled_at is not None:
-                    self.ends_received.setdefault(order.id, received_at)
+                self._stamp_end(order, previous, received_at)
         for movement in merged.cash_movements:
             self.cash[movement.id] = (self._next(), movement)
         return merged.results
+
+    def _stamp_end(self, order: Order, previous: Order | None, received_at: dt.datetime) -> None:
+        """What the database's `pos_order_stamp_end` trigger does on each write of an order
+        (`20261211210000_pos_order_end_history.sql`), with the mock's clock: the first time the
+        order has a `closed_at` or `cancelled_at` it gets its end receipt (#466); from then on
+        each change of its status, `closed_at` or `cancelled_at` adds an entry to its history,
+        at most `END_HISTORY_MAX` of them (#476, #502). A 33rd change empties it for good: the
+        order is then read with its columns as they are now. An order that already had an end
+        before the mock kept receipts gets no receipt and no history."""
+        had_end = previous is not None and (
+            previous.closed_at is not None or previous.cancelled_at is not None
+        )
+        receipt = self.ends_received.get(order.id)
+        if (
+            receipt is None
+            and not had_end
+            and (order.closed_at is not None or order.cancelled_at is not None)
+        ):
+            receipt = self.ends_received[order.id] = received_at
+        if receipt is None:
+            return
+        kept = self.end_history.get(order.id, [])
+        columns = (order.status, order.closed_at, order.cancelled_at)
+        changed = previous is None or columns != (
+            previous.status, previous.closed_at, previous.cancelled_at
+        )  # fmt: skip
+        if order.id in self.end_history and not changed:
+            return
+        if order.id not in self.end_history or (kept and changed):
+            self.end_history[order.id] = (
+                [] if len(kept) >= END_HISTORY_MAX else [*kept, StoredEnd(received_at, *columns)]
+            )
 
     # What the back office changes -------------------------------------------------------------
 
@@ -309,6 +347,7 @@ class PosState:
                 shifts=self.shifts_received,
                 closes=self.closes_received,
                 ends=self.ends_received,
+                end_columns=self.end_history,
             ),
             closed_weekdays=self.location[1].closed_weekdays,
         )

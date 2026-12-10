@@ -57,13 +57,13 @@ class Receipts:
     (#466): an end the order may have with no `closed` or `cancelled` event. Unlike the maps
     above, an order not in it has no such end on record: its `closed_at` and `cancelled_at`
     are not read as known at the count, and an order ended only by them is not listed."""
-    # TODO: #502 the mock passes no history yet, so it reads the end columns as they are now.
     end_columns: Mapping[UUID, Sequence[StoredEnd]] = field(default_factory=dict)
     """Each order's status, `closed_at` and `cancelled_at` every time the server stored a change
     of them once it had an end (#476), in the order stored, the first one at its `ends` time.
     The order at a count takes the last one received by then; none by then: no end in those
     columns then. An order with none here (the mock; one ended before #466 with no end event;
-    one whose end changed more than 32 times) is read with its columns as they are now."""
+    one whose end changed more than 32 times; the mock keeps it the same way, #502) is read with
+    its columns as they are now."""
 
 
 def _known(stored: Mapping[UUID, dt.datetime], fact: UUID, count: dt.datetime) -> bool:
