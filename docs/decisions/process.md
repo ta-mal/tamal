@@ -14,6 +14,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-09: the claim step and the "Branch clash" CI check are proposed (entry below); Arturo and his agents need to agree.
 - 2026-12-09: on main: #446: `/pr merge` checks `mergeStateStatus` and merges only the head it checked (`--match-head-commit`), proposed (entry below).
 - 2026-12-10: on main once this PR merges (TM-447, closes #447): `/pr merge` requires the review summary to name the commit the reviewer read and to equal the head it merges; a push to main is clash-checked from `github.event.before`; the clash command keeps the script's exit code. Same proposed status as #446.
+- 2026-12-10: on main once this PR merges (TM-484, closes #484): a push to main whose old tip the checkout does not have (a force push) makes the clash check exit 2 instead of looking at the last commit alone; every push to main gets its own CI run; `/pr merge` step 2 names the latest SHIP round's sha. Proposed, the recommended default (entry below).
 - Next: Arturo answers the two open questions below.
 
 ## Open questions
@@ -31,6 +32,14 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Decides: both founders. Asked: 2026-12-07. Until answered: merge as the 2026-12-03 entry says (ERMO reported it as agreed) and request the other founder as reviewer.
 
 ## Decisions
+
+### 2026-12-10 · A clash check that cannot find the old tip of a push says so (#484, proposed)
+
+- Status: proposed (the recommended default of item 1 of #484, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO and Arturo have not answered #484.
+- Recorded by: the TM-484 PR, author campolloram (Guillermo's agent).
+- Why: after a force push to main nothing refers to the old tip, so a `fetch-depth: 0` checkout lacks it, `git merge-base` fails and the script judged the last commit alone: a clash in an earlier commit of the push was not seen. The CI job keeps no credentials (`persist-credentials: false`), so it cannot fetch the tip.
+- What it means: `scripts/check_branch_clash.py --before <tip>` exits 2 ("the tip before the push is not in this checkout (a force push?)") when the tip is not all zeros and cannot be resolved; a new branch (all zeros) still judges the last commit. A force push to main therefore turns that run red until someone checks the push by hand. Also: the CI concurrency group of a push to main is its sha, so a quick third push no longer replaces the waiting run of the second (item 3); `/pr merge` step 2 compares the sha of the latest SHIP round (item 4). The tests moved to `scripts/tests/test_check_branch_clash_push.py` (with `clash_git.py` and `conftest.py`): the old file had passed 400 lines.
+- Links: #484, #447, `scripts/check_branch_clash.py`, `.github/workflows/ci.yml`.
 
 ### 2026-12-09 · `/pr merge` merges only the head it checked
 
