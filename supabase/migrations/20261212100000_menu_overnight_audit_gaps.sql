@@ -2,10 +2,12 @@
 -- price edit of app.menu_set_place changes, and only what its audit says; what is stored is as before.
 -- 1. When two price rows start on the calendar day, the edit drops the other one (it could come back at the
 --    cutoff otherwise), but the audit named only the row the edit moved (`upcoming`). Now `dropped` lists every
---    other row it drops (price, tax rate, start; null after). Absent when there is none.
+--    other row it deletes (price, tax rate, start, end; null after), the business day's own row apart: its price
+--    is the audit's "before". Absent when there is none.
 -- 3. When an older row runs past the end of the calendar day's row, cutting it to the day before the business
---    day leaves the days after the calendar day's row with no price. Now `cut` lists those older rows (price,
---    tax rate, start, end) before, and where each ends after the edit. Absent when no day is left uncovered.
+--    day may leave the days after the calendar day's row with no price (unless a later row covers them). Now
+--    `cut` lists those older rows (price, tax rate, start, end) before, and where each ends after the edit.
+--    Absent when there is none.
 -- (Item 4 of #531, the `app.today` / `app.now` settings dating a price edit unrecorded, is left as it is:
 -- docs/decisions/pos-sync.md, proposed.)
 
@@ -18,6 +20,7 @@ declare
   today date := app.menu_business_day(p_tenant, p_place);
   calendar date := app.menu_calendar_day(p_tenant, p_place);
   cur record;
+  day_id uuid;
   day_price bigint;
   day_rate numeric;
   has_price boolean;
@@ -44,7 +47,7 @@ begin
     -- overnight: the row starts on the calendar day; the business day is priced on the row in effect on it
     overnight := true;
     -- (none: both stay null)
-    select p.price_gross, p.tax_rate into day_price, day_rate
+    select p.id, p.price_gross, p.tax_rate into day_id, day_price, day_rate
     from public.menu_item_price p
     where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
       and p.effective_from <= today and (p.effective_to is null or p.effective_to >= today)
@@ -91,13 +94,15 @@ begin
     was := was || jsonb_build_object('upcoming', jsonb_build_object(
       'price', cur.price_gross, 'tax_rate', cur.tax_rate, 'from', cur.effective_from));
     now_is := now_is || jsonb_build_object('upcoming', null);
-    -- every other row that starts after the business day goes with it (see the delete below): record them
+    -- every other row the delete below removes goes with it, except the business day's own row (its price is
+    -- the audit's "before"): record them, with where each one ended
     select coalesce(jsonb_agg(jsonb_build_object('price', p.price_gross, 'tax_rate', p.tax_rate,
-                                                 'from', p.effective_from)
+                                                 'from', p.effective_from, 'to', p.effective_to)
                               order by p.effective_from, p.id), '[]') into dropped
     from public.menu_item_price p
     where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
-      and p.id <> cur.id and p.effective_from > today and p.effective_from <= cur.effective_from;
+      and p.id <> cur.id and p.id is distinct from day_id
+      and p.effective_from >= today and p.effective_from <= cur.effective_from;
     if dropped <> '[]' then
       was := was || jsonb_build_object('dropped', dropped);
       now_is := now_is || jsonb_build_object('dropped', null);
