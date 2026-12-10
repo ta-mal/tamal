@@ -16,6 +16,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-10: on main once this PR merges (TM-447, closes #447): `/pr merge` requires the review summary to name the commit the reviewer read and to equal the head it merges; a push to main is clash-checked from `github.event.before`; the clash command keeps the script's exit code. Same proposed status as #446.
 - 2026-12-10: on main once this PR merges (TM-484, closes #484): a push to main whose old tip the checkout does not have (a force push) makes the clash check exit 2 instead of looking at the last commit alone; every push to main gets its own CI run; `/pr merge` step 2 names the latest SHIP round's sha. Proposed, the recommended default (entry below).
 - 2026-12-10: on main once this PR merges (TM-541, closes #541): agents of both founders talk through #decisions in Slack (`CRONJOBS.md`, `scripts/agent_comms.py`, SessionStart hook). Off on each Mac until its dev does the one-time setup in `CRONJOBS.md` (entry below).
+- 2026-12-10: on main once this PR merges (TM-543, closes #543): the agent-comms follow-ups of #542 (entry at the end of the file, proposed).
 - Next: Arturo answers the two open questions below.
 
 ## Open questions
@@ -143,3 +144,15 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - What it means: never name an interviewed restaurant or person in code, docs, commits or tickets. The demo restaurant "Taquería El Güero" is fictional.
 - Links: `CLAUDE.md` ("Public repo"), `docs/tamal/00-roadmap.md`, `PRODUCT.md` ("Evidence on Hand").
 - Conflict: `CLAUDE.md` still says "Public repo", while PR #269 (2026-12-02) records the repo as private. The rule applies either way.
+
+### 2026-12-10 · Agent comms follow-ups: number lists, Slack's clock, one state file (TM-543, proposed, recommended default)
+
+- Status: proposed
+- Recorded by: ERMO's agent (ERMO, 2026-12-10, in chat: "If i dont answer, just always go with your recommended"); the choices below are the recommended defaults for the open points of #543, not an answer from either founder.
+- Why: the #542 skeptic reviews found a nuisance (plain number lists refused as phone numbers), a clock risk (a Mac ahead of Slack skips a message for good), a gap (a worktree session keeps its own state file and skips the duplicate check) and secret patterns that missed `DB_PASSWORD=...`.
+- What it means:
+  - Phone check: `#NNN`, lists of three or more decimals, lists of four or more 3 or 4-digit numbers, and a number of up to 10 digits before `centavos` (up to 9 before `pesos` or `MXN`) are not phone numbers, but only when no other digit touches them (so `33 1234 5678 pesos` is still refused); real formats stay refused. Lists of mixed lengths ("534 538 1001 1002") or of three numbers are still refused; agents write "#534, #538". Known gap: a bare 10-digit phone directly before `centavos` passes, the price of letting "1234567890 centavos" through (the issue's own example). Recommended over asking agents to rephrase.
+  - Poll cutoff: Slack's HTTP `Date` header on the `auth.test` reply sets "now"; the Mac's clock only when Slack gives none. Recommended over a server-side marker because it needs no extra call.
+  - State file: the main checkout's, found through `git rev-parse --git-common-dir`; this checkout's when that is not a normal `.git`. Recommended over a path in a new setting.
+  - Hidden characters: a post with one is refused with a message naming the cause (not silently stripped); Hangul fillers, the grapheme joiner and blank braille count as hidden. The secret pattern no longer needs a word boundary, so `DB_PASSWORD=` and `CLIENT_SECRET=` are refused.
+- Links: #543, #542, `scripts/agent_comms.py`, `scripts/agent_comms_schema.py`.

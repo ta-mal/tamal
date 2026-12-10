@@ -16,6 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Mapping
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,7 @@ def http_transport(method: str, params: Mapping[str, str], token: str) -> dict[s
     try:
         with urllib.request.urlopen(request, timeout=20) as resp:
             body = json.load(resp)
+            date = resp.headers.get("Date") if getattr(resp, "headers", None) else None
     except urllib.error.HTTPError as exc:
         if exc.code == 429:
             wait = exc.headers.get("Retry-After", "?")
@@ -56,17 +58,26 @@ def http_transport(method: str, params: Mapping[str, str], token: str) -> dict[s
         raise CommsError(f"Slack {method}: network or reply error ({type(exc).__name__})") from None
     if not isinstance(body, dict):
         raise CommsError(f"Slack {method}: unexpected reply")
+    if date:  # Slack's own clock, for the poll's cutoff
+        with contextlib.suppress(TypeError, ValueError):
+            when = parsedate_to_datetime(date)
+            if when.tzinfo is not None:  # "-0000" has no zone: it would read as the Mac's time
+                body["_slack_date"] = when.timestamp()
     return body
 
 
 class Slack:
     def __init__(self, token: str, channel: str, transport: Transport) -> None:
         self._token, self.channel, self._transport = token, channel, transport
+        self.clock: float | None = None  # Slack's time at its latest reply, when it said
 
     def call(self, method: str, **params: str) -> dict[str, Any]:
         if method != "auth.test":
             params = {"channel": self.channel, **params}
         body = self._transport(method, params, self._token)
+        date = body.get("_slack_date")
+        if isinstance(date, (int, float)):
+            self.clock = float(date)
         if not body.get("ok"):
             raise CommsError(f"Slack {method}: {body.get('error', 'unknown error')}")
         return body

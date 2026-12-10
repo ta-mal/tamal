@@ -53,7 +53,9 @@ class FakeSlack:
         replies: dict[str, list[dict[str, Any]]] | None = None,
         error: str | None = None,
         bot: str = ERMO_BOT,
+        date: float | None = None,
     ) -> None:
+        self.date = date  # Slack's own clock, as the HTTP Date header would report it
         self.history = history or []
         self.replies = replies or {}
         self.error = error
@@ -67,7 +69,10 @@ class FakeSlack:
         if self.error:
             return {"ok": False, "error": self.error}
         if method == "auth.test":
-            return {"ok": True, "user_id": self.bot}
+            reply: dict[str, Any] = {"ok": True, "user_id": self.bot}
+            if self.date is not None:
+                reply["_slack_date"] = self.date
+            return reply
         if method == "conversations.history":
             return {"ok": True, "messages": within(self.history, params)}
         if method == "conversations.replies":

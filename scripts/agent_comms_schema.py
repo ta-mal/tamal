@@ -23,6 +23,8 @@ MARK_CLOSE = chr(0x203A) * 3
 HIDDEN = ("Cc", "Cf", "Co", "Cs", "Zl", "Zp")
 # Variation selectors (marks, not Cf) can carry text no one sees too.
 SELECTORS = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
+# Blank-looking characters outside those categories: Hangul fillers, grapheme joiner, blank braille.
+BLANKS = frozenset(map(chr, (0x3164, 0x115F, 0x1160, 0xFFA0, 0x034F, 0x2800)))
 
 TS_RE = re.compile(r"^\d{9,11}\.\d{6}$")
 USER_ID_RE = re.compile(r"^[UW][A-Z0-9]{6,}$")
@@ -34,7 +36,17 @@ HEADER_RE = re.compile(
     r" · affects: (?P<affects>\S+)(?: · to: (?P<to>\S+))?$"
 )
 # Dates, times, Slack ts and URLs are taken out before the number checks below.
-NOT_PERSONAL = re.compile(r"https://\S+|\d{4}-\d{2}-\d{2}|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b")
+# The number exemptions below never touch digits that could belong to a phone number: nothing
+# digit-like (one or two separators, a "+", a ".") before them, and for lists nothing after.
+_BEFORE = r"(?<![\d.+])(?<!\d[\s().-])(?<!\d[\s().-]{2})"
+_AFTER = r"(?![\d.]|[\s().-]{1,2}\d)"
+NOT_PERSONAL = re.compile(
+    r"https://\S+|\d{4}-\d{2}-\d{2}|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
+    rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
+    rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
+    rf"|{_BEFORE}(?:\d{{3}}(?: \d{{3}}){{3,}}|\d{{4}}(?: \d{{4}}){{3,}}){_AFTER}"  # 534 538 539 540
+    rf"|{_BEFORE}(?:\d{{1,10}}\s+(?i:centavos)|\d{{1,9}}\s+(?i:pesos|mxn))\b"  # an amount
+)
 # Never posted. Each names what it catches; the error never echoes the match.
 SECRETS = (
     ("a Slack token", re.compile(r"xox[abeoprs]-|xapp-")),
@@ -49,11 +61,16 @@ SECRETS = (
     ("a Meta token", re.compile(r"\bEAA[A-Za-z0-9]{30,}")),
     ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY")),
     ("a JWT", re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ")),
-    ("a password", re.compile(r"(?i)\b(password|passwd|pwd|secret|api[_-]?key)\s*[=:]\s*\S{8,}")),
+    (
+        "a password",
+        re.compile(
+            r"(?i)(?<![A-Za-z0-9])(?:(?:password|passwd|pwd|secret|api[_-]?key"
+            r"|service[_-]?role[_-]?key)[\"']?\s*[=:]|token[\"']?\s*=)\s*[\"']?\S{8,}"
+        ),
+    ),
     ("an email address", re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}")),
 )
 PERSONAL = (
-    # TODO: #543 let plain number lists ("534 538 539 540") through
     ("a phone number", re.compile(r"(?<![\w.])\+?\(?\d(?:[\s().-]{0,2}\d){9,14}(?!\w)")),
     ("an RFC", re.compile(r"(?i)\b[a-zñ&]{3,4}\d{6}[a-z\d]{3}\b")),
     ("a CURP", re.compile(r"(?i)\b[a-z]{4}\d{6}[hm][a-z]{5}[a-z\d]\d\b")),
@@ -95,6 +112,8 @@ def escape(text: str) -> str:
 def is_hidden(char: str) -> bool:
     """A character that shows nothing: controls, format, separators, variation selectors."""
     code = ord(char)
+    if char in BLANKS:
+        return True
     if any(low <= code <= high for low, high in SELECTORS):
         return True
     return unicodedata.category(char) in HIDDEN
@@ -118,11 +137,20 @@ def _check(msg: Message, side: str) -> None:
     if msg.thread is not None and not TS_RE.match(msg.thread):
         raise CommsError("--thread must be a Slack ts like 1765400000.123456")
     for name, value in (("what", msg.what), ("why", msg.why), ("todo", msg.todo)):
-        hidden = any(is_hidden(c) for c in value)
-        if not value.strip() or hidden or len(value) > MAX_FIELD:
+        if any(is_hidden(c) for c in value):
+            raise CommsError(
+                f"--{name} must be one line of 1 to {MAX_FIELD} visible characters: it has a"
+                " hidden character (line break, zero-width, blank filler or variation selector,"
+                " such as the U+FE0F after some emoji); take it out"
+            )
+        if not value.strip() or len(value) > MAX_FIELD:
             raise CommsError(f"--{name} must be one line of 1 to {MAX_FIELD} visible characters")
     if not all(
-        link.startswith("https://") and link.isprintable() and " " not in link for link in msg.links
+        link.startswith("https://")
+        and link.isprintable()
+        and not any(is_hidden(c) for c in link)
+        and " " not in link
+        for link in msg.links
     ):
         raise CommsError("--links must be https URLs")
     if not any(REPO_LINK_RE.match(link) for link in msg.links):
