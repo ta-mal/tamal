@@ -82,6 +82,7 @@ def moved_sales(
     found: list[tuple[dt.datetime, UUID, MovedSale]] = []
     for order in orders:
         ended = first_end(order)
+        # TODO: #466 an end known only by `closed_at`/`cancelled_at` can give a false or missing row
         if ended is None or not any(e.kind in ENDS for e in order.events):
             continue  # its end is only `closed_at` or `cancelled_at`: no receipt time
         counted = _as_counted(order, receipts, count)
