@@ -40,8 +40,15 @@ def test_any_quantity_of_it_goes_through_a_whole_kilo_too() -> None:
 
 
 def test_a_weight_that_charges_nothing_is_held() -> None:
-    """A millionth of a kilo at $480 rounds to 0 centavos: a free plate, not a weighing."""
+    """A millionth of a kilo at $480 rounds to 0 centavos: a free plate, not a weighing. So is
+    1 g of something at $4 a kilo (0.4 centavos), though it weighs the minimum."""
     assert weighed(line(1, PER_KG, "0.000001", item=3)) == [SyncFlag.price_changed]
+    cheap = replace(BY_WEIGHT, price_on=lambda item, day: 400 if item == ARRACHERA else PER_KG)
+    ctx = replace(WEIGHS, menu_prices=cheap)
+    held = merge_order(None, order([line(1, 400, "0.001", item=3)]), ctx)
+    assert held.result.flags == [SyncFlag.price_changed]
+    fine = merge_order(None, order([line(1, 400, "0.002", item=3)]), ctx)  # 0.8: 1 centavo
+    assert fine.result.flags == []
 
 
 def test_a_weight_under_one_gram_is_held_even_when_it_charges_something() -> None:

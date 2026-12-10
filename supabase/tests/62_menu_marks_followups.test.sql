@@ -32,7 +32,8 @@ end $$;
 select is(pg_temp.save('{}'), 'ok', 'no rate saved is fine (the snapshot sends 0.16)');
 select is(pg_temp.save('{"default_tax_rate": "0.16"}'), 'ok', 'IVA 16 %');
 select is(pg_temp.save('{"default_tax_rate": "0.08"}'), 'ok', 'the border zone''s 8 %, which re-sends every item');
-select is(pg_temp.save('{"default_tax_rate": 0.16}'), 'ok', 'a JSON number');
+select is(pg_temp.save('{"default_tax_rate": 0.16}'), '23514',
+          'a JSON number is refused (the snapshot parses the rate as the contract''s Rate, a string)');
 select is(pg_temp.save('{"default_tax_rate": "0"}'), 'ok', 'zero-rated');
 select is(pg_temp.save('{"default_tax_rate": "0.1600"}'), 'ok', 'up to 4 decimals, as the contract''s Rate');
 select is(pg_temp.save('{"default_tax_rate": "abc"}'), '23514', 'not a number is refused');
@@ -42,6 +43,7 @@ select is(pg_temp.save('{"default_tax_rate": "-0.16"}'), '23514', 'a negative ra
 select is(pg_temp.save('{"default_tax_rate": ""}'), '23514', 'a blank rate is refused');
 select is(pg_temp.save('{"default_tax_rate": null}'), '23514', 'a JSON null is refused (remove the key instead)');
 select is(pg_temp.save('{"default_tax_rate": true}'), '23514', 'a boolean is refused');
+select is(pg_temp.save('["default_tax_rate"]'), '23514', 'settings that are not a JSON object are refused');
 select is(pg_temp.save('{"default_tax_rate": "0.16", "receipt_footer": "Gracias"}'), 'ok',
           'a valid rate never blocks another setting''s change');
 select is((select settings ->> 'default_tax_rate' from public.tenant where id = :TA), '0.16',

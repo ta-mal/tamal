@@ -4,21 +4,28 @@
 --    (app.pos_push_menu_prices), the snapshot (mermia_api.pos.documents) and the trigger
 --    app.sync_tax_default_changed all cast it to numeric, so a malformed value made every push of the
 --    tenant fail, and the trigger's WHEN clause made the row impossible to update, the repair included.
---    The check mirrors the contract's `Rate` (tamal_contracts.common): a JSON string or number, one
---    digit before the point and up to 4 after ("0.16", "0.08", 0.16). Nothing writes settings outside
+--    The check mirrors the contract's `Rate` (tamal_contracts.common), which the snapshot parses the
+--    settings with: a JSON string (a number is refused, "send decimals as strings"), one digit before
+--    the point and up to 4 after ("0.16", "0.08"). Nothing writes settings outside
 --    service-role SQL today; onboarding will (#305). Adding it fails loudly if any tenant already has a
 --    malformed rate: none is known to.
 -- 2. app.set_menu_item_marks writes its own audit row (`menu_item.marked`, both marks before and after)
 --    when it changes an item (#470 item 5), as the confirmation-service functions do, so a future
---    caller (a job, another route) cannot skip it. `p_request_id` is the API request's id for the row
---    (null for a caller with none). The body is 20261210235900_menu_item_marks.sql part 3's otherwise.
+--    caller (another route on an account session) cannot skip it. The row is the account's
+--    (`actor_kind` 'user', channel 'web', from app.api_audit): the function still needs an account
+--    session, so a job cannot call it. `p_request_id` is the API request's id for the row (null for a
+--    caller with none). The body is 20261210235900_menu_item_marks.sql part 3's otherwise.
+--    Deploy note: the API and this migration go out together; an old API's 4-argument call would run
+--    this function and then write a second audit row from the route.
 
 -- 1. The rate -------------------------------------------------------------------------------------------
--- No cast in the check, so evaluating it can never fail on the value it checks.
+-- No cast in the check, so evaluating it can never fail on the value it checks. `settings` itself is a
+-- JSON object (every reader merges it into the defaults as one), else `?` would look in an array.
 -- TODO: #473 a dated history of the default rate, so an order is checked against its own day's rate.
 alter table public.tenant add constraint tenant_default_tax_rate_valid check (
-  case when settings ? 'default_tax_rate'
-    then jsonb_typeof(settings -> 'default_tax_rate') in ('string', 'number')
+  case when jsonb_typeof(settings) <> 'object' then false
+       when settings ? 'default_tax_rate'
+    then jsonb_typeof(settings -> 'default_tax_rate') = 'string'
          and (settings ->> 'default_tax_rate') ~ '^[0-9](\.[0-9]{1,4})?$'
     else true
   end

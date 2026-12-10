@@ -45,6 +45,7 @@ def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
     if line.menu_item_id in prices.by_weight:
         # Any weight from 1 g, and one that charges something: 0.0001 kg is a typo for 1 kg, and
         # 0.000001 kg would be a free plate.
+        # TODO: #477 a minimum weight per item, so a whole plate rung as 1 g is held too.
         if line.qty < MIN_WEIGHT_KG or (
             line.price > 0 and round_half_up(line.qty * line.price) == 0
         ):
