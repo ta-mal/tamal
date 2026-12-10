@@ -154,8 +154,9 @@ update public.tenant set settings = settings || '{"default_tax_rate": "0.080"}' 
 select is((select count(*) from public.sync_change where tenant_id = :TA and entity_type = 'menu_item'),
           (select n from before_other), 'nor does the same rate written another way');
 select is((select tax_rate from app.pos_push_menu_prices('d1d1d1d1-0000-7000-8000-000000000462',
-             array['17000000-0000-7000-8000-000000000462']::uuid[], array['2027-02-15']::date[])),
+             array['17000000-0000-7000-8000-000000000462']::uuid[], array['2099-02-15']::date[])),
           0.08::numeric, 'else the tenant''s default (a border-zone restaurant)');
+-- (#473: a day after the change just made; a day before it reads the default of that day.)
 
 -- Whether each option is archived (an expired promo): still read, with its price
 insert into public.modifier_group (tenant_id, id, name) values (:TA, '0b000000-0000-7000-8000-000000000462', 'Promos');

@@ -5,7 +5,8 @@ A new order's business date comes from `opened_at`, which the tablet sends. Befo
 that opened an order "yesterday" (inside the sales window) sold at yesterday's menu price, lower
 after a price rise, and nothing was held. Now a new line of an order whose business date is not the
 server's business date when it receives the line is checked against the menu of both days: it must
-be at the price (and tax rate) of the order's own day and of the day it reaches the server. A
+be at the price of the order's own day and of the day it reaches the server, and since #473 at
+the tax rate of the day received, or its order's day's when not lower (books no less IVA). A
 price that did not change between the two days holds nothing, so an honest order rung before
 midnight and sent after it goes through; one rung across a price change is held, and a person
 clears it.
@@ -88,9 +89,37 @@ def test_an_order_rung_before_the_cutoff_and_sent_after_it_is_held_only_on_a_cha
     assert SyncFlag.price_changed in merged_tacos.result.flags
 
 
-def test_a_backdated_line_at_yesterdays_tax_rate_is_held() -> None:
-    """Water at $30 both days, but the 8 % border rate ended yesterday."""
+def test_a_late_line_at_its_orders_higher_tax_rate_is_not_held() -> None:
+    """#473 (proposed): water at $30 both days; the restaurant moved from 16 % to the border
+    zone's 8 % today. A tablet that was offline sends yesterday's order today at yesterday's 16 %:
+    sold right, and it books no less IVA than today's rate, so nothing to review."""
+    fell = replace(PRICES, tax_rate_on=lambda item, day: IVA if day == YESTERDAY else BORDER)
+    knows = replace(KNOWS, received_at=NOW, menu_prices=fell)
+    merged = merge_order(None, backdated(at_rate(1, 3000, IVA, item=2)), knows)
+    assert SyncFlag.price_changed not in merged.result.flags
+
+
+def test_a_late_line_at_its_orders_lower_tax_rate_is_held() -> None:
+    """#473 (proposed): the 8 % border rate ended yesterday and today is 16 %. Yesterday's order
+    sent today at 8 % may be an honest offline tablet, or one that backdates the order to book
+    less IVA: as with a price (#463), it is held and a person clears it."""
     assert held(backdated(at_rate(1, 3000, BORDER, item=2)))
+
+
+def test_a_late_line_at_the_rate_of_the_day_received_is_not_held() -> None:
+    """#473 (proposed): a table open across the cutoff gets a water at today's 16 %, the rate the
+    tablet pulled; its order's day had 8 %."""
+    assert not held(backdated(at_rate(1, 3000, IVA, item=2)))
+
+
+def test_a_late_line_at_a_rate_of_neither_day_is_held() -> None:
+    assert held(backdated(at_rate(1, 3000, D("0"), item=2)))
+
+
+def test_an_order_of_today_at_yesterdays_rate_is_held() -> None:
+    """Rung today at the 8 % that ended yesterday: only today's rate is right."""
+    today = order([at_rate(1, 3000, BORDER, item=2)], opened_at=T0, business_date=TODAY)
+    assert held(today)
 
 
 def test_a_new_line_on_yesterdays_stored_order_is_checked_against_today_too() -> None:
