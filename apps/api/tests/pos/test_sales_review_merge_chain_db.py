@@ -1,10 +1,10 @@
-"""#457 item 2 (TM-457, contract v0.19): a chain of merges, A into B into C.
+"""#457 item 2 (TM-457, contract v0.20): a chain of merges, A into B into C.
 
 A's lines count at the end of the chain, C, once a person clears A (they were rung again on B,
 whose lines went into C). The review row names where a clearance moves the lines now
 (`lines_go_to_order_id`), since the row's `merged_into_order_id` names only B; a clearance that
 sends it back is refused (409 `version_conflict`) when the lines would go elsewhere now, and so is
-one that does not send it (an app before v0.19) when the lines would go past B.
+one that does not send it (an app before v0.20) when the lines would go past B.
 """
 
 import datetime as dt

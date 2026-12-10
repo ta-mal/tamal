@@ -182,9 +182,15 @@ def test_the_contract_is_v0_18() -> None:
 
 
 def test_the_contract_is_v0_19() -> None:
-    """v0.19 (#457): a held merge's review row names where a clearance moves its lines
+    """v0.19 (#410): a register's next drawer is counted in the location's open days
+    (section 5.5 rule 3)."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 19, 0)
+
+
+def test_the_contract_is_v0_20() -> None:
+    """v0.20 (#457): a held merge's review row names where a clearance moves its lines
     (`SalesReviewItem.lines_go_to_order_id`), and a clearance may send it back to be checked."""
-    assert API_VERSION == "0.19.0"
+    assert API_VERSION == "0.20.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

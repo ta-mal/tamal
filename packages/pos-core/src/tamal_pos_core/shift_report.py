@@ -44,7 +44,7 @@ report is the drawer, and their cash is in it. The sales facts leave them out
 (`docs/decisions/pos-sync.md`).
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -113,8 +113,10 @@ def _strays(shift: Shift, orders: Iterable[Order], known: set[UUID]) -> list[Str
     ]  # fmt: skip
 
 
-def _paid(o: Order, pay: Payment, known: Mapping[UUID, Shift]) -> AfterClose:
-    drawer = drawer_of(pay, known.values())
+def _paid(
+    o: Order, pay: Payment, known: Mapping[UUID, Shift], closed: Collection[int]
+) -> AfterClose:
+    drawer = drawer_of(pay, known.values(), closed_weekdays=closed)
     return AfterClose(
         kind=AfterCloseKind.paid, at=pay.created_at, order_id=o.id, folio=o.folio,
         payment_id=pay.id, amount=pay.amount, shift_id=pay.shift_id,
@@ -123,21 +125,25 @@ def _paid(o: Order, pay: Payment, known: Mapping[UUID, Shift]) -> AfterClose:
 
 
 def _paid_into_closed(
-    shift: Shift, taken: list[Order], known: Mapping[UUID, Shift]
+    shift: Shift, taken: list[Order], known: Mapping[UUID, Shift], closed: Collection[int]
 ) -> list[AfterClose]:
     """The payments in the shift's money that name another shift: taken into an earlier shift
     of its register after that one's close (review R2-M1 of #377), by `at`."""
     found = [
-        _paid(o, pay, known)
+        _paid(o, pay, known, closed)
         for o in taken
         for pay in o.payments
-        if pay.shift_id != shift.id and counted(shift, pay, known.values())
+        if pay.shift_id != shift.id and counted(shift, pay, known.values(), closed_weekdays=closed)
     ]
     return sorted(found, key=lambda c: (c.at, c.order_id, str(c.payment_id)))
 
 
 def _after_close(
-    shift: Shift, sold: list[Order], taken: list[Order], known: Mapping[UUID, Shift]
+    shift: Shift,
+    sold: list[Order],
+    taken: list[Order],
+    known: Mapping[UUID, Shift],
+    weekdays: Collection[int],
 ) -> list[AfterClose]:
     """What changed after the shift's close (#377), by `at`: of the orders whose sale is the
     shift's, a first close (#383), the reopens, cancels and kitchen voids, and the payments
@@ -174,11 +180,11 @@ def _after_close(
     for o in {o.id: o for o in [*sold, *taken]}.values():
         for pay in o.payments:
             if pay.created_at > closed and (pay.shift_id == shift.id or o.id in mine):
-                found.append(_paid(o, pay, known))
+                found.append(_paid(o, pay, known, weekdays))
             if (
                 pay.reversal is not None
                 and pay.reversal.at > closed
-                and drawer_of(pay, known.values()) == shift.id
+                and drawer_of(pay, known.values(), closed_weekdays=weekdays) == shift.id
             ):
                 found.append(
                     AfterClose(
@@ -198,6 +204,7 @@ def shift_report(
     names: Mapping[UUID, str],
     shifts: Iterable[Shift],
     receipts: Receipts | None = None,
+    closed_weekdays: Collection[int] = (),
 ) -> ShiftReport:
     """The report of `shift`. `orders` and `cash_movements` may hold others: only what is the
     shift's, of its own location, is counted. `shifts` are the location's other shifts the
@@ -207,14 +214,18 @@ def shift_report(
     snapshot's `payment_shifts` (#380). `names` gives each person's name as it is printed; a
     person it does not have is left out of `staff_names`. `receipts` (the server and the mock
     only) says when each fact was first stored, so the report lists the sales that moved after
-    the count (`moved_sales`, #383); without it that list is empty."""
+    the count (`moved_sales`, #383); without it that list is empty. `closed_weekdays` are the
+    shift's location's (`Location.closed_weekdays`): the register's next drawer is counted in
+    open days (`shifts.drawer_of`, #410)."""
     known = {s.id: s for s in shifts if s.location_id == shift.location_id} | {shift.id: shift}
+    week = closed_weekdays
     ours = [order for order in orders if order.location_id == shift.location_id]
     taken = [
         o
         for o in ours
         if any(
-            pay.shift_id == shift.id or drawer_of(pay, known.values()) == shift.id
+            pay.shift_id == shift.id
+            or drawer_of(pay, known.values(), closed_weekdays=week) == shift.id
             for pay in o.payments
         )
     ]
@@ -222,7 +233,7 @@ def shift_report(
     tickets = [order for order in sold if counts_as_ticket(order)]
     closed = [order for order in tickets if order.status is OrderStatus.closed]
     in_sales = {order.id for order in closed}
-    payments = counted_payments_of(shift, taken, shifts=known.values())
+    payments = counted_payments_of(shift, taken, shifts=known.values(), closed_weekdays=week)
     movements = sorted(
         (m for m in cash_movements if m.shift_id == shift.id),
         key=lambda m: (m.created_at, m.id),
@@ -238,7 +249,9 @@ def shift_report(
         for method in PaymentMethod
         if (mine := [pay for pay in payments if pay.method is method])
     ]
-    expected = expected_cash_of(shift, taken, movements, shifts=known.values())
+    expected = expected_cash_of(
+        shift, taken, movements, shifts=known.values(), closed_weekdays=week
+    )
     count = standing_count(shift)
     in_money = {pay.id for pay in payments}
     people = {shift.opened_by, *(m.created_by for m in movements)}
@@ -246,8 +259,8 @@ def shift_report(
     if shift.close is not None:
         people.add(shift.close.by)
     strays = _strays(shift, ours, set(known))
-    after = _after_close(shift, sold, taken, known)
-    into_closed = _paid_into_closed(shift, taken, known)
+    after = _after_close(shift, sold, taken, known, week)
+    into_closed = _paid_into_closed(shift, taken, known, week)
     moved = [] if receipts is None else moved_sales(shift, ours, known, receipts)
     moved_kept = _kept(moved, [-m.amount for m in moved])
     people |= {m.other_cashier_id for m in moved_kept if m.other_cashier_id is not None}
@@ -284,7 +297,7 @@ def shift_report(
             pay.amount
             for o in taken
             if o.id not in in_sales
-            for pay in counted_payments_of(shift, [o], shifts=known.values())
+            for pay in counted_payments_of(shift, [o], shifts=known.values(), closed_weekdays=week)
         ),
         sales_paid_elsewhere=sum(
             pay.amount

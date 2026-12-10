@@ -481,7 +481,7 @@ def _decide(
             "only a merged_away row can be acknowledged",
             "Esta venta no se marca como vista: hay que revisarla. Actualiza la lista.",
         )
-    # v0.19 (#457): the lines' destination the person saw, when sent. Every example here keeps
+    # v0.20 (#457): the lines' destination the person saw, when sent. Every example here keeps
     # its lines (its merge went into an open order), so the row says null.
     lines_moved = (
         action is s.ReviewAction.clear
