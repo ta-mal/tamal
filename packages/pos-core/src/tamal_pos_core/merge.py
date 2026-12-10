@@ -479,7 +479,8 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
             merged = merged.model_copy(update={"business_date": right})
     if paid_into_closed_shift(stored, pushed, ctx):
         flags.add(SyncFlag.shift_closed)
-    # TODO: #493 a test that a dropped void is proven too (as_sent, not the cleaned order)
+    # A void or reversal is dropped only when the server already holds one, so it is no new
+    # act either way: `as_sent` and `pushed` give the same acts here (#493).
     if _unproven(new_acts_of_order(stored, as_sent), ctx):
         flags.add(SyncFlag.identity_unverified)
     if rung_off_menu(stored, merged, ctx):  # on the server's business date (#310)
