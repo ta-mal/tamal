@@ -36,6 +36,8 @@ Already done:
 ## Open questions
 
 - #448 says the production Supabase project is "Free", while the first item under "Before deploy (cloud)" requires Pro. Waiting on Arturo.
+- Pilot tax and reasons (proposed, recommended default, 2026-12-10): until the POS settings screen (#305) lands, the pilot runs with IVA 16 % on every sale and empty void/discount reason lists. That is acceptable for a pilot restaurant in a 16 % zone, not a border (8 %) zone. ERMO has not answered yet; he can change this.
+- Tablet app restart (proposed, recommended default, 2026-12-10): the tablet pairing (#141) and un-pairing (#159) screens restart once Arturo's staff PIN API (#157) merges. ERMO has not answered yet; he can change this.
 
 ## Decisions
 
