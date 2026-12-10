@@ -1526,10 +1526,10 @@ those rows with the rest of the reconcile, by business date, filtered by `locati
 - why it is there: `reason` (`held`, `merged_away`, `payments_differ`, `unknown_item`,
   `refused`, `out_of_window`, `out_of_bounds`, `missing`, `stale`, `before_cutover`),
   `held_because` for a hold, and `why_es`, a plain Spanish line for the screen (since v0.21.2,
-  #456, a held merge's line says that approving moves the products to the other order when it
-  is paid, and the payment stays on this one; since v0.21.3, #485, the products go to the last
-  order of the merge chain, only when this order is paid and that one is at this location and
-  already counts in the reports, and stay here otherwise; and a `merged_away` row's line says the
+  #456, a held merge's line says that approving moves the products to the other order when both
+  orders are paid, and the payment stays on this one; since v0.21.3, #485, the products go to the
+  last order of the merge chain, only when this order is paid and that one is at this location
+  and counts in the reports in full (no held row, no unknown item), and stay here otherwise; and a `merged_away` row's line says the
   order keeps its cancellations and, if it has one, its payment; the wording is proposed, ERMO
   decided the rule, not the text);
 - the money: `total` and `paid` now, and `counted_total`, what the reports count for it today

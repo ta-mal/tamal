@@ -130,9 +130,11 @@ def test_a_held_merge_says_clearing_moves_the_products_and_the_payment_stays() -
     text = s.WHY_ES[s.HoldCause.merged_into]
     # The products move only when both orders are paid and the order they end in counts (#485):
     # a target that is held, or the middle of a chain whose end is open, keeps them here.
-    assert "y ya está cobrada" in text  # this order; the next one in a chain need not be paid
-    assert "si es de esta sucursal y ya cuenta en tus reportes; si no, se quedan aquí" in text
-    assert "la última cuenta de la unión" in text  # the end of a chain, not the next order
+    assert "y está cobrada" in text  # this order; the next one in a chain need not be paid
+    # "completa": an end order with an unknown item counts, but not whole, so the products stay.
+    assert "si es de esta sucursal y cuenta completa en tus reportes; si no, se quedan aquí" in text
+    assert "la cuenta final de la unión" in text  # the end of a chain, not the next order
+    assert len(text) <= 300
     assert "El pago se queda aquí" in text
 
 
