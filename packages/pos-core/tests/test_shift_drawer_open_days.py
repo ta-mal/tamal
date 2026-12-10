@@ -99,6 +99,18 @@ def test_the_count_stops_at_two_open_days() -> None:
         assert got == (later.id if drawer else SATURDAY.id), days
 
 
+def test_an_edit_of_the_closed_days_moves_late_cash_between_drawers_by_decision() -> None:
+    """#469, option A (proposed, the recommended default): the closed days have no history, so
+    an owner's edit applies to every week, past reports included. $200 taken on Wednesday into
+    Saturday's closed shift is Wednesday's cash while the place is closed Sunday to Tuesday, and
+    Saturday's once the owner says it is open every day. Contract section 8 says so; changing
+    this means storing the closed days on each shift (option B), a new decision."""
+    later = _on(4)
+    payment = _late(4).payments[0]
+    assert drawer_of(payment, [SATURDAY, later], closed_weekdays=SUN_TO_TUE) == later.id
+    assert drawer_of(payment, [SATURDAY, later], closed_weekdays=()) == SATURDAY.id
+
+
 def test_a_shift_on_a_normally_closed_day_counts_as_its_own_day() -> None:
     """The register opened on a Monday it normally closes (a private event): that day counts."""
     for days, drawer in ((1, True), (2, True), (3, True), (4, True), (5, True), (6, False)):
