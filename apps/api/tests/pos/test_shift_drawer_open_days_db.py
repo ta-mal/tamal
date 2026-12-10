@@ -122,3 +122,92 @@ def test_the_next_open_days_drawer_has_the_late_cash(
     )  # fmt: skip
     for field in ("by_method", "expected_cash", "paid_not_in_sales", "paid_into_closed"):
         assert getattr(tablet, field) == getattr(later, field), field
+
+
+def _tablet_sum(day: Day, tablet: Any, shift: p.Shift, server: p.ShiftReport) -> None:
+    """A tablet that starts in `shift` works out the server's money from its snapshot."""
+    got = day.qr.api.get(
+        "/v1/pos/snapshot", params={"location_id": str(day.rig.here)},
+        headers=auth(day.tokens[tablet]),
+    )  # fmt: skip
+    assert got.status_code == 200, got.text
+    snap = PosSnapshot.model_validate(got.json())
+    mine = shift_report(
+        shift, snap.open_orders + snap.shift_orders, snap.cash_movements,
+        location_name=server.location_name, names={},
+        shifts=snap.open_shifts + snap.payment_shifts,
+        closed_weekdays=snap.location.closed_weekdays,
+    )  # fmt: skip
+    for field in ("by_method", "expected_cash", "paid_not_in_sales", "paid_into_closed"):
+        assert getattr(mine, field) == getattr(server, field), field
+
+
+def test_cash_taken_on_a_closed_day_is_handed_in_to_the_next_open_days_drawer(
+    world: tuple[Rig, Pairing], db_url: str
+) -> None:
+    """ERMO's #410 example as he answered it: the cash is taken on the closed Friday, with no
+    shift of the register open, and goes to the drawer it is handed in to, Sunday's S1d (the
+    first shift opened on the register after it). Once S1d has closed and S1e is open, the
+    cash stays S1d's: S1e's report, its tablet and S1's row all say so."""
+    day = push_day(*world)
+    rig, centro, who = day.rig, day.centro, day.cashier
+    friday, sunday = (day.shift.business_date + dt.timedelta(n) for n in (1, 3))
+    _closed_days(db_url, sorted(d.isoweekday() for d in (friday, friday + dt.timedelta(1))))
+    waiter_tablet = rig.device(rig.here)
+    day.tokens[waiter_tablet] = give_token(rig, waiter_tablet)
+    check, t = uuid4(), 1440 + 100  # Friday
+    late = rig.order(
+        waiter_tablet, who, [rig.line(waiter_tablet, check, who, price=3000, t=t)],
+        check=check, t=t, business_date=friday, opened_at=at(t),
+    )  # fmt: skip
+    pay = p.Payment(
+        id=uuid4(), check_id=check, shift_id=day.shift.id, method=p.PaymentMethod.cash,
+        amount=3000, created_at=at(t + 2), created_by=who, device_id=waiter_tablet,
+    )  # fmt: skip
+    closing = p.OrderEvent(
+        id=uuid4(), kind=p.OrderEventKind.closed, at=at(t + 3), by=who, device_id=waiter_tablet
+    )
+    late = edited(
+        late, payments=[pay], events=[*late.events, closing], status=p.OrderStatus.closed,
+        closed_at=at(t + 3), updated_at=at(t + 3),
+    )  # fmt: skip
+    answer = rig.push(waiter_tablet, orders=[late], sent=at(t + 5))
+    assert all(x.code is None for x in answer.results), answer
+    s1d = day.shift.model_copy(
+        update={
+            "id": uuid4(), "business_date": sunday, "opened_at": at(LATER + 205),
+            "status": p.ShiftStatus.open, "close": None, "updated_at": at(LATER + 205),
+            "flags": [], "received": [], "recount": None,
+        }
+    )  # fmt: skip
+    answer = rig.push(centro, shifts=[s1d], sent=at(LATER + 206))
+    assert all(x.code is None for x in answer.results), answer
+    s1 = _report(day, centro, day.shift.id)
+    later = _report(day, centro, s1d.id)
+    assert (s1.expected_cash, s1.difference) == (114600, 400)  # S1 is not 30.00 short
+    assert [c.drawer_shift_id for c in s1.after_close if c.payment_id == pay.id] == [s1d.id]
+    assert later.expected_cash == FLOAT + 3000
+    assert [c.payment_id for c in later.paid_into_closed] == [pay.id]
+    _tablet_sum(day, waiter_tablet, s1d, later)
+    # S1d counts and closes; S1e opens on the register: the cash stays S1d's
+    count = p.ShiftClose(
+        at=at(LATER + 260), by=who, counted_cash=FLOAT + 3000, expected_cash=FLOAT + 3000,
+        difference=0,
+    )  # fmt: skip
+    s1d = s1d.model_copy(
+        update={"status": p.ShiftStatus.closed, "close": count, "updated_at": at(LATER + 260)}
+    )
+    s1e = s1d.model_copy(
+        update={
+            "id": uuid4(), "opened_at": at(LATER + 300), "status": p.ShiftStatus.open,
+            "close": None, "updated_at": at(LATER + 300),
+        }
+    )  # fmt: skip
+    answer = rig.push(centro, shifts=[s1d, s1e], sent=at(LATER + 301))
+    assert all(x.code is None for x in answer.results), answer
+    s1 = _report(day, centro, day.shift.id)
+    assert [c.drawer_shift_id for c in s1.after_close if c.payment_id == pay.id] == [s1d.id]
+    assert _report(day, centro, s1d.id).expected_cash == FLOAT + 3000
+    newest = _report(day, centro, s1e.id)
+    assert (newest.expected_cash, newest.paid_into_closed) == (FLOAT, [])
+    _tablet_sum(day, waiter_tablet, s1e, newest)

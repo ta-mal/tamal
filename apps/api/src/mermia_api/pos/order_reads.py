@@ -26,7 +26,7 @@ from uuid import UUID
 import psycopg
 from pydantic import BaseModel, ValidationError
 
-from mermia_api.pos.drawer_sql import REACH, in_reach
+from mermia_api.pos.drawer_sql import REACH, in_reach, may_take
 from tamal_contracts.pos import (
     CashMovement,
     Order,
@@ -94,8 +94,9 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 
 # What `tamal_pos_core.shift_report` needs of one shift (contract 03 section 5.5, v0.10), a
 # superset it decides on: the location's orders (1) with a payment into the shift, or into a
-# closed shift of its register (`device_id`) taken after that one's close while this one was
-# open (its drawer may be this one, `tamal_pos_core.drawer_of`, review R2-M1), (2) with no
+# closed shift of its register (`device_id`) taken after that one's close and by this one's
+# (its drawer may be this one, `tamal_pos_core.drawer_of`, review R2-M1: while this one was
+# open, or since v0.23 before it opened, as the first shift opened after it, #410), (2) with no
 # payment into a shift of the location (none at all, or only strays, #379), or with a reopen (it
 # may have first ended with none, and been paid after, review M1 of #377), of a business date at
 # most a day from the shift's on either side (`NO_PAYMENT_DAYS`, #378): whether one ended while
@@ -104,8 +105,10 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # movements; and the location's other shifts that were open while it was, of a business date at
 # most `NEXT_DRAWER_REACH` days from its own (a shift that may take an order of (2) instead, or
 # a later-opened drawer of the register that may win a late payment), or that those
-# orders' payments name, or that opened on its register after its close by the last payment into
-# it (the drawer of a payment taken after its close). The register's next drawer is looked for
+# orders' payments name, or that opened on its register after its close and were not closed
+# before some payment taken into it after its close (the drawer of such a payment: open then,
+# or since v0.23 the first opened after it, `drawer_sql.may_take`; likewise for the `late`
+# payments into another closed shift). The register's next drawer is looked for
 # up to two open days of business date forward from the closed shift (and back from the drawer),
 # as `drawer_of` decides (`tamal_pos_core.shifts.NEXT_DRAWER_DAYS`, #385; open days by the
 # location's `closed_weekdays`, carried as `s.week`, since v0.19, #410: `drawer_sql.in_reach`,
@@ -149,7 +152,6 @@ with s as (
     and z.business_date between s.business_date - {REACH} and s.business_date
     and {in_reach("z.business_date", "s.business_date", "s.week")}
     and z.closed_at is not null and y.created_at_device > z.closed_at
-    and y.created_at_device >= s.opened_at
     and y.created_at_device <= coalesce(s.closed_at, 'infinity'::timestamptz)
   union
   select o.id from public.pos_order o join s on o.tenant_id = s.tenant_id
@@ -230,15 +232,14 @@ with s as (
          or exists (select 1 from late l
                     where l.device_id = z.device_id
                       and {in_reach("l.business_date", "z.business_date", "s.week")}
-                      and z.opened_at <= l.taken
-                      and (z.closed_at is null or l.taken <= z.closed_at))
+                      and {may_take("z", "l.taken")})
          or (z.device_id = s.device_id and z.opened_at > s.closed_at
              and z.business_date between s.business_date and s.business_date + {REACH}
              and {in_reach("s.business_date", "z.business_date", "s.week")}
-             and z.opened_at <= (select max(y.created_at_device)
-                                 from public.pos_payment y
-                                 where y.tenant_id = s.tenant_id
-                                   and y.shift_id = s.id))
+             and exists (select 1 from public.pos_payment y
+                         where y.tenant_id = s.tenant_id and y.shift_id = s.id
+                           and y.created_at_device > s.closed_at
+                           and {may_take("z", "y.created_at_device")}))
          or exists (select 1 from ends n
                     where z.opened_at <= n.at
                       and (z.closed_at is null or n.at <= z.closed_at)

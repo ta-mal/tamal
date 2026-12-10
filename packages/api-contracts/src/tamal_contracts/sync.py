@@ -89,7 +89,9 @@ class PosSnapshot(Model):
         "the closed shift that is the drawer of a payment taken after its shift's close (section "
         "5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks "
         "the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open "
-        "days (`location.closed_weekdays`), which the device uses for its own sum too.",
+        "days (`location.closed_weekdays`), which the device uses for its own sum too. Since "
+        "v0.23 (#410), when no shift of the register was open as the payment was taken, the "
+        "drawer is the first one opened after it.",
     )
 
 
