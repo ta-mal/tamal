@@ -308,7 +308,10 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   clears it (`app.pos_sales_clear_hold`, audit-logged; `sales_approvals.clear_hold`) for the
   `change_seq` the reconcile showed them (`changed` if the order moved since), which approves the
   order at that version (kept in `pos_sales_hold_clear`) and re-projects it. Its next change, if
-  still flagged, is held again. Clearing a closed merged-away order from its `held: merged_into`
+  still flagged, is held again, except for a merged-away order held by `merged_into` alone: it
+  stays cleared while its money is as the person cleared it (`pos_sales_hold_clear.money`; a
+  table move or a note keeps it, a dish, quantity, price, discount, void, tip or payment holds it
+  again; #317, ERMO 2026-12-10). Clearing a closed merged-away order from its `held: merged_into`
   row records where its lines go (`pos_sales_hold_clear.merge_target`: the order the row named,
   when its sale counts at the same location); its lines the merge did not void then count only
   there, and it keeps its voids and payments with total 0, listed `merged_away` until marked as
