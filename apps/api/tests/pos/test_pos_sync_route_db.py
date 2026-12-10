@@ -283,6 +283,8 @@ def test_a_new_default_tax_rate_reaches_the_items_in_the_next_pull(
             "select settings from public.tenant where id = %s", (rig.tenant,)
         ).fetchone()
         assert saved is not None
+        start = admin.execute("select clock_timestamp()").fetchone()
+        assert start is not None
         admin.execute(
             """insert into public.menu_item_price (id, tenant_id, location_id, menu_item_id,
                                                    price_gross, currency, tax_rate, effective_from)
@@ -308,4 +310,11 @@ def test_a_new_default_tax_rate_reaches_the_items_in_the_next_pull(
             )
             admin.execute("set session_replication_role = replica")
             admin.execute("delete from public.menu_item_price where id = %s", (price_id,))
+            # The two rate changes recorded settings and every item for each location: drop them,
+            # so no later check of the seed's sync log sees a settings row behind its head.
+            admin.execute(
+                """delete from public.sync_change where tenant_id = %s
+                   and entity_type in ('settings', 'menu_item') and at >= %s""",
+                (rig.tenant, start[0]),
+            )
             admin.execute("set session_replication_role = origin")
