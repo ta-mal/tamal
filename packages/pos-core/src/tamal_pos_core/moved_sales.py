@@ -59,10 +59,10 @@ class Receipts:
     # TODO: #502 the mock passes no history yet, so it reads the end columns as they are now.
     end_columns: Mapping[UUID, Sequence[StoredEnd]] = field(default_factory=dict)
     """Each order's status, `closed_at` and `cancelled_at` every time the server stored a change
-    of them once it had an end (#476), oldest first, the first one at its `ends` time. The order
-    at a count takes the last one stored by then; none by then: no end in those columns then.
-    An order with none here (the mock; one ended before #466 with no end event) is read with
-    its columns as they are now."""
+    of them once it had an end (#476), in the order stored, the first one at its `ends` time.
+    The order at a count takes the one received last by then; none by then: no end in those
+    columns then. An order with none here (the mock; one ended before #466 with no end event;
+    one whose end changed more than 32 times) is read with its columns as they are now."""
 
 
 def _known(stored: Mapping[UUID, dt.datetime], fact: UUID, count: dt.datetime) -> bool:
@@ -78,14 +78,17 @@ def _ended_by_fields(order: Order) -> bool:
 
 
 def _columns_at(order: Order, history: Sequence[StoredEnd], count: dt.datetime) -> Order:
-    """`order` with its status, `closed_at` and `cancelled_at` as the last entry of `history`
-    stored by `count` has them (#476); with none by then, it had no end in those columns."""
-    then = [entry for entry in history if entry.received <= count]
+    """`order` with its status, `closed_at` and `cancelled_at` as the entry of `history` received
+    last by `count` has them (#476; of entries received at the same instant, the later one);
+    with none by then, it had no end in those columns."""
+    then = [
+        (entry.received, n, entry) for n, entry in enumerate(history) if entry.received <= count
+    ]
     if not then:
         return order.model_copy(
             update={"status": OrderStatus.open, "closed_at": None, "cancelled_at": None}
         )
-    last = then[-1]
+    last = max(then, key=lambda x: (x[0], x[1]))[2]
     return order.model_copy(
         update={
             "status": last.status,

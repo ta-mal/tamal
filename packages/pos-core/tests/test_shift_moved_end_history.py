@@ -84,7 +84,9 @@ def test_an_earlier_closed_at_pushed_after_the_count_is_listed() -> None:
 
 def test_a_cancel_after_the_count_replaces_the_close_it_had() -> None:
     """Order 22 closed at 25 by its columns before the count (Ana's), then stored cancelled at
-    15 after it: the sale left A for B, as the cancel is now its first end."""
+    15 after it (in a real order a reopen comes between, since a close beats a cancel within one
+    `reopen_count`; the history keeps only the three columns): the sale left A for B, as the
+    cancel is now its first end."""
     now = _ended(22, CANCELLED, 15)
     receipts = _receipts(now.id, _stored(RECEIVED, CLOSED, 25), _stored(LATE, CANCELLED, 15))
     a = _report(A, [now], receipts)

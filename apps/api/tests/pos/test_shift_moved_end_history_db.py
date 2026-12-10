@@ -92,3 +92,51 @@ def test_an_earlier_closed_at_pushed_after_the_count_is_listed(
     ]  # fmt: skip
     assert (now.orders_closed, now.net_sales) == (0, 0)
     assert (now.expected_cash, now.counted_cash, now.difference) == (FLOAT, FLOAT, 0)
+
+
+def test_the_shift_a_sale_had_at_the_count_is_read_from_the_history(
+    world: tuple[Rig, Pairing],
+) -> None:
+    """Carlos's tablet opens C at 610, after Ana's shift A closed at 600, and closes order Q
+    unpaid at 650 with `closed_at` alone, both stored before Ana counts: Q is Carlos's sale
+    (rule 2). After the count Ana's tablet pushes Q closed at 550, inside A: Q is Ana's now, and
+    came from Carlos. C is read only because the history says Q once ended at 650 (it shares no
+    time with A and no payment names it)."""
+    rig, qr = world
+    ana_tablet, carlos_tablet = rig.device(CENTRO), rig.device(CENTRO)
+    token = give_token(rig, ana_tablet)
+    ana, carlos = rig.person("cashier"), rig.person("cashier")
+    a, c = _shift(ana_tablet, ana, 0), _shift(carlos_tablet, carlos, 610)
+
+    def push(device: UUID, **docs: Any) -> None:
+        answer = rig.push(device, sent=SENT, **docs)
+        assert all(x.code is None for x in answer.results), answer
+
+    def report(shift: UUID) -> p.ShiftReport:
+        answer = qr.api.get(f"/v1/pos/shifts/{shift}/report", headers=auth(token))
+        assert answer.status_code == 200, answer.text
+        return p.ShiftReport.model_validate(answer.json())
+
+    push(ana_tablet, shifts=[a])
+    push(carlos_tablet, shifts=[c])
+    check = uuid4()
+    doc = rig.order(carlos_tablet, carlos,
+                    [rig.line(carlos_tablet, check, carlos, price=3000, t=620)],
+                    check=check, t=620)  # fmt: skip
+    q = edited(doc, status=p.OrderStatus.closed, closed_at=at(650), updated_at=at(650))
+    push(carlos_tablet, orders=[q])
+    count = p.ShiftClose(at=at(600), by=ana, counted_cash=FLOAT, expected_cash=FLOAT,
+                         difference=0)  # fmt: skip
+    push(ana_tablet, shifts=[a.model_copy(update={"status": p.ShiftStatus.closed, "close": count})])
+    at_count = report(a.id)
+    assert (at_count.orders_closed, at_count.moved_sales) == (0, [])
+
+    push(ana_tablet, orders=[edited(q, closed_at=at(550), updated_at=at(651))])
+    now = report(a.id)
+    assert now.moved_sales == [
+        p.MovedSale(
+            order_id=q.id, folio=q.folio, amount=3000, from_shift_id=c.id,
+            to_shift_id=a.id, other_cashier_id=carlos,
+        )
+    ]  # fmt: skip
+    assert (now.orders_closed, now.net_sales) == (1, 3000)

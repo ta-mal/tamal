@@ -138,7 +138,8 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # `tamal_pos_core.moved_sales`. And (#472) which of the orders' sales facts count no ticket
 # (`sale_ticket.voids_only`): a cleared merge whose lines count in another order is no ticket in
 # the report either, as in the day's sales.
-_ENDS_CHANGED_AFTER = "(o.end_history -> -1 ->> 'received')::timestamptz > s.close_received_at"
+_ENDS_CHANGED_AFTER = """exists (select 1 from jsonb_array_elements(o.end_history) h
+                    where (h ->> 'received')::timestamptz > s.close_received_at)"""
 _SHIFT_REPORT = f"""
 with s as (
   select s.*, l.closed_weekdays as week from public.pos_shift s
@@ -293,19 +294,24 @@ def _when(text: str | None) -> dt.datetime | None:
 
 
 def _end_history(text: str) -> dict[UUID, list[StoredEnd]]:
-    """`pos_order.end_history` of each order of the read, by order id (#476)."""
-    return {
-        UUID(k): [
-            StoredEnd(
-                received=dt.datetime.fromisoformat(entry["received"]),
-                status=OrderStatus(entry["status"]),
-                closed_at=_when(entry["closed_at"]),
-                cancelled_at=_when(entry["cancelled_at"]),
-            )
-            for entry in entries
-        ]
-        for k, entries in json.loads(text).items()
-    }
+    """`pos_order.end_history` of each order of the read, by order id (#476). An order whose
+    history cannot be read (only the trigger writes it) is logged and left out: it is read with
+    its columns as they are now, and the report still answers."""
+    found: dict[UUID, list[StoredEnd]] = {}
+    for k, entries in json.loads(text).items():
+        try:
+            found[UUID(k)] = [
+                StoredEnd(
+                    received=dt.datetime.fromisoformat(entry["received"]),
+                    status=OrderStatus(entry["status"]),
+                    closed_at=_when(entry["closed_at"]),
+                    cancelled_at=_when(entry["cancelled_at"]),
+                )
+                for entry in entries
+            ]
+        except (KeyError, TypeError, ValueError):
+            log.error("pos reads: order %s has an end history outside its form", k)
+    return found
 
 
 def read_shift_report(

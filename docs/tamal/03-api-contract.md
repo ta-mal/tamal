@@ -1837,9 +1837,8 @@ way.
   instant moves the sale and is listed; before #476 they were read as they are now; one
   ended before #466's migration that has an end event takes its earliest end event's receipt
   time, and an order ended before #476's migration starts its history with its columns as
-  they were at that migration; an order whose end columns changed more than 32 times
-  keeps the first 31 changes and the newest, so a count between the dropped ones reads the
-  newer one); (c) a
+  they were at that migration; an order whose end columns changed more than 32 times keeps
+  no history from then on and is read as it is now, as before #476); (c) a
   fact whose push started its transaction before the close's push but wrote after it (the
   database's `now()` is the transaction's start, so a fraction of a second around the count
   can read as before it); (d) a shift closed before v0.17, whose close time is an estimate

@@ -8,10 +8,11 @@
 -- them once the order has an end receipt (end_received_at), with the database's clock of that write
 -- (`received`, now(), the clock of every other receipt time), oldest first:
 --   [{"received": ..., "status": ..., "closed_at": ..., "cancelled_at": ...}, ...]
--- Set only by the stamp_end trigger below: a writer's value is replaced. The report takes the last
--- entry received by the shift's close_received_at. At most 32 entries: past that, the newest replaces
--- the last one kept (only a tablet that keeps rewriting one order's end gets there; a count between
--- the two then reads the newer one).
+-- Set only by the stamp_end trigger below: a writer's value is replaced. The report takes the entry
+-- received last by the shift's close_received_at. At most 32 entries: a 33rd change empties it for
+-- good, and the order is then read with its columns as they are now, as before #476 (only a tablet
+-- that keeps rewriting one order's end gets there; dropping any one entry instead would let it
+-- choose what a past count reads).
 --
 -- Existing orders with an end receipt get one entry: their columns as they are now, at that receipt,
 -- which is how #466 read them. One with no end receipt (ended before #466 with no end event) gets
@@ -37,14 +38,16 @@ begin
   kept := case when tg_op = 'UPDATE' then old.end_history else '[]'::jsonb end;
   if new.end_received_at is not null
      and (tg_op = 'INSERT' or old.end_received_at is null
-          or (new.status, new.closed_at, new.cancelled_at)
-             is distinct from (old.status, old.closed_at, old.cancelled_at)) then
+          or (jsonb_array_length(kept) > 0
+              and (new.status, new.closed_at, new.cancelled_at)
+                  is distinct from (old.status, old.closed_at, old.cancelled_at))) then
     if jsonb_array_length(kept) >= 32 then
-      kept := kept - (-1);
+      kept := '[]'::jsonb;  -- full: read as now from here on (see the header)
+    else
+      kept := kept || jsonb_build_array(jsonb_build_object(
+        'received', now(), 'status', new.status, 'closed_at', new.closed_at,
+        'cancelled_at', new.cancelled_at));
     end if;
-    kept := kept || jsonb_build_array(jsonb_build_object(
-      'received', now(), 'status', new.status, 'closed_at', new.closed_at,
-      'cancelled_at', new.cancelled_at));
   end if;
   new.end_history := kept;
   return new;

@@ -1,8 +1,8 @@
 -- #476. Layer: integrity. pos_order.end_history keeps an order's status, closed_at and cancelled_at
 -- each time a write changed them once it has an end receipt, with the database's clock
 -- (supabase/migrations/20261211190000_pos_order_end_history.sql): written by the stamp_end trigger,
--- never by a writer, at most 32 entries, the newest always kept. A shift report rebuilds an order at
--- the count from the last entry stored by then.
+-- never by a writer, at most 32 entries (a 33rd change empties it for good). A shift report rebuilds
+-- an order at the count from the entry received last by then.
 begin;
 select * from no_plan();
 
@@ -50,25 +50,27 @@ values (:O2, :TA, :A1, '2026-12-01', 'E-2', 'dine_in', now(), gen_random_uuid(),
 select is((select end_history -> 0 ->> 'status' from public.pos_order where id = :O2), 'cancelled',
   'an order stored already cancelled has its first entry from its insert');
 
--- 40 changes of one order's end: the first 31 and the newest are kept
+-- 32 entries, then more changes: the history is emptied for good, so the order reads as it is now
 insert into public.pos_order (id, tenant_id, location_id, business_date, folio, channel, opened_at, opened_by,
                               assigned_to, device_id, client_updated_at, status, closed_at)
 values (:O3, :TA, :A1, '2026-12-01', 'E-3', 'dine_in', now(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
         now(), 'closed', '2026-12-01T22:00:00Z');
 do $$
 begin
-  for i in 1..39 loop
+  for i in 1..31 loop
     update public.pos_order set closed_at = '2026-12-01T22:00:00Z'::timestamptz - make_interval(mins => i)
     where id = '0e000000-0000-7000-8000-000000000478';
   end loop;
 end
 $$;
 select is((select jsonb_array_length(end_history) from public.pos_order where id = :O3), 32,
-  'the history holds at most 32 entries');
-select is((select (end_history -> -1 ->> 'closed_at')::timestamptz from public.pos_order where id = :O3),
-  '2026-12-01T21:21:00Z'::timestamptz, 'the newest change is always kept');
-select is((select (end_history -> 30 ->> 'closed_at')::timestamptz from public.pos_order where id = :O3),
-  '2026-12-01T21:30:00Z'::timestamptz, 'the first 31 are kept as they were');
+  'the history holds 32 entries');
+update public.pos_order set closed_at = '2026-12-01T21:00:00Z' where id = :O3;
+select is((select end_history from public.pos_order where id = :O3), '[]'::jsonb,
+  'a 33rd change empties it: no entry can be dropped for one a tablet chose');
+update public.pos_order set closed_at = '2026-12-01T20:59:00Z' where id = :O3;
+select is((select end_history from public.pos_order where id = :O3), '[]'::jsonb,
+  'and it stays empty, so the order reads as it is now');
 
 -- as if O2 had ended before #466 with no end event: no receipt, so no history while it stays ended
 alter table public.pos_order disable trigger user;
