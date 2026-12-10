@@ -100,8 +100,8 @@ select results_eq(
             'req-463')$$,
   'one audit row, written by the function: who, only what changed, the request');
 select results_eq(
-  $$select price_gross, effective_from = app.business_today(location_id),
-           coalesce(effective_to = app.business_today(location_id) - 1, false)
+  $$select price_gross, effective_from = app.menu_business_day(location_id),
+           coalesce(effective_to = app.menu_business_day(location_id) - 1, false)
     from public.menu_item_price where menu_item_id = '17000000-0000-7000-8000-000000000463'
     order by effective_from$$,
   $$values (38000::bigint, false, true), (42000::bigint, true, false)$$,
