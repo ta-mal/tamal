@@ -481,7 +481,14 @@ def _decide(
             "only a merged_away row can be acknowledged",
             "Esta venta no se marca como vista: hay que revisarla. Actualiza la lista.",
         )
-    if body.change_seq != row.change_seq:
+    # v0.18 (#457): the lines' destination the person saw, when sent. Every example here keeps
+    # its lines (its merge went into an open order), so the row says null.
+    lines_moved = (
+        action is s.ReviewAction.clear
+        and "lines_go_to_order_id" in body.model_fields_set
+        and body.lines_go_to_order_id is not None
+    )
+    if body.change_seq != row.change_seq or lines_moved:
         raise ApiError(
             409,
             ErrorCode.version_conflict,

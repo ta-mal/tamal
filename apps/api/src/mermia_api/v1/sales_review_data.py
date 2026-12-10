@@ -32,7 +32,8 @@ select x.* from (
          g.change_seq, o.folio, o.status::text, o.total, o.paid, o.merged_into_order_id,
          (select t.total from public.sale_ticket t
           where t.tenant_id = %(tenant)s
-            and t.id = app.pos_sales_fact_id(%(tenant)s, 'order', g.order_id)) as counted_total
+            and t.id = app.pos_sales_fact_id(%(tenant)s, 'order', g.order_id)) as counted_total,
+         app.pos_sales_lines_go_to(%(tenant)s, g.order_id) as lines_go_to
   from unnest(%(scope)s::uuid[]) as sc(id)
   cross join lateral app.pos_sales_gaps(
     %(tenant)s, sc.id, greatest(%(start)s::date, %(after_day)s::date), %(end)s::date
@@ -144,15 +145,18 @@ def _item(r: tuple[Any, ...], who: Who, own: sales_rules.Refusal | None) -> s.Sa
         else sales_rules.act_refusal(who.role, pin=who.pin, action=action, own=own)
     )
     merge = cause is s.HoldCause.merged_into or reason is s.ReviewReason.merged_away
+    status = OrderStatus(r[6])
+    held_merge = cause is s.HoldCause.merged_into and status is OrderStatus.closed
     return s.SalesReviewItem(
         order_id=r[0],
         location_id=r[1],
         business_date=r[2],
         folio=r[5],
-        status=OrderStatus(r[6]),
+        status=status,
         reason=reason,
         held_because=cause,
         merged_into_order_id=r[9] if merge else None,
+        lines_go_to_order_id=r[11] if held_merge else None,
         total=r[7],
         paid=r[8],
         counted_total=r[10],

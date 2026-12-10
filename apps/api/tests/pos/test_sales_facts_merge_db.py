@@ -117,7 +117,8 @@ def test_a_merge_away_and_a_payment_end_held_and_clear_to_the_same_facts(
     assert gap(rig, a.id) == "merged_away"
     assert "count there" in _detail(rig, a.id) and str(b.id) in _detail(rig, a.id)
     assert found(rig, b.id)["total"] == 7300
-    assert day_sales(rig, day) == ("ticket", 7300, 2)  # 7300 once, not 14,600
+    assert day_sales(rig, day) == ("ticket", 7300, 1)  # 7300 once, one ticket (#457)
+    assert found(rig, a.id)["voids_only"] is True  # its payment still counts (payment readers)
 
 
 @pytest.mark.parametrize("merge_first", [True, False], ids=["merge-first", "close-first"])
@@ -146,4 +147,4 @@ def test_clearing_a_merge_away_whose_lines_left_keeps_the_payment(
     assert [y["amount"] for y in got["payments"]] == [a.payments[0].amount]  # P stays
     assert gap(rig, a.id) == "payments_differ"
     assert found(rig, b.id)["total"] == 7300
-    assert day_sales(rig, day) == ("ticket", 7300, 2)
+    assert day_sales(rig, day) == ("ticket", 7300, 1)  # A's lines are B's: one ticket (#457)

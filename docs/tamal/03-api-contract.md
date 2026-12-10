@@ -1,6 +1,9 @@
-# 03 - Tamal API contract (v0.17)
+# 03 - Tamal API contract (v0.18)
 
-Date: 2026-12-02. Status: **proposed, v0.17.0** (`API_VERSION` 0.17.0; v0.17.0, 2026-12-10, #383:
+Date: 2026-12-02. Status: **proposed, v0.18.0** (`API_VERSION` 0.18.0; v0.18.0, 2026-12-10, #457:
+a held merge's review row names where a clearance moves its lines
+(`SalesReviewItem.lines_go_to_order_id`), and a clear may send it back to be checked
+(`SalesReviewDecision.lines_go_to_order_id`), section 5.9; v0.17.0, 2026-12-10, #383:
 a closed shift's report lists the sales that moved to another shift, or came in, after its
 count (`ShiftReport.moved_sales`, `moved_sales_omitted`, `MovedSale`), section 5.5 rule 8 and
 section 8; v0.16.0, 2026-12-10, #310:
@@ -1487,7 +1490,19 @@ person saw it and counts its sales as the order is now. If the order changed sin
 showed it, the answer is `409 version_conflict` and nothing is approved: show it again. The
 order's next flagged change is held again; since #317 and #465 (server only, no field changed),
 an order cleared only for `merged_into` and `price_changed` stays cleared while its money is as
-cleared (a table move or a note keeps it). `POST .../acknowledge` does the same for a
+cleared (a table move or a note keeps it).
+
+A held merge (since v0.18, #457). A closed order held `merged_into` shows
+`lines_go_to_order_id`: the order a clearance moves its lines into now, the end of its merge
+chain (A merged into B and B into C gives C, while `merged_into_order_id` names B), when that
+order's sale counts; null means the lines stay in this order. Send it back with the clear
+(`{"change_seq": n, "lines_go_to_order_id": "<uuid or null>"}`): if the lines would now go
+elsewhere, the answer is `409 version_conflict` and nothing is approved. An app that does not
+send it is not checked. Once cleared, the order counts no ticket and no guests (its lines count
+in the other order), while its payments still count in the payment breakdown; if any order of
+the chain changes so the lines would go elsewhere, it is held again.
+
+`POST .../acknowledge` does the same for a
 `merged_away` row: the list leaves it out until the order's money or the row changes again
 (#460), and no sale changes.
 Both answer `SalesReviewResult` (`outcome`, and `still_listed` when the order still has a row,
