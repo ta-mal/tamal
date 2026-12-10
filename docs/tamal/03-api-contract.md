@@ -1,6 +1,7 @@
-# 03 - Tamal API contract (v0.24)
+# 03 - Tamal API contract (v0.25)
 
-Date: 2026-12-02. Status: **proposed, v0.24.1** (`API_VERSION` 0.24.1; v0.24.1, 2026-12-10, #476,
+Date: 2026-12-02. Status: **proposed, v0.25.0** (`API_VERSION` 0.25.0; v0.25.0, 2026-12-10, #325, proposed: a manager
+renames a device, `PATCH /v1/devices/{id}` with `{"name": ...}`, section 5.8; v0.24.1, 2026-12-10, #476,
 no new field: a closed shift's moved sales rebuild an order ended only by `closed_at` or
 `cancelled_at` with those columns and its status as the server last stored them by the count
 (`pos_order.end_history`), not as they are now, so a later push of an earlier instant that
@@ -389,6 +390,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | POST | `/v1/devices/pair` | Trade a pairing code for a device token | `pairing code` |
 | POST | `/v1/devices/pairing-codes` | Create a pairing QR for a new device | `devices.manage` |
 | POST | `/v1/devices/pairing-codes/lookup` | See what a pairing code is for, without spending it | `pairing code` |
+| PATCH | `/v1/devices/{id}` | Rename a device | `devices.manage` |
 | DELETE | `/v1/devices/{id}` | Un-pair a device | `devices.manage` |
 | GET | `/v1/staff` | List staff | `staff.manage` |
 | POST | `/v1/staff` | Create a staff member | `staff.manage` |
@@ -1600,6 +1602,12 @@ syncing and keeps what it has not sent. Paired again with a new code under the s
 id, it pushes it (the real server flags that work `identity_unverified`, section 5.7). The
 device stays in `GET /v1/devices` with `revoked_at` until then.
 
+**Renaming** (v0.25.0, #325, proposed). `PATCH /v1/devices/{id}` with `{"name": ...}` (with
+`devices.manage`) changes the name `GET /v1/devices` shows, and answers the `Device`. A blank
+name is `422`, a device out of scope `404`. An un-paired device can be renamed too. Last write
+wins: `Device` has no version, and a name is cosmetic. The device keeps its id, folio prefix and
+verifier key, so nothing it had not sent is flagged `identity_unverified`.
+
 **Is the server there.** `GET /v1/health` needs no token. It answers `status`,
 `api_version`, `min_app_version` and `server_time`: enough for "does the server answer", for
 "must I update", and to notice a clock that is far off before selling with it.
@@ -1781,6 +1789,8 @@ way.
 
 ## 8. Known gaps in v0
 
+- **Renaming a device** (v0.25.0, #325) is in the contract and the mock only: the real API
+  answers `405` to `PATCH /v1/devices/{id}` until #513.
 - The mock stores what POS devices push and a changed menu item, location or settings; other
   ERP creates and updates echo and are forgotten.
 - The POS tables follow this contract (`02-data-model.md` section 3; the whole schema on one

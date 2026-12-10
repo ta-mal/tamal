@@ -12,6 +12,7 @@ from tamal_contracts.common import ErrorCode
 from tamal_contracts.identity import (
     PAIRING_CODE_PREFIX,
     PAIRING_QR_PREFIX,
+    DeviceUpdate,
     PairingCode,
     PairingCodeCreate,
     PairingCodeLookup,
@@ -251,7 +252,18 @@ def test_the_contract_is_v0_24_0() -> None:
 def test_the_contract_is_v0_24_1() -> None:
     """v0.24.1 (#476), no new field: moved sales read an order's end columns as the server last
     stored them by the count."""
-    assert API_VERSION == "0.24.1"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 24, 1)
+
+
+def test_the_contract_is_v0_25_0() -> None:
+    """v0.25.0 (#325, proposed): `PATCH /v1/devices/{id}` renames a device (`DeviceUpdate`)."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 25, 0)
+    assert DeviceUpdate(name="Barra").name == "Barra"
+    for bad in ("", " ", "x" * 121):
+        with pytest.raises(ValidationError):
+            DeviceUpdate(name=bad)
+    with pytest.raises(ValidationError):
+        DeviceUpdate.model_validate({})
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

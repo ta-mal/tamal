@@ -225,6 +225,19 @@ def pair_device(body: i.PairRequest, request: Request) -> i.PairResponse:
     return DEVICES.pair(body, _caller_address(request))
 
 
+@router.patch(
+    "/devices/{id}",
+    tags=["Staff and devices"],
+    summary="Rename a device",
+    description="Changes the name `GET /v1/devices` shows. A name is cosmetic: the last write "
+    "wins and `Device` has no version. An un-paired device can be renamed too.",
+    **perm(P.devices_manage),
+)
+def rename_device(id: UUID, body: i.DeviceUpdate) -> i.Device:
+    # TODO: #513 the real route in apps/api.
+    return DEVICES.rename(id, body.name)
+
+
 @router.delete(
     "/devices/{id}",
     tags=["Staff and devices"],

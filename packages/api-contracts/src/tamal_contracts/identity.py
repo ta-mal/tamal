@@ -302,6 +302,13 @@ DeviceName = Annotated[
 ]
 
 
+class DeviceUpdate(Model):
+    """`PATCH /v1/devices/{id}` (v0.25.0, #325, proposed): the only thing a manager changes about
+    a device is its name; the name is cosmetic, so the last write wins."""
+
+    name: DeviceName = Field(description="The device's new name ('Barra').", examples=["Barra"])
+
+
 class PairingCodeCreate(Model):
     location_id: UUID
     device_name: DeviceName = Field(

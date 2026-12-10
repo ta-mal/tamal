@@ -136,6 +136,7 @@ class DeviceState:
     codes: dict[str, _Code] = field(default_factory=dict)
     paired: dict[UUID, i.Device] = field(default_factory=dict)
     revoked: set[UUID] = field(default_factory=set)
+    renamed: dict[UUID, str] = field(default_factory=dict)
     failures: dict[str, list[dt.datetime]] = field(default_factory=dict)
     staff_sessions: dict[UUID, PinSession] = field(default_factory=dict)
 
@@ -251,6 +252,7 @@ class DeviceState:
         )
         self.paired[device.id] = device
         self.revoked.discard(device.id)
+        self.renamed.pop(device.id, None)  # paired again: the name of the new code
         self.failures.pop(caller, None)
         answer = i.PairResponse(
             device=device,
@@ -268,10 +270,21 @@ class DeviceState:
 
     def devices(self) -> list[i.Device]:
         when = _now()
-        return [
-            d.model_copy(update={"revoked_at": when}) if d.id in self.revoked else d
+        named = [
+            d.model_copy(update={"name": self.renamed[d.id]}) if d.id in self.renamed else d
             for d in [*demo.DEVICES, *self.paired.values()]
         ]
+        return [
+            d.model_copy(update={"revoked_at": when}) if d.id in self.revoked else d for d in named
+        ]
+
+    def rename(self, device_id: UUID, name: str) -> i.Device:
+        """#325: a name is cosmetic, so the last write wins; an un-paired device can be renamed."""
+        found = next((d for d in self.devices() if d.id == device_id), None)
+        if found is None:
+            raise ApiError(404, ErrorCode.not_found, "device not found", "No lo encontramos.")
+        self.renamed[device_id] = name
+        return found.model_copy(update={"name": name})
 
     def revoke(self, device_id: UUID) -> None:
         if device_id not in {d.id for d in self.devices()}:
