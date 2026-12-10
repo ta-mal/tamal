@@ -116,7 +116,7 @@ def test_a_cleared_merge_whose_lines_went_into_b_counts_no_ticket_but_its_paymen
     """#457 item 3: A (2 guests, paid 73.00 by card) merged into B with its lines left on it, a
     manager clears it and A's lines count in B (#318). A counts no ticket and no guests (the
     readers' tickets, guests, average and the staff, channel and hour breakdowns are B's alone),
-    but its card payment is still in the payment breakdown: the money was taken."""
+    but its card payment is still in the payment breakdown's money: the money was taken."""
     day = DAY + dt.timedelta(days=2)
     tablet = rig.device()
     cashier = rig.person("cashier")
@@ -130,7 +130,8 @@ def test_a_cleared_merge_whose_lines_went_into_b_counts_no_ticket_but_its_paymen
     assert gap(rig, a.id) == "merged_away"
 
     figures = _figures(rig, day)
-    only_b = {**ONLY_B, "payment_method": [("card", 3100 + 7300, 2)]}
+    # every card peso, in B's one ticket: the method's tickets agree with the day's
+    only_b = {**ONLY_B, "payment_method": [("card", 3100 + 7300, 1)]}
     assert {k: figures[k] for k in only_b} == only_b
     assert day_sales(rig, day) == ("ticket", 3100, 1)
     got = found(rig, a.id)

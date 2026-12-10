@@ -2665,7 +2665,7 @@ export interface ShiftDecision {
 export interface SalesReviewDecision {
   /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
   change_seq: Centavos;
-  /** Since v0.18 (#457): the row's `lines_go_to_order_id` as the person saw it (null included), for a clear. When sent and the order's lines would now go elsewhere (the merge chain or the order at its end changed), the answer is `409 version_conflict` and nothing is approved: show the row again. Not sent: not checked (apps before v0.18). */
+  /** Since v0.18 (#457): the row's `lines_go_to_order_id` as the person saw it (null included), for a clear. When sent and the order's lines would now go elsewhere (the merge chain or the order at its end changed), the answer is `409 version_conflict` and nothing is approved: show the row again. Not sent (apps before v0.18, which show only `merged_into_order_id`): a clear whose lines would go to another order than that one (down a chain) is refused the same way. */
   lines_go_to_order_id?: string | null;
   /** Since v0.8: set exactly to clear a `shift` row; the path then carries the shift's id. Null for an order. */
   shift?: ShiftDecision | null;

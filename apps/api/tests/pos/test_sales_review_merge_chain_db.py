@@ -3,7 +3,8 @@
 A's lines count at the end of the chain, C, once a person clears A (they were rung again on B,
 whose lines went into C). The review row names where a clearance moves the lines now
 (`lines_go_to_order_id`), since the row's `merged_into_order_id` names only B; a clearance that
-sends it back is refused (409 `version_conflict`) when the lines would go elsewhere now.
+sends it back is refused (409 `version_conflict`) when the lines would go elsewhere now, and so is
+one that does not send it (an app before v0.18) when the lines would go past B.
 """
 
 import datetime as dt
@@ -42,6 +43,8 @@ def test_a_chain_names_its_end_and_a_clearance_checks_it(review: Review) -> None
         str(c.id),
     )
     seen = row["lines_go_to_order_id"]
+    old_app = review._decide(OWNER, a.id, row["change_seq"], "clear", None)  # it showed only B
+    assert error(old_app)[:2] == (409, "version_conflict")
 
     stored_c = rig.stored(c.id)  # C is reopened after the person looked: the lines would stay
     assert stored_c is not None

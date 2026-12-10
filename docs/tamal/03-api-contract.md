@@ -1498,8 +1498,10 @@ chain (A merged into B and B into C gives C, while `merged_into_order_id` names 
 order's sale counts; null means the lines stay in this order. Send it back with the clear
 (`{"change_seq": n, "lines_go_to_order_id": "<uuid or null>"}`): if the lines would now go
 elsewhere, the answer is `409 version_conflict` and nothing is approved. An app that does not
-send it is not checked. Once cleared, the order counts no ticket and no guests (its lines count
-in the other order), while its payments still count in the payment breakdown; if any order of
+send it showed only `merged_into_order_id`, so its clear gets the same `409` when the lines would
+go to another order than that one (down a chain). Once cleared, the order counts no ticket and
+no guests (its lines count in the other order), while its payments still count in the payment
+breakdown's money (not its ticket count); if any order of
 the chain changes so the lines would go elsewhere, it is held again.
 
 `POST .../acknowledge` does the same for a

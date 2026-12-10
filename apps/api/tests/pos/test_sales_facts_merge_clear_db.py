@@ -165,7 +165,20 @@ def test_a_target_that_does_not_count_keeps_the_lines(rig: Rig) -> None:
     a = paid_order(rig, one, cashier, on(day), 2800, 4500)
     rig.push(one, orders=[c, b, a])
     rig.push(one, orders=[_merged(b, c.id, one, cashier), _merged(a, b.id, one, cashier)])
-    _clear(rig, a.id)
+    seq = held_seq(rig, a.id)
+    unseen = sales_approvals.clear_hold(rig.conn, rig.tenant, a.id, change_seq=seq, user_id=LUPITA)
+    assert unseen.code == "changed"  # an app that showed only B may not send the lines to C
+    assert gap(rig, a.id) == "held: merged_into"
+    seen = sales_approvals.clear_hold(
+        rig.conn,
+        rig.tenant,
+        a.id,
+        change_seq=seq,
+        user_id=LUPITA,
+        lines_go_to=c.id,
+        check_lines=True,
+    )
+    assert seen.code == "cleared"
     assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")  # its lines count in C
     [(_, detail)] = listed(rig, a.id)
     assert str(c.id) in detail

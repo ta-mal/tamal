@@ -65,7 +65,9 @@ grant execute on function app.pos_sales_lines_go_to(uuid, uuid) to service_role;
 
 -- As 20261210210317_pos_merge_clear_carries.sql section 5, plus: with p_check_lines, a clearance
 -- whose lines would now go elsewhere than p_lines_to (what the person saw) answers `changed` and
--- writes nothing. The four-argument form checks nothing, as before.
+-- writes nothing. Without it (an app before v0.18, which shows only merged_into_order_id), a
+-- clearance whose lines would go to another order than that one (down a chain) answers
+-- `changed` too. The audit row records whether the check ran and what the person saw.
 create function app.pos_sales_clear_hold(
   p_tenant_id uuid, p_order_id uuid, p_change_seq bigint, p_user_id uuid, p_lines_to uuid, p_check_lines boolean
 ) returns jsonb
@@ -108,7 +110,15 @@ begin
      and exists (select 1 from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id and o.status = 'closed') then
     moves_to := app.pos_sales_merge_target(p_tenant_id, loc, p_order_id);
   end if;
-  if coalesce(p_check_lines, false) and moves_to is distinct from p_lines_to then
+  -- Checked: the lines go where the person saw. Not checked (an app before v0.18): it saw only
+  -- `merged_into_order_id`, so lines that would go further down a chain are refused too.
+  if coalesce(p_check_lines, false) then
+    if moves_to is distinct from p_lines_to then
+      return jsonb_build_object('code', 'changed', 'change_seq', seq);
+    end if;
+  elsif moves_to is not null
+        and moves_to is distinct from (select o.merged_into_order_id from public.pos_order o
+                                       where o.tenant_id = p_tenant_id and o.id = p_order_id) then
     return jsonb_build_object('code', 'changed', 'change_seq', seq);
   end if;
   select jsonb_build_object('status', s.status, 'total', s.total,
@@ -130,7 +140,10 @@ begin
   values (p_tenant_id, p_user_id, 'user', 'web', 'pos_sales.hold_cleared', 'pos_order', p_order_id,
           jsonb_build_object('reason', g.reason, 'detail', g.detail, 'ticket', was),
           jsonb_build_object('change_seq', seq, 'flags', to_jsonb(held), 'order', now_is)
-            || case when moves_to is not null then jsonb_build_object('lines_count_in', moves_to) else '{}'::jsonb end);
+            || case when moves_to is not null then jsonb_build_object('lines_count_in', moves_to) else '{}'::jsonb end
+            || jsonb_build_object('lines_checked', coalesce(p_check_lines, false))
+            || case when coalesce(p_check_lines, false) then jsonb_build_object('lines_seen', p_lines_to)
+                    else '{}'::jsonb end);
   return jsonb_build_object('code', 'cleared', 'location_id', loc, 'flags', to_jsonb(held));
 end
 $$;
@@ -459,7 +472,7 @@ begin
       select v.location_id, v.business_date, v.grain from app.v_daily_sales v
       where v.location_id = any (locs) and v.business_date between f and t
     ), parts as (
-      select p.method::text as k, p.amount::numeric as amount, p.ticket_id
+      select p.method::text as k, p.amount::numeric as amount, p.ticket_id, not pt.voids_only as counts
       from public.payment p
       join public.import_batch b on b.tenant_id = p.tenant_id and b.id = p.batch_id
       join public.sale_ticket pt on pt.tenant_id = p.tenant_id and pt.id = p.ticket_id
@@ -467,14 +480,17 @@ begin
       where b.status = 'applied' and tb.status = 'applied' and pt.status = 'paid'
         and pt.location_id = any (locs) and pt.business_date between f and t
       union all
-      select m.key, m.value::numeric, null::uuid
+      select m.key, m.value::numeric, null::uuid, false
       from d join app.v_daily_payment_mix x
         on x.location_id = d.location_id and x.business_date = d.business_date
       cross join lateral jsonb_each_text(x.payment_mix) m
       where d.grain = 'aggregate'
     )
+    -- The tickets of a method are those that count as a ticket (not voids_only): the day's
+    -- ticket count and the method's agree, while the method's money keeps every payment.
     select parts.k, round(sum(parts.amount))::bigint,
-           case when bool_and(parts.ticket_id is not null) then count(distinct parts.ticket_id) end, 0
+           case when bool_and(parts.ticket_id is not null)
+                then count(distinct parts.ticket_id) filter (where parts.counts) end, 0
     from parts group by parts.k;
   elsif dim = 'staff' then
     return query

@@ -16,7 +16,9 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
 - **Tickets** (`orders_closed`, `orders_cancelled`, `orders_reopened`): every order whose sale
   is the shift's but one merged into another with no line and no payment left
   (`counts_as_ticket`): it is kept only for its voids, as `sale_ticket.voids_only` is in the
-  sales facts (#337).
+  sales facts (#337). The facts also mark a merged-away order a person cleared whose lines
+  count in another order, payment or not (#457); a shift report knows nothing of clearances,
+  so such an order that kept a payment is still one of its tickets.
 - **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
 - **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.
 - **Money** (`tips`, `by_method`, `expected_cash`): the counted payments in the shift's drawer
