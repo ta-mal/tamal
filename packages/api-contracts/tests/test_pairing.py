@@ -225,7 +225,13 @@ def test_the_contract_is_v0_22_1() -> None:
 
 def test_the_contract_is_v0_22_2() -> None:
     """v0.22.2 (#466): moved sales know when an order's end was first stored (text only)."""
-    assert API_VERSION == "0.22.2"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 2)
+
+
+def test_the_contract_is_v0_23_0() -> None:
+    """v0.23.0 (#410, ERMO's answer): late cash taken while no shift of the register is open
+    goes to the first one opened after it (no new field)."""
+    assert API_VERSION == "0.23.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
