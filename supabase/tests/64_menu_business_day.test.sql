@@ -1,5 +1,5 @@
 -- #486, #496. Layer: integrity (supabase/migrations/20261211180000_menu_business_day.sql and
--- 20261211190000_menu_business_day_followups.sql).
+-- 20261211200000_menu_business_day_followups.sql).
 -- A menu price changed between midnight and the location's POS cutoff starts with the business day it was
 -- made in (the one the POS push prices that night's sales on), not the new calendar day. A row that already
 -- starts on the calendar day is the current one and the edit takes its place. The lookup names the tenant and

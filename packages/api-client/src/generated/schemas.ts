@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.23.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.24.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -276,6 +276,8 @@ export interface MenuItem {
   /** False = sold out today ('86'). */
   is_available?: boolean;
   kind: MenuItemKind;
+  /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
+  min_weight_kg?: DecimalString | null;
   /** In the order they are asked. */
   modifier_group_ids?: string[];
   /**
@@ -1314,6 +1316,8 @@ export interface MenuItemCreate {
   kind?: MenuItemKind;
   /** None = the same price everywhere. */
   location_id?: string | null;
+  /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
+  min_weight_kg?: DecimalString | null;
   modifier_group_ids?: string[];
   /**
    * @minLength 1
@@ -1341,6 +1345,8 @@ export interface MenuItemUpdate {
   kind?: MenuItemKind | null;
   /** Which location the new price, tax rate, station and is_available are for. None: the item's own location, or every location for an item every location sells. */
   location_id?: string | null;
+  /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
+  min_weight_kg?: DecimalString | null;
   modifier_group_ids?: string[] | null;
   name?: string | null;
   /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
