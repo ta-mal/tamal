@@ -107,11 +107,11 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
 
 def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
     """Whether a line of `merged` the server had not received before (`stored` is what it had)
-    is off the menu. False when the caller passes no menu prices."""
+    is off the menu. False when the caller passes no menu prices. A table merge's copies are
+    left out by the caller, `merge_order` (#481, `merge_copies`)."""
     prices = ctx.menu_prices
     if prices is None:
         return False
-    # TODO: #481 a line the app copied in a table merge is new here, so checked against the menu.
     seen = {line.id for line in stored.lines} if stored is not None else set()
     days = days_checked(merged, ctx)
     for line in merged.lines:

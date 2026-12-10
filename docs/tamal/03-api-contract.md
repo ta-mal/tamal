@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.23)
 
-Date: 2026-12-02. Status: **proposed, v0.23.0** (`API_VERSION` 0.23.0; v0.23.0, 2026-12-10, #410
+Date: 2026-12-02. Status: **proposed, v0.23.2** (`API_VERSION` 0.23.2; v0.23.2, 2026-12-10, #481,
+proposed, no new field: a new line that is the same as a line of an order merged into this one
+(a table merge's copy) is checked against that line, not the menu, so an honest merge after a
+price rise is not held `price_changed`, section 5.1; v0.23.0, 2026-12-10, #410
 as ERMO answered it: cash taken into a closed shift while no shift of its register is open goes
 to the first shift opened on the register after it (within two open days), not to the closed
 shift: on a closed Sunday it is Wednesday's (his example; the same on an open day with no
@@ -816,7 +819,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower). It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.23.2 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -886,7 +889,16 @@ does not make the other one go away. Exactly when each one is raised:
   the price changed between the two days. Its `tax_rate` must be the menu's on the server's
   business date, or on the order's when that rate is not lower (since v0.22.4, #473, proposed;
   v0.22.0 asked for both): a tablet that was offline sold at its day's rate, and one that
-  backdates an order to book less IVA is held. Each line is checked once, when it first
+  backdates an order to book less IVA is held. Since v0.23.2 (#481, proposed), a line a table
+  merge copied is checked against the line it came from instead of the menu: a new line is a
+  copy when an order of the location merged into this one (`merged_into_order_id`, as the server
+  holds it or as the same push brings it) already had, before this push, a line with the same
+  `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers` that is not superseded and was live
+  at the merge (no void, or a void at most 5 minutes before that order's first `merged_out`
+  event, or after it); that order must not carry `price_changed` itself, and each such line backs
+  one copy (lines this order already holds that match and were created at or after the merge use
+  theirs first). So an honest merge after a price rise is not held, and a line the merged order
+  gained in the same push backs nothing. Each line is checked once, when it first
   arrives, so a later change of the menu neither clears the flag nor raises it for lines already
   stored; the flag stays and the order's sale is held until a person clears it (section 5.9). The
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price

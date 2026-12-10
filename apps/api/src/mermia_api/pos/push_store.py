@@ -7,6 +7,7 @@ as JSON in the contract's shape, both ways; `push_apply` does the merging in bet
 
 import base64
 import datetime as dt
+import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -22,6 +23,7 @@ from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 from tamal_contracts.sync import PushResponse
 
 Conn = psycopg.Connection[Any]
+log = logging.getLogger(__name__)
 
 
 class UnknownDevice(Exception):
@@ -218,6 +220,25 @@ def load_documents(
         elsewhere=frozenset(found["elsewhere"]),
         broken=frozenset(broken),
     )
+
+
+def load_merge_sources(conn: Conn, device_id: UUID, orders: Iterable[UUID]) -> dict[UUID, Order]:
+    """The stored orders of the device's location merged into one of `orders`
+    (`app.pos_push_merge_sources`, #481), by id: their lines may back a table merge's copies.
+    One that no longer passes the contract's models is left out (it backs nothing)."""
+    ids = list(orders)
+    if not ids:
+        return {}
+    rows = conn.execute(
+        "select id, document from app.pos_push_merge_sources(%s, %s)", (device_id, ids)
+    ).fetchall()
+    found: dict[UUID, Order] = {}
+    for doc_id, document in rows:
+        try:
+            found[doc_id] = Order.model_validate_json(document)
+        except ValidationError:
+            log.warning("pos push: merged-in order %s is outside the contract", doc_id)
+    return found
 
 
 def _permissions(role: str) -> frozenset[Permission]:

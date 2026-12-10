@@ -25,6 +25,7 @@ from tamal_pos_core.merge import (
     merge_pin_session,
     merge_shift,
 )
+from tamal_pos_core.merge_copies import sources_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +43,11 @@ class StoredDocuments:
     """The PIN sessions of the pushing device: the ones the push names, and the ones that can
     stand behind what it brings (those that started within `pin_session_max` before the
     earliest instant in the push)."""
+    merge_sources: Mapping[UUID, Order] = field(default_factory=dict)
+    """The other stored orders of the location merged into an order the push names (their
+    stored `merged_into_order_id`), by id (#481): their lines may back the copies a table merge
+    made (`tamal_pos_core.merge_copies`). Empty: no copy is recognised, each is checked against
+    the menu."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,11 +160,14 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         results.append(merged_shift.result)
         if merged_shift.changed and merged_shift.document is not None:
             shifts[shift.id] = changed_shifts[shift.id] = merged_shift.document
+    pushed = {o.id: o for o in checked.orders if not isinstance(o, PushResult)}
+    held = {**stored.merge_sources, **stored.orders}.values()  # each id once
     for order in checked.orders:
         if isinstance(order, PushResult):
             results.append(order)
             continue
-        merged_order = merge_order(orders.get(order.id), order, ctx)
+        merged_in = sources_of(order.id, held, pushed)  # #481: as held before this push
+        merged_order = merge_order(orders.get(order.id), order, ctx, merged_in=merged_in)
         results.append(merged_order.result)
         if merged_order.changed and merged_order.document is not None:
             orders[order.id] = changed_orders[order.id] = merged_order.document

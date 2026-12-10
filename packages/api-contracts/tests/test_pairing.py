@@ -236,10 +236,16 @@ def test_the_contract_is_v0_22_4_or_later() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 4)
 
 
-def test_the_contract_is_v0_23_0() -> None:
+def test_the_contract_is_v0_23_0_or_later() -> None:
     """v0.23.0 (#410, ERMO's answer): late cash taken while no shift of the register is open
     goes to the first one opened after it (no new field)."""
-    assert API_VERSION == "0.23.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 23, 0)
+
+
+def test_the_contract_is_v0_23_2() -> None:
+    """v0.23.2 (#481), no new field: a table merge's copy of a line is checked against that
+    line, not the menu (`price_changed`)."""
+    assert API_VERSION == "0.23.2"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
