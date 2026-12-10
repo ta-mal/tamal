@@ -3,7 +3,8 @@
 Date: 2026-12-02. Status: **proposed, v0.23.0** (`API_VERSION` 0.23.0; v0.23.0, 2026-12-10, #410
 as ERMO answered it: cash taken into a closed shift while no shift of its register is open goes
 to the first shift opened on the register after it (within two open days), not to the closed
-shift: on a closed Sunday it is Wednesday's, no new field, section 5.5 rule 3 and section 8;
+shift: on a closed Sunday it is Wednesday's (his example; the same on an open day with no
+shift open is proposed), no new field, section 5.5 rule 3 and section 8;
 v0.22.2, 2026-12-10, #466:
 no new field; a closed shift's moved sales (section 5.5 rule 8) know when the server first stored
 an order's `closed_at` or `cancelled_at`, so an order ended only by them is listed truly
@@ -1100,7 +1101,8 @@ that took it:
    Wednesday's shift is open: the cash is Wednesday's), and
    open then (`opened_at <= created_at`, and no close or `close.at >= created_at`); of
    those, the latest opened, then the lowest id. With none open then, since v0.23 (ERMO's
-   answer to #410, 2026-12-10) it is money of the first such shift opened after it was taken
+   answer to #410, 2026-12-10, for a closed day; on an open day with no shift open, as after
+   a count on the same night, proposed) it is money of the first such shift opened after it was taken
    (`opened_at > created_at`; the earliest opened, then the lowest id): the cash waits with
    the waiter and is handed in to that drawer. Example: Saturday's shift closes, the location
    is closed Sunday to Tuesday, and on Sunday a waiter takes 200.00 cash into Saturday's

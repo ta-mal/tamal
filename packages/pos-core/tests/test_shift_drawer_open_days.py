@@ -176,8 +176,12 @@ def test_cash_taken_on_a_closed_sunday_is_handed_in_to_wednesdays_drawer() -> No
     gone = late.model_copy(
         update={"payments": [pay.model_copy(update={"reversal": reversal(2 * DAY)})]}
     )
-    assert _report(SATURDAY, [gone], [SATURDAY, wednesday]).expected_cash == 150000
+    sat_gone = _report(SATURDAY, [gone], [SATURDAY, wednesday])
+    assert sat_gone.expected_cash == 150000
     assert _report(wednesday, [gone], [SATURDAY, wednesday]).expected_cash == 150000
+    # Saturday lists the payment and its refund: it never reached Wednesday's drawer
+    rows = [c.kind for c in sat_gone.after_close if c.payment_id == pay.id]
+    assert rows == [p.AfterCloseKind.paid, p.AfterCloseKind.refunded]
 
 
 def test_the_first_shift_opened_after_the_cash_takes_it_within_two_open_days() -> None:

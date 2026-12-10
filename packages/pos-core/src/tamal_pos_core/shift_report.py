@@ -142,6 +142,25 @@ def _paid_into_closed(
     return sorted(found, key=lambda c: (c.at, c.order_id, str(c.payment_id)))
 
 
+def _refund_listed_by(
+    shift: Shift, pay: Payment, known: Mapping[UUID, Shift], weekdays: Collection[int]
+) -> bool:
+    """Whether the shift lists a reversed payment's refund: it is the payment's drawer, or
+    (#410, since v0.23) the payment names it and was given back before its drawer, a shift
+    opened after it, opened: the cash never reached that drawer, so the closed shift that
+    lists the payment lists the refund too."""
+    drawer = drawer_of(pay, known.values(), closed_weekdays=weekdays)
+    if drawer == shift.id:
+        return True
+    later = known.get(drawer)
+    return (
+        pay.shift_id == shift.id
+        and pay.reversal is not None
+        and later is not None
+        and pay.reversal.at < later.opened_at
+    )
+
+
 def _after_close(
     shift: Shift,
     sold: list[Order],
@@ -188,7 +207,7 @@ def _after_close(
             if (
                 pay.reversal is not None
                 and pay.reversal.at > closed
-                and drawer_of(pay, known.values(), closed_weekdays=weekdays) == shift.id
+                and _refund_listed_by(shift, pay, known, weekdays)
             ):
                 found.append(
                     AfterClose(
