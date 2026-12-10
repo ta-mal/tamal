@@ -6,7 +6,9 @@ on:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A push to main has its own group (its sha), so a quick third push never replaces the waiting
+  # run of the second, whose commits would then never be clash-checked (#484).
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   # Cancel superseded PR runs only; every commit on main gets a full result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
