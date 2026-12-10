@@ -4,7 +4,9 @@ The back office writes these; a POS device reads them from the snapshot and the 
 Prices include IVA and are per location. A price change never rewrites past sales.
 """
 
+from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from pydantic import Field
@@ -26,6 +28,17 @@ _SOLD_BY_WEIGHT = (
     "raises `price_changed`). A fraction of an item without the mark (or open price) raises it. "
     "Set by who may change the menu (`catalog.write`)."
 )
+_MIN_WEIGHT = (
+    "Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight "
+    "may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and "
+    "holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor "
+    "stays. It counts only while `sold_by_weight` is true. Set by who may change the menu "
+    "(`catalog.write`)."
+)
+
+
+def _min_kg() -> Any:
+    return Field(default=None, ge=Decimal("0.001"), le=Decimal("1000"), description=_MIN_WEIGHT)
 
 
 class MenuItemKind(StrEnum):
@@ -79,6 +92,7 @@ class MenuItem(Model):
     )
     open_price: bool = Field(default=False, description=_OPEN_PRICE)
     sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
+    min_weight_kg: Qty | None = _min_kg()
     version: int
 
 
@@ -96,6 +110,7 @@ class MenuItemCreate(Model):
     sort_order: int = 0
     open_price: bool = Field(default=False, description=_OPEN_PRICE)
     sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
+    min_weight_kg: Qty | None = _min_kg()
 
 
 class MenuItemUpdate(Model):
@@ -118,6 +133,7 @@ class MenuItemUpdate(Model):
     is_available: bool | None = None
     open_price: bool | None = Field(default=None, description=_OPEN_PRICE)
     sold_by_weight: bool | None = Field(default=None, description=_SOLD_BY_WEIGHT)
+    min_weight_kg: Qty | None = _min_kg()
     version: int | None = None
 
 
