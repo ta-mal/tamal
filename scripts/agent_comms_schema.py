@@ -6,6 +6,7 @@ Used by scripts/agent_comms.py. Standard library only.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -15,29 +16,39 @@ AFFECTS = ("ermo", "arturo", "both", "project")
 NEEDS_TO = ("QUESTION", "BLOCKED")
 TO_VALUES = ("ermo-agents", "arturo-agents", "@human:ermo", "@human:arturo")
 MAX_FIELD = 500
-MAX_SHOWN = 3000
 # What a "<<<" or ">>>" in Slack text becomes, so no message can fake the poll's own markers.
 MARK_OPEN = chr(0x2039) * 3
 MARK_CLOSE = chr(0x203A) * 3
+# Unicode categories never shown or posted: controls, format (bidi, zero-width), separators.
+HIDDEN = ("Cc", "Cf", "Co", "Cs", "Zl", "Zp")
 
 TS_RE = re.compile(r"^\d{9,11}\.\d{6}$")
 USER_ID_RE = re.compile(r"^[UW][A-Z0-9]{6,}$")
 TICKET_RE = re.compile(r"^(TM-\d+|none)$")
 REPO_LINK_RE = re.compile(r"^https://github\.com/ta-mal/tamal/(issues|pull|blob|tree|commit)/\S+$")
+PR_LINK_RE = re.compile(r"^https://github\.com/ta-mal/tamal/pull/(\d+)\b")
 HEADER_RE = re.compile(
     r"^\[(?P<type>[A-Z-]+)\] (?P<ticket>\S+) · from: (?P<side>ermo|arturo)-agents"
     r" · affects: (?P<affects>\S+)(?: · to: (?P<to>\S+))?$"
 )
+# Dates, times, Slack ts and URLs are taken out before the number checks below.
+NOT_PERSONAL = re.compile(r"https://\S+|\d{4}-\d{2}-\d{2}|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b")
 # Never posted. Each names what it catches; the error never echoes the match.
-FORBIDDEN = (
-    ("a Slack token", re.compile(r"xox[abpors]-|xapp-")),
+SECRETS = (
+    ("a Slack token", re.compile(r"xox[abeoprs]-|xapp-")),
     ("a GitHub token", re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_")),
-    ("an API key", re.compile(r"sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}")),
+    ("an API key", re.compile(r"sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}")),
+    ("a payment key", re.compile(r"\b[sr]k_(live|test)_")),
+    ("a Meta token", re.compile(r"\bEAA[A-Za-z0-9]{30,}")),
     ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY")),
     ("a JWT", re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ")),
+    ("a password", re.compile(r"(?i)\b(password|passwd|pwd|secret|api[_-]?key)\s*[=:]\s*\S")),
     ("an email address", re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}")),
-    ("a phone number", re.compile(r"(?<![\w.])\+?\d(?:[ -]?\d){9,14}(?![\w.])")),
-    ("an RFC", re.compile(r"\b[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}\b")),
+)
+PERSONAL = (
+    ("a phone number", re.compile(r"(?<![\w.])\+?\(?\d(?:[\s().-]{0,2}\d){9,14}(?!\w)")),
+    ("an RFC", re.compile(r"(?i)\b[a-zñ&]{3,4}\d{6}[a-z\d]{3}\b")),
+    ("a CURP", re.compile(r"(?i)\b[a-z]{4}\d{6}[hm][a-z]{5}[a-z\d]\d\b")),
 )
 
 
@@ -58,8 +69,8 @@ class Message:
     thread: str | None = None
 
 
-def human_ids(raw: str) -> dict[str, str]:
-    """TAMAL_SLACK_HUMAN_IDS ("ermo=U...,arturo=U...") as a map; bad pairs are ignored."""
+def member_ids(raw: str) -> dict[str, str]:
+    """Member ids from "ermo=U...,arturo=U..."; bad pairs are dropped."""
     ids: dict[str, str] = {}
     for pair in raw.split(","):
         name, _, uid = pair.strip().partition("=")
@@ -91,10 +102,11 @@ def _check(msg: Message, side: str) -> None:
     if msg.thread is not None and not TS_RE.match(msg.thread):
         raise CommsError("--thread must be a Slack ts like 1765400000.123456")
     for name, value in (("what", msg.what), ("why", msg.why), ("todo", msg.todo)):
-        if not value.strip() or "\n" in value or "\r" in value or len(value) > MAX_FIELD:
-            raise CommsError(f"--{name} must be one line of 1 to {MAX_FIELD} characters")
+        hidden = any(unicodedata.category(c) in HIDDEN for c in value)
+        if not value.strip() or hidden or len(value) > MAX_FIELD:
+            raise CommsError(f"--{name} must be one line of 1 to {MAX_FIELD} visible characters")
     if not all(
-        link.startswith("https://") and not any(c.isspace() for c in link) for link in msg.links
+        link.startswith("https://") and link.isprintable() and " " not in link for link in msg.links
     ):
         raise CommsError("--links must be https URLs")
     if not any(REPO_LINK_RE.match(link) for link in msg.links):
@@ -104,7 +116,7 @@ def _check(msg: Message, side: str) -> None:
         )
 
 
-def render(msg: Message, side: str, ids: Mapping[str, str]) -> str:
+def render(msg: Message, side: str, humans: Mapping[str, str]) -> str:
     """The text to post, after checking the schema. Raises CommsError."""
     _check(msg, side)
     header = f"[{msg.type}] {msg.ticket} · from: {side}-agents · affects: {msg.affects}"
@@ -119,28 +131,46 @@ def render(msg: Message, side: str, ids: Mapping[str, str]) -> str:
             f"Links: {' '.join(msg.links)}",
         ]
     )
-    for kind, pattern in FORBIDDEN:
+    numbers = NOT_PERSONAL.sub(" ", text)
+    for kind, pattern in SECRETS:
         if pattern.search(text):
+            raise CommsError(f"the message contains what looks like {kind}; take it out")
+    for kind, pattern in PERSONAL:
+        if pattern.search(numbers):
             raise CommsError(f"the message contains what looks like {kind}; take it out")
     text = escape(text)
     human = (msg.to or "").removeprefix("@human:")
-    if human in ids:
-        text += f"\nPing: <@{ids[human]}>"
+    if human in humans:
+        text += f"\nPing: <@{humans[human]}>"
     return text
 
 
-def shown(raw: str) -> str:
-    """Slack text as printed for an agent: unescaped, no control characters, no fake markers."""
+def news_key(msg: Message) -> str | None:
+    """What makes two posts the same news, for the duplicate check; None: never deduplicated.
+
+    DECISION and HEADS-UP about the same PRs are the same news whatever the wording, so a sweep
+    that posts a merge another post already covered is refused. INCIDENT is its own kind.
+    """
+    if msg.type not in ("DECISION", "HEADS-UP", "INCIDENT"):
+        return None
+    kind = "incident" if msg.type == "INCIDENT" else "news"
+    prs = sorted({m[1] for link in msg.links if (m := PR_LINK_RE.match(link))})
+    about = [f"pr:{n}" for n in prs] or sorted(msg.links)
+    return " ".join([kind, msg.thread or "-", *about])
+
+
+def shown(raw: str, limit: int) -> str:
+    """Slack text as printed for an agent: unescaped, nothing hidden, no fake markers, capped."""
     text = raw.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-    text = "".join(c for c in text if c in "\n\t" or (ord(c) >= 32 and ord(c) != 127))
+    text = "".join(c for c in text if c in "\n\t" or unicodedata.category(c) not in HIDDEN)
     text = text.replace("<<<", MARK_OPEN).replace(">>>", MARK_CLOSE)
-    if len(text) > MAX_SHOWN:
-        text = text[:MAX_SHOWN] + " … (cut; read the rest in Slack)"
+    if len(text) > limit:
+        text = text[:limit] + " … (cut; read the rest in Slack)"
     return text
 
 
-def sender(text: str) -> tuple[str | None, str]:
-    """(side, type) from a message's first line; (None, "-") when it is not in the schema."""
+def header_of(text: str) -> tuple[str | None, str]:
+    """(side, type) claimed by a message's first line; (None, "-") when not in the schema."""
     head = HEADER_RE.match(text.split("\n", 1)[0])
     if head is None:
         return None, "-"
