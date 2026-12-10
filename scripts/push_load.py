@@ -1,7 +1,9 @@
 """TM-452: time a maximum-size push and over-cap pushes against a running API.
 
 Run from the repo root (the Load test workflow runs it against staging):
-  LOAD_DB_URL=... uv run python scripts/push_load.py <api base url> [--setup-only]
+  LOAD_DB_URL=... uv run python scripts/push_load.py <api base url> [orders per push ...]
+With no sizes it times the maximum (200 orders, as many lines as fit under 1 MiB); with sizes,
+one push of each (5 lines an order). Then 15 pushes of 10 orders at once, past the cap.
 It creates (once) a tenant "Prueba de carga" with two locations and one open-price item, devices
 with fresh tokens, and pushes documents built the way the POS tests build them. Nothing is cleaned
 up: the tenant stays for the next measurement.
@@ -10,7 +12,6 @@ up: the tenant stays for the next measurement.
 import concurrent.futures as cf
 import json
 import os
-import statistics
 import sys
 import time
 import urllib.error
@@ -97,6 +98,15 @@ def biggest_body(rig: Rig, device: Any, waiter: Any) -> tuple[dict[str, Any], in
     raise SystemExit("no body fits")
 
 
+def small_body(rig: Rig, device: Any, waiter: Any, orders: int) -> dict[str, Any]:
+    made = []
+    for _ in range(orders):
+        check = uuid.uuid4()
+        lines = [rig.line(device, check, waiter) for _ in range(5)]
+        made.append(rig.order(device, waiter, lines, check=check))
+    return push_body(device, rig.here, orders=made)
+
+
 def push(api: str, token: str, body: dict[str, Any]) -> tuple[int, float, str]:
     request = urllib.request.Request(
         f"{api}/v1/pos/sync/push",
@@ -120,30 +130,28 @@ def main() -> None:
     rig = Rig(conn=conn, db_url=db, tenant=tenant, here=here, there=there, item=item)
     waiter = rig.person("waiter")
     print(f"tenant ready; api {api}")
-    if "--setup-only" in sys.argv:
-        return
 
-    # Max-size push, 3 times, each from a fresh device with fresh documents.
-    times = []
-    for i in range(3):
+    sizes = [int(a) for a in sys.argv[2:]]
+    for i in range(len(sizes) or 3):
         device = rig.device()
         token = give_token(rig, device)
-        body, size, lines = biggest_body(rig, device, waiter)
+        if sizes:
+            body = small_body(rig, device, waiter, sizes[i])
+            size, lines = len(json.dumps(body).encode()), 5
+        else:
+            body, size, lines = biggest_body(rig, device, waiter)
         status, took, code = push(api, token, body)
-        times.append(took)
         print(
-            f"max push {i + 1}: {status} {code} in {took:.2f}s"
-            f" ({size} bytes, 200 orders x {lines} lines)"
+            f"push {i + 1}: {status} {code} in {took:.2f}s"
+            f" ({size} bytes, {len(body['orders'])} orders x {lines} lines)"
         )
-    print(f"max push median {statistics.median(times):.2f}s")
 
-    # Over the cap: 15 max-size pushes at once from 15 devices of one location.
+    # Over the cap: 15 pushes at once from 15 devices of one location; past 10 connections, 503.
     jobs = []
     for _ in range(15):
         device = rig.device()
         token = give_token(rig, device)
-        body, _, _ = biggest_body(rig, device, waiter)
-        jobs.append((token, body))
+        jobs.append((token, small_body(rig, device, waiter, 10)))
     with cf.ThreadPoolExecutor(15) as pool:
         results = list(pool.map(lambda j: push(api, *j), jobs))
     for status, took, code in sorted(results, key=lambda r: r[1]):
