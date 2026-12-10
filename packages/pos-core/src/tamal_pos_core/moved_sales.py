@@ -81,10 +81,10 @@ def moved_sales(
     then = [s for s in shifts.values() if s.id == shift.id or _known(receipts.shifts, s.id, count)]
     found: list[tuple[dt.datetime, UUID, MovedSale]] = []
     for order in orders:
-        counted = _as_counted(order, receipts, count)
         ended = first_end(order)
-        if ended is None:
-            continue
+        if ended is None or not any(e.kind in ENDS for e in order.events):
+            continue  # its end is only `closed_at` or `cancelled_at`: no receipt time
+        counted = _as_counted(order, receipts, count)
         if counted is not None:
             before = sale_shift_id(counted, then)
         elif ended[0] > closed:

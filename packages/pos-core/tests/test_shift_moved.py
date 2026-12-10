@@ -198,6 +198,16 @@ def test_a_sale_from_no_shift_that_comes_in_says_so() -> None:
     ]  # fmt: skip
 
 
+def test_an_order_with_no_end_event_is_never_listed() -> None:
+    """Order 9 is closed only by `closed_at` (no end event), paid into Ana's shift: Ana's then
+    and now. With no end event there is no receipt time, so it is never listed."""
+    pay = payment(9, 5000, t=20, shift_id=A.id)
+    doc = order([line(9, 5000)], payments=[pay], id=uid(9, 9), folio="A-0009")
+    only_at = edit(doc, 20, status=p.OrderStatus.closed, closed_at=at(20))
+    a = _report(A, [only_at], _receipts([]))
+    assert (a.orders_closed, a.moved_sales) == (1, [])
+
+
 def test_nothing_is_listed_when_the_sale_stayed_put() -> None:
     """Order 4 closed at 25 with 50.00 into Ana's shift at 20: a payment into Beto's shift that
     arrives after the count, stamped after the close (a tip left later), does not move it."""

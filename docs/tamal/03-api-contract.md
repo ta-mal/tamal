@@ -1629,7 +1629,9 @@ way.
   the shift's close with what it has now. Not listed: (a) a move caused only by another
   shift's close stored after the count (when that close changes which shift was open where an
   order ended, rule 2), since the report takes every close as it is now; (b) an order whose
-  end is only `closed_at` or `cancelled_at`, with no `closed` or `cancelled` event; (c) a
+  end is only `closed_at` or `cancelled_at`, with no `closed` or `cancelled` event (and one
+  that had only those at the count and got an end event later reads as not seen at the
+  count: if it counts here now it is listed as coming from no shift); (c) a
   fact whose push started its transaction before the close's push but wrote after it (the
   database's `now()` is the transaction's start, so a fraction of a second around the count
   can read as before it); (d) a shift closed before v0.16, whose close time is an estimate
