@@ -106,7 +106,11 @@ def test_a_border_tax_zone_sets_the_iva_to_8_percent(conn: psycopg.Connection[An
     )
     q = "select settings ->> 'default_tax_rate' from public.tenant where id = %s"
     assert one(conn, q, s.tenant_id) == "0.08"
-    general = onboard(conn, make(tenant={"name": f"General TM-152 {TAG}"}), operator=OPERATOR)
+    # An account belongs to one tenant: the second restaurant has its own owner.
+    owner = [{"name": "Eva", "email": f"eva-{TAG}@example.com", "role": "owner"}]
+    general = onboard(
+        conn, make(tenant={"name": f"General TM-152 {TAG}"}, users=owner), operator=OPERATOR
+    )
     assert one(conn, q, general.tenant_id) == "0.16"
 
 

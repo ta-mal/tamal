@@ -255,6 +255,7 @@ def test_a_changed_spec_updates_in_place(conn: psycopg.Connection[Any]) -> None:
         ("user", "BETO"),
         ("membership", "BETO"),
         ("membership", "Ana"),
+        ("user", "Ana"),  # a manager needs an email (TM-152): Ana gets hers with the new role
     }
     beto = user_id(conn, "+525500000002")
     assert one(conn, "select name from public.app_user where id = %s", beto) == "BETO"
@@ -538,7 +539,8 @@ def test_the_audit_says_an_email_changed_without_the_email(conn: psycopg.Connect
         (first.tenant_id,),
     ).fetchall()
     assert not any("example.com" in (b or "") + a for b, a, _ in rows), rows
-    assert [r[2] for r in rows if r[2]] == ["true", "true"], "Rosa created with one, then changed"
+    flagged = [r[2] for r in rows if r[2]]
+    assert flagged == ["true"] * 3, "Rosa created with one then changed, Beto created with one"
 
 
 def test_onboarding_el_guero_again_changes_nothing_but_adds_sources_and_identities(
@@ -561,7 +563,8 @@ def test_onboarding_el_guero_again_changes_nothing_but_adds_sources_and_identiti
     s = apply(conn, el_guero)
     assert s.tenant_id == EL_GUERO
     changed = {(c.entity, c.action) for c in s.changes if c.action != "unchanged"}
-    assert changed == {("whatsapp", "created"), ("source", "created")}, (
+    # The seed's members have no email; an owner and a manager now need one (TM-152).
+    assert changed == {("whatsapp", "created"), ("source", "created"), ("user", "updated")}, (
         "the seed has no manual sources"
     )
 
