@@ -229,6 +229,13 @@ def test_the_contract_is_v0_22_3_or_later() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 3)
 
 
+def test_the_contract_is_v0_22_4() -> None:
+    """v0.22.4 (#473), text only: a new line's tax rate is the tenant's default in effect on its
+    order's business date; a line received on another business date may be at the rate of the
+    day received, or at its order's day's when that is not lower."""
+    assert API_VERSION == "0.22.4"
+
+
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
     """#321: the same code and the same `device_id` pair again only with the same secret, so a
     photographed QR and a device id read off an order do not get a second token."""

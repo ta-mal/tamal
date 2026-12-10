@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.22)
 
-Date: 2026-12-02. Status: **proposed, v0.22.3** (`API_VERSION` 0.22.3; v0.22.3, 2026-12-10, #296, proposed: a void,
+Date: 2026-12-02. Status: **proposed, v0.22.4** (`API_VERSION` 0.22.4; v0.22.4, 2026-12-10, #473, text
+only: the tax rate a new line is checked against is the tenant's default in effect on its order's
+business date (a change of the default starts with the business date it is made in), and a line
+received on another business date may be at the rate of the day received, or at its order's day's
+when that is not lower, `price_changed`, section 5.1; v0.22.3, 2026-12-10, #296, proposed: a void,
 a reversal or a shift close dated before the thing it acts on is a reset device clock, never
 replaces a fact the server holds and raises `clock_skew`, section 5.1 rule 2a; v0.22.2, 2026-12-10, #466:
 no new field; a closed shift's moved sales (section 5.5 rule 8) know when the server first stored
@@ -807,7 +811,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu of the day the server received it). It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower). It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -859,7 +863,9 @@ does not make the other one go away. Exactly when each one is raised:
   centavos at a price above 0 is held; since v0.21, #470, so is a weight under 1 g, `qty` below
   0.001, a typo such as 0.0001 for 1 kg); or whose `tax_rate` is not the menu's that date (since
   v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
-  new default puts every menu item in the devices' next pull); or one of whose `modifiers` is off the catalog:
+  new default puts every menu item in the devices' next pull; since v0.22.4, #473, proposed, the
+  default in effect that date: a change of the default starts with the business date it is made
+  in, so an order of an earlier day sent after it is checked at its own day's rate); or one of whose `modifiers` is off the catalog:
   another `price_delta` or `group_id` than the option's, an option the catalog does not have or
   has archived (since v0.18), a group the item does not offer, an option with a negative
   `price_delta` taken more than once (in one entry or several), or more such options of a group
@@ -869,10 +875,13 @@ does not make the other one go away. Exactly when each one is raised:
   `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
   `permission_missing`'s business (`pos.discount`). Since v0.22 (#463, proposed), when the server
   receives the line on another business date than the order's (a tablet that backdates an order,
-  or a new line on an order of an earlier day), its `price` and `tax_rate` must also be the menu's
-  on the server's business date at the push: a tablet cannot sell at yesterday's lower price by
-  sending yesterday's `opened_at`, and an order rung before midnight and sent after it is held only
-  when the price or rate changed between the two days. Each line is checked once, when it first
+  or a new line on an order of an earlier day), its `price` must also be the menu's on the server's
+  business date at the push: a tablet cannot sell at yesterday's lower price by sending
+  yesterday's `opened_at`, and an order rung before midnight and sent after it is held only when
+  the price changed between the two days. Its `tax_rate` must be the menu's on the server's
+  business date, or on the order's when that rate is not lower (since v0.22.4, #473, proposed;
+  v0.22.0 asked for both): a tablet that was offline sold at its day's rate, and one that
+  backdates an order to book less IVA is held. Each line is checked once, when it first
   arrives, so a later change of the menu neither clears the flag nor raises it for lines already
   stored; the flag stays and the order's sale is held until a person clears it (section 5.9). The
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price

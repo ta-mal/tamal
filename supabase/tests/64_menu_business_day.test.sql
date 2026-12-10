@@ -1,4 +1,4 @@
--- #486. Layer: integrity (supabase/migrations/20261211170000_menu_business_day.sql).
+-- #486. Layer: integrity (supabase/migrations/20261211180000_menu_business_day.sql).
 -- A menu price changed between midnight and the location's POS cutoff starts with the business day it was
 -- made in (the one the POS push prices that night's sales on), not the new calendar day. Rows are written
 -- as postgres unless a test runs as a role.
