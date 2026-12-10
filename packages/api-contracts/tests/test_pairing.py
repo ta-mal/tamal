@@ -202,7 +202,13 @@ def test_the_contract_is_v0_21_1() -> None:
     """v0.21.1 (#472): a clear with no `lines_go_to_order_id` of a held merge whose lines would
     go down a chain is answered `426 upgrade_required`, and the server's shift report counts a
     cleared merge as no ticket, like the day's sales."""
-    assert API_VERSION == "0.21.1"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 21, 1)
+
+
+def test_the_contract_is_v0_21_2() -> None:
+    """v0.21.2 (#456): the review lines of a held merge and of a merged-away order say that
+    clearing moves the products and the payment stays."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 21, 2)
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
