@@ -88,6 +88,8 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               'stamp_close',
                               -- #462: a new default tax rate puts every menu item in the next pull
                               'sync_tax_default_changed',
+                              -- #466: when the database first stored an order's closed_at or cancelled_at
+                              'stamp_end',
                               -- #473: each change of the default tax rate is kept, with its day
                               'record_tax_default_change')), 0::bigint,
           'only the reviewed triggers exist');
@@ -116,7 +118,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_cash_movement:no_row_mutation,no_truncate,touch_sync',
             'pos_check:guard_fixed_columns,touch_sync_order_del,touch_sync_order_ins,touch_sync_order_upd',
             'pos_device:guard_fixed_columns',
-            'pos_order:guard_fixed_columns,touch_sync,touch_sync_steps',
+            'pos_order:guard_fixed_columns,stamp_end,touch_sync,touch_sync_steps',
             'pos_order_event:no_row_mutation,no_truncate,touch_sync_order_ins',
             'pos_order_line:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
             'pos_payment:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',

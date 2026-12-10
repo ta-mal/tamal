@@ -88,6 +88,49 @@ def test_a_sale_moved_by_a_shift_that_arrives_after_the_count_is_listed() -> Non
     assert state.shift_report(beto.id).orders_closed == 1
 
 
+def test_an_earlier_cancel_moves_a_sale_ended_only_by_closed_at() -> None:
+    """#466 case 2 in the mock. Ana's register closes a table unpaid at 17:45 with `closed_at`
+    alone (no end event); the mock stores it before Ana's count, so it is her sale. After the
+    count Beto's tablet pushes a cancel of it stamped 17:30, while his shift was open: the first
+    end is now his, and Ana's report lists the sale leaving."""
+    state = PosState()
+    beto = _shift(demo.DEVICE, 11, demo.BETO)
+    ana = _shift(demo.DEVICE_2, 12, demo.ANA)
+    _push(state, demo.at(12), shifts=[beto, ana])
+    table = demo.OPEN_ORDER
+    sale = compute_order(
+        table.model_copy(
+            update={
+                "id": uuid4(), "folio": "B-0902", "status": p.OrderStatus.closed,
+                "closed_at": demo.at(17, 45), "device_id": demo.DEVICE_2,
+                "updated_at": demo.at(17, 45),
+            }
+        )
+    )  # fmt: skip
+    _push(state, demo.at(17, 50), orders=[sale])
+    count = p.ShiftClose(at=demo.at(18), by=demo.ANA, counted_cash=150000,
+                         expected_cash=150000, difference=0)  # fmt: skip
+    _push(state, demo.at(18), shifts=[ana.model_copy(update={"status": p.ShiftStatus.closed,
+                                                              "close": count})])  # fmt: skip
+    assert state.shift_report(ana.id).orders_closed == 1
+    cancel = p.OrderEvent(
+        id=uuid4(), kind=p.OrderEventKind.cancelled, at=demo.at(17, 30), by=demo.BETO,
+        device_id=demo.DEVICE,
+    )  # fmt: skip
+    cancelled = sale.model_copy(
+        update={
+            "status": p.OrderStatus.cancelled, "closed_at": None, "cancelled_at": cancel.at,
+            "events": [*sale.events, cancel], "updated_at": demo.at(18, 30),
+        }
+    )  # fmt: skip
+    _push(state, demo.at(18, 30), orders=[cancelled])
+    now = state.shift_report(ana.id)
+    assert now.orders_closed == 0
+    assert [(m.order_id, m.from_shift_id, m.to_shift_id) for m in now.moved_sales] == [
+        (sale.id, ana.id, beto.id)
+    ]
+
+
 def test_the_report_route_carries_moved_sales() -> None:
     answer = client.get(f"/v1/shifts/{demo.SHIFT}")
     assert answer.status_code == 200, answer.text

@@ -1,4 +1,4 @@
--- #473. Layer: data (supabase/migrations/20261211160000_tax_default_history.sql).
+-- #473. Layer: data (supabase/migrations/20261211170000_tax_default_history.sql).
 -- A change of a tenant's default tax rate is kept once, for that tenant only; no client reads or
 -- writes the history. (The push's reading of each day's default: apps/api/tests/pos/
 -- test_tax_default_history_db.py.)
