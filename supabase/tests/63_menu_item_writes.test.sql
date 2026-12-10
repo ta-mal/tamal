@@ -90,6 +90,8 @@ select is(pg_temp.as_other_tenant(
   'ERR 22023', 'nor puts an item in this tenant''s category');
 select is(pg_temp.audits('menu_item.updated'), 0::bigint, 'a refusal writes no audit row');
 
+-- 12:00 local on 2026-12-10 (UTC-6): pinned, so the dates below are not read from the function that writes them
+set local app.now = '2026-12-10 18:00:00+00';
 select is(pg_temp.as_caller(:OWN, 'owner', 'account', :RENAME), 'changed', 'the owner renames and reprices the fish');
 select results_eq(
   $$select actor_user_id, before, after, request_id from public.audit_log
@@ -100,11 +102,10 @@ select results_eq(
             'req-463')$$,
   'one audit row, written by the function: who, only what changed, the request');
 select results_eq(
-  $$select price_gross, effective_from = app.menu_business_day(location_id),
-           coalesce(effective_to = app.menu_business_day(location_id) - 1, false)
+  $$select price_gross, effective_from, effective_to
     from public.menu_item_price where menu_item_id = '17000000-0000-7000-8000-000000000463'
     order by effective_from$$,
-  $$values (38000::bigint, false, true), (42000::bigint, true, false)$$,
+  $$values (38000::bigint, date '2026-01-01', date '2026-12-09'), (42000::bigint, date '2026-12-10', null::date)$$,
   'the old price ends yesterday and the new one starts today: past sales keep theirs');
 select is(pg_temp.as_caller(:OWN, 'owner', 'account', :RENAME), 'same', 'the same values again change nothing');
 select is(pg_temp.audits('menu_item.updated'), 1::bigint, 'and write no row');

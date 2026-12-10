@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.24.2).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.25.1).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -745,6 +745,20 @@ export interface Device {
   paired_by: string;
   platform: DevicePlatform;
   revoked_at?: string | null;
+}
+
+/**
+ * `PATCH /v1/devices/{id}` (v0.25.0, #325, proposed): the only thing a manager changes about
+ * a device is its name; the name is cosmetic, so the last write wins.
+ */
+export interface DeviceUpdate {
+  /**
+   * The device's new name ('Barra').
+   * @minLength 1
+   * @maxLength 120
+   * @pattern \S
+   */
+  name: string;
 }
 
 export type DiscountKind = 'percent' | 'amount' | 'courtesy';

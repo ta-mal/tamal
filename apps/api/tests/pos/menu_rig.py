@@ -112,7 +112,12 @@ class Menu:
             "delete from public.sync_change where tenant_id = %s and entity_id = any(%s)",
             (TENANT, [*items, self.grill, self.bar_polanco, self.extras]),
         )
-        for table in ("menu_item_price", "menu_item_location", "menu_item_modifier_group"):
+        for table in (
+            "menu_item_price",
+            "menu_item_location",
+            "menu_item_modifier_group",
+            "menu_item_min_weight_change",  # #501: written by the trigger on a real update
+        ):
             a.execute(f"delete from public.{table} where menu_item_id = any(%s)", (items,))
         a.execute("delete from public.menu_item where id = any(%s)", (items,))
         a.execute(

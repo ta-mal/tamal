@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.24.2).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.25.1).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -40,6 +40,8 @@ import type {
   CreateWasteHeaders,
   CutoverUpdate,
   Dashboard,
+  Device,
+  DeviceUpdate,
   DishCostDetail,
   ErrorResponse,
   Expense,
@@ -2802,6 +2804,35 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  renameDevice: {
+    operationId: 'rename_device',
+    operationName: 'renameDevice',
+    method: 'PATCH',
+    path: '/v1/devices/{id}',
+    url: '/v1/devices/{id}',
+    route: 'PATCH /v1/devices/:id',
+    tag: 'staff-and-devices',
+    tags: ['Staff and devices'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   reversePurchase: {
     operationId: 'reverse_purchase',
     operationName: 'reversePurchase',
@@ -4401,6 +4432,14 @@ export type OperationTypes = {
     body: PushRequest;
     headers: PushPosChangesHeaders;
     response: PushResponse;
+    error: ErrorResponse;
+  };
+  renameDevice: {
+    pathParams: { id: string };
+    query: never;
+    body: DeviceUpdate;
+    headers: never;
+    response: Device;
     error: ErrorResponse;
   };
   reversePurchase: {

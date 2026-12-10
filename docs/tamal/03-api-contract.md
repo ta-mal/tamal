@@ -1,9 +1,14 @@
-# 03 - Tamal API contract (v0.24)
+# 03 - Tamal API contract (v0.25)
 
-Date: 2026-12-02. Status: **proposed, v0.24.2** (`API_VERSION` 0.24.2; v0.24.2, 2026-12-10, #481,
+Date: 2026-12-02. Status: **proposed, v0.25.1** (`API_VERSION` 0.25.1; v0.25.1, 2026-12-10, #481,
 proposed, no new field: a new line that is the same as a line of an order merged into this one
 (a table merge's copy) is checked against that line, not the menu, so an honest merge after a
-price rise is not held `price_changed`, section 5.1; v0.24.0, 2026-12-10, #477, proposed: an item
+price rise is not held `price_changed`, section 5.1; v0.25.0, 2026-12-10, #325, proposed: a manager
+renames a device, `PATCH /v1/devices/{id}` with `{"name": ...}`, section 5.8; v0.24.1, 2026-12-10, #476,
+no new field: a closed shift's moved sales rebuild an order ended only by `closed_at` or
+`cancelled_at` with those columns and its status as the server last stored them by the count
+(`pos_order.end_history`), not as they are now, so a later push of an earlier instant that
+moves the sale is listed, section 5.5 rule 8 and section 8 (b); v0.24.0, 2026-12-10, #477, proposed: an item
 sold by weight can have a minimum weight, `MenuItem.min_weight_kg` (kilos, from 0.001 to 1000, set on `POST` and
 `PATCH /v1/menu/items`, a null clears it): a new line under it raises `price_changed`, and with none set
 the 1 g floor stays, sections 3 and 5.1; v0.23.0, 2026-12-10, #410
@@ -388,6 +393,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | POST | `/v1/devices/pair` | Trade a pairing code for a device token | `pairing code` |
 | POST | `/v1/devices/pairing-codes` | Create a pairing QR for a new device | `devices.manage` |
 | POST | `/v1/devices/pairing-codes/lookup` | See what a pairing code is for, without spending it | `pairing code` |
+| PATCH | `/v1/devices/{id}` | Rename a device | `devices.manage` |
 | DELETE | `/v1/devices/{id}` | Un-pair a device | `devices.manage` |
 | GET | `/v1/staff` | List staff | `staff.manage` |
 | POST | `/v1/staff` | Create a staff member | `staff.manage` |
@@ -826,7 +832,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.24.2 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.25.1 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -897,7 +903,7 @@ does not make the other one go away. Exactly when each one is raised:
   the price changed between the two days. Its `tax_rate` must be the menu's on the server's
   business date, or on the order's when that rate is not lower (since v0.22.4, #473, proposed;
   v0.22.0 asked for both): a tablet that was offline sold at its day's rate, and one that
-  backdates an order to book less IVA is held. Since v0.24.2 (#481, proposed), a line a table
+  backdates an order to book less IVA is held. Since v0.25.1 (#481, proposed), a line a table
   merge copied is checked against the line it came from instead of the menu, when the merge and
   the copies come in one push. A new line created no more than 5 minutes before the merge is a
   copy when an order the same push merges into this one (sets its `merged_into_order_id` to this
@@ -1243,7 +1249,9 @@ that took it:
    ya no cuenta en ningún turno" (no shift now), "Venta de $50 movida a este turno" (came in
    from no shift). An end that is only `closed_at` or `cancelled_at` (no `closed` or
    `cancelled` event) counts as known at the count when the server had first stored either of
-   them by then (since v0.22.2, #466: `pos_order.end_received_at`), taken as they are now. The list is
+   them by then (since v0.22.2, #466: `pos_order.end_received_at`), taken as the server had
+   them then: the order's status, `closed_at` and `cancelled_at` as last stored by the count
+   (since v0.24.1, #476: `pos_order.end_history`; before it, as they are now). The list is
    empty while the shift is open, and in a tablet's own sum, which has nothing the server
    received after the count. At most 50 rows (rule 7), the biggest `amount` first, then the
    earliest, listed by when each order first ended; `moved_sales_omitted` counts the rest.
@@ -1612,6 +1620,12 @@ syncing and keeps what it has not sent. Paired again with a new code under the s
 id, it pushes it (the real server flags that work `identity_unverified`, section 5.7). The
 device stays in `GET /v1/devices` with `revoked_at` until then.
 
+**Renaming** (v0.25.0, #325, proposed). `PATCH /v1/devices/{id}` with `{"name": ...}` (with
+`devices.manage`) changes the name `GET /v1/devices` shows, and answers the `Device`. A blank
+name is `422`, a device out of scope `404`. An un-paired device can be renamed too. Last write
+wins: `Device` has no version, and a name is cosmetic. The device keeps its id, folio prefix and
+verifier key, so nothing it had not sent is flagged `identity_unverified`.
+
 **Is the server there.** `GET /v1/health` needs no token. It answers `status`,
 `api_version`, `min_app_version` and `server_time`: enough for "does the server answer", for
 "must I update", and to notice a clock that is far off before selling with it.
@@ -1793,6 +1807,8 @@ way.
 
 ## 8. Known gaps in v0
 
+- **Renaming a device** (v0.25.0, #325) is in the contract and the mock only: the real API
+  answers `405` to `PATCH /v1/devices/{id}` until #513.
 - The mock stores what POS devices push and a changed menu item, location or settings; other
   ERP creates and updates echo and are forgotten.
 - The POS tables follow this contract (`02-data-model.md` section 3; the whole schema on one
@@ -1849,14 +1865,16 @@ way.
   the shift's close with what it has now. Not listed: (a) a move caused only by another
   shift's close stored after the count (when that close changes which shift was open where an
   order ended, rule 2), since the report takes every close as it is now; (b) an order whose
-  end is only `closed_at` or `cancelled_at` and whose `closed_at`, `cancelled_at` or status
-  changed after the count (a later push with an earlier instant, a reopen): the report reads
-  them as they are now, with the time the server first stored either (since v0.22.2, #466;
-  before it such an order was never listed, one that got its end event after the count read
-  as coming from no shift, and an earlier cancel from another tablet that moved it was not
-  listed; keeping the first end's time too is #476); an order ended before #466's
-  migration takes its earliest end event's receipt time, and one with no end event has none and
-  is never listed by those columns alone, as before; (c) a
+  end is only `closed_at` or `cancelled_at` and that the server stored before #466's
+  migration with no end event: it has no receipt time and is never listed by those columns
+  alone, as before (since v0.22.2, #466, an order ended by those columns is listed by the time
+  the server first stored either, and since v0.24.1, #476, with its status, `closed_at` and
+  `cancelled_at` as the server last stored them by the count, so a later push of an earlier
+  instant moves the sale and is listed; before #476 they were read as they are now; one
+  ended before #466's migration that has an end event takes its earliest end event's receipt
+  time, and an order ended before #476's migration starts its history with its columns as
+  they were at that migration; an order whose end columns changed more than 32 times keeps
+  no history from then on and is read as it is now, as before #476); (c) a
   fact whose push started its transaction before the close's push but wrote after it (the
   database's `now()` is the transaction's start, so a fraction of a second around the count
   can read as before it); (d) a shift closed before v0.17, whose close time is an estimate
