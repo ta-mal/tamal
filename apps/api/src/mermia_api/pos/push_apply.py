@@ -18,13 +18,16 @@ push, as service_role, with a statement and a lock time limit:
    with the money rules and flags `totals_mismatch` when the device's differ: the server's
    amounts are stored, the sale is never refused), and write what changed through the
    database's SECURITY DEFINER functions, each with its audit row, each document in its own
-   savepoint: one that the database refuses is answered `rejected` alone and the rest of the push
-   is stored. Every row written takes the location's next sync number (TM-161's triggers), so
-   the next pull of every device brings it.
+   subtransaction: one that the database refuses is answered `rejected` alone and the rest of the
+   push is stored. Every row written takes the location's next sync number (TM-161's triggers),
+   so the next pull of every device brings it.
 5. Each written order's sales facts (`sale_ticket`, `sale_line`, `payment`) follow it, in their
-   own savepoint (`sales_reproject.record`, TM-291): what the MermIA readers and the costing
-   engine count. Facts the database refuses or holds never refuse the sale: the order gets a
-   durable gap that `sales_reproject.gaps` lists and `sales_reproject.reproject` heals.
+   own subtransaction (TM-291): what the MermIA readers and the costing engine count. Facts the
+   database refuses or holds never refuse the sale: the order gets a durable gap that
+   `sales_reproject.gaps` lists and `sales_reproject.reproject` heals.
+   Steps 4 and 5 run in one call for all the documents (`push_store.write_all`, TM-523): on
+   staging each statement is a network round trip, and one per document and per order's facts
+   took a push of 200 orders past PUSH_TIMEOUT.
 6. `duplicate_folio`, which needs the other orders of the day, is added after the writes.
 
 The connection must have no transaction open, and its login must be allowed to `set role
@@ -47,7 +50,7 @@ import psycopg
 from psycopg.pq import TransactionStatus
 from pydantic import BaseModel
 
-from mermia_api.pos import menu_prices, push_prepare, push_store, sales_reproject
+from mermia_api.pos import menu_prices, push_prepare, push_store, sales_facts, sales_reproject
 from mermia_api.pos.push_store import Conn, PushDevice
 from tamal_contracts.pos import Order, SyncFlag
 from tamal_contracts.sync import (
@@ -66,7 +69,8 @@ log = logging.getLogger(__name__)
 
 BACKEND_ROLE = "service_role"
 STATEMENT_TIMEOUT = "15s"
-"""One statement of a push. The biggest is one order of at most MAX_DOCUMENT_BYTES."""
+"""One statement of a push. The biggest writes all of a push's documents (TM-523,
+`push_store.write_all`); PUSH_TIMEOUT, below it, stops the whole push first."""
 LOCK_TIMEOUT = "10s"
 """How long a push waits for its location's lock (another push of the location) or a row. Past
 it the push fails whole (55P03), writes nothing, and the device sends it again. It must stay
@@ -218,39 +222,28 @@ def _rejected(result: PushResult, code: PushRejection, message: str) -> PushResu
     )
 
 
-# The errors of one document: the database refused what this document asks, not the push.
-_DOCUMENT_ERRORS = (
-    psycopg.errors.IntegrityError,  # 23xxx
-    psycopg.errors.DataError,  # 22xxx
-    psycopg.errors.InsufficientPrivilege,  # 42501: only with DOCUMENT_REFUSED, see _is_document
-)
+# The errors of one document, which `app.pos_push_write_all` answers instead of raising: class
+# 23 (integrity), class 22 (data), and a 42501 only with DOCUMENT_REFUSED. Any other error,
+# another 42501 included, fails the whole push.
 _OUT_OF_RANGE = {"22003", "22008"}  # a number or an instant the column cannot hold
 
 
-def _is_document(exc: psycopg.Error) -> bool:
-    """False for a 42501 that is not one of our own document refusals."""
-    return (
-        not isinstance(exc, psycopg.errors.InsufficientPrivilege)
-        or exc.diag.constraint_name == DOCUMENT_REFUSED
-    )
-
-
-def _why_not_stored(exc: psycopg.Error) -> tuple[PushRejection, str]:
+def _why_not_stored(refusal: push_store.Refusal) -> tuple[PushRejection, str]:
     """The answer for a document the database refused. Messages name constraints and columns,
     never a value the device sent."""
-    constraint = exc.diag.constraint_name
+    constraint, sqlstate = refusal.constraint, refusal.sqlstate
     if constraint == "pos_push_id_elsewhere":
         return PushRejection.wrong_location, _ELSEWHERE
     if constraint == "pos_push_id_taken" or (
-        exc.sqlstate == "23505" and constraint is not None and constraint.endswith("_pkey")
+        sqlstate == "23505" and constraint is not None and constraint.endswith("_pkey")
     ):  # the second: a push of another location stored the same id at the same moment
         return PushRejection.invalid, _CLASH
-    if exc.sqlstate in _OUT_OF_RANGE:
+    if sqlstate in _OUT_OF_RANGE:
         return PushRejection.out_of_range, "a number or an instant is beyond what the server holds"
-    if isinstance(exc, psycopg.errors.InsufficientPrivilege):
-        reason = exc.diag.message_primary or "a stored fact cannot change this way"
+    if sqlstate == "42501":  # our own refusal: the SQL raises any other again
+        reason = refusal.message or "a stored fact cannot change this way"
         return PushRejection.invalid, f"the server refused the change: {reason}"
-    rule = constraint or exc.sqlstate or "unknown"
+    rule = constraint or sqlstate or "unknown"
     return PushRejection.invalid, f"the server could not store it ({rule}); report it"
 
 
@@ -366,10 +359,23 @@ def _merge_and_write(
     ]
     stored_now: set[UUID] = set()
     held: set[UUID] = set()
+    # TM-523: the documents go to the database together, one round trip for the lot
+    # (`push_store.write_all`), in this order. Only an order merged from one still waiting here
+    # sends those first, since whether it is held depends on whether they were stored.
+    waiting: list[tuple[PushEntity, UUID, push_store.ToWrite]] = []
+    waiting_ids: set[UUID] = set()
+
+    def send() -> None:
+        _write_waiting(conn, device, waiting, refused, stored_now)
+        waiting.clear()
+        waiting_ids.clear()
+
     for entity, doc_id, doc in writes:
         if (entity, doc_id) in refused:
             continue
         backers = merged.backed_by.get(doc_id, frozenset())
+        if not waiting_ids.isdisjoint(backers):
+            send()
         if isinstance(doc, Order) and not backers <= stored_now:
             # one merged into it is refused (or, merged into each other, not stored yet)
             doc = doc.model_copy(update={"flags": _with_price_changed(doc.flags)})
@@ -377,31 +383,11 @@ def _merge_and_write(
         if _too_big(doc):
             refused[(entity, doc_id)] = (PushRejection.out_of_range, _TOO_BIG)
             continue
-        try:
-            with conn.transaction():  # a savepoint: what one document breaks drops it alone
-                push_store.write(conn, device.device_id, doc)
-        except psycopg.errors.NoDataFound as exc:  # defensive: the push holds its device, so
-            # it cannot be un-paired while the push runs (20261208160000_device_admin.sql)
-            raise push_store.DeviceRevoked(str(device.device_id)) from exc
-        except _DOCUMENT_ERRORS as exc:
-            if not _is_document(exc):
-                raise
-            refused[(entity, doc_id)] = _why_not_stored(exc)
-            log.warning(
-                "pos push: %s %s of device %s not stored: %s %s",
-                entity.value,
-                doc_id,
-                device.device_id,
-                exc.sqlstate,
-                exc.diag.constraint_name or exc.diag.message_primary,
-            )
-            continue
-        if isinstance(doc, Order):
-            stored_now.add(doc_id)
-            # TODO: #182 (Arturo) inventory events of this order go here: a line's first
-            # `sent_at` consumes its recipe; a void gives it back, or is waste when
-            # `was_prepared`. Idempotent per line (stock_movement's unique key).
-            _record_sales_facts(conn, device, doc)
+        # through the module: tests swap it
+        facts = sales_facts.project(doc) if isinstance(doc, Order) else None
+        waiting.append((entity, doc_id, push_store.ToWrite(doc, facts)))
+        waiting_ids.add(doc_id)
+    send()
     for (entity, doc_id), (code, _) in refused.items():
         log.warning("pos push: %s %s of device %s rejected: %s",
                     entity.value, doc_id, device.device_id, code.value)  # fmt: skip
@@ -418,22 +404,49 @@ def _merge_and_write(
     return push_prepare.in_push_order(request, docs.refused, answers)
 
 
-def _record_sales_facts(conn: Conn, device: PushDevice, order: Order) -> None:
-    """The sales facts of an order just written, in a savepoint of their own: the order is
-    stored whatever happens here. Facts the database refuses, holds (outside the window or the
-    bounds) or writes only in part leave the order a durable gap (`public.pos_sales_gap`), and
-    only `sales_reproject.reproject` writes them later: a re-push of the same order is
-    `unchanged` and projects nothing. A time limit or a lost connection fails the whole push,
-    as for any write."""
+def _write_waiting(
+    conn: Conn,
+    device: PushDevice,
+    waiting: list[tuple[PushEntity, UUID, push_store.ToWrite]],
+    refused: dict[tuple[PushEntity, UUID], tuple[PushRejection, str]],
+    stored_now: set[UUID],
+) -> None:
+    """Write `waiting` in one call, each document in a subtransaction of its own: what one
+    document breaks drops it alone (`refused`). Each stored order's sales facts follow it, in a
+    subtransaction of their own (TM-291): the order is stored whatever happens to them. Facts the
+    database refuses, holds (outside the window or the bounds) or writes only in part leave the
+    order a durable gap (`public.pos_sales_gap`), and only `sales_reproject.reproject` writes
+    them later: a re-push of the same order is `unchanged` and projects nothing. A time limit, a
+    lost connection or an error that is not one document's fails the whole push."""
     try:
-        sales_reproject.record(
-            conn,
-            device.tenant_id,
-            order,
-            lambda facts: push_store.project(conn, device.device_id, order.id, facts),
+        done = push_store.write_all(
+            conn, device.device_id, device.tenant_id, [item for _, _, item in waiting]
         )
-    except psycopg.errors.NoDataFound as exc:  # un-paired while this push ran
+    except psycopg.errors.NoDataFound as exc:  # defensive: the push holds its device, so
+        # it cannot be un-paired while the push runs (20261208160000_device_admin.sql)
         raise push_store.DeviceRevoked(str(device.device_id)) from exc
+    for (entity, doc_id, item), written in zip(waiting, done, strict=True):
+        if written.refused is not None:
+            refused[(entity, doc_id)] = _why_not_stored(written.refused)
+            log.warning(
+                "pos push: %s %s of device %s not stored: %s %s",
+                entity.value,
+                doc_id,
+                device.device_id,
+                written.refused.sqlstate,
+                written.refused.constraint or written.refused.message,
+            )
+            continue
+        if isinstance(item.document, Order):
+            stored_now.add(doc_id)
+            # TODO: #182 (Arturo) inventory events of this order go here: a line's first
+            # `sent_at` consumes its recipe; a void gives it back, or is waste when
+            # `was_prepared`. Idempotent per line (stock_movement's unique key).
+            if written.facts_refused is not None:
+                why = written.facts_refused
+                sales_reproject.log_refused(doc_id, why.sqlstate, why.constraint or why.message)
+            else:
+                sales_reproject.log_gap(doc_id, written.facts_gap)
 
 
 def _answer(

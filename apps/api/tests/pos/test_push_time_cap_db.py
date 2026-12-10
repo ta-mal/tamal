@@ -45,13 +45,15 @@ def backend(db_url: str) -> Conn:
 
 @pytest.fixture
 def slow_writes(monkeypatch: pytest.MonkeyPatch) -> None:
-    write = push_store.write
+    write_all = push_store.write_all
 
-    def slow(conn: push_store.Conn, device_id: UUID, document: Any) -> None:
-        time.sleep(SLOW_S)
-        write(conn, device_id, document)
+    def slow(
+        conn: push_store.Conn, device_id: UUID, tenant_id: UUID, items: Any
+    ) -> list[push_store.Written]:
+        time.sleep(SLOW_S * len(items))  # TM-523: one call writes them all
+        return write_all(conn, device_id, tenant_id, items)
 
-    monkeypatch.setattr(push_store, "write", slow)
+    monkeypatch.setattr(push_store, "write_all", slow)
 
 
 def test_a_push_past_the_cap_rolls_back_whole_and_frees_the_lock(

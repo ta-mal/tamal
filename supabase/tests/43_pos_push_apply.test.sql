@@ -195,9 +195,17 @@ select lives_ok($$select app.pos_push_key_keep('f3000000-0000-7000-8000-00000000
 -- who may run what ---------------------------------------------------------------------------------------
 select is((select count(*) from pg_proc p
            where p.pronamespace = 'app'::regnamespace and p.proname like 'pos\_push\_%'
-             and p.proname not in ('pos_push_device', 'pos_push_audit', 'pos_push_refuse_elsewhere', 'pos_push_order_ids_free')
+             and p.proname not in ('pos_push_device', 'pos_push_audit', 'pos_push_refuse_elsewhere', 'pos_push_order_ids_free',
+                                   'pos_push_write_all')
              and not (p.prosecdef and p.proconfig @> array['search_path=""'])), 0::bigint,
           'every pos_push function a caller runs is a definer with an empty search_path');
+-- TM-523: the one call that writes a push's documents runs the definers above as its caller, so a
+-- grant revoked from one of them still fails the push; it adds no right of its own.
+select is((select not p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p
+           where p.oid = 'app.pos_push_write_all(uuid, uuid, text[], text[], text[])'::regprocedure), true,
+          'pos_push_write_all is an invoker with an empty search_path');
+select ok(has_function_privilege('service_role', 'app.pos_push_write_all(uuid, uuid, text[], text[], text[])', 'execute'),
+          'the backend runs pos_push_write_all');
 select is((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
            where p.pronamespace = 'app'::regnamespace
              and (p.proname like 'pos\_push\_%' or p.proname like 'pos\_%\_document' or p.proname in ('pos_document_diff', 'in_flag_order'))
