@@ -77,8 +77,11 @@ begin
   return null;
 end
 $$;
+-- Only when the rate a device would sell at changes (as the snapshot reads it, 0.16 when unset):
+-- writing "0.16" where nothing was set, or "0.160" over "0.16", changes no item.
 create trigger sync_tax_default_changed after update on public.tenant
-  for each row when ((old.settings ->> 'default_tax_rate') is distinct from (new.settings ->> 'default_tax_rate'))
+  for each row when (coalesce((old.settings ->> 'default_tax_rate')::numeric, 0.16)
+                     is distinct from coalesce((new.settings ->> 'default_tax_rate')::numeric, 0.16))
   execute function app.sync_tax_default_changed();
 
 -- As 20261210200000_pos_price_changed_hold.sql part 3, plus `is_active`: archived options are still

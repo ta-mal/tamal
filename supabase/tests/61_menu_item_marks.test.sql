@@ -141,7 +141,7 @@ select set_eq(
     group by 1, 2
     having count(*) > coalesce((select b.n from before_rate b
                                 where b.entity_id = c.entity_id and b.location_id = c.location_id), 0)$$,
-  $$select i.id, l.id from public.menu_item i
+  $$select i.id as item_id, l.id as location_id from public.menu_item i
     join public.location l on l.tenant_id = i.tenant_id
     where i.tenant_id = 'aaaaaaaa-0000-7000-8000-000000000462' and i.kind <> 'modifier'$$,
   'a new default tax rate puts every menu item in every location''s next pull');
@@ -150,6 +150,9 @@ create temp table before_other as
 update public.tenant set settings = settings || '{"receipt_footer": "Gracias"}' where id = :TA;
 select is((select count(*) from public.sync_change where tenant_id = :TA and entity_type = 'menu_item'),
           (select n from before_other), 'another setting changes no menu item');
+update public.tenant set settings = settings || '{"default_tax_rate": "0.080"}' where id = :TA;
+select is((select count(*) from public.sync_change where tenant_id = :TA and entity_type = 'menu_item'),
+          (select n from before_other), 'nor does the same rate written another way');
 select is((select tax_rate from app.pos_push_menu_prices('d1d1d1d1-0000-7000-8000-000000000462',
              array['17000000-0000-7000-8000-000000000462']::uuid[], array['2027-02-15']::date[])),
           0.08::numeric, 'else the tenant''s default (a border-zone restaurant)');
