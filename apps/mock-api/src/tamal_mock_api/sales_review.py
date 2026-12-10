@@ -342,14 +342,14 @@ _REVIEW_ERRORS: dict[int | str, dict[str, Any]] = {
 }
 UPDATE_APP = "this app cannot show where a merge chain's lines go: update it to clear this sale"
 UPDATE_APP_ES = "Para aprobar esta venta hay que actualizar la app."
-"""#472 (v0.20.1): the clear of an app before v0.20 (no `lines_go_to_order_id` sent) of a held
+"""#472 (v0.21.1): the clear of an app before v0.20 (no `lines_go_to_order_id` sent) of a held
 merge whose lines would go past `merged_into_order_id`. Proposed words (the recommended
 default); the mock's examples keep their lines, so it never answers them itself."""
 _CLEAR_ERRORS: dict[int | str, dict[str, Any]] = {
     **_REVIEW_ERRORS,
     426: {
         "model": ErrorResponse,
-        "description": "The app is too old: update it. Since v0.20.1 (#472) also "
+        "description": "The app is too old: update it. Since v0.21.1 (#472) also "
         "`upgrade_required` when the body has no `lines_go_to_order_id` (an app before v0.20) "
         "and the held merge's lines would go past `merged_into_order_id`, down a merge chain: "
         "only an updated app shows where they go. Nothing is approved.",

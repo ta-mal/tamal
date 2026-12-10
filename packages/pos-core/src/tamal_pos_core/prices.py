@@ -12,7 +12,8 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
   there is none to compare with;
 - its quantity has a fraction, which would charge a part of the plate, unless the item is marked
   "sold by weight" (#462, proposed: its `price` is per kilo and any quantity is fine, but one
-  so small that a priced line charges 0 centavos is held);
+  so small that a priced line charges 0 centavos is held, and since #470, proposed, one under
+  1 g, `MIN_WEIGHT_KG`);
 - one of its options is not the catalog's: another `price_delta`, an option the catalog does not
   have, of another group than the line says, or of a group the item does not offer; or an option
   that takes money off (`price_delta` below 0) is taken more than once (however it is listed), or
@@ -26,20 +27,28 @@ the catalog does not know is `unknown_menu_item`'s. A discount recorded as a dis
 """
 
 from collections import Counter
+from decimal import Decimal
 from uuid import UUID
 
 from tamal_contracts.money import round_half_up
 from tamal_contracts.pos import Order, OrderLine
 from tamal_pos_core.context import MenuPrices, PushContext
 
+MIN_WEIGHT_KG = Decimal("0.001")
+"""#470 (proposed, the recommended default): the least a line of an item sold by weight may weigh,
+1 g. Less is a typo (0.0001 kg for 1 kg) or a plate given away, and is held."""
+
 
 def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
     if line.price != prices.price_on(line.menu_item_id, order.business_date):
         return True
     if line.menu_item_id in prices.by_weight:
-        # Any weight, but one that charges something: 0.000001 kg would be a free plate.
-        # TODO: #470 a minimum weight (e.g. 1 g), so a typo like 0.0001 kg is held too.
-        if line.price > 0 and round_half_up(line.qty * line.price) == 0:
+        # Any weight from 1 g, and one that charges something: 0.0001 kg is a typo for 1 kg, and
+        # 0.000001 kg would be a free plate.
+        # TODO: #477 a minimum weight per item, so a whole plate rung as 1 g is held too.
+        if line.qty < MIN_WEIGHT_KG or (
+            line.price > 0 and round_half_up(line.qty * line.price) == 0
+        ):
             return True
     elif line.qty != line.qty.to_integral_value():
         return True

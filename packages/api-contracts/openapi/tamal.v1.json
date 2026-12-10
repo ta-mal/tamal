@@ -4291,7 +4291,7 @@
           },
           "sold_by_weight": {
             "default": false,
-            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that charges something is fine; the line's `price` is still checked against the menu's (another one, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
+            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
             "title": "Sold By Weight",
             "type": "boolean"
           },
@@ -4417,7 +4417,7 @@
           },
           "sold_by_weight": {
             "default": false,
-            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that charges something is fine; the line's `price` is still checked against the menu's (another one, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
+            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
             "title": "Sold By Weight",
             "type": "boolean"
           },
@@ -4620,7 +4620,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that charges something is fine; the line's `price` is still checked against the menu's (another one, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
+            "description": "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`).",
             "title": "Sold By Weight"
           },
           "sort_order": {
@@ -10700,7 +10700,7 @@
       },
       "ShiftReport": {
         "additionalProperties": false,
-        "description": "What prints at the end of a shift, computed by the server from what was synced.\n\nSince v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)\ncounts in one shift only, the shift of its closing payment (contract 03 section 5.5, \"Which\nshift a sale counts in\"), while the money (tips, `by_method`, the expected cash) is each\nshift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference.\nSince v0.10 (#377) the sale is decided when the order first ends and never moves; a\npayment reversed after the shift's close stays in its money, and `after_close` lists every\nchange after the close. A payment taken after a shift's close is in the money of the\ndrawer that took it: the shift opened next on that register and open then, else the closed\nshift itself (`AfterClose.drawer_shift_id`); the next shift lists it in\n`paid_into_closed`. Since v0.20.1 (#472) the server's report counts an order merged into\nanother that a manager cleared with no line of its own left (they count in the other order,\nor were voided) as no ticket and no sale, as the day's sales do; its payments stay in the\nmoney (`by_method`, `tips`, the expected cash) and in `paid_not_in_sales`. A tablet's own\nsum knows no clearance.",
+        "description": "What prints at the end of a shift, computed by the server from what was synced.\n\nSince v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)\ncounts in one shift only, the shift of its closing payment (contract 03 section 5.5, \"Which\nshift a sale counts in\"), while the money (tips, `by_method`, the expected cash) is each\nshift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference.\nSince v0.10 (#377) the sale is decided when the order first ends and never moves; a\npayment reversed after the shift's close stays in its money, and `after_close` lists every\nchange after the close. A payment taken after a shift's close is in the money of the\ndrawer that took it: the shift opened next on that register and open then, else the closed\nshift itself (`AfterClose.drawer_shift_id`); the next shift lists it in\n`paid_into_closed`. Since v0.21.1 (#472) the server's report counts an order merged into\nanother that a manager cleared with no line of its own left (they count in the other order,\nor were voided) as no ticket and no sale, as the day's sales do; its payments stay in the\nmoney (`by_method`, `tips`, the expected cash) and in `paid_not_in_sales`. A tablet's own\nsum knows no clearance.",
         "properties": {
           "after_close": {
             "default": [],
@@ -13666,7 +13666,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.20.1"
+    "version": "0.21.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -31298,7 +31298,7 @@
                 }
               }
             },
-            "description": "The app is too old: update it. Since v0.20.1 (#472) also `upgrade_required` when the body has no `lines_go_to_order_id` (an app before v0.20) and the held merge's lines would go past `merged_into_order_id`, down a merge chain: only an updated app shows where they go. Nothing is approved."
+            "description": "The app is too old: update it. Since v0.21.1 (#472) also `upgrade_required` when the body has no `lines_go_to_order_id` (an app before v0.20) and the held merge's lines would go past `merged_into_order_id`, down a merge chain: only an updated app shows where they go. Nothing is approved."
           },
           "429": {
             "content": {

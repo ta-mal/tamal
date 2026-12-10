@@ -1,4 +1,4 @@
--- TM-472 (#472 point 1, contract v0.20.1): an app before v0.20 that clears a held merge whose lines
+-- TM-472 (#472 point 1, contract v0.21.1): an app before v0.20 that clears a held merge whose lines
 -- would go down a chain is told to update, not that the sale changed.
 --
 -- 20261211000000_pos_merge_chain_tickets.sql refused such a clear (no lines_go_to_order_id sent,

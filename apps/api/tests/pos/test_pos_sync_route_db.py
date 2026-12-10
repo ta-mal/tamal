@@ -6,12 +6,14 @@ snapshot; an order opened on device A appears in device B's next pull."""
 
 import datetime as dt
 from collections.abc import Iterator, Sequence
+from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 from push_rig import Rig
 from route_rig import (
     TODAY,
@@ -266,3 +268,53 @@ def test_after_a_push_a_first_of_day_pull_converges_with_a_fresh_snapshot(
         with psycopg.connect(db_url) as admin:
             admin.execute("set session_replication_role = replica")
             admin.execute("delete from public.menu_item_price where id = %s", (price_id,))
+
+
+def test_a_new_default_tax_rate_reaches_the_items_in_the_next_pull(
+    rig: Rig, api: TestClient, db_url: str
+) -> None:
+    """#470 item 4: the owner moves the restaurant to the border zone's 8 %. An item whose price
+    row has no rate of its own sells at the tenant's default, so the next pull must bring it at
+    0.08, or every new line of it would be held `price_changed` (#462)."""
+    token = give_token(rig, rig.device())
+    price_id = uuid4()
+    with psycopg.connect(db_url, autocommit=True) as admin:
+        saved = admin.execute(
+            "select settings from public.tenant where id = %s", (rig.tenant,)
+        ).fetchone()
+        assert saved is not None
+        start = admin.execute("select clock_timestamp()").fetchone()
+        assert start is not None
+        admin.execute(
+            """insert into public.menu_item_price (id, tenant_id, location_id, menu_item_id,
+                                                   price_gross, currency, tax_rate, effective_from)
+               values (%s, %s, %s, %s, 9900, 'MXN', null, %s)""",
+            (price_id, rig.tenant, rig.here, rig.item, TODAY),
+        )
+        try:
+            copy = DeviceCopy(snapshot(api, token, rig.here))
+            assert copy.catalog["menu_items"][rig.item].tax_rate == Decimal("0.16")
+            admin.execute(
+                """update public.tenant
+                   set settings = settings || '{"default_tax_rate": "0.08"}' where id = %s""",
+                (rig.tenant,),
+            )
+            copy.catch_up(api, token, rig.here)
+            assert copy.settings.default_tax_rate == Decimal("0.08")
+            assert copy.catalog["menu_items"][rig.item].tax_rate == Decimal("0.08")
+            copy.assert_converged(snapshot(api, token, rig.here))
+        finally:
+            admin.execute(
+                "update public.tenant set settings = %s where id = %s",
+                (Jsonb(saved[0]), rig.tenant),
+            )
+            admin.execute("set session_replication_role = replica")
+            admin.execute("delete from public.menu_item_price where id = %s", (price_id,))
+            # The two rate changes recorded settings and every item for each location: drop them,
+            # so no later check of the seed's sync log sees a settings row behind its head.
+            admin.execute(
+                """delete from public.sync_change where tenant_id = %s
+                   and entity_type in ('settings', 'menu_item') and at >= %s""",
+                (rig.tenant, start[0]),
+            )
+            admin.execute("set session_replication_role = origin")

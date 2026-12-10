@@ -4,7 +4,7 @@ A's lines count at the end of the chain, C, once a person clears A (they were ru
 whose lines went into C). The review row names where a clearance moves the lines now
 (`lines_go_to_order_id`), since the row's `merged_into_order_id` names only B; a clearance that
 sends it back is refused (409 `version_conflict`) when the lines would go elsewhere now. One that
-does not send it (an app before v0.20) is refused when the lines would go past B: since v0.20.1
+does not send it (an app before v0.20) is refused when the lines would go past B: since v0.21.1
 (#472) with 426 `upgrade_required`, since only an updated app can show where they go.
 """
 

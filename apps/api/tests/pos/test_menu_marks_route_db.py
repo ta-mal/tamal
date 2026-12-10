@@ -9,6 +9,7 @@ location sells (`403`); a cashier never (`403`); another field than the marks is
 nothing; an unknown item is `404`.
 """
 
+import logging
 from collections.abc import Iterator
 from typing import Any
 from uuid import UUID, uuid4
@@ -121,6 +122,11 @@ def test_the_owner_marks_the_fish_open_price(m: Menu) -> None:
     assert (item.id, item.open_price, item.price, item.version) == (m.fish, True, FISH_PRICE, 2)
     assert m.is_open(m.fish)
     assert m.audits(m.fish) == [(OWNER, marks(False, False), marks(True, False))]
+    request = m.qr.one(  # #470: the database writes the row, with the request's id
+        "select request_id from public.audit_log where entity_id = %s and action = %s",
+        (m.fish, "menu_item.marked"),
+    )
+    assert isinstance(request, str) and request
     assert m.pulled(m.fish) > before  # Centro's devices get it in their next pull
 
 
@@ -178,4 +184,27 @@ def test_an_unknown_item_or_location_is_not_found(m: Menu) -> None:
     assert error(m.patch(OWNER, uuid4(), {"open_price": True}))[:2] == (404, "not_found")
     elsewhere = m.patch(OWNER, m.fish, {"open_price": True, "location_id": str(uuid4())})
     assert error(elsewhere)[:2] == (404, "not_found")
-    assert not m.is_open(m.fish)
+    assert elsewhere.json()["error"]["message"] == "menu item not found"
+    assert not m.is_open(m.fish) and m.audits(m.fish) == []  # the change rolled back
+
+
+def test_the_permission_is_checked_before_the_location_asked(m: Menu) -> None:
+    """#470: Lupita may not mark the fish every location sells. A location she made up in the
+    body changes nothing about that: `403`, not a `404` that names the location."""
+    answer = m.patch(MANAGER, m.fish, {"open_price": True, "location_id": str(uuid4())})
+    assert error(answer) == (403, "forbidden", "No tienes permiso para hacer esto.")
+
+
+def test_a_refused_mark_is_logged_as_a_security_event(
+    m: Menu, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#470: ids only, never a name."""
+    cashier = m.qr.cashier()
+    with caplog.at_level(logging.WARNING, logger=menu.__name__):
+        assert m.patch(MANAGER, m.fish, {"open_price": True}).status_code == 403
+        assert m.patch(cashier, m.fish, {"open_price": True}).status_code == 403
+    refused = [r.getMessage() for r in caplog.records if "menu_item.mark_refused" in r.getMessage()]
+    assert len(refused) == 2
+    assert f"user={MANAGER}" in refused[0] and f"item={m.fish}" in refused[0]
+    assert f"user={cashier}" in refused[1] and "role=cashier" in refused[1]
+    assert all("Lupita" not in line for line in refused)

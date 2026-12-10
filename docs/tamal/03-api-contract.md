@@ -1,10 +1,13 @@
-# 03 - Tamal API contract (v0.20)
+# 03 - Tamal API contract (v0.21)
 
-Date: 2026-12-02. Status: **proposed, v0.20.1** (`API_VERSION` 0.20.1; v0.20.1, 2026-12-10, #472:
+Date: 2026-12-02. Status: **proposed, v0.21.1** (`API_VERSION` 0.21.1; v0.21.1, 2026-12-10, #472:
 a clear with no `lines_go_to_order_id` of a held merge whose lines would go down a chain is
 answered `426 upgrade_required`, not `409`, section 5.9; the server's shift report counts a
 cleared merge with no line of its own left as no ticket and no sale, like the day's sales,
-section 5.5; v0.20.0, 2026-12-10, #457:
+section 5.5; v0.21.0, 2026-12-10, #470: a
+new line of an item sold by weight under 1 g (`qty` below 0.001) raises `price_changed`, and a
+refused mark (`403`) or an unknown `location_id` is answered after the permission check, section 3
+and 5.1; v0.20.0, 2026-12-10, #457:
 a held merge's review row names where a clearance moves its lines
 (`SalesReviewItem.lines_go_to_order_id`), and a clear may send it back to be checked
 (`SalesReviewDecision.lines_go_to_order_id`), section 5.9; v0.19.0, 2026-12-10, #410:
@@ -181,7 +184,7 @@ tenant's row answers `404`, not `403`.
 | 402 | `plan_limit_reached` | The plan's photo captures for the month are used up |
 | 413 | `payload_too_large` | A push over 1 MiB (section 5.2) |
 | 422 | `validation_error` | The body does not match the contract |
-| 426 | `upgrade_required` | The app version is below `min_app_version`, or (since v0.20.1) a sales review clear that only an updated app can make (section 5.9). Never the answer to a push |
+| 426 | `upgrade_required` | The app version is below `min_app_version`, or (since v0.21.1) a sales review clear that only an updated app can make (section 5.9). Never the answer to a push |
 | 429 | `rate_limited` | Too many requests. Wait as long as `Retry-After` says |
 | 503 | `unavailable` | The server cannot answer now. Wait as long as `Retry-After` says |
 
@@ -290,9 +293,11 @@ session). It changes only `open_price` and `sold_by_weight`; a body that sets an
 location sells needs a scope over every location, so a manager of one location marks only that
 location's own items (`403` otherwise); another tenant's or an out-of-scope item is `404`; an old
 `version` is `409 version_conflict`. Each change writes one audit row (`menu_item.marked`, the marks
-before and after); the same values again write none. The answer is the item as a device at
-`location_id` sees it (the body's; else the item's own location; else the caller's first location
-with a price today), with `price` 0 when it has none there today.
+before and after; since v0.21 the database writes it with the change); the same values again write
+none. The answer is the item as a device at `location_id` sees it (the body's; else the item's own
+location; else the caller's first location with a price today), with `price` 0 when it has none
+there today. Since v0.21 the permissions are checked first: a `location_id` the caller cannot see
+is `404 not_found` ("menu item", as any out-of-scope row) only after them, and changes nothing.
 
 **Floor and stations**
 
@@ -797,7 +802,8 @@ does not make the other one go away. Exactly when each one is raised:
   order, the date the server works out), or there is no such price; or whose `qty` has a
   fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
   kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
-  centavos at a price above 0 is held); or whose `tax_rate` is not the menu's that date (since
+  centavos at a price above 0 is held; since v0.21, #470, so is a weight under 1 g, `qty` below
+  0.001, a typo such as 0.0001 for 1 kg); or whose `tax_rate` is not the menu's that date (since
   v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
   new default puts every menu item in the devices' next pull); or one of whose `modifiers` is off the catalog:
   another `price_delta` or `group_id` than the option's, an option the catalog does not have or
@@ -813,7 +819,8 @@ does not make the other one go away. Exactly when each one is raised:
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price
   only for open-price items. Proposed by the agent, not decided by ERMO: options and fractional
   quantities count, discounts are not price changes, a day with no menu price is held, the
-  sold-by-weight mark, archived options and the tax rate (#462), and `catalog.write` (owner,
+  sold-by-weight mark, archived options and the tax rate (#462), the 1 g minimum weight (#470),
+  and `catalog.write` (owner,
   admin, manager) sets the marks (on the real API since v0.18, section 3).
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
   time zone and its cutoff. The server's date is stored.
@@ -1014,7 +1021,7 @@ that took it:
    reopened and paid in another shift stays where it first ended, and the payment is listed
    there (rule 6). A payment that names no shift of the location (rule 5) is never the closing
    payment (#379). An order merged into another with no live line and no live payment is no
-   ticket (#337); since v0.20.1 (#472) the server's report also counts as no ticket and no sale
+   ticket (#337); since v0.21.1 (#472) the server's report also counts as no ticket and no sale
    a merged-away order a manager cleared with no line of its own left (they count in the other
    order, section 5.9), as the day's sales do: its payments stay in the money (rule 3) and in
    `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it.
@@ -1538,7 +1545,7 @@ order's sale counts; null means the lines stay in this order. Send it back with 
 (`{"change_seq": n, "lines_go_to_order_id": "<uuid or null>"}`): if the lines would now go
 elsewhere, the answer is `409 version_conflict` and nothing is approved. An app that does not
 send it showed only `merged_into_order_id`, so its clear is refused when the lines would go to
-another order than that one (down a chain): since v0.20.1 (#472) with `426 upgrade_required`
+another order than that one (down a chain): since v0.21.1 (#472) with `426 upgrade_required`
 ("Para aprobar esta venta hay que actualizar la app.", proposed words), since reloading would
 show the same row and get the same answer. Nothing is approved. Once cleared, the order counts no ticket and
 no guests (its lines count in the other order), while its payments still count in the payment

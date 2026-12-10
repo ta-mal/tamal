@@ -172,9 +172,9 @@ select results_eq(
   'an archived option is read with its price and says it is archived');
 
 -- Who may run what -----------------------------------------------------------------------------------
-select ok(has_function_privilege('authenticated', 'app.set_menu_item_marks(uuid, boolean, boolean, int)', 'execute')
-          and not has_function_privilege('anon', 'app.set_menu_item_marks(uuid, boolean, boolean, int)', 'execute')
-          and not has_function_privilege('service_role', 'app.set_menu_item_marks(uuid, boolean, boolean, int)', 'execute'),
+select ok(has_function_privilege('authenticated', 'app.set_menu_item_marks(uuid, boolean, boolean, int, text)', 'execute')
+          and not has_function_privilege('anon', 'app.set_menu_item_marks(uuid, boolean, boolean, int, text)', 'execute')
+          and not has_function_privilege('service_role', 'app.set_menu_item_marks(uuid, boolean, boolean, int, text)', 'execute'),
           'only an account sets the marks, through its own function');
 select ok(not has_column_privilege('authenticated', 'public.menu_item', 'open_price', 'update')
           and not has_column_privilege('authenticated', 'public.menu_item', 'sold_by_weight', 'update'),
