@@ -112,8 +112,11 @@ def main(argv: Sequence[str] | None = None, *, inviter: Inviter | None = None) -
         return EXIT_USAGE
     try:
         summary = run(args, spec, inviter or SupabaseInviter())
-    except (OnboardingError, InviteError) as e:
+    except OnboardingError as e:
         print(f"refused, nothing saved: {e}", file=sys.stderr)
+        return EXIT_REFUSED
+    except InviteError as e:  # the database is rolled back, but invitations already sent stay
+        print(f"invitation failed, database changes rolled back: {e}", file=sys.stderr)
         return EXIT_REFUSED
     except psycopg.Error as e:
         reason = e.diag.message_primary or (str(e).splitlines() or [type(e).__name__])[0]

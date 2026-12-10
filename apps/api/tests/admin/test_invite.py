@@ -44,13 +44,13 @@ def test_the_cli_hands_its_inviter_to_the_run(
     def run(args: object, spec: object, inviter: object) -> Summary:
         seen.append(inviter)
         change = Change("tenant", "Taquería La Prueba", "created", uuid4())
-        return Summary(uuid4(), uuid4(), "Taquería La Prueba", (change,), ("Ana: invitado",), 1)
+        return Summary(uuid4(), uuid4(), "Taquería La Prueba", (change,), ("Ana: invited",), 1)
 
     monkeypatch.setattr(cli, "run", run)
     fake = FakeInviter()
     assert cli.main([spec_path, *ARGV], inviter=fake) == 0
     assert seen == [fake]
-    assert "Ana: invitado" in capsys.readouterr().out
+    assert "Ana: invited" in capsys.readouterr().out
 
 
 def test_a_failed_invitation_exits_1_saying_nothing_was_saved(
@@ -62,7 +62,7 @@ def test_a_failed_invitation_exits_1_saying_nothing_was_saved(
     monkeypatch.setattr(cli, "run", run)
     assert cli.main([spec_path, *ARGV], inviter=FakeInviter()) == 1
     err = capsys.readouterr().err
-    assert "nothing saved" in err and "HTTP 422" in err and "ana@example.com" not in err
+    assert "rolled back" in err and "HTTP 422" in err and "ana@example.com" not in err
 
 
 def test_the_real_inviter_names_the_missing_variables(monkeypatch: pytest.MonkeyPatch) -> None:

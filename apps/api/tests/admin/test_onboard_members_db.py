@@ -22,13 +22,15 @@ from tamal_contracts.identity import TenantSettings
 pytestmark = pytest.mark.db
 
 OPERATOR = "test-operator"
+TAG = uuid4().hex[:12]  # names and emails of this run: nothing here can meet another test's
+ROSA, BETO = f"rosa-{TAG}@example.com", f"beto-{TAG}@example.com"
 SPEC: dict[str, Any] = {
-    "tenant": {"name": "Taquería TM-152"},
+    "tenant": {"name": f"Taquería TM-152 {TAG}"},
     "locations": [{"name": "Centro", "closed_days": []}],
     "users": [
-        {"name": "Rosa", "email": "rosa152@example.com", "role": "owner"},
-        {"name": "Beto", "email": "beto152@example.com", "role": "manager", "locations": "all"},
-        {"name": "Ana", "phone": "+525500000152", "role": "admin"},
+        {"name": "Rosa", "email": ROSA, "role": "owner"},
+        {"name": "Beto", "email": BETO, "role": "manager", "locations": "all"},
+        {"name": "Ana", "phone": "+5255" + str(int(TAG, 16))[:8].zfill(8), "role": "admin"},
     ],
 }
 
@@ -75,7 +77,7 @@ def test_one_command_makes_the_tenant_its_settings_and_the_invitations(
 ) -> None:
     auth = FakeAuth()
     s = onboard(conn, make(), operator=OPERATOR, inviter=auth)
-    assert auth.invited == ["rosa152@example.com", "beto152@example.com"], "owner and manager only"
+    assert auth.invited == [ROSA, BETO], "owner and manager only"
     settings = one(conn, "select settings from public.tenant where id = %s", s.tenant_id)
     parsed = TenantSettings.model_validate({**settings, "version": 1})
     assert str(parsed.default_tax_rate) == "0.16" and str(parsed.card_fee_pct) == "3.5"
@@ -89,8 +91,8 @@ def test_one_command_makes_the_tenant_its_settings_and_the_invitations(
         ).fetchall()
     )
     assert saved == {
-        "Rosa": auth.ids["rosa152@example.com"],
-        "Beto": auth.ids["beto152@example.com"],
+        "Rosa": auth.ids[ROSA],
+        "Beto": auth.ids[BETO],
         "Ana": None,
     }
     assert one(conn, "select count(*) from public.location where tenant_id = %s", s.tenant_id) == 1
@@ -98,11 +100,13 @@ def test_one_command_makes_the_tenant_its_settings_and_the_invitations(
 
 def test_a_border_tax_zone_sets_the_iva_to_8_percent(conn: psycopg.Connection[Any]) -> None:
     s = onboard(
-        conn, make(tenant={"name": "Frontera TM-152", "tax_zone": "border"}), operator=OPERATOR
+        conn,
+        make(tenant={"name": f"Frontera TM-152 {TAG}", "tax_zone": "border"}),
+        operator=OPERATOR,
     )
     q = "select settings ->> 'default_tax_rate' from public.tenant where id = %s"
     assert one(conn, q, s.tenant_id) == "0.08"
-    general = onboard(conn, make(tenant={"name": "General TM-152"}), operator=OPERATOR)
+    general = onboard(conn, make(tenant={"name": f"General TM-152 {TAG}"}), operator=OPERATOR)
     assert one(conn, q, general.tenant_id) == "0.16"
 
 
@@ -121,7 +125,7 @@ def test_a_rerun_creates_updates_and_invites_nothing_and_keeps_the_settings(
     assert {c.action for c in second.changes} == {"unchanged"}, "0 created, 0 updated"
     assert len(auth.invited) == 2, "no new invitation"
     assert second.audit_rows == 0
-    assert any("Rosa" in n and "ya invitado" in n for n in second.notes)
+    assert any("Rosa" in n and "already invited" in n for n in second.notes)
     q = (
         "select settings ->> 'card_fee_pct', settings ->> 'default_tax_rate'"
         " from public.tenant where id = %s"
@@ -138,11 +142,11 @@ def test_a_user_without_a_phone_has_no_whatsapp_and_is_found_by_email_on_a_rerun
         " where u.name = %s"
     )
     assert one(conn, whatsapp, "Rosa") == 0 and one(conn, whatsapp, "Ana") == 1
-    count = "select count(*) from public.app_user where email like '%%152@example.com'"
-    users = one(conn, count)
+    count = "select count(*) from public.app_user where email = any(%s)"
+    users = one(conn, count, [ROSA, BETO])
     again = onboard(conn, rerun(first), operator=OPERATOR, inviter=FakeAuth())
     assert {c.action for c in again.changes} == {"unchanged"}
-    assert one(conn, count) == users == 2
+    assert one(conn, count, [ROSA, BETO]) == users == 2
 
 
 def test_a_dry_run_invites_nobody_and_a_member_with_an_account_is_not_invited_again(
@@ -150,18 +154,13 @@ def test_a_dry_run_invites_nobody_and_a_member_with_an_account_is_not_invited_ag
 ) -> None:
     first = onboard(conn, make(), operator=OPERATOR)  # no inviter: a dry run
     assert any("would be invited" in n for n in first.notes)
-    assert (
-        one(conn, "select count(*) from public.app_user where email = 'rosa152@example.com'") == 1
-    )
-    assert (
-        one(conn, "select auth_user_id from public.app_user where email = 'rosa152@example.com'")
-        is None
-    )
+    assert one(conn, "select count(*) from public.app_user where email = %s", ROSA) == 1
+    assert one(conn, "select auth_user_id from public.app_user where email = %s", ROSA) is None
     known = uuid4()  # an account the member already has: set by an earlier invitation, not by email
     conn.execute("update public.app_user set auth_user_id = %s where name = 'Rosa'", (known,))
     auth = FakeAuth()
     onboard(conn, rerun(first), operator=OPERATOR, inviter=auth)
-    assert auth.invited == ["beto152@example.com"], "Rosa already has her account"
+    assert auth.invited == [BETO], "Rosa already has her account"
     q = "select auth_user_id from public.app_user where name = 'Rosa'"
     assert one(conn, q) == known
 
@@ -175,9 +174,9 @@ def test_a_failed_invitation_raises_and_the_cli_saves_nothing(
     name = f"Taquería Fallida {uuid4()}"
     path = tmp_path / "spec.json"
     path.write_text(json.dumps({**SPEC, "tenant": {"name": name}}))
-    auth = FakeAuth(fail_on="beto152@example.com")
+    auth = FakeAuth(fail_on=BETO)
     assert cli.main([str(path), "--operator", OPERATOR, "--db-url", url], inviter=auth) == 1
-    assert "nothing saved" in capsys.readouterr().err
+    assert "rolled back" in capsys.readouterr().err
     with psycopg.connect(url) as c:
         assert one(c, "select count(*) from public.tenant where name = %s", name) == 0
 

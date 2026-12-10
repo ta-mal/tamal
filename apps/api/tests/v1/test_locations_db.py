@@ -1,8 +1,7 @@
 """TM-152 done-when, against the local database: `GET/POST/PATCH /v1/locations`.
 
-Runs in a tenant of its own (an owner, an admin and a manager). The audit rows the writes leave
-cannot be deleted (audit_log is append-only), so the tenant stays behind; a `supabase db reset`
-clears it.
+Runs in two tenants of its own (an owner, an admin and a manager in one), removed afterwards:
+the audit rows go too, with triggers off (`session_replication_role = replica`, as menu_rig does).
 """
 
 import os
@@ -28,7 +27,9 @@ NEW = {"name": "Sucursal Nueva", "timezone": "America/Mexico_City", "address": "
 
 class Rig:
     def __init__(self, admin: Conn) -> None:
-        self.tenant, self.base, self.theirs = uuid4(), uuid4(), uuid4()
+        self.admin = admin
+        self.tenant, self.base, self.theirs, self.other = uuid4(), uuid4(), uuid4(), uuid4()
+        self.users: list[UUID] = []
         self.auth = {role: uuid4() for role in ("owner", "admin", "manager")}
         admin.execute(
             "insert into public.tenant (id, name) values (%s, %s)",
@@ -41,6 +42,7 @@ class Rig:
         )
         for role, auth_id in self.auth.items():
             user = uuid4()
+            self.users.append(user)
             admin.execute(
                 "insert into public.app_user (id, name, auth_user_id) values (%s, %s, %s)",
                 (user, f"Prueba {role}", auth_id),
@@ -51,13 +53,24 @@ class Rig:
                 " all_locations) values (%s, %s, %s, %s, %s)",
                 (self.tenant, user, role, *scope),
             )
-        other = uuid4()  # another tenant's location
-        admin.execute("insert into public.tenant (id, name) values (%s, 'TM-152 ajena')", (other,))
+        other = self.other  # another tenant's location
+        admin.execute(
+            "insert into public.tenant (id, name) values (%s, %s)", (other, f"TM-152 {other}")
+        )
         admin.execute(
             "insert into public.location (id, tenant_id, name, timezone)"
             " values (%s, %s, 'Lejos', %s)",
             (self.theirs, other, "America/Mexico_City"),
         )
+
+    def cleanup(self) -> None:
+        a, tenants = self.admin, [self.tenant, self.other]
+        a.execute("set session_replication_role = replica")
+        for table in ("audit_log", "sync_change", "api_idempotency_key", "membership", "location"):
+            a.execute(f"delete from public.{table} where tenant_id = any(%s)", (tenants,))
+        a.execute("delete from public.app_user where id = any(%s)", (self.users,))
+        a.execute("delete from public.tenant where id = any(%s)", (tenants,))
+        a.execute("set session_replication_role = origin")
 
     def as_(self, role: str) -> dict[str, str]:
         return {"Authorization": f"Bearer {token(self.auth[role])}"}
@@ -73,8 +86,12 @@ def admin() -> Iterator[Conn]:
 
 
 @pytest.fixture
-def rig(admin: Conn) -> Rig:
-    return Rig(admin)
+def rig(admin: Conn) -> Iterator[Rig]:
+    made = Rig(admin)
+    try:
+        yield made
+    finally:
+        made.cleanup()
 
 
 @pytest.fixture

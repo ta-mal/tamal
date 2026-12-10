@@ -47,7 +47,7 @@ import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from mermia_api.admin.invite import Inviter
+from mermia_api.admin.invite import InviteError, Inviter
 from mermia_api.admin.spec import (
     DEFAULT_TIMEZONE,
     INVITED_ROLES,
@@ -451,12 +451,21 @@ def _invite(
     ).fetchone()
     assert row is not None
     if row[0] is not None:  # shortcut: whether they accepted needs another call to Auth
-        notes.append(f"{user.name}: ya invitado")
+        notes.append(f"{user.name}: already invited")
         return
     if inviter is None:
         notes.append(f"{user.name}: would be invited (dry run)")
         return
-    auth_id = inviter.invite(user.email)
+    try:
+        auth_id = inviter.invite(user.email)
+    except InviteError as e:
+        sent = [c.label for c in changes if c.entity == "invite"]
+        if not sent:
+            raise
+        raise InviteError(
+            f"{e}. Already invited in this run (by name; delete those accounts in Supabase Auth"
+            f" before rerunning): {', '.join(sent)}"
+        ) from None
     conn.execute("update public.app_user set auth_user_id = %s where id = %s", (auth_id, user_id))
     changes.append(
         Change(
@@ -464,12 +473,12 @@ def _invite(
             user.name,
             "updated",
             user_id,
-            "invitado, sin aceptar",
+            "invited, not yet accepted",
             before={"invited": False},
             after={"invited": True},
         )
     )
-    notes.append(f"{user.name}: invitado, sin aceptar")
+    notes.append(f"{user.name}: invited, not yet accepted")
 
 
 def _redact(values: Mapping[str, Any], *, mark: bool = True) -> dict[str, Any]:

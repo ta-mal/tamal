@@ -174,7 +174,7 @@ def create_location(
         values = body.model_dump(mode="json")
         row = _write(
             lambda: s.conn.execute(
-                "select id from app.api_create_location(%s)", (Jsonb(values),)
+                "select app.api_create_location(%s)", (Jsonb(values),)
             ).fetchone()
         )
         audit(s, "location.created", "location", row[0], None, values)

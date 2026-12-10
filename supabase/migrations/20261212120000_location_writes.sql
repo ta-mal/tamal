@@ -26,7 +26,8 @@ begin
 end
 $$;
 
-create function app.settings_writer(out tenant_id uuid)
+-- Returns the claims' tenant (a plain uuid: a function with one OUT parameter is not a record).
+create function app.settings_writer() returns uuid
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
@@ -41,18 +42,15 @@ begin
                    and 'settings.manage' = any (app.role_permissions(m.role::text))) then
     raise exception 'user % may not change settings', c.user_id using errcode = '42501';
   end if;
-  tenant_id := c.tenant_id;
+  return c.tenant_id;
 end
 $$;
 
-create function app.api_create_location(p_values jsonb, out id uuid)
+create function app.api_create_location(p_values jsonb) returns uuid
 language plpgsql security definer set search_path = ''
 as $$
-declare
-  w record;
 begin
-  w := app.settings_writer();
-  id := app.insert_location(w.tenant_id, p_values);
+  return app.insert_location(app.settings_writer(), p_values);
 end
 $$;
 
@@ -65,12 +63,12 @@ create function app.api_update_location(
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  w record;
+  w uuid;
   loc public.location;
 begin
   w := app.settings_writer();
   select * into loc from public.location l
-  where l.tenant_id = w.tenant_id and l.id = p_id and app.can_see_location(l.id)
+  where l.tenant_id = w and l.id = p_id and app.can_see_location(l.id)
   for no key update;
   if not found then
     raise exception 'location % not found', p_id using errcode = 'P0002';
@@ -83,10 +81,11 @@ begin
   old_values := jsonb_build_object(
     'name', loc.name, 'timezone', loc.timezone, 'address', loc.address,
     'business_day_cutoff', loc.business_day_cutoff, 'closed_weekdays', to_jsonb(loc.closed_weekdays),
-    'receipt', loc.receipt);
+    'receipt', jsonb_strip_nulls(loc.receipt));  -- {} and all-null mean the same
   new_values := old_values || coalesce((
     select jsonb_object_agg(e.key, e.value) from jsonb_each(p_changes) e
     where e.key in ('name', 'timezone', 'address', 'business_day_cutoff', 'closed_weekdays', 'receipt')), '{}');
+  new_values := jsonb_set(new_values, '{receipt}', jsonb_strip_nulls(new_values -> 'receipt'));
   if new_values = old_values then
     outcome := 'unchanged';
     return;
