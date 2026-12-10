@@ -139,6 +139,16 @@ def test_an_order_that_never_ended_has_no_history() -> None:
     assert order.id not in state.end_history
 
 
+def test_an_order_that_had_an_end_before_the_mock_stored_it_gets_no_receipt() -> None:
+    """As the trigger: `old.closed_at` set with no end receipt keeps it without one (an order
+    ended before #466), so a later push of it adds neither a receipt nor a history."""
+    state = PosState()
+    ended = _closed_by_field(demo.at(17, 0), [])
+    state.orders[ended.id] = (state._next(), ended)  # stored before the mock kept receipts
+    _push(state, demo.at(17, 5), orders=[ended.model_copy(update={"closed_at": demo.at(16, 0)})])
+    assert ended.id not in state.ends_received and ended.id not in state.end_history
+
+
 def test_a_33rd_change_empties_the_history_for_good() -> None:
     """As the trigger: past 32 entries the history is emptied, and the order is read as now."""
     state = PosState()
