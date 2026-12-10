@@ -234,6 +234,7 @@ def pair_device(body: i.PairRequest, request: Request) -> i.PairResponse:
     **perm(P.devices_manage),
 )
 def rename_device(id: UUID, body: i.DeviceUpdate) -> i.Device:
+    # TODO: #513 the real route in apps/api.
     return DEVICES.rename(id, body.name)
 
 
