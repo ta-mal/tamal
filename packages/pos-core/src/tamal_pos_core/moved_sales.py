@@ -1,0 +1,106 @@
+"""The sales that changed shift after a shift's count (contract 03 section 5.5 rule 8, since
+v0.17, #383 cases 2 and 3; ERMO's decision of 2026-12-10, "Show a moved line").
+
+A sale is decided by the documents (`tamal_pos_core.sale_shift`), and documents reach the server
+in any order. Three kinds of fact can move a sale after the shift it counted in was counted:
+
+- a payment from a tablet that was offline: the order had none, so it went to the shift open
+  where it ended (rule 2), and the payment now decides (rule 1);
+- a shift the server did not have: a payment into it read as a stray (rule 5), and decides once
+  the shift arrives;
+- an end event from a tablet whose clock is behind: it becomes the order's first end (rule 0),
+  so another shift may be open then, or another payment the closing one.
+
+The sale moves to the shift the rules give, and the counted shift's report lists it: what the
+server had when it stored the shift's close, against what it has now. `Receipts` says when the
+server first stored each fact, by its own clock; only the server and the mock have it, so a
+tablet's own sum lists no move (nothing reached it after the count).
+"""
+
+import datetime as dt
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from uuid import UUID
+
+from tamal_contracts.pos import MovedSale, Order, OrderStatus, Shift
+from tamal_pos_core.sale_shift import ENDS, first_end, sale_shift_id
+
+
+@dataclass(frozen=True, slots=True)
+class Receipts:
+    """When the server first stored each fact, by its own clock (one clock for all of them:
+    the database's for the server, the mock's own). One map per kind, by id: a device picks
+    the ids, so a payment may carry a shift's id. A fact not in its map is taken as stored from
+    the start, before any count."""
+
+    payments: Mapping[UUID, dt.datetime]
+    events: Mapping[UUID, dt.datetime]
+    """Order events."""
+    shifts: Mapping[UUID, dt.datetime]
+    """Shifts: when their row was first stored (their opening, or a shift stored closed)."""
+    closes: Mapping[UUID, dt.datetime]
+    """When the server first stored each shift's close, by shift id. A closed shift not in it
+    lists no move: when it was counted is not known."""
+
+
+def _known(stored: Mapping[UUID, dt.datetime], fact: UUID, count: dt.datetime) -> bool:
+    when = stored.get(fact)
+    return when is None or when <= count
+
+
+def _as_counted(order: Order, receipts: Receipts, count: dt.datetime) -> Order | None:
+    """The order as the server had it at `count`: its events and payments stored by then.
+    None: no end of it was stored by then (it was in no shift's sale), or it never had an end
+    event (its end is only `closed_at` or `cancelled_at`, which say nothing of when the server
+    got them)."""
+    events = [e for e in order.events if _known(receipts.events, e.id, count)]
+    if not any(e.kind in ENDS for e in events):
+        return None
+    payments = [pay for pay in order.payments if _known(receipts.payments, pay.id, count)]
+    return order.model_copy(update={"events": events, "payments": payments})
+
+
+def moved_sales(
+    shift: Shift, orders: Iterable[Order], shifts: Mapping[UUID, Shift], receipts: Receipts
+) -> list[MovedSale]:
+    """The sales of `orders` that left `shift` or came into it after the server stored its
+    close: the sale at the count (the order and the shifts as the server had them then,
+    `_as_counted`; in no shift when the server had no end of it then, or it ended where no
+    shift was open) is not the sale now, and one of the two is `shift`. An order that ended
+    after the close and arrived after the count is left to `after_close`. By when the order first
+    ended, then its id. `shifts` are the location's shifts the caller holds, `shift` among
+    them. Empty for an open shift, or one whose close has no receipt.
+
+    A shift's close is taken as it is now (when another shift closed decides rule 2 too): a
+    close stored after the count that changes which shift was open where an order ended is not
+    listed (contract section 8)."""
+    count = receipts.closes.get(shift.id)
+    if shift.close is None or count is None:
+        return []
+    closed = shift.close.at
+    then = [s for s in shifts.values() if s.id == shift.id or _known(receipts.shifts, s.id, count)]
+    found: list[tuple[dt.datetime, UUID, MovedSale]] = []
+    for order in orders:
+        ended = first_end(order)
+        # TODO: #466 an end known only by `closed_at`/`cancelled_at` can give a false or missing row
+        if ended is None or not any(e.kind in ENDS for e in order.events):
+            continue  # its end is only `closed_at` or `cancelled_at`: no receipt time
+        counted = _as_counted(order, receipts, count)
+        if counted is not None:
+            before = sale_shift_id(counted, then)
+        elif ended[0] > closed:
+            continue  # stored after the count and ended after the close: `after_close` has it
+        else:
+            before = None  # ended by the close but stored after the count: in no report then
+        now = sale_shift_id(order, shifts.values())
+        if before == now or shift.id not in (before, now):
+            continue
+        other = now if before == shift.id else before
+        cashier = shifts[other].opened_by if other is not None and other in shifts else None
+        row = MovedSale(
+            order_id=order.id, folio=order.folio,
+            amount=order.totals.total if order.status is OrderStatus.closed else 0,
+            from_shift_id=before, to_shift_id=now, other_cashier_id=cashier,
+        )  # fmt: skip
+        found.append((ended[0], order.id, row))
+    return [row for _, _, row in sorted(found, key=lambda f: (f[0], f[1]))]

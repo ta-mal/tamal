@@ -5009,6 +5009,76 @@
         "title": "ModifierOptionInput",
         "type": "object"
       },
+      "MovedSale": {
+        "additionalProperties": false,
+        "description": "A sale that changed shift after a shift's count (since v0.17, #383): something the server\nreceived after it stored the shift's close (a payment from a tablet that was offline, a shift\nit did not have yet, or an end from a tablet whose clock is behind) moved it, by the rules of\ncontract 03 section 5.5. A sale counts in one shift only; this row says where it went, or\nwhere it came from. No money moves: its payments stay in the drawers that took them.",
+        "properties": {
+          "amount": {
+            "description": "The sale: the order's `totals.total` when it is closed, else 0 (cancelled or reopened).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "folio": {
+            "title": "Folio",
+            "type": "string"
+          },
+          "from_shift_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The shift the sale counted in when the server stored this shift's close: this shift, for a sale that left it. Null: it was in no shift's sale then (it ended where no shift was open and a payment into this shift came later, or the server had no end of it yet: an offline tablet's sale, ended by the close, pushed after it).",
+            "title": "From Shift Id"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "other_cashier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who opened the other shift (`to_shift_id` for a sale that left, `from_shift_id` for one that came in); `staff_names` has the name when the server knows the person. Null: there is no other shift.",
+            "title": "Other Cashier Id"
+          },
+          "to_shift_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The shift it counts in now: this shift, for a sale that came in. Null: in no shift's sale now.",
+            "title": "To Shift Id"
+          }
+        },
+        "required": [
+          "order_id",
+          "folio",
+          "amount",
+          "from_shift_id",
+          "to_shift_id"
+        ],
+        "title": "MovedSale",
+        "type": "object"
+      },
       "MovementKind": {
         "enum": [
           "opening_balance",
@@ -10674,6 +10744,23 @@
             "title": "Location Name",
             "type": "string"
           },
+          "moved_sales": {
+            "default": [],
+            "description": "Since v0.17 (#383): of a closed shift, the sales that changed shift after the server stored its close, by when the order first ended: one that counted here and now counts in another shift (`to_shift_id`), and one that counted in another shift and now counts here (`from_shift_id`). The numbers above count each sale where it is now; no money moved. Empty while the shift is open, and in a tablet's own sum (it knows nothing received after the count). At most 50, the biggest `amount`, then the earliest; `moved_sales_omitted` counts the rest.",
+            "items": {
+              "$ref": "#/components/schemas/MovedSale"
+            },
+            "maxItems": 50,
+            "title": "Moved Sales",
+            "type": "array"
+          },
+          "moved_sales_omitted": {
+            "default": 0,
+            "description": "Since v0.17 (#383): how many moved sales beyond the 50 listed are left out of `moved_sales`.",
+            "minimum": 0.0,
+            "title": "Moved Sales Omitted",
+            "type": "integer"
+          },
           "net_sales": {
             "description": "With IVA, after discounts, without tips.",
             "maximum": 9007199254740991.0,
@@ -10742,7 +10829,7 @@
               "minLength": 1,
               "type": "string"
             },
-            "description": "The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement. An id the server does not know is left out.",
+            "description": "The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement, and (since v0.17) each `moved_sales` row's `other_cashier_id`. An id the server does not know is left out.",
             "propertyNames": {
               "format": "uuid"
             },
@@ -13529,7 +13616,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.16.0"
+    "version": "0.17.0"
   },
   "openapi": "3.1.0",
   "paths": {

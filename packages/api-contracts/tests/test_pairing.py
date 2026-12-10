@@ -166,7 +166,13 @@ def test_the_contract_is_v0_15() -> None:
 def test_the_contract_is_v0_16() -> None:
     """v0.16 (#310): a line charged at another price than the menu's raises `price_changed`,
     which holds the sale (`HoldCause.price_changed`); a menu item can be `open_price`."""
-    assert API_VERSION == "0.16.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 16, 0)
+
+
+def test_the_contract_is_v0_17() -> None:
+    """v0.17 (#383): a closed shift's report lists the sales that moved after its count
+    (`ShiftReport.moved_sales`)."""
+    assert API_VERSION == "0.17.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
