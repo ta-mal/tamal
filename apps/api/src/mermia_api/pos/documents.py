@@ -75,7 +75,7 @@ select i.id, i.name, i.short_name, i.category_id, i.kind::text, pr.price_gross,
              join public.modifier_group g on g.tenant_id = mg.tenant_id and g.id = mg.group_id
              where mg.tenant_id = i.tenant_id and mg.menu_item_id = i.id and g.is_active
              order by mg.sort_order, g.id),
-       i.open_price
+       i.open_price, i.sold_by_weight
 from {_IDS}
 join public.menu_item i on i.tenant_id = %(tenant)s and i.id = x.id
 join public.tenant t on t.id = i.tenant_id
@@ -120,6 +120,7 @@ def menu_items(
             price=price(r[5]), tax_rate=r[6], station_id=r[7],
             sku=r[8], sort_order=r[9], is_active=r[10], is_available=r[11], has_recipe=r[12],
             version=r[13], modifier_group_ids=list(r[14]), open_price=r[15],
+            sold_by_weight=r[16],
         )
         for r in rows
     ]  # fmt: skip

@@ -2,10 +2,11 @@
 
 ERMO's decision of 2026-12-10 ("Flag any change", docs/decisions/pos-sync.md): a line charged at
 another price than the menu's holds the sale for review (`price_changed`), unless its item is
-marked "open price". The menu price is the one in effect at the device's location on the order's
-business date, read as the snapshot reads it (`app.pos_push_menu_prices`, with the modifier groups
-the item offers); an option's is its catalog `price_delta` and group
-(`app.pos_push_option_prices`). Runs as the backend, in the push's transaction.
+marked "open price"; an item marked "sold by weight" (#462) may have any quantity. The menu price
+is the one in effect at the device's location on the order's business date, read as the snapshot
+reads it (`app.pos_push_menu_prices`, with the modifier groups the item offers); an option's is its
+catalog `price_delta` and group (`app.pos_push_option_prices`). Runs as the backend, in the push's
+transaction.
 """
 
 import datetime as dt
@@ -50,18 +51,21 @@ def load(
     )
     prices: dict[tuple[UUID, dt.date], int | None] = {}
     open_price: set[UUID] = set()
+    by_weight: set[UUID] = set()
     item_groups: dict[UUID, frozenset[UUID]] = {}
     if items:
         rows = conn.execute(
-            "select item_id, on_day, is_open, price_gross, group_ids"
+            "select item_id, on_day, is_open, price_gross, group_ids, is_by_weight"
             " from app.pos_push_menu_prices(%s, %s, %s)",
             (device_id, items, sorted(days_of(pushed, stored, business_date_of))),
         ).fetchall()
-        for item_id, day, is_open, price, groups in rows:
+        for item_id, day, is_open, price, groups, is_by_weight in rows:
             prices[(item_id, day)] = price
             item_groups[item_id] = frozenset(groups)
             if is_open:
                 open_price.add(item_id)
+            if is_by_weight:
+                by_weight.add(item_id)
     deltas: dict[UUID, int] = {}
     option_groups: dict[UUID, UUID] = {}
     group_max: dict[UUID, int] = {}
@@ -78,6 +82,7 @@ def load(
     return MenuPrices(
         price_on=lambda item, day: prices.get((item, day)),
         open_price=frozenset(open_price),
+        by_weight=frozenset(by_weight),
         option_deltas=deltas,
         option_groups=option_groups,
         group_max=group_max,

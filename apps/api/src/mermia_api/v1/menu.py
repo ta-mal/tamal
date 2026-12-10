@@ -1,9 +1,9 @@
-"""#462: the back office changes a menu item's price-check mark (docs/tamal/03-api-contract.md,
+"""#462: the back office changes a menu item's price-check marks (docs/tamal/03-api-contract.md,
 the menu routes and section 5.1 `price_changed`; the mock is apps/mock-api `routes_core.py`).
 
 - `PATCH /v1/menu/items/{id}` takes the contract's `MenuItemUpdate` and answers `MenuItem`, as
-  the mock does. For now it changes only `open_price`: a body that sets any other field (but
-  `version` and `location_id`) answers `422 validation_error` and changes nothing.
+  the mock does. For now it changes only `open_price` and `sold_by_weight`: a body that sets any
+  other field (but `version` and `location_id`) answers `422 validation_error` and changes nothing.
   TODO: #463 the rest of the menu write route (name, price, category and the other fields).
 - Account session only, with `catalog.write` (owner, admin, manager): `app.set_menu_item_marks`
   checks the membership, the item's tenant and location, and refuses a manager whose locations do
@@ -36,11 +36,13 @@ from .writes import audit
 router = APIRouter()
 
 TAG = "Menu"
-MARKS = ("open_price",)
+MARKS = ("open_price", "sold_by_weight")
 """The fields this route changes today."""
 _ALSO_TAKEN = frozenset({"version", "location_id"})
 
-ONLY_MARKS_ES = "Por ahora aquí solo se cambia si el platillo tiene precio abierto."
+ONLY_MARKS_ES = (
+    "Por ahora aquí solo se cambia si el platillo tiene precio abierto o se vende por peso."
+)
 CHANGED_ES = "Este platillo cambió desde que lo viste. Revísalo otra vez."
 
 # The location the answer is read at, as the account (row-level security keeps it to the caller's
@@ -65,7 +67,7 @@ def _only_marks(body: c.MenuItemUpdate) -> None:
         raise ApiError(
             422,
             ErrorCode.validation_error,
-            "Only open_price can be changed through this route for now.",
+            "Only open_price and sold_by_weight can be changed through this route for now.",
             ONLY_MARKS_ES,
             details=[ErrorDetail(field=f, message="not changed here yet") for f in others],
         )
@@ -103,15 +105,16 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate, s: UserSession) -> c.Menu
     location = _answer_location(s, id, body.location_id)
     try:
         row: Any = s.conn.execute(
-            """select outcome, was_open_price, open_price, version
-               from app.set_menu_item_marks(%s, %s, %s)""",
-            (id, body.open_price, body.version),
+            """select outcome, was_open_price, was_sold_by_weight, open_price, sold_by_weight,
+                      version
+               from app.set_menu_item_marks(%s, %s, %s, %s)""",
+            (id, body.open_price, body.sold_by_weight, body.version),
         ).fetchone()
     except psycopg.errors.InsufficientPrivilege:
         raise forbidden() from None
     except psycopg.errors.NoDataFound:
         raise not_found("menu item") from None
-    outcome, was_open, is_open, version = row
+    outcome, was_open, was_weighed, is_open, is_weighed, version = row
     if outcome == "stale":
         raise ApiError(
             409,
@@ -125,8 +128,8 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate, s: UserSession) -> c.Menu
             "menu_item.marked",
             "menu_item",
             id,
-            before={"open_price": was_open},
-            after={"open_price": is_open},
+            before={"open_price": was_open, "sold_by_weight": was_weighed},
+            after={"open_price": is_open, "sold_by_weight": is_weighed},
         )
     (item,) = menu_items(s.conn, s.caller.tenant_id, location, [id], unpriced=0)
     return item

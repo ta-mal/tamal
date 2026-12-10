@@ -10,8 +10,8 @@ replaced ones too: an honest tablet rings every line at the menu's price.
 A line is off the menu (each rule but the first is proposed by ERMO's agent, not decided by him):
 - its `price` is not the menu price in effect at the location on the order's business date, or
   there is none to compare with;
-- its quantity has a fraction, which would charge a part of the plate (no item is marked as sold
-  by weight; a by-weight item is marked open price);
+- its quantity has a fraction, which would charge a part of the plate, unless the item is marked
+  "sold by weight" (#462, proposed: its `price` is per kilo and any quantity is fine);
 - one of its options is not the catalog's: another `price_delta`, an option the catalog does not
   have, of another group than the line says, or of a group the item does not offer; or an option
   that takes money off (`price_delta` below 0) is taken more than once (however it is listed), or
@@ -31,7 +31,7 @@ from tamal_pos_core.context import MenuPrices, PushContext
 def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
     if line.price != prices.price_on(line.menu_item_id, order.business_date):
         return True
-    if line.qty != line.qty.to_integral_value():
+    if line.qty != line.qty.to_integral_value() and line.menu_item_id not in prices.by_weight:
         return True
     offered = prices.item_groups.get(line.menu_item_id, ())
     for m in line.modifiers:

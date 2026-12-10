@@ -104,6 +104,10 @@ def m(db_url: str) -> Iterator[Menu]:
             made.cleanup()
 
 
+def marks(open_price: bool, sold_by_weight: bool) -> dict[str, bool]:
+    return {"open_price": open_price, "sold_by_weight": sold_by_weight}
+
+
 def error(answer: Any) -> tuple[int, str, str]:
     body = answer.json()["error"]
     return answer.status_code, body["code"], body["message_es"]
@@ -116,7 +120,7 @@ def test_the_owner_marks_the_fish_open_price(m: Menu) -> None:
     item = MenuItem.model_validate(answer.json())
     assert (item.id, item.open_price, item.price, item.version) == (m.fish, True, FISH_PRICE, 2)
     assert m.is_open(m.fish)
-    assert m.audits(m.fish) == [(OWNER, {"open_price": False}, {"open_price": True})]
+    assert m.audits(m.fish) == [(OWNER, marks(False, False), marks(True, False))]
     assert m.pulled(m.fish) > before  # Centro's devices get it in their next pull
 
 
@@ -137,10 +141,22 @@ def test_an_old_version_changes_nothing(m: Menu) -> None:
     assert not m.is_open(m.fish)
 
 
+def test_a_manager_marks_their_locations_arrachera_sold_by_weight(m: Menu) -> None:
+    """Centro's "Arrachera por kilo": its price is per kilo from now on, any quantity goes."""
+    answer = m.patch(MANAGER, m.special, {"sold_by_weight": True})
+    assert answer.status_code == 200, answer.text
+    item = MenuItem.model_validate(answer.json())
+    assert (item.sold_by_weight, item.open_price, item.price) == (True, False, FISH_PRICE)
+    assert m.audits(m.special) == [(MANAGER, marks(False, False), marks(False, True))]
+    refused = m.patch(MANAGER, m.fish, {"sold_by_weight": True})
+    assert error(refused) == (403, "forbidden", "No tienes permiso para hacer esto.")
+    assert m.audits(m.fish) == []
+
+
 def test_a_manager_marks_their_locations_item_but_not_one_every_location_sells(m: Menu) -> None:
     answer = m.patch(MANAGER, m.special, {"open_price": True})
     assert answer.status_code == 200, answer.text
-    assert m.audits(m.special) == [(MANAGER, {"open_price": False}, {"open_price": True})]
+    assert m.audits(m.special) == [(MANAGER, marks(False, False), marks(True, False))]
     refused = m.patch(MANAGER, m.fish, {"open_price": True})
     assert error(refused) == (403, "forbidden", "No tienes permiso para hacer esto.")
     assert not m.is_open(m.fish) and m.audits(m.fish) == []

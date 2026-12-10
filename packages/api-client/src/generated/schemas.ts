@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.16.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.17.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -283,13 +283,15 @@ export interface MenuItem {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.17 (#462). */
   open_price?: boolean;
   /** With IVA, for the location asked for. */
   price: Centavos;
   /** For kitchen tickets. */
   short_name?: string | null;
   sku?: string | null;
+  /** Since v0.17 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity is fine; the line's `price` is still checked against the menu's (another one raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  sold_by_weight?: boolean;
   sort_order?: number;
   /** Where its ticket prints. None = nowhere. */
   station_id?: string | null;
@@ -1318,12 +1320,14 @@ export interface MenuItemCreate {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.17 (#462). */
   open_price?: boolean;
   /** Centavos, >= 0. */
   price: Centavos;
   short_name?: string | null;
   sku?: string | null;
+  /** Since v0.17 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity is fine; the line's `price` is still checked against the menu's (another one raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  sold_by_weight?: boolean;
   sort_order?: number;
   station_id?: string | null;
   /** None = the tenant's default. */
@@ -1339,11 +1343,13 @@ export interface MenuItemUpdate {
   location_id?: string | null;
   modifier_group_ids?: string[] | null;
   name?: string | null;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special, by weight). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.17 (#462). */
   open_price?: boolean | null;
   price?: Centavos | null;
   short_name?: string | null;
   sku?: string | null;
+  /** Since v0.17 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity is fine; the line's `price` is still checked against the menu's (another one raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  sold_by_weight?: boolean | null;
   sort_order?: number | null;
   station_id?: string | null;
   tax_rate?: DecimalString | null;

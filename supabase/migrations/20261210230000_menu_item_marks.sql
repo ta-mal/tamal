@@ -1,25 +1,73 @@
--- #462: the real API sets a menu item's price-check mark (`PATCH /v1/menu/items/{id}`, contract v0.17).
+-- #462: the leftovers of #310's price-change hold (contract v0.17).
 --
 -- #310 (20261210200000_pos_price_changed_hold.sql) added the "open price" mark, but only the mock had
--- a route to set it. The real API's route is a back-office write on an account session: an owner,
--- admin or manager (`catalog.write`), never a PIN session and never the WhatsApp agent's tools (any
--- agent tool for it goes through `propose_change`). The API writes the audit row (`menu_item.marked`).
+-- a route to set it, and an item sold by the kilo (a fractional quantity) was held every time unless
+-- marked open price, which turns its price check off.
 --
--- 1. app.set_menu_item_marks: the write, as the account (authenticated).
+-- 1. `menu_item.sold_by_weight` (proposed, the recommended default; ERMO had not answered): the item's
+--    price is per kilo, a POS line of it may have any quantity, and its price per kilo is still
+--    checked (tamal_pos_core.prices).
+-- 2. app.pos_push_menu_prices also says whether each item is sold by weight.
+-- 3. app.set_menu_item_marks: the real API's `PATCH /v1/menu/items/{id}` sets the two marks. A
+--    back-office write on an account session: an owner, admin or manager (`catalog.write`), never a
+--    PIN session and never the WhatsApp agent's tools (any agent tool for it goes through
+--    `propose_change`). The API writes the audit row (`menu_item.marked`).
 
--- 1. The write -----------------------------------------------------------------------------------------
+-- 1. The mark ------------------------------------------------------------------------------------------
+alter table public.menu_item add column sold_by_weight boolean not null default false;
+comment on column public.menu_item.sold_by_weight is
+  'Se vende por peso (#462): price per kilo, a POS line of any quantity; its price is still checked.';
+
+-- 2. What the push compares with -------------------------------------------------------------------------
+-- As 20261210200000_pos_price_changed_hold.sql part 3, plus `is_by_weight`. The return type changes,
+-- so the function is dropped and made again with the same grants.
+drop function app.pos_push_menu_prices(uuid, uuid[], date[]);
+create function app.pos_push_menu_prices(p_device_id uuid, p_menu_items uuid[], p_days date[])
+returns table (item_id uuid, on_day date, is_open boolean, price_gross bigint, group_ids uuid[],
+               is_by_weight boolean)
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  t uuid;
+  loc uuid;
+begin
+  select d.tenant_id, d.location_id into t, loc from app.pos_push_device(p_device_id) d;
+  return query
+    select i.id, x.day, i.open_price, pr.amount::bigint,
+           array(select g.id from public.menu_item_modifier_group mg
+                 join public.modifier_group g on g.tenant_id = mg.tenant_id and g.id = mg.group_id
+                 where mg.tenant_id = t and mg.menu_item_id = i.id and g.is_active),
+           i.sold_by_weight
+    from public.menu_item i
+    cross join unnest(p_days) x(day)
+    left join lateral (
+      select p.price_gross as amount from public.menu_item_price p
+      where p.tenant_id = t and p.location_id = loc and p.menu_item_id = i.id
+        and p.effective_from <= x.day and (p.effective_to is null or p.effective_to >= x.day)
+      order by p.effective_from desc, p.id desc limit 1
+    ) pr on true
+    where i.tenant_id = t and i.id = any (p_menu_items) and i.is_active and i.kind <> 'modifier'
+      and (i.location_id is null or i.location_id = loc);
+end
+$$;
+revoke all on function app.pos_push_menu_prices(uuid, uuid[], date[]) from public, anon, authenticated;
+grant execute on function app.pos_push_menu_prices(uuid, uuid[], date[]) to service_role;
+
+-- 3. The write -----------------------------------------------------------------------------------------
 -- The account of the request's claims (app.api_caller), on an account session, with catalog.write both
 -- in its claims and in its membership (as app.revoke_device): a refusal is 42501 (403). The item is a
 -- menu item (not an imported modifier) of the tenant, at a location in the membership's scope or of
 -- every location; anything else is P0002 (404, the tenancy rule). An item of every location changes
--- what every location's sales are checked against, so its mark needs a scope over every location of
+-- what every location's sales are checked against, so its marks need a scope over every location of
 -- the tenant (proposed by ERMO's agent): else 42501.
 -- `p_version`, when given, must be the item's version: else nothing changes (`outcome` 'stale', the
 -- API's 409 version_conflict). A null mark leaves it as it is. `outcome` 'same' when nothing changed
--- (no audit row), 'changed' otherwise; `version` is the item's version after the call.
+-- (no audit row), 'changed' otherwise; `version` is the item's version after the call. The update
+-- reaches every location's devices in their next pull (the sync_catalog trigger).
 create function app.set_menu_item_marks(
-  p_item_id uuid, p_open_price boolean, p_version int,
-  out outcome text, out was_open_price boolean, out open_price boolean, out version int
+  p_item_id uuid, p_open_price boolean, p_sold_by_weight boolean, p_version int,
+  out outcome text, out was_open_price boolean, out was_sold_by_weight boolean,
+  out open_price boolean, out sold_by_weight boolean, out version int
 )
 language plpgsql security definer set search_path = ''
 as $$
@@ -56,21 +104,26 @@ begin
   end if;
 
   was_open_price := item.open_price;
+  was_sold_by_weight := item.sold_by_weight;
   open_price := item.open_price;
+  sold_by_weight := item.sold_by_weight;
   version := item.version;
   if p_version is not null and p_version <> item.version then
     outcome := 'stale';
     return;
   end if;
-  if p_open_price is null or p_open_price = item.open_price then
+  if coalesce(p_open_price, item.open_price) = item.open_price
+     and coalesce(p_sold_by_weight, item.sold_by_weight) = item.sold_by_weight then
     outcome := 'same';
     return;
   end if;
-  update public.menu_item i set open_price = p_open_price
+  update public.menu_item i
+  set open_price = coalesce(p_open_price, i.open_price),
+      sold_by_weight = coalesce(p_sold_by_weight, i.sold_by_weight)
   where i.tenant_id = c.tenant_id and i.id = p_item_id
-  returning i.open_price, i.version into open_price, version;
+  returning i.open_price, i.sold_by_weight, i.version into open_price, sold_by_weight, version;
   outcome := 'changed';
 end
 $$;
-revoke all on function app.set_menu_item_marks(uuid, boolean, int) from public, anon, service_role;
-grant execute on function app.set_menu_item_marks(uuid, boolean, int) to authenticated;
+revoke all on function app.set_menu_item_marks(uuid, boolean, boolean, int) from public, anon, service_role;
+grant execute on function app.set_menu_item_marks(uuid, boolean, boolean, int) to authenticated;

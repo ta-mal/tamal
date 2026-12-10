@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
-from push_rig import Rig, open_price
+from push_rig import Rig, open_price, sold_by_weight
 from review_rig import DAY, LUPITA, OWNER, Review, error, review
 from sales_rig import edited, found, gap, on, paid_order, ticket
 
@@ -53,11 +53,11 @@ def menu(review: Review, db_url: str) -> Iterator[Rig]:
         open_price(db_url, rig.item, True)
 
 
-def _rung(rig: Rig, price: int, *, by: UUID, day: dt.date = DAY) -> p.Order:
+def _rung(rig: Rig, price: int, *, by: UUID, day: dt.date = DAY, qty: str = "1") -> p.Order:
     """A paid order whose one line `by` rang at `price`; a cashier took the payment."""
     tablet = rig.device()
     cashier = rig.person("cashier")
-    order = paid_order(rig, tablet, cashier, on(day), price)
+    order = paid_order(rig, tablet, cashier, on(day), price, qty=qty)
     return edited(order, lines=[x.model_copy(update={"created_by": by}) for x in order.lines])
 
 
@@ -108,6 +108,39 @@ def test_an_open_price_fish_goes_through_at_todays_price(
     assert PRICE not in menu.push(menu.devices[-1], orders=[order]).results[0].flags
     assert gap(menu, order.id) is None
     assert found(menu, order.id)["total"] == 38000
+
+
+@pytest.fixture
+def by_weight(menu: Rig, db_url: str) -> Iterator[Rig]:
+    """#462: the rig's item is "Arrachera por kilo", 120 pesos a kilo, sold by weight."""
+    sold_by_weight(db_url, menu.item, True)
+    try:
+        yield menu
+    finally:
+        sold_by_weight(db_url, menu.item, False)
+
+
+def test_350_grams_of_arrachera_sold_by_weight_go_through(review: Review, by_weight: Rig) -> None:
+    """0.35 kg at the menu's 120 a kilo is 42 pesos: stored, not held."""
+    rig = by_weight
+    order = _rung(rig, PLATE, by=rig.person("waiter"), qty="0.35")
+    assert order.totals.total == 4200
+    assert PRICE not in rig.push(rig.devices[-1], orders=[order]).results[0].flags
+    assert gap(rig, order.id) is None
+    assert found(rig, order.id)["total"] == 4200
+
+
+def test_arrachera_at_another_price_a_kilo_is_still_held(review: Review, by_weight: Rig) -> None:
+    rig = by_weight
+    order = _rung(rig, 10000, by=rig.person("waiter"), qty="0.35")
+    assert PRICE in rig.push(rig.devices[-1], orders=[order]).results[0].flags
+    assert gap(rig, order.id) == "held: price_changed"
+
+
+def test_a_fraction_of_an_item_not_sold_by_weight_is_still_held(review: Review, menu: Rig) -> None:
+    order = _rung(menu, PLATE, by=menu.person("waiter"), qty="0.35")
+    assert PRICE in menu.push(menu.devices[-1], orders=[order]).results[0].flags
+    assert gap(menu, order.id) == "held: price_changed"
 
 
 def test_a_line_priced_off_its_days_menu_is_held(review: Review, menu: Rig) -> None:
@@ -247,6 +280,7 @@ def test_the_push_reads_the_price_of_the_orders_day_and_the_mark(
     assert prices.price_on(rig.item, DAY) == PLATE
     assert prices.price_on(rig.item, DAY + dt.timedelta(days=1)) is None  # not asked
     assert rig.item not in prices.open_price
+    assert rig.item not in prices.by_weight
     assert set(prices.item_groups[rig.item]) == {group}
     assert (prices.option_deltas[cheese], prices.option_groups[cheese]) == (1500, group)
     assert prices.group_max[group] == 1  # the group's max_select (the column's default)

@@ -56,6 +56,15 @@ def open_price(db_url: str, item: UUID, value: bool) -> None:
         admin.execute("update public.menu_item set open_price = %s where id = %s", (value, item))
 
 
+def sold_by_weight(db_url: str, item: UUID, value: bool) -> None:
+    """Mark the item sold by weight (#462), or not, as `open_price` does."""
+    with psycopg.connect(db_url) as admin:
+        admin.execute("set session_replication_role = replica")
+        admin.execute(
+            "update public.menu_item set sold_by_weight = %s where id = %s", (value, item)
+        )
+
+
 def proof_keys(device: PushDevice, sealed: Mapping[UUID, bytes]) -> dict[UUID, bytes]:
     """The test stand-in for the server secret: open the sealed keys, derive the device's key."""
     key = verifier_key(device.verifier_key_salt)

@@ -46,6 +46,10 @@ class MenuPrices:
     open_price: Collection[UUID] = frozenset()
     """Items marked "precio abierto": a line of one at any price is fine."""
 
+    by_weight: Collection[UUID] = frozenset()
+    """Items marked "sold by weight" (#462): priced per kilo, so a line of one may have any
+    quantity; its price per kilo is still checked."""
+
     option_deltas: Mapping[UUID, int] = field(default_factory=dict)
     """Each modifier option's `price_delta` in the catalog. An option not here has none."""
 
