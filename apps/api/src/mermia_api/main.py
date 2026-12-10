@@ -29,6 +29,7 @@ app.include_router(v1.router)
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    """Liveness check for Render and uptime monitors."""
-    return {"status": "ok"}
+def health() -> dict[str, str | None]:
+    """Liveness check for Render and uptime monitors. `commit` (set by Render) lets the deploy
+    workflow see that the commit it deployed is the one answering."""
+    return {"status": "ok", "commit": os.environ.get("RENDER_GIT_COMMIT")}

@@ -1,0 +1,96 @@
+"""The deploy config keeps the go-live rules (docs/decisions/go-live.md, TM-151).
+
+Reads render.yaml and .github/workflows/deploy.yml; no network, no database.
+"""
+
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import smoke_health
+import yaml
+
+from tamal_contracts import API_VERSION
+
+ROOT = Path(__file__).resolve().parents[2]
+SERVICE_SOURCES = [ROOT / "apps/api/src", *(ROOT / "packages").glob("*/src")]
+# Read by code the API service does not run on the host, or set by Render itself.
+NOT_ON_THE_HOST = {"TAMAL_SERVER_SECRET_V"}  # a prefix: the host sets TAMAL_SERVER_SECRET_V1
+
+
+def _blueprint() -> dict[str, Any]:
+    return yaml.safe_load((ROOT / "render.yaml").read_text())  # type: ignore[no-any-return]
+
+
+def _services() -> list[dict[str, Any]]:
+    services = _blueprint()["services"]
+    assert services, "render.yaml has no services"
+    return services  # type: ignore[no-any-return]
+
+
+def _deploy_jobs() -> dict[str, Any]:
+    return yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())["jobs"]  # type: ignore[no-any-return]
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_runs_one_worker_behind_the_proxy_only(service: dict[str, Any]) -> None:
+    start = service["startCommand"]
+    assert re.search(r"--workers 1(\s|$)", start), "rate limits live in one process (#334)"
+    assert "--proxy-headers" in start
+    allowed = re.search(r"--forwarded-allow-ips\s+(\S+)", start)
+    assert allowed is not None, "trust forwarded headers only from the proxy"
+    assert "*" not in allowed.group(1), "never trust forwarded headers from anyone"
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_is_checked_on_health_and_deployed_only_by_the_workflow(
+    service: dict[str, Any],
+) -> None:
+    assert service["healthCheckPath"] == "/health"
+    assert service["autoDeployTrigger"] == "off", "migrations must run before each deploy"
+    assert service["region"] == "virginia", "same region as the Supabase projects"
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_declares_every_variable_the_api_reads(service: dict[str, Any]) -> None:
+    declared = {v["key"] for v in service["envVars"]}
+    read = {
+        name
+        for src in SERVICE_SOURCES
+        for path in src.rglob("*.py")
+        for name in re.findall(r'"((?:TAMAL|MERMIA)_[A-Z0-9_]+)"', path.read_text())
+    }
+    missing = read - declared - NOT_ON_THE_HOST
+    assert not missing, f"declare these in render.yaml (or list why not): {sorted(missing)}"
+
+
+def test_no_deploy_step_loads_the_seed() -> None:
+    for name, job in _deploy_jobs().items():
+        for step in job["steps"]:
+            run = step.get("run", "")
+            assert "seed" not in run, f"{name}: demo device tokens must never reach a hosted db"
+
+
+def test_each_job_migrates_before_it_deploys() -> None:
+    for name, job in _deploy_jobs().items():
+        runs = [step.get("run", "") for step in job["steps"]]
+        migrate = next(i for i, r in enumerate(runs) if "supabase db push" in r)
+        deploy = next(i for i, r in enumerate(runs) if "curl" in r and "HOOK" in r)
+        smoke = next(i for i, r in enumerate(runs) if "smoke_health.py" in r)
+        assert migrate < deploy < smoke, f"{name}: migrate, then deploy, then check"
+
+
+def test_the_smoke_check_expects_this_checkouts_api_version() -> None:
+    assert smoke_health.expected_version() == API_VERSION
+
+
+def test_the_smoke_check_needs_the_deployed_commit_before_the_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answers = {"/health": "old", "/v1/health": API_VERSION}
+    monkeypatch.setattr(smoke_health, "_get", lambda _url, path, _field: answers[path])
+
+    assert smoke_health.live("https://x", "new", API_VERSION)[0] is False  # old code, same version
+    answers["/health"] = "new"
+    assert smoke_health.live("https://x", "new", API_VERSION)[0] is True

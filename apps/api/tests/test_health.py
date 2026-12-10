@@ -9,11 +9,13 @@ from tamal_contracts import API_VERSION
 from tamal_contracts.identity import Health
 
 
-def test_health_returns_ok() -> None:
+def test_health_returns_ok_and_the_deployed_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc123")
+
     response = TestClient(app).get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "commit": "abc123"}
 
 
 def test_v1_health_answers_the_contract_without_a_token(monkeypatch: pytest.MonkeyPatch) -> None:

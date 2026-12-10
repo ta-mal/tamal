@@ -1,0 +1,31 @@
+# Render Blueprint: the API's cloud environments (TM-151). Runbook: docs/decisions/go-live.md.
+# Deploys are triggered by .github/workflows/deploy.yml after the migrations, never by Render
+# itself (autoDeployTrigger: off). scripts/tests/test_deploy_config.py checks the go-live rules.
+services:
+  - type: web
+    name: tamal-api-staging
+    runtime: python
+    plan: free
+    region: virginia  # same region as the Supabase project (us-east-1)
+    branch: main
+    autoDeployTrigger: "off"
+    buildCommand: uv sync --locked --package mermia-api --no-dev
+    # One worker: the per-tablet rate limits live in the process (#334). Proxy headers are
+    # trusted only from Render's private network, so pairing limits see each tablet's address.
+    startCommand: >-
+      uv run --no-sync uvicorn mermia_api.main:app --host 0.0.0.0 --port $PORT
+      --workers 1 --proxy-headers --forwarded-allow-ips 10.0.0.0/8
+    healthCheckPath: /health
+    envVars:
+      - key: TAMAL_SUPABASE_URL
+        value: https://dldmkzdxlcpgnihvzydg.supabase.co
+      - key: MERMIA_DB_URL  # session pooler (port 5432), not the transaction pooler
+        sync: false
+      - key: TAMAL_SERVER_SECRET_V1
+        sync: false
+      - key: TAMAL_MIN_APP_VERSION
+        value: 0.1.0
+      - key: TAMAL_POS_DB_CONNECTIONS  # the POS connection cap until the pool (#452)
+        value: "10"
+      - key: TAMAL_HOURLY_JOBS
+        value: "on"
