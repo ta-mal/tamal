@@ -16,7 +16,8 @@
 -- an imported modifier: P0002 (404). A value the catalog refuses (an unknown or archived category, group
 -- or station, a station of another location): 22023 (422), with the field in DETAIL.
 --
--- A new price or tax rate starts today, the location's business date (app.business_today), and never
+-- A new price or tax rate starts today, the location's calendar date (app.business_today, which has no
+-- POS cutoff; TODO: #486 a change between midnight and the cutoff), and never
 -- changes past sales: the row in effect today ends yesterday and a new row starts today; a row that
 -- already starts today (a second change the same day) is changed in place, and the audit row keeps what
 -- it was. Every change bumps the item's version and reaches the devices' next pull (the sync_catalog
@@ -66,7 +67,10 @@ as $$
 $$;
 
 -- What the catalog refuses: 22023 with the field in DETAIL. A null value is checked by the caller.
-create function app.menu_check_refs(p_tenant uuid, p_values jsonb, p_place uuid) returns void
+-- `p_place`: the one location a station is for; `p_item_location`: the item's own location (null for
+-- an item every location sells).
+create function app.menu_check_refs(p_tenant uuid, p_values jsonb, p_place uuid, p_item_location uuid)
+returns void
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
@@ -75,10 +79,12 @@ begin
   if p_values ? 'name' and jsonb_typeof(p_values -> 'name') is distinct from 'string' then
     raise exception 'a name is needed' using errcode = '22023', detail = 'name';
   end if;
+  -- A category of one location only for that location's own item.
   if p_values ? 'category_id' and not exists (
        select 1 from public.menu_category mc
        where mc.tenant_id = p_tenant and mc.id = (p_values ->> 'category_id')::uuid and mc.is_active
-         and app.can_see_location(mc.location_id)) then
+         and app.can_see_location(mc.location_id)
+         and (mc.location_id is null or mc.location_id is not distinct from p_item_location)) then
     raise exception 'no such category' using errcode = '22023', detail = 'category_id';
   end if;
   if p_values ? 'kind' and coalesce(p_values ->> 'kind', '') not in ('dish', 'drink', 'combo', 'other') then
@@ -282,15 +288,18 @@ begin
     raise exception 'menu item % is sold at locations outside the caller''s scope', p_item_id
       using errcode = '42501';
   end if;
+  -- A location sent is checked whatever the body changes.
+  if p_location_id is not null then
+    if not app.menu_in_scope(w.tenant_id, w.all_locations, w.location_ids, p_location_id) then
+      raise exception 'menu item % not found at location %', p_item_id, p_location_id using errcode = 'P0002';
+    end if;
+    if item.location_id is not null and item.location_id <> p_location_id then
+      raise exception 'menu item % is sold only at its own location', p_item_id
+        using errcode = '22023', detail = 'location_id';
+    end if;
+  end if;
   if p_changes ?| place_keys then
     if p_location_id is not null then
-      if not app.menu_in_scope(w.tenant_id, w.all_locations, w.location_ids, p_location_id) then
-        raise exception 'menu item % not found at location %', p_item_id, p_location_id using errcode = 'P0002';
-      end if;
-      if item.location_id is not null and item.location_id <> p_location_id then
-        raise exception 'menu item % is sold only at its own location', p_item_id
-          using errcode = '22023', detail = 'location_id';
-      end if;
       places := array[p_location_id];
     elsif item.location_id is not null then
       places := array[item.location_id];
@@ -311,7 +320,7 @@ begin
     return;
   end if;
   perform app.menu_check_values(p_changes);
-  perform app.menu_check_refs(w.tenant_id, p_changes, places[1]);
+  perform app.menu_check_refs(w.tenant_id, p_changes, places[1], item.location_id);
 
   cur := jsonb_build_object(
     'name', item.name, 'short_name', item.short_name, 'category_id', item.category_id,
@@ -424,7 +433,7 @@ begin
     raise exception 'a station is at one location' using errcode = '22023', detail = 'station_id';
   end if;
   perform app.menu_check_values(kept);
-  perform app.menu_check_refs(w.tenant_id, kept, places[1]);
+  perform app.menu_check_refs(w.tenant_id, kept, places[1], p_location_id);
 
   insert into public.menu_item (tenant_id, location_id, name, short_name, category_id, kind, sku,
                                 sort_order, open_price, sold_by_weight)
@@ -481,7 +490,7 @@ $$;
 -- The three writes are an account's (they check the caller themselves); the helpers only theirs.
 revoke all on function
   app.menu_writer(), app.menu_covers_all(uuid, boolean, uuid[]),
-  app.menu_in_scope(uuid, boolean, uuid[], uuid), app.menu_check_refs(uuid, jsonb, uuid),
+  app.menu_in_scope(uuid, boolean, uuid[], uuid), app.menu_check_refs(uuid, jsonb, uuid, uuid),
   app.menu_check_values(jsonb), app.menu_item_groups(uuid, uuid), app.menu_set_groups(uuid, uuid, jsonb),
   app.menu_set_place(uuid, uuid, uuid, jsonb)
   from public, anon, authenticated, service_role;

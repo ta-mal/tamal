@@ -56,6 +56,12 @@ class Menu:
             "insert into public.modifier_group (id, tenant_id, name) values (%s, %s, 'Extras')",
             (self.extras, TENANT),
         )
+        self.polanco_category = uuid4()
+        a.execute(
+            """insert into public.menu_category (id, tenant_id, location_id, name)
+               values (%s, %s, %s, 'Solo Polanco')""",
+            (self.polanco_category, TENANT, POLANCO),
+        )
         a.execute("set session_replication_role = origin")
 
     def items(self) -> list[UUID]:
@@ -113,6 +119,7 @@ class Menu:
             "delete from public.prep_station where id = any(%s)", ([self.grill, self.bar_polanco],)
         )
         a.execute("delete from public.modifier_group where id = %s", (self.extras,))
+        a.execute("delete from public.menu_category where id = %s", (self.polanco_category,))
         a.execute("set session_replication_role = origin")
 
 

@@ -132,6 +132,8 @@ def test_lupita_edits_centros_own_special(m: Menu) -> None:
 def test_the_special_is_sold_only_at_centro(m: Menu) -> None:
     answer = m.patch(OWNER, m.special, {"price": 1, "location_id": str(POLANCO)})
     assert error(answer) == (422, "validation_error", ["location_id"])
+    renamed = m.patch(OWNER, m.special, {"name": "Otro", "location_id": str(POLANCO)})
+    assert error(renamed) == (422, "validation_error", ["location_id"])
     assert m.audits(m.special) == []
 
 
@@ -181,6 +183,14 @@ def test_an_unknown_category_is_refused_and_changes_nothing(m: Menu) -> None:
     assert (
         m.qr.one("select name from public.menu_item where id = %s", (m.fish,)) == "Pescado del día"
     )
+
+
+def test_a_category_of_another_location_is_refused(m: Menu) -> None:
+    """Polanco's own category is not for Centro's special nor for a dish every location sells."""
+    polanco = {"category_id": str(m.polanco_category)}
+    for dish in (m.special, m.fish):
+        assert error(m.patch(OWNER, dish, polanco)) == (422, "validation_error", ["category_id"])
+    assert m.audits(m.special) == m.audits(m.fish) == []
 
 
 def test_a_cashier_never_changes_the_menu(m: Menu) -> None:

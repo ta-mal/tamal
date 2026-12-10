@@ -58,6 +58,36 @@ select is(pg_temp.as_caller(:OWN, 'owner', 'pin',
 select is(pg_temp.as_caller(:OWN, 'owner', 'pin',
   $$select changed::text from app.archive_menu_item('17000000-0000-7000-8000-000000000463')$$),
   'ERR 42501', 'nor archives one');
+-- Another tenant's owner never finds this tenant's fish.
+insert into public.tenant (id, name) values ('bbbbbbbb-0000-7000-8000-000000000463', 'Otra taquería');
+insert into public.app_user (id, name) values ('22222222-2222-4222-8222-222222220463', 'Otro dueño');
+insert into public.membership (tenant_id, user_id, role, location_ids, all_locations) values
+  ('bbbbbbbb-0000-7000-8000-000000000463', '22222222-2222-4222-8222-222222220463', 'owner', null, true);
+create function pg_temp.as_other_tenant(sql text) returns text language plpgsql as $$
+declare
+  r text;
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object(
+    'sub', gen_random_uuid(), 'role', 'authenticated', 'tenant_id', 'bbbbbbbb-0000-7000-8000-000000000463',
+    'app_user_id', '22222222-2222-4222-8222-222222220463', 'app_role', 'owner', 'session', 'account',
+    'location_ids', null)::text, true);
+  set local role authenticated;
+  begin
+    execute sql into r;
+    reset role;
+    return r;
+  exception when others then
+    reset role;
+    return 'ERR ' || sqlstate;
+  end;
+end $$;
+select is(pg_temp.as_other_tenant(:RENAME), 'ERR P0002', 'another tenant''s owner does not find the fish');
+select is(pg_temp.as_other_tenant(
+  $$select changed::text from app.archive_menu_item('17000000-0000-7000-8000-000000000463')$$),
+  'ERR P0002', 'nor archives it');
+select is(pg_temp.as_other_tenant(
+  $$select id::text from app.create_menu_item('{"name": "Agua", "category_id": "c0000000-0000-7000-8000-000000000463", "price": 3000}', null)$$),
+  'ERR 22023', 'nor puts an item in this tenant''s category');
 select is(pg_temp.audits('menu_item.updated'), 0::bigint, 'a refusal writes no audit row');
 
 select is(pg_temp.as_caller(:OWN, 'owner', 'account', :RENAME), 'changed', 'the owner renames and reprices the fish');
