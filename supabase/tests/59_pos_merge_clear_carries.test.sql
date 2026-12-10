@@ -46,6 +46,26 @@ update public.pos_order_line set superseded_by = :L2 where id = :L1;
 select is(app.pos_order_money(:TA, :O1), (select money from cleared),
           'a line replaced by an edit with the same money is the same money');
 
+-- TM-457: a line's options are money (a price_changed clearance reviewed them), their names are not.
+-- A stored line's options never change (a trigger): rewritten here with triggers off, to compare.
+set local session_replication_role = replica;
+update public.pos_order_line
+set modifiers = '[{"group_id": "33330000-0000-7000-8000-000000000001", "option_id": "44440000-0000-7000-8000-000000000001", "name": "Extra queso", "price_delta": 0, "qty": 1}]'
+where id = :L2;
+create temp table with_option as select app.pos_order_money(:TA, :O1) as money;
+select isnt((select money from with_option), (select money from cleared), 'an option taken is money');
+update public.pos_order_line
+set modifiers = '[{"group_id": "33330000-0000-7000-8000-000000000001", "option_id": "44440000-0000-7000-8000-000000000002", "name": "Extra queso", "price_delta": 0, "qty": 1}]'
+where id = :L2;
+select isnt(app.pos_order_money(:TA, :O1), (select money from with_option),
+            'another option at the same price is money');
+update public.pos_order_line
+set modifiers = '[{"group_id": "33330000-0000-7000-8000-000000000001", "option_id": "44440000-0000-7000-8000-000000000001", "name": "Queso extra", "price_delta": 0, "qty": 1}]'
+where id = :L2;
+select is(app.pos_order_money(:TA, :O1), (select money from with_option), 'an option''s name is not money');
+update public.pos_order_line set modifiers = '[]' where id = :L2;
+set local session_replication_role = origin;
+
 update public.pos_order set tip = 1500 where id = :O1;
 select isnt(app.pos_order_money(:TA, :O1), (select money from cleared), 'a tip is money (proposed)');
 update public.pos_order set tip = 1000 where id = :O1;
@@ -108,6 +128,8 @@ select ok(not has_function_privilege('service_role', 'app.pos_sales_carry_ack(uu
           and not has_function_privilege('service_role', 'app.pos_sales_rehold_merged(uuid, uuid, uuid)', 'execute')
           and not has_function_privilege('authenticated', 'app.pos_sales_rehold_merged(uuid, uuid, uuid)', 'execute'),
           'TM-457: the carried acknowledgement and the same-push hold run only inside the projection');
+select has_index('public', 'pos_order', 'pos_order_merged_into_idx',
+                 'TM-457: the orders merged into one are found by an index, under the sync lock');
 select has_column('public', 'pos_sales_gap', 'acknowledged_as',
                   'TM-457: an acknowledgement records the money and the row the person saw');
 

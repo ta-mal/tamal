@@ -7,7 +7,8 @@
 --    that ever had an off-menu line was held again on every change, a table move included; its
 --    price was already reviewed, and a new line or any other money change still holds it again.
 --    `permission_missing`, `sync_conflict` and `identity_unverified` are untouched: their next
---    change is held again, as before.
+--    change is held again, as before. The order's money (app.pos_order_money) now also has each
+--    line's options, which a price_changed clearance reviewed.
 -- 2. #460 (as #317; proposed for this row): an acknowledged `merged_away` row (TM-338) stays seen
 --    after a change that leaves the order's money and the row as the person saw them (a table
 --    move, a note, a receipt printed). The acknowledgement records both
@@ -61,6 +62,39 @@ begin
 end
 $$;
 revoke all on function app.pos_sales_carry_clear(uuid, uuid) from public;
+
+-- As 20261210210317_pos_merge_clear_carries.sql, plus each line's options (group, option, price,
+-- times taken; not their names): a price_changed clearance reviewed them (an option off the
+-- catalog raises it), so another option at the same line price is a change to look at again.
+-- A clearance recorded before this migration has no options in its money: its order is held again
+-- on its next change, as before #317 (the safe direction).
+create or replace function app.pos_order_money(p_tenant_id uuid, p_order_id uuid) returns jsonb
+language sql stable set search_path = ''
+as $$
+  select jsonb_build_object(
+    'status', o.status, 'business_date', o.business_date, 'merged_into', o.merged_into_order_id,
+    'subtotal', o.subtotal, 'discount', o.discount_total, 'tax', o.tax, 'total', o.total, 'tip', o.tip,
+    'order_discount', app.pos_discount_money(o.discount),
+    'lines', (select coalesce(jsonb_agg(x.j order by x.j::text), '[]'::jsonb)
+              from (select jsonb_build_object(
+                             'item', l.menu_item_id, 'qty', l.qty, 'price', l.price, 'tax_rate', l.tax_rate,
+                             'gross', l.gross, 'discount', l.discount_total, 'net', l.net, 'tax', l.tax,
+                             'void', l.void_at is not null, 'line_discount', app.pos_discount_money(l.discount),
+                             'options', (select coalesce(jsonb_agg(m.j order by m.j::text), '[]'::jsonb)
+                                         from (select jsonb_build_object('group', e -> 'group_id',
+                                                                         'option', e -> 'option_id',
+                                                                         'price_delta', e -> 'price_delta',
+                                                                         'qty', e -> 'qty') as j
+                                               from jsonb_array_elements(l.modifiers) e) m)) as j
+                    from public.pos_order_line l
+                    where l.tenant_id = o.tenant_id and l.order_id = o.id and l.superseded_by is null) x),
+    'payments', (select coalesce(jsonb_agg(x.j order by x.j::text), '[]'::jsonb)
+                 from (select jsonb_build_object('method', y.method, 'amount', y.amount, 'tip', y.tip) as j
+                       from public.pos_payment y
+                       where y.tenant_id = o.tenant_id and y.order_id = o.id and y.reversal_at is null) x))
+  from public.pos_order o where o.tenant_id = p_tenant_id and o.id = p_order_id
+$$;
+revoke all on function app.pos_order_money(uuid, uuid) from public;
 
 -- 2. ------------------------------------------------------------------------------------------------
 -- acknowledged_as: what the person saw when they acknowledged the row: {money, detail}.
@@ -138,9 +172,17 @@ $$;
 revoke all on function app.pos_sales_carry_ack(uuid, uuid) from public;
 
 -- 3. ------------------------------------------------------------------------------------------------
+-- The walk below runs on every projection, under the location's sync lock: by an index.
+create index pos_order_merged_into_idx on public.pos_order (tenant_id, location_id, merged_into_order_id)
+  where merged_into_order_id is not null;
+
 -- The cleared orders merged into p_order_id (through a chain too) whose clearance approved a
 -- target that is no longer what app.pos_sales_merge_target finds: held `held: merged_into` as
--- app.pos_sales_project holds them (the same row and detail), their facts kept as cleared.
+-- app.pos_sales_project holds them (the same row and detail), their facts kept as cleared. Today
+-- app.pos_sales_merge_target names only an order merged nowhere, so the first level is the one
+-- that changes; the deeper ones are kept for a target found through a chain (#457 item 2).
+-- It only holds: once the target counts again as the person approved, the next re-project of the
+-- held order (the hourly job lists it) writes it as cleared again, nothing moving.
 create function app.pos_sales_rehold_merged(t uuid, loc uuid, p_order_id uuid) returns void
 language plpgsql set search_path = ''
 as $$
