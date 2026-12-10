@@ -120,7 +120,7 @@ select is((
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
   0::bigint, 'enums in app match spec 5.3 and the Tamal data model (38 types, ordered labels)');
 
--- the 84 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
+-- the 85 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
   -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
@@ -185,13 +185,15 @@ insert into expected_class values
   ('pos_sales_cutover','rls_class=X'),
   ('pos_sales_hold_clear','rls_class=X'),
   -- TM-314: what a move of a location's cut-over date has left to re-count; the backend's
-  ('pos_sales_cutover_pending','rls_class=X');
+  ('pos_sales_cutover_pending','rls_class=X'),
+  -- #473: each change of a tenant's default tax rate, so the push checks an order at its day's rate
+  ('tenant_tax_rate_change','rls_class=X');
 
-select is((select count(*) from expected_class), 84::bigint, 'the expected list has 84 tables');
+select is((select count(*) from expected_class), 85::bigint, 'the expected list has 85 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 84 domain tables');
+          0::bigint, 'public holds exactly the 85 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');
