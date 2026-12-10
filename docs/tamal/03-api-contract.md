@@ -1,6 +1,9 @@
-# 03 - Tamal API contract (v0.15)
+# 03 - Tamal API contract (v0.16)
 
-Date: 2026-12-02. Status: **proposed, v0.15.0** (`API_VERSION` 0.15.0; v0.15.0, 2026-12-09: the
+Date: 2026-12-02. Status: **proposed, v0.16.0** (`API_VERSION` 0.16.0; v0.16.0, 2026-12-10: a
+closed shift's report lists the sales that moved to another shift, or came in, after its
+count (`ShiftReport.moved_sales`, `moved_sales_omitted`, `MovedSale`), section 5.5 rule 8 and
+section 8; v0.15.0, 2026-12-09: the
 permission `sales.review`, in `PIN_SESSION_EXCLUDED_PERMISSIONS`, is what clearing, acknowledging
 and setting the start date need, section 5.9; v0.14.0, #408: `payment_shifts` text, section 5.1; v0.13.1, 2026-12-08 (text
 only): the days a start-date move names as being re-counted (`recounting_from`, `recounting_to`)
@@ -1030,14 +1033,40 @@ that took it:
    `after_close_omitted` and `paid_into_closed_omitted` count the rows left out (0 when none
    are). Every number of the report still counts every payment, listed or not. A tablet that
    prints its own report applies the same cap and says how many rows it left out.
+8. **A sale that moved after the count** (since v0.16, #383 cases 2 and 3; ERMO's decision of
+   2026-12-10, "Show a moved line"). Documents reach the server in any order, so a fact it
+   stores after a shift's close can move a sale the shift counted: a payment from a tablet that
+   was offline (the order had none, so rule 2 sent it to the shift open where it ended; now
+   rule 1 decides), a shift the server did not have (a payment into it read as a stray, rule 5,
+   and decides once the shift arrives), or an end from a tablet whose clock is behind (it
+   becomes the first end, rule 0, so another shift may be open then). The sale moves to the
+   shift the rules give, and the counted shift's report lists it in `moved_sales`: what the
+   server had when it first stored the shift's close, against what it has now. A row is a sale
+   that counted in this shift then and in another shift, or none, now (`to_shift_id`), or one
+   that counted in another shift then and here now (`from_shift_id`); `other_cashier_id` is who
+   opened the other shift, named in `staff_names`. `amount` is the order's `totals.total` when
+   it is closed, else 0. The numbers above count the sale where it is now; no money moves (its
+   payments stay in the drawers that took them, rule 3), so the counted cash and the
+   difference never change. A printed or shown report says each row in Spanish, with its
+   folio (wording proposed, not yet approved): "Venta de $50 movida al turno de Beto" (it
+   left), "Venta de $50 movida desde el turno de Beto" (it came in), "Venta de $50 movida:
+   ya no cuenta en ningún turno" (no shift now). Only an order with a `closed` or `cancelled` event is listed (an end that
+   is only `closed_at` or `cancelled_at` says nothing of when the server got it). The list is
+   empty while the shift is open, and in a tablet's own sum, which has nothing the server
+   received after the count. At most 50 rows (rule 7), the biggest `amount` first, then the
+   earliest, listed by when each order first ended; `moved_sales_omitted` counts the rest.
+   The server takes "when it first stored" from its database clock: `pos_shift.close_received_at`
+   for the close, and `created_at` of each payment, order event and shift.
 
 **A closed shift's report is what its cashier counted.** It does not change when another
 shift closes, reopens or refunds an order it took a partial payment for: that sale was never
 its own (rule 0), and its money stays as counted (rule 3). An order whose sale is its own may
 still be reopened and changed later: the sale stays in it and follows the order, as the sales
 facts do (`docs/decisions/pos-sync.md`, open question "A late void or reversal changes a past
-day's sales"), and `after_close` says so; it never changes silently, but for the two known
-limits of section 8 (#383, "A sale can still move silently"). An order that first
+day's sales"), and `after_close` says so. A sale that moves to another shift after the count
+(a payment, a shift or an end the server got later) is listed in `moved_sales` (rule 8, since
+v0.16), so it never changes silently, but for the limits of section 8 ("A sale that moves
+after the count"). An order that first
 ended unpaid (cancelled, or a whole courtesy) and is reopened and paid in another shift keeps
 its sale here and its cash in the drawer that took it (rules 1 and 3). Where a refund's cash
 left is not known: a reversal names no shift (section 8). A payment that names it and was
@@ -1588,15 +1617,17 @@ way.
   payment's shift points. Cash a tablet carried to another register's drawer is not known,
   and that drawer's count shows it. A cash movement into a shift after its close still counts
   in its expected cash, and is not listed.
-- **A sale can still move silently** (#383, open): two cases need a product choice and are
-  left as they are. (2) An end event pushed later with an earlier clock (a second tablet,
-  clock behind, that also ended the order offline) becomes the order's first end; for an
-  order with no payment into a shift of the location, rule 2 may then pick that tablet's
-  shift. (3) A payment into a shift the server has not received yet reads as a stray, so the
-  order goes by rule 2; when the shift arrives, the payment decides it by rule 1. Either way
-  the sale can leave a report after its count, and `after_close` does not list it. No cash or
-  tips move, and the day still counts each sale once. See
-  https://github.com/ta-mal/tamal/issues/383.
+- **A sale that moves after the count** (since v0.16, #383): the report lists it
+  (`moved_sales`, section 5.5 rule 8) by comparing what the server had when it first stored
+  the shift's close with what it has now. Not listed: (a) a move caused only by another
+  shift's close stored after the count (when that close changes which shift was open where an
+  order ended, rule 2), since the report takes every close as it is now; (b) an order whose
+  end is only `closed_at` or `cancelled_at`, with no `closed` or `cancelled` event; (c) a
+  fact whose push started its transaction before the close's push but wrote after it (the
+  database's `now()` is the transaction's start, so a fraction of a second around the count
+  can read as before it); (d) a shift closed before v0.16, whose close time is an estimate
+  (the API's clock when it arrived, else its last update). A tablet's own sum lists no move.
+  No cash or tips move, and the day still counts each sale once.
 - **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
   USB webcam until #319 decides another way.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**
