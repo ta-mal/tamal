@@ -9,7 +9,9 @@ replaced ones too: an honest tablet rings every line at the menu's price.
 
 A line is off the menu (each rule but the first is proposed by ERMO's agent, not decided by him):
 - its `price` is not the menu price in effect at the location on the order's business date, or
-  there is none to compare with;
+  there is none to compare with; since #463 (proposed), when the server receives the line on
+  another business date (a backdated order, or a new line on an older order), on that date too
+  (`days_checked`);
 - its quantity has a fraction, which would charge a part of the plate, unless the item is marked
   "sold by weight" (#462, proposed: its `price` is per kilo and any quantity is fine, but one
   so small that a priced line charges 0 centavos is held, and since #470, proposed, one under
@@ -19,13 +21,14 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
   that takes money off (`price_delta` below 0) is taken more than once (however it is listed), or
   more money-off options of a group than its `max_select`; or one of its options is archived
   (#462, proposed: an expired promo, as an archived item);
-- its `tax_rate` is not the menu's on that date (#462, proposed: the rate the snapshot gives, the
-  price row's or the tenant's default), when the caller passes one.
+- its `tax_rate` is not the menu's on those dates (#462, proposed: the rate the snapshot gives,
+  the price row's or the tenant's default), when the caller passes one.
 A line of an item marked "open price" (market fish, the daily special) never is. A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
 """
 
+import datetime as dt
 from collections import Counter
 from decimal import Decimal
 from uuid import UUID
@@ -39,8 +42,20 @@ MIN_WEIGHT_KG = Decimal("0.001")
 1 g. Less is a typo (0.0001 kg for 1 kg) or a plate given away, and is held."""
 
 
-def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
-    if line.price != prices.price_on(line.menu_item_id, order.business_date):
+def days_checked(order: Order, ctx: PushContext) -> tuple[dt.date, ...]:
+    """The business dates a new line of `order` is checked against: the order's own, and since
+    #463 (proposed) also the server's business date when it receives the push, when that is
+    another day. A tablet sends `opened_at`, so it could backdate an order to sell at an older,
+    lower price; a price that did not change between the two days holds nothing."""
+    if ctx.received_at is None or ctx.business_date_of is None:
+        return (order.business_date,)
+    today = ctx.business_date_of(ctx.received_at)
+    return (order.business_date,) if today == order.business_date else (order.business_date, today)
+
+
+def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) -> bool:
+    item = line.menu_item_id
+    if any(line.price != prices.price_on(item, day) for day in days):
         return True
     if line.menu_item_id in prices.by_weight:
         # Any weight from 1 g, and one that charges something: 0.0001 kg is a typo for 1 kg, and
@@ -52,9 +67,8 @@ def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
             return True
     elif line.qty != line.qty.to_integral_value():
         return True
-    if prices.tax_rate_on is not None and line.tax_rate != prices.tax_rate_on(
-        line.menu_item_id, order.business_date
-    ):
+    rate_on = prices.tax_rate_on
+    if rate_on is not None and any(line.tax_rate != rate_on(item, day) for day in days):
         return True
     offered = prices.item_groups.get(line.menu_item_id, ())
     for m in line.modifiers:
@@ -84,11 +98,12 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     if prices is None:
         return False
     seen = {line.id for line in stored.lines} if stored is not None else set()
+    days = days_checked(merged, ctx)
     for line in merged.lines:
         if line.id in seen or line.menu_item_id in prices.open_price:
             continue
         if ctx.menu_item_ids is not None and line.menu_item_id not in ctx.menu_item_ids:
             continue
-        if _off_menu(line, merged, prices):
+        if _off_menu(line, days, prices):
             return True
     return False
