@@ -1,6 +1,7 @@
-# 03 - Tamal API contract (v0.24)
+# 03 - Tamal API contract (v0.25)
 
-Date: 2026-12-02. Status: **proposed, v0.24.0** (`API_VERSION` 0.24.0; v0.24.0, 2026-12-10, #477, proposed: an item
+Date: 2026-12-02. Status: **proposed, v0.25.0** (`API_VERSION` 0.25.0; v0.25.0, 2026-12-10, #325, proposed: a manager
+renames a device, `PATCH /v1/devices/{id}` with `{"name": ...}`, section 5.8; v0.24.0, 2026-12-10, #477, proposed: an item
 sold by weight can have a minimum weight, `MenuItem.min_weight_kg` (kilos, from 0.001 to 1000, set on `POST` and
 `PATCH /v1/menu/items`, a null clears it): a new line under it raises `price_changed`, and with none set
 the 1 g floor stays, sections 3 and 5.1; v0.23.0, 2026-12-10, #410
@@ -385,6 +386,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | POST | `/v1/devices/pair` | Trade a pairing code for a device token | `pairing code` |
 | POST | `/v1/devices/pairing-codes` | Create a pairing QR for a new device | `devices.manage` |
 | POST | `/v1/devices/pairing-codes/lookup` | See what a pairing code is for, without spending it | `pairing code` |
+| PATCH | `/v1/devices/{id}` | Rename a device | `devices.manage` |
 | DELETE | `/v1/devices/{id}` | Un-pair a device | `devices.manage` |
 | GET | `/v1/staff` | List staff | `staff.manage` |
 | POST | `/v1/staff` | Create a staff member | `staff.manage` |
@@ -1593,6 +1595,12 @@ answers, and so do the PIN session tokens that were given through it. The device
 syncing and keeps what it has not sent. Paired again with a new code under the same device
 id, it pushes it (the real server flags that work `identity_unverified`, section 5.7). The
 device stays in `GET /v1/devices` with `revoked_at` until then.
+
+**Renaming** (v0.25.0, #325, proposed). `PATCH /v1/devices/{id}` with `{"name": ...}` (with
+`devices.manage`) changes the name `GET /v1/devices` shows, and answers the `Device`. A blank
+name is `422`, a device out of scope `404`. An un-paired device can be renamed too. Last write
+wins: `Device` has no version, and a name is cosmetic. The device keeps its id, folio prefix and
+verifier key, so nothing it had not sent is flagged `identity_unverified`.
 
 **Is the server there.** `GET /v1/health` needs no token. It answers `status`,
 `api_version`, `min_app_version` and `server_time`: enough for "does the server answer", for

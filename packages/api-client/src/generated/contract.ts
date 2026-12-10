@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.24.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.25.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.24.0';
+export const API_VERSION = '0.25.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -134,6 +134,7 @@ export const OPERATION_ACCESS = {
   pairDevice: { auth: null, permission: null, idempotencyKey: false },
   pullPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   pushPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
+  renameDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   reversePurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   revokeDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   saveCountLines: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
