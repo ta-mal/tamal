@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.24)
 
-Date: 2026-12-02. Status: **proposed, v0.24.0** (`API_VERSION` 0.24.0; v0.24.0, 2026-12-10, #477, proposed: an item
+Date: 2026-12-02. Status: **proposed, v0.24.1** (`API_VERSION` 0.24.1; v0.24.1, 2026-12-10, #476,
+no new field: a closed shift's moved sales rebuild an order ended only by `closed_at` or
+`cancelled_at` with those columns and its status as the server last stored them by the count
+(`pos_order.end_history`), not as they are now, so a later push of an earlier instant that
+moves the sale is listed, section 5.5 rule 8 and section 8 (b); v0.24.0, 2026-12-10, #477, proposed: an item
 sold by weight can have a minimum weight, `MenuItem.min_weight_kg` (kilos, from 0.001 to 1000, set on `POST` and
 `PATCH /v1/menu/items`, a null clears it): a new line under it raises `price_changed`, and with none set
 the 1 g floor stays, sections 3 and 5.1; v0.23.0, 2026-12-10, #410
@@ -1225,7 +1229,9 @@ that took it:
    ya no cuenta en ningún turno" (no shift now), "Venta de $50 movida a este turno" (came in
    from no shift). An end that is only `closed_at` or `cancelled_at` (no `closed` or
    `cancelled` event) counts as known at the count when the server had first stored either of
-   them by then (since v0.22.2, #466: `pos_order.end_received_at`), taken as they are now. The list is
+   them by then (since v0.22.2, #466: `pos_order.end_received_at`), taken as the server had
+   them then: the order's status, `closed_at` and `cancelled_at` as last stored by the count
+   (since v0.24.1, #476: `pos_order.end_history`; before it, as they are now). The list is
    empty while the shift is open, and in a tablet's own sum, which has nothing the server
    received after the count. At most 50 rows (rule 7), the biggest `amount` first, then the
    earliest, listed by when each order first ended; `moved_sales_omitted` counts the rest.
@@ -1831,14 +1837,16 @@ way.
   the shift's close with what it has now. Not listed: (a) a move caused only by another
   shift's close stored after the count (when that close changes which shift was open where an
   order ended, rule 2), since the report takes every close as it is now; (b) an order whose
-  end is only `closed_at` or `cancelled_at` and whose `closed_at`, `cancelled_at` or status
-  changed after the count (a later push with an earlier instant, a reopen): the report reads
-  them as they are now, with the time the server first stored either (since v0.22.2, #466;
-  before it such an order was never listed, one that got its end event after the count read
-  as coming from no shift, and an earlier cancel from another tablet that moved it was not
-  listed; keeping the first end's time too is #476); an order ended before #466's
-  migration takes its earliest end event's receipt time, and one with no end event has none and
-  is never listed by those columns alone, as before; (c) a
+  end is only `closed_at` or `cancelled_at` and that the server stored before #466's
+  migration with no end event: it has no receipt time and is never listed by those columns
+  alone, as before (since v0.22.2, #466, an order ended by those columns is listed by the time
+  the server first stored either, and since v0.24.1, #476, with its status, `closed_at` and
+  `cancelled_at` as the server last stored them by the count, so a later push of an earlier
+  instant moves the sale and is listed; before #476 they were read as they are now; one
+  ended before #466's migration that has an end event takes its earliest end event's receipt
+  time, and an order ended before #476's migration starts its history with its columns as
+  they were at that migration; an order whose end columns changed more than 32 times keeps
+  no history from then on and is read as it is now, as before #476); (c) a
   fact whose push started its transaction before the close's push but wrote after it (the
   database's `now()` is the transaction's start, so a fraction of a second around the count
   can read as before it); (d) a shift closed before v0.17, whose close time is an estimate
