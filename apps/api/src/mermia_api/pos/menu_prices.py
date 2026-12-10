@@ -57,6 +57,7 @@ def load(
     unknown item is known again, which a tablet may leave out of its push, so the stored lines
     of the pushed orders count too."""
     pushed = list(pushed)
+    # TODO: #536 a DB test of the stored lines' prices; load them only for unknown-item orders.
     lines = [line for order in pushed for line in order.lines] + [
         line for order in pushed if order.id in stored for line in stored[order.id].lines
     ]
