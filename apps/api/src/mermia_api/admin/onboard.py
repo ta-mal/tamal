@@ -20,6 +20,16 @@ audit_log row (actor_kind system, request_id `mermia_api.admin:<operator>:<run i
 phone number, wa_id or email in before/after (an email change is logged as email_changed). The
 WhatsApp identity is created verified: the operator confirmed the number during onboarding.
 Consent (consent_log) is not recorded here; the user gives it on WhatsApp (MR-29).
+
+TM-152: a new tenant gets its full `settings` (DEFAULT_SETTINGS; the tax zone sets the IVA) and a
+rerun never touches them. A location is made by `app.insert_location`, the function the API's
+`POST /v1/locations` uses too. A user may have no phone (then the natural key is the email, and
+there is no WhatsApp). An owner or manager with an email and no `auth_user_id` is invited to
+Supabase Auth after all the database work, and the id it returns is saved in the same transaction;
+one who has an id is never invited again, and an account is never linked by matching an email.
+A failed invitation raises and the CLI rolls everything back. With no inviter (--dry-run) nobody
+is invited. An invitation sent before a later one fails stays in Supabase Auth: delete it there
+before the rerun (Supabase refuses to invite an email twice).
 """
 
 from __future__ import annotations
@@ -37,8 +47,10 @@ import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
+from mermia_api.admin.invite import Inviter
 from mermia_api.admin.spec import (
     DEFAULT_TIMEZONE,
+    INVITED_ROLES,
     WEEKDAY_NAMES,
     LocationSpec,
     OnboardingSpec,
@@ -64,8 +76,54 @@ AUDIT_ENTITY = {
     "user": "app_user",
     "whatsapp": "channel_identity",
     "membership": "membership",
+    "invite": "app_user",
 }
 AUDIT_VERB = {"created": "create", "updated": "update"}
+
+
+# The settings a new tenant starts with: the shape of tamal_contracts TenantSettings without
+# `version`, with the demo restaurant's values (supabase/seed.sql). default_tax_rate is set per
+# tax zone. (pos/documents.py `_SETTINGS_DEFAULTS` is the POS's own and stays as it is.)
+TAX_RATE = {"general": "0.16", "border": "0.08"}
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "currency": "MXN",
+    "default_tax_rate": "0.16",
+    "prices_include_tax": True,
+    "target_food_cost_pct": "32",
+    "card_fee_pct": "3.5",
+    "tip_presets_pct": ["10", "15", "20"],
+    "variance_tolerance_pct": "3",
+    "void_reasons": [
+        {"code": "customer_changed_mind", "label_es": "El cliente cambió de opinión"},
+        {"code": "wrong_item", "label_es": "Se capturó mal"},
+        {"code": "out_of_stock", "label_es": "Se acabó"},
+        {"code": "quality", "label_es": "Problema de calidad"},
+    ],
+    "discount_reasons": [
+        {"code": "house", "label_es": "Cortesía de la casa"},
+        {"code": "complaint", "label_es": "Queja del cliente"},
+        {"code": "staff_meal", "label_es": "Comida de personal"},
+        {"code": "promo", "label_es": "Promoción"},
+    ],
+    "cash_movement_reasons": [
+        {"code": "supplier_payment", "label_es": "Pago a proveedor"},
+        {"code": "supplies", "label_es": "Compra de insumos"},
+        {"code": "tips_payout", "label_es": "Reparto de propinas"},
+        {"code": "bank_deposit", "label_es": "Depósito al banco"},
+        {"code": "change_fund", "label_es": "Cambio"},
+        {"code": "typo", "label_es": "Error de captura"},
+    ],
+    "waste_reasons": [
+        {"code": "expired", "label_es": "Caducó"},
+        {"code": "dropped", "label_es": "Se cayó"},
+        {"code": "prep_error", "label_es": "Error de preparación"},
+        {"code": "returned", "label_es": "Lo devolvió el cliente"},
+    ],
+}
+
+
+def tenant_settings(tax_zone: str) -> dict[str, Any]:
+    return {**DEFAULT_SETTINGS, "default_tax_rate": TAX_RATE[tax_zone]}
 
 
 class OnboardingError(ValueError):
@@ -100,8 +158,11 @@ def check_operator(value: str) -> str:
     return value
 
 
-def onboard(conn: Conn, spec: OnboardingSpec, *, operator: str) -> Summary:
-    """Applies the spec in the caller's transaction; the caller commits or rolls back."""
+def onboard(
+    conn: Conn, spec: OnboardingSpec, *, operator: str, inviter: Inviter | None = None
+) -> Summary:
+    """Applies the spec in the caller's transaction; the caller commits or rolls back.
+    `inviter` None invites nobody (a dry run): the notes say who would be invited."""
     check_operator(operator)
     conn.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (LOCK_KEY,))
     run_id = uuid.uuid4()
@@ -115,9 +176,12 @@ def onboard(conn: Conn, spec: OnboardingSpec, *, operator: str) -> Summary:
     for user in spec.users:
         user_id = _user(conn, tenant.entity_id, user, changes, notes)
         user_ids.append(user_id)
-        changes.append(_whatsapp(conn, user_id, user))
+        if user.phone is not None:
+            changes.append(_whatsapp(conn, user_id, user))
         changes.append(_membership(conn, tenant.entity_id, user_id, user, loc_ids))
     notes += _members_not_in_spec(conn, tenant.entity_id, user_ids)
+    for user, user_id in zip(spec.users, user_ids, strict=True):
+        _invite(conn, user, user_id, inviter, changes, notes)
     audited = _audit(conn, tenant.entity_id, f"{ACTOR}:{operator}:{run_id}", changes)
     return Summary(
         run_id, tenant.entity_id, spec.tenant.name, tuple(changes), tuple(notes), audited
@@ -202,7 +266,8 @@ def _tenant(conn: Conn, spec: TenantSpec) -> Change:
         matches = []
     found = (matches[0][0], {"name": matches[0][1], "rfc": matches[0][2]}) if matches else None
     desired = {"name": spec.name, **_given(rfc=spec.rfc)}
-    tid, action, before, after = _upsert(conn, "tenant", found, desired, {})
+    settings = {"settings": Jsonb(tenant_settings(spec.tax_zone))}  # a new tenant only
+    tid, action, before, after = _upsert(conn, "tenant", found, desired, settings)
     return Change("tenant", spec.name, action, tid, before=before, after=after)
 
 
@@ -247,10 +312,17 @@ def _locations(
                 closed_weekdays=loc.closed_weekdays,  # a list: [] is a value, and == the stored one
             ),
         }
-        found = (found_id, rows[found_id]) if found_id else None
-        lid, action, before, after = _upsert(
-            conn, "location", found, desired, {"tenant_id": tenant_id}
-        )
+        if found_id is None:
+            made = conn.execute(
+                "select app.insert_location(%s, %s)", (tenant_id, Jsonb(desired))
+            ).fetchone()
+            assert made is not None
+            lid, before, after = made[0], None, dict(desired)
+            action: Action = "created"
+        else:
+            lid, action, before, after = _upsert(
+                conn, "location", (found_id, rows[found_id]), desired, {}
+            )
         ids[normalize_name(loc.name)] = lid
         detail = _closed_detail(after["closed_weekdays"]) if "closed_weekdays" in after else ""
         changes.append(
@@ -307,10 +379,8 @@ def _sources(conn: Conn, tenant_id: UUID, location_id: UUID, label: str) -> list
 def _user(
     conn: Conn, tenant_id: UUID, user: UserSpec, changes: list[Change], notes: list[str]
 ) -> UUID:
-    row = conn.execute(
-        "select id, name, email from public.app_user where phone_e164 = %s", (user.phone,)
-    ).fetchone()
-    label, phone = user.name, mask_phone(user.phone)
+    label, phone = user.name, _who(user)
+    row = _find_user(conn, user, phone)
     desired = {"name": user.name, **_given(email=user.email)}
     if row is None:
         if user.existing_user:
@@ -346,6 +416,62 @@ def _user(
     return uid
 
 
+def _who(user: UserSpec) -> str:
+    """How a user is named in output: a masked phone, or none (an email is never printed)."""
+    return mask_phone(user.phone) if user.phone else "(email only)"
+
+
+def _find_user(conn: Conn, user: UserSpec, who: str) -> tuple[Any, ...] | None:
+    """By phone; a user with no phone is found by email (the same email twice is refused)."""
+    if user.phone:
+        return conn.execute(
+            "select id, name, email from public.app_user where phone_e164 = %s", (user.phone,)
+        ).fetchone()
+    rows = conn.execute(
+        "select id, name, email from public.app_user where lower(email) = %s", (user.email,)
+    ).fetchall()
+    if len(rows) > 1:
+        raise OnboardingError(f"{user.name}: {len(rows)} users have that email; pin one by phone")
+    return rows[0] if rows else None
+
+
+def _invite(
+    conn: Conn,
+    user: UserSpec,
+    user_id: UUID,
+    inviter: Inviter | None,
+    changes: list[Change],
+    notes: list[str],
+) -> None:
+    """Invites an owner or manager who has no Supabase Auth account yet and saves its id."""
+    if user.role not in INVITED_ROLES or user.email is None:
+        return
+    row = conn.execute(
+        "select auth_user_id from public.app_user where id = %s", (user_id,)
+    ).fetchone()
+    assert row is not None
+    if row[0] is not None:  # shortcut: whether they accepted needs another call to Auth
+        notes.append(f"{user.name}: ya invitado")
+        return
+    if inviter is None:
+        notes.append(f"{user.name}: would be invited (dry run)")
+        return
+    auth_id = inviter.invite(user.email)
+    conn.execute("update public.app_user set auth_user_id = %s where id = %s", (auth_id, user_id))
+    changes.append(
+        Change(
+            "invite",
+            user.name,
+            "updated",
+            user_id,
+            "invitado, sin aceptar",
+            before={"invited": False},
+            after={"invited": True},
+        )
+    )
+    notes.append(f"{user.name}: invitado, sin aceptar")
+
+
 def _redact(values: Mapping[str, Any], *, mark: bool = True) -> dict[str, Any]:
     """Audit form of app_user values: the email itself never goes to the tenant's audit_log."""
     out = {k: v for k, v in values.items() if k != "email"}
@@ -364,6 +490,7 @@ def _tenants_of(conn: Conn, user_id: UUID, tenant_id: UUID) -> tuple[int, bool]:
 
 
 def _whatsapp(conn: Conn, user_id: UUID, user: UserSpec) -> Change:
+    assert user.phone is not None
     label, phone = user.name, mask_phone(user.phone)
     row = conn.execute(
         """select id, user_id, verified_at from public.channel_identity
