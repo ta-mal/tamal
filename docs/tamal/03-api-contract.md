@@ -1235,8 +1235,11 @@ that took it:
    ones it left out. The cursor is the last row's place in that order, so a stray that arrives
    between two reads never repeats a row (one that ranks before the cursor is on a fresh first
    page). It needs `sales.review` (an owner, admin or manager, with their own account: never a
-   PIN session) and the shift's location among the caller's (`404` else); a cursor the server
-   did not write is `422`. The receipt and the report stay capped.
+   PIN session) and the shift's location among the caller's (`404` else); a malformed cursor
+   is `422` (the cursor is not signed: a well-formed one only moves where the page starts). The
+   receipt and the report stay capped. The real server reads the stored payments directly; a
+   stored document the report skips because it no longer fits the contract (logged) still has
+   its strays here, so only then can page 1 differ from the report's list.
 8. **A sale that moved after the count** (since v0.17, #383 cases 2 and 3; ERMO's decision of
    2026-12-10, "Show a moved line"). Documents reach the server in any order, so a fact it
    stores after a shift's close can move a sale the shift counted: a payment from a tablet that

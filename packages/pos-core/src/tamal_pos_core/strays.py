@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from uuid import UUID
 
+from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.pos import Order, Payment, Shift, StrayPayment
 
 
@@ -94,6 +95,8 @@ def stray_payments_page(
 
 
 _SEP = "|"
+MAX_CURSOR = 200
+"""The longest cursor `decode_stray_cursor` reads (one the server writes is about 110)."""
 
 
 def encode_stray_cursor(key: StrayKey) -> str:
@@ -103,7 +106,13 @@ def encode_stray_cursor(key: StrayKey) -> str:
 
 
 def decode_stray_cursor(cursor: str) -> StrayKey:
-    """The place a cursor of `encode_stray_cursor` names. Anything else raises `ValueError`."""
+    """The place a cursor of `encode_stray_cursor` names. A malformed one raises `ValueError`:
+    too long, not base64url, not three parts, a size outside 0 to `2 * MAX_CENTS` (what an
+    `amount` and a `tip` can add up to, inside a Postgres bigint), a time with no zone. The
+    cursor is not signed: a well-formed one the server did not write only moves where the page
+    starts among the caller's own rows."""
+    if len(cursor) > MAX_CURSOR:
+        raise ValueError("not a stray payments cursor")
     try:
         raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
         size, at, payment_id = raw.split(_SEP)
@@ -112,6 +121,6 @@ def decode_stray_cursor(cursor: str) -> StrayKey:
         )
     except (binascii.Error, UnicodeDecodeError, ValueError) as exc:
         raise ValueError("not a stray payments cursor") from exc
-    if key.size < 0 or key.at.utcoffset() is None:
+    if not 0 <= key.size <= 2 * MAX_CENTS or key.at.utcoffset() is None:
         raise ValueError("not a stray payments cursor")
     return key

@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from tamal_contracts.common import ErrorBody, ErrorCode, ErrorResponse, Model, Page
+from tamal_contracts.common import ErrorBody, ErrorCode, ErrorDetail, ErrorResponse, Model, Page
 from tamal_contracts.permissions import Permission
 
 user_bearer = HTTPBearer(
@@ -51,11 +51,14 @@ class ApiError(Exception):
         message: str,
         message_es: str,
         headers: dict[str, str] | None = None,
+        details: list[ErrorDetail] | None = None,
     ) -> None:
         self.status = status
         self.headers = headers
         self.body = ErrorResponse(
-            error=ErrorBody(code=code, message=message, message_es=message_es)
+            error=ErrorBody(
+                code=code, message=message, message_es=message_es, details=details or []
+            )
         )
 
 

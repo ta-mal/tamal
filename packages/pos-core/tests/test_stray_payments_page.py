@@ -17,6 +17,7 @@ import pytest
 from pos_documents import OTHER_LOC, at, edit, event, line, order, payment, reversal, shift, uid
 
 from tamal_contracts import pos as p
+from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.pos import SHIFT_REPORT_LIST_MAX as MAX
 from tamal_pos_core.shift_report import shift_report
 from tamal_pos_core.strays import (
@@ -153,6 +154,16 @@ def test_a_cursor_the_server_did_not_write_is_refused(text: str) -> None:
 def test_a_cursor_with_a_negative_size_or_no_time_zone_is_refused() -> None:
     naive = StrayKey(size=1, at=dt.datetime(2026, 12, 1, 14, 0), payment_id=UUID(int=1))
     negative = StrayKey(size=-1, at=at(5), payment_id=UUID(int=1))
-    for key in (naive, negative):
+    # past what an amount and a tip can add up to: a Postgres bigint would refuse it (a 500)
+    too_big = StrayKey(size=2 * MAX_CENTS + 1, at=at(5), payment_id=UUID(int=1))
+    huge = StrayKey(size=10**30, at=at(5), payment_id=UUID(int=1))
+    for key in (naive, negative, too_big, huge):
         with pytest.raises(ValueError):
             decode_stray_cursor(encode_stray_cursor(key))
+    biggest = StrayKey(size=2 * MAX_CENTS, at=at(5), payment_id=UUID(int=1))
+    assert decode_stray_cursor(encode_stray_cursor(biggest)) == biggest
+
+
+def test_a_cursor_longer_than_any_the_server_writes_is_refused() -> None:
+    with pytest.raises(ValueError):
+        decode_stray_cursor("A" * 201)

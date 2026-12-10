@@ -6,7 +6,9 @@ that names no shift of the location (#292): the rows `ShiftReport.stray_payments
 50 of them. Here they are read straight from `pos_payment`, in the order the report keeps its 50
 (`tamal_pos_core.strays`): the biggest `amount` + `tip` first, then the earliest device time
 (`created_at_device`, the document's `created_at`), then the payment id. A page starts after the
-cursor's place in that order (keyset), never at a row count.
+cursor's place in that order (keyset), never at a row count. The report skips (and logs) a
+stored document that no longer fits the contract; this read does not, so only then can its
+first page differ from the report's list.
 
 Runs as `service_role` in the route's transaction, with the tenant and the caller's locations as
 arguments, like `order_reads`: a shift outside them is not there (`None`).

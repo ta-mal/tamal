@@ -11,7 +11,7 @@ from fastapi.routing import APIRoute
 from starlette.types import Message
 
 from tamal_contracts import pos as p
-from tamal_contracts.common import ErrorCode, ErrorResponse, Page
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.identity import StaffSession
 from tamal_contracts.permissions import Permission as P
 from tamal_contracts.permissions import permissions_of
@@ -336,9 +336,7 @@ def list_stray_payments(
             "Missing the permission for this operation.",
             "No tienes permiso para hacer esto.",
         )
-    if id not in STATE.shifts:
-        raise not_found("shift")
-    try:
+    try:  # the cursor before the shift, as the real API
         after = None if cursor is None else decode_stray_cursor(cursor)
     except ValueError:
         raise ApiError(
@@ -346,7 +344,10 @@ def list_stray_payments(
             ErrorCode.validation_error,
             "The cursor is not one this API wrote.",
             "Revisa los datos e intenta de nuevo.",
+            details=[ErrorDetail(field="cursor", message="unknown cursor")],
         ) from None
+    if id not in STATE.shifts:
+        raise not_found("shift")
     rows, last = stray_payments_page(
         STATE.shifts[id][1],
         [order for _, order in STATE.orders.values()],

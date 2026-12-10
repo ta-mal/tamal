@@ -102,6 +102,31 @@ def test_the_page_is_the_reports_list_and_the_pure_rule(
     assert page.items == pure
 
 
+def test_a_real_stray_past_the_reports_50_is_on_page_two(world: Any) -> None:
+    """The story of #416 in Postgres: 51 fake strays of 9,999.00 and Marta's real 450.00. The
+    last two fakes share their size and their device time, so the payment id decides which of
+    them the report keeps: page 1 of 50 must be the report's 50, and page 2 the fake it dropped,
+    then hers."""
+    day = push_day(*world)
+    elsewhere, card, by = day.polanco_shift.id, p.PaymentMethod.card, day.cashier
+    fakes = [sold(day.rig, day.centro, by, elsewhere, 999900, card, t=100 + i) for i in range(49)]
+    fakes += [sold(day.rig, day.centro, by, elsewhere, 999900, card, t=160) for _ in range(2)]
+    real = sold(day.rig, day.centro, by, elsewhere, 45000, card, t=90)
+    answer = day.rig.push(day.centro, orders=[real, *fakes], sent=SENT)
+    assert all(r.code is None for r in answer.results), answer
+    report = p.ShiftReport.model_validate(day.user_get(OWNER, f"/v1/shifts/{day.shift.id}").json())
+    assert report.stray_payments_omitted == 2
+    first = _page(day.user_get(MANAGER, _path(day)))
+    assert {s.payment_id for s in first.items} == {s.payment_id for s in report.stray_payments}
+    second = _page(day.user_get(MANAGER, _path(day), cursor=first.next_cursor))
+    assert second.next_cursor is None
+    tied = sorted((f.payments[0].id for f in fakes[49:]), key=lambda i: i.bytes)
+    assert [s.payment_id for s in second.items] == [tied[1], real.payments[0].id]
+    stored = [o for o in (day.rig.stored(f.id) for f in [real, *fakes]) if o is not None]
+    pure, _ = stray_payments_page(day.shift, stored, shifts=[day.shift], after=None, limit=60)
+    assert [s.payment_id for s in [*first.items, *second.items]] == [s.payment_id for s in pure]
+
+
 def test_who_may_list_them(strays: tuple[Day, list[p.Order]]) -> None:
     day, _ = strays
     assert _error(day.qr.api.get(_path(day))) == (401, "unauthenticated")

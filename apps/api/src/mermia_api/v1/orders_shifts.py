@@ -36,11 +36,12 @@ from mermia_api.pos import order_reads, stray_reads
 from mermia_api.pos.order_reads import OrderFilter, ShiftFilter
 from tamal_contracts import pos as p
 from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
+from tamal_contracts.identity import SessionKind
 from tamal_contracts.permissions import Permission as P
 from tamal_pos_core.strays import StrayKey, decode_stray_cursor, encode_stray_cursor
 
 from .core import perm
-from .errors import ApiError, not_found, unavailable
+from .errors import ApiError, forbidden, not_found, unavailable
 from .pages import CursorParam, Limit, after, page
 from .session import Session, UserSession
 
@@ -150,7 +151,8 @@ def get_shift_report(id: UUID, s: UserSession) -> p.ShiftReport:
 
 
 def _stray_after(cursor: str | None) -> StrayKey | None:
-    """The place a stray page starts after. A cursor the server did not write answers 422."""
+    """The place a stray page starts after. A malformed cursor answers 422 (in the words the
+    other lists use, `pages.after`)."""
     if cursor is None:
         return None
     try:
@@ -178,6 +180,8 @@ def list_stray_payments(
     id: UUID, s: UserSession, limit: Limit = 50, cursor: CursorParam = None
 ) -> Page[p.StrayPayment]:
     s.require(P.sales_review)
+    if s.caller.session is not SessionKind.account:
+        raise forbidden()  # `sales.review` is never a PIN session's, whatever `require` says
     locations = _locations(s, None)
     after_key = _stray_after(cursor)
     with _backend(s):

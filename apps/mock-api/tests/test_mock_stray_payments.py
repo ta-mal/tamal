@@ -99,7 +99,11 @@ def test_only_an_owner_admin_or_manager_may_list_them(role: str) -> None:
 def test_a_cursor_the_mock_did_not_write_and_an_unknown_shift() -> None:
     bad = client.get(PATH, params={"cursor": "bm9wZQ"}, headers=_as("owner"))
     assert (bad.status_code, bad.json()["error"]["code"]) == (422, "validation_error")
-    gone = client.get(f"/v1/shifts/{uuid4()}/stray-payments", headers=_as("owner"))
+    assert bad.json()["error"]["details"][0]["field"] == "cursor"
+    unknown = f"/v1/shifts/{uuid4()}/stray-payments"
+    # the cursor is read before the shift, as the real API reads it
+    assert client.get(unknown, params={"cursor": "bm9wZQ"}).status_code == 422
+    gone = client.get(unknown, headers=_as("owner"))
     assert (gone.status_code, gone.json()["error"]["code"]) == (404, "not_found")
     for limit in ("0", "201"):
         assert client.get(PATH, params={"limit": limit}).status_code == 422
