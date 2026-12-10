@@ -142,6 +142,25 @@ def _paid_into_closed(
     return sorted(found, key=lambda c: (c.at, c.order_id, str(c.payment_id)))
 
 
+def _refund_listed_by(
+    shift: Shift, pay: Payment, known: Mapping[UUID, Shift], weekdays: Collection[int]
+) -> bool:
+    """Whether the shift lists a reversed payment's refund: it is the payment's drawer, or
+    (#410, since v0.23) the payment names it and was given back before its drawer, a shift
+    opened after it, opened: the cash never reached that drawer, so the closed shift that
+    lists the payment lists the refund too."""
+    drawer = drawer_of(pay, known.values(), closed_weekdays=weekdays)
+    if drawer == shift.id:
+        return True
+    later = known.get(drawer)
+    return (
+        pay.shift_id == shift.id
+        and pay.reversal is not None
+        and later is not None
+        and pay.reversal.at < later.opened_at
+    )
+
+
 def _after_close(
     shift: Shift,
     sold: list[Order],
@@ -152,8 +171,10 @@ def _after_close(
     """What changed after the shift's close (#377), by `at`: of the orders whose sale is the
     shift's, a first close (#383), the reopens, cancels and kitchen voids, and the payments
     into any shift taken after it; the shift's own payments taken after it; and the payments
-    in its drawer reversed after it. A `paid` row says whose money holds the payment
-    (`drawer_of`). Nothing while the shift is open."""
+    in its drawer reversed after it, and (since v0.23, #410) its own payments taken after it
+    and reversed before their drawer, a shift opened after them, opened (`_refund_listed_by`).
+    A `paid` row says whose money holds the payment (`drawer_of`). Nothing while the shift is
+    open."""
     if shift.close is None:
         return []
     closed = shift.close.at
@@ -188,7 +209,7 @@ def _after_close(
             if (
                 pay.reversal is not None
                 and pay.reversal.at > closed
-                and drawer_of(pay, known.values(), closed_weekdays=weekdays) == shift.id
+                and _refund_listed_by(shift, pay, known, weekdays)
             ):
                 found.append(
                     AfterClose(

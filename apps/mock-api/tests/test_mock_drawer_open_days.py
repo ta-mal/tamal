@@ -80,3 +80,53 @@ def test_the_mock_counts_open_days_for_the_next_drawer() -> None:
     # a tablet that starts on Wednesday gets the order and Saturday's shift
     assert sale.id in {o.id for o in state.shift_orders()}
     assert saturday.id in {s.id for s in state.payment_shifts()}
+
+
+def _sale(shift: p.Shift, taken: dt.datetime) -> p.Order:
+    """The demo table, paid in cash into `shift` at `taken` on a waiter tablet, and closed."""
+    table = demo.OPEN_ORDER
+    cash = p.Payment(
+        id=uuid4(), check_id=table.checks[0].id, shift_id=shift.id,
+        method=p.PaymentMethod.cash, amount=table.totals.total, created_at=taken,
+        created_by=demo.BETO, device_id=demo.DEVICE_2,
+    )  # fmt: skip
+    closing = p.OrderEvent(
+        id=uuid4(), kind=p.OrderEventKind.closed, at=taken, by=demo.BETO,
+        device_id=demo.DEVICE_2,
+    )  # fmt: skip
+    return compute_order(
+        table.model_copy(
+            update={
+                "id": uuid4(), "folio": "B-0911", "status": p.OrderStatus.closed,
+                "closed_at": taken, "events": [*table.events, closing], "payments": [cash],
+                "updated_at": taken,
+            }
+        )
+    )  # fmt: skip
+
+
+def test_the_mock_hands_cash_taken_on_a_closed_sunday_to_wednesdays_drawer() -> None:
+    """ERMO's #410 example as he answered it (2026-12-10): the cash is taken on Sunday, when
+    no shift is open, and is handed in to Wednesday's drawer once Wednesday opens."""
+    state = PosState()
+    state.change_location(demo.LOCATION.model_copy(update={"closed_weekdays": [1, 2, 7]}))
+    saturday, wednesday = _shift(SAT), _shift(WED)
+    _push(state, demo.at(12, day=SAT), shifts=[saturday])
+    count = p.ShiftClose(at=demo.at(23, day=SAT), by=saturday.opened_by, counted_cash=150000,
+                         expected_cash=150000, difference=0)  # fmt: skip
+    closed = saturday.model_copy(update={"status": p.ShiftStatus.closed, "close": count})
+    _push(state, demo.at(23, day=SAT), shifts=[closed])
+    sunday = demo.at(13, day=SAT + dt.timedelta(days=1))
+    sale = _sale(saturday, sunday)
+    _push(state, sunday, orders=[sale])
+    amount = sale.totals.total
+    # Monday: no shift has opened since, so Saturday's report holds the cash and is short
+    assert state.shift_report(saturday.id).difference == -amount
+    _push(state, demo.at(12, day=WED), shifts=[wednesday])
+    sat_report = state.shift_report(saturday.id)
+    wed_report = state.shift_report(wednesday.id)
+    assert (sat_report.expected_cash, sat_report.difference) == (150000, 0)
+    assert wed_report.expected_cash == wednesday.opening_float + amount
+    assert [c.payment_id for c in wed_report.paid_into_closed] == [sale.payments[0].id]
+    assert sale.id in {o.id for o in state.shift_orders()}
+    assert saturday.id in {s.id for s in state.payment_shifts()}

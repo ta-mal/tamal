@@ -104,10 +104,11 @@ def test_with_no_next_shift_the_cash_stays_in_the_closed_shift_and_is_listed() -
     # in A's money (round-1 option b): its difference changes by exactly the listed row
     assert (a.expected_cash, a.difference, a.sales_paid_elsewhere) == (153000, -3000, 0)
     assert a.after_close[0] == _row(late, A.id)
-    # a shift opened on the register after the payment does not take it
+    # since #410 (ERMO, 2026-12-10) a shift opened on the register after the payment takes it:
+    # the cash is handed in to the next drawer (`test_shift_drawer_open_days.py`)
     later = shift(3, opened_at=at(40))
-    assert drawer_of(late.payments[0], [A, later]) == A.id
-    assert _report(later, [late], [A, later]).expected_cash == 150000
+    assert drawer_of(late.payments[0], [A, later]) == later.id
+    assert _report(later, [late], [A, later]).expected_cash == 153000
     # nor does a shift of another register open at the time
     other = shift(4, device_id=DEV1, opened_at=at(31))
     assert drawer_of(late.payments[0], [A, other]) == A.id

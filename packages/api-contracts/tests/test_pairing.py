@@ -229,17 +229,23 @@ def test_the_contract_is_v0_22_3_or_later() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 3)
 
 
-def test_the_contract_is_v0_22_4() -> None:
+def test_the_contract_is_v0_22_4_or_later() -> None:
     """v0.22.4 (#473), text only: a new line's tax rate is the tenant's default in effect on its
     order's business date; a line received on another business date may be at the rate of the
     day received, or at its order's day's when that is not lower."""
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 4)
 
 
-def test_the_contract_is_v0_22_5() -> None:
-    """v0.22.5 (#477, proposed): `MenuItem.min_weight_kg`, the least a line of an item sold by
+def test_the_contract_is_v0_23_0() -> None:
+    """v0.23.0 (#410, ERMO's answer): late cash taken while no shift of the register is open
+    goes to the first one opened after it (no new field)."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 23, 0)
+
+
+def test_the_contract_is_v0_24_0() -> None:
+    """v0.24.0 (#477, proposed): `MenuItem.min_weight_kg`, the least a line of an item sold by
     weight may weigh."""
-    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 5)
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 24, 0)
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

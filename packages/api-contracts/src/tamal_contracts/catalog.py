@@ -29,7 +29,7 @@ _SOLD_BY_WEIGHT = (
     "Set by who may change the menu (`catalog.write`)."
 )
 _MIN_WEIGHT = (
-    "Since v0.22.5 (#477, proposed): the least, in kilos, a POS line of an item sold by weight "
+    "Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight "
     "may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and "
     "holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor "
     "stays. It counts only while `sold_by_weight` is true. Set by who may change the menu "

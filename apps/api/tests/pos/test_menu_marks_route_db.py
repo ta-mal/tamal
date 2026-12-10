@@ -224,6 +224,14 @@ def test_a_mark_with_another_location_than_the_items_own_is_422(m: Menu) -> None
     )
 
 
+def test_a_location_the_caller_cannot_see_is_404_even_for_a_mark(m: Menu) -> None:
+    """#488 review: Lupita (Centro only) marks Centro's special "for Polanco": `404`, as every
+    other body gets, not a `422` that would tell her the item is Centro's."""
+    answer = m.patch(MANAGER, m.special, {"open_price": True, "location_id": str(POLANCO)})
+    assert error(answer)[:2] == (404, "not_found")
+    assert not m.is_open(m.special) and m.audits(m.special) == []
+
+
 def test_the_permission_is_checked_before_the_location_asked(m: Menu) -> None:
     """#470: Lupita may not mark the fish every location sells. A location she made up in the
     body changes nothing about that: `403`, not a `404` that names the location."""

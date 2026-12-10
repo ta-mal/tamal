@@ -1,5 +1,5 @@
 -- #477 (proposed, the recommended default; ERMO had not answered): a minimum weight per item sold by
--- weight (contract v0.22.5).
+-- weight (contract v0.24.0).
 --
 -- Since #470 a new POS line of an item sold by weight under 1 g is held `price_changed`. A cashier could
 -- still ring a whole plate as 0.001 kg: at 480 pesos a kilo it charges $0.48 and was not held.

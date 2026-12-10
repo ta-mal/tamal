@@ -19,6 +19,7 @@ from tamal_pos_core.shifts import NEXT_DRAWER_DAYS, NEXT_DRAWER_REACH
 REACH: Final = NEXT_DRAWER_REACH
 # A column (`z.business_date`), or a column plus a column in parentheses (a test's)
 _EXPRESSION: Final = re.compile(r"[a-z_.]+|\([a-z_.]+ \+ [a-z_.]+\)")
+_ALIAS: Final = re.compile(r"[a-z_]+")
 
 
 def in_reach(closed: str, drawer: str, weekdays: str) -> str:
@@ -38,4 +39,19 @@ def in_reach(closed: str, drawer: str, weekdays: str) -> str:
         f" {NEXT_DRAWER_REACH})) g(n)"
         f" where not (extract(isodow from {closed} + g.n)::smallint = any ({weekdays})))"
         f" <= {NEXT_DRAWER_DAYS})"
+    )
+
+
+def may_take(shift: str, taken: str) -> str:
+    """SQL that is true when the shift row `shift` (a table alias) may be the drawer of a
+    payment taken at `taken` into an earlier closed shift of its register, as
+    `tamal_pos_core.shifts.drawer_of` picks (since contract v0.23, ERMO's #410 answer): it was
+    open then, or it opened after (the first opened after takes the cash when none was open).
+    Only a shift closed before the payment was taken never does. Both arguments are SQL names,
+    never values from a request."""
+    if not _ALIAS.fullmatch(shift) or not _EXPRESSION.fullmatch(taken):
+        raise ValueError(f"not a column expression: {shift!r}, {taken!r}")
+    return (
+        f"({shift}.opened_at > {taken} or {shift}.closed_at is null"
+        f" or {taken} <= {shift}.closed_at)"
     )

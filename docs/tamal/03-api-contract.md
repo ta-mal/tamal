@@ -1,9 +1,14 @@
-# 03 - Tamal API contract (v0.22)
+# 03 - Tamal API contract (v0.23)
 
-Date: 2026-12-02. Status: **proposed, v0.22.5** (`API_VERSION` 0.22.5; v0.22.5, 2026-12-10, #477, proposed: an item sold
-by weight can have a minimum weight, `MenuItem.min_weight_kg` (kilos, from 0.001 to 1000, set on `POST` and
+Date: 2026-12-02. Status: **proposed, v0.24.0** (`API_VERSION` 0.24.0; v0.24.0, 2026-12-10, #477, proposed: an item
+sold by weight can have a minimum weight, `MenuItem.min_weight_kg` (kilos, from 0.001 to 1000, set on `POST` and
 `PATCH /v1/menu/items`, a null clears it): a new line under it raises `price_changed`, and with none set
-the 1 g floor stays, sections 3 and 5.1; v0.22.4, 2026-12-10, #473, text
+the 1 g floor stays, sections 3 and 5.1; v0.23.0, 2026-12-10, #410
+as ERMO answered it: cash taken into a closed shift while no shift of its register is open goes
+to the first shift opened on the register after it (within two open days), not to the closed
+shift: on a closed Sunday it is Wednesday's (his example; the same on an open day with no
+shift open is proposed), no new field, section 5.5 rule 3 and section 8;
+v0.22.4, 2026-12-10, #473, text
 only: the tax rate a new line is checked against is the tenant's default in effect on its order's
 business date (a change of the default starts with the business date it is made in), and a line
 received on another business date may be at the rate of the day received, or at its order's day's
@@ -328,15 +333,19 @@ caller's first location with a price today), and a location's list holds its own
 every location sells. The writes need `catalog.write` and follow the marks' rules above:
 
 - `PATCH` changes any field of `MenuItemUpdate`. A field of the item itself (name, short name,
-  category, kind, SKU, order, `is_active`, the marks, `modifier_group_ids`) of an item every location
+  category, kind, SKU, order, `is_active`, the marks, `min_weight_kg` since v0.24.0,
+  `modifier_group_ids`) of an item every location
   sells needs a scope over every location (`403` otherwise). A location's `price`, `tax_rate`,
   `station_id` and `is_available` are for the body's `location_id`, else the item's own location,
   else every location (a scope over all of them); one location in scope is enough for its own
   values, so a manager sets her location's price of a dish every location sells. Another location
   than an item's own is `422`. A new price or tax rate starts today (the location's business date)
   and never changes past sales: the price row in effect ends yesterday, or one that starts today is
-  changed. A null clears `short_name`, `sku` and `station_id`, and puts `tax_rate` back to the
-  tenant's default; on any other field it is `422`. A station needs one location. A category, group
+  changed. A null clears `short_name`, `sku`, `station_id` and (since v0.24.0, #477)
+  `min_weight_kg`, and puts `tax_rate` back to the tenant's default; on any other field it is
+  `422`. A `min_weight_kg` under 0.001 or over 1000 is `422 validation_error`. A body of the marks
+  alone with a `location_id` of another location than the item's own is `422` too (since v0.24.0,
+  #488). A station needs one location. A category, group
   or station the catalog does not have (or has archived), a group listed twice, or a station of
   another location is `422 validation_error` with the field in `details`, and changes nothing. One
   audit row per change, `menu_item.updated`, with only the fields that changed (a location's under
@@ -864,7 +873,7 @@ does not make the other one go away. Exactly when each one is raised:
   fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
   kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
   centavos at a price above 0 is held; since v0.21, #470, so is a weight under 1 g, `qty` below
-  0.001, a typo such as 0.0001 for 1 kg; since v0.22.5, #477, proposed, so is one under the item's
+  0.001, a typo such as 0.0001 for 1 kg; since v0.24.0, #477, proposed, so is one under the item's
   own `MenuItem.min_weight_kg` when set, such as a whole plate of 0.1 kg rung as 0.001); or whose `tax_rate` is not the menu's that date (since
   v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
   new default puts every menu item in the devices' next pull; since v0.22.4, #473, proposed, the
@@ -1048,9 +1057,9 @@ are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries
 
 | Field | What |
 |---|---|
-| `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was (its cash may be in the open shift's drawer, section 5.5 rule 3). |
+| `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3). |
 | `cash_movements` | Every cash movement of `open_shifts`. |
-| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register), which no payment names. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names. |
 
 With these the device holds every payment and every cash movement of each open shift, so the
 expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
@@ -1122,14 +1131,23 @@ that took it:
    to Tuesday, and on Wednesday a waiter tablet takes 200.00 cash into Saturday's shift while
    Wednesday's shift is open: the cash is Wednesday's), and
    open then (`opened_at <= created_at`, and no close or `close.at >= created_at`); of
-   those, the latest opened, then the lowest id. With none, it stays money of the closed
-   shift. Either way it is listed: the closed shift's
+   those, the latest opened, then the lowest id. With none open then, since v0.23 (ERMO's
+   answer to #410, 2026-12-10, for a closed day; on an open day with no shift open, as after
+   a count on the same night, proposed) it is money of the first such shift opened after it was taken
+   (`opened_at > created_at`; the earliest opened, then the lowest id): the cash waits with
+   the waiter and is handed in to that drawer. Example: Saturday's shift closes, the location
+   is closed Sunday to Tuesday, and on Sunday a waiter takes 200.00 cash into Saturday's
+   shift; until Wednesday's shift opens it is Saturday's (a drawer stays its shift's until the
+   next shift opens), and from then on it is Wednesday's, so Saturday's cashier is not 200.00
+   short. With neither, it stays money of the closed shift. Either way it is listed: the
+   closed shift's
    `after_close` has it (`paid`, with `drawer_shift_id` saying whose money it is), and the
    next shift's `paid_into_closed` has it. When it stays in the closed shift, that shift's
    difference changes by exactly that listed row, and a recount after it has it too. One taken
    after the close and reversed is in no money, except one that went into the drawer of the
-   register's next shift (it was open when the payment was taken) and was reversed after that
-   shift's close: it stays in that drawer's money, because its cashier counted that cash, as
+   register's next shift (open when the payment was taken, or since v0.23 opened after it)
+   and was reversed after that shift's close: it stays in that drawer's money, because its
+   cashier counted that cash, as
    rule 3 keeps any refund after a close. With no next shift, the drawer is the closed
    shift, which cannot have counted a payment taken after its close: in no money.
    `tamal_pos_core.drawer_of` is the rule, and both the server and a tablet sum with it. So
@@ -1153,7 +1171,10 @@ that took it:
    into any shift taken after the close (`paid`); a payment of its own taken after the close
    (`paid`, the `shift_closed` case of section 5.2; `drawer_shift_id` is the shift whose money
    holds it by rule 3); a payment in its drawer reversed after the close (`refunded`: kept in
-   its money by rule 3 when it was taken by the close). A shift's `paid_into_closed` lists,
+   its money by rule 3 when it was taken by the close), and since v0.23 (#410) a payment of
+   its own taken after the close and reversed before its drawer, a shift opened after it,
+   opened (`refunded`: the cash never reached that drawer, in no money). A shift's
+   `paid_into_closed` lists,
    by `at`, the payments in its money that name an earlier shift of its register (rule 3),
    open or closed.
 7. **Long lists** (since v0.12, #384). `stray_payments`, `after_close` and `paid_into_closed`
@@ -1785,11 +1806,16 @@ way.
   lists it in `after_close`, and no drawer's expected cash takes the refund out.
 - **A payment into a closed shift is placed by its register** (since v0.10, review R2-M1 of
   #377): a payment that names a shift and was taken after its close is money of the shift
-  opened next on that shift's register and open then, of a business date not before the
-  closed shift's and at most two open days after it (#385; open days since v0.19, #410), else
-  of the closed shift (section 5.5 rule 3). So a payment taken while the register's open shift is more than two open days after
-  the closed shift's business date stays in the closed shift's money, listed in its
-  `after_close`. Open days come from the location's normal `closed_weekdays` only: a one-off
+  opened next on that shift's register and open then, or with none open then (since v0.23,
+  #410) the first opened after it, of a business date not before the closed shift's and at
+  most two open days after it (#385; open days since v0.19, #410), else of the closed shift
+  (section 5.5 rule 3). So a payment whose register's next shift is more than two open days
+  after the closed shift's business date stays in the closed shift's money, listed in its
+  `after_close`. Until the register's next shift opens, late cash taken while none is open is
+  the closed shift's, so that shift's difference shows it for those days and stops showing it
+  once the next shift opens. Where the waiter actually hands the cash in is not known: the
+  rule takes the register's next drawer, and that drawer's count shows any cash that went
+  elsewhere. Open days come from the location's normal `closed_weekdays` only: a one-off
   closure (a holiday) still counts as an open day, and a change of `closed_weekdays` applies
   to every week, past reports included (no history is kept, as for MR-98). A tablet that has
   not pulled a change of `closed_weekdays` sums with the old days until it does. With

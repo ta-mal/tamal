@@ -101,19 +101,22 @@ def _drawer(payment: Payment, known: dict[UUID, Shift], closed_weekdays: Collect
     when = payment.created_at
     if named is None or named.close is None or when <= named.close.at:
         return payment.shift_id
-    then = [
+    reach = [
         s
         for s in known.values()
         if s.location_id == named.location_id
         and s.device_id == named.device_id
         and in_drawer_reach(named.business_date, s.business_date, closed_weekdays)
-        and s.opened_at <= when
-        and (s.close is None or when <= s.close.at)
     ]
-    if not then:
+    then = [s for s in reach if s.opened_at <= when and (s.close is None or when <= s.close.at)]
+    if then:
+        latest = max(s.opened_at for s in then)
+        return min(s.id for s in then if s.opened_at == latest)
+    after = [s for s in reach if s.opened_at > when]
+    if not after:
         return named.id
-    latest = max(s.opened_at for s in then)
-    return min(s.id for s in then if s.opened_at == latest)
+    first = min(s.opened_at for s in after)
+    return min(s.id for s in after if s.opened_at == first)
 
 
 def drawer_of(
@@ -121,14 +124,17 @@ def drawer_of(
 ) -> UUID:
     """The shift whose drawer holds a payment's money (since v0.10, review R2-M1 of #377): a
     drawer stays its shift's until the next shift opens on that register. A payment that names
-    a shift of `shifts` and was taken after that shift's close is the money of the shift of the
-    same location opened on the same register (`device_id`), of a business date from the closed
+    a shift of `shifts` and was taken after that shift's close is the money of a shift of the
+    same location on the same register (`device_id`), of a business date from the closed
     shift's to `NEXT_DRAWER_DAYS` open days after it (#385; open days since v0.19, #410:
-    `in_drawer_reach` with the location's `closed_weekdays`), and open when it was taken
+    `in_drawer_reach` with the location's `closed_weekdays`): the one open when it was taken
     (`opened_at <= created_at`, and no close or `close.at >= created_at`; the latest opened,
-    then the lowest id); with none, still the closed shift's. Every other payment is the money
-    of the shift it names (contract 03 section 5.5 rule 3). `shifts` are the location's shifts
-    the caller holds: the named one, and the ones opened after it on its register."""
+    then the lowest id); with none open then, since v0.23 the first opened after it was taken
+    (`opened_at > created_at`; the earliest opened, then the lowest id), the drawer the cash
+    is handed in to (ERMO's #410 example: taken on a closed Sunday, it is Wednesday's); with
+    neither, still the closed shift's. Every other payment is the money of the shift it names
+    (contract 03 section 5.5 rule 3). `shifts` are the location's shifts the caller holds: the
+    named one, and the ones opened after it on its register."""
     return _drawer(payment, {s.id: s for s in shifts}, closed_weekdays)
 
 

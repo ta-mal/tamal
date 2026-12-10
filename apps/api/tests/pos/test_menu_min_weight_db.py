@@ -1,5 +1,5 @@
 """#477 (proposed, the recommended default): the back office sets the least an item sold by weight
-may weigh on the real API (`min_weight_kg` on `POST` and `PATCH /v1/menu/items`, contract v0.22.5),
+may weigh on the real API (`min_weight_kg` on `POST` and `PATCH /v1/menu/items`, contract v0.24.0),
 against the database.
 
 Rodrigo, the owner, marks the fish sold by weight with a minimum of 0.1 kg: `200` with the item as

@@ -22,8 +22,10 @@ Orders (the sale's shift worked out by hand):
 9. 50.00 cancelled at 15 on device 0 with no payment; reopened at 40 on device 1, 50.00 cash
    into B at 45, closed at 46 -> A, where it first ended (review M1); the cash is B's.
 10. 30.00 cash into A at 35, after A's count at 30, closed at 36 on device 0 -> A's sale; no
-   shift opened on device 0 after A, so the register's drawer is still A's and the cash is in
-   A's money (review R2-M1); listed, as its first end after the close is (#383).
+   shift of device 0 was open then, so the cash is in the drawer it is handed in to, A2's,
+   the first shift opened on the register after it (ERMO's #410 answer, 2026-12-10; before
+   that it stayed in A's money, review R2-M1); listed, as its first end after the close is
+   (#383).
 11. 20.00 cash into A at 47 on device 1 (a waiter tablet that has not pulled A's close), closed
    at 48 on device 1 -> A's sale; A2 was open on A's register then, so the cash is in A2's
    drawer (review R2-M1, #385); A lists it, A2's `paid_into_closed` too.
@@ -154,19 +156,19 @@ def test_the_days_shift_reports_plus_the_exclusion_are_the_days_sales_facts() ->
         (p.AfterCloseKind.refunded, uid(9, 2)),
     ]  # fmt: skip
     # A's cash: 80.00 (1), 200.00 (3), 80.00 (5) and 30.00 (8); the refunded 100.00 was a card;
-    # and 10's 30.00, taken after the count, into the register's drawer, still A's (A2 opened
-    # on device 0 only at 42: review R2-M1), and listed; not 9's 50.00, B's drawer took it;
+    # not 10's 30.00, taken after the count with no shift of the register open and handed in
+    # to A2, the first opened after it (#410), but listed; not 9's 50.00, B's drawer took it;
     # not 11's 20.00, taken at 47 into the register's next drawer, A2's
-    assert a.expected_cash == 150000 + 8000 + 20000 + 8000 + 3000 + 3000
-    assert a.after_close[0].drawer_shift_id == A.id
+    assert a.expected_cash == 150000 + 8000 + 20000 + 8000 + 3000
+    assert a.after_close[0].drawer_shift_id == A2.id
     assert a.after_close[6].drawer_shift_id == A2.id
     assert b.expected_cash == 150000 + 5000
-    assert a2.expected_cash == 150000 + 2000
-    assert [c.order_id for c in a2.paid_into_closed] == [uid(9, 11)]
+    assert a2.expected_cash == 150000 + 3000 + 2000
+    assert [c.order_id for c in a2.paid_into_closed] == [uid(9, 10), uid(9, 11)]
     assert (a.sales_paid_elsewhere, b.paid_not_in_sales, a2.paid_not_in_sales) == (
-        5000 + 12000 + 5000 + 2000,
+        5000 + 12000 + 5000 + 3000 + 2000,
         5000 + 5000,
-        2000,
+        3000 + 2000,
     )
     card = p.MethodTotal(method=p.PaymentMethod.card, count=1, amount=10000, tips=0)
     assert card in a.by_method
@@ -213,14 +215,15 @@ def test_a_tablet_that_starts_mid_shift_lists_no_false_stray() -> None:
 
 def test_a_tablet_that_starts_in_the_registers_next_drawer_holds_the_late_cash() -> None:
     """#385 (4): a tablet that starts at 55 on A's register, in A2, holds order 11 (paid into
-    the closed A at 47, while A2 was open) and A, so its expected cash is the server's."""
+    the closed A at 47, while A2 was open), order 10 (paid into A at 35, before A2 opened: #410)
+    and A, so its expected cash is the server's."""
     orders = _day()
     open_orders = [o for o in orders if o.status is p.OrderStatus.open]
     held = open_orders + orders_of_open_shifts(orders, SHIFTS)  # the server knows them all
-    assert uid(9, 11) in {o.id for o in held}
+    assert {uid(9, 10), uid(9, 11)} <= {o.id for o in held}
     named = payment_shifts(held, SHIFTS)
     server = _report(A2, orders, SHIFTS)
     tablet = _report(A2, held, [B, A2, *named])
-    assert tablet.expected_cash == server.expected_cash == 150000 + 2000
+    assert tablet.expected_cash == server.expected_cash == 150000 + 3000 + 2000
     for field in ("by_method", "tips", "paid_not_in_sales", "paid_into_closed"):
         assert getattr(tablet, field) == getattr(server, field), field

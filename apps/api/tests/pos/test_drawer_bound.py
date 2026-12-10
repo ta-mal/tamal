@@ -10,7 +10,7 @@ reports, could again put the same cash in two drawers.
 
 import pytest
 
-from mermia_api.pos.drawer_sql import in_reach
+from mermia_api.pos.drawer_sql import in_reach, may_take
 from mermia_api.pos.order_reads import _SHIFT_REPORT
 from mermia_api.pos.sync_read import _DRAWER_ORDERS, _PAYMENT_SHIFTS
 from tamal_pos_core.shifts import NEXT_DRAWER_REACH
@@ -41,6 +41,22 @@ def test_the_reads_bound_the_next_drawer_as_the_rule_does() -> None:
     assert near in _SHIFT_REPORT
     # the report's shift carries its location's closed weekdays
     assert "l.closed_weekdays as week" in _SHIFT_REPORT
+
+
+def test_the_reads_load_the_first_shift_opened_after_the_cash() -> None:
+    """Since v0.23 (ERMO's #410 answer): with no shift of the register open when late cash was
+    taken, the first one opened after it is the drawer. Every read that picks or loads a drawer
+    keeps a shift that opened after the payment, and none still asks for one opened before."""
+    assert may_take("z", "l.taken") in _SHIFT_REPORT
+    assert may_take("z", "y.created_at_device") in _SHIFT_REPORT
+    assert may_take("d", "y.created_at_device") in _PAYMENT_SHIFTS
+    assert "d.opened_at, d.id\n" in _PAYMENT_SHIFTS  # the earliest opened after, then the id
+    for sql in (_SHIFT_REPORT, _DRAWER_ORDERS):
+        assert "y.created_at_device >= s.opened_at" not in sql
+    assert "z.opened_at <= l.taken" not in _SHIFT_REPORT
+    for bad in (("z; drop", "l.taken"), ("z", "'2026-12-06'")):
+        with pytest.raises(ValueError):
+            may_take(*bad)
 
 
 def test_no_read_keeps_the_old_two_day_bound() -> None:

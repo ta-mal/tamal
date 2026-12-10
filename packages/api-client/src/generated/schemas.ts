@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.22.5).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.24.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -276,7 +276,7 @@ export interface MenuItem {
   /** False = sold out today ('86'). */
   is_available?: boolean;
   kind: MenuItemKind;
-  /** Since v0.22.5 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
   min_weight_kg?: DecimalString | null;
   /** In the order they are asked. */
   modifier_group_ids?: string[];
@@ -1316,7 +1316,7 @@ export interface MenuItemCreate {
   kind?: MenuItemKind;
   /** None = the same price everywhere. */
   location_id?: string | null;
-  /** Since v0.22.5 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
   min_weight_kg?: DecimalString | null;
   modifier_group_ids?: string[];
   /**
@@ -1345,7 +1345,7 @@ export interface MenuItemUpdate {
   kind?: MenuItemKind | null;
   /** Which location the new price, tax rate, station and is_available are for. None: the item's own location, or every location for an item every location sells. */
   location_id?: string | null;
-  /** Since v0.22.5 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
   min_weight_kg?: DecimalString | null;
   modifier_group_ids?: string[] | null;
   name?: string | null;
@@ -2351,7 +2351,7 @@ export interface PosSnapshot {
   modifier_groups: ModifierGroup[];
   open_orders: Order[];
   open_shifts: Shift[];
-  /** Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open days (`location.closed_weekdays`), which the device uses for its own sum too. */
+  /** Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open days (`location.closed_weekdays`), which the device uses for its own sum too. Since v0.23 (#410), when no shift of the register was open as the payment was taken, the drawer is the first one opened after it. */
   payment_shifts?: Shift[];
   settings: PosSettings;
   /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. */

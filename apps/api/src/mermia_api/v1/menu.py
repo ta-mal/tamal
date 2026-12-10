@@ -136,10 +136,13 @@ def _own_location_only(s: Session, item: UUID, location_id: UUID) -> None:
     is read as the account (row-level security): one it cannot see is left to the function's
     `403`/`404`."""
     row = s.conn.execute(
-        "select location_id from public.menu_item where tenant_id = %s and id = %s",
-        (s.caller.tenant_id, item),
+        "select i.location_id, app.can_see_location(%s) from public.menu_item i"
+        " where i.tenant_id = %s and i.id = %s and i.kind <> 'modifier'",
+        (location_id, s.caller.tenant_id, item),
     ).fetchone()
     if row is not None and row[0] is not None and row[0] != location_id:
+        if not row[1]:  # a location the caller cannot see is `404`, as for every other body
+            raise not_found("menu item")
         raise _refusal("location_id")
 
 
