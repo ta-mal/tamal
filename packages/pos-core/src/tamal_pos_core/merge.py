@@ -172,6 +172,31 @@ def _earliest_fact[T: _HasAt](old: T | None, new: T | None) -> T | None:
     return min(old, new, key=lambda fact: (fact.at, fact.model_dump_json()))
 
 
+def _without_facts_before_their_subject(pushed: Order) -> tuple[Order, bool]:
+    """A void is not older than its line, nor a reversal than its payment (#296). One that is
+    comes from a device whose clock was reset: the earliest-wins rule would put it in front of
+    every real one. It is left out (the document is flagged `clock_skew` by the caller); the
+    line or payment stays as it was."""
+    lines = [
+        line.model_copy(update={"void": None})
+        if line.void is not None and line.void.at < line.created_at
+        else line
+        for line in pushed.lines
+    ]
+    payments = [
+        payment.model_copy(update={"reversal": None})
+        if payment.reversal is not None and payment.reversal.at < payment.created_at
+        else payment
+        for payment in pushed.payments
+    ]
+    dropped = any(a is not b for a, b in zip(lines, pushed.lines, strict=True)) or any(
+        a is not b for a, b in zip(payments, pushed.payments, strict=True)
+    )
+    if not dropped:
+        return pushed, False
+    return pushed.model_copy(update={"lines": lines, "payments": payments}), True
+
+
 def _fields(*names: str) -> Callable[[BaseModel], object]:
     return lambda model: model.model_dump(mode="json", include=set(names))
 
@@ -408,6 +433,7 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
         stored is not None and stored.location_id != ctx.location_id
     ):
         return Merged(None, _rejected(PushEntity.order, pushed.id, _WRONG, _OTHER_LOCATION))
+    pushed, reset_clock = _without_facts_before_their_subject(pushed)
     try:
         alone = _join(pushed, pushed)
         merged = alone if stored is None else _join(stored, pushed)
@@ -417,7 +443,7 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
         return Merged(None, _rejected(PushEntity.order, pushed.id, code, message))
 
     # `pushed.flags` is never read: flags are set by the server and ignored on push.
-    flags: set[SyncFlag] = set()
+    flags: set[SyncFlag] = {SyncFlag.clock_skew} if reset_clock else set()
     if _amounts_differ(pushed, alone) or (
         stored is not None and changes_money_facts(stored, pushed)
     ):
@@ -456,6 +482,12 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     # is ignored.
     pushed = pushed.model_copy(update={"received": [], "recount": None, "resolution": None})
     flags: set[SyncFlag] = set()
+    opened_at = pushed.opened_at if stored is None else stored.opened_at
+    if pushed.close is not None and pushed.close.at < opened_at:
+        # A close older than the opening is a reset device clock (#296): it would beat the
+        # real count under "the earliest close stands". Left out; the shift is flagged.
+        pushed = pushed.model_copy(update={"close": None, "status": ShiftStatus.open})
+        flags.add(SyncFlag.clock_skew)
     if _unproven(new_acts_of_shift(stored, pushed), ctx):
         flags.add(SyncFlag.identity_unverified)
     if pushed.close is not None:

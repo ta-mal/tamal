@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.22)
 
-Date: 2026-12-02. Status: **proposed, v0.22.1** (`API_VERSION` 0.22.1; v0.22.1, 2026-12-10, #485, text only: the
+Date: 2026-12-02. Status: **proposed, v0.22.2** (`API_VERSION` 0.22.2; v0.22.2, 2026-12-10, #296, proposed: a void, a
+reversal or a shift close dated before the thing it acts on is a reset device clock, is not kept
+and raises `clock_skew`, section 5.1 rule 2a; v0.22.1, 2026-12-10, #485, text only: the
 `why_es` of a held merge says the products move to the order the merge ends in only when this
 order is paid and that one is at this location and counts in full, and stay otherwise; v0.22.0, 2026-12-10, #463: a
 new line received on another business date than its order's is also checked against the menu of
@@ -637,6 +639,12 @@ The details:
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands. Two
    different `merged_into_order_id` (it has no instant): the lower id. These choices mean
    nothing; they exist so that every server and every order of arrival picks the same one.
+2a. **A fact cannot be older than what it acts on** (v0.22.2, proposed, #296). A void dated
+   before its line's `created_at`, a reversal before its payment's `created_at`, a close
+   before the shift's `opened_at`: the device's clock was reset, and "the earliest stands"
+   would let it replace every real fact. The server does not keep such a fact, leaves the line,
+   payment or shift as it was (a shift whose only close it was stays open), and raises
+   `clock_skew` on the document, which holds the sale for a person like any flag.
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
