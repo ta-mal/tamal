@@ -246,6 +246,9 @@ def test_creates_echo_what_they_would_save() -> None:
     assert created.json()["price"] == 3200 and created.json()["tax_rate"] == "0.16"
     patched = client.patch(f"/v1/menu/items/{demo.item_id('P001')}", json={"price": 3000})
     assert patched.json()["price"] == 3000 and patched.json()["version"] == 2
+    # Put it back, so the other tests sell at the demo's price (#310 flags any other price).
+    demo_price = demo.ITEM[demo.item_id("P001")].price
+    client.patch(f"/v1/menu/items/{demo.item_id('P001')}", json={"price": demo_price})
     assert client.delete(f"/v1/menu/items/{demo.item_id('P001')}").status_code == 204
     group = client.patch(
         f"/v1/menu/modifier-groups/{demo.G_EXTRAS}",
@@ -431,6 +434,24 @@ def test_a_sale_with_wrong_totals_is_stored_and_flagged() -> None:
     assert stored["totals"]["total"] == order.totals.total and stored["flags"] == [
         "totals_mismatch"
     ]
+
+
+def test_a_line_off_the_menu_price_is_stored_and_flagged_unless_the_item_is_open_price() -> None:
+    """#310: a waiter rings a dish at another price than the menu's: stored, `price_changed`.
+    Once the item is marked "precio abierto", the same line raises nothing."""
+    order = _new_order()
+    cheap = order.lines[0].model_copy(update={"price": 100})
+    result = _push(compute_order(order.model_copy(update={"lines": [cheap]}))).results[0]
+    assert result.outcome == PushOutcome.applied and result.flags == [p.SyncFlag.price_changed]
+    item = cheap.menu_item_id
+    assert client.patch(f"/v1/menu/items/{item}", json={"open_price": True}).status_code == 200
+    try:
+        again = _new_order()
+        line = again.lines[0].model_copy(update={"price": 100})
+        open_line = _push(compute_order(again.model_copy(update={"lines": [line]}))).results[0]
+        assert open_line.flags == []
+    finally:  # put it back, so the other tests see the demo's menu
+        client.patch(f"/v1/menu/items/{item}", json={"open_price": False})
 
 
 def _post_push(*orders: dict[str, Any], key: str | None = None) -> Any:
@@ -976,7 +997,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.15.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.16.0"
     assert health.min_app_version == "0.1.0"
 
 

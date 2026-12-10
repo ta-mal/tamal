@@ -67,8 +67,8 @@ class Gap:
     """`refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `payments_differ`,
     `merged_away` (an emptied merged-away order whose ticket keeps its voids; TM-333; listed
     until a manager acknowledges it, TM-338),
-    `before cut-over`, `held: <flag>` (permission_missing, sync_conflict, identity_unverified or
-    merged_into), `missing` or `stale`."""
+    `before cut-over`, `held: <flag>` (permission_missing, sync_conflict, identity_unverified,
+    price_changed or merged_into), `missing` or `stale`."""
     detail: str
     change_seq: int
     """The order's version as listed: what a person reviews, and what `clear_hold` takes."""

@@ -40,6 +40,9 @@ STICKY = frozenset(
         SyncFlag.identity_unverified,
         # Raised by whoever stores the documents, which can see the other orders of the day.
         SyncFlag.duplicate_folio,
+        # A line was rung off the menu price when it arrived (#310, `prices`). Kept, so a later
+        # change of the menu (a price, the open-price mark) never clears a hold nobody reviewed.
+        SyncFlag.price_changed,
     }
 )
 

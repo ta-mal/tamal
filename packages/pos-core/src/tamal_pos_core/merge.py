@@ -73,6 +73,7 @@ from tamal_pos_core.identity import (
     new_acts_of_shift,
     session_is_proven,
 )
+from tamal_pos_core.prices import rung_off_menu
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
     opening_of,
@@ -431,6 +432,8 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
         flags.add(SyncFlag.shift_closed)
     if _unproven(new_acts_of_order(stored, pushed), ctx):
         flags.add(SyncFlag.identity_unverified)
+    if rung_off_menu(stored, merged, ctx):  # on the server's business date (#310)
+        flags.add(SyncFlag.price_changed)
     flags |= state_flags_of_order(merged, ctx)
     return _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
 

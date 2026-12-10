@@ -532,3 +532,19 @@ def test_who_sees_the_money() -> None:
         assert Permission.pos_void not in ROLE_PERMISSIONS[role]
         assert Permission.pos_reopen not in ROLE_PERMISSIONS[role]
     assert Permission.pos_sell not in ROLE_PERMISSIONS[Role.support]
+
+
+def test_a_menu_item_is_not_open_price_unless_marked() -> None:
+    """#310: "precio abierto" items (market fish, the daily special) are sold at any price
+    without `price_changed`; every other item is not, and an update leaves the mark alone."""
+    item = {"id": str(UUID(int=1)), "name": "Pescado del día", "category_id": str(UUID(int=2)),
+            "kind": "dish", "price": 38000, "tax_rate": "0.16", "version": 1}  # fmt: skip
+    assert catalog.MenuItem.model_validate(item).open_price is False
+    assert catalog.MenuItem.model_validate({**item, "open_price": True}).open_price is True
+    create = {"name": "Pescado del día", "category_id": str(UUID(int=2)), "price": 38000}
+    assert catalog.MenuItemCreate.model_validate(create).open_price is False
+    assert catalog.MenuItemUpdate().open_price is None
+    assert catalog.MenuItemUpdate(open_price=True).open_price is True
+    # only who may change the menu sets it (`catalog.write`: owner, admin, manager)
+    may = {r for r, perms in ROLE_PERMISSIONS.items() if Permission.catalog_write in perms}
+    assert may == {Role.owner, Role.admin, Role.manager}

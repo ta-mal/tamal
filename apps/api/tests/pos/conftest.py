@@ -7,7 +7,7 @@ from uuid import UUID
 
 import psycopg
 import pytest
-from push_rig import Rig
+from push_rig import Rig, open_price
 
 Conn = psycopg.Connection[Any]
 
@@ -57,10 +57,14 @@ def rig(conn: Conn, db_url: str, place: tuple[UUID, UUID, UUID]) -> Iterator[Rig
     conn.rollback()
     assert item is not None, "the seed has a menu item at the location"
     r = Rig(conn=conn, db_url=db_url, tenant=tenant, here=here, there=there, item=item[0])
+    # The rig sells its item at whatever price a test picks: open price, so no line of it is held
+    # `price_changed` (#310) unless a test means it to be (test_price_changed_db.py).
+    open_price(db_url, item[0], True)
     try:
         yield r
     finally:
         r.cleanup()
+        open_price(db_url, item[0], False)
 
 
 CUTOVER = "2026-10-12"

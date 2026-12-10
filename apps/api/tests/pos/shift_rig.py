@@ -22,7 +22,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 from pairing_rig import CENTRO, POLANCO, TENANT, Pairing, pairing
-from push_rig import T0, Rig, at
+from push_rig import T0, Rig, at, open_price
 from route_rig import auth, give_token
 from sales_rig import edited
 
@@ -141,11 +141,13 @@ def restaurant(conn: psycopg.Connection[Any], db_url: str) -> Iterator[tuple[Rig
     conn.rollback()
     assert item is not None, "the seed has a menu item at Centro"
     rig = Rig(conn=conn, db_url=db_url, tenant=TENANT, here=CENTRO, there=POLANCO, item=item[0])
+    open_price(db_url, item[0], True)  # sold at any price a test picks, as in conftest's rig
     try:
         with pairing(db_url) as qr:
             yield rig, qr
     finally:
         rig.cleanup()
+        open_price(db_url, item[0], False)
 
 
 def gap(rig: Rig, order: UUID) -> str | None:
