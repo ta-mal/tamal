@@ -88,9 +88,10 @@ class Menu:
             "delete from public.sync_change where tenant_id = %s and entity_id = any(%s)",
             (TENANT, items),
         )
-        self.qr.admin.execute(
-            "delete from public.menu_item_price where menu_item_id = any(%s)", (items,)
-        )
+        for table in ("menu_item_price", "menu_item_min_weight_change"):
+            self.qr.admin.execute(
+                f"delete from public.{table} where menu_item_id = any(%s)", (items,)
+            )
         self.qr.admin.execute("delete from public.menu_item where id = any(%s)", (items,))
         self.qr.admin.execute("set session_replication_role = origin")
 
