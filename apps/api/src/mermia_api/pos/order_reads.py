@@ -36,7 +36,7 @@ from tamal_contracts.pos import (
     ShiftReport,
     ShiftStatus,
 )
-from tamal_pos_core.moved_sales import Receipts
+from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
 
 log = logging.getLogger(__name__)
@@ -128,15 +128,17 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # business date at most a day from its own (rule 2's reach) with an end stored by the shift's
 # close (`close_received_at`: else it was in no report at the count; an end event, or since #466
 # `closed_at`/`cancelled_at`, `end_received_at`) and a payment, a payment's shift or an end or
-# reopen event stored after it: only such a fact can move a sale after the count; and the shifts
-# open at any end of those orders (`ends`: their end events and their `closed_at` and
-# `cancelled_at`, within a day of the order's business date), so the shift a moved sale went to,
-# or came from, is the one rule 2 picks. The answer carries when the database first stored each
-# payment, end or reopen event of the orders and each shift read (`created_at`, one clock), each
-# order's `end_received_at` (#466), and the shift's `close_received_at`, for
+# reopen event stored after it, or (#476) a change of its end columns stored after it: only such
+# a fact can move a sale after the count; and the shifts open at any end of those orders (`ends`:
+# their end events and their `closed_at` and `cancelled_at`, now and as `end_history` kept them,
+# within a day of the order's business date), so the shift a moved sale went to, or came from,
+# is the one rule 2 picks. The answer carries when the database first stored each payment, end
+# or reopen event of the orders and each shift read (`created_at`, one clock), each order's
+# `end_received_at` (#466) and `end_history` (#476), and the shift's `close_received_at`, for
 # `tamal_pos_core.moved_sales`. And (#472) which of the orders' sales facts count no ticket
 # (`sale_ticket.voids_only`): a cleared merge whose lines count in another order is no ticket in
 # the report either, as in the day's sales.
+_ENDS_CHANGED_AFTER = "(o.end_history -> -1 ->> 'received')::timestamptz > s.close_received_at"
 _SHIFT_REPORT = f"""
 with s as (
   select s.*, l.closed_weekdays as week from public.pos_shift s
@@ -188,9 +190,11 @@ with s as (
          or exists (select 1 from public.pos_order_event e
                     where e.tenant_id = o.tenant_id and e.order_id = o.id
                       and e.kind in ('closed', 'cancelled', 'reopened')
-                      and e.created_at > s.close_received_at))
+                      and e.created_at > s.close_received_at)
+         or {_ENDS_CHANGED_AFTER})
 ), ours as (
-  select o.tenant_id, o.id, o.business_date, o.end_received_at, o.closed_at, o.cancelled_at
+  select o.tenant_id, o.id, o.business_date, o.end_received_at, o.closed_at, o.cancelled_at,
+         o.end_history
   from public.pos_order o join s on o.tenant_id = s.tenant_id
   where o.id in (select id from candidate) and o.location_id = s.location_id
 ), ends as materialized (
@@ -199,7 +203,11 @@ with s as (
     select e.at from public.pos_order_event e
     where e.tenant_id = o.tenant_id and e.order_id = o.id and e.kind in ('closed', 'cancelled')
     union all select o.closed_at where o.closed_at is not null
-    union all select o.cancelled_at where o.cancelled_at is not null) x
+    union all select o.cancelled_at where o.cancelled_at is not null
+    union all select (h ->> f)::timestamptz
+              from jsonb_array_elements(o.end_history) h
+              cross join unnest(array['closed_at', 'cancelled_at']) f
+              where h ->> f is not null) x
   where s.close_received_at is not null
     and (o.end_received_at <= s.close_received_at
          or exists (select 1 from public.pos_order_event k
@@ -213,7 +221,8 @@ with s as (
          or exists (select 1 from public.pos_order_event x
                     where x.tenant_id = o.tenant_id and x.order_id = o.id
                       and x.kind in ('closed', 'cancelled', 'reopened')
-                      and x.created_at > s.close_received_at))
+                      and x.created_at > s.close_received_at)
+         or {_ENDS_CHANGED_AFTER})
 ), late as materialized (
   select n.device_id, n.business_date, y.created_at_device as taken
   from s join ours o on o.tenant_id = s.tenant_id
@@ -267,7 +276,9 @@ select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
               and t.id = app.pos_sales_fact_id(o.tenant_id, 'order', o.id)
              where t.voids_only order by o.id),
        (select coalesce(jsonb_object_agg(o.id, o.end_received_at), '{{}}')::text from ours o
-        where o.end_received_at is not null)
+        where o.end_received_at is not null),
+       (select coalesce(jsonb_object_agg(o.id, o.end_history), '{{}}')::text from ours o
+        where jsonb_array_length(o.end_history) > 0)
 from s
 join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id"""
 
@@ -275,6 +286,26 @@ join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id"""
 def _stored(text: str) -> dict[UUID, dt.datetime]:
     """A `{id: when the database first stored it}` map of the shift report read (#383)."""
     return {UUID(k): dt.datetime.fromisoformat(v) for k, v in json.loads(text).items()}
+
+
+def _when(text: str | None) -> dt.datetime | None:
+    return None if text is None else dt.datetime.fromisoformat(text)
+
+
+def _end_history(text: str) -> dict[UUID, list[StoredEnd]]:
+    """`pos_order.end_history` of each order of the read, by order id (#476)."""
+    return {
+        UUID(k): [
+            StoredEnd(
+                received=dt.datetime.fromisoformat(entry["received"]),
+                status=OrderStatus(entry["status"]),
+                closed_at=_when(entry["closed_at"]),
+                cancelled_at=_when(entry["cancelled_at"]),
+            )
+            for entry in entries
+        ]
+        for k, entries in json.loads(text).items()
+    }
 
 
 def read_shift_report(
@@ -306,6 +337,7 @@ def read_shift_report(
         shifts=_stored(row[9]),
         closes={} if row[6] is None else {shift.id: row[6]},
         ends=_stored(row[12]),
+        end_columns=_end_history(row[13]),
     )
     return shift_report(
         shift,

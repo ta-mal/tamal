@@ -18,12 +18,22 @@ tablet's own sum lists no move (nothing reached it after the count).
 """
 
 import datetime as dt
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from uuid import UUID
 
 from tamal_contracts.pos import MovedSale, Order, OrderStatus, Shift
 from tamal_pos_core.sale_shift import ENDS, first_end, sale_shift_id
+
+
+@dataclass(frozen=True, slots=True)
+class StoredEnd:
+    """An order's end columns as a write stored them, and when (#476, `pos_order.end_history`)."""
+
+    received: dt.datetime
+    status: OrderStatus
+    closed_at: dt.datetime | None
+    cancelled_at: dt.datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +56,13 @@ class Receipts:
     (#466): an end the order may have with no `closed` or `cancelled` event. Unlike the maps
     above, an order not in it has no such end on record: its `closed_at` and `cancelled_at`
     are not read as known at the count, and an order ended only by them is not listed."""
+    # TODO: #502 the mock passes no history yet, so it reads the end columns as they are now.
+    end_columns: Mapping[UUID, Sequence[StoredEnd]] = field(default_factory=dict)
+    """Each order's status, `closed_at` and `cancelled_at` every time the server stored a change
+    of them once it had an end (#476), oldest first, the first one at its `ends` time. The order
+    at a count takes the last one stored by then; none by then: no end in those columns then.
+    An order with none here (the mock; one ended before #466 with no end event) is read with
+    its columns as they are now."""
 
 
 def _known(stored: Mapping[UUID, dt.datetime], fact: UUID, count: dt.datetime) -> bool:
@@ -60,14 +77,37 @@ def _ended_by_fields(order: Order) -> bool:
     return order.status is OrderStatus.cancelled and order.cancelled_at is not None
 
 
-# TODO: #476 keep the first end's time: an earlier closed_at pushed after the count reads as now
+def _columns_at(order: Order, history: Sequence[StoredEnd], count: dt.datetime) -> Order:
+    """`order` with its status, `closed_at` and `cancelled_at` as the last entry of `history`
+    stored by `count` has them (#476); with none by then, it had no end in those columns."""
+    then = [entry for entry in history if entry.received <= count]
+    if not then:
+        return order.model_copy(
+            update={"status": OrderStatus.open, "closed_at": None, "cancelled_at": None}
+        )
+    last = then[-1]
+    return order.model_copy(
+        update={
+            "status": last.status,
+            "closed_at": last.closed_at,
+            "cancelled_at": last.cancelled_at,
+        }
+    )
+
+
 def _as_counted(order: Order, receipts: Receipts, count: dt.datetime) -> Order | None:
     """The order as the server had it at `count`: its events and payments stored by then, and
-    its `closed_at` or `cancelled_at` when the server had stored one by then (#466; taken as
-    they are now). None: no end of it was stored by then, so it was in no shift's sale."""
+    its status, `closed_at` and `cancelled_at` as stored by then (#476, `Receipts.end_columns`;
+    with no history, as they are now when the server had stored an end of them by then, #466).
+    None: no end of it was stored by then, so it was in no shift's sale."""
     events = [e for e in order.events if _known(receipts.events, e.id, count)]
-    stored = receipts.ends.get(order.id)
-    by_fields = _ended_by_fields(order) and stored is not None and stored <= count
+    history = receipts.end_columns.get(order.id)
+    if history:
+        order = _columns_at(order, history, count)
+        by_fields = _ended_by_fields(order)
+    else:
+        stored = receipts.ends.get(order.id)
+        by_fields = _ended_by_fields(order) and stored is not None and stored <= count
     if not by_fields and not any(e.kind in ENDS for e in events):
         return None
     payments = [pay for pay in order.payments if _known(receipts.payments, pay.id, count)]
