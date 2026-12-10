@@ -1044,10 +1044,13 @@ that took it:
    server had when it first stored the shift's close, against what it has now. A row is a sale
    that counted in this shift then and in another shift, or none, now (`to_shift_id`), or one
    that counted in another shift, or none, then and here now (`from_shift_id`; none: it ended
-   where no shift was open and a payment into this shift came later); `other_cashier_id` is
-   who opened the other shift, named in `staff_names`. A sale the server had no end of at the
-   count was in no report then, so it is not a move (a first close after the count is
-   `after_close`'s `closed`). `amount` is the order's `totals.total` when
+   where no shift was open and a payment into this shift came later, or the server had no end
+   of it at the count); `other_cashier_id` is who opened the other shift, named in
+   `staff_names`. A sale the server had no end of at the count was in no report then: it is
+   listed only when it counts here now and first ended by the close (an offline tablet's sale
+   pushed after the count); one that first ended after the close is `after_close`'s `closed`
+   or `cancelled` instead, and one that counts elsewhere never left this shift. `amount` is
+   the order's `totals.total` when
    it is closed, else 0. The numbers above count the sale where it is now; no money moves (its
    payments stay in the drawers that took them, rule 3), so the counted cash and the
    difference never change. A printed or shown report says each row in Spanish, with its

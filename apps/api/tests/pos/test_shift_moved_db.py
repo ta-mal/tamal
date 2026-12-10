@@ -122,3 +122,44 @@ def test_a_sale_moved_after_the_count_is_listed_where_it_was_counted(
     beto_report = report(b.id)
     assert (beto_report.orders_closed, beto_report.orders_cancelled) == (1, 1)
     assert beto_report.moved_sales == []  # still open: nothing was counted
+
+
+def test_a_sale_the_server_first_gets_after_the_count(world: tuple[Rig, Pairing]) -> None:
+    """Both shifts are stored before Ana's count. After it, Ana's tablet (offline until then)
+    pushes L, 40.00 unpaid, closed at 590, and K, closed at 580 with a card payment into B.
+    The server had no end of either at the count: L comes into Ana's shift from none (listed,
+    "Venta de $40 movida a este turno"); K was never Ana's (not listed)."""
+    rig, qr = world
+    ana_tablet, beto_tablet = rig.device(CENTRO), rig.device(CENTRO)
+    token = give_token(rig, ana_tablet)
+    ana, beto = rig.person("cashier"), rig.person("cashier")
+    a = _shift(ana_tablet, ana, 0)
+    b = _shift(beto_tablet, beto, 500)
+    for device, shift in ((ana_tablet, a), (beto_tablet, b)):
+        assert all(x.code is None for x in rig.push(device, sent=SENT, shifts=[shift]).results)
+    count = p.ShiftClose(at=at(600), by=ana, counted_cash=FLOAT, expected_cash=FLOAT,
+                         difference=0)  # fmt: skip
+    closed = a.model_copy(update={"status": p.ShiftStatus.closed, "close": count})
+    assert all(x.code is None for x in rig.push(ana_tablet, sent=SENT, shifts=[closed]).results)
+
+    k_check = uuid4()
+    card = p.Payment(
+        id=uuid4(), check_id=k_check, shift_id=b.id, method=p.PaymentMethod.card, amount=5000,
+        created_at=at(580), created_by=ana, device_id=ana_tablet,
+    )  # fmt: skip
+    k = _ended(rig, ana_tablet, ana, 5000, 580, "closed", card, check=k_check)
+    late = _ended(rig, ana_tablet, ana, 4000, 590, "closed", check=uuid4())
+    answer = rig.push(ana_tablet, sent=SENT, orders=[k, late])
+    assert all(x.code is None for x in answer.results), answer
+
+    got = qr.api.get(f"/v1/pos/shifts/{a.id}/report", headers=auth(token))
+    assert got.status_code == 200, got.text
+    now = p.ShiftReport.model_validate(got.json())
+    assert now.moved_sales == [
+        p.MovedSale(
+            order_id=late.id, folio=late.folio, amount=4000, from_shift_id=None,
+            to_shift_id=a.id, other_cashier_id=None,
+        )
+    ]  # fmt: skip
+    assert (now.orders_closed, now.net_sales, now.after_close) == (1, 4000, [])
+    assert (now.expected_cash, now.counted_cash, now.difference) == (FLOAT, FLOAT, 0)

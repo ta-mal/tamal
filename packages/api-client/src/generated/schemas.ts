@@ -1402,7 +1402,7 @@ export interface MovedSale {
   /** The sale: the order's `totals.total` when it is closed, else 0 (cancelled or reopened). */
   amount: Centavos;
   folio: string;
-  /** The shift the sale counted in when the server stored this shift's close: this shift, for a sale that left it. Null: it was in no shift's sale then (it ended where no shift was open, and a payment into this shift came later). */
+  /** The shift the sale counted in when the server stored this shift's close: this shift, for a sale that left it. Null: it was in no shift's sale then (it ended where no shift was open and a payment into this shift came later, or the server had no end of it yet: an offline tablet's sale, ended by the close, pushed after it). */
   from_shift_id: string | null;
   order_id: string;
   /** Who opened the other shift (`to_shift_id` for a sale that left, `from_shift_id` for one that came in); `staff_names` has the name when the server knows the person. Null: there is no other shift. */

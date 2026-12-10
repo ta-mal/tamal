@@ -96,6 +96,39 @@ def test_a_payment_that_carries_a_shifts_id_does_not_take_its_time() -> None:
     assert [(m.from_shift_id, m.to_shift_id) for m in a.moved_sales] == [(A.id, B.id)]
 
 
+def test_a_late_payment_that_carries_a_known_shifts_id_is_still_late() -> None:
+    """The other way round: a payment stored after the count carries the id of Ana's shift,
+    stored before it. Read as early, the payment would have decided Beto's at the count and
+    nothing would be listed."""
+    pay = payment(1, 5000, t=25, device=1, shift_id=B.id).model_copy(update={"id": A.id})
+    sale = _sold(1, 25, 0, pay)
+    receipts = Receipts(
+        payments={A.id: LATE}, events={}, shifts={A.id: RECEIVED, B.id: RECEIVED},
+        closes={A.id: COUNT},
+    )  # fmt: skip
+    a = _report(A, [sale], receipts)
+    assert [(m.from_shift_id, m.to_shift_id) for m in a.moved_sales] == [(A.id, B.id)]
+
+
+def test_a_sale_that_ended_before_the_close_but_arrived_after_the_count_comes_in() -> None:
+    """An offline register closed order 7 (unpaid) at 25, before Ana's close at 30, and pushed
+    it after her count: it was in no report then and is Ana's now. Order 8, paid into Ana's
+    shift at 28, ended at 35, after the close, and arrived late too: `after_close` lists it as
+    `closed`, not `moved_sales`."""
+    before_close = _sold(7, 25, 0)
+    pay = payment(8, 5000, t=28, shift_id=A.id)
+    after_close = _sold(8, 35, 0, pay)
+    late = [pay.id, *(e.id for o in (before_close, after_close) for e in o.events)]
+    a = _report(A, [before_close, after_close], _receipts(late))
+    assert (a.orders_closed, a.net_sales) == (2, 10000)
+    assert [(m.order_id, m.from_shift_id, m.to_shift_id) for m in a.moved_sales] == [
+        (before_close.id, None, A.id)
+    ]
+    assert [(r.kind, r.order_id) for r in a.after_close] == [
+        (p.AfterCloseKind.closed, after_close.id)
+    ]
+
+
 def test_a_payment_that_arrives_after_the_count_moves_the_sale_too() -> None:
     """Beto's shift was known; the payment itself came late (an offline tablet): at the count
     order 1 had no payment and went to Ana's shift, open where it closed."""
@@ -214,3 +247,28 @@ def test_moved_sales_keep_the_50_biggest_and_count_the_rest() -> None:
     assert (len(a.moved_sales), a.moved_sales_omitted) == (MAX, 10)
     assert [m.order_id for m in a.moved_sales] == [uid(9, 100 + i) for i in range(10, MAX + 10)]
     assert all(m.amount == 1000 + i + 10 for i, m in enumerate(a.moved_sales))
+
+
+def test_staff_names_name_only_the_cashiers_of_the_rows_kept() -> None:
+    """The 10 smallest of 60 moves go to Carla's shift and are cut by the cap: her name is not
+    sent, Beto's is."""
+    carla = UUID(int=31)
+    c = shift(3, device_id=UUID(int=22), opened_at=at(10), opened_by=carla)
+    sales = []
+    for i in range(MAX + 10):
+        to = c if i < 10 else B
+        pay = payment(100 + i, 1000 + i, t=20, device=1, shift_id=to.id)
+        doc = order([line(100 + i, 1000 + i)], payments=[pay], id=uid(9, 100 + i))
+        end = event(100 + i, "closed", t=20, device=0)
+        sales.append(edit(doc, 21, status=p.OrderStatus.closed, closed_at=end.at, events=[end]))
+    receipts = Receipts(
+        payments={}, events={}, shifts={A.id: RECEIVED, B.id: LATE, c.id: LATE},
+        closes={A.id: COUNT},
+    )  # fmt: skip
+    a = shift_report(
+        A, sales, [], location_name="Centro", names=NAMES | {carla: "Carla"},
+        shifts=[A, B, c], receipts=receipts,
+    )  # fmt: skip
+    assert (len(a.moved_sales), a.moved_sales_omitted) == (MAX, 10)
+    assert {m.other_cashier_id for m in a.moved_sales} == {BETO}
+    assert BETO in a.staff_names and carla not in a.staff_names

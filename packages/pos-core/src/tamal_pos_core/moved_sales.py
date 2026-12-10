@@ -65,8 +65,9 @@ def moved_sales(
 ) -> list[MovedSale]:
     """The sales of `orders` that left `shift` or came into it after the server stored its
     close: the sale at the count (the order and the shifts as the server had them then,
-    `_as_counted`, which needs an end stored by then; the sale then may be in no shift) is not
-    the sale now, and one of the two is `shift`. By when the order first
+    `_as_counted`; in no shift when the server had no end of it then, or it ended where no
+    shift was open) is not the sale now, and one of the two is `shift`. An order that ended
+    after the close and arrived after the count is left to `after_close`. By when the order first
     ended, then its id. `shifts` are the location's shifts the caller holds, `shift` among
     them. Empty for an open shift, or one whose close has no receipt.
 
@@ -76,14 +77,20 @@ def moved_sales(
     count = receipts.closes.get(shift.id)
     if shift.close is None or count is None:
         return []
+    closed = shift.close.at
     then = [s for s in shifts.values() if s.id == shift.id or _known(receipts.shifts, s.id, count)]
     found: list[tuple[dt.datetime, UUID, MovedSale]] = []
     for order in orders:
         counted = _as_counted(order, receipts, count)
         ended = first_end(order)
-        if counted is None or ended is None:
-            continue  # no end of it was stored by the count: it was in no report then
-        before = sale_shift_id(counted, then)
+        if ended is None:
+            continue
+        if counted is not None:
+            before = sale_shift_id(counted, then)
+        elif ended[0] > closed:
+            continue  # stored after the count and ended after the close: `after_close` has it
+        else:
+            before = None  # ended by the close but stored after the count: in no report then
         now = sale_shift_id(order, shifts.values())
         if before == now or shift.id not in (before, now):
             continue
