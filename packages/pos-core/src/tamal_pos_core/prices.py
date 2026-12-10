@@ -37,7 +37,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from tamal_contracts.money import round_half_up
-from tamal_contracts.pos import Order, OrderLine
+from tamal_contracts.pos import Order, OrderLine, SyncFlag
 from tamal_pos_core.context import MenuPrices, PushContext
 
 MIN_WEIGHT_KG = Decimal("0.001")
@@ -138,17 +138,31 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
 def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
     """Whether a line of `merged` the server had not received before (`stored` is what it had)
     is off the menu. False when the caller passes no menu prices. A table merge's copies are
-    left out by the caller, `merge_order` (#481, `merge_copies`)."""
+    left out by the caller, `merge_order` (#481, `merge_copies`).
+
+    #517 (proposed): a line of an unknown item is not checked, and `unknown_menu_item` is worked
+    out again on every push. So on the push that clears it (`stored` carries it and every item
+    of `merged` is known now), the lines the server held are checked too, on the same days as a
+    new line (`days_checked`: a tablet could backdate the order to an older, lower price). The
+    server does not know which of them were unknown, so lines checked on arrival are checked
+    again then: one rung before a price change of that day is held, and a person clears it."""
     prices = ctx.menu_prices
     if prices is None:
         return False
     seen = {line.id for line in stored.lines} if stored is not None else set()
+    known = ctx.menu_item_ids
+    unchecked = (
+        stored is not None
+        and SyncFlag.unknown_menu_item in stored.flags
+        and known is not None
+        and all(line.menu_item_id in known for line in merged.lines)
+    )
     days = days_checked(merged, ctx)
     for line in merged.lines:
-        if line.id in seen or line.menu_item_id in prices.open_price:
+        if line.menu_item_id in prices.open_price:
             continue
-        if ctx.menu_item_ids is not None and line.menu_item_id not in ctx.menu_item_ids:
+        if known is not None and line.menu_item_id not in known:
             continue
-        if _off_menu(line, days, prices):
+        if (line.id not in seen or unchecked) and _off_menu(line, days, prices):
             return True
     return False

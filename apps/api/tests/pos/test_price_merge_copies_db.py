@@ -118,3 +118,23 @@ def test_a_merge_the_server_cannot_store_backs_no_copy(
     assert held_b.outcome is PushOutcome.applied and PRICE in held_b.flags, answer
     again = rig.push(tablet, orders=[b], sent=on(DAY, 15)).results[0]
     assert again.outcome is PushOutcome.unchanged and PRICE in again.flags, again
+
+
+def test_a_merge_the_database_refuses_backs_no_copy(merge: Merge) -> None:
+    """#517 item 2: the database itself refuses the merged A (a line it brings has the id of a
+    line another order holds: `pos_push_id_taken`), so A stays live and unmerged and B is held."""
+    rig, tablet, b, a = merge.rig, merge.tablet, merge.b, merge.merged_a
+    check_c = uuid4()
+    other = rig.line(tablet, check_c, merge.pedro, price=RISEN).model_copy(
+        update={"created_at": on(DAY, 14)}
+    )
+    c = rig.order(tablet, merge.pedro, [other], check=check_c, opened_at=on(DAY, 14),
+                  business_date=DAY, updated_at=on(DAY, 14))  # fmt: skip
+    assert rig.push(tablet, orders=[c], sent=on(DAY, 14)).results[0].code is None
+    taken = other.model_copy(update={"check_id": a.checks[0].id, "created_at": on(DAY, 15)})
+    refused = edited(a, lines=[*a.lines, taken])
+    answer = rig.push(tablet, orders=[b, refused], sent=on(DAY, 15))
+    held_b, refused_a = answer.results
+    assert refused_a.code is PushRejection.invalid, answer
+    assert refused_a.message == push_apply._CLASH, answer  # the database's own refusal
+    assert held_b.outcome is PushOutcome.applied and PRICE in held_b.flags, answer

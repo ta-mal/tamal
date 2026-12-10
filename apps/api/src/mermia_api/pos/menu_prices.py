@@ -53,12 +53,16 @@ def load(
 ) -> MenuPrices:
     """The menu prices of the items and options the pushed orders name, on their business dates
     and on `today` (see `days_of`). Only lines the server has not received are checked, and those
-    come with the push."""
+    come with the push; since #517 (proposed) also the lines the server holds of an order whose
+    unknown item is known again, which a tablet may leave out of its push, so the stored lines
+    of the pushed orders count too."""
     pushed = list(pushed)
-    items = sorted({line.menu_item_id for order in pushed for line in order.lines})
-    options = sorted(
-        {m.option_id for order in pushed for line in order.lines for m in line.modifiers}
-    )
+    # TODO: #536 a DB test of the stored lines' prices; load them only for unknown-item orders.
+    lines = [line for order in pushed for line in order.lines] + [
+        line for order in pushed if order.id in stored for line in stored[order.id].lines
+    ]
+    items = sorted({line.menu_item_id for line in lines})
+    options = sorted({m.option_id for line in lines for m in line.modifiers})
     prices: dict[tuple[UUID, dt.date], int | None] = {}
     rates: dict[tuple[UUID, dt.date], Decimal] = {}
     open_price: set[UUID] = set()
