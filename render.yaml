@@ -10,13 +10,17 @@ services:
     branch: main
     autoDeployTrigger: "off"
     buildCommand: uv sync --locked --package mermia-api --no-dev
-    # One worker: the per-tablet rate limits live in the process (#334). Render's proxy reaches
-    # the app from 127.0.0.1 and its load balancer adds a 10.x hop to X-Forwarded-For (staging
-    # logs, #453). Trusting both, uvicorn takes the client's own address, so pairing limits see
-    # each tablet; a client cannot forge it, since Render appends the real address.
+    # One worker: the per-tablet rate limits live in the process (#334). A request reaches the app
+    # through Cloudflare, Render's load balancer (10.x) and Render's proxy (127.0.0.1); each appends
+    # the address it saw to X-Forwarded-For. Trusting those three, uvicorn takes the first address
+    # none of them wrote: the caller's own, so pairing limits count per tablet; a forged entry sits
+    # before it and is ignored (#508). Never `*`.
+    # shortcut: Cloudflare's ranges are copied from https://www.cloudflare.com/ips/ (2026-12-10);
+    # if they change, callers from new ranges count as Cloudflare's address. Re-check when it moves.
     startCommand: >-
       uv run --no-sync uvicorn mermia_api.main:app --host 0.0.0.0 --port $PORT
-      --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1,10.0.0.0/8
+      --workers 1 --proxy-headers
+      --forwarded-allow-ips 127.0.0.1,10.0.0.0/8,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
     healthCheckPath: /health
     envVars:
       - key: TAMAL_SUPABASE_URL
