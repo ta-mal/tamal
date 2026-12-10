@@ -284,6 +284,19 @@ def test_keeping_the_values_that_stand_needs_no_reason() -> None:
     assert _shifts() == []
 
 
+def test_a_held_merge_names_where_its_lines_go_and_a_clearance_checks_it() -> None:
+    """v0.20 (#457): the example merge went into an open order, so a clearance keeps its lines
+    (`lines_go_to_order_id` null); a clearance that saw them going elsewhere is refused."""
+    merged = next(r for r in _rows() if r.held_because is s.HoldCause.merged_into)
+    assert merged.lines_go_to_order_id is None
+    assert all(r.lines_go_to_order_id is None for r in _rows() if r is not merged)
+    path = f"/v1/sales/review/{merged.order_id}/clear"
+    elsewhere = {"change_seq": merged.change_seq, "lines_go_to_order_id": str(uuid4())}
+    assert _error(client.post(path, json=elsewhere, headers=OWNER), 409) == "version_conflict"
+    seen = {"change_seq": merged.change_seq, "lines_go_to_order_id": None}
+    assert client.post(path, json=seen, headers=OWNER).is_success
+
+
 def test_an_order_is_not_cleared_with_a_shift_decision() -> None:
     held = _row(s.ReviewReason.held)
     body = {"change_seq": held.change_seq, "shift": {"opening_float": 0, "counted_cash": 0}}

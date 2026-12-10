@@ -10044,6 +10044,19 @@
             "title": "Change Seq",
             "type": "integer"
           },
+          "lines_go_to_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.20 (#457): the row's `lines_go_to_order_id` as the person saw it (null included), for a clear. When sent and the order's lines would now go elsewhere (the merge chain or the order at its end changed), the answer is `409 version_conflict` and nothing is approved: show the row again. Not sent (apps before v0.20, which show only `merged_into_order_id`): a clear whose lines would go to another order than that one (down a chain) is refused the same way.",
+            "title": "Lines Go To Order Id"
+          },
           "shift": {
             "anyOf": [
               {
@@ -10144,6 +10157,19 @@
             "description": "Since v0.8 the list also has `shift` rows.",
             "title": "Kind",
             "type": "string"
+          },
+          "lines_go_to_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.20 (#457): for a closed order held `merged_into`, the order a clearance moves its lines into now: the end of its merge chain (A into B into C gives C), when that order's sale counts at the same location. Null: a clearance keeps the lines in this order (no such order), and always for any other row. Send it back in `SalesReviewDecision.lines_go_to_order_id`.",
+            "title": "Lines Go To Order Id"
           },
           "location_id": {
             "format": "uuid",
@@ -13640,7 +13666,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.19.0"
+    "version": "0.20.0"
   },
   "openapi": "3.1.0",
   "paths": {

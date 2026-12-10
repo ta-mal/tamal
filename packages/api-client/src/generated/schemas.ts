@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.19.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.20.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1676,6 +1676,8 @@ export interface SalesReviewItem {
   held_because?: HoldCause | null;
   /** Since v0.8 the list also has `shift` rows. */
   kind?: 'order';
+  /** Since v0.20 (#457): for a closed order held `merged_into`, the order a clearance moves its lines into now: the end of its merge chain (A into B into C gives C), when that order's sale counts at the same location. Null: a clearance keeps the lines in this order (no such order), and always for any other row. Send it back in `SalesReviewDecision.lines_go_to_order_id`. */
+  lines_go_to_order_id?: string | null;
   location_id: string;
   /** The order it went into: set for `held_because` `merged_into` and for `merged_away`, null otherwise. */
   merged_into_order_id?: string | null;
@@ -2669,6 +2671,8 @@ export interface ShiftDecision {
 export interface SalesReviewDecision {
   /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
   change_seq: Centavos;
+  /** Since v0.20 (#457): the row's `lines_go_to_order_id` as the person saw it (null included), for a clear. When sent and the order's lines would now go elsewhere (the merge chain or the order at its end changed), the answer is `409 version_conflict` and nothing is approved: show the row again. Not sent (apps before v0.20, which show only `merged_into_order_id`): a clear whose lines would go to another order than that one (down a chain) is refused the same way. */
+  lines_go_to_order_id?: string | null;
   /** Since v0.8: set exactly to clear a `shift` row; the path then carries the shift's id. Null for an order. */
   shift?: ShiftDecision | null;
 }

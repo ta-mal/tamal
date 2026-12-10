@@ -153,6 +153,14 @@ class SalesReviewItem(Model):
         description="The order it went into: set for `held_because` `merged_into` and for "
         "`merged_away`, null otherwise.",
     )
+    lines_go_to_order_id: UUID | None = Field(
+        default=None,
+        description="Since v0.20 (#457): for a closed order held `merged_into`, the order a "
+        "clearance moves its lines into now: the end of its merge chain (A into B into C "
+        "gives C), when that order's sale counts at the same location. Null: a clearance "
+        "keeps the lines in this order (no such order), and always for any other row. Send "
+        "it back in `SalesReviewDecision.lines_go_to_order_id`.",
+    )
     total: NonNegativeCents = Field(description="The order's total now, with IVA, no tip.")
     paid: NonNegativeCents = Field(description="Its live payments now, without tips.")
     counted_total: NonNegativeCents | None = Field(
@@ -190,6 +198,10 @@ class SalesReviewItem(Model):
         )
         if merged != (self.merged_into_order_id is not None):
             raise ValueError("merged_into_order_id is set exactly for a merge")
+        if self.lines_go_to_order_id is not None and (
+            self.held_because is not HoldCause.merged_into or self.status is not OrderStatus.closed
+        ):
+            raise ValueError("lines_go_to_order_id is only for a closed order held merged_into")
         if self.action is not ACTION_OF.get(self.reason):
             raise ValueError("action follows the reason (ACTION_OF)")
         if self.action is None and self.can_act:
@@ -267,11 +279,20 @@ class SalesReviewDecision(Model):
         description="Since v0.8: set exactly to clear a `shift` row; the path then carries "
         "the shift's id. Null for an order.",
     )
+    lines_go_to_order_id: UUID | None = Field(
+        default=None,
+        description="Since v0.20 (#457): the row's `lines_go_to_order_id` as the person saw "
+        "it (null included), for a clear. When sent and the order's lines would now go "
+        "elsewhere (the merge chain or the order at its end changed), the answer is "
+        "`409 version_conflict` and nothing is approved: show the row again. Not sent (apps "
+        "before v0.20, which show only `merged_into_order_id`): a clear whose lines would go "
+        "to another order than that one (down a chain) is refused the same way.",
+    )
 
 
 class ReviewOutcome(StrEnum):
     cleared = "cleared"  # its facts were re-projected from the order as it is now
-    acknowledged = "acknowledged"  # the list leaves it out until the order changes again
+    acknowledged = "acknowledged"  # left out until its money or the row changes (#460)
 
 
 class SalesReviewResult(Model):

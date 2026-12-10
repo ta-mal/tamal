@@ -16,7 +16,9 @@ What it counts (since v0.9, #358; v0.10, #377 to #380):
 - **Tickets** (`orders_closed`, `orders_cancelled`, `orders_reopened`): every order whose sale
   is the shift's but one merged into another with no line and no payment left
   (`counts_as_ticket`): it is kept only for its voids, as `sale_ticket.voids_only` is in the
-  sales facts (#337).
+  sales facts (#337). The facts also mark a merged-away order a person cleared whose lines
+  count in another order, payment or not (#457); a shift report knows nothing of clearances,
+  so such an order that kept a payment is still one of its tickets.
 - **Sales** (`net_sales`, `tax`, `discounts`, `courtesies`): those closed tickets' totals.
 - **Voids**: the lines voided after a station got them, of every order whose sale is the shift's.
 - **Money** (`tips`, `by_method`, `expected_cash`): the counted payments in the shift's drawer
@@ -85,6 +87,7 @@ UNKNOWN_CASHIER = "?"
 def counts_as_ticket(order: Order) -> bool:
     """False for an order merged into another with no line that counts and no live payment: it
     stays only for its voids (#337). Any other order of a shift is a ticket."""
+    # TODO: #472 a cleared merge that kept a payment is a ticket here but not in the day's sales
     if order.merged_into_order_id is None:
         return True
     lines = any(line.void is None and line.superseded_by is None for line in order.lines)

@@ -71,7 +71,7 @@ def _cleared_merge(rig: Rig, day: dt.date) -> tuple[UUID, UUID, p.Order]:
     assert gap(rig, a.id) == "held: merged_into"
     _clear(rig, a.id)
     assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
-    assert day_sales(rig, day) == ("ticket", 7300, 2)
+    assert day_sales(rig, day) == ("ticket", 7300, 1)
     return one, cashier, a
 
 
@@ -85,7 +85,7 @@ def test_a_table_move_or_a_note_keeps_a_cleared_merge_cleared(rig: Rig) -> None:
     assert stored is not None and stored.table_label == "Mesa 9"
     assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")  # still cleared, not held
     assert found(rig, a.id)["table_label"] == "Mesa 9"
-    assert day_sales(rig, DAY) == ("ticket", 7300, 2)
+    assert day_sales(rig, DAY) == ("ticket", 7300, 1)
 
     at += dt.timedelta(minutes=2)  # and writes a note
     noted = edited(
@@ -96,7 +96,7 @@ def test_a_table_move_or_a_note_keeps_a_cleared_merge_cleared(rig: Rig) -> None:
     )
     rig.push(one, orders=[noted])
     assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
-    assert day_sales(rig, DAY) == ("ticket", 7300, 2)
+    assert day_sales(rig, DAY) == ("ticket", 7300, 1)
 
     carried = audited(rig, "pos_sales.hold_carried", a.id)
     assert [(who, kind) for who, kind, _, _ in carried] == [(None, "system"), (None, "system")]
@@ -123,7 +123,7 @@ def test_a_discount_holds_a_cleared_merge_again(rig: Rig) -> None:
     )
     assert (gap(rig, a.id) or "").startswith("held: ")
     assert _facts(rig, a.id)[:3] == (0, 0, [7300])  # the facts keep the cleared version
-    assert day_sales(rig, day) == ("ticket", 7300, 2)
+    assert day_sales(rig, day) == ("ticket", 7300, 1)
     assert audited(rig, "pos_sales.hold_carried", a.id) == []
 
 
@@ -141,7 +141,7 @@ def test_a_tip_change_alone_holds_a_cleared_merge_again(rig: Rig) -> None:
     )
     sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
     assert _facts(rig, a.id) == (0, 0, [7300], "held: merged_into")
-    assert day_sales(rig, day) == ("ticket", 7300, 2)
+    assert day_sales(rig, day) == ("ticket", 7300, 1)
 
     # back to what the person cleared: what they approved, so cleared again with no new look
     admin(
@@ -184,7 +184,7 @@ def test_a_dish_added_and_paid_holds_a_cleared_merge_again(rig: Rig) -> None:
     assert stored is not None and len(stored.lines) == 3 and stored.totals.due == 0
     assert gap(rig, a.id) == "held: merged_into"
     assert _facts(rig, a.id)[:3] == (0, 0, [7300])  # the facts keep the cleared version
-    assert day_sales(rig, day) == ("ticket", 7300, 2)
+    assert day_sales(rig, day) == ("ticket", 7300, 1)
 
 
 def test_a_table_move_after_the_target_stops_counting_is_held_again(rig: Rig) -> None:
@@ -239,12 +239,12 @@ def test_the_target_reopened_and_closed_again_lifts_the_hold_on_the_next_re_proj
     assert gap(rig, a.id) == "held: merged_into"  # listed until A is re-projected
     sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
     assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
-    assert day_sales(rig, day) == ("ticket", 7300, 2)
+    assert day_sales(rig, day) == ("ticket", 7300, 1)
 
 
 def test_a_seen_cleared_merge_stays_seen_after_a_table_move(rig: Rig) -> None:
     """#460 for a cleared merge whose lines went into B: marked as seen, a table move keeps it
-    off the list; a tip lists it again (held, as #317 holds a money change)."""
+    off the list (a money change holds it again, as #317: the tests above)."""
     day = DAY + dt.timedelta(days=7)
     one, _, a = _cleared_merge(rig, day)
     done = sales_approvals.acknowledge(
@@ -262,7 +262,7 @@ def test_a_seen_cleared_merge_stays_seen_after_a_table_move(rig: Rig) -> None:
     )
     assert gap(rig, a.id) is None  # still seen
     assert len(audited(rig, "pos_sales.gap_ack_carried", a.id)) == 1
-    assert day_sales(rig, day) == ("ticket", 7300, 2)
+    assert day_sales(rig, day) == ("ticket", 7300, 1)
 
 
 def test_a_cleared_merge_that_kept_its_lines_stays_cleared_after_a_table_move(rig: Rig) -> None:
