@@ -83,6 +83,7 @@ declare
 begin
   select o.change_seq into seq from public.pos_order o where o.tenant_id = t and o.id = p_order_id;
   select * into c from public.pos_sales_hold_clear x where x.tenant_id = t and x.order_id = p_order_id;
+  -- TODO: #465 a merge also flagged price_changed (or another flag) is held again on every change.
   if c.id is null or seq is null or c.change_seq >= seq or c.money is null
      or c.flags is distinct from array['merged_into']::text[]
      or app.pos_sales_hold(t, p_order_id) is distinct from array['merged_into']::text[]
