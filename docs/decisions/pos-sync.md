@@ -158,7 +158,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 - Status: proposed, recommended default (ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO and Arturo have not answered #493 item 2.
 - Recorded by: the TM-493 PR, author campolloram (Guillermo's agent).
-- Why: when a line or shift is dated past the server's clock by more than the tolerance, it is that subject's clock that is wrong, and the real void or close is a right fact. The wrong clock is already flagged where it shows: `clock_is_off` raises `clock_skew` on the push that carries the future date. Flagging the document again would send a person to review a right fact.
+- Why: when a line or shift is dated past the server's clock by more than the tolerance, it is that subject's clock that is wrong, and the real void or close is a right fact. Flagging the document for it would send a person to review a right fact. `clock_is_off` raises `clock_skew` only when the push's own `sent_at` or `updated_at` is off, so a line or shift dated ahead while the device's pushes are on time (its clock was corrected before it pushed) raises none: that gap stays, and an owner who wants it flagged decides it.
 - What it means: no change in behaviour. The exemption raises no flag of its own; two tests now pin that. The proof of a dropped void or reversal needs no test of its own: the server drops a void only when it already holds one for that line, so it is no new act whether it is read on the document as sent or on the cleaned one.
 - Links: issue #493, `packages/pos-core/tests/test_fact_before_subject.py`.
 

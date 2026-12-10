@@ -133,7 +133,7 @@ def test_a_subject_dated_in_the_future_does_not_beat_the_real_void() -> None:
         SERVER_NOW,
     ).document
     assert tablet is not None
-    assert SyncFlag.clock_skew in tablet.flags  # flagged by its own push, not by the rule (#493)
+    assert SyncFlag.clock_skew in tablet.flags  # its own push is off too (#493)
     real = edit(base, 900, lines=with_line(base, L1, void=void(900, by=MANAGER)))
     merged = merge_order(tablet, real, SERVER_NOW).document
     assert merged is not None
