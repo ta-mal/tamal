@@ -10,11 +10,12 @@ services:
     branch: main
     autoDeployTrigger: "off"
     buildCommand: uv sync --locked --package mermia-api --no-dev
-    # One worker: the per-tablet rate limits live in the process (#334). Proxy headers are
-    # trusted only from Render's private network, so pairing limits see each tablet's address.
+    # One worker: the per-tablet rate limits live in the process (#334). Render's proxy reaches
+    # the app from 127.0.0.1 (seen in staging logs, #453); only it may set X-Forwarded-For, so
+    # pairing limits see each tablet's address. Its health checks come from 10.x without it.
     startCommand: >-
       uv run --no-sync uvicorn mermia_api.main:app --host 0.0.0.0 --port $PORT
-      --workers 1 --proxy-headers --forwarded-allow-ips 10.0.0.0/8
+      --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1
     healthCheckPath: /health
     envVars:
       - key: TAMAL_SUPABASE_URL
