@@ -68,6 +68,16 @@ def _rate_ok(rate: Decimal, rates: list[Decimal | None]) -> bool:
     )
 
 
+def _least_weight(item: UUID, days: tuple[dt.date, ...], prices: MenuPrices) -> Decimal:
+    """The least a line of a by-weight item may weigh. With the dated minimum (#501, proposed),
+    the lowest of the days checked (an unset day counts as the 1 g floor), so a plate rung before
+    the owner set or raised the minimum is not held; else the item's current minimum."""
+    if prices.min_weight_on is None:
+        return max(MIN_WEIGHT_KG, prices.min_weight.get(item, MIN_WEIGHT_KG))
+    on = prices.min_weight_on
+    return min(max(MIN_WEIGHT_KG, on(item, day) or MIN_WEIGHT_KG) for day in days)
+
+
 def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) -> bool:
     item = line.menu_item_id
     if any(line.price != prices.price_on(item, day) for day in days):
@@ -76,7 +86,7 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
         # Any weight from 1 g, and one that charges something: 0.0001 kg is a typo for 1 kg, and
         # 0.000001 kg would be a free plate.
         # #477 (proposed): the item's own minimum, when an owner set one, else the 1 g floor.
-        if line.qty < max(MIN_WEIGHT_KG, prices.min_weight.get(item, MIN_WEIGHT_KG)) or (
+        if line.qty < _least_weight(item, days, prices) or (
             line.price > 0 and round_half_up(line.qty * line.price) == 0
         ):
             return True

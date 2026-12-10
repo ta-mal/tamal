@@ -55,6 +55,12 @@ class MenuPrices:
     """#477 (proposed): the least, in kilos, a line of an item sold by weight may weigh. An item
     not here has none set: the 1 g floor (`prices.MIN_WEIGHT_KG`) is all."""
 
+    min_weight_on: Callable[[UUID, dt.date], Decimal | None] | None = None
+    """#501 (proposed): the minimum of an item on a business date, as the owner had set it that
+    day (None: none set). When given it replaces `min_weight`: a line is held only under the
+    lowest minimum of the days it is checked on (`prices.days_checked`), so a plate rung before
+    the owner raised the minimum is not held when it arrives late."""
+
     option_deltas: Mapping[UUID, int] = field(default_factory=dict)
     """Each modifier option's `price_delta` in the catalog. An option not here has none."""
 
