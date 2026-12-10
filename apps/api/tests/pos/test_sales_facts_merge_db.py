@@ -7,7 +7,8 @@ and charges payment P. The hold keeps A's last clean facts, like every other hol
 - merge first: A never had facts, so B alone counts while the merge-away is held;
 - close first: A's paid ticket stays, so A's lines count in A and in B while held (the accepted
   cost, a double count) and the reconcile lists A as `held: merged_into` with P in the detail;
-- clearing the hold projects A as it stands, payments included: P never drops out.
+- clearing the hold projects A with its payments: P never drops out. Lines the merge did not void
+  count once, in B (#318), so the day counts 7300, not 14,600.
 """
 
 import datetime as dt
@@ -104,15 +105,19 @@ def test_a_merge_away_and_a_payment_end_held_and_clear_to_the_same_facts(
         assert out["a_ticket"] is not None  # A's paid ticket stands while held
         assert out["day"] == ("ticket", 14600, 2)  # accepted cost: counted in A and in B
 
-    # a manager clears it: A is projected as it stands, P included
-    # TODO: #318 clearing a merge whose lines were not voided counts them in A and in B.
+    # a manager clears it (#318): A's lines, not voided by the merge, count once, in B; A keeps
+    # P and stays listed as merged away until a person marks it as seen
     seq = held_seq(rig, a.id)
     done = sales_approvals.clear_hold(rig.conn, rig.tenant, a.id, change_seq=seq, user_id=LUPITA)
     assert done.code == "cleared"
     got = found(rig, a.id)
-    assert (got["status"], got["total"]) == ("paid", 7300)
-    assert [y["amount"] for y in got["payments"]] == [a.payments[0].amount]
-    assert gap(rig, a.id) is None
+    assert (got["status"], got["total"], got["tax"], got["subtotal"]) == ("paid", 0, 0, 0)
+    assert [x for x in got["lines"] if not x["is_void"]] == []  # its lines are B's
+    assert [y["amount"] for y in got["payments"]] == [a.payments[0].amount]  # P never drops out
+    assert gap(rig, a.id) == "merged_away"
+    assert "count there" in _detail(rig, a.id) and str(b.id) in _detail(rig, a.id)
+    assert found(rig, b.id)["total"] == 7300
+    assert day_sales(rig, day) == ("ticket", 7300, 2)  # 7300 once, not 14,600
 
 
 @pytest.mark.parametrize("merge_first", [True, False], ids=["merge-first", "close-first"])
@@ -141,3 +146,4 @@ def test_clearing_a_merge_away_whose_lines_left_keeps_the_payment(
     assert [y["amount"] for y in got["payments"]] == [a.payments[0].amount]  # P stays
     assert gap(rig, a.id) == "payments_differ"
     assert found(rig, b.id)["total"] == 7300
+    assert day_sales(rig, day) == ("ticket", 7300, 2)
