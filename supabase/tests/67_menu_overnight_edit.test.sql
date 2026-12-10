@@ -180,6 +180,7 @@ select is(pg_temp.audit(:AGUA), '{"before": {"is_available": true}, "after": {"i
   'the audit names only the availability');
 
 -- 9. Two rows starting on the calendar day: both are replaced, so neither comes back at the cutoff.
+-- TODO: #531 the audit names only the row the edit moved; record the dropped one too (a new migration).
 select is(pg_temp.set_price(:DUPE, 42000), 'changed', 'the owner raises the torta at 01:30');
 select results_eq($$select * from pg_temp.rows('97000000-0000-7000-8000-000000000507')$$,
   $$values (39000::bigint, date '2026-01-01', date '2026-12-08'), (42000::bigint, date '2026-12-09', null::date)$$,
