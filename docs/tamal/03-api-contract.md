@@ -3,7 +3,11 @@
 Date: 2026-12-02. Status: **proposed, v0.22.0** (`API_VERSION` 0.22.0; v0.22.0, 2026-12-10, #463: a
 new line received on another business date than its order's is also checked against the menu of
 the server's business date at the push (`price_changed`, section 5.1), and the real API serves the
-five menu item routes (section 3); v0.21.1, 2026-12-10, #472:
+five menu item routes (section 3); v0.21.2, 2026-12-10, #456, text only: the
+`why_es` of a held merge says that clearing moves its products to the other order (when both
+are paid) and the payment stays, and the one of a `merged_away` row says the order keeps its
+payment if it has one, section 5.9;
+v0.21.1, 2026-12-10, #472:
 a clear with no `lines_go_to_order_id` of a held merge whose lines would go down a chain is
 answered `426 upgrade_required`, not `409`, section 5.9; the server's shift report counts a
 cleared merge with no line of its own left as no ticket and no sale, like the day's sales,
@@ -1555,7 +1559,11 @@ those rows with the rest of the reconcile, by business date, filtered by `locati
 
 - why it is there: `reason` (`held`, `merged_away`, `payments_differ`, `unknown_item`,
   `refused`, `out_of_window`, `out_of_bounds`, `missing`, `stale`, `before_cutover`),
-  `held_because` for a hold, and `why_es`, a plain Spanish line for the screen;
+  `held_because` for a hold, and `why_es`, a plain Spanish line for the screen (since v0.21.2,
+  #456, a held merge's line says that approving moves the products to the other order when both
+  orders are already paid, and the payment stays on this one, and a `merged_away` row's line says the
+  order keeps its cancellations and, if it has one, its payment; the wording is proposed, ERMO
+  decided the rule, not the text);
 - the money: `total` and `paid` now, and `counted_total`, what the reports count for it today
   (null: nothing);
 - `change_seq`, the version of the order the person is looking at;

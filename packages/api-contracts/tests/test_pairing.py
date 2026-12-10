@@ -205,6 +205,12 @@ def test_the_contract_is_v0_21_1() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 21, 1)
 
 
+def test_the_contract_is_v0_21_2() -> None:
+    """v0.21.2 (#456): the review lines of a held merge and of a merged-away order say that
+    clearing moves the products and the payment stays."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 21, 2)
+
+
 def test_the_contract_is_v0_22() -> None:
     """v0.22 (#463): a line received on another business date than its order's is also checked
     against that day's menu, and the real API serves the menu item routes."""

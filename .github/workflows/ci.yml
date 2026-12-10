@@ -101,10 +101,15 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-        # TODO: #447 check every commit of a push to main (github.event.before), not only HEAD^1.
+          BEFORE: ${{ github.event.before }}
+        # A push to main is judged as a whole against the tip before the push (`--before`, see
+        # push_base in the script): a migration added by any commit of a multi-commit push counts.
         run: |
-          if [ "$EVENT" = "pull_request" ]; then base="origin/${BASE_REF}"; else base="HEAD^1"; fi
-          python3 scripts/check_branch_clash.py --base "$base"
+          if [ "$EVENT" = "pull_request" ]; then
+            python3 scripts/check_branch_clash.py --base "origin/${BASE_REF}"
+          else
+            python3 scripts/check_branch_clash.py --before "$BEFORE"
+          fi
 
   db:
     name: Database (pgTAP, db and REST contract tests)
