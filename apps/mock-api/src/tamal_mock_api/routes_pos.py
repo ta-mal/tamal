@@ -11,9 +11,10 @@ from fastapi.routing import APIRoute
 from starlette.types import Message
 
 from tamal_contracts import pos as p
-from tamal_contracts.common import ErrorCode, ErrorResponse, Page
+from tamal_contracts.common import ErrorCode, ErrorDetail, ErrorResponse, Page
 from tamal_contracts.identity import StaffSession
 from tamal_contracts.permissions import Permission as P
+from tamal_contracts.permissions import permissions_of
 from tamal_contracts.sync import (
     MAX_PUSH_BYTES,
     PosSnapshot,
@@ -35,8 +36,10 @@ from tamal_mock_api.kit import (
     perm,
     user_bearer,
 )
+from tamal_mock_api.sales_review import Caller as ReviewCaller
 from tamal_mock_api.state import STATE
 from tamal_pos_core import UNCHECKED
+from tamal_pos_core.strays import decode_stray_cursor, encode_stray_cursor, stray_payments_page
 
 device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(device_bearer)])
 office = APIRouter(prefix="/v1", tags=["Orders and shifts"], dependencies=[Depends(user_bearer)])
@@ -312,3 +315,46 @@ def get_shift_report(id: UUID) -> p.ShiftReport:
     if id not in STATE.shifts:
         raise not_found("shift")
     return STATE.shift_report(id)
+
+
+@office.get(
+    "/shifts/{id}/stray-payments",
+    summary="List every stray payment of a shift",
+    description="Since v0.26 (#416): every payment `stray_payments` of the shift report would "
+    "list, not only its 50, in the order the report keeps them: the biggest `amount` + `tip` "
+    "first, then the earliest, so the first page of 50 is the report's list. For an owner, "
+    "admin or manager with their own account, never a PIN session.",
+    **perm(P.sales_review),
+)
+def list_stray_payments(
+    id: UUID, caller: ReviewCaller, limit: Limit = 50, cursor: CursorParam = None
+) -> Page[p.StrayPayment]:
+    if caller.pin or P.sales_review not in permissions_of(caller.role):
+        raise ApiError(
+            403,
+            ErrorCode.forbidden,
+            "Missing the permission for this operation.",
+            "No tienes permiso para hacer esto.",
+        )
+    try:  # the cursor before the shift, as the real API
+        after = None if cursor is None else decode_stray_cursor(cursor)
+    except ValueError:
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "The cursor is not one this API wrote.",
+            "Revisa los datos e intenta de nuevo.",
+            details=[ErrorDetail(field="cursor", message="unknown cursor")],
+        ) from None
+    if id not in STATE.shifts:
+        raise not_found("shift")
+    rows, last = stray_payments_page(
+        STATE.shifts[id][1],
+        [order for _, order in STATE.orders.values()],
+        shifts=[shift for _, shift in STATE.shifts.values()],
+        after=after,
+        limit=limit,
+    )
+    return Page[p.StrayPayment](
+        items=rows, next_cursor=None if last is None else encode_stray_cursor(last)
+    )

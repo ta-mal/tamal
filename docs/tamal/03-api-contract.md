@@ -1,6 +1,9 @@
-# 03 - Tamal API contract (v0.25)
+# 03 - Tamal API contract (v0.26)
 
-Date: 2026-12-02. Status: **proposed, v0.25.1** (`API_VERSION` 0.25.1; v0.25.1, 2026-12-10, #481,
+Date: 2026-12-02. Status: **proposed, v0.26.0** (`API_VERSION` 0.26.0; v0.26.0, 2026-12-10, #416,
+proposed: `GET /v1/shifts/{id}/stray-payments` lists every stray payment of a shift, a page at a
+time, in the order the report keeps its 50, for `sales.review` (section 3; section 5.5 rule 7);
+v0.25.1, 2026-12-10, #481,
 proposed, no new field: a new line that is the same as a line of an order merged into this one
 (a table merge's copy) is checked against that line, not the menu, so an honest merge after a
 price rise is not held `price_changed`, section 5.1; v0.25.0, 2026-12-10, #325, proposed: a manager
@@ -288,6 +291,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/orders/{id}` | Read an order with its full trail | `reports.read` |
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
 | GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` |
+| GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
 
 **Sales review** (section 5.9; the writes also follow the approval rule there)
 
@@ -1223,6 +1227,19 @@ that took it:
    `after_close_omitted` and `paid_into_closed_omitted` count the rows left out (0 when none
    are). Every number of the report still counts every payment, listed or not. A tablet that
    prints its own report applies the same cap and says how many rows it left out.
+   A stray costs a device nothing, so 50 fake big ones can push a real one out of the list.
+   Since v0.26 (#416, proposed) `GET /v1/shifts/{id}/stray-payments` lists every one, a page
+   at a time (`limit` up to 200, default 50; pass `next_cursor` back as `cursor`), in the order
+   the report keeps them: the biggest `amount` + `tip` first, then the earliest `created_at`,
+   then the payment id. Its first page of 50 is the report's list; the next pages hold the
+   ones it left out. The cursor is the last row's place in that order, so a stray that arrives
+   between two reads never repeats a row (one that ranks before the cursor is on a fresh first
+   page). It needs `sales.review` (an owner, admin or manager, with their own account: never a
+   PIN session) and the shift's location among the caller's (`404` else); a malformed cursor
+   is `422` (the cursor is not signed: a well-formed one only moves where the page starts). The
+   receipt and the report stay capped. The real server reads the stored payments directly; a
+   stored document the report skips because it no longer fits the contract (logged) still has
+   its strays here, so only then can page 1 differ from the report's list.
 8. **A sale that moved after the count** (since v0.17, #383 cases 2 and 3; ERMO's decision of
    2026-12-10, "Show a moved line"). Documents reach the server in any order, so a fact it
    stores after a shift's close can move a sale the shift counted: a payment from a tablet that

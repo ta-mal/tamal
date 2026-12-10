@@ -18,7 +18,7 @@ from tamal_contracts.identity import (
     PairingCodeLookup,
     PairRequest,
 )
-from tamal_contracts.pos import ShiftResolution
+from tamal_contracts.pos import ShiftReport, ShiftResolution
 
 T0 = dt.datetime(2026, 12, 8, 12, tzinfo=dt.UTC)
 LOC = UUID(int=1)
@@ -270,6 +270,14 @@ def test_the_contract_is_v0_25_1() -> None:
     """v0.25.1 (#481), no new field: a table merge's copy of a line is checked against that
     line, not the menu (`price_changed`)."""
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 25, 1)
+
+
+def test_the_contract_is_v0_26_0() -> None:
+    """v0.26.0 (#416, proposed): `GET /v1/shifts/{id}/stray-payments` pages every stray payment
+    of a shift; the report's description points to it."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 26, 0)
+    omitted = ShiftReport.model_json_schema()["properties"]["stray_payments_omitted"]
+    assert "/v1/shifts/{id}/stray-payments" in omitted["description"]
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

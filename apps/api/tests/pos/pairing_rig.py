@@ -88,14 +88,14 @@ class Pairing:
         row = self.admin.execute(sql, args).fetchone()
         return None if row is None else row[0]
 
-    def cashier(self) -> UUID:
-        """A cashier of the seed's restaurant with an account."""
+    def cashier(self, role: str = "cashier") -> UUID:
+        """A cashier (or another `role`) of the seed's restaurant with an account."""
         user = uuid4()
         self.admin.execute("insert into public.app_user (id, name) values (%s, 'Caja')", (user,))
         self.admin.execute(
             """insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)
-               values (%s, %s, 'cashier', null, true)""",
-            (TENANT, user),
+               values (%s, %s, %s::app.member_role, null, true)""",
+            (TENANT, user, role),
         )
         self.users.append(user)
         self.auth[user] = uuid4()
