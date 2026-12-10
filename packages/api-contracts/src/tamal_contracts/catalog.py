@@ -13,13 +13,19 @@ from tamal_contracts.common import Cents, Model, Name, NonNegativeCents, Qty, Ra
 
 _OPEN_PRICE = (
     "Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily "
-    "special, by weight). A POS line of it at any price and quantity is fine; a line of any "
-    "other item at another price than the menu's that day raises `price_changed` and holds the "
-    "sale for review. Set by who may change the menu (`catalog.write`)."
+    "special). A POS line of it at any price and quantity is fine; a line of any other item at "
+    "another price than the menu's that day raises `price_changed` and holds the sale for "
+    "review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 "
+    "(#462)."
 )
-# TODO: #310 the real API's menu write route (only the mock has one) must require
-# `catalog.write`, audit-log a change of `open_price`, and stay out of the agent's tools
-# (any agent tool for it goes through `propose_change`).
+_SOLD_BY_WEIGHT = (
+    "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its "
+    "quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that "
+    "charges something is fine; the line's `price` is still checked against the menu's (another "
+    "one, or a weight that charges 0 centavos, raises "
+    "`price_changed`). A fraction of an item without the mark (or open price) raises it. Set by "
+    "who may change the menu (`catalog.write`)."
+)
 
 
 class MenuItemKind(StrEnum):
@@ -72,6 +78,7 @@ class MenuItem(Model):
         default=False, description="Without a recipe a sale cannot discount stock."
     )
     open_price: bool = Field(default=False, description=_OPEN_PRICE)
+    sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
     version: int
 
 
@@ -88,6 +95,7 @@ class MenuItemCreate(Model):
     sku: str | None = None
     sort_order: int = 0
     open_price: bool = Field(default=False, description=_OPEN_PRICE)
+    sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
 
 
 class MenuItemUpdate(Model):
@@ -107,6 +115,7 @@ class MenuItemUpdate(Model):
     is_active: bool | None = None
     is_available: bool | None = None
     open_price: bool | None = Field(default=None, description=_OPEN_PRICE)
+    sold_by_weight: bool | None = Field(default=None, description=_SOLD_BY_WEIGHT)
     version: int | None = None
 
 

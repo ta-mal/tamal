@@ -72,7 +72,7 @@ SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
 # payment of the snapshot's orders names (`tamal_pos_core.payment_shifts`), and since v0.14
 # (#408) the closed shift that is the drawer of a payment taken after its shift's close: the
 # same register, a business date from the named shift's to `NEXT_DRAWER_DAYS` open days after
-# (the location's `closed_weekdays`, since v0.18, #410: `drawer_sql.in_reach`), open when
+# (the location's `closed_weekdays`, since v0.19, #410: `drawer_sql.in_reach`), open when
 # the payment was taken, the latest opened then the lowest id (`tamal_pos_core.drawer_of`). A
 # later-opened shift that has since closed is in no other part of the snapshot, and without it a
 # tablet would pick an earlier-opened open shift. Read after `app.pos_snapshot_documents`, in the
@@ -106,7 +106,7 @@ order by z.id"""
 # drawer (`tamal_pos_core.drawer_of` decides), so a tablet's expected cash is the server's. The
 # closed shift's business date is at most two open days before the open one's, the bound
 # `drawer_of` keeps (`NEXT_DRAWER_DAYS`, #385; open days by the location's `closed_weekdays`
-# since v0.18, #410: `drawer_sql.in_reach`; `test_drawer_bound.py` pins it). Read before
+# since v0.19, #410: `drawer_sql.in_reach`; `test_drawer_bound.py` pins it). Read before
 # `_PAYMENT_SHIFTS`, which then names the closed shift. Indexed: `pos_shift (tenant_id,
 # location_id) where open`, `pos_shift (tenant_id, location_id, business_date)`, `pos_payment
 # (tenant_id, shift_id)`.

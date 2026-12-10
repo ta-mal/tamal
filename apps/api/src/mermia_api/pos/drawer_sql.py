@@ -1,4 +1,4 @@
-"""The register's next drawer bound in SQL (#385, open days since contract v0.18, #410).
+"""The register's next drawer bound in SQL (#385, open days since contract v0.19, #410).
 
 `tamal_pos_core.shifts.in_drawer_reach` is the rule: a shift may be the next drawer of a
 register's closed shift when its business date is not before the closed one's and at most

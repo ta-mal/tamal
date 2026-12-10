@@ -59,7 +59,7 @@ def live_payments_of(shift: Shift, orders: Iterable[Order]) -> list[Payment]:
 
 NEXT_DRAWER_DAYS: Final = 2
 """How many open days after a closed shift's business date the register's next drawer may be
-(#385; open days since v0.18, #410, ERMO's "Count open days" of 2026-12-10): `in_drawer_reach`.
+(#385; open days since v0.19, #410, ERMO's "Count open days" of 2026-12-10): `in_drawer_reach`.
 The server reads look for it only that far (`order_reads._SHIFT_REPORT`,
 `sync_read._DRAWER_ORDERS` and `sync_read._PAYMENT_SHIFTS`, with `drawer_sql.in_reach`), so
 every server read that holds the payment puts it in the same drawer, and so does a tablet's own
@@ -122,7 +122,7 @@ def drawer_of(
     drawer stays its shift's until the next shift opens on that register. A payment that names
     a shift of `shifts` and was taken after that shift's close is the money of the shift of the
     same location opened on the same register (`device_id`), of a business date from the closed
-    shift's to `NEXT_DRAWER_DAYS` open days after it (#385; open days since v0.18, #410:
+    shift's to `NEXT_DRAWER_DAYS` open days after it (#385; open days since v0.19, #410:
     `in_drawer_reach` with the location's `closed_weekdays`), and open when it was taken
     (`opened_at <= created_at`, and no close or `close.at >= created_at`; the latest opened,
     then the lowest id); with none, still the closed shift's. Every other payment is the money

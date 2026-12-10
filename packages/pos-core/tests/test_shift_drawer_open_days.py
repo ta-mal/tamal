@@ -1,4 +1,4 @@
-"""#410 (contract v0.18, ERMO's "Count open days", 2026-12-10): the register's next drawer is
+"""#410 (contract v0.19, ERMO's "Count open days", 2026-12-10): the register's next drawer is
 looked for up to `NEXT_DRAWER_DAYS` open days after the closed shift's business date, not
 calendar days. A day counts as open unless it is one of the location's normal closed weekdays
 (`Location.closed_weekdays`, ISO 1 = Monday .. 7 = Sunday); the next shift's own day always

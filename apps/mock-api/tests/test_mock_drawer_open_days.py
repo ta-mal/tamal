@@ -1,4 +1,4 @@
-"""Contract v0.18 in the mock (#410, ERMO's "Count open days"): the register's next drawer is
+"""Contract v0.19 in the mock (#410, ERMO's "Count open days"): the register's next drawer is
 counted in the location's open days. Saturday's shift is counted; the location closes Sunday to
 Tuesday; on Wednesday a waiter tablet takes 200.00 cash into Saturday's shift while Wednesday's
 shift is open on the register. The cash is Wednesday's, in the report and in the snapshot."""

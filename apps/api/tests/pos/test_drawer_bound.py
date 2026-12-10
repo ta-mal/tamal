@@ -2,7 +2,7 @@
 
 `tamal_pos_core.drawer_of` takes a register's next shift as a payment's drawer only up to
 `NEXT_DRAWER_DAYS` open days after the closed shift's business date (`in_drawer_reach`, open
-days since v0.18, #410). The reads that load what it decides on test the same thing
+days since v0.19, #410). The reads that load what it decides on test the same thing
 (`drawer_sql.in_reach`, with the location's `closed_weekdays`) inside a plain range of
 `NEXT_DRAWER_REACH` days; if one drifted, a shift report and the snapshot, or two shift
 reports, could again put the same cash in two drawers.

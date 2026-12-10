@@ -1,4 +1,4 @@
-"""#410 (contract v0.18, ERMO's "Count open days"): against the database, the register's next
+"""#410 (contract v0.19, ERMO's "Count open days"): against the database, the register's next
 drawer is counted in the location's open days, in centavos (minutes after T0, as the rig counts).
 
 On top of `shift_rig`'s day (Centro's S1 on the Centro tablet, Thursday, counted 1,150.00 against

@@ -108,7 +108,7 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # it (the drawer of a payment taken after its close). The register's next drawer is looked for
 # up to two open days of business date forward from the closed shift (and back from the drawer),
 # as `drawer_of` decides (`tamal_pos_core.shifts.NEXT_DRAWER_DAYS`, #385; open days by the
-# location's `closed_weekdays`, carried as `s.week`, since v0.18, #410: `drawer_sql.in_reach`,
+# location's `closed_weekdays`, carried as `s.week`, since v0.19, #410: `drawer_sql.in_reach`,
 # inside a range of `NEXT_DRAWER_REACH` days; `test_drawer_bound.py` pins the two). The same goes
 # for another register's closed shift that a payment of these orders names and that was paid
 # after its close: its next shifts are loaded too, so a `paid` row of `after_close` names the

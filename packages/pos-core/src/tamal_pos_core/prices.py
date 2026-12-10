@@ -10,12 +10,16 @@ replaced ones too: an honest tablet rings every line at the menu's price.
 A line is off the menu (each rule but the first is proposed by ERMO's agent, not decided by him):
 - its `price` is not the menu price in effect at the location on the order's business date, or
   there is none to compare with;
-- its quantity has a fraction, which would charge a part of the plate (no item is marked as sold
-  by weight; a by-weight item is marked open price);
+- its quantity has a fraction, which would charge a part of the plate, unless the item is marked
+  "sold by weight" (#462, proposed: its `price` is per kilo and any quantity is fine, but one
+  so small that a priced line charges 0 centavos is held);
 - one of its options is not the catalog's: another `price_delta`, an option the catalog does not
   have, of another group than the line says, or of a group the item does not offer; or an option
   that takes money off (`price_delta` below 0) is taken more than once (however it is listed), or
-  more money-off options of a group than its `max_select`.
+  more money-off options of a group than its `max_select`; or one of its options is archived
+  (#462, proposed: an expired promo, as an archived item);
+- its `tax_rate` is not the menu's on that date (#462, proposed: the rate the snapshot gives, the
+  price row's or the tenant's default), when the caller passes one.
 A line of an item marked "open price" (market fish, the daily special) never is. A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
@@ -24,6 +28,7 @@ the catalog does not know is `unknown_menu_item`'s. A discount recorded as a dis
 from collections import Counter
 from uuid import UUID
 
+from tamal_contracts.money import round_half_up
 from tamal_contracts.pos import Order, OrderLine
 from tamal_pos_core.context import MenuPrices, PushContext
 
@@ -31,12 +36,22 @@ from tamal_pos_core.context import MenuPrices, PushContext
 def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
     if line.price != prices.price_on(line.menu_item_id, order.business_date):
         return True
-    if line.qty != line.qty.to_integral_value():
+    if line.menu_item_id in prices.by_weight:
+        # Any weight, but one that charges something: 0.000001 kg would be a free plate.
+        # TODO: #470 a minimum weight (e.g. 1 g), so a typo like 0.0001 kg is held too.
+        if line.price > 0 and round_half_up(line.qty * line.price) == 0:
+            return True
+    elif line.qty != line.qty.to_integral_value():
+        return True
+    if prices.tax_rate_on is not None and line.tax_rate != prices.tax_rate_on(
+        line.menu_item_id, order.business_date
+    ):
         return True
     offered = prices.item_groups.get(line.menu_item_id, ())
     for m in line.modifiers:
         if (
-            prices.option_deltas.get(m.option_id) != m.price_delta
+            m.option_id in prices.archived_options
+            or prices.option_deltas.get(m.option_id) != m.price_delta
             or prices.option_groups.get(m.option_id) != m.group_id
             or m.group_id not in offered
         ):
