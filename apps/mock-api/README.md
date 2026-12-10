@@ -81,7 +81,9 @@ What it does:
   real server's sum (`tamal_pos_core.shift_report`: since v0.9 a sale counts in the shift of
   its closing payment, contract section 5.5; since v0.10 decided when the order first ends,
   with what changed after a shift's close in `after_close`; since v0.12 each list of the
-  report holds at most 50 rows and counts the rest in `*_omitted`; since v0.17 a closed shift
+  report holds at most 50 rows and counts the rest in `*_omitted`, and since v0.26
+  `GET /v1/shifts/{id}/stray-payments` pages every stray payment with
+  `tamal_pos_core.strays.stray_payments_page`; since v0.17 a closed shift
   lists in `moved_sales` the sales that moved after its count, by when the mock first stored
   each payment, order event, shift and close, on its own clock), and puts what an open shift is
   made of in the snapshot, with the closed shifts its orders' payments name
