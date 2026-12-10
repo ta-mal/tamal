@@ -67,6 +67,28 @@ def test_an_un_paired_device_can_be_renamed_too() -> None:
     assert row["name"] == "Vieja" and row["revoked_at"] is not None
 
 
+def test_paired_again_a_device_has_the_name_of_the_new_code() -> None:
+    device_id = _paired()
+    client.patch(f"/v1/devices/{device_id}", json={"name": "Barra"})
+    client.delete(f"/v1/devices/{device_id}")
+    made = client.post(
+        "/v1/devices/pairing-codes", json={"location_id": LOC, "device_name": "Caja 3"}
+    )
+    code = i.PairingCode.model_validate(made.json()).code
+    again = client.post(
+        "/v1/devices/pair",
+        json={
+            "code": code,
+            "device_id": str(device_id),
+            "platform": "android",
+            "app_version": "0.1.0",
+            "retry_secret": SECRET,
+        },
+    )
+    assert again.status_code == 201, again.text
+    assert _listed(device_id)["name"] == "Caja 3"
+
+
 def test_the_contract_asks_for_devices_manage() -> None:
     """The mock does not enforce permissions; the OpenAPI file says which one the route needs."""
     spec = client.get("/openapi.json").json()

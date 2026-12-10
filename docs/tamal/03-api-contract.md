@@ -1783,6 +1783,8 @@ way.
 
 ## 8. Known gaps in v0
 
+- **Renaming a device** (v0.25.0, #325) is in the contract and the mock only: the real API
+  answers `405` to `PATCH /v1/devices/{id}` until #513.
 - The mock stores what POS devices push and a changed menu item, location or settings; other
   ERP creates and updates echo and are forgotten.
 - The POS tables follow this contract (`02-data-model.md` section 3; the whole schema on one

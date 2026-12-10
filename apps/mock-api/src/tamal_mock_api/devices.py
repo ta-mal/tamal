@@ -252,6 +252,7 @@ class DeviceState:
         )
         self.paired[device.id] = device
         self.revoked.discard(device.id)
+        self.renamed.pop(device.id, None)  # paired again: the name of the new code
         self.failures.pop(caller, None)
         answer = i.PairResponse(
             device=device,
