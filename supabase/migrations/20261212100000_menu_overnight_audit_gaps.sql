@@ -107,6 +107,8 @@ begin
       was := was || jsonb_build_object('dropped', dropped);
       now_is := now_is || jsonb_build_object('dropped', null);
     end if;
+    -- TODO: #540 also list the business day's own row when it starts on the business day and runs past the
+    -- calendar day's row (the delete below removes it and the audit shows only its price)
     -- an older row that runs past the calendar day's row is cut to the day before the business day (see the
     -- update below): the days after the calendar day's row are left with no price; record those rows
     if cur.effective_to is not null then
