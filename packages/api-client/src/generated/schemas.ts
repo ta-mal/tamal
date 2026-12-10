@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.20.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.21.2).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -290,7 +290,7 @@ export interface MenuItem {
   /** For kitchen tickets. */
   short_name?: string | null;
   sku?: string | null;
-  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that charges something is fine; the line's `price` is still checked against the menu's (another one, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
   sold_by_weight?: boolean;
   sort_order?: number;
   /** Where its ticket prints. None = nowhere. */
@@ -1326,7 +1326,7 @@ export interface MenuItemCreate {
   price: Centavos;
   short_name?: string | null;
   sku?: string | null;
-  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that charges something is fine; the line's `price` is still checked against the menu's (another one, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
   sold_by_weight?: boolean;
   sort_order?: number;
   station_id?: string | null;
@@ -1348,7 +1348,7 @@ export interface MenuItemUpdate {
   price?: Centavos | null;
   short_name?: string | null;
   sku?: string | null;
-  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that charges something is fine; the line's `price` is still checked against the menu's (another one, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
   sold_by_weight?: boolean | null;
   sort_order?: number | null;
   station_id?: string | null;
@@ -2719,7 +2719,11 @@ export interface StrayPayment {
  * change after the close. A payment taken after a shift's close is in the money of the
  * drawer that took it: the shift opened next on that register and open then, else the closed
  * shift itself (`AfterClose.drawer_shift_id`); the next shift lists it in
- * `paid_into_closed`.
+ * `paid_into_closed`. Since v0.21.1 (#472) the server's report counts an order merged into
+ * another that a manager cleared with no line of its own left (they count in the other order,
+ * or were voided) as no ticket and no sale, as the day's sales do; its payments stay in the
+ * money (`by_method`, `tips`, the expected cash) and in `paid_not_in_sales`. A tablet's own
+ * sum knows no clearance.
  */
 export interface ShiftReport {
   /**

@@ -1,9 +1,16 @@
-# 03 - Tamal API contract (v0.20)
+# 03 - Tamal API contract (v0.21)
 
-Date: 2026-12-02. Status: **proposed, v0.20.1** (`API_VERSION` 0.20.1; v0.20.1, 2026-12-10, #466:
+Date: 2026-12-02. Status: **proposed, v0.21.2** (`API_VERSION` 0.21.2; v0.21.2, 2026-12-10, #466:
 no new field; a closed shift's moved sales (section 5.5 rule 8) know when the server first stored
 an order's `closed_at` or `cancelled_at`, so an order ended only by them is listed truly
-(section 8); v0.20.0, 2026-12-10, #457:
+(section 8); v0.21.1, 2026-12-10, #472:
+a clear with no `lines_go_to_order_id` of a held merge whose lines would go down a chain is
+answered `426 upgrade_required`, not `409`, section 5.9; the server's shift report counts a
+cleared merge with no line of its own left as no ticket and no sale, like the day's sales,
+section 5.5; v0.21.0, 2026-12-10, #470: a
+new line of an item sold by weight under 1 g (`qty` below 0.001) raises `price_changed`, and a
+refused mark (`403`) or an unknown `location_id` is answered after the permission check, section 3
+and 5.1; v0.20.0, 2026-12-10, #457:
 a held merge's review row names where a clearance moves its lines
 (`SalesReviewItem.lines_go_to_order_id`), and a clear may send it back to be checked
 (`SalesReviewDecision.lines_go_to_order_id`), section 5.9; v0.19.0, 2026-12-10, #410:
@@ -180,7 +187,7 @@ tenant's row answers `404`, not `403`.
 | 402 | `plan_limit_reached` | The plan's photo captures for the month are used up |
 | 413 | `payload_too_large` | A push over 1 MiB (section 5.2) |
 | 422 | `validation_error` | The body does not match the contract |
-| 426 | `upgrade_required` | The app version is below `min_app_version`. Never the answer to a push |
+| 426 | `upgrade_required` | The app version is below `min_app_version`, or (since v0.21.1) a sales review clear that only an updated app can make (section 5.9). Never the answer to a push |
 | 429 | `rate_limited` | Too many requests. Wait as long as `Retry-After` says |
 | 503 | `unavailable` | The server cannot answer now. Wait as long as `Retry-After` says |
 
@@ -289,9 +296,11 @@ session). It changes only `open_price` and `sold_by_weight`; a body that sets an
 location sells needs a scope over every location, so a manager of one location marks only that
 location's own items (`403` otherwise); another tenant's or an out-of-scope item is `404`; an old
 `version` is `409 version_conflict`. Each change writes one audit row (`menu_item.marked`, the marks
-before and after); the same values again write none. The answer is the item as a device at
-`location_id` sees it (the body's; else the item's own location; else the caller's first location
-with a price today), with `price` 0 when it has none there today.
+before and after; since v0.21 the database writes it with the change); the same values again write
+none. The answer is the item as a device at `location_id` sees it (the body's; else the item's own
+location; else the caller's first location with a price today), with `price` 0 when it has none
+there today. Since v0.21 the permissions are checked first: a `location_id` the caller cannot see
+is `404 not_found` ("menu item", as any out-of-scope row) only after them, and changes nothing.
 
 **Floor and stations**
 
@@ -796,7 +805,8 @@ does not make the other one go away. Exactly when each one is raised:
   order, the date the server works out), or there is no such price; or whose `qty` has a
   fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
   kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
-  centavos at a price above 0 is held); or whose `tax_rate` is not the menu's that date (since
+  centavos at a price above 0 is held; since v0.21, #470, so is a weight under 1 g, `qty` below
+  0.001, a typo such as 0.0001 for 1 kg); or whose `tax_rate` is not the menu's that date (since
   v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
   new default puts every menu item in the devices' next pull); or one of whose `modifiers` is off the catalog:
   another `price_delta` or `group_id` than the option's, an option the catalog does not have or
@@ -812,7 +822,8 @@ does not make the other one go away. Exactly when each one is raised:
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price
   only for open-price items. Proposed by the agent, not decided by ERMO: options and fractional
   quantities count, discounts are not price changes, a day with no menu price is held, the
-  sold-by-weight mark, archived options and the tax rate (#462), and `catalog.write` (owner,
+  sold-by-weight mark, archived options and the tax rate (#462), the 1 g minimum weight (#470),
+  and `catalog.write` (owner,
   admin, manager) sets the marks (on the real API since v0.18, section 3).
 - `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
   time zone and its cutoff. The server's date is stored.
@@ -1012,7 +1023,11 @@ that took it:
    order first ended unpaid and rule 2 applies: a cancelled order or a whole courtesy that is
    reopened and paid in another shift stays where it first ended, and the payment is listed
    there (rule 6). A payment that names no shift of the location (rule 5) is never the closing
-   payment (#379).
+   payment (#379). An order merged into another with no live line and no live payment is no
+   ticket (#337); since v0.21.1 (#472) the server's report also counts as no ticket and no sale
+   a merged-away order a manager cleared with no line of its own left (they count in the other
+   order, section 5.9), as the day's sales do: its payments stay in the money (rule 3) and in
+   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it.
 2. **An order with no payment into a shift of its location** (a whole courtesy; a cancelled
    order, with or without voids; an order paid only into another location's shift or an
    unknown one, #379) counts in the shift of its location that was open at its first end: the
@@ -1120,7 +1135,7 @@ that took it:
    ya no cuenta en ningún turno" (no shift now), "Venta de $50 movida a este turno" (came in
    from no shift). An end that is only `closed_at` or `cancelled_at` (no `closed` or
    `cancelled` event) counts as known at the count when the server had first stored either of
-   them by then (since v0.20.1, #466: `pos_order.end_received_at`), taken as they are now. The list is
+   them by then (since v0.21.2, #466: `pos_order.end_received_at`), taken as they are now. The list is
    empty while the shift is open, and in a tablet's own sum, which has nothing the server
    received after the count. At most 50 rows (rule 7), the biggest `amount` first, then the
    earliest, listed by when each order first ended; `moved_sales_omitted` counts the rest.
@@ -1533,8 +1548,10 @@ chain (A merged into B and B into C gives C, while `merged_into_order_id` names 
 order's sale counts; null means the lines stay in this order. Send it back with the clear
 (`{"change_seq": n, "lines_go_to_order_id": "<uuid or null>"}`): if the lines would now go
 elsewhere, the answer is `409 version_conflict` and nothing is approved. An app that does not
-send it showed only `merged_into_order_id`, so its clear gets the same `409` when the lines would
-go to another order than that one (down a chain). Once cleared, the order counts no ticket and
+send it showed only `merged_into_order_id`, so its clear is refused when the lines would go to
+another order than that one (down a chain): since v0.21.1 (#472) with `426 upgrade_required`
+("Para aprobar esta venta hay que actualizar la app.", proposed words), since reloading would
+show the same row and get the same answer. Nothing is approved. Once cleared, the order counts no ticket and
 no guests (its lines count in the other order), while its payments still count in the payment
 breakdown's money (not its ticket count); if any order of
 the chain changes so the lines would go elsewhere, it is held again.
@@ -1715,7 +1732,7 @@ way.
   order ended, rule 2), since the report takes every close as it is now; (b) an order whose
   end is only `closed_at` or `cancelled_at` and whose `closed_at`, `cancelled_at` or status
   changed after the count (a later push with an earlier instant, a reopen): the report reads
-  them as they are now, with the time the server first stored either (since v0.20.1, #466;
+  them as they are now, with the time the server first stored either (since v0.21.2, #466;
   before it such an order was never listed, one that got its end event after the count read
   as coming from no shift, and an earlier cancel from another tablet that moved it was not
   listed; keeping the first end's time too is #476); an order ended before #466's

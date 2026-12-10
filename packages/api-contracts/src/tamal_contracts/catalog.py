@@ -20,11 +20,11 @@ _OPEN_PRICE = (
 )
 _SOLD_BY_WEIGHT = (
     "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its "
-    "quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity that "
-    "charges something is fine; the line's `price` is still checked against the menu's (another "
-    "one, or a weight that charges 0 centavos, raises "
-    "`price_changed`). A fraction of an item without the mark (or open price) raises it. Set by "
-    "who may change the menu (`catalog.write`)."
+    "quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g "
+    "(0.001) that charges something is fine; the line's `price` is still checked against the "
+    "menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, "
+    "raises `price_changed`). A fraction of an item without the mark (or open price) raises it. "
+    "Set by who may change the menu (`catalog.write`)."
 )
 
 
