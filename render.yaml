@@ -19,7 +19,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: TAMAL_SUPABASE_URL
-        value: https://dldmkzdxlcpgnihvzydg.supabase.co
+        value: https://fpsrlzaylrcdpugzsljo.supabase.co
       - key: MERMIA_DB_URL  # session pooler (port 5432), not the transaction pooler
         sync: false
       - key: TAMAL_SERVER_SECRET_V1
