@@ -144,7 +144,7 @@ select set_eq(
   $$select i.id, l.id from public.menu_item i
     join public.location l on l.tenant_id = i.tenant_id
     where i.tenant_id = 'aaaaaaaa-0000-7000-8000-000000000462' and i.kind <> 'modifier'$$,
-  'a new default tax rate puts every menu item in every location''s next pull, with the new rate');
+  'a new default tax rate puts every menu item in every location''s next pull');
 create temp table before_other as
   select count(*) n from public.sync_change where tenant_id = :TA and entity_type = 'menu_item';
 update public.tenant set settings = settings || '{"receipt_footer": "Gracias"}' where id = :TA;

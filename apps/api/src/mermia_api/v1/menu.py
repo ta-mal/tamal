@@ -82,7 +82,7 @@ def _answer_location(s: Session, item: UUID, asked: UUID | None) -> UUID:
         raise not_found("menu item")
     args = {"tenant": s.caller.tenant_id, "asked": asked, "own": own[0], "item": item}
     row = s.conn.execute(_ANSWER_AT, args).fetchone()
-    if row is None:
+    if row is None:  # TODO: #470 answer this after the permission check, as "menu item"
         raise not_found("location")
     location: UUID = row[0]
     return location
@@ -110,7 +110,7 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate, s: UserSession) -> c.Menu
                from app.set_menu_item_marks(%s, %s, %s, %s)""",
             (id, body.open_price, body.sold_by_weight, body.version),
         ).fetchone()
-    except psycopg.errors.InsufficientPrivilege:
+    except psycopg.errors.InsufficientPrivilege:  # TODO: #470 log the refusal as a security event
         raise forbidden() from None
     except psycopg.errors.NoDataFound:
         raise not_found("menu item") from None
@@ -122,7 +122,7 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate, s: UserSession) -> c.Menu
             f"The menu item is at version {version}.",
             CHANGED_ES,
         )
-    if outcome == "changed":
+    if outcome == "changed":  # TODO: #470 write this row inside app.set_menu_item_marks
         audit(
             s,
             "menu_item.marked",

@@ -38,6 +38,7 @@ def _off_menu(line: OrderLine, order: Order, prices: MenuPrices) -> bool:
         return True
     if line.menu_item_id in prices.by_weight:
         # Any weight, but one that charges something: 0.000001 kg would be a free plate.
+        # TODO: #470 a minimum weight (e.g. 1 g), so a typo like 0.0001 kg is held too.
         if line.price > 0 and round_half_up(line.qty * line.price) == 0:
             return True
     elif line.qty != line.qty.to_integral_value():

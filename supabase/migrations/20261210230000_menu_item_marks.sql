@@ -65,6 +65,7 @@ $$;
 -- `default_tax_rate` also records every menu item of the tenant, so each device's next pull carries
 -- them with the new rate. (An order of an earlier day pushed after the change is still checked against
 -- the new default: a person clears it; see docs/decisions/pos-sync.md.)
+-- TODO: #470 a dated history of the default rate, and measure the rows one change writes.
 create function app.sync_tax_default_changed() returns trigger
 language plpgsql set search_path = ''
 as $$
