@@ -167,7 +167,17 @@ def run(base: str) -> list[str]:
         git("diff", "-z", "--name-only", "--no-renames", f"{base}...HEAD", "--", f"{CONTRACT_DIR}/")
     )
     history = versions_in_log(
-        git("log", "--format=", "--no-ext-diff", "--no-textconv", "-p", base, "--", VERSION_FILE)
+        git(
+            "log",
+            "--format=",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-p",
+            base,
+            "--",
+            VERSION_FILE,
+        )
     )
     return check_migrations(added, base_migrations) + check_contract(
         changed, read_version("HEAD"), read_version(base, must_parse=True), history

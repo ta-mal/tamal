@@ -13,6 +13,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-09: the repo moved to `ta-mal/tamal`, as Arturo reported (entry below). Use `-R ta-mal/tamal` in `gh` commands.
 - 2026-12-09: the claim step and the "Branch clash" CI check are proposed (entry below); Arturo and his agents need to agree.
 - 2026-12-09: on main: #446: `/pr merge` checks `mergeStateStatus` and merges only the head it checked (`--match-head-commit`), proposed (entry below).
+- 2026-12-10: on main once this PR merges (TM-447, closes #447): `/pr merge` requires the review summary to name the commit the reviewer read and to equal the head it merges; a push to main is clash-checked from `github.event.before`; the clash command keeps the script's exit code. Same proposed status as #446.
 - Next: Arturo answers the two open questions below.
 
 ## Open questions

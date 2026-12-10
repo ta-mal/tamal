@@ -101,9 +101,18 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-        # TODO: #447 check every commit of a push to main (github.event.before), not only HEAD^1.
+          BEFORE: ${{ github.event.before }}
+        # A push to main is checked against the tip before the push, so every commit of a
+        # multi-commit push counts. A new branch (all-zero BEFORE) or a force push whose old tip
+        # is gone falls back to the commit before the last one.
         run: |
-          if [ "$EVENT" = "pull_request" ]; then base="origin/${BASE_REF}"; else base="HEAD^1"; fi
+          if [ "$EVENT" = "pull_request" ]; then
+            base="origin/${BASE_REF}"
+          elif git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            base="$BEFORE"
+          else
+            base="HEAD^1"
+          fi
           python3 scripts/check_branch_clash.py --base "$base"
 
   db:

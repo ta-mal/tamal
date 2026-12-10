@@ -191,6 +191,8 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # The script's own git calls (run_main) read os.environ: drop GIT_* there too.
     for key in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(key)
+    # Nor the user's ~/.gitconfig (colour, signature display...) in the script's own git calls.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     git(tmp_path, "init", "-b", "main")
     write(tmp_path, f"{MIGRATIONS}/20261210170000_base.sql", "select 1;\n")
     write(tmp_path, VERSION_FILE, 'API_VERSION = "0.15.0"\n')
@@ -368,15 +370,61 @@ def test_push_to_main_with_a_contract_change_and_no_bump_fails(
     assert "0.15.0" in out
 
 
-def test_push_to_main_judges_only_the_pushed_commit(
+def head(repo: Path) -> str:
+    done = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo,
+        env=GIT_ENV,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout.strip()
+
+
+def test_push_of_two_commits_checks_the_first_one_too(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # An earlier commit on main with an old migration is not the pushed commit's fault.
-    # TODO: #447 with a base of github.event.before, a two-commit push checks both commits.
+    # CI passes `github.event.before` (the tip before the push) as the base, so a clash in an
+    # earlier commit of a multi-commit push is not hidden behind a harmless last commit (#447).
+    before = head(repo)
     push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
     push_to_main(repo, {"docs/x.md": "hi\n"})
-    code, _ = run_main(repo, capsys, base="HEAD^1")
+    code, out = run_main(repo, capsys, base=before)
+    assert code == 1
+    assert "20261201000000_old.sql" in out
+
+
+def test_push_of_two_clean_commits_passes(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    before = head(repo)
+    push_to_main(repo, {f"{MIGRATIONS}/20261211000000_new.sql": "select 2;\n"})
+    push_to_main(repo, {"docs/x.md": "hi\n"})
+    code, _ = run_main(repo, capsys, base=before)
     assert code == 0
+
+
+def test_git_color_setting_does_not_hide_a_reused_version(
+    repo: Path,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A user's `color.ui = always` colours `git log -p`; the version history must still be read.
+    config = tmp_path_factory.mktemp("gitconfig") / "config"
+    config.write_text("[color]\n\tui = always\n")
+    git(repo, "checkout", "main")
+    write(repo, VERSION_FILE, 'API_VERSION = "0.16.0"\n')
+    commit_all(repo, "main: 0.16.0")
+    write(repo, VERSION_FILE, 'API_VERSION = "0.15.0"\n')
+    commit_all(repo, "main: rolled back to 0.15.0")
+    git(repo, "checkout", "-B", "pr", "main")
+    write(repo, CONTRACT_SRC, "x = 2\n")
+    write(repo, VERSION_FILE, 'API_VERSION = "0.16.0"\n')
+    commit_all(repo, "pr reuses 0.16.0")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    code, out = run_main(repo, capsys)
+    assert code == 1
+    assert "already" in out
 
 
 def test_git_unknown_base_fails_loudly(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
