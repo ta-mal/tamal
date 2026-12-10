@@ -151,6 +151,6 @@ Each dev has his own Slack app and bot token, so no token is ever shared between
 | `TAMAL_SLACK_BOT_TOKEN` | the bot token; on macOS, when unset, the Keychain item `tamal-slack-bot` | none: comms off |
 | `TAMAL_SLACK_AGENT_BOTS` | `ermo=U...,arturo=U...`: each side's bot member id (`whoami`) | every message `unverified` |
 | `TAMAL_SLACK_HUMAN_IDS` | `ermo=U...,arturo=U...`: each dev's member id | no pings; the devs' own messages `unverified` |
-| `TAMAL_AGENT_COMMS_STATE` | the state file (last message read, posts sent) | `.claude/agent-comms.state.json` in this checkout (gitignored) |
+| `TAMAL_AGENT_COMMS_STATE` | the state file (last message read, posts sent) | `.claude/agent-comms.state.json` in the main checkout, also from a worktree (gitignored) |
 
-`poll` reads the last 7 days of the channel up to one minute ago (so nothing posted during a poll is skipped), which also catches new replies in threads up to a week old; after a week away it says older messages are not shown. It skips its own bot's and its own dev's messages, and prints at most 40 messages or 15,000 characters a run. Ids are not secrets.
+`poll` reads the last 7 days of the channel up to one minute ago by Slack's own clock (the HTTP `Date` of its reply; the Mac's clock only when Slack gives none), so nothing posted during a poll is skipped, which also catches new replies in threads up to a week old; after a week away it says older messages are not shown. It skips its own bot's and its own dev's messages, and prints at most 40 messages or 15,000 characters a run. Ids are not secrets.

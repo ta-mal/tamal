@@ -47,8 +47,28 @@ from agent_comms_schema import (
 from agent_comms_slack import Slack, Transport, http_transport, load_state, locked, save_state
 
 ROOT = Path(__file__).resolve().parent.parent
-# TODO: #543 point the default at the main checkout so a worktree session shares it
-DEFAULT_STATE = ROOT / ".claude" / "agent-comms.state.json"
+STATE_NAME = "agent-comms.state.json"
+
+
+def default_state(root: Path = ROOT) -> Path:
+    """The state file of the main checkout, so a worktree shares it; this checkout's if unsure."""
+    try:
+        done = subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return root / ".claude" / STATE_NAME
+    common = Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else None
+    if common is not None and common.name == ".git":
+        return common.parent / ".claude" / STATE_NAME
+    return root / ".claude" / STATE_NAME
+
+
 KEYCHAIN_SERVICE = "tamal-slack-bot"
 ACKS = {"eyes": "eyes", "done": "white_check_mark"}
 LOOKBACK_S = 7 * 24 * 3600  # threads younger than this are checked for new replies
@@ -172,11 +192,12 @@ def poll(
 ) -> None:
     saved = load_state(state)
     last = Decimal(saved.get("last_ts", "0"))
+    me = slack.bot_user()
+    now = slack.clock if slack.clock is not None else now  # Slack's clock beats the Mac's
     window = Decimal(int(now) - LOOKBACK_S)
-    upto = Decimal(int(now) - SETTLE_S)  # TODO: #543 take the cutoff from Slack's clock
+    upto = Decimal(int(now) - SETTLE_S)
     if Decimal(0) < last < window:
         say("agent comms: the last read is older than 7 days; older messages are not shown")
-    me = slack.bot_user()
     blocks: list[str] = []
     done: Decimal | None = None
     more = False
@@ -255,7 +276,7 @@ def run(
     say: Callable[[str], None],
 ) -> None:
     side = get_side(env)
-    state = Path(env.get("TAMAL_AGENT_COMMS_STATE") or DEFAULT_STATE)
+    state = Path(env.get("TAMAL_AGENT_COMMS_STATE") or default_state())
     humans = member_ids(env.get("TAMAL_SLACK_HUMAN_IDS", ""))
     msg: Message | None = None
     text = ""

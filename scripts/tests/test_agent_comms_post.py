@@ -24,7 +24,9 @@ ISSUE = "https://github.com/ta-mal/tamal/issues/9"
 
 @pytest.fixture(autouse=True)
 def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(agent_comms, "DEFAULT_STATE", tmp_path / "state.json")
+    monkeypatch.setattr(
+        agent_comms, "default_state", lambda root=agent_comms.ROOT: tmp_path / "state.json"
+    )
 
 
 def post(*extra: str, links: tuple[str, ...] = (PR,), kind: str = "DECISION") -> list[str]:
@@ -89,6 +91,11 @@ def test_dry_run_prints_and_sends_nothing() -> None:
         (["--what", "two\nlines"], "--what must be one line"),
         (["--what", f"hidden{chr(0x202E)}text"], "--what must be one line"),
         (["--what", f"hidden{chr(0xFE0F)}text"], "--what must be one line"),
+        (["--what", f"warning {chr(0x26A0)}{chr(0xFE0F)}"], "hidden character"),
+        (["--what", f"blank{chr(0x3164)}text"], "hidden character"),
+        (["--what", f"blank{chr(0x115F)}text"], "hidden character"),
+        (["--what", f"blank{chr(0x034F)}text"], "hidden character"),
+        (["--what", f"blank{chr(0x2800)}text"], "hidden character"),
         (["--why", " "], "--why must be one line"),
         (["--todo", "x" * 501], "--todo must be one line"),
     ],
@@ -151,11 +158,18 @@ def test_agent_text_cannot_mention_or_mark_up() -> None:
         ("EAA" + "d" * 40, "a Meta token"),
         ("-----BEGIN EC PRIVATE KEY", "a private key"),
         ("password=hunter2abc", "a password"),
+        ("DB_PASSWORD=hunter2hunter2", "a password"),
+        ("CLIENT_SECRET=abcdefghijk", "a password"),
+        ("key=sk-" + "b" * 20, "an API key"),
+        ('"sk-' + "b" * 20, "an API key"),
         ("cook@example.com", "an email address"),
         ("+52 33 1234 5678", "a phone number"),
         ("(33) 1234-5678", "a phone number"),
         ("33.1234.5678", "a phone number"),
         ("3312345678", "a phone number"),
+        ("331 234 5678", "a phone number"),
+        ("3312345678 and 3398765432", "a phone number"),
+        ("331.234.5678", "a phone number"),
         ("GOAA800101AB1", "an RFC"),
         ("goaa800101ab1", "an RFC"),
         ("GOAA800101HJCRRN09", "a CURP"),
@@ -178,6 +192,13 @@ def test_post_refuses_secrets_and_personal_data(text: str, kind: str) -> None:
         "at 10:30, v0.26.0, #538",
         "branch TM-600-risk-score-alerts-for-owners",
         "the secret: lives in the Keychain",
+        "merged PRs 534 538 539 540",
+        "merged PRs #534 538 539 540 541",
+        "values 0.5 1.5 2.5 3.5 4.5",
+        "total 1234567890 centavos",
+        "total 1234567890 pesos",
+        "PRs 534, 538, 539, 540, 541",
+        "PRs #534 #538 #539 #540",
     ],
 )
 def test_dates_versions_and_ts_are_not_phone_numbers(text: str) -> None:
@@ -276,6 +297,17 @@ def test_http_sends_the_token_in_one_unredirected_header(monkeypatch: pytest.Mon
     assert TOKEN.encode() not in request.data
     with pytest.raises(CommsError, match="not allowed"):
         http_transport("chat.delete", {}, TOKEN)
+
+
+def test_http_reports_slacks_own_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_open(request: urllib.request.Request, timeout: float) -> _Resp:
+        resp = _Resp(json.dumps({"ok": True}).encode())
+        resp.headers = {"Date": "Thu, 10 Dec 2026 12:00:00 GMT"}  # type: ignore[attr-defined]
+        return resp
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_open)
+    body = http_transport("auth.test", {}, TOKEN)
+    assert body["_slack_date"] == 1_796_904_000.0
 
 
 def test_http_rate_limit_is_one_clean_line(monkeypatch: pytest.MonkeyPatch) -> None:
