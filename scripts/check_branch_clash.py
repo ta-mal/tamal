@@ -146,6 +146,7 @@ def push_base(before: str) -> str:
     """
     if before.startswith("-"):
         raise GitError("the before ref must not start with '-'")
+    # TODO: #484 after a force push the old tip is not in the checkout: fetch it or fail loudly.
     try:
         return git("merge-base", before, "HEAD").strip()
     except GitError:
