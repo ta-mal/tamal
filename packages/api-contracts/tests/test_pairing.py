@@ -218,9 +218,15 @@ def test_the_contract_is_v0_22() -> None:
 
 
 def test_the_contract_is_v0_22_1() -> None:
-    """v0.22.1 (#473), text only: a new line's tax rate is the tenant's default in effect on its
+    """v0.22.1 (#485): the review line of a held merge says the products move only when the
+    order the merge ends in counts."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 22, 1)
+
+
+def test_the_contract_is_v0_22_2() -> None:
+    """v0.22.2 (#473), text only: a new line's tax rate is the tenant's default in effect on its
     order's business date, and a line received on another business date may be at either day's."""
-    assert API_VERSION == "0.22.1"
+    assert API_VERSION == "0.22.2"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
