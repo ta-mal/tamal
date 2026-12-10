@@ -206,8 +206,14 @@ def test_the_contract_is_v0_21_1() -> None:
 
 
 def test_the_contract_is_v0_21_2() -> None:
-    """v0.21.2 (#466): moved sales know when an order's end was first stored (text only)."""
-    assert API_VERSION == "0.21.2"
+    """v0.21.2 (#456): the review lines of a held merge and of a merged-away order say that
+    clearing moves the products and the payment stays."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 21, 2)
+
+
+def test_the_contract_is_v0_21_3() -> None:
+    """v0.21.3 (#466): moved sales know when an order's end was first stored (text only)."""
+    assert API_VERSION == "0.21.3"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:
