@@ -59,7 +59,8 @@ class MenuPrices:
     """#501 (proposed): the minimum of an item on a business date, as the owner had set it that
     day (None: none set). When given it replaces `min_weight`: a line is held only under the
     lowest minimum of the days it is checked on (`prices.days_checked`), so a plate rung before
-    the owner raised the minimum is not held when it arrives late."""
+    the owner raised the minimum is not held when it arrives late; since #512 (proposed) only up
+    to `prices.LATE_MIN_WEIGHT_DAYS` business days late, older than that the day received's."""
 
     option_deltas: Mapping[UUID, int] = field(default_factory=dict)
     """Each modifier option's `price_delta` in the catalog. An option not here has none."""

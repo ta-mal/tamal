@@ -67,3 +67,14 @@ def test_under_a_gram_is_held_on_any_day() -> None:
 def test_without_the_history_the_items_current_minimum_holds_it() -> None:
     current = replace(PRICES, min_weight_on=None, min_weight={ARRACHERA: D("0.1")})
     assert held("0.08", opened=T0 - dt.timedelta(days=1), prices=current)
+
+
+def test_an_order_dated_more_than_two_days_before_it_arrives_is_held_to_todays_minimum() -> None:
+    # #512 (proposed, the recommended default): a tablet whose clock is wrong, or one that is
+    # tampered with, could date an order before the owner set the minimum. Up to two business
+    # days late the order's own day still counts (a tablet offline over a weekend night); older
+    # than that, the day received's minimum holds it.
+    assert not held("0.08", opened=T0 - dt.timedelta(days=2))
+    assert held("0.08", opened=T0 - dt.timedelta(days=3))
+    assert held("0.08", opened=T0 - dt.timedelta(days=30))
+    assert not held("0.1", opened=T0 - dt.timedelta(days=3))
