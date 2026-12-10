@@ -31,3 +31,7 @@ services:
         value: "10"
       - key: TAMAL_HOURLY_JOBS
         value: "on"
+      - key: SENTRY_DSN  # errors only; the service runs without it
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: staging

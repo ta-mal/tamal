@@ -141,16 +141,22 @@ def push_base(before: str) -> str:
 
     That is `before` itself for an ordinary push, so every pushed commit is compared with what
     main had. After a force push the old tip is no ancestor, and its common ancestor with HEAD
-    still covers every new commit. With no old tip to use (a new branch sends all zeros; a tip
-    the checkout does not have) it falls back to the commit before the last one.
+    still covers every new commit, but only while the checkout still has the old tip. With no
+    old tip at all (a new branch sends all zeros) it falls back to the commit before the last
+    one. A tip the checkout does not have (after a force push nothing refers to it, so a full
+    clone leaves it out) is an error, never a silent look at the last commit alone (#484).
     """
     if before.startswith("-"):
         raise GitError("the before ref must not start with '-'")
-    # TODO: #484 after a force push the old tip is not in the checkout: fetch it or fail loudly.
+    if not before.strip("0"):  # empty, or all zeros: a new branch has no tip before the push
+        return "HEAD^1"
     try:
         return git("merge-base", before, "HEAD").strip()
-    except GitError:
-        return "HEAD^1"
+    except GitError as err:
+        raise GitError(
+            f"the tip before the push ({before}) is not in this checkout (a force push?), so "
+            "the commits of the push cannot be told; check them by hand against main"
+        ) from err
 
 
 def run(base: str) -> list[str]:
