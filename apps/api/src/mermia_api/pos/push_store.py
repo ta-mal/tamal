@@ -7,6 +7,7 @@ as JSON in the contract's shape, both ways; `push_apply` does the merging in bet
 
 import base64
 import datetime as dt
+import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -300,18 +301,16 @@ def write_all(
     `pos_push_id_taken`."""
     if not items:
         return []
-    payload = [
-        {
-            "kind": _KIND[type(item.document)],
-            "doc": item.document.model_dump(mode="json"),
-            "facts": None if item.facts is None else item.facts.as_json(),
-        }
-        for item in items
-    ]
+    # Each document as its own JSON text, made jsonb inside its own subtransaction: one that no
+    # jsonb can hold (a NUL character, 22P05) is refused alone, not the whole call.
+    kinds = [_KIND[type(item.document)] for item in items]
+    documents = [json.dumps(item.document.model_dump(mode="json")) for item in items]
+    facts = [None if item.facts is None else json.dumps(item.facts.as_json()) for item in items]
     rows = conn.execute(
         "select doc_no, write_state, write_constraint, write_message, facts_gap, facts_state,"
-        " facts_constraint, facts_message from app.pos_push_write_all(%s, %s, %s)",
-        (device_id, tenant_id, Jsonb(payload)),
+        " facts_constraint, facts_message"
+        " from app.pos_push_write_all(%s, %s, %s::text[], %s::text[], %s::text[])",
+        (device_id, tenant_id, kinds, documents, facts),
     ).fetchall()
     by_no = {row[0]: row[1:] for row in rows}
     if sorted(by_no) != list(range(1, len(items) + 1)):  # the SQL answers one row per document

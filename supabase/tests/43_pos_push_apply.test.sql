@@ -202,9 +202,9 @@ select is((select count(*) from pg_proc p
 -- TM-523: the one call that writes a push's documents runs the definers above as its caller, so a
 -- grant revoked from one of them still fails the push; it adds no right of its own.
 select is((select not p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p
-           where p.oid = 'app.pos_push_write_all(uuid, uuid, jsonb)'::regprocedure), true,
+           where p.oid = 'app.pos_push_write_all(uuid, uuid, text[], text[], text[])'::regprocedure), true,
           'pos_push_write_all is an invoker with an empty search_path');
-select ok(has_function_privilege('service_role', 'app.pos_push_write_all(uuid, uuid, jsonb)', 'execute'),
+select ok(has_function_privilege('service_role', 'app.pos_push_write_all(uuid, uuid, text[], text[], text[])', 'execute'),
           'the backend runs pos_push_write_all');
 select is((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
            where p.pronamespace = 'app'::regnamespace

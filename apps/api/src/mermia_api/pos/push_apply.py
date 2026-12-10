@@ -363,16 +363,18 @@ def _merge_and_write(
     # (`push_store.write_all`), in this order. Only an order merged from one still waiting here
     # sends those first, since whether it is held depends on whether they were stored.
     waiting: list[tuple[PushEntity, UUID, push_store.ToWrite]] = []
+    waiting_ids: set[UUID] = set()
 
     def send() -> None:
         _write_waiting(conn, device, waiting, refused, stored_now)
         waiting.clear()
+        waiting_ids.clear()
 
     for entity, doc_id, doc in writes:
         if (entity, doc_id) in refused:
             continue
         backers = merged.backed_by.get(doc_id, frozenset())
-        if backers & {waiting_id for _, waiting_id, _ in waiting}:
+        if not waiting_ids.isdisjoint(backers):
             send()
         if isinstance(doc, Order) and not backers <= stored_now:
             # one merged into it is refused (or, merged into each other, not stored yet)
@@ -384,6 +386,7 @@ def _merge_and_write(
         # through the module: tests swap it
         facts = sales_facts.project(doc) if isinstance(doc, Order) else None
         waiting.append((entity, doc_id, push_store.ToWrite(doc, facts)))
+        waiting_ids.add(doc_id)
     send()
     for (entity, doc_id), (code, _) in refused.items():
         log.warning("pos push: %s %s of device %s rejected: %s",

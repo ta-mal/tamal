@@ -20,10 +20,13 @@ from typing import Any
 sys.path[:0] = ["apps/api/tests/pos", "apps/api/tests", "packages/pos-core/tests"]
 
 import psycopg  # noqa: E402
+from psycopg.conninfo import conninfo_to_dict  # noqa: E402
 from push_rig import T0, Rig, open_price  # noqa: E402
 from wire_rig import Wire  # noqa: E402
 
 from tamal_contracts import pos as p  # noqa: E402
+
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 def place(conn: psycopg.Connection[Any]) -> tuple[Any, Any, Any, Any]:
@@ -62,7 +65,12 @@ def main() -> None:
     count = int(sys.argv[2]) if len(sys.argv) > 2 else 200
     tries = int(sys.argv[3]) if len(sys.argv) > 3 else 3
     db = os.environ["MERMIA_DB_URL"]
-    if ":54322/" in db:
+    target = conninfo_to_dict(db)
+    if str(target.get("host") or "") not in LOCAL_HOSTS:
+        # it rewrites a menu item and `Rig.cleanup` deletes the tenant's POS sales facts, and
+        # the proxy turns TLS off: never anything but a local stack
+        raise SystemExit("push_bench.py runs only against a local database (127.0.0.1)")
+    if str(target.get("port") or "") == "54322":
         raise SystemExit("54322 is another project's database: use your own stack's port")
     conn = psycopg.connect(db)
     conn.execute("set role service_role")

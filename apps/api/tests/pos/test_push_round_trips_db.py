@@ -29,8 +29,8 @@ pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
 Conn = psycopg.Connection[Any]
 DAY = dt.date(2027, 3, 1)
 MOST = 20
-"""Round trips a push of orders may take, whatever its size (about 17 today: the settings, who
-the device is, the locks, three reads, the write, the folio check and the commit)."""
+"""Round trips a push of orders may take, whatever its size (16 today: the settings, who the
+device is, the locks, the reads, the write, the folio check and the commit)."""
 
 
 @contextmanager
@@ -108,6 +108,27 @@ def test_what_one_document_breaks_still_drops_it_alone_inside_the_one_call(
     assert found(rig, later.id)["total"] == later.totals.total
     errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
     assert any(str(sick.id) in m and "22P02" in m for m in errors), errors
+
+
+def test_a_document_the_database_cannot_read_is_rejected_alone(rig: Rig) -> None:
+    """A NUL character passes the contract's models but no jsonb holds it (22P05). Each document
+    travels as its own text and becomes jsonb inside its own subtransaction, so the order that
+    carries one is rejected alone, as when each document was its own parameter."""
+    tablet = rig.device()
+    cashier = rig.person("cashier")
+    good, later = (paid_order(rig, tablet, cashier, on(DAY), 2800) for _ in range(2))
+    nul = paid_order(rig, tablet, cashier, on(DAY), 2800).model_copy(update={"note": "a\x00b"})
+
+    answer = rig.push(tablet, orders=[good, nul, later])
+
+    assert [(r.outcome, r.code) for r in answer.results] == [
+        (PushOutcome.applied, None),
+        (PushOutcome.rejected, PushRejection.invalid),
+        (PushOutcome.applied, None),
+    ]
+    assert "22P05" in (answer.results[1].message or "")
+    assert rig.stored(nul.id) is None
+    assert found(rig, good.id)["status"] == found(rig, later.id)["status"] == "paid"
 
 
 def test_a_42501_that_is_not_our_refusal_in_the_facts_fails_the_whole_push(
