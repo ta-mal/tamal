@@ -172,6 +172,51 @@ def _earliest_fact[T: _HasAt](old: T | None, new: T | None) -> T | None:
     return min(old, new, key=lambda fact: (fact.at, fact.model_dump_json()))
 
 
+def _before(fact_at: dt.datetime, subject_at: dt.datetime, ctx: PushContext) -> bool:
+    """A fact older than what it acts on, by more than the clock tolerance. Not when the
+    subject is dated in the future (past the server's clock by more than the tolerance): then
+    it is the subject's clock that is wrong, and the real facts must not lose to it."""
+    limit = ctx.clock_skew_tolerance
+    if ctx.received_at is not None and subject_at - ctx.received_at > limit:
+        return False
+    return fact_at < subject_at - limit
+
+
+def _without_facts_before_their_subject(
+    stored: Order | None, pushed: Order, ctx: PushContext
+) -> tuple[Order, bool]:
+    """A void is not older than its line, nor a reversal than its payment (#296): one that is
+    comes from a device whose clock was reset, and "the earliest stands" would put it in front
+    of every real one. When the server already holds a void (or reversal) of that line (or
+    payment), the pushed one is left out. When it holds none, the fact is kept, so the sale is
+    never lost, and only flagged. Either way the caller raises `clock_skew`. The line's and the
+    payment's own `created_at` is the stored one when there is one: a device cannot move it."""
+    held_lines = {line.id: line for line in stored.lines} if stored is not None else {}
+    held_payments = {pay.id: pay for pay in stored.payments} if stored is not None else {}
+    flagged = False
+    lines: list[OrderLine] = []
+    for line in pushed.lines:
+        known = held_lines.get(line.id)
+        created = (known or line).created_at
+        if line.void is not None and _before(line.void.at, created, ctx):
+            flagged = True
+            if known is not None and known.void is not None:
+                line = line.model_copy(update={"void": None})
+        lines.append(line)
+    payments: list[Payment] = []
+    for payment in pushed.payments:
+        known_payment = held_payments.get(payment.id)
+        created = (known_payment or payment).created_at
+        if payment.reversal is not None and _before(payment.reversal.at, created, ctx):
+            flagged = True
+            if known_payment is not None and known_payment.reversal is not None:
+                payment = payment.model_copy(update={"reversal": None})
+        payments.append(payment)
+    if not flagged:
+        return pushed, False
+    return pushed.model_copy(update={"lines": lines, "payments": payments}), True
+
+
 def _fields(*names: str) -> Callable[[BaseModel], object]:
     return lambda model: model.model_dump(mode="json", include=set(names))
 
@@ -408,8 +453,12 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
         stored is not None and stored.location_id != ctx.location_id
     ):
         return Merged(None, _rejected(PushEntity.order, pushed.id, _WRONG, _OTHER_LOCATION))
+    as_sent = pushed
+    pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
     try:
         alone = _join(pushed, pushed)
+        # The device's amounts are checked against its own document, a dropped void included.
+        sent_alone = _join(as_sent, as_sent) if reset_clock else alone
         merged = alone if stored is None else _join(stored, pushed)
     except (ValueError, ArithmeticError):  # an amount beyond what the contract can carry
         message = "the order's amounts cannot be computed"
@@ -417,8 +466,8 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
         return Merged(None, _rejected(PushEntity.order, pushed.id, code, message))
 
     # `pushed.flags` is never read: flags are set by the server and ignored on push.
-    flags: set[SyncFlag] = set()
-    if _amounts_differ(pushed, alone) or (
+    flags: set[SyncFlag] = {SyncFlag.clock_skew} if reset_clock else set()
+    if _amounts_differ(as_sent, sent_alone) or (
         stored is not None and changes_money_facts(stored, pushed)
     ):
         flags.add(SyncFlag.totals_mismatch)
@@ -430,7 +479,8 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
             merged = merged.model_copy(update={"business_date": right})
     if paid_into_closed_shift(stored, pushed, ctx):
         flags.add(SyncFlag.shift_closed)
-    if _unproven(new_acts_of_order(stored, pushed), ctx):
+    # TODO: #493 a test that a dropped void is proven too (as_sent, not the cleaned order)
+    if _unproven(new_acts_of_order(stored, as_sent), ctx):
         flags.add(SyncFlag.identity_unverified)
     if rung_off_menu(stored, merged, ctx):  # on the server's business date (#310)
         flags.add(SyncFlag.price_changed)
@@ -456,6 +506,15 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     # is ignored.
     pushed = pushed.model_copy(update={"received": [], "recount": None, "resolution": None})
     flags: set[SyncFlag] = set()
+    opened_at = pushed.opened_at if stored is None else stored.opened_at
+    reset_close = pushed.close is not None and _before(pushed.close.at, opened_at, ctx)
+    if reset_close:
+        # A close older than the opening is a reset device clock (#296): it would beat the
+        # real count under "the earliest close stands". Against a close the server already
+        # holds it never stands (see `_merge_stored_shift`) but is still recorded in
+        # `received`, so a person can pick it; with none held it is kept, so the count is
+        # never lost. The shift is flagged either way.
+        flags.add(SyncFlag.clock_skew)
     if _unproven(new_acts_of_shift(stored, pushed), ctx):
         flags.add(SyncFlag.identity_unverified)
     if pushed.close is not None:
@@ -478,17 +537,20 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
                 flags.add(SyncFlag.business_date_adjusted)
                 merged = merged.model_copy(update={"business_date": right})
     else:
-        merged = _merge_stored_shift(stored, pushed, ctx, flags)
+        merged = _merge_stored_shift(stored, pushed, ctx, flags, reset_close=reset_close)
     flags |= state_flags_of_shift(merged, ctx)
     return _finish(PushEntity.shift, stored, merged, flags, ctx, pushed.updated_at)
 
 
 def _merge_stored_shift(
-    stored: Shift, pushed: Shift, ctx: PushContext, flags: set[SyncFlag]
+    stored: Shift, pushed: Shift, ctx: PushContext, flags: set[SyncFlag], *, reset_close: bool
 ) -> Shift:
     """Adds to `flags` what the push raises. The opening (`device_id`, `opened_at`,
     `opened_by`, `opening_float`; not `business_date`, which the server may have adjusted) is
-    the first one; the close the earliest, or the stored one when the pushed is the same."""
+    the first one; the close the earliest, or the stored one when the pushed is the same.
+    A close of a reset clock (`reset_close`, #296) against a stored close neither stands as
+    the close nor as a recount: it is recorded in `received` and holds the shift."""
+    reset_close = reset_close and stored.close is not None
     new_opening = not seen_opening(stored, opening_of(pushed))
     close = pushed.close
     new_close = close is not None and not seen_close(stored, close)
@@ -499,11 +561,14 @@ def _merge_stored_shift(
         proven = not _unproven([Act(close.by, close.at)], ctx)
         if not proven:
             flags.add(SyncFlag.identity_unverified)
-        stands = stands_as_recount(stored, close, ctx, held=held, proven=proven)
+        stands = not reset_close and stands_as_recount(stored, close, ctx, held=held, proven=proven)
         held = held or not stands
     if held:
         flags.add(SyncFlag.sync_conflict)
-    kept = stored.close if same_close(stored.close, close) else _earliest_fact(stored.close, close)
+    if reset_close or same_close(stored.close, close):
+        kept = stored.close
+    else:
+        kept = _earliest_fact(stored.close, close)
     new = received_now(pushed, ctx, opening=new_opening, close=new_close)
     # The standing recount is the last one that stood, in the order the server applied them
     # (pushes of a location wait for its sync lock), never the order of the requests' clocks.

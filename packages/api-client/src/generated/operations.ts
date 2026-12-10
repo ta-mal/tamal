@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.22.2).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.22.3).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
