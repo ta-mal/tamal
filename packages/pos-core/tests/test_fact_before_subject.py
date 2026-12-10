@@ -51,6 +51,7 @@ def test_a_void_dated_before_its_line_does_not_replace_a_real_void() -> None:
     merged = _push(real, reset_clock)
     assert merged.lines[0].void == void(200, by=MANAGER)
     assert SyncFlag.clock_skew in merged.flags
+    assert SyncFlag.totals_mismatch not in merged.flags  # the device's own amounts were right
 
 
 def test_a_void_dated_before_its_line_is_kept_but_flagged_when_there_was_none() -> None:
@@ -114,4 +115,3 @@ def test_an_honest_earlier_void_still_wins() -> None:
     merged = _push(later, earlier)
     assert merged.lines[0].void == void(150, by=MANAGER)
     assert SyncFlag.clock_skew not in merged.flags
-    assert at(150) > at(100)

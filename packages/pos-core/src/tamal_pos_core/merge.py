@@ -448,9 +448,12 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
         stored is not None and stored.location_id != ctx.location_id
     ):
         return Merged(None, _rejected(PushEntity.order, pushed.id, _WRONG, _OTHER_LOCATION))
+    as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
     try:
         alone = _join(pushed, pushed)
+        # The device's amounts are checked against its own document, a dropped void included.
+        sent_alone = _join(as_sent, as_sent) if reset_clock else alone
         merged = alone if stored is None else _join(stored, pushed)
     except (ValueError, ArithmeticError):  # an amount beyond what the contract can carry
         message = "the order's amounts cannot be computed"
@@ -459,7 +462,7 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
 
     # `pushed.flags` is never read: flags are set by the server and ignored on push.
     flags: set[SyncFlag] = {SyncFlag.clock_skew} if reset_clock else set()
-    if _amounts_differ(pushed, alone) or (
+    if _amounts_differ(as_sent, sent_alone) or (
         stored is not None and changes_money_facts(stored, pushed)
     ):
         flags.add(SyncFlag.totals_mismatch)
