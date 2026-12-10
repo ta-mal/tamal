@@ -65,6 +65,7 @@ $$;
 revoke all on function app.menu_business_day(uuid, uuid, timestamptz) from public, anon, authenticated, service_role;
 revoke all on function app.menu_calendar_day(uuid, uuid, timestamptz) from public, anon, authenticated, service_role;
 
+-- TODO: #507 the audit's "before" overnight is the calendar-day row's price; an equal price changes nothing.
 create or replace function app.menu_set_place(
   p_tenant uuid, p_item uuid, p_place uuid, p_changes jsonb, out was jsonb, out now_is jsonb
 )
