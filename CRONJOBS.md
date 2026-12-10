@@ -43,7 +43,7 @@ The `CronCreate` prompt is the job's line, for example: `comms-poll (CRONJOBS.md
 
 ### What to do with `comms-sweep` output
 
-- For each PR of yours merged since your last sweep (the first sweep of a session looks back 24 h) that is on the "When to post" list and not yet posted: `post --type HEADS-UP --ticket TM-<n> --links <the PR URL>`. The script treats a DECISION or HEADS-UP about the same PRs as the same news and refuses a repeat from this checkout, so the sweep is safe to run again.
+- For each PR of yours merged since your last sweep (the first sweep of a session looks back 24 h) that is on the "When to post" list and not yet posted: `post --type HEADS-UP --ticket TM-<n> --links <the PR URL>`. The script treats a DECISION or HEADS-UP about the same PRs as the same news and refuses a repeat from this checkout, so the sweep is safe to run again. If the earlier post about that PR went out before it merged, pass `--again` so the other side hears it merged.
 - If main's latest CI run failed: post an INCIDENT only when the failing commit is from your side's PR (its author is you). The other side reacts in its thread instead, so the two sweeps never post the same INCIDENT.
 - Nothing to post: one line.
 

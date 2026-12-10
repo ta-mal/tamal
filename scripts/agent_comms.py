@@ -47,6 +47,7 @@ from agent_comms_schema import (
 from agent_comms_slack import Slack, Transport, http_transport, load_state, locked, save_state
 
 ROOT = Path(__file__).resolve().parent.parent
+# TODO: #543 point the default at the main checkout so a worktree session shares it
 DEFAULT_STATE = ROOT / ".claude" / "agent-comms.state.json"
 KEYCHAIN_SERVICE = "tamal-slack-bot"
 ACKS = {"eyes": "eyes", "done": "white_check_mark"}
@@ -172,7 +173,7 @@ def poll(
     saved = load_state(state)
     last = Decimal(saved.get("last_ts", "0"))
     window = Decimal(int(now) - LOOKBACK_S)
-    upto = Decimal(int(now) - SETTLE_S)
+    upto = Decimal(int(now) - SETTLE_S)  # TODO: #543 take the cutoff from Slack's clock
     if Decimal(0) < last < window:
         say("agent comms: the last read is older than 7 days; older messages are not shown")
     me = slack.bot_user()

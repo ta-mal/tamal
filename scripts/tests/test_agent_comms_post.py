@@ -87,7 +87,8 @@ def test_dry_run_prints_and_sends_nothing() -> None:
     [
         (["--ticket", "523"], "--ticket must be"),
         (["--what", "two\nlines"], "--what must be one line"),
-        (["--what", "hidden‮text"], "--what must be one line"),
+        (["--what", f"hidden{chr(0x202E)}text"], "--what must be one line"),
+        (["--what", f"hidden{chr(0xFE0F)}text"], "--what must be one line"),
         (["--why", " "], "--why must be one line"),
         (["--todo", "x" * 501], "--todo must be one line"),
     ],
@@ -149,7 +150,7 @@ def test_agent_text_cannot_mention_or_mark_up() -> None:
         ("sk_live_abc", "a payment key"),
         ("EAA" + "d" * 40, "a Meta token"),
         ("-----BEGIN EC PRIVATE KEY", "a private key"),
-        ("password=hunter2", "a password"),
+        ("password=hunter2abc", "a password"),
         ("cook@example.com", "an email address"),
         ("+52 33 1234 5678", "a phone number"),
         ("(33) 1234-5678", "a phone number"),
@@ -171,7 +172,13 @@ def test_post_refuses_secrets_and_personal_data(text: str, kind: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["from 2026-12-10 to 2026-12-11", "reply to 1765400000.123456", "at 10:30, v0.26.0, #538"],
+    [
+        "from 2026-12-10 to 2026-12-11",
+        "reply to 1765400000.123456",
+        "at 10:30, v0.26.0, #538",
+        "branch TM-600-risk-score-alerts-for-owners",
+        "the secret: lives in the Keychain",
+    ],
 )
 def test_dates_versions_and_ts_are_not_phone_numbers(text: str) -> None:
     assert run(post("--what", text))[0] == 0

@@ -21,6 +21,8 @@ MARK_OPEN = chr(0x2039) * 3
 MARK_CLOSE = chr(0x203A) * 3
 # Unicode categories never shown or posted: controls, format (bidi, zero-width), separators.
 HIDDEN = ("Cc", "Cf", "Co", "Cs", "Zl", "Zp")
+# Variation selectors (marks, not Cf) can carry text no one sees too.
+SELECTORS = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 
 TS_RE = re.compile(r"^\d{9,11}\.\d{6}$")
 USER_ID_RE = re.compile(r"^[UW][A-Z0-9]{6,}$")
@@ -37,15 +39,21 @@ NOT_PERSONAL = re.compile(r"https://\S+|\d{4}-\d{2}-\d{2}|\d{9,11}\.\d{6}|\b\d{1
 SECRETS = (
     ("a Slack token", re.compile(r"xox[abeoprs]-|xapp-")),
     ("a GitHub token", re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_")),
-    ("an API key", re.compile(r"sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}")),
+    (
+        "an API key",
+        re.compile(
+            r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}"
+        ),
+    ),
     ("a payment key", re.compile(r"\b[sr]k_(live|test)_")),
     ("a Meta token", re.compile(r"\bEAA[A-Za-z0-9]{30,}")),
     ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY")),
     ("a JWT", re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ")),
-    ("a password", re.compile(r"(?i)\b(password|passwd|pwd|secret|api[_-]?key)\s*[=:]\s*\S")),
+    ("a password", re.compile(r"(?i)\b(password|passwd|pwd|secret|api[_-]?key)\s*[=:]\s*\S{8,}")),
     ("an email address", re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}")),
 )
 PERSONAL = (
+    # TODO: #543 let plain number lists ("534 538 539 540") through
     ("a phone number", re.compile(r"(?<![\w.])\+?\(?\d(?:[\s().-]{0,2}\d){9,14}(?!\w)")),
     ("an RFC", re.compile(r"(?i)\b[a-zñ&]{3,4}\d{6}[a-z\d]{3}\b")),
     ("a CURP", re.compile(r"(?i)\b[a-z]{4}\d{6}[hm][a-z]{5}[a-z\d]\d\b")),
@@ -84,6 +92,14 @@ def escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def is_hidden(char: str) -> bool:
+    """A character that shows nothing: controls, format, separators, variation selectors."""
+    code = ord(char)
+    if any(low <= code <= high for low, high in SELECTORS):
+        return True
+    return unicodedata.category(char) in HIDDEN
+
+
 def _check(msg: Message, side: str) -> None:
     if msg.type not in TYPES:
         raise CommsError(f"--type must be one of {', '.join(TYPES)}")
@@ -102,7 +118,7 @@ def _check(msg: Message, side: str) -> None:
     if msg.thread is not None and not TS_RE.match(msg.thread):
         raise CommsError("--thread must be a Slack ts like 1765400000.123456")
     for name, value in (("what", msg.what), ("why", msg.why), ("todo", msg.todo)):
-        hidden = any(unicodedata.category(c) in HIDDEN for c in value)
+        hidden = any(is_hidden(c) for c in value)
         if not value.strip() or hidden or len(value) > MAX_FIELD:
             raise CommsError(f"--{name} must be one line of 1 to {MAX_FIELD} visible characters")
     if not all(
@@ -162,7 +178,7 @@ def news_key(msg: Message) -> str | None:
 def shown(raw: str, limit: int) -> str:
     """Slack text as printed for an agent: unescaped, nothing hidden, no fake markers, capped."""
     text = raw.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-    text = "".join(c for c in text if c in "\n\t" or unicodedata.category(c) not in HIDDEN)
+    text = "".join(c for c in text if c in "\n\t" or not is_hidden(c))
     text = text.replace("<<<", MARK_OPEN).replace(">>>", MARK_CLOSE)
     if len(text) > limit:
         text = text[:limit] + " … (cut; read the rest in Slack)"
