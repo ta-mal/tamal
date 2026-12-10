@@ -1,7 +1,7 @@
 -- #466. Layer: integrity. pos_order.end_received_at is the database's clock when an order's closed_at
 -- or cancelled_at was first stored (supabase/migrations/20261211000000_pos_order_end_received.sql):
 -- set by the stamp_end trigger on the insert of an ended order or the update that ends it, never by
--- a writer, and kept after that. A shift report compares it with the shift's close_received_at to
+-- a writer, and kept after that (null kept too, for an order ended before the migration). A shift report compares it with the shift's close_received_at to
 -- know whether an order ended only by those columns was ended at the count.
 begin;
 select * from no_plan();
@@ -43,6 +43,19 @@ values (:O2, :TA, :A1, '2026-12-01', 'E-2', 'dine_in', now(), gen_random_uuid(),
         now(), 'cancelled', '2026-12-01T21:00:00Z', '2000-01-01T00:00:00Z');
 select is((select end_received_at from public.pos_order where id = :O2), now(),
   'an order stored already cancelled is stamped on its insert, not with what the writer sent');
+
+-- as if O2 had ended before the migration with no end event (the fill leaves it null)
+alter table public.pos_order disable trigger user;
+update public.pos_order set end_received_at = null where id = :O2;
+alter table public.pos_order enable trigger user;
+update public.pos_order set status = 'open', reopen_count = 1, cancelled_at = null where id = :O2;
+update public.pos_order set status = 'closed', closed_at = '2026-12-01T23:00:00Z' where id = :O2;
+select is((select end_received_at from public.pos_order where id = :O2), null::timestamptz,
+  'an order ended before the migration with no known receipt keeps none, so it reads as before #466');
+
+select is((select count(*) from pg_trigger t
+           where t.tgrelid = 'public.pos_order'::regclass and not t.tgisinternal and t.tgenabled <> 'O'),
+          0::bigint, 'every trigger of pos_order is on after the fill');
 
 select * from finish();
 rollback;

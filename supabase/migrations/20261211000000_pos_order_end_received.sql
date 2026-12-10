@@ -12,8 +12,11 @@
 -- once set it is kept (a reopen, a later or earlier end, a status change). Facts stored by the
 -- same push compare equal, so they count as known at the count.
 --
--- Existing ended orders get the earliest created_at of their closed or cancelled events, else
--- updated_at (their last write): an estimate, for rows stored before this migration.
+-- Existing ended orders get the earliest created_at of their closed or cancelled events (those
+-- already count as known by then, so nothing they show changes). One ended before this migration
+-- with no such event keeps null, also through later writes: its receipt is unknown, and a guess
+-- (its last write) could list a false row in a past report; it reads as before #466 (never listed
+-- by its columns alone).
 
 alter table public.pos_order add column end_received_at timestamptz;
 
@@ -21,7 +24,8 @@ create function app.pos_order_stamp_end() returns trigger
 language plpgsql set search_path = ''
 as $$
 begin
-  if tg_op = 'UPDATE' and old.end_received_at is not null then
+  if tg_op = 'UPDATE' and (old.end_received_at is not null
+                           or old.closed_at is not null or old.cancelled_at is not null) then
     new.end_received_at := old.end_received_at;
   elsif new.closed_at is not null or new.cancelled_at is not null then
     new.end_received_at := now();
@@ -39,9 +43,8 @@ create trigger stamp_end before insert or update on public.pos_order
 
 -- The fill: user triggers off, so no order takes a new sync number (its document does not change).
 alter table public.pos_order disable trigger user;
-update public.pos_order o set end_received_at = coalesce(
+update public.pos_order o set end_received_at =
   (select min(e.created_at) from public.pos_order_event e
-   where e.tenant_id = o.tenant_id and e.order_id = o.id and e.kind in ('closed', 'cancelled')),
-  o.updated_at)
+   where e.tenant_id = o.tenant_id and e.order_id = o.id and e.kind in ('closed', 'cancelled'))
 where o.closed_at is not null or o.cancelled_at is not null;
 alter table public.pos_order enable trigger user;

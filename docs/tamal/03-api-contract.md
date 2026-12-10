@@ -1701,8 +1701,9 @@ way.
   them as they are now, with the time the server first stored either (since v0.19.1, #466;
   before it such an order was never listed, one that got its end event after the count read
   as coming from no shift, and an earlier cancel from another tablet that moved it was not
-  listed); orders ended before #466's migration have an estimated receipt time (their
-  earliest end event's, else their last update); (c) a
+  listed; keeping the first end's time too is #476); an order ended before #466's
+  migration takes its earliest end event's receipt time, and one with no end event has none and
+  is never listed by those columns alone, as before; (c) a
   fact whose push started its transaction before the close's push but wrote after it (the
   database's `now()` is the transaction's start, so a fraction of a second around the count
   can read as before it); (d) a shift closed before v0.17, whose close time is an estimate

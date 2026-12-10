@@ -60,6 +60,7 @@ def _ended_by_fields(order: Order) -> bool:
     return order.status is OrderStatus.cancelled and order.cancelled_at is not None
 
 
+# TODO: #476 keep the first end's time: an earlier closed_at pushed after the count reads as now
 def _as_counted(order: Order, receipts: Receipts, count: dt.datetime) -> Order | None:
     """The order as the server had it at `count`: its events and payments stored by then, and
     its `closed_at` or `cancelled_at` when the server had stored one by then (#466; taken as
