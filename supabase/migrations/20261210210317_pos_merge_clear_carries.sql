@@ -12,11 +12,13 @@
 --    migration have none, so their next change is held again, as before.
 -- 2. app.pos_order_money: the order's status, business date, the order it was merged into, its
 --    amounts (subtotal, discount, tax, total, tip), its lines that count as facts (not
---    superseded: menu item, quantity, price, tax rate, amounts, voided or not) and its live
---    payments (method, amount, tip). Lines and payments are compared by what they are, not by
---    their ids, so a line an edit replaced with the same money is the same money. Not in it: the
---    table, the guests, the waiter, notes, modifiers' text, the split, the discount's reason or
---    note (its amount is in the amounts).
+--    superseded: menu item, quantity, price, tax rate, amounts, voided or not, its own discount's
+--    kind, percent and amount), the order's discount (the same three) and its live payments
+--    (method, amount, tip). Lines and payments are compared by what they are, not by their ids, so
+--    a line an edit replaced with the same money is the same money. Not in it (they change no
+--    amount: the decision names the table and a note; the rest is this lane's reading,
+--    proposed): the table, the guests, the waiter, the channel, notes, modifiers' text, the split,
+--    a discount's reason, note, time and people.
 -- 3. app.pos_sales_carry_clear: when the order is held only by `merged_into`, its clearance was
 --    of that alone, and its money is what the clearance recorded, the clearance moves to the
 --    order's present change_seq, with a `pos_sales.hold_carried` audit row (from which change_seq
@@ -38,17 +40,29 @@
 alter table public.pos_sales_hold_clear add column money jsonb;
 
 -- 2. ------------------------------------------------------------------------------------------------
+-- What a discount (tamal_contracts.pos.Discount) is worth: its kind, percent and amount, without
+-- its reason, note, time or people. A voided line's stored amounts are 0, but its facts work out
+-- what was voided from its own discount (sales_facts._line_fact), so the discount itself counts.
+create function app.pos_discount_money(d jsonb) returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select case when d is null then null
+              else jsonb_build_object('kind', d -> 'kind', 'percent', d -> 'percent', 'amount', d -> 'amount') end
+$$;
+revoke all on function app.pos_discount_money(jsonb) from public;
+
 create function app.pos_order_money(p_tenant_id uuid, p_order_id uuid) returns jsonb
 language sql stable set search_path = ''
 as $$
   select jsonb_build_object(
     'status', o.status, 'business_date', o.business_date, 'merged_into', o.merged_into_order_id,
     'subtotal', o.subtotal, 'discount', o.discount_total, 'tax', o.tax, 'total', o.total, 'tip', o.tip,
+    'order_discount', app.pos_discount_money(o.discount),
     'lines', (select coalesce(jsonb_agg(x.j order by x.j::text), '[]'::jsonb)
               from (select jsonb_build_object(
                              'item', l.menu_item_id, 'qty', l.qty, 'price', l.price, 'tax_rate', l.tax_rate,
                              'gross', l.gross, 'discount', l.discount_total, 'net', l.net, 'tax', l.tax,
-                             'void', l.void_at is not null) as j
+                             'void', l.void_at is not null, 'line_discount', app.pos_discount_money(l.discount)) as j
                     from public.pos_order_line l
                     where l.tenant_id = o.tenant_id and l.order_id = o.id and l.superseded_by is null) x),
     'payments', (select coalesce(jsonb_agg(x.j order by x.j::text), '[]'::jsonb)

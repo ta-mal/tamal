@@ -1,7 +1,7 @@
 -- TM-317. Layer: integrity. app.pos_order_money, what a cleared merge's clearance compares
 -- (20261210210317_pos_merge_clear_carries.sql): a table move, a note or the guests leave it as it
--- is, and so does a line an edit replaced with the same money; a tip, a discount, a void, a new
--- line or a payment change it. Rows are written as postgres, as in 41 and 53.
+-- is, and so does a line an edit replaced with the same money, or a discount's reason; a tip, a
+-- discount (a voided line's own too), a void, a new line, or a payment taken or reversed change it. Rows are written as postgres, as in 41 and 53.
 begin;
 select * from no_plan();
 
@@ -63,10 +63,43 @@ where id = :L3;
 select isnt(app.pos_order_money(:TA, :O1), (select money from cleared),
             'a dish added and voided is still money: the void counts');
 
+-- a voided line's stored amounts are 0; its facts work out what was voided from its own discount
+create temp table voided as select app.pos_order_money(:TA, :O1) as money;
+update public.pos_order_line
+set discount = '{"kind": "courtesy", "reason_code": "cortesia", "at": "2027-01-01T20:00:00-06:00", "by": "11111111-1111-4111-8111-111111111111"}'
+where id = :L3;
+select isnt(app.pos_order_money(:TA, :O1), (select money from voided), 'a voided line''s discount is money');
+update public.pos_order_line
+set discount = '{"kind": "courtesy", "reason_code": "otra", "note": "x", "at": "2027-01-01T21:00:00-06:00", "by": "11111111-1111-4111-8111-111111111111"}'
+where id = :L3;
+create temp table courtesy as select app.pos_order_money(:TA, :O1) as money;
+select isnt((select money from courtesy), (select money from voided), 'still a courtesy');
+update public.pos_order_line
+set discount = '{"kind": "courtesy", "reason_code": "cortesia", "at": "2027-01-01T20:00:00-06:00", "by": "11111111-1111-4111-8111-111111111111"}'
+where id = :L3;
+select is(app.pos_order_money(:TA, :O1), (select money from courtesy),
+          'a discount''s reason, note, time and person are not money');
+
+-- payments
+create temp table before_pay as select app.pos_order_money(:TA, :O1) as money;
+insert into public.pos_payment (tenant_id, location_id, order_id, check_id, shift_id, method, amount, tip,
+                                created_at_device, created_by, device_id)
+values (:TA, :A1, :O1, :C1, :U1, 'cash', 2800, 0, now(), :U1, :U1);
+select isnt(app.pos_order_money(:TA, :O1), (select money from before_pay), 'a payment taken is money (proposed)');
+update public.pos_payment set reversal_at = now(), reversal_by = :U1, reversal_reason_code = 'cobro_doble'
+where order_id = :O1 and method = 'cash';
+select is(app.pos_order_money(:TA, :O1), (select money from before_pay),
+          'and reversed, it is gone: the live payments are as before');
+update public.pos_payment set reversal_at = now(), reversal_by = :U1, reversal_reason_code = 'cobro_doble'
+where order_id = :O1 and method = 'card';
+select isnt(app.pos_order_money(:TA, :O1), (select money from before_pay), 'a payment reversed is money');
+
 select ok(not has_function_privilege('service_role', 'app.pos_order_money(uuid, uuid)', 'execute')
           and not has_function_privilege('authenticated', 'app.pos_order_money(uuid, uuid)', 'execute')
           and not has_function_privilege('service_role', 'app.pos_sales_carry_clear(uuid, uuid)', 'execute')
-          and not has_function_privilege('authenticated', 'app.pos_sales_carry_clear(uuid, uuid)', 'execute'),
+          and not has_function_privilege('authenticated', 'app.pos_sales_carry_clear(uuid, uuid)', 'execute')
+          and not has_function_privilege('service_role', 'app.pos_discount_money(jsonb)', 'execute')
+          and not has_function_privilege('authenticated', 'app.pos_discount_money(jsonb)', 'execute'),
           'nobody but the owner runs them: they are read through the projection and the clearance');
 
 select * from finish();

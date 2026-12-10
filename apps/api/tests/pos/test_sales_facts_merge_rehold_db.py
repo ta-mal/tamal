@@ -143,8 +143,70 @@ def test_a_tip_change_alone_holds_a_cleared_merge_again(rig: Rig) -> None:
     assert _facts(rig, a.id) == (0, 0, [7300], "held: merged_into")
     assert day_sales(rig, day) == ("ticket", 7300, 2)
 
+    # back to what the person cleared: what they approved, so cleared again with no new look
+    admin(
+        rig,
+        "update public.pos_order set tip = tip - 3000 where tenant_id = %s and id = %s",
+        rig.tenant,
+        a.id,
+    )
+    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
+    assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
+
+    admin(
+        rig,
+        "update public.pos_order set tip = tip + 3000 where tenant_id = %s and id = %s",
+        rig.tenant,
+        a.id,
+    )
+    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
+    assert gap(rig, a.id) == "held: merged_into"
     _clear(rig, a.id)  # the person looks again: cleared at the new amount
     assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")
+
+
+def test_a_dish_added_and_paid_holds_a_cleared_merge_again(rig: Rig) -> None:
+    """A dish added with a payment that covers it: the order still adds up and raises no flag of
+    its own, so only the money check holds it."""
+    day = DAY + dt.timedelta(days=4)
+    one, cashier, a = _cleared_merge(rig, day)
+
+    at = on(day, 20)
+    check = a.checks[0].id
+    dish = rig.line(one, check, cashier, price=1000).model_copy(update={"created_at": at})
+    pay = a.payments[0].model_copy(
+        update={"id": uuid4(), "amount": 1000, "tip": 0, "created_at": at + dt.timedelta(minutes=1)}
+    )
+    rig.push(
+        one, orders=[edited(a, lines=[*a.lines, dish], payments=[*a.payments, pay], updated_at=at)]
+    )
+    stored = rig.stored(a.id)
+    assert stored is not None and len(stored.lines) == 3 and stored.totals.due == 0
+    assert gap(rig, a.id) == "held: merged_into"
+    assert _facts(rig, a.id)[:3] == (0, 0, [7300])  # the facts keep the cleared version
+    assert day_sales(rig, day) == ("ticket", 7300, 2)
+
+
+def test_a_table_move_after_the_target_stops_counting_is_held_again(rig: Rig) -> None:
+    """The money is as cleared, but the order the lines went into was reopened: TM-318's check
+    still holds it for a person, carried clearance or not."""
+    day = DAY + dt.timedelta(days=5)
+    one, cashier, a = _cleared_merge(rig, day)
+    b_id = a.merged_into_order_id
+    assert b_id is not None
+    b = rig.stored(b_id)
+    assert b is not None
+    rig.push(one, orders=[edited(b, status=p.OrderStatus.open, reopen_count=1)])
+    assert gap(rig, a.id) == "stale"
+
+    at = on(day, 21)
+    rig.push(
+        one,
+        orders=[
+            edited(a, table_label="Mesa 9", changed_at=p.OrderChangedAt(table=at), updated_at=at)
+        ],
+    )
+    assert _facts(rig, a.id) == (0, 0, [7300], "held: merged_into")
 
 
 def test_a_cleared_merge_that_kept_its_lines_stays_cleared_after_a_table_move(rig: Rig) -> None:
