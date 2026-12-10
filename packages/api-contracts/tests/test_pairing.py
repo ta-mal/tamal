@@ -172,7 +172,13 @@ def test_the_contract_is_v0_16() -> None:
 def test_the_contract_is_v0_17() -> None:
     """v0.17 (#383): a closed shift's report lists the sales that moved after its count
     (`ShiftReport.moved_sales`)."""
-    assert API_VERSION == "0.17.0"
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 17, 0)
+
+
+def test_the_contract_is_v0_18() -> None:
+    """v0.18 (#410): a register's next drawer is counted in the location's open days
+    (section 5.5 rule 3)."""
+    assert API_VERSION == "0.18.0"
 
 
 def test_a_pairing_carries_a_retry_secret_of_32_random_bytes() -> None:

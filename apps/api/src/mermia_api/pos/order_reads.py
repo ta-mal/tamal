@@ -26,6 +26,7 @@ from uuid import UUID
 import psycopg
 from pydantic import BaseModel, ValidationError
 
+from mermia_api.pos.drawer_sql import REACH, in_reach
 from tamal_contracts.pos import (
     CashMovement,
     Order,
@@ -101,15 +102,20 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # the shift was open, and on which device, is decided in Python from its first end, (3) of its
 # business date with a live payment that names no shift of the location (#292); the shift's cash
 # movements; and the location's other shifts that were open while it was, of a business date at
-# most two days from its own (a shift that may take an order of (2) instead), or that those
+# most `NEXT_DRAWER_REACH` days from its own (a shift that may take an order of (2) instead, or
+# a later-opened drawer of the register that may win a late payment), or that those
 # orders' payments name, or that opened on its register after its close by the last payment into
 # it (the drawer of a payment taken after its close). The register's next drawer is looked for
-# up to two days of business date forward from the closed shift (and back from the drawer), as
-# `drawer_of` decides (`tamal_pos_core.shifts.NEXT_DRAWER_DAYS`, #385; `test_drawer_bound.py`
-# pins the two). The same goes for another register's closed shift that a payment of these
-# orders names and that was paid after its close: its next shifts are loaded too, so a `paid` row
-# of `after_close` names the drawer `drawer_of` picks (#408). So a shift left open for days reads
-# only the days around its own. Each branch of `candidate` uses an index: `pos_payment (tenant_id,
+# up to two open days of business date forward from the closed shift (and back from the drawer),
+# as `drawer_of` decides (`tamal_pos_core.shifts.NEXT_DRAWER_DAYS`, #385; open days by the
+# location's `closed_weekdays`, carried as `s.week`, since v0.18, #410: `drawer_sql.in_reach`,
+# inside a range of `NEXT_DRAWER_REACH` days; `test_drawer_bound.py` pins the two). The same goes
+# for another register's closed shift that a payment of these orders names and that was paid
+# after its close: its next shifts are loaded too, so a `paid` row of `after_close` names the
+# drawer `drawer_of` picks (#408). The shifts open while this one was are read from
+# `NEXT_DRAWER_REACH` days on either side, so a later-opened drawer that may win is there. So a
+# shift left open for days reads only the days around its own. Each branch of `candidate` uses
+# an index: `pos_payment (tenant_id,
 # shift_id)`, `pos_order (tenant_id, location_id, business_date)`, `pos_shift (tenant_id,
 # location_id, business_date)`.
 # `late` is `materialized` (#434): its one caller is an `exists` inside an `or` that reads each
@@ -124,9 +130,10 @@ def staff_names(conn: Conn, tenant: UUID, people: Sequence[UUID]) -> dict[UUID, 
 # from, is the one rule 2 picks. The answer carries when the database first stored each payment,
 # end or reopen event of the orders and each shift read (`created_at`, one clock), and the
 # shift's `close_received_at`, for `tamal_pos_core.moved_sales`.
-_SHIFT_REPORT = """
+_SHIFT_REPORT = f"""
 with s as (
-  select s.* from public.pos_shift s
+  select s.*, l.closed_weekdays as week from public.pos_shift s
+  join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id
   where s.tenant_id = %(tenant)s and s.id = %(id)s and s.location_id = any(%(locations)s)
 ), candidate as (
   select y.order_id as id from public.pos_payment y join s on y.tenant_id = s.tenant_id
@@ -135,7 +142,8 @@ with s as (
   select y.order_id from public.pos_shift z join s on z.tenant_id = s.tenant_id
   join public.pos_payment y on y.tenant_id = z.tenant_id and y.shift_id = z.id
   where z.location_id = s.location_id and z.device_id = s.device_id and z.id <> s.id
-    and z.business_date between s.business_date - 2 and s.business_date
+    and z.business_date between s.business_date - {REACH} and s.business_date
+    and {in_reach("z.business_date", "s.business_date", "s.week")}
     and z.closed_at is not null and y.created_at_device > z.closed_at
     and y.created_at_device >= s.opened_at
     and y.created_at_device <= coalesce(s.closed_at, 'infinity'::timestamptz)
@@ -204,17 +212,17 @@ with s as (
   where z.location_id = s.location_id and z.id <> s.id
     and ((z.opened_at <= coalesce(s.closed_at, 'infinity'::timestamptz)
           and coalesce(z.closed_at, 'infinity'::timestamptz) >= s.opened_at
-          and z.business_date between s.business_date - 2 and s.business_date + 2)
+          and z.business_date between s.business_date - {REACH} and s.business_date + {REACH})
          or z.id in (select y.shift_id from public.pos_payment y
                      join ours o on y.tenant_id = o.tenant_id and y.order_id = o.id)
          or exists (select 1 from late l
                     where l.device_id = z.device_id
-                      and z.business_date >= l.business_date
-                      and z.business_date - l.business_date <= 2
+                      and {in_reach("l.business_date", "z.business_date", "s.week")}
                       and z.opened_at <= l.taken
                       and (z.closed_at is null or l.taken <= z.closed_at))
          or (z.device_id = s.device_id and z.opened_at > s.closed_at
-             and z.business_date between s.business_date and s.business_date + 2
+             and z.business_date between s.business_date and s.business_date + {REACH}
+             and {in_reach("s.business_date", "z.business_date", "s.week")}
              and z.opened_at <= (select max(y.created_at_device)
                                  from public.pos_payment y
                                  where y.tenant_id = s.tenant_id
@@ -233,13 +241,14 @@ select s.id, l.name, app.pos_shift_document(s.tenant_id, s.id)::text,
              order by m.created_at_device, m.id),
        array(select app.pos_shift_document(z.tenant_id, z.id)::text from near z order by z.id),
        s.close_received_at,
-       (select coalesce(jsonb_object_agg(y.id, y.created_at), '{}')::text from ours o
+       (select coalesce(jsonb_object_agg(y.id, y.created_at), '{{}}')::text from ours o
         join public.pos_payment y on y.tenant_id = o.tenant_id and y.order_id = o.id),
-       (select coalesce(jsonb_object_agg(e.id, e.created_at), '{}')::text from ours o
+       (select coalesce(jsonb_object_agg(e.id, e.created_at), '{{}}')::text from ours o
         join public.pos_order_event e on e.tenant_id = o.tenant_id and e.order_id = o.id
         where e.kind in ('closed', 'cancelled', 'reopened')),
        (select jsonb_object_agg(f.id, f.created_at)::text from (
-          select z.id, z.created_at from near z union all select s.id, s.created_at) f)
+          select z.id, z.created_at from near z union all select s.id, s.created_at) f),
+       s.week
 from s
 join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id"""
 
@@ -286,6 +295,7 @@ def read_shift_report(
         names=staff_names(conn, tenant, sorted(people)),
         shifts=others,
         receipts=receipts,
+        closed_weekdays=row[10],
     )
 
 
