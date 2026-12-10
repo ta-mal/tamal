@@ -1,0 +1,49 @@
+name: Deploy
+
+# After CI passes on main: migrate the staging database, deploy that commit to the staging API,
+# and wait until that commit answers with its API_VERSION (TM-151, #453).
+# Secrets: STAGING_DB_URL (session pooler URL), RENDER_STAGING_DEPLOY_HOOK. Variable: STAGING_API_URL.
+# The seed (supabase/seed.sql) is never pushed: `db push` loads it only with --include-seed.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    name: Staging
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.121.0  # same pin as CI
+
+      - name: Migrate the staging database
+        env:
+          DB_URL: ${{ secrets.STAGING_DB_URL }}
+        run: supabase db push --db-url "$DB_URL" --skip-vault
+
+      - name: Deploy this commit to the staging API
+        env:
+          HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
+        run: curl -fsS -X POST "$HOOK&ref=$SHA" -o /dev/null
+
+      - name: Wait until staging runs this commit
+        run: python3 scripts/smoke_health.py "${{ vars.STAGING_API_URL }}" --commit "$SHA" --timeout 480
