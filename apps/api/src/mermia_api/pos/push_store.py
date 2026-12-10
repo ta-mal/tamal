@@ -7,7 +7,8 @@ as JSON in the contract's shape, both ways; `push_apply` does the merging in bet
 
 import base64
 import datetime as dt
-from collections.abc import Iterable
+import json
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -255,19 +256,77 @@ def load_known(
     )
 
 
-_WRITE = {
-    Order: "select app.pos_push_write_order(%s, %s)",
-    Shift: "select app.pos_push_write_shift(%s, %s)",
-    CashMovement: "select app.pos_push_write_cash_movement(%s, %s)",
-    PinSession: "select app.pos_push_write_pin_session(%s, %s)",
-}
+_KIND = {Order: "order", Shift: "shift", CashMovement: "cash_movement", PinSession: "pin_session"}
 
 
-def write(conn: Conn, device_id: UUID, document: BaseModel) -> None:
-    """Store one merged document, with its audit row. An id that is another location's document
-    raises `psycopg.errors.UniqueViolation` with the constraint `pos_push_id_elsewhere`; an id
-    inside it that belongs to another document, the same with `pos_push_id_taken`."""
-    conn.execute(_WRITE[type(document)], (device_id, Jsonb(document.model_dump(mode="json"))))
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    """What the database said when it refused a document or its facts: the SQLSTATE, the
+    constraint (None when the error names none) and the primary message, as `psycopg.Error.diag`
+    gives them."""
+
+    sqlstate: str
+    constraint: str | None
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class ToWrite:
+    document: BaseModel
+    facts: TicketFacts | None = None
+    """An order's sales facts (`sales_facts.project`; None removes them). Ignored for the other
+    kinds."""
+
+
+@dataclass(frozen=True, slots=True)
+class Written:
+    refused: Refusal | None
+    """Set when the database refused the document: nothing of it was stored."""
+    facts_gap: str | None = None
+    """A stored order's gap reason (`project`), `refused` when its facts were, else None."""
+    facts_refused: Refusal | None = None
+
+
+def write_all(
+    conn: Conn, device_id: UUID, tenant_id: UUID, items: Sequence[ToWrite]
+) -> list[Written]:
+    """TM-523: store merged documents, in this order, with their audit rows, and project each
+    stored order's sales facts (TM-291), in one round trip (`app.pos_push_write_all`). Each
+    document, and each order's facts, in a subtransaction of its own: what the database refuses
+    of one (an integrity or data error, or our own 42501 `pos_document_refused`) drops it alone
+    and is answered in its `Written`; facts refused leave the order the durable gap `refused`.
+    Any other error fails the call and is raised. `tenant_id` is the device's
+    (`PushDevice.tenant_id`). An id that is another location's document is refused with the
+    constraint `pos_push_id_elsewhere`; an id inside it that belongs to another document,
+    `pos_push_id_taken`."""
+    if not items:
+        return []
+    # Each document as its own JSON text, made jsonb inside its own subtransaction: one that no
+    # jsonb can hold (a NUL character, 22P05) is refused alone, not the whole call.
+    kinds = [_KIND[type(item.document)] for item in items]
+    documents = [json.dumps(item.document.model_dump(mode="json")) for item in items]
+    facts = [None if item.facts is None else json.dumps(item.facts.as_json()) for item in items]
+    rows = conn.execute(
+        "select doc_no, write_state, write_constraint, write_message, facts_gap, facts_state,"
+        " facts_constraint, facts_message"
+        " from app.pos_push_write_all(%s, %s, %s::text[], %s::text[], %s::text[])",
+        (device_id, tenant_id, kinds, documents, facts),
+    ).fetchall()
+    by_no = {row[0]: row[1:] for row in rows}
+    if sorted(by_no) != list(range(1, len(items) + 1)):  # the SQL answers one row per document
+        raise RuntimeError("pos_push_write_all did not answer every document")
+
+    def refusal(state: str | None, constraint: str | None, message: str | None) -> Refusal | None:
+        return None if state is None else Refusal(state, constraint, message or "")
+
+    return [
+        Written(
+            refused=refusal(*by_no[n][0:3]),
+            facts_gap=by_no[n][3],
+            facts_refused=refusal(*by_no[n][4:7]),
+        )
+        for n in range(1, len(items) + 1)
+    ]
 
 
 def project(conn: Conn, device_id: UUID, order_id: UUID, facts: TicketFacts | None) -> str | None:

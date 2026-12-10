@@ -109,25 +109,37 @@ def record(
             and exc.diag.constraint_name != _REFUSED
         ):
             raise  # not the order's: a grant lost in a deploy fails the whole call
-        log.log(
-            refused_level,
-            "pos sales facts of order %s not written: %s %s",
+        log_refused(
             order.id,
             exc.sqlstate,
             exc.diag.constraint_name or exc.diag.message_primary,
+            level=refused_level,
         )
         detail = f"sqlstate {exc.sqlstate}"
         if exc.diag.constraint_name:
             detail += f", constraint {exc.diag.constraint_name}"
         conn.execute("select app.pos_sales_refused(%s, %s, %s)", (tenant_id, order.id, detail))
         return "refused"
+    log_gap(order.id, reason, held_level=held_level)
+    return reason
+
+
+def log_refused(
+    order_id: UUID, sqlstate: str | None, rule: str | None, *, level: int = logging.ERROR
+) -> None:
+    """The log line of facts the database refused (`record`, and the push's one call)."""
+    log.log(level, "pos sales facts of order %s not written: %s %s", order_id, sqlstate, rule)
+
+
+def log_gap(order_id: UUID, reason: str | None, *, held_level: int = logging.WARNING) -> None:
+    """The log line of an order's gap reason, if it has one (`record`, and the push's one
+    call)."""
     if reason == BEFORE_CUTOVER:  # the location's SR data counts that day: as it should be
-        log.info("pos sales facts of order %s do not count: %s", order.id, reason)
+        log.info("pos sales facts of order %s do not count: %s", order_id, reason)
     elif reason is not None:
         log.log(
-            held_level, "pos sales facts of order %s are held or not whole: %s", order.id, reason
+            held_level, "pos sales facts of order %s are held or not whole: %s", order_id, reason
         )
-    return reason
 
 
 Days = tuple[dt.date | None, dt.date | None]

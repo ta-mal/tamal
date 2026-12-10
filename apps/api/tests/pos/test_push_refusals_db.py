@@ -217,15 +217,17 @@ def test_an_un_pairing_during_the_push_waits_for_it(
 ) -> None:
     """TM-159: the push holds its device's row (`for share`), so an un-pairing made while it runs
     waits for it to commit and what it stored arrived before the device was un-paired. (Before
-    TM-159 the un-pairing went through and `push_store.write` refused the rest as revoked; with
-    the lock that cannot happen, and the `NoDataFound` branch in `push_apply` is defensive code
-    no test reaches.)"""
+    TM-159 the un-pairing went through and the write refused the rest as revoked; with the lock
+    that cannot happen, and the `NoDataFound` branch in `push_apply` is defensive code no test
+    reaches.)"""
     tablet = rig.device()
     order = rig.order(tablet, rig.person("waiter"))
-    write = push_store.write
+    write_all = push_store.write_all
     held_back: list[str] = []
 
-    def un_paired_meanwhile(conn: push_store.Conn, device_id: UUID, document: Any) -> None:
+    def un_paired_meanwhile(
+        conn: push_store.Conn, device_id: UUID, tenant_id: UUID, items: Any
+    ) -> list[push_store.Written]:
         with psycopg.connect(db_url, autocommit=True) as admin:
             admin.execute("set lock_timeout = '500ms'")
             try:
@@ -233,9 +235,9 @@ def test_an_un_pairing_during_the_push_waits_for_it(
                               (device_id,))  # fmt: skip
             except psycopg.errors.LockNotAvailable as exc:
                 held_back.append(str(exc.sqlstate))
-        write(conn, device_id, document)
+        return write_all(conn, device_id, tenant_id, items)
 
-    monkeypatch.setattr(push_store, "write", un_paired_meanwhile)
+    monkeypatch.setattr(push_store, "write_all", un_paired_meanwhile)
     answer = rig.push(tablet, orders=[order])
     assert held_back == ["55P03"], "the un-pairing waited for the push"
     assert answer.results[0].outcome is PushOutcome.applied
