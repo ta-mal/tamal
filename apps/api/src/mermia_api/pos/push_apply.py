@@ -318,7 +318,9 @@ def _merge_and_write(
         device_id=device.device_id,
         received_at=received_at,
         menu_item_ids=known.menu_item_ids,
-        menu_prices=menu_prices.load(conn, device.device_id, orders, stored.orders, day_of),
+        menu_prices=menu_prices.load(
+            conn, device.device_id, orders, stored.orders, day_of, today=day_of(received_at)
+        ),
         staff=known.staff,
         business_date_of=day_of,
         proof_keys=keys,

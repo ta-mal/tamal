@@ -89,6 +89,10 @@ class Rig:
     """Before each push of orders, push the PIN sessions that stand behind every act in them
     (one push of its own, so the answer under test is unchanged): the orders then carry no
     `identity_unverified`, which holds their sales facts (TM-291)."""
+    sent_on_order_day: bool = False
+    """A push without `sent` reaches the server at its orders' latest `updated_at`, not at `T0`:
+    since #463 a line is also checked against the menu of the day the server receives it, so the
+    price tests send each order on its own day."""
 
     # Setup ------------------------------------------------------------------------------------
 
@@ -298,12 +302,16 @@ class Rig:
         sessions: Iterable[p.PinSession] = (),
         raw_orders: Iterable[dict[str, Any]] = (),
         key: str | None = None,
-        sent: dt.datetime = T0,
+        sent: dt.datetime | None = None,
         location: UUID | None = None,
         conn: Conn | None = None,
     ) -> PushResponse:
-        """One push from `device`, on the rig's connection or on `conn`."""
+        """One push from `device`, on the rig's connection or on `conn`, at `sent` (else `T0`,
+        or the orders' latest edit with `sent_on_order_day`)."""
         orders = list(orders)
+        if sent is None:
+            on_day = self.sent_on_order_day and orders
+            sent = max(o.updated_at for o in orders) if on_day else T0
         if self.prove and orders:
             self.push(device, sessions=self._sessions_behind(device, orders), sent=sent, conn=conn)
         request = PushRequest(
