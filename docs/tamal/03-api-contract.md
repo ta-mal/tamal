@@ -642,8 +642,10 @@ The details:
 2a. **A fact cannot be older than what it acts on** (v0.22.2, proposed, #296). A void dated
    before its line's `created_at`, a reversal before its payment's `created_at`, a close
    before the shift's `opened_at`: the device's clock was reset, and "the earliest stands"
-   would let it replace every real fact. The server does not keep such a fact, leaves the line,
-   payment or shift as it was (a shift whose only close it was stays open), and raises
+   would let it replace every real fact. "Before" allows the 5 minutes of the `clock_skew`
+   flag (section 5.2), and the subject's date is the one the server stored. When the server already
+   holds a void, reversal or close for that line, payment or shift, the pushed one is left
+   out; when it holds none, it is kept, so nothing is lost. Either way the server raises
    `clock_skew` on the document, which holds the sale for a person like any flag.
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening

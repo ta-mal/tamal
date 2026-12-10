@@ -172,27 +172,42 @@ def _earliest_fact[T: _HasAt](old: T | None, new: T | None) -> T | None:
     return min(old, new, key=lambda fact: (fact.at, fact.model_dump_json()))
 
 
-def _without_facts_before_their_subject(pushed: Order) -> tuple[Order, bool]:
-    """A void is not older than its line, nor a reversal than its payment (#296). One that is
-    comes from a device whose clock was reset: the earliest-wins rule would put it in front of
-    every real one. It is left out (the document is flagged `clock_skew` by the caller); the
-    line or payment stays as it was."""
-    lines = [
-        line.model_copy(update={"void": None})
-        if line.void is not None and line.void.at < line.created_at
-        else line
-        for line in pushed.lines
-    ]
-    payments = [
-        payment.model_copy(update={"reversal": None})
-        if payment.reversal is not None and payment.reversal.at < payment.created_at
-        else payment
-        for payment in pushed.payments
-    ]
-    dropped = any(a is not b for a, b in zip(lines, pushed.lines, strict=True)) or any(
-        a is not b for a, b in zip(payments, pushed.payments, strict=True)
-    )
-    if not dropped:
+def _before(fact_at: dt.datetime, subject_at: dt.datetime, ctx: PushContext) -> bool:
+    """A fact older than what it acts on, by more than the clock tolerance."""
+    return fact_at < subject_at - ctx.clock_skew_tolerance
+
+
+def _without_facts_before_their_subject(
+    stored: Order | None, pushed: Order, ctx: PushContext
+) -> tuple[Order, bool]:
+    """A void is not older than its line, nor a reversal than its payment (#296): one that is
+    comes from a device whose clock was reset, and "the earliest stands" would put it in front
+    of every real one. When the server already holds a void (or reversal) of that line (or
+    payment), the pushed one is left out. When it holds none, the fact is kept, so the sale is
+    never lost, and only flagged. Either way the caller raises `clock_skew`. The line's and the
+    payment's own `created_at` is the stored one when there is one: a device cannot move it."""
+    held_lines = {line.id: line for line in stored.lines} if stored is not None else {}
+    held_payments = {pay.id: pay for pay in stored.payments} if stored is not None else {}
+    flagged = False
+    lines: list[OrderLine] = []
+    for line in pushed.lines:
+        known = held_lines.get(line.id)
+        created = (known or line).created_at
+        if line.void is not None and _before(line.void.at, created, ctx):
+            flagged = True
+            if known is not None and known.void is not None:
+                line = line.model_copy(update={"void": None})
+        lines.append(line)
+    payments: list[Payment] = []
+    for payment in pushed.payments:
+        known_payment = held_payments.get(payment.id)
+        created = (known_payment or payment).created_at
+        if payment.reversal is not None and _before(payment.reversal.at, created, ctx):
+            flagged = True
+            if known_payment is not None and known_payment.reversal is not None:
+                payment = payment.model_copy(update={"reversal": None})
+        payments.append(payment)
+    if not flagged:
         return pushed, False
     return pushed.model_copy(update={"lines": lines, "payments": payments}), True
 
@@ -433,7 +448,7 @@ def merge_order(stored: Order | None, pushed: Order, ctx: PushContext) -> Merged
         stored is not None and stored.location_id != ctx.location_id
     ):
         return Merged(None, _rejected(PushEntity.order, pushed.id, _WRONG, _OTHER_LOCATION))
-    pushed, reset_clock = _without_facts_before_their_subject(pushed)
+    pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
     try:
         alone = _join(pushed, pushed)
         merged = alone if stored is None else _join(stored, pushed)
@@ -483,11 +498,14 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     pushed = pushed.model_copy(update={"received": [], "recount": None, "resolution": None})
     flags: set[SyncFlag] = set()
     opened_at = pushed.opened_at if stored is None else stored.opened_at
-    if pushed.close is not None and pushed.close.at < opened_at:
+    if pushed.close is not None and _before(pushed.close.at, opened_at, ctx):
         # A close older than the opening is a reset device clock (#296): it would beat the
-        # real count under "the earliest close stands". Left out; the shift is flagged.
-        pushed = pushed.model_copy(update={"close": None, "status": ShiftStatus.open})
+        # real count under "the earliest close stands". Against a close the server already
+        # holds it is left out; with none held it is kept, so the count is never lost. The
+        # shift is flagged either way.
         flags.add(SyncFlag.clock_skew)
+        if stored is not None and stored.close is not None:
+            pushed = pushed.model_copy(update={"close": None, "status": ShiftStatus.open})
     if _unproven(new_acts_of_shift(stored, pushed), ctx):
         flags.add(SyncFlag.identity_unverified)
     if pushed.close is not None:

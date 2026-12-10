@@ -53,11 +53,37 @@ def test_a_void_dated_before_its_line_does_not_replace_a_real_void() -> None:
     assert SyncFlag.clock_skew in merged.flags
 
 
-def test_a_void_dated_before_its_line_is_not_taken_when_there_was_none() -> None:
+def test_a_void_dated_before_its_line_is_kept_but_flagged_when_there_was_none() -> None:
+    """Nothing real to protect: the void is not lost, a person sees the flag."""
     base = _order_with_line_and_payment()
     reset_clock = edit(base, 210, lines=with_line(base, L1, void=void(LONG_AGO)))
     merged = _push(_stored(base), reset_clock)
-    assert merged.lines[0].void is None  # the sale stands; a person sees the flag
+    assert merged.lines[0].void == void(LONG_AGO)
+    assert SyncFlag.clock_skew in merged.flags
+
+
+def test_a_device_cannot_backdate_the_line_to_make_its_void_pass() -> None:
+    base = _order_with_line_and_payment()
+    real = _stored(edit(base, 200, lines=with_line(base, L1, void=void(200, by=MANAGER))))
+    backdated = with_line(base, L1, void=void(LONG_AGO, by=CASHIER), created_at=at(LONG_AGO - 1))
+    merged = _push(real, edit(base, 210, lines=backdated))
+    assert merged.lines[0].void == void(200, by=MANAGER)
+    assert SyncFlag.clock_skew in merged.flags
+
+
+def test_a_few_seconds_of_clock_difference_between_tablets_is_no_reset_clock() -> None:
+    base = _order_with_line_and_payment()
+    real = _stored(edit(base, 200, lines=with_line(base, L1, void=void(200, by=MANAGER))))
+    ahead = edit(base, 210, lines=with_line(base, L1, void=void(97, by=CASHIER)))  # 3 s early
+    merged = _push(real, ahead)
+    assert merged.lines[0].void == void(97, by=CASHIER)  # the earliest stands, as before
+    assert SyncFlag.clock_skew not in merged.flags
+
+
+def test_a_close_dated_before_the_opening_is_kept_but_flagged_on_the_first_push() -> None:
+    merged = merge_shift(None, shift(close=shift_close(LONG_AGO, counted=1)), CTX).document
+    assert merged is not None
+    assert merged.close == shift_close(LONG_AGO, counted=1)
     assert SyncFlag.clock_skew in merged.flags
 
 
