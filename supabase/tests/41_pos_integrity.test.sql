@@ -866,6 +866,7 @@ select is((select count(*) from public.sync_change where entity_type = 'location
 select is(pg_temp.recorded('settings'), '<none>', 'no change of the settings is recorded yet');
 select is(pg_temp.moved($$update public.tenant set settings = '{"default_tax_rate":"0.16","tip_presets_pct":["10","15","20"]}' where id = 'aaaaaaaa-0000-7000-8000-000000000001'$$), 1::bigint, 'new settings take the next number of every location of the tenant');
 select is(pg_temp.recorded('settings'), 'a1:true:false a2:true:false a3:true:false', 'one row per location, as a change of the tenant''s settings');
+select is((select count(*) from public.sync_change where tenant_id = :TB), 0::bigint, 'tenant B heard of none of the settings writes either');
 -- a settings change another tenant left behind (as a db test run before this file can) must not count (#479)
 -- (an older settings row of a location whose head has moved on since)
 insert into public.sync_change (tenant_id, location_id, seq, entity_type, entity_id) values (:TB, :B1, 1, 'settings', :TB);
