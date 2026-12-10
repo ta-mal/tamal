@@ -18,7 +18,7 @@ from uuid import UUID
 
 import psycopg
 
-from tamal_contracts.pos import Order
+from tamal_contracts.pos import Order, SyncFlag
 from tamal_pos_core import MenuPrices
 
 Conn = psycopg.Connection[Any]
@@ -53,13 +53,15 @@ def load(
 ) -> MenuPrices:
     """The menu prices of the items and options the pushed orders name, on their business dates
     and on `today` (see `days_of`). Only lines the server has not received are checked, and those
-    come with the push; since #517 (proposed) also the lines the server holds of an order whose
-    unknown item is known again, which a tablet may leave out of its push, so the stored lines
-    of the pushed orders count too."""
+    come with the push; since #517 (proposed) also the lines the server holds of an order stored
+    with `unknown_menu_item` (`prices.rung_off_menu`), which a tablet may leave out of its push
+    (`test_price_stored_lines_db.py`). The stored lines of any other order are not loaded."""
     pushed = list(pushed)
-    # TODO: #536 a DB test of the stored lines' prices; load them only for unknown-item orders.
     lines = [line for order in pushed for line in order.lines] + [
-        line for order in pushed if order.id in stored for line in stored[order.id].lines
+        line
+        for order in pushed
+        if order.id in stored and SyncFlag.unknown_menu_item in stored[order.id].flags
+        for line in stored[order.id].lines
     ]
     items = sorted({line.menu_item_id for line in lines})
     options = sorted({m.option_id for line in lines for m in line.modifiers})

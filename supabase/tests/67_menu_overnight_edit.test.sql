@@ -21,6 +21,8 @@ select * from no_plan();
 \set TOST '''77000000-0000-7000-8000-000000000507'''
 \set AGUA '''87000000-0000-7000-8000-000000000507'''
 \set DUPE '''97000000-0000-7000-8000-000000000507'''
+\set LONG '''07000000-0000-7000-8000-000000000507'''
+\set TWIN '''d7000000-0000-7000-8000-000000000507'''
 
 insert into public.tenant (id, name) values (:TA, 'Fonda de la noche');
 insert into public.location (tenant_id, id, name, timezone) values (:TA, :A1, 'Centro', 'America/Mexico_City');
@@ -36,7 +38,21 @@ values (:TA, :RICE, :A1, 'Arroz', :CAT, 'dish'),
        (:TA, :TACO, :A1, 'Taco', :CAT, 'dish'),
        (:TA, :TOST, :A1, 'Tostada', :CAT, 'dish'),
        (:TA, :AGUA, :A1, 'Agua', :CAT, 'dish'),
-       (:TA, :DUPE, :A1, 'Torta', :CAT, 'dish');
+       (:TA, :DUPE, :A1, 'Torta', :CAT, 'dish'),
+       (:TA, :LONG, :A1, 'Platillo largo', :CAT, 'dish'),
+       (:TA, :TWIN, :A1, 'Platillo doble', :CAT, 'dish');
+-- the twin plate: two rows start on the business day itself, then the calendar day's row
+insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, effective_from, effective_to)
+values (:TA, :A1, :TWIN, 37000, '2026-12-09', '2026-12-09');
+insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, effective_from, effective_to)
+values (:TA, :A1, :TWIN, 38000, '2026-12-09', '2026-12-09');
+insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, effective_from, effective_to)
+values (:TA, :A1, :TWIN, 40000, '2026-12-10', null);
+-- the long plate: an older row to mid-2027, and a calendar day's row that ends on 12-31
+insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, effective_from, effective_to)
+values (:TA, :A1, :LONG, 39000, '2026-01-01', '2027-06-30');
+insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, effective_from, effective_to)
+values (:TA, :A1, :LONG, 40000, '2026-12-10', '2026-12-31');
 -- the taco, the tostada, the water: 39000 at 0.16 through the business day, 40000 at 0.16 from the calendar day
 insert into public.menu_item_price
   (tenant_id, location_id, menu_item_id, price_gross, tax_rate, effective_from, effective_to)
@@ -180,13 +196,40 @@ select is(pg_temp.audit(:AGUA), '{"before": {"is_available": true}, "after": {"i
   'the audit names only the availability');
 
 -- 9. Two rows starting on the calendar day: both are replaced, so neither comes back at the cutoff.
--- TODO: #531 the audit names only the row the edit moved; record the dropped one too (a new migration).
 select is(pg_temp.set_price(:DUPE, 42000), 'changed', 'the owner raises the torta at 01:30');
 select results_eq($$select * from pg_temp.rows('97000000-0000-7000-8000-000000000507')$$,
   $$values (39000::bigint, date '2026-01-01', date '2026-12-08'), (42000::bigint, date '2026-12-09', null::date)$$,
   'one row from the business day on; the other calendar-day row is gone');
+-- #531 item 1: the audit names both rows, the one moved (`upcoming`) and the other dropped (`dropped`), whichever is which
+select is(
+  (select array_agg(x order by x) from (
+     select (pg_temp.audit(:DUPE) -> 'before' -> 'upcoming' ->> 'price')::bigint
+     union all select (pg_temp.audit(:DUPE) -> 'before' -> 'dropped' -> 0 ->> 'price')::bigint) t(x)),
+  array[40000, 41000]::bigint[], 'the audit names the 40000 and the 41000 rows');
+select is(jsonb_array_length(pg_temp.audit(:DUPE) -> 'before' -> 'dropped'), 1, 'one row dropped besides the one moved');
+select is(pg_temp.audit(:DUPE) -> 'after' -> 'dropped', 'null'::jsonb, 'and none left after');
+select is(pg_temp.audit(:DUPE) -> 'before' -> 'cut', null, 'nothing is cut: no older row runs past the calendar day''s');
 
--- 10. In the afternoon nothing is overnight: an equal price is "same".
+-- 10. #531 item 1 again: two rows start on the business day; the one that is not the business day's row goes too,
+-- and the audit names it (`dropped`), the other one being the "before" price.
+select is(pg_temp.set_price(:TWIN, 42000), 'changed', 'the owner raises the twin plate at 01:30');
+select is(jsonb_array_length(pg_temp.audit(:TWIN) -> 'before' -> 'dropped'), 1, 'the extra row of the business day is dropped');
+select is((pg_temp.audit(:TWIN) -> 'before' ->> 'price')::bigint + (pg_temp.audit(:TWIN) -> 'before' -> 'dropped' -> 0 ->> 'price')::bigint,
+  75000::bigint, 'the audit names the 37000 and the 38000 rows, one as the price before and one as dropped');
+select is(pg_temp.audit(:TWIN) -> 'before' -> 'dropped' -> 0 -> 'to', '"2026-12-09"'::jsonb, 'with where it ended');
+
+-- 11. #531 item 3: an older row runs past the end of the calendar day's row: it is cut, and the audit shows it.
+select is(pg_temp.set_price(:LONG, 42000), 'changed', 'the owner raises the long plate at 01:30');
+select results_eq($$select * from pg_temp.rows('07000000-0000-7000-8000-000000000507')$$,
+  $$values (39000::bigint, date '2026-01-01', date '2026-12-08'), (42000::bigint, date '2026-12-09', date '2026-12-31')$$,
+  'the older row ends the day before the business day, so 2027 has no price');
+select is(pg_temp.audit(:LONG) -> 'before' -> 'cut',
+  '[{"price": 39000, "tax_rate": null, "from": "2026-01-01", "to": "2027-06-30"}]'::jsonb,
+  'the audit shows the older row that ran to mid-2027');
+select is(pg_temp.audit(:LONG) -> 'after' -> 'cut', '[{"from": "2026-01-01", "to": "2026-12-08"}]'::jsonb,
+  'and where it ends now');
+
+-- 12. In the afternoon nothing is overnight: an equal price is "same".
 set local app.now = '2026-12-10 20:00:00+00';
 select is(pg_temp.set_price(:SOUP, 40000), 'same', 'in the day an equal price is "same", as always');
 
