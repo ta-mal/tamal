@@ -133,10 +133,15 @@ def test_a_subject_dated_in_the_future_does_not_beat_the_real_void() -> None:
         SERVER_NOW,
     ).document
     assert tablet is not None
+    assert SyncFlag.clock_skew in tablet.flags  # its own push is off too (#493)
     real = edit(base, 900, lines=with_line(base, L1, void=void(900, by=MANAGER)))
     merged = merge_order(tablet, real, SERVER_NOW).document
     assert merged is not None
     assert merged.lines[0].void == void(900, by=MANAGER)
+    # The exemption itself raises no `clock_skew`: the real void on its own is a right fact.
+    alone = merge_order(None, real, SERVER_NOW).document
+    assert alone is not None
+    assert SyncFlag.clock_skew not in alone.flags
 
 
 def test_a_shift_opened_in_the_future_does_not_beat_the_real_close() -> None:
@@ -147,6 +152,8 @@ def test_a_shift_opened_in_the_future_does_not_beat_the_real_close() -> None:
     merged = merge_shift(stored, real, SERVER_NOW).document
     assert merged is not None
     assert merged.close == shift_close(900, counted=150000)
+    # The exemption itself raises no `clock_skew` (#493): nothing of the real close is wrong.
+    assert SyncFlag.clock_skew not in merged.flags
 
 
 def test_a_reversal_dated_before_its_payment_is_kept_but_flagged_when_there_was_none() -> None:
