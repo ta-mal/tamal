@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.22)
 
-Date: 2026-12-02. Status: **proposed, v0.22.0** (`API_VERSION` 0.22.0; v0.22.0, 2026-12-10, #463: a
+Date: 2026-12-02. Status: **proposed, v0.22.1** (`API_VERSION` 0.22.1; v0.22.1, 2026-12-10, #485, text only: the
+`why_es` of a held merge says the products move to the order the merge ends in only when this
+order is paid and that one is at this location and counts in full, and stay otherwise; v0.22.0, 2026-12-10, #463: a
 new line received on another business date than its order's is also checked against the menu of
 the server's business date at the push (`price_changed`, section 5.1), and the real API serves the
 five menu item routes (section 3); v0.21.2, 2026-12-10, #456, text only: the
@@ -1561,7 +1563,9 @@ those rows with the rest of the reconcile, by business date, filtered by `locati
   `refused`, `out_of_window`, `out_of_bounds`, `missing`, `stale`, `before_cutover`),
   `held_because` for a hold, and `why_es`, a plain Spanish line for the screen (since v0.21.2,
   #456, a held merge's line says that approving moves the products to the other order when both
-  orders are already paid, and the payment stays on this one, and a `merged_away` row's line says the
+  orders are paid, and the payment stays on this one; since v0.22.1, #485, the products go to the
+  last order of the merge chain, only when this order is paid and that one is at this location
+  and counts in the reports in full (no held row, no unknown item), and stay here otherwise; and a `merged_away` row's line says the
   order keeps its cancellations and, if it has one, its payment; the wording is proposed, ERMO
   decided the rule, not the text);
 - the money: `total` and `paid` now, and `counted_total`, what the reports count for it today
