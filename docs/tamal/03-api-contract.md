@@ -1140,7 +1140,10 @@ that took it:
    into any shift taken after the close (`paid`); a payment of its own taken after the close
    (`paid`, the `shift_closed` case of section 5.2; `drawer_shift_id` is the shift whose money
    holds it by rule 3); a payment in its drawer reversed after the close (`refunded`: kept in
-   its money by rule 3 when it was taken by the close). A shift's `paid_into_closed` lists,
+   its money by rule 3 when it was taken by the close), and since v0.23 (#410) a payment of
+   its own taken after the close and reversed before its drawer, a shift opened after it,
+   opened (`refunded`: the cash never reached that drawer, in no money). A shift's
+   `paid_into_closed` lists,
    by `at`, the payments in its money that name an earlier shift of its register (rule 3),
    open or closed.
 7. **Long lists** (since v0.12, #384). `stray_payments`, `after_close` and `paid_into_closed`

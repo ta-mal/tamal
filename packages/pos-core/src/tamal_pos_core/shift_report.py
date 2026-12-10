@@ -171,8 +171,10 @@ def _after_close(
     """What changed after the shift's close (#377), by `at`: of the orders whose sale is the
     shift's, a first close (#383), the reopens, cancels and kitchen voids, and the payments
     into any shift taken after it; the shift's own payments taken after it; and the payments
-    in its drawer reversed after it. A `paid` row says whose money holds the payment
-    (`drawer_of`). Nothing while the shift is open."""
+    in its drawer reversed after it, and (since v0.23, #410) its own payments taken after it
+    and reversed before their drawer, a shift opened after them, opened (`_refund_listed_by`).
+    A `paid` row says whose money holds the payment (`drawer_of`). Nothing while the shift is
+    open."""
     if shift.close is None:
         return []
     closed = shift.close.at
