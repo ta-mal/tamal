@@ -9,6 +9,7 @@ from . import (
     device_admin,
     devices,
     menu,
+    menu_reads,
     orders_shifts,
     pos_config,
     pos_push,
@@ -29,4 +30,5 @@ router.include_router(pos_push.router)  # its own router: a push is never answer
 router.include_router(pos_report.router)  # TM-176: a tablet's shift report (no 426 either)
 router.include_router(orders_shifts.router)  # TM-176: the back office reads orders and shifts
 router.include_router(sales_review.router)  # #312: held sales and the Tamal start date
-router.include_router(menu.router)  # #462: a menu item's price-check marks
+router.include_router(menu.router)  # #462 the marks, #463 the menu item writes
+router.include_router(menu_reads.router)  # #463: the back office reads menu items

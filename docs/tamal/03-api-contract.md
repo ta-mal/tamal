@@ -1,6 +1,9 @@
-# 03 - Tamal API contract (v0.21)
+# 03 - Tamal API contract (v0.22)
 
-Date: 2026-12-02. Status: **proposed, v0.21.2** (`API_VERSION` 0.21.2; v0.21.2, 2026-12-10, #456, text only: the
+Date: 2026-12-02. Status: **proposed, v0.22.0** (`API_VERSION` 0.22.0; v0.22.0, 2026-12-10, #463: a
+new line received on another business date than its order's is also checked against the menu of
+the server's business date at the push (`price_changed`, section 5.1), and the real API serves the
+five menu item routes (section 3); v0.21.2, 2026-12-10, #456, text only: the
 `why_es` of a held merge says that clearing moves its products to the other order (when both
 are paid) and the payment stays, and the one of a `merged_away` row says the order keeps its
 payment if it has one, section 5.9;
@@ -282,7 +285,7 @@ Generated from the OpenAPI file on 2026-12-02. If this table and the file disagr
 | GET | `/v1/menu/items` | List menu items | `catalog.read` |
 | POST | `/v1/menu/items` | Create a menu item | `catalog.write` |
 | GET | `/v1/menu/items/{id}` | Read a menu item | `catalog.read` |
-| PATCH | `/v1/menu/items/{id}` | Update a menu item (real API since v0.18: `open_price` and `sold_by_weight` only, see below) | `catalog.write` |
+| PATCH | `/v1/menu/items/{id}` | Update a menu item (real API: the marks since v0.18, every field since v0.22, see below) | `catalog.write` |
 | DELETE | `/v1/menu/items/{id}` | Archive a menu item | `catalog.write` |
 | GET | `/v1/menu/modifier-groups` | List modifier groups | `catalog.read` |
 | POST | `/v1/menu/modifier-groups` | Create a modifier group | `catalog.write` |
@@ -302,6 +305,34 @@ none. The answer is the item as a device at `location_id` sees it (the body's; e
 location; else the caller's first location with a price today), with `price` 0 when it has none
 there today. Since v0.21 the permissions are checked first: a `location_id` the caller cannot see
 is `404 not_found` ("menu item", as any out-of-scope row) only after them, and changes nothing.
+
+Since v0.22 (#463) the real API serves the five menu item routes (the categories and modifier
+groups are still the mock's), on an account session only (never a PIN session; never the WhatsApp
+agent's tools, which go through `propose_change`). The two reads need `catalog.read`; they show an
+item as a device at a location sees it (the `location_id` asked, else the item's own, else the
+caller's first location with a price today), and a location's list holds its own items and those
+every location sells. The writes need `catalog.write` and follow the marks' rules above:
+
+- `PATCH` changes any field of `MenuItemUpdate`. A field of the item itself (name, short name,
+  category, kind, SKU, order, `is_active`, the marks, `modifier_group_ids`) of an item every location
+  sells needs a scope over every location (`403` otherwise). A location's `price`, `tax_rate`,
+  `station_id` and `is_available` are for the body's `location_id`, else the item's own location,
+  else every location (a scope over all of them); one location in scope is enough for its own
+  values, so a manager sets her location's price of a dish every location sells. Another location
+  than an item's own is `422`. A new price or tax rate starts today (the location's business date)
+  and never changes past sales: the price row in effect ends yesterday, or one that starts today is
+  changed. A null clears `short_name`, `sku` and `station_id`, and puts `tax_rate` back to the
+  tenant's default; on any other field it is `422`. A station needs one location. A category, group
+  or station the catalog does not have (or has archived), a group listed twice, or a station of
+  another location is `422 validation_error` with the field in `details`, and changes nothing. One
+  audit row per change, `menu_item.updated`, with only the fields that changed (a location's under
+  `at`); a body of the marks alone is still `menu_item.marked`. Every change moves `version`.
+- `POST` with no `location_id` makes an item every location sells, priced the same at each (a scope
+  over every location); with one, that location's own item priced there (`404` for a location out
+  of scope). Audit row `menu_item.created`. An `Idempotency-Key` replays the first answer.
+- `DELETE` archives the item (`is_active` false, hidden from the devices' next pull, kept for
+  reports), with the scope of a field of the item; again is `204` and changes nothing. Audit row
+  `menu_item.archived`.
 
 **Floor and stations**
 
@@ -757,7 +788,7 @@ Everything else is stored and flagged:
 | `clock_skew` | happened | The device clock is far from the server's. |
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
-| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option). It holds the sale (section 5.9). |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu of the day the server received it). It holds the sale (section 5.9). |
 
 A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
@@ -817,7 +848,12 @@ does not make the other one go away. Exactly when each one is raised:
   `MenuItem.open_price` ("precio abierto": market fish, the daily special) never raises it; a
   line of an item the catalog does not know is
   `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
-  `permission_missing`'s business (`pos.discount`). Each line is checked once, when it first
+  `permission_missing`'s business (`pos.discount`). Since v0.22 (#463, proposed), when the server
+  receives the line on another business date than the order's (a tablet that backdates an order,
+  or a new line on an order of an earlier day), its `price` and `tax_rate` must also be the menu's
+  on the server's business date at the push: a tablet cannot sell at yesterday's lower price by
+  sending yesterday's `opened_at`, and an order rung before midnight and sent after it is held only
+  when the price or rate changed between the two days. Each line is checked once, when it first
   arrives, so a later change of the menu neither clears the flag nor raises it for lines already
   stored; the flag stays and the order's sale is held until a person clears it (section 5.9). The
   app should sell at the snapshot's price, take a discount for anything cheaper and offer a price
