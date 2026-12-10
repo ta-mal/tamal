@@ -2,11 +2,16 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
+import sentry_sdk
 from fastapi import FastAPI
 
 from mermia_api import hourly, v1
 from mermia_api.v1 import errors
+
+if TYPE_CHECKING:
+    from sentry_sdk._types import KeyValueCollectionBehaviour
 
 
 @asynccontextmanager
@@ -22,6 +27,28 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if jobs is not None:  # it waits for a job's step: not on the loop that serves requests
             await asyncio.to_thread(jobs.stop)
 
+
+# Errors (and ERROR log lines, such as a failed hourly job) go to Sentry only where the host sets
+# SENTRY_DSN; SENTRY_ENVIRONMENT names the environment. No traces. sentry-sdk 3 collects bodies,
+# local variables and query data by default: tokens, PINs and money must not leave, so all off.
+_HIDDEN: "KeyValueCollectionBehaviour" = {
+    "mode": "denylist",
+    "terms": ["authorization", "cookie", "token", "key", "secret", "pin", "forwarded", "-ip"],
+}
+sentry_sdk.init(
+    release=os.environ.get("RENDER_GIT_COMMIT"),
+    data_collection={
+        "user_info": False,
+        "http_bodies": [],
+        "stack_frame_variables": False,
+        "database_query_data": False,
+        "queues": False,
+        "gen_ai": {"inputs": False, "outputs": False},
+        "http_headers": {"request": _HIDDEN},
+        "cookies": _HIDDEN,
+        "url_query_params": _HIDDEN,
+    },
+)
 
 app = FastAPI(title="Tamal API", lifespan=lifespan)
 errors.install(app)

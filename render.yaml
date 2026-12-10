@@ -11,11 +11,12 @@ services:
     autoDeployTrigger: "off"
     buildCommand: uv sync --locked --package mermia-api --no-dev
     # One worker: the per-tablet rate limits live in the process (#334). Render's proxy reaches
-    # the app from 127.0.0.1 (seen in staging logs, #453); only it may set X-Forwarded-For, so
-    # pairing limits see each tablet's address. Its health checks come from 10.x without it.
+    # the app from 127.0.0.1 and its load balancer adds a 10.x hop to X-Forwarded-For (staging
+    # logs, #453). Trusting both, uvicorn takes the client's own address, so pairing limits see
+    # each tablet; a client cannot forge it, since Render appends the real address.
     startCommand: >-
       uv run --no-sync uvicorn mermia_api.main:app --host 0.0.0.0 --port $PORT
-      --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1
+      --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1,10.0.0.0/8
     healthCheckPath: /health
     envVars:
       - key: TAMAL_SUPABASE_URL
@@ -30,3 +31,7 @@ services:
         value: "10"
       - key: TAMAL_HOURLY_JOBS
         value: "on"
+      - key: SENTRY_DSN  # errors only; the service runs without it
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: staging
