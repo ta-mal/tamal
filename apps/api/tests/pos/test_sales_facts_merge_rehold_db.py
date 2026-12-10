@@ -197,7 +197,7 @@ def test_a_table_move_after_the_target_stops_counting_is_held_again(rig: Rig) ->
     b = rig.stored(b_id)
     assert b is not None
     rig.push(one, orders=[edited(b, status=p.OrderStatus.open, reopen_count=1)])
-    assert gap(rig, a.id) == "stale"
+    assert gap(rig, a.id) == "held: merged_into"  # in B's push (#457)
 
     at = on(day, 21)
     rig.push(

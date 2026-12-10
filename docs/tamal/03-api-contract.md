@@ -1449,8 +1449,11 @@ every POS sale of the location is one.
 `POST /v1/sales/review/{order_id}/clear` with `{"change_seq": n}` approves the order as the
 person saw it and counts its sales as the order is now. If the order changed since the list
 showed it, the answer is `409 version_conflict` and nothing is approved: show it again. The
-order's next flagged change is held again. `POST .../acknowledge` does the same for a
-`merged_away` row: the list leaves it out until the order changes again, and no sale changes.
+order's next flagged change is held again; since #317 and #465 (server only, no field changed),
+an order cleared only for `merged_into` and `price_changed` stays cleared while its money is as
+cleared (a table move or a note keeps it). `POST .../acknowledge` does the same for a
+`merged_away` row: the list leaves it out until the order's money or the row changes again
+(#460), and no sale changes.
 Both answer `SalesReviewResult` (`outcome`, and `still_listed` when the order still has a row,
 for example `payments_differ` after a clearance). Both take an `Idempotency-Key`, so a retry
 after a lost answer gets the first answer instead of `409 not_held`. Both write an audit row,

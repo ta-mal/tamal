@@ -18,6 +18,7 @@ from push_rig import Rig
 from sales_rig import (
     IVAN,
     LUPITA,
+    admin,
     audited,
     edited,
     found,
@@ -88,7 +89,10 @@ def test_an_acknowledged_merged_away_row_leaves_the_reconcile(rig: Rig) -> None:
     assert (found(rig, a.id), listed(rig, a.id)) == (kept, [])
 
 
-def test_the_next_change_of_an_acknowledged_order_lists_it_again(rig: Rig) -> None:
+def test_a_change_of_its_money_lists_an_acknowledged_order_again(rig: Rig) -> None:
+    """#460 (as #317, ERMO 2026-12-10, "Only if money changes"; proposed for this row): a change
+    that leaves the money as the person saw it (a receipt printed, a table move) keeps it seen,
+    with an audit row; a change of its money lists it again."""
     day = DAY + dt.timedelta(days=1)
     a = _merged_away(rig, day)
     seq = held_seq(rig, a.id)
@@ -100,8 +104,25 @@ def test_the_next_change_of_an_acknowledged_order_lists_it_again(rig: Rig) -> No
         device_id=a.device_id,
     )  # fmt: skip
     rig.push(rig.device(), orders=[edited(a, events=[*a.events, printed])])
+    at = on(day, 21)
+    moved = edited(a, table_label="Mesa 9", changed_at=p.OrderChangedAt(table=at), updated_at=at)
+    rig.push(rig.device(), orders=[moved])
+    stored = rig.stored(a.id)
+    assert stored is not None and stored.table_label == "Mesa 9"
+    assert (gap(rig, a.id), listed(rig, a.id)) == (None, [])  # still seen
+    carried = audited(rig, "pos_sales.gap_ack_carried", a.id)
+    assert [(who, kind) for who, kind, _, _ in carried] == [(None, "system"), (None, "system")]
+    assert carried[-1][3]["acknowledged_by"] == str(LUPITA)
+    assert carried[-1][3]["change_seq"] > seq
 
-    assert gap(rig, a.id) == "merged_away"
+    admin(
+        rig,
+        "update public.pos_order set tip = tip + 500 where tenant_id = %s and id = %s",
+        rig.tenant,
+        a.id,
+    )
+    sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)
+    assert gap(rig, a.id) == "merged_away"  # its money moved: listed again
     assert held_seq(rig, a.id) > seq
 
 
