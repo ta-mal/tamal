@@ -51,7 +51,7 @@ select is((select close_received_at from public.pos_shift where id = :S2), now()
 
 select is((select string_agg(t.tgname::text, ',' order by t.tgname::text collate "C") from pg_trigger t
            where t.tgrelid = 'public.pos_shift'::regclass and not t.tgisinternal and (t.tgtype & 2) = 2),
-          'guard_fact_update,stamp_close,took_part,touch_sync', 'stamp_close runs after the guard and before the sync number');
+          'guard_fact_update,stamp_close,took_part,touch_row,touch_sync', 'stamp_close runs after the guard and before the sync number');
 
 select * from finish();
 rollback;

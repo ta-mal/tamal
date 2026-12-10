@@ -83,7 +83,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- TM-291 round 3: no SR batch applies from a location's cut-over date on
                               'pos_sales_sr_guard',
                               -- #349 round 4: a shift records everyone its values named, append-only
-                              'took_part')), 0::bigint,
+                              'took_part',
+                              -- #383: when the database first stored a shift's close
+                              'stamp_close')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
