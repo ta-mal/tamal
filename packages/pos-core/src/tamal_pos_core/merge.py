@@ -27,7 +27,7 @@ None) and the pushed one, and returns what to store and what to answer.
 import datetime as dt
 import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 from uuid import UUID
 
@@ -96,6 +96,10 @@ class Merged[T]:
     When `changed` is False there is nothing to write."""
 
     result: PushResult
+
+    backed_by: frozenset[UUID] = frozenset()
+    """#481: the orders merged into this one whose lines alone kept it from `price_changed`
+    (its copies are off the menu). A caller that fails to store one of them adds the flag."""
 
     @property
     def changed(self) -> bool:
@@ -498,10 +502,14 @@ def merge_order(
         tolerance=ctx.clock_skew_tolerance,
     )  # fmt: skip
     rung = merged.model_copy(update={"lines": [x for x in merged.lines if x.id not in copies]})
+    backed_by: frozenset[UUID] = frozenset()
     if rung_off_menu(stored, rung, ctx):  # on the server's business date (#310)
         flags.add(SyncFlag.price_changed)
+    elif copies and rung_off_menu(stored, merged, ctx):
+        backed_by = frozenset(source.id for source in merged_in)
     flags |= state_flags_of_order(merged, ctx)
-    return _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
+    done = _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
+    return replace(done, backed_by=backed_by) if backed_by and done.changed else done
 
 
 # Shifts and cash ------------------------------------------------------------------------------

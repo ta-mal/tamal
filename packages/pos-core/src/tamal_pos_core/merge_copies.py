@@ -13,9 +13,12 @@ when the server first received it. Only an order that:
 - the server held unmerged, with no `merged_out` event, no end (`closed_at` and
   `cancelled_at` empty: a closed or cancelled order is not a table being merged) and without
   `price_changed` (a line that was itself off the menu proves nothing);
-- this push sends merged into this order (`merged_into_order_id`) with its `merged_out` event:
-  a merge is set once, so an order already merged backs nothing in a later push, whatever
-  target it is sent with, and no line backs copies twice;
+- this push merges into this order (`merged_into_order_id`) with its `merged_out` event, as the
+  server merges it (`merge_push` merges these orders first): one the server rejects stays live
+  and unmerged and backs nothing, and of two targets sent the one the server keeps counts. A
+  merge is set once, so an order already merged backs nothing in a later push, whatever
+  target it is sent with, and no line backs copies twice. When the caller then fails to store
+  it, it flags the order its lines kept from `price_changed` (`PushMerge.backed_by`);
 - is of the business date every new line of this order is checked on
   (`prices.days_checked`: an order of another day, or a backdated one, backs nothing);
 
@@ -47,6 +50,7 @@ type LineKey = tuple[UUID, Decimal, int, Decimal, tuple[tuple[UUID, UUID, int, i
 class MergedIn:
     """An order merged into the one being merged, as far as its copies need it."""
 
+    id: UUID
     lines: Sequence[OrderLine]
     """Its lines as the server held them before this push."""
     voided: Mapping[UUID, dt.datetime]
@@ -61,34 +65,41 @@ def _key(line: OrderLine) -> LineKey:
     return (line.menu_item_id, line.qty, line.price, line.tax_rate, tuple(options))
 
 
-def _source(target: UUID, held: Order, sent: Order | None) -> MergedIn | None:
+def _source(target: UUID, held: Order, merged: Order | None) -> MergedIn | None:
     if held.id == target or SyncFlag.price_changed in held.flags:
         return None
     if held.closed_at is not None or held.cancelled_at is not None:
         return None
-    # Only the push that merges it: the server held it unmerged, and this push sets the target.
-    if held.merged_into_order_id is not None or sent is None:
+    # Only the push that merges it: the server held it unmerged, and after this push holds it
+    # merged into the target (a merge is set once: of two targets sent, the one it keeps).
+    if held.merged_into_order_id is not None or merged is None:
         return None
-    if sent.merged_into_order_id != target:
+    if merged.merged_into_order_id != target:
         return None
     held_outs = [e for e in held.events if e.kind is OrderEventKind.merged_out]
-    outs = [e.at for e in sent.events if e.kind is OrderEventKind.merged_out]
+    outs = [e.at for e in merged.events if e.kind is OrderEventKind.merged_out]
     if held_outs or not outs:
         return None
     was_live = {x.id for x in held.lines if x.void is None}
-    voided = {x.id: x.void.at for x in sent.lines if x.void is not None and x.id in was_live}
+    voided = {x.id: x.void.at for x in merged.lines if x.void is not None and x.id in was_live}
     return MergedIn(
-        lines=held.lines, voided=voided, merged_at=min(outs), business_date=held.business_date
+        id=held.id,
+        lines=held.lines,
+        voided=voided,
+        merged_at=min(outs),
+        business_date=held.business_date,
     )
 
 
 def sources_of(
-    target: UUID, stored: Iterable[Order], pushed: Mapping[UUID, Order]
+    target: UUID, stored: Iterable[Order], merged: Mapping[UUID, Order]
 ) -> list[MergedIn]:
     """The orders this push merges into `target` that may back its copies (see the module),
     from the stored orders the push names, `stored` (each as the server held it before this
-    push), with what `pushed` brings for the same ids."""
-    found = (_source(target, held, pushed.get(held.id)) for held in stored)
+    push), and `merged`: what the server holds for them after this push, by id. One the push
+    rejects, or does not change, is missing there, so it backs nothing: the server holds it
+    live and unmerged, and it must not back copies now and again in a later push."""
+    found = (_source(target, held, merged.get(held.id)) for held in stored)
     return [x for x in found if x is not None]
 
 

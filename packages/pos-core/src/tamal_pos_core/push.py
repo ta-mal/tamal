@@ -56,6 +56,11 @@ class PushMerge:
     shifts: list[Shift]
     cash_movements: list[CashMovement]
     pin_sessions: list[PinSession] = field(default_factory=list)
+    backed_by: dict[UUID, frozenset[UUID]] = field(default_factory=dict)
+    """#481: an order to write whose table-merge copies are off the menu but not held
+    `price_changed`, because the orders named here, merged into it by this push, held the same
+    lines. The caller stores those orders first; if it cannot store one, it adds
+    `price_changed` to this order before storing it (in the document and its result)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,17 +160,20 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         results.append(merged_shift.result)
         if merged_shift.changed and merged_shift.document is not None:
             shifts[shift.id] = changed_shifts[shift.id] = merged_shift.document
-    pushed = {o.id: o for o in checked.orders if not isinstance(o, PushResult)}
+    merging = _merging(checked.orders, stored.orders, ctx)
+    backed_by: dict[UUID, frozenset[UUID]] = {}
     for order in checked.orders:
         if isinstance(order, PushResult):
             results.append(order)
             continue
         # #481: the orders this push merges into this one, as held before this push
-        merged_in = sources_of(order.id, stored.orders.values(), pushed)
+        merged_in = sources_of(order.id, stored.orders.values(), merging)
         merged_order = merge_order(orders.get(order.id), order, ctx, merged_in=merged_in)
         results.append(merged_order.result)
         if merged_order.changed and merged_order.document is not None:
             orders[order.id] = changed_orders[order.id] = merged_order.document
+            if merged_order.backed_by:  # an id named twice: what either copy relied on
+                backed_by[order.id] = backed_by.get(order.id, frozenset()) | merged_order.backed_by
     for movement in checked.cash_movements:
         if isinstance(movement, PushResult):
             results.append(movement)
@@ -183,4 +191,31 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         shifts=list(changed_shifts.values()),
         cash_movements=list(changed_cash.values()),
         pin_sessions=list(changed_sessions.values()),
+        backed_by=backed_by,
     )
+
+
+def _merging(
+    pushed: list[Order | PushResult], stored: Mapping[UUID, Order], ctx: PushContext
+) -> dict[UUID, Order]:
+    """#481: the orders the server held unmerged that this push sends merged into another, as
+    the server will hold them after this push, by id. One the merge rejects (another location,
+    amounts beyond the contract) is left out. Merged ahead of the push's own loop, which merges
+    them again the same way: what backs a copy does not depend on where the push names it."""
+    ids = {
+        order.id
+        for order in pushed
+        if not isinstance(order, PushResult)
+        and order.merged_into_order_id is not None
+        and order.id in stored
+        and stored[order.id].merged_into_order_id is None
+    }
+    held = {id: stored[id] for id in ids}
+    changed: dict[UUID, Order] = {}
+    for order in pushed:
+        if isinstance(order, PushResult) or order.id not in ids:
+            continue
+        merged = merge_order(held[order.id], order, ctx)
+        if merged.changed and merged.document is not None:
+            held[order.id] = changed[order.id] = merged.document
+    return changed

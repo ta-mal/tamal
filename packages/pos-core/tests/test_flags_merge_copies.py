@@ -12,8 +12,8 @@ import datetime as dt
 from typing import Any
 from uuid import UUID
 
-from pos_documents import T0, at, event, line, order, uid, void
-from test_flags_price import KNOWS
+from pos_documents import OTHER_LOC, T0, at, event, line, order, uid, void
+from test_flags_price import KNOWS, MENU, TACOS
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
@@ -22,6 +22,7 @@ from tamal_pos_core import StoredDocuments, merge_push
 
 A_ID, B_ID, C_ID = uid(9, 1), uid(9, 2), uid(9, 3)
 OLD = 11000
+PRICE_NOW = MENU[(TACOS, T0.date())]
 MERGE_T = 3600
 
 
@@ -119,6 +120,38 @@ def test_an_order_merged_already_backs_nothing_in_a_later_push() -> None:
     to_low = _merged(into=low)
     assert _flags([_target(_copy(11), id=low), to_low], stored, of=low) == [SyncFlag.price_changed]
     assert _flags([_target(_copy(10), _copy(11)), _merged()], stored) == [SyncFlag.price_changed]
+
+
+def test_a_merged_order_the_server_refuses_backs_nothing() -> None:
+    """The push merges A into B, but the server refuses A (here: sent for another location),
+    so A stays live and unmerged: its line backs no copy, wherever A comes in the push."""
+    elsewhere = _merged(location_id=OTHER_LOC)
+    assert _flags([_target(_copy(10)), elsewhere]) == [SyncFlag.price_changed]
+    assert _flags([elsewhere, _target(_copy(10))]) == [SyncFlag.price_changed]
+
+
+def test_a_merge_sent_twice_backs_only_the_target_the_server_keeps() -> None:
+    """One request sends A merged into B and then into C, each with a copy. The merge is set
+    once and the server keeps the lower id, B: only B's copy is backed."""
+    assert B_ID < C_ID
+    pushed = [_target(_copy(10)), _target(_copy(11), id=C_ID), _merged(), _merged(into=C_ID)]
+    assert _flags(pushed) == []
+    assert _flags(pushed, of=C_ID) == [SyncFlag.price_changed]
+
+
+def test_the_push_names_the_orders_whose_copies_it_backed() -> None:
+    """The caller that stores the push must flag B itself if it then fails to store A
+    (`PushMerge.backed_by`); only when B's copies would be held without A."""
+    request = PushRequest(
+        device_id=KNOWS.device_id, location_id=KNOWS.location_id, sent_at=at(200),
+        orders=as_json([_target(_copy(10)), _merged()]),
+    )  # fmt: skip
+    merged = merge_push(request, StoredDocuments(orders={A_ID: _held()}), KNOWS)
+    assert merged.backed_by == {B_ID: frozenset({A_ID})}
+    at_menu = _target(_copy(10, PRICE_NOW))
+    request = request.model_copy(update={"orders": as_json([at_menu, _merged()])})
+    merged = merge_push(request, StoredDocuments(orders={A_ID: _held()}), KNOWS)
+    assert merged.backed_by == {}
 
 
 def test_a_line_new_in_the_merged_order_backs_nothing() -> None:

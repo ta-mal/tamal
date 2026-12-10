@@ -907,7 +907,9 @@ does not make the other one go away. Exactly when each one is raised:
   been held by the server unmerged, with no `merged_out` event, no `closed_at` or
   `cancelled_at` and without `price_changed`, and be of the one business date this order's new
   lines are checked on (a backdated order or one of another day is checked against the menu as
-  before). Each such line backs one copy: lines this order already holds that match and were
+  before), and the server must store it merged into this one: when it refuses that order (for
+  example `wrong_location`, `out_of_range`, or the database refuses it), it stays live and
+  unmerged and the copies are checked against the menu. Each such line backs one copy: lines this order already holds that match and were
   created since 5 minutes before the merge use theirs first. So an honest merge after a price
   rise is not held; copies sent in another push than the merge, and a line the merged order
   gains in the same push, are checked against the menu. Each line is checked once, when it first
