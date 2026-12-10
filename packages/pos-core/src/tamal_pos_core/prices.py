@@ -75,6 +75,7 @@ def _least_weight(item: UUID, days: tuple[dt.date, ...], prices: MenuPrices) -> 
     if prices.min_weight_on is None:
         return max(MIN_WEIGHT_KG, prices.min_weight.get(item, MIN_WEIGHT_KG))
     on = prices.min_weight_on
+    # TODO: #512 a backdated order passes the lowest minimum; hold one far older than its receipt.
     return min(max(MIN_WEIGHT_KG, on(item, day) or MIN_WEIGHT_KG) for day in days)
 
 
