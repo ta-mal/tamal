@@ -314,7 +314,7 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
   there, and it keeps its voids and payments with total 0, listed `merged_away` until marked as
   seen. A clearance that recorded nowhere keeps the lines; if that changes later either way, the
   order is held again as `held: merged_into` for a person. A cancelled one keeps its whole
-  cancellation (#318, proposed).
+  cancellation (#318, decided by ERMO 2026-12-10).
 - A `closed` order is a `paid` ticket, a `cancelled` one a `cancelled` ticket; an `open` order
   (also reopened) has none, and loses any it had. An empty order merged into another (no live
   line or payment) has a ticket as the order stands (its voided lines, no sale, no payment), and
