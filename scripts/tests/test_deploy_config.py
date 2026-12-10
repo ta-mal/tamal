@@ -94,3 +94,29 @@ def test_the_smoke_check_needs_the_deployed_commit_before_the_version(
     assert smoke_health.live("https://x", "new", API_VERSION)[0] is False  # old code, same version
     answers["/health"] = "new"
     assert smoke_health.live("https://x", "new", API_VERSION)[0] is True
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_sees_the_callers_own_address(service: dict[str, Any]) -> None:
+    """Staging's path (#508): client → Cloudflare → Render's load balancer (10.x) → Render's
+    proxy (127.0.0.1) → uvicorn. Each hop appends the address it saw, so the client's own address
+    is the last one no trusted hop wrote, and an entry the client forges sits before it."""
+    import asyncio
+
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    allowed = re.search(r"--forwarded-allow-ips\s+(\S+)", service["startCommand"])
+    assert allowed is not None
+    seen: list[str] = []
+
+    async def app(scope: Any, _receive: Any, _send: Any) -> None:
+        seen.append(scope["client"][0])
+
+    forged, client, cloudflare, balancer = "6.6.6.6", "203.0.113.7", "172.71.191.6", "10.1.2.3"
+    scope = {
+        "type": "http",
+        "client": ("127.0.0.1", 1234),
+        "headers": [(b"x-forwarded-for", f"{forged}, {client}, {cloudflare}, {balancer}".encode())],
+    }
+    asyncio.run(ProxyHeadersMiddleware(app, allowed.group(1))(scope, None, None))  # type: ignore[arg-type]
+    assert seen == [client]

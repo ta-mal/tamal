@@ -1,16 +1,20 @@
 """Tests for scripts/check_branch_clash.py (no database; the git tests use throwaway repos)."""
 
 import os
-import subprocess
 from pathlib import Path
 
 import check_branch_clash as cbc
 import pytest
-
-VERSION_FILE = cbc.VERSION_FILE
-MIGRATIONS = "supabase/migrations"
-CONTRACT_SRC = "packages/api-contracts/src/tamal_contracts/pos.py"
-
+from clash_git import (
+    CONTRACT_SRC,
+    MIGRATIONS,
+    VERSION_FILE,
+    commit_all,
+    git,
+    make_repo,
+    run_main,
+    write,
+)
 
 # --- parse_version -------------------------------------------------------------------------
 
@@ -158,65 +162,10 @@ def test_history_versions_read_added_and_removed_lines() -> None:
 
 # --- git end to end (throwaway repos) ------------------------------------------------------
 
-# No inherited GIT_* variables: run from a git hook, GIT_DIR or GIT_INDEX_FILE would point the
-# throwaway repos' commits and checkouts at the real one.
-GIT_ENV = {
-    **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
-    "GIT_CONFIG_GLOBAL": os.devnull,
-    "GIT_CONFIG_SYSTEM": os.devnull,
-    "GIT_AUTHOR_NAME": "t",
-    "GIT_AUTHOR_EMAIL": "t@example.invalid",
-    "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@example.invalid",
-}
-
-
-def git(repo: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=repo, env=GIT_ENV, check=True, capture_output=True)
-
-
-def write(repo: Path, rel: str, text: str) -> None:
-    target = repo / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text)
-
-
-def commit_all(repo: Path, message: str) -> None:
-    git(repo, "add", "-A")
-    git(repo, "commit", "-m", message)
-
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    # The script's own git calls (run_main) read os.environ: drop GIT_* there too.
-    for key in [k for k in os.environ if k.startswith("GIT_")]:
-        monkeypatch.delenv(key)
-    # Nor the user's ~/.gitconfig (colour, signature display...) in the script's own git calls.
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    git(tmp_path, "init", "-b", "main")
-    write(tmp_path, f"{MIGRATIONS}/20261210170000_base.sql", "select 1;\n")
-    write(tmp_path, VERSION_FILE, 'API_VERSION = "0.15.0"\n')
-    write(tmp_path, CONTRACT_SRC, "x = 1\n")
-    commit_all(tmp_path, "base")
-    git(tmp_path, "checkout", "-b", "pr")
-    return tmp_path
-
-
-def run_main(
-    repo: Path,
-    capsys: pytest.CaptureFixture[str],
-    base: str = "main",
-    before: str | None = None,
-) -> tuple[int, str]:
-    """Run the script in `repo`: `--base <base>`, or `--before <before>` (a push to main)."""
-    cwd = Path.cwd()
-    os.chdir(repo)
-    try:
-        code = cbc.main([f"--before={before}"] if before is not None else ["--base", base])
-    finally:
-        os.chdir(cwd)
-    out = capsys.readouterr()
-    return code, out.out + out.err
+    return make_repo(tmp_path, monkeypatch)
 
 
 def test_git_clean_pr_passes(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -330,127 +279,6 @@ def test_git_pr_that_only_touches_docs_passes(
     commit_all(repo, "pr")
     code, _ = run_main(repo, capsys)
     assert code == 0
-
-
-# --- push to main: CI passes --base HEAD^1, the commit before the push (#445) ----------------
-
-
-def push_to_main(repo: Path, files: dict[str, str]) -> None:
-    git(repo, "checkout", "main")
-    for rel, text in files.items():
-        write(repo, rel, text)
-    commit_all(repo, "squash-merged PR")
-
-
-def test_push_to_main_with_a_newer_migration_and_a_bump_passes(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    push_to_main(
-        repo,
-        {
-            f"{MIGRATIONS}/20261211000000_new.sql": "select 2;\n",
-            CONTRACT_SRC: "x = 2\n",
-            VERSION_FILE: 'API_VERSION = "0.16.0"\n',
-        },
-    )
-    code, out = run_main(repo, capsys, base="HEAD^1")
-    assert code == 0
-    assert "no migration or contract version clash" in out
-
-
-def test_push_to_main_with_an_older_migration_fails(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
-    code, out = run_main(repo, capsys, base="HEAD^1")
-    assert code == 1
-    assert "20261201000000_old.sql" in out and "20261210170000_base.sql" in out
-
-
-def test_push_to_main_with_a_contract_change_and_no_bump_fails(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    push_to_main(repo, {CONTRACT_SRC: "x = 2\n"})
-    code, out = run_main(repo, capsys, base="HEAD^1")
-    assert code == 1
-    assert "0.15.0" in out
-
-
-def head(repo: Path) -> str:
-    done = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=repo,
-        env=GIT_ENV,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return done.stdout.strip()
-
-
-def test_push_of_two_commits_checks_the_first_one_too(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # CI passes `github.event.before` (the tip before the push) as `--before`, so a clash in an
-    # earlier commit of a multi-commit push is not hidden behind a harmless last commit (#447).
-    before = head(repo)
-    push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
-    push_to_main(repo, {"docs/x.md": "hi\n"})
-    code, out = run_main(repo, capsys, before=before)
-    assert code == 1
-    assert "20261201000000_old.sql" in out
-
-
-def test_push_of_two_clean_commits_passes(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    before = head(repo)
-    push_to_main(repo, {f"{MIGRATIONS}/20261211000000_new.sql": "select 2;\n"})
-    push_to_main(repo, {"docs/x.md": "hi\n"})
-    code, _ = run_main(repo, capsys, before=before)
-    assert code == 0
-
-
-def test_push_after_a_force_push_still_checks_every_new_commit(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # The old tip is no ancestor of the new main: the common ancestor is the base.
-    git(repo, "checkout", "main")
-    push_to_main(repo, {"docs/old-tip.md": "old\n"})
-    old_tip = head(repo)
-    git(repo, "reset", "--hard", "HEAD^1")
-    push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
-    push_to_main(repo, {"docs/x.md": "hi\n"})
-    code, out = run_main(repo, capsys, before=old_tip)
-    assert code == 1
-    assert "20261201000000_old.sql" in out
-
-
-@pytest.mark.parametrize("before", ["0" * 40, "f" * 40, ""])
-def test_push_with_no_usable_old_tip_falls_back_to_the_last_commit(
-    repo: Path, capsys: pytest.CaptureFixture[str], before: str
-) -> None:
-    # A new branch sends all zeros; a tip the checkout lacks is unknown: judge the last commit.
-    push_to_main(repo, {f"{MIGRATIONS}/20261201000000_old.sql": "select 2;\n"})
-    code, out = run_main(repo, capsys, before=before)
-    assert code == 1
-    assert "20261201000000_old.sql" in out
-
-
-def test_before_and_base_are_exclusive_and_one_is_required(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    for argv in ([], ["--base", "main", "--before", "main"]):
-        with pytest.raises(SystemExit) as exit_info:
-            cbc.main(argv)
-        assert exit_info.value.code == 2
-    capsys.readouterr()
-
-
-def test_a_before_ref_that_looks_like_an_option_is_refused(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    code, out = run_main(repo, capsys, before="--output=x")
-    assert code == 2
-    assert "must not start with" in out
 
 
 def test_git_color_setting_does_not_hide_a_reused_version(

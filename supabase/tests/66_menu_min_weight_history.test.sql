@@ -1,4 +1,4 @@
--- #501. Layer: data (supabase/migrations/20261211200000_menu_min_weight_history.sql).
+-- #501. Layer: data (supabase/migrations/20261211220000_menu_min_weight_history.sql).
 -- A change of an item's minimum weight is kept once, for that item only; no client reads or writes the
 -- history. (The push's reading of each day's minimum: apps/api/tests/pos/test_menu_min_weight_history_db.py.)
 begin;
