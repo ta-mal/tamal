@@ -663,10 +663,12 @@ Functions to write with these tables (SQL, in centavos):
 - `income_statement(location, start, end, granularity)`.
 - `count_variance(count)`: a definer, since the expected quantities it reads
   (`stock_count_expected`) are `inventory.write`, which `support` lacks (contract v0.27, #564).
-  It returns nothing unless the count is in the caller's tenant (`app.current_tenant_id()`) and
-  at a location the caller can see (`app.can_see_location`), and returns null money unless
-  the caller holds `costing.read`, so the kitchen's count list gets `difference_value` null; only
-  the variance route answers `403` without `costing.read`.
+  It returns nothing unless the caller holds `costing.read`
+  (`app.has_permission('costing.read')`) and the count is in the caller's tenant
+  (`app.current_tenant_id()`) at a location the caller can see (`app.can_see_location`); it is
+  not granted to `anon` or `authenticated` (no REST call), only the API calls it. So the
+  kitchen never reads expected quantities through it (it counts blind), its count list gets
+  `difference_value` null, and the variance route answers `403` without `costing.read`.
 
 ## 5. Which contract model lives where
 

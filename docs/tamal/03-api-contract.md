@@ -468,9 +468,10 @@ their costs as before. The real routes read the costs through the `costing.read`
 so RLS gives the null; none is built yet (#178, #205). A count's expected quantities are
 `inventory.write` in the database (`stock_count_expected`), which `support` lacks, so the
 variance and `CountSummary.difference_value` are read through `count_variance(count)`
-(`02-data-model.md` section 4), which checks the count's tenant and location as RLS would and
-gives the money only to `costing.read`: the count list answers `difference_value` null to the
-kitchen, and the variance route answers `403` without `costing.read`.
+(`02-data-model.md` section 4), which answers only a caller with `costing.read`, for a count in
+their tenant at a location they can see, and is not callable over REST: the count list answers
+`difference_value` null to the kitchen, and the variance route answers `403` without
+`costing.read`.
 
 **Purchasing**
 
