@@ -20,7 +20,13 @@ from tamal_contracts import catalog as c
 
 CONTRACT = Path(__file__).parents[4] / "packages/api-contracts/openapi/tamal.v1.json"
 ITEMS, ITEM = "/v1/menu/items", "/v1/menu/items/{id}"
+CATEGORIES, CATEGORY = "/v1/menu/categories", "/v1/menu/categories/{id}"
 OPERATIONS = [
+    (CATEGORIES, "get", "200", "catalog.read"),
+    (CATEGORIES, "post", "201", "catalog.write"),
+    (CATEGORY, "get", "200", "catalog.read"),
+    (CATEGORY, "patch", "200", "catalog.write"),
+    (CATEGORY, "delete", "204", "catalog.write"),
     (ITEMS, "get", "200", "catalog.read"),
     (ITEMS, "post", "201", "catalog.write"),
     (ITEM, "get", "200", "catalog.read"),
@@ -41,7 +47,18 @@ def client() -> Iterator[TestClient]:
 
 @pytest.mark.parametrize(
     ("method", "path"),
-    [("get", ITEMS), ("post", ITEMS), ("get", ITEM), ("patch", ITEM), ("delete", ITEM)],
+    [
+        ("get", ITEMS),
+        ("post", ITEMS),
+        ("get", ITEM),
+        ("patch", ITEM),
+        ("delete", ITEM),
+        ("get", CATEGORIES),
+        ("post", CATEGORIES),
+        ("get", CATEGORY),
+        ("patch", CATEGORY),
+        ("delete", CATEGORY),
+    ],
 )
 def test_it_needs_an_account(client: TestClient, method: str, path: str) -> None:
     url = path.replace("{id}", str(uuid4()))

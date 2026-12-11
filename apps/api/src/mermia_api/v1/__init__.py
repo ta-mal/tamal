@@ -9,6 +9,7 @@ from . import (
     device_admin,
     devices,
     menu,
+    menu_categories,
     menu_reads,
     orders_shifts,
     pos_config,
@@ -32,3 +33,4 @@ router.include_router(orders_shifts.router)  # TM-176: the back office reads ord
 router.include_router(sales_review.router)  # #312: held sales and the Tamal start date
 router.include_router(menu.router)  # #462 the marks, #463 the menu item writes
 router.include_router(menu_reads.router)  # #463: the back office reads menu items
+router.include_router(menu_categories.router)  # TM-154: menu categories
