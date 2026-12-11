@@ -1,6 +1,11 @@
-# 03 - Tamal API contract (v0.26)
+# 03 - Tamal API contract (v0.27)
 
-Date: 2026-12-02. Status: **proposed, v0.26.0** (`API_VERSION` 0.26.0; v0.26.0, 2026-12-10, #416,
+Date: 2026-12-02. Status: **proposed, v0.27.0** (`API_VERSION` 0.27.0; v0.27.0, 2026-12-11, #564,
+proposed: the storeroom's money, the stock ledger and recipes are costing data, as the database
+has them since TM-562: `GET /v1/inventory/movements`, `GET /v1/recipes`, `GET /v1/recipes/{id}`
+and `GET /v1/inventory/counts/{id}/variance` need `costing.read`, and the kitchen's reads answer
+every cost as null and a production batch's `consumed` as `[]` for a caller without it,
+section 3 "Inventory"; v0.26.0, 2026-12-10, #416,
 proposed: `GET /v1/shifts/{id}/stray-payments` lists every stray payment of a shift, a page at a
 time, in the order the report keeps its 50, for `sales.review` (section 3; section 5.5 rule 7);
 v0.25.1, 2026-12-10, #481,
@@ -432,21 +437,35 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | GET | `/v1/inventory/counts/{id}` | Read a count | `inventory.count` |
 | POST | `/v1/inventory/counts/{id}/close` | Close a count | `inventory.write` |
 | PUT | `/v1/inventory/counts/{id}/lines` | Save counted quantities | `inventory.count` |
-| GET | `/v1/inventory/counts/{id}/variance` | Theoretical versus real | `inventory.read` |
-| GET | `/v1/inventory/movements` | The stock ledger | `inventory.read` |
+| GET | `/v1/inventory/counts/{id}/variance` | Theoretical versus real | `costing.read` |
+| GET | `/v1/inventory/movements` | The stock ledger | `costing.read` |
 | GET | `/v1/inventory/production` | List production batches | `inventory.read` |
 | POST | `/v1/inventory/production` | Record a production batch | `inventory.write` |
 | GET | `/v1/inventory/stock` | What should be on the shelf | `inventory.read` |
 | GET | `/v1/inventory/waste` | List waste | `inventory.read` |
 | POST | `/v1/inventory/waste` | Record waste | `inventory.waste` |
-| GET | `/v1/recipes` | List recipes | `inventory.read` |
+| GET | `/v1/recipes` | List recipes | `costing.read` |
 | POST | `/v1/recipes` | Create a recipe or a new version of one | `inventory.write` |
-| GET | `/v1/recipes/{id}` | Read a recipe | `inventory.read` |
+| GET | `/v1/recipes/{id}` | Read a recipe | `costing.read` |
 | GET | `/v1/storage-areas` | List storage areas | `inventory.read` |
 | POST | `/v1/storage-areas` | Create a storage area | `inventory.write` |
 | GET | `/v1/storage-areas/{id}` | Read a storage area | `inventory.read` |
 | PATCH | `/v1/storage-areas/{id}` | Update a storage area | `inventory.write` |
 | DELETE | `/v1/storage-areas/{id}` | Archive a storage area | `inventory.write` |
+
+**The storeroom's money is costing data** (v0.27, #564, proposed; the database since TM-562,
+`02-data-model.md` section 3.4). The stock ledger, recipes and a count's variance need
+`costing.read`: a sale's or a dish's waste movements add up to the recipe, and the variance
+shows what the count expected. The kitchen (`inventory.read`, `inventory.count`,
+`inventory.waste`) keeps stock on hand, counts, waste and production quantities, and a cashier
+records waste; for a caller without `costing.read` every cost in those answers is null
+(`Ingredient.current_cost`, `StockItem.unit_cost` and `value`, `WasteEntry.value`,
+`ProductionBatch.unit_cost`, `CountSummary.difference_value`), and a production batch's
+`consumed` (ledger rows) is `[]`. Every role that holds `inventory.write` holds `costing.read`
+today, so the writes (`POST /v1/recipes`, adjustments, production, closing a count) answer
+their costs as before. The real routes read the costs through the `costing.read` tables
+(`waste_entry_cost`, `production_batch_cost`, `ingredient_price`, the ledger) with a left join,
+so RLS gives the null; none is built yet (#178, #205).
 
 **Purchasing**
 

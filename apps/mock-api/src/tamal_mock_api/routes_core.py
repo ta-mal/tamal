@@ -60,7 +60,11 @@ def get_health() -> i.Health:
 def get_me(auth: UserAuth) -> i.Me:
     """The app builds its navigation from `permissions`. Mock: send `Authorization: Bearer
     mock-waiter` (or any other role) to see the app as that role; the default is the owner."""
-    token = auth.credentials if auth else ""
+    return me_of(auth.credentials if auth else "")
+
+
+def me_of(token: str) -> i.Me:
+    """The session behind a user token: a PIN session, a `mock-<role>` login, else the owner."""
     pin_session = DEVICES.me(token)
     if pin_session is not None:
         return pin_session

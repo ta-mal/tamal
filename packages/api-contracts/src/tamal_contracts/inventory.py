@@ -5,6 +5,10 @@ purchase, a production batch, waste and a count each add rows; a mistake is fixe
 row. Quantities are stored in the ingredient's base unit (g, ml or pza); people type them in
 whatever unit they buy or cook with and the server converts.
 
+The storeroom's money, the ledger and recipes are costing data (#564, v0.27.0): a caller
+without `costing.read` (cashier, waiter, kitchen) reads quantities, and every cost here is null
+for them (`NO_COSTING`).
+
 Draft: Arturo owns this half of the contract.
 """
 
@@ -29,6 +33,7 @@ from tamal_contracts.common import (
 )
 
 UnitName = str  # 'g', 'kg', 'ml', 'l', 'pza', or one of the ingredient's purchase units ('caja')
+NO_COSTING = "Null for a caller without `costing.read`."
 
 
 class StorageAreaKind(StrEnum):
@@ -93,7 +98,9 @@ class Ingredient(Model):
     default_supplier_id: UUID | None = None
     is_prepared: bool = Field(default=False, description="True: made in-house by a sub-recipe.")
     levels: list[StockLevel] = []
-    current_cost: UnitPrice | None = Field(default=None, description="Pesos per base unit today.")
+    current_cost: UnitPrice | None = Field(
+        default=None, description="Pesos per base unit today. " + NO_COSTING
+    )
     is_active: bool = True
     version: int
 
@@ -199,8 +206,8 @@ class StockItem(Model):
     base_unit: BaseUnit
     storage_area_id: UUID | None = None
     on_hand: Qty = Field(description="Theoretical: the sum of the ledger.")
-    unit_cost: UnitPrice | None = None
-    value: Cents | None = None
+    unit_cost: UnitPrice | None = Field(default=None, description=NO_COSTING)
+    value: Cents | None = Field(default=None, description=NO_COSTING)
     min_qty: Qty | None = None
     max_qty: Qty | None = None
     status: StockStatus
@@ -291,9 +298,11 @@ class ProductionBatch(Model):
     ingredient_id: UUID = Field(description="The prepared ingredient that was produced.")
     produced_qty: Qty
     expected_qty: Qty
-    consumed: list[StockMovement]
+    consumed: list[StockMovement] = Field(
+        description="Rows of the stock ledger. Empty for a caller without `costing.read`."
+    )
     unit_cost: UnitPrice | None = Field(
-        default=None, description="Cost of what was consumed / produced."
+        default=None, description="Cost of what was consumed / produced. " + NO_COSTING
     )
     produced_at: AwareDatetime
     created_by: UUID
@@ -341,7 +350,7 @@ class WasteEntry(Model):
     note: Note | None = None
     photo_file_id: UUID | None = None
     value: NonNegativeCents | None = Field(
-        default=None, description="What it cost, at today's cost."
+        default=None, description="What it cost, at today's cost. " + NO_COSTING
     )
     occurred_at: AwareDatetime
     business_date: dt.date
@@ -421,7 +430,7 @@ class CountSummary(Model):
     closed_at: AwareDatetime | None = None
     progress: CountProgress
     difference_value: Cents | None = Field(
-        default=None, description="Set once the count is closed."
+        default=None, description="Set once the count is closed. " + NO_COSTING
     )
 
 

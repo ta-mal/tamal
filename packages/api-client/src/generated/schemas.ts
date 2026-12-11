@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.26.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.27.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -624,7 +624,7 @@ export interface CountMetric {
 
 export interface CountSummary {
   closed_at?: string | null;
-  /** Set once the count is closed. */
+  /** Set once the count is closed. Null for a caller without `costing.read`. */
   difference_value?: Centavos | null;
   id: string;
   location_id: string;
@@ -1048,7 +1048,7 @@ export interface PurchaseUnit {
 export interface Ingredient {
   base_unit: BaseUnit;
   category?: string | null;
-  /** Pesos per base unit today. */
+  /** Pesos per base unit today. Null for a caller without `costing.read`. */
   current_cost?: DecimalString | null;
   default_supplier_id?: string | null;
   id: string;
@@ -1889,6 +1889,7 @@ export interface PagePayrollEntry {
 }
 
 export interface ProductionBatch {
+  /** Rows of the stock ledger. Empty for a caller without `costing.read`. */
   consumed: StockMovement[];
   created_by: string;
   /** Quantity as a decimal string, up to 6 decimals. */
@@ -1902,7 +1903,7 @@ export interface ProductionBatch {
   /** Quantity as a decimal string, up to 6 decimals. */
   produced_qty: DecimalString;
   recipe_id: string;
-  /** Cost of what was consumed / produced. */
+  /** Cost of what was consumed / produced. Null for a caller without `costing.read`. */
   unit_cost?: DecimalString | null;
 }
 
@@ -2085,7 +2086,9 @@ export interface StockItem {
   on_hand: DecimalString;
   status: StockStatus;
   storage_area_id?: string | null;
+  /** Null for a caller without `costing.read`. */
   unit_cost?: DecimalString | null;
+  /** Null for a caller without `costing.read`. */
   value?: Centavos | null;
 }
 
@@ -2200,7 +2203,7 @@ export interface WasteEntry {
   subject_kind: WasteSubjectKind;
   subject_name: string;
   unit: string;
-  /** What it cost, at today's cost. */
+  /** What it cost, at today's cost. Null for a caller without `costing.read`. */
   value?: Centavos | null;
 }
 

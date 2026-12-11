@@ -69,6 +69,12 @@ What it does:
   (`403 role_not_allowed`) and gets `403 cannot_clear_own_hold` on the order she merged and on
   the one no PIN proved; `mock-manager-unlinked` gets it on every hold. Clearing the held
   shift with the float and count it lists as standing needs no `reason` (v0.12, #368).
+- **Hides the storeroom's money from a role without `costing.read`** (v0.27, #564). As
+  `mock-kitchen`, `mock-cashier` or `mock-waiter` (or their PIN session), ingredients, stock,
+  waste, production and the count list answer every cost as null and a production batch's
+  `consumed` as `[]`; the quantities stay. Like most of its routes, it does not refuse a call
+  without the permission, so the `costing.read` routes (the ledger, recipes, a count's
+  variance) answer anyone; read `x-permission` for who may call them.
 - **Remembers a changed menu item, location and settings.** `PATCH /v1/menu/items/{id}` (a new
   price, `is_available` false), `PATCH /v1/locations/{id}` (the receipt header, the day
   cutoff) and `PATCH /v1/settings` are kept, and every POS device gets them in its next pull:

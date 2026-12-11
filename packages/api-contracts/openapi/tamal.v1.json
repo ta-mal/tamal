@@ -1485,7 +1485,7 @@
                 "type": "null"
               }
             ],
-            "description": "Set once the count is closed.",
+            "description": "Set once the count is closed. Null for a caller without `costing.read`.",
             "title": "Difference Value"
           },
           "id": {
@@ -2971,7 +2971,7 @@
                 "type": "null"
               }
             ],
-            "description": "Pesos per base unit today.",
+            "description": "Pesos per base unit today. Null for a caller without `costing.read`.",
             "title": "Current Cost"
           },
           "default_supplier_id": {
@@ -7998,6 +7998,7 @@
         "additionalProperties": false,
         "properties": {
           "consumed": {
+            "description": "Rows of the stock ledger. Empty for a caller without `costing.read`.",
             "items": {
               "$ref": "#/components/schemas/StockMovement"
             },
@@ -8080,7 +8081,7 @@
                 "type": "null"
               }
             ],
-            "description": "Cost of what was consumed / produced.",
+            "description": "Cost of what was consumed / produced. Null for a caller without `costing.read`.",
             "title": "Unit Cost"
           }
         },
@@ -11895,6 +11896,7 @@
                 "type": "null"
               }
             ],
+            "description": "Null for a caller without `costing.read`.",
             "title": "Unit Cost"
           },
           "value": {
@@ -11909,6 +11911,7 @@
                 "type": "null"
               }
             ],
+            "description": "Null for a caller without `costing.read`.",
             "title": "Value"
           }
         },
@@ -13718,7 +13721,7 @@
                 "type": "null"
               }
             ],
-            "description": "What it cost, at today's cost.",
+            "description": "What it cost, at today's cost. Null for a caller without `costing.read`.",
             "title": "Value"
           }
         },
@@ -13773,7 +13776,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.26.0"
+    "version": "0.27.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -21655,6 +21658,7 @@
     },
     "/v1/inventory/counts": {
       "get": {
+        "description": "`difference_value` is null for a caller without `costing.read`.",
         "operationId": "list_counts",
         "parameters": [
           {
@@ -22458,6 +22462,7 @@
     },
     "/v1/inventory/counts/{id}/variance": {
       "get": {
+        "description": "Costing data: what the count expected and what the difference is worth. The person counting never sees the expected quantity.",
         "operationId": "get_count_variance",
         "parameters": [
           {
@@ -22598,11 +22603,12 @@
         "tags": [
           "Inventory"
         ],
-        "x-permission": "inventory.read"
+        "x-permission": "costing.read"
       }
     },
     "/v1/inventory/movements": {
       "get": {
+        "description": "Costing data: besides its money, a sale's or a dish's waste movements add up to the recipe. The kitchen reads stock on hand in `GET /v1/inventory/stock`.",
         "operationId": "list_stock_movements",
         "parameters": [
           {
@@ -22842,11 +22848,12 @@
         "tags": [
           "Inventory"
         ],
-        "x-permission": "inventory.read"
+        "x-permission": "costing.read"
       }
     },
     "/v1/inventory/production": {
       "get": {
+        "description": "For a caller without `costing.read`, `unit_cost` is null and `consumed` (rows of the stock ledger) is empty.",
         "operationId": "list_production_batches",
         "parameters": [
           {
@@ -23186,7 +23193,7 @@
     },
     "/v1/inventory/stock": {
       "get": {
-        "description": "Theoretical stock: the sum of the ledger, valued at today's cost.",
+        "description": "Theoretical stock: the sum of the ledger, valued at today's cost. `unit_cost` and `value` are null for a caller without `costing.read`.",
         "operationId": "list_stock",
         "parameters": [
           {
@@ -23397,6 +23404,7 @@
     },
     "/v1/inventory/waste": {
       "get": {
+        "description": "`value` is null for a caller without `costing.read`.",
         "operationId": "list_waste",
         "parameters": [
           {
@@ -23606,7 +23614,7 @@
         "x-permission": "inventory.read"
       },
       "post": {
-        "description": "Of an ingredient or of a finished dish. Valued at today's cost.",
+        "description": "Of an ingredient or of a finished dish. Valued at today's cost. `value` is null for a caller without `costing.read`.",
         "operationId": "create_waste",
         "parameters": [
           {
@@ -29707,6 +29715,7 @@
     },
     "/v1/recipes": {
       "get": {
+        "description": "Recipes are costing data: their quantities and costs need `costing.read`.",
         "operationId": "list_recipes",
         "parameters": [
           {
@@ -29919,7 +29928,7 @@
         "tags": [
           "Inventory"
         ],
-        "x-permission": "inventory.read"
+        "x-permission": "costing.read"
       },
       "post": {
         "description": "Past sales keep the version they were sold with. A recipe that contains itself is refused (422).",
@@ -30086,6 +30095,7 @@
     },
     "/v1/recipes/{id}": {
       "get": {
+        "description": "Recipes are costing data: their quantities and costs need `costing.read`.",
         "operationId": "get_recipe",
         "parameters": [
           {
@@ -30226,7 +30236,7 @@
         "tags": [
           "Inventory"
         ],
-        "x-permission": "inventory.read"
+        "x-permission": "costing.read"
       }
     },
     "/v1/reports/dashboard": {
