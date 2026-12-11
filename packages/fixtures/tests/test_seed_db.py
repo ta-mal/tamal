@@ -167,17 +167,29 @@ def test_the_count_the_waste_and_the_sub_recipe(conn: Conn) -> None:
     assert sorted(lines) == sorted(
         (str(x.ingredient_id), x.counted_qty, x.expected_qty) for x in d.variance().lines
     )
+    # TM-562: what waste and production cost is in their own costing.read tables
     waste = _rows(
-        conn, "select source, value from waste_entry where location_id = %s", t.location_id()
+        conn,
+        """select w.source, c.value from waste_entry w
+           left join waste_entry_cost c on c.waste_entry_id = w.id where w.location_id = %s""",
+        t.location_id(),
     )
     assert sorted(waste) == sorted((w.source.value, w.value) for w in d.WASTE)
     batch = _rows(
         conn,
-        """select r.produces_ingredient_id::text, b.produced_qty, b.expected_qty
-           from production_batch b join recipe r on r.id = b.recipe_id""",
+        """select r.produces_ingredient_id::text, b.produced_qty, b.expected_qty, c.unit_cost
+           from production_batch b join recipe r on r.id = b.recipe_id
+           left join production_batch_cost c on c.production_batch_id = b.id""",
     )
     assert batch == [
-        (t.ingredient_id("salsa_verde"), t.PRODUCED_QTY, Decimal(4000)),
+        (
+            t.ingredient_id("salsa_verde"),
+            t.PRODUCED_QTY,
+            Decimal(4000),
+            d.PRODUCTION.unit_cost.quantize(Decimal("0.000001"))
+            if d.PRODUCTION.unit_cost is not None
+            else None,
+        ),
     ]
 
 

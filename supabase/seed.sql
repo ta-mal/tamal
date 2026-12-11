@@ -5810,13 +5810,22 @@ insert into public.stock_movement (id, tenant_id, location_id, ingredient_id, ki
 ('2a8ff046-b4ed-5aaf-b601-c2a033bc38af', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '405d9377-6443-5ab1-85a2-5db694b6430c', 'waste', '-1.000000', '18.000000', -1800, '2026-12-01T13:55:00-06:00', '2026-12-01', 'waste', 'bba5d615-af1a-5867-b630-6508176573e6', null, null, 'Línea anulada ya preparada');
 
 -- waste_entry: 2 rows
-insert into public.waste_entry (id, tenant_id, location_id, ingredient_id, menu_item_id, qty, unit, reason_code, note, value, occurred_at, business_date, created_by, source, order_line_id) values
-('bba5d615-af1a-5867-b630-6508176573e6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', null, 'b55371fc-3a78-55c0-8edc-ed56d117914d', '1.000000', 'pza', 'returned', null, 1800, '2026-12-01T13:55:00-06:00', '2026-12-01', null, 'void', 'e20b7e15-e5fd-5e24-ac09-de77d938ed11'),
-('238edbc8-f2b4-5998-8e4e-61e64d6319ac', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', null, '0.500000', 'kg', 'expired', 'Se pasó de maduro', 4450, '2026-12-01T10:20:00-06:00', '2026-12-01', 'd7619352-3ef9-5467-b999-da553fdadd05', 'erp', null);
+insert into public.waste_entry (id, tenant_id, location_id, ingredient_id, menu_item_id, qty, unit, reason_code, note, occurred_at, business_date, created_by, source, order_line_id) values
+('bba5d615-af1a-5867-b630-6508176573e6', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', null, 'b55371fc-3a78-55c0-8edc-ed56d117914d', '1.000000', 'pza', 'returned', null, '2026-12-01T13:55:00-06:00', '2026-12-01', null, 'void', 'e20b7e15-e5fd-5e24-ac09-de77d938ed11'),
+('238edbc8-f2b4-5998-8e4e-61e64d6319ac', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'd01b40d2-85f2-58c9-93b5-e4ab08393eba', null, '0.500000', 'kg', 'expired', 'Se pasó de maduro', '2026-12-01T10:20:00-06:00', '2026-12-01', 'd7619352-3ef9-5467-b999-da553fdadd05', 'erp', null);
+
+-- waste_entry_cost: 2 rows
+insert into public.waste_entry_cost (id, tenant_id, location_id, waste_entry_id, value) values
+('e486a834-9221-5219-ace0-ef2a8053ae76', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', 'bba5d615-af1a-5867-b630-6508176573e6', 1800),
+('5dcc26b9-5de7-5eb8-a88a-0ad25a520f75', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '238edbc8-f2b4-5998-8e4e-61e64d6319ac', 4450);
 
 -- production_batch: 1 rows
-insert into public.production_batch (id, tenant_id, location_id, recipe_id, ingredient_id, produced_qty, expected_qty, unit_cost, produced_at, created_by) values
-('6d691fd1-e8ad-5d26-9f39-da84872bae35', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '46faac9d-fc08-5876-af8d-6b3b958b52b3', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', '3800.000000', '4000.000000', '0.026332', '2026-12-01T10:00:00-06:00', 'd7619352-3ef9-5467-b999-da553fdadd05');
+insert into public.production_batch (id, tenant_id, location_id, recipe_id, ingredient_id, produced_qty, expected_qty, produced_at, created_by) values
+('6d691fd1-e8ad-5d26-9f39-da84872bae35', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '46faac9d-fc08-5876-af8d-6b3b958b52b3', 'e8b1d9a7-4e72-5bfe-b951-f8fd9acd5028', '3800.000000', '4000.000000', '2026-12-01T10:00:00-06:00', 'd7619352-3ef9-5467-b999-da553fdadd05');
+
+-- production_batch_cost: 1 rows
+insert into public.production_batch_cost (id, tenant_id, location_id, production_batch_id, unit_cost) values
+('b6fa2ece-e727-5f49-bc1c-b7472b28b358', '03299e41-28bd-5779-bcc6-0e5e76580fad', '705e8e51-376b-5785-adbb-405eff4e2a22', '6d691fd1-e8ad-5d26-9f39-da84872bae35', '0.026332');
 
 -- stock_count: 1 rows
 insert into public.stock_count (id, tenant_id, location_id, storage_area_ids, status, started_at, started_by, closed_at, closed_by) values

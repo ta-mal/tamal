@@ -379,7 +379,7 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
 | Permission | Tables |
 |---|---|
 | `reports.read` | `pos_order`, `pos_check`, `pos_order_line`, `pos_payment`, `pos_order_event`, `pos_shift`, `pos_cash_movement`; main's `sale_ticket`, `sale_line`, `payment`, `item_sales_agg`, `daily_sales_agg`, `daily_location_metrics`, `import_batch` (and `import_issue` through it), `source`, `pending_change`, `audit_log` |
-| `costing.read` | `ingredient_price`, `recipe`, `recipe_line`, `dish_cost_snapshot`, `price_suggestion`; the POS's `modifier_option_effect` (TM-555) |
+| `costing.read` | `ingredient_price`, `recipe`, `recipe_line`, `dish_cost_snapshot`, `price_suggestion`; the POS's `modifier_option_effect` (TM-555); the ERP's `stock_movement`, `waste_entry_cost`, `production_batch_cost` (TM-562) |
 | `purchasing.read` | `supplier`, `ingredient_alias`, `purchase_doc`, `purchase_line` |
 | `inventory.read` | `ingredient`, `unit_conversion` |
 | `alerts.read` | `alert` |
@@ -390,8 +390,12 @@ cashier, waiter or kitchen login would read costs, sales and purchases. Owner, a
 the read RPCs (security invoker) are unchanged; a claim without `app_role` reads none of these
 tables. The tenant, its locations, the menu, the floor and staff stay without a permission;
 a modifier option's ingredient effects are recipe quantities, so they ask for `costing.read`
-(`20261212170000_modifier_effect_costing_read.sql`, TM-555). TODO: #562 the kitchen still reads
-the money columns of `stock_movement`, `waste_entry` and `production_batch` through `inventory.read`.
+(`20261212170000_modifier_effect_costing_read.sql`, TM-555). The storeroom's money is costing
+data too (`20261212180000_storeroom_costs_need_costing_read.sql`, TM-562): the stock ledger asks
+for `costing.read`, and what a waste entry or a production batch cost lives in its own
+`costing.read` table. The kitchen (`inventory.read`) keeps stock on hand, counts, waste and
+production, without money: the only money columns it can read are the menu's sale prices (pgTAP
+`69_storeroom_costs_by_role.test.sql`).
 
 **A PIN session reads less** (`03-api-contract.md` section 5.7). A token of `pos_session_token` lets
 a person who came in by PIN call the back office. When the backend reads for them as
@@ -636,13 +640,15 @@ the API calls `nota_photo` `photo`.
 |---|---|---|
 | `storage_area` | `location_id`, `name`, `kind`, `sort_order`, `is_active` | Class L. |
 | `ingredient_location` | `ingredient_id`, `location_id`, `storage_area_id`, `min_qty`, `max_qty`, `tolerance_pct`, `shelf_order` | Unique `(tenant_id, ingredient_id, location_id)`. Class L. |
-| `stock_movement` | `location_id`, `ingredient_id`, `kind`, `qty_delta numeric(18,6)`, `unit_cost numeric(20,6)`, `value bigint`, `occurred_at`, `business_date`, `source_type`, `source_id`, `source_line_id`, `created_by`, `note` | **Append-only.** Unique `(tenant_id, source_type, source_line_id, kind, ingredient_id)` so replaying a sale cannot discount twice. Index `(tenant_id, location_id, ingredient_id, occurred_at)`. Class L. |
+| `stock_movement` | `location_id`, `ingredient_id`, `kind`, `qty_delta numeric(18,6)`, `unit_cost numeric(20,6)`, `value bigint`, `occurred_at`, `business_date`, `source_type`, `source_id`, `source_line_id`, `created_by`, `note` | **Append-only.** Unique `(tenant_id, source_type, source_line_id, kind, ingredient_id)` so replaying a sale cannot discount twice. Index `(tenant_id, location_id, ingredient_id, occurred_at)`. Class L, read only with `costing.read` (TM-562): besides its money, a sale's or a dish's waste movements add up to the recipe. The kitchen reads stock on hand in `stock_level`. |
 | `stock_level` | `location_id`, `ingredient_id`, `on_hand numeric(18,6)`, `last_counted_at` | Maintained by a trigger on `stock_movement` (a definer: the backend may write only `last_counted_at`). A pgTAP test asserts it always equals the sum. Class L. |
 | `stock_count` | `location_id`, `storage_area_ids uuid[]`, `status`, `started_at`, `started_by`, `closed_at`, `closed_by`, `note` | Class L. |
 | `stock_count_line` | `location_id`, `count_id`, `ingredient_id`, `storage_area_id`, `counted_qty` (null = not counted), `entries jsonb`, `counted_by`, `counted_at` | Unique `(tenant_id, count_id, ingredient_id)`. In its count's location (composite key). |
 | `stock_count_expected` | `location_id`, `count_line_id`, `expected_qty` (frozen at start), `unit_cost` (frozen at close) | One per line. Read only with `inventory.write`: RLS filters rows, not columns, and the kitchen holds `inventory.read` and `inventory.count`, so the count stays blind. |
-| `waste_entry` | `location_id`, `ingredient_id` or `menu_item_id` (exactly one), `qty`, `unit`, `reason_code`, `note`, `photo_file_id`, `value bigint`, `occurred_at`, `business_date`, `created_by`, `source` (`erp`, `pos`, `void`), `order_line_id` (foreign key; set exactly when `void`) | Class L. Its stock movements point back at it. |
-| `production_batch` | `location_id`, `recipe_id`, `ingredient_id`, `produced_qty`, `expected_qty`, `unit_cost`, `produced_at`, `created_by`, `note` | Class L. |
+| `waste_entry` | `location_id`, `ingredient_id` or `menu_item_id` (exactly one), `qty`, `unit`, `reason_code`, `note`, `photo_file_id`, `occurred_at`, `business_date`, `created_by`, `source` (`erp`, `pos`, `void`), `order_line_id` (foreign key; set exactly when `void`) | Class L. Its stock movements point back at it. What it cost is in `waste_entry_cost`. |
+| `waste_entry_cost` | `location_id`, `waste_entry_id`, `value bigint` (not negative) | One per entry, when the cost is known; in its entry's location (composite key). Read only with `costing.read` (TM-562): RLS filters rows, not columns, and the kitchen holds `inventory.read`. |
+| `production_batch` | `location_id`, `recipe_id`, `ingredient_id`, `produced_qty`, `expected_qty`, `produced_at`, `created_by`, `note` | Class L. What it cost is in `production_batch_cost`. |
+| `production_batch_cost` | `location_id`, `production_batch_id`, `unit_cost` (pesos per base unit, not negative) | One per batch, when the cost is known; in its batch's location. Read only with `costing.read` (TM-562), as `waste_entry_cost`. |
 | `expense_category` | `name`, `kind`, `is_active` | Class T. Seeded per tenant. |
 | `expense` | `location_id`, `category_id`, `amount`, `business_date`, `payment_method`, `description`, `supplier_id`, `receipt_file_id`, `cash_movement_id` (unique), `created_by` | Class L, and only for roles with `finance.read`. |
 | `recurring_expense` | `location_id`, `category_id`, `name`, `amount`, `period`, `proration` (`open_days`, `calendar_days`), `starts_on`, `ends_on` | Same access as `expense`. |
@@ -671,6 +677,7 @@ Functions to write with these tables (SQL, in centavos):
 | `Ingredient` (`purchase_units`, `levels`, `current_cost`) | `ingredient` + `unit_conversion` + `ingredient_location` + latest `ingredient_price` |
 | `Recipe`, `RecipeLine` | `recipe`, `recipe_line` (a sub-recipe line is stored as `sub_recipe_id`; the contract shows the prepared ingredient) |
 | `StockItem`, `StockMovement` | `stock_level`, `stock_movement` |
+| `WasteEntry` (`value`), `ProductionBatch` (`unit_cost`) | `waste_entry` + `waste_entry_cost`, `production_batch` + `production_batch_cost` (a caller without `costing.read` gets the money as null) |
 | `Count`, `Variance` | `stock_count`, `stock_count_line` |
 | `Purchase`, `PurchaseLine` | `purchase_doc`, `purchase_line` |
 | `Expense`, `RecurringExpense`, `PayrollEntry` | `expense`, `recurring_expense`, `payroll_entry` |
