@@ -39,13 +39,16 @@ HEADER_RE = re.compile(
 # Dates, times, Slack ts and URLs are taken out before the number checks below.
 # The number exemptions below never touch digits that could belong to a phone number: nothing
 # digit-like (one or two separators, a "+", a ".") before them, and for lists nothing after.
+# TODO: #566 leftover refusals and gaps of the #563 reviews (number next to a date, hyphen lists,
+# other own-repo link shapes, camelCase tokens)
 # Separators a phone number is written with: space, brackets, dot, slash and the dashes.
 _SEP = (
     r"\s().\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}\N{EM DASH}"
     r"\N{HORIZONTAL BAR}\N{MINUS SIGN}/-"
 )
-# What may separate the numbers of a list: a space, or a slash or hyphen (with or without spaces).
-_LS = r"(?: ?[/-] ?| )"
+# What may separate the numbers of a list: a space, a slash, or a hyphen with spaces around it (a
+# bare hyphen is how phone numbers are written).
+_LS = r"(?: ?/ ?| - | )"
 _BEFORE = rf"(?<![\d.+])(?<!\d[{_SEP}])(?<!\d[{_SEP}]{{2}})(?<!\d[{_SEP}]{{3}})"
 _AFTER = rf"(?![\d.]|[{_SEP}]{{1,3}}\d)"
 # Only links to our own repo are taken out whole (their numbers are issue, PR and run ids); the

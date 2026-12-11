@@ -205,6 +205,8 @@ def test_agent_text_cannot_mention_or_mark_up() -> None:
         ("33 1234-12-10", "a phone number"),
         ("33 1210-12-12", "a phone number"),
         ("33 12.345.678", "a phone number"),
+        ("005-213-312-345-678", "a phone number"),
+        ("447-911-123-456", "a phone number"),
         ("+34 612.345.678", "a phone number"),
         ("tel 33 3123 45 12/10/2026", "a phone number"),
         ("5233-1234-5678-0000", "a phone number"),
