@@ -16,7 +16,10 @@ from tamal_contracts import API_VERSION
 ROOT = Path(__file__).resolve().parents[2]
 SERVICE_SOURCES = [ROOT / "apps/api/src", *(ROOT / "packages").glob("*/src")]
 # Read by code the API service does not run on the host, or set by Render itself.
-NOT_ON_THE_HOST = {"TAMAL_SERVER_SECRET_V"}  # a prefix: the host sets TAMAL_SERVER_SECRET_V1
+NOT_ON_THE_HOST = {
+    "TAMAL_SERVER_SECRET_V",  # a prefix: the host sets TAMAL_SERVER_SECRET_V1
+    "TAMAL_SUPABASE_SERVICE_ROLE_KEY",  # the onboarding script's (an operator's machine, TM-152)
+}
 
 
 def _blueprint() -> dict[str, Any]:

@@ -15,3 +15,7 @@ _Avoid_: Branch, store, sucursal, restaurant
 **Staff**:
 A person who works for a Tenant, with a role and access to one or more of that Tenant's Locations. A Staff never belongs to two Tenants.
 _Avoid_: User, employee, worker
+
+**Member**:
+A person with their own account (an email) who enters a Tenant with a role and access to its Locations. A Member can also be a Staff (with a PIN).
+_Avoid_: User, account

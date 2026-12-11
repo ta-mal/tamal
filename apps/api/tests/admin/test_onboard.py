@@ -6,6 +6,8 @@ compute the claims from `membership` the way the issuer will (MR-10 spec 7.5.5) 
 `authenticated`, like the pgTAP tests.
 """
 
+# ruff: noqa: E501
+
 import json
 import os
 from collections.abc import Iterator
@@ -36,7 +38,13 @@ SPEC: dict[str, Any] = {
     ],
     "users": [
         {"name": "Rosa", "phone": "+525500000001", "role": "owner", "email": "rosa@example.com"},
-        {"name": "Beto", "phone": "+525500000002", "role": "manager", "locations": ["Roma"]},
+        {
+            "name": "Beto",
+            "phone": "+525500000002",
+            "role": "manager",
+            "email": "m1@example.com",
+            "locations": ["Roma"],
+        },
         {"name": "Ana", "phone": "+525500000003", "role": "admin"},
     ],
 }
@@ -236,7 +244,7 @@ def test_a_changed_spec_updates_in_place(conn: psycopg.Connection[Any]) -> None:
     users = [
         SPEC["users"][0],
         {**SPEC["users"][1], "locations": ["Centro", "Roma"], "name": "BETO"},
-        {**SPEC["users"][2], "role": "manager", "locations": ["Centro"]},
+        {**SPEC["users"][2], "role": "manager", "email": "m2@example.com", "locations": ["Centro"]},
     ]
     locations = [{**SPEC["locations"][0], "address": "Calle 2"}, SPEC["locations"][1]]
     second = apply(conn, again(first, users=users, locations=locations))
@@ -247,6 +255,7 @@ def test_a_changed_spec_updates_in_place(conn: psycopg.Connection[Any]) -> None:
         ("user", "BETO"),
         ("membership", "BETO"),
         ("membership", "Ana"),
+        ("user", "Ana"),  # a manager needs an email (TM-152): Ana gets hers with the new role
     }
     beto = user_id(conn, "+525500000002")
     assert one(conn, "select name from public.app_user where id = %s", beto) == "BETO"
@@ -291,7 +300,14 @@ def test_a_new_restaurant_named_like_an_existing_tenant_is_refused(
         {
             "tenant": {"name": "TAQUERIA el guero", "rfc": "XYZ200101AB1"},
             "locations": [{"name": "Sucursal Nueva", "closed_days": []}],
-            "users": [{"name": "Extraño", "phone": "+525599990001", "role": "owner"}],
+            "users": [
+                {
+                    "name": "Extraño",
+                    "phone": "+525599990001",
+                    "role": "owner",
+                    "email": "m3@example.com",
+                }
+            ],
         }
     )
     with pytest.raises(OnboardingError, match="already exists"):
@@ -325,7 +341,7 @@ def test_two_tenants_with_the_same_name_need_a_pinned_id(conn: psycopg.Connectio
 def test_a_phone_of_another_tenants_user_with_another_name_is_refused(
     conn: psycopg.Connection[Any],
 ) -> None:
-    users = [{"name": "Rosa", "phone": RODRIGO_PHONE, "role": "owner"}]
+    users = [{"name": "Rosa", "phone": RODRIGO_PHONE, "role": "owner", "email": "m4@example.com"}]
     with pytest.raises(OnboardingError, match=r"\+52\*{6}5001 already belongs to"):
         apply(conn, make(users=users))
     assert one(conn, "select name from public.app_user where phone_e164 = %s", RODRIGO_PHONE) == (
@@ -340,7 +356,13 @@ def test_a_member_of_another_tenant_is_refused(
     """An account belongs to one tenant (TM-148), with or without existing_user. Also covers
     skeptic probe h2.yaml: a typo that hits another 'Rodrigo' must not go through."""
     users = [
-        {"name": "Rodrigo", "phone": RODRIGO_PHONE, "role": "owner", "existing_user": existing}
+        {
+            "name": "Rodrigo",
+            "phone": RODRIGO_PHONE,
+            "role": "owner",
+            "email": "m5@example.com",
+            "existing_user": existing,
+        }
     ]
     with pytest.raises(OnboardingError, match="belongs to one tenant"):
         apply(conn, make(users=users))
@@ -352,13 +374,21 @@ def test_a_phone_with_another_name_is_refused_even_without_another_tenant(
     conn.execute(
         "insert into public.app_user (name, phone_e164) values ('Huérfano', '+525599990002')"
     )
-    users = [{"name": "Rosa", "phone": "+525599990002", "role": "owner"}]
+    users = [{"name": "Rosa", "phone": "+525599990002", "role": "owner", "email": "m6@example.com"}]
     with pytest.raises(OnboardingError, match="already belongs to"):
         apply(conn, make(users=users))
 
 
 def test_existing_user_for_an_unknown_phone_is_refused(conn: psycopg.Connection[Any]) -> None:
-    users = [{"name": "Rosa", "phone": "+525599990003", "role": "owner", "existing_user": True}]
+    users = [
+        {
+            "name": "Rosa",
+            "phone": "+525599990003",
+            "role": "owner",
+            "email": "m7@example.com",
+            "existing_user": True,
+        }
+    ]
     with pytest.raises(OnboardingError, match="no user has"):
         apply(conn, make(users=users))
 
@@ -372,7 +402,9 @@ def test_a_location_of_another_tenant_cannot_be_pinned(conn: psycopg.Connection[
 
 def test_a_mexican_phone_with_the_old_1_finds_the_same_user(conn: psycopg.Connection[Any]) -> None:
     """Skeptic probe m1.yaml: +52 1 55... is Rodrigo, not a second app_user."""
-    users = [{"name": "Pepe", "phone": "+52 1 55 1234 5001", "role": "owner"}]
+    users = [
+        {"name": "Pepe", "phone": "+52 1 55 1234 5001", "role": "owner", "email": "m8@example.com"}
+    ]
     with pytest.raises(OnboardingError, match="already belongs to 'Rodrigo'"):
         apply(conn, make(users=users))
 
@@ -389,7 +421,14 @@ def test_two_spec_locations_resolving_to_one_row_are_refused(
                 {"name": "Centro"},
                 {"name": "Polanco"},
             ],
-            "users": [{"name": "Rodrigo", "phone": RODRIGO_PHONE, "role": "owner"}],
+            "users": [
+                {
+                    "name": "Rodrigo",
+                    "phone": RODRIGO_PHONE,
+                    "role": "owner",
+                    "email": "m9@example.com",
+                }
+            ],
         }
     )
     with pytest.raises(OnboardingError, match="same location"):
@@ -408,7 +447,14 @@ def test_leaving_the_timezone_out_keeps_the_stored_one(conn: psycopg.Connection[
                 {"name": "Polanco"},
                 {"name": "Nueva", "closed_days": []},
             ],
-            "users": [{"name": "Rodrigo", "phone": RODRIGO_PHONE, "role": "owner"}],
+            "users": [
+                {
+                    "name": "Rodrigo",
+                    "phone": RODRIGO_PHONE,
+                    "role": "owner",
+                    "email": "m10@example.com",
+                }
+            ],
         }
     )
     apply(conn, spec)
@@ -493,7 +539,8 @@ def test_the_audit_says_an_email_changed_without_the_email(conn: psycopg.Connect
         (first.tenant_id,),
     ).fetchall()
     assert not any("example.com" in (b or "") + a for b, a, _ in rows), rows
-    assert [r[2] for r in rows if r[2]] == ["true", "true"], "Rosa created with one, then changed"
+    flagged = [r[2] for r in rows if r[2]]
+    assert flagged == ["true"] * 3, "Rosa created with one then changed, Beto created with one"
 
 
 def test_onboarding_el_guero_again_changes_nothing_but_adds_sources_and_identities(
@@ -505,10 +552,10 @@ def test_onboarding_el_guero_again_changes_nothing_but_adds_sources_and_identiti
             "tenant": {"id": str(EL_GUERO), "name": "Taquería El Güero"},
             "locations": [{"name": "Centro"}, {"name": "Polanco"}],
             "users": [
-                {"name": "Rodrigo", "phone": RODRIGO_PHONE, "role": "owner"},
-                {"name": "Lupita", "phone": "+525512345002", "role": "manager",
+                {"name": "Rodrigo", "phone": RODRIGO_PHONE, "role": "owner", "email": "m11@example.com"},
+                {"name": "Lupita", "phone": "+525512345002", "role": "manager", "email": "m12@example.com",
                  "locations": ["Centro"]},
-                {"name": "Iván", "phone": "+525512345003", "role": "manager",
+                {"name": "Iván", "phone": "+525512345003", "role": "manager", "email": "m13@example.com",
                  "locations": ["Polanco"]},
             ],
         }
@@ -516,7 +563,8 @@ def test_onboarding_el_guero_again_changes_nothing_but_adds_sources_and_identiti
     s = apply(conn, el_guero)
     assert s.tenant_id == EL_GUERO
     changed = {(c.entity, c.action) for c in s.changes if c.action != "unchanged"}
-    assert changed == {("whatsapp", "created"), ("source", "created")}, (
+    # The seed's members have no email; an owner and a manager now need one (TM-152).
+    assert changed == {("whatsapp", "created"), ("source", "created"), ("user", "updated")}, (
         "the seed has no manual sources"
     )
 
@@ -575,7 +623,19 @@ def test_the_cli_reports_a_refusal_without_a_traceback(
 ) -> None:
     path = tmp_path / "spec.json"
     path.write_text(
-        json.dumps({**SPEC, "users": [{"name": "X", "phone": RODRIGO_PHONE, "role": "owner"}]})
+        json.dumps(
+            {
+                **SPEC,
+                "users": [
+                    {
+                        "name": "X",
+                        "phone": RODRIGO_PHONE,
+                        "role": "owner",
+                        "email": "m14@example.com",
+                    }
+                ],
+            }
+        )
     )
     assert cli.main([str(path), "--dry-run", "--operator", OPERATOR]) == 1
     err = capsys.readouterr().err
