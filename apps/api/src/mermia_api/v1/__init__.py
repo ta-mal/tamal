@@ -8,6 +8,7 @@ from . import (
     core,
     device_admin,
     devices,
+    floor,
     menu,
     menu_categories,
     menu_modifier_groups,
@@ -36,3 +37,4 @@ router.include_router(menu.router)  # #462 the marks, #463 the menu item writes
 router.include_router(menu_reads.router)  # #463: the back office reads menu items
 router.include_router(menu_categories.router)  # TM-154: menu categories
 router.include_router(menu_modifier_groups.router)  # TM-155: modifier groups
+router.include_router(floor.router)  # TM-156: floor areas, tables and prep stations
