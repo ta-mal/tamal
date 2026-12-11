@@ -245,7 +245,8 @@ def test_the_rules_of_a_group_and_its_ingredients_are_422(g: Groups) -> None:
         (theirs_group, g.tenant2),
     )
     a.execute(
-        "insert into public.modifier_option (id, tenant_id, group_id, name) values (%s, %s, %s, 'Ajena')",
+        "insert into public.modifier_option (id, tenant_id, group_id, name)"
+        " values (%s, %s, %s, 'Ajena')",
         (theirs_option, g.tenant2, theirs_group),
     )
     a.execute("set session_replication_role = origin")
