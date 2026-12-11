@@ -2,15 +2,16 @@
 when two people act at the same moment. Proven on two real connections (the MR-63 way,
 costing/test_recipe_structure_concurrency.py): pgTAP runs in one transaction and cannot show a wait.
 
-Each test holds A's write open, starts B on another connection, waits until B is visibly blocked on a
-lock (`pg_locks`, B's own pid), then commits A. There is no sleep-based race: without the locks B
+Each test holds A's write open, starts B on another connection, waits until B is visibly blocked on
+a lock (`pg_locks`, B's own pid), then commits A. There is no sleep-based race: without the locks B
 never waits (or waits only for the foreign key and then stores its write), and the test fails.
 
 - An item is created into a category, then the category is archived with `PATCH is_active=false`:
   the archive waits for the item and is refused (23001, the route's 409). Before #554 it took
   `for no key update`, which does not wait for the item's foreign-key lock.
 - A category or a group is being archived (PATCH or DELETE), then an item joins it: the item write
-  waits for the archive and is refused (22023, the route's 422), as when the archive committed first.
+  waits for the archive and is refused (22023, the route's 422), as when the archive committed
+  first.
   Before #554 the item write read the flag without a lock and stored an active item under it.
 
 Commits a throwaway category, group and items in the seed's restaurant and removes them at the end.
@@ -63,7 +64,8 @@ class Scratch:
                 (self.group, TENANT, f"Prueba #554 {self.group}"),
             )
             a.execute(
-                """insert into public.menu_item (id, tenant_id, location_id, name, category_id, kind)
+                """insert into public.menu_item
+                     (id, tenant_id, location_id, name, category_id, kind)
                    values (%s, %s, %s, %s, %s, 'dish')""",
                 (self.item, TENANT, CENTRO, f"Prueba #554 {self.item}", self.category),
             )
@@ -208,7 +210,8 @@ def active_items_under_archived_category(url: str, s: Scratch) -> int:
             one(
                 c,
                 """select count(*) from public.menu_item i
-                   join public.menu_category mc on mc.tenant_id = i.tenant_id and mc.id = i.category_id
+                   join public.menu_category mc
+                     on mc.tenant_id = i.tenant_id and mc.id = i.category_id
                    where mc.id = %s and not mc.is_active and i.is_active""",
                 (s.category,),
             )
@@ -234,9 +237,16 @@ def is_active(url: str, table: str, row_id: UUID) -> bool:
         return bool(one(c, f"select is_active from public.{table} where id = %s", (row_id,)))
 
 
+def archive_scratch_item(url: str, s: Scratch) -> None:
+    """The scratch item is the category's only active item: archived, the category is unused."""
+    with psycopg.connect(url) as c:
+        c.execute("update public.menu_item set is_active = false where id = %s", (s.item,))
+
+
 def test_a_patch_archive_waits_for_an_item_created_into_the_category_and_is_refused(
     db_url: str, scratch: Scratch
 ) -> None:
+    archive_scratch_item(db_url, scratch)  # so only A's new item keeps the category in use
     item, err = b_behind_a(
         db_url, create_item(scratch), archive(ARCHIVE_CATEGORY["patch"], scratch.category)
     )
@@ -250,9 +260,7 @@ def test_a_patch_archive_waits_for_an_item_created_into_the_category_and_is_refu
 def test_an_item_created_into_a_category_being_archived_waits_and_is_refused(
     db_url: str, scratch: Scratch, how: str
 ) -> None:
-    # The scratch item is the category's only active item: archive it first so the archive can go.
-    with psycopg.connect(db_url) as c:
-        c.execute("update public.menu_item set is_active = false where id = %s", (scratch.item,))
+    archive_scratch_item(db_url, scratch)  # so the category is free to archive
     archived, err = b_behind_a(
         db_url, archive(ARCHIVE_CATEGORY[how], scratch.category), create_item(scratch)
     )
