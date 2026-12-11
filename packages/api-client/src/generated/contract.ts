@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.26.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.27.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.26.0';
+export const API_VERSION = '0.27.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -63,7 +63,7 @@ export const OPERATION_ACCESS = {
   getArea: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   getCaptureUsage: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
   getCount: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
-  getCountVariance: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
+  getCountVariance: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   getCutover: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   getDashboard: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getDishCost: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
@@ -88,7 +88,7 @@ export const OPERATION_ACCESS = {
   getPosShiftReport: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPosSnapshot: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPurchase: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
-  getRecipe: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
+  getRecipe: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   getRecurringExpense: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getReorderSuggestions: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
   getSalesReport: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
@@ -118,14 +118,14 @@ export const OPERATION_ACCESS = {
   listPayrollEntries: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   listProductionBatches: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   listPurchases: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
-  listRecipes: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
+  listRecipes: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   listRecurringExpenses: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   listSalesReview: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   listShifts: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   listStaff: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
   listStations: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   listStock: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
-  listStockMovements: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
+  listStockMovements: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   listStorageAreas: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   listStrayPayments: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: false },
   listSuppliers: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },

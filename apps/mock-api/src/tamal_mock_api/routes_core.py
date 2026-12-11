@@ -60,7 +60,11 @@ def get_health() -> i.Health:
 def get_me(auth: UserAuth) -> i.Me:
     """The app builds its navigation from `permissions`. Mock: send `Authorization: Bearer
     mock-waiter` (or any other role) to see the app as that role; the default is the owner."""
-    token = auth.credentials if auth else ""
+    return me_of(auth.credentials if auth else "")
+
+
+def me_of(token: str) -> i.Me:
+    """The session behind a user token: a PIN session, a `mock-<role>` login, else the owner."""
     pin_session = DEVICES.me(token)
     if pin_session is not None:
         return pin_session
@@ -348,6 +352,7 @@ def _options(inputs: list[c.ModifierOptionInput]) -> list[c.ModifierOption]:
 def list_modifier_groups(
     include_inactive: bool = False, limit: Limit = 100, cursor: CursorParam = None
 ) -> Page[c.ModifierGroup]:
+    # TODO: #569 ingredient_effects are [] for a caller without costing.read, as the real API
     return page(demo.MODIFIER_GROUPS, limit, cursor)
 
 
@@ -378,6 +383,7 @@ def create_modifier_group(
     **perm(P.catalog_read),
 )
 def get_modifier_group(id: UUID) -> c.ModifierGroup:
+    # TODO: #569 ingredient_effects are [] for a caller without costing.read, as the real API
     return find(demo.MODIFIER_GROUPS, id, "modifier group")
 
 
