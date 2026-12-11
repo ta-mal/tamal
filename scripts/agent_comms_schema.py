@@ -1,4 +1,4 @@
-"""The #decisions message schema (CRONJOBS.md): build a message to post, and show one read.
+"""The #agentes message schema (CRONJOBS.md): build a message to post, and show one read.
 
 Used by scripts/agent_comms.py. Standard library only.
 """
@@ -26,6 +26,7 @@ SELECTORS = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 # Blank-looking characters outside those categories: Hangul fillers, grapheme joiner, blank braille.
 BLANKS = frozenset(map(chr, (0x3164, 0x115F, 0x1160, 0xFFA0, 0x034F, 0x2800)))
 
+CHANNEL_RE = re.compile(r"^[CG][A-Z0-9]{6,}$")
 TS_RE = re.compile(r"^\d{9,11}\.\d{6}$")
 USER_ID_RE = re.compile(r"^[UW][A-Z0-9]{6,}$")
 TICKET_RE = re.compile(r"^(TM-\d+|none)$")
@@ -160,6 +161,17 @@ def _check(msg: Message, side: str) -> None:
         )
 
 
+def scan(text: str) -> None:
+    """Refuses text with a secret or personal data in it; the error never echoes the match."""
+    numbers = NOT_PERSONAL.sub(" ", text)
+    for kind, pattern in SECRETS:
+        if pattern.search(text):
+            raise CommsError(f"the message contains what looks like {kind}; take it out")
+    for kind, pattern in PERSONAL:
+        if pattern.search(numbers):
+            raise CommsError(f"the message contains what looks like {kind}; take it out")
+
+
 def render(msg: Message, side: str, humans: Mapping[str, str]) -> str:
     """The text to post, after checking the schema. Raises CommsError."""
     _check(msg, side)
@@ -175,13 +187,7 @@ def render(msg: Message, side: str, humans: Mapping[str, str]) -> str:
             f"Links: {' '.join(msg.links)}",
         ]
     )
-    numbers = NOT_PERSONAL.sub(" ", text)
-    for kind, pattern in SECRETS:
-        if pattern.search(text):
-            raise CommsError(f"the message contains what looks like {kind}; take it out")
-    for kind, pattern in PERSONAL:
-        if pattern.search(numbers):
-            raise CommsError(f"the message contains what looks like {kind}; take it out")
+    scan(text)
     text = escape(text)
     human = (msg.to or "").removeprefix("@human:")
     if human in humans:

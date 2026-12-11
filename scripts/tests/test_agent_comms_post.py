@@ -242,7 +242,7 @@ def test_unset_side_or_channel_is_off() -> None:
     code, out = run(["poll"], environ=env(TAMAL_AGENT_SIDE=""))
     assert (code, out.count("\n")) == (0, 1)
     assert "TAMAL_AGENT_SIDE" in out
-    code, out = run(["poll"], environ=env(TAMAL_SLACK_DECISIONS_CHANNEL="#decisions"))
+    code, out = run(["poll"], environ=env(TAMAL_SLACK_AGENTS_CHANNEL="#agentes"))
     assert code == 0
     assert "channel id" in out
 

@@ -24,7 +24,7 @@ def ts(age_s: int) -> str:
 def env(**extra: str) -> dict[str, str]:
     base = {
         "TAMAL_SLACK_BOT_TOKEN": TOKEN,
-        "TAMAL_SLACK_DECISIONS_CHANNEL": CHANNEL,
+        "TAMAL_SLACK_AGENTS_CHANNEL": CHANNEL,
         "TAMAL_AGENT_SIDE": "ermo",
         "TAMAL_SLACK_AGENT_BOTS": f"ermo={ERMO_BOT},arturo={ARTURO_BOT}",
         "TAMAL_SLACK_HUMAN_IDS": f"ermo={ERMO},arturo={ARTURO}",
