@@ -56,7 +56,7 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
   - Accepted: `ProductionBatch.expected_qty` (what the sub-recipe says a batch yields) stays visible to the kitchen, as in the database (`production_batch` is `inventory.read`): the kitchen cooks the batch.
   - The writes answer costs as before because every role with `inventory.write` holds `costing.read` (a test pins it).
   - The mock answers the same nulls for `mock-kitchen`, `mock-cashier`, `mock-waiter` and their PIN sessions; like most of its routes, it does not refuse the `costing.read` routes.
-  - Left for #569: the mock's modifier groups still give `ingredient_effects` (recipe quantities) to a role without `costing.read`; the real API already sends `[]`.
+  - Left for #569 (done in contract v0.27.1, TM-569: the mock's modifier groups send `ingredient_effects` as `[]` to a role without `costing.read`, as the real API does; text-only contract change; the POS snapshot stays with the open question of 2026-12-07 above).
 - Links: issue #564, PR #568, PR #565, issue #562, `docs/tamal/03-api-contract.md` section 3 "Inventory", `apps/mock-api/src/tamal_mock_api/costs.py`, `apps/mock-api/tests/test_mock_costing_read.py`.
 
 ### 2026-12-10 · Local Supabase and CI sign user tokens with an ES256 key, Supabase's way
