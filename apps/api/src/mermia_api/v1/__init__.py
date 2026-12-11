@@ -10,6 +10,7 @@ from . import (
     devices,
     menu,
     menu_categories,
+    menu_modifier_groups,
     menu_reads,
     orders_shifts,
     pos_config,
@@ -34,3 +35,4 @@ router.include_router(sales_review.router)  # #312: held sales and the Tamal sta
 router.include_router(menu.router)  # #462 the marks, #463 the menu item writes
 router.include_router(menu_reads.router)  # #463: the back office reads menu items
 router.include_router(menu_categories.router)  # TM-154: menu categories
+router.include_router(menu_modifier_groups.router)  # TM-155: modifier groups

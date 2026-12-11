@@ -21,7 +21,13 @@ from tamal_contracts import catalog as c
 CONTRACT = Path(__file__).parents[4] / "packages/api-contracts/openapi/tamal.v1.json"
 ITEMS, ITEM = "/v1/menu/items", "/v1/menu/items/{id}"
 CATEGORIES, CATEGORY = "/v1/menu/categories", "/v1/menu/categories/{id}"
+GROUPS, GROUP = "/v1/menu/modifier-groups", "/v1/menu/modifier-groups/{id}"
 OPERATIONS = [
+    (GROUPS, "get", "200", "catalog.read"),
+    (GROUPS, "post", "201", "catalog.write"),
+    (GROUP, "get", "200", "catalog.read"),
+    (GROUP, "patch", "200", "catalog.write"),
+    (GROUP, "delete", "204", "catalog.write"),
     (CATEGORIES, "get", "200", "catalog.read"),
     (CATEGORIES, "post", "201", "catalog.write"),
     (CATEGORY, "get", "200", "catalog.read"),
@@ -58,6 +64,11 @@ def client() -> Iterator[TestClient]:
         ("get", CATEGORY),
         ("patch", CATEGORY),
         ("delete", CATEGORY),
+        ("get", GROUPS),
+        ("post", GROUPS),
+        ("get", GROUP),
+        ("patch", GROUP),
+        ("delete", GROUP),
     ],
 )
 def test_it_needs_an_account(client: TestClient, method: str, path: str) -> None:
@@ -102,3 +113,12 @@ def test_a_null_on_a_field_that_needs_a_value_is_refused(field: str) -> None:
 @pytest.mark.parametrize("field", ["short_name", "sku", "station_id", "tax_rate"])
 def test_a_null_clears_the_fields_that_may_be_empty(field: str) -> None:
     menu._null_fields(c.MenuItemUpdate.model_validate({field: None, "location_id": None}))
+
+
+def test_every_role_that_writes_the_catalog_may_read_costing() -> None:
+    """A modifier group PATCH rewrites an option's effects, which only `costing.read` sees."""
+    from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission
+
+    for role, perms in ROLE_PERMISSIONS.items():
+        if Permission.catalog_write in perms:
+            assert Permission.costing_read in perms, role

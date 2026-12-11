@@ -105,6 +105,16 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/v1/locations"): {"name": "Prueba", "timezone": "Not/AZone"},
     # A parent that does not exist: a holder gets 422 and writes nothing.
     ("POST", "/v1/menu/categories"): {"name": "Postres", "parent_id": str(uuid4())},
+    # An ingredient that does not exist: a holder gets 422 and writes nothing.
+    ("POST", "/v1/menu/modifier-groups"): {
+        "name": "Extras",
+        "options": [
+            {
+                "name": "Queso",
+                "ingredient_effects": [{"ingredient_id": str(uuid4()), "qty_delta": "1"}],
+            }
+        ],
+    },
     ("POST", "/v1/menu/items"): {"name": "Taco", "category_id": str(uuid4()), "price": 2500},
 }
 
