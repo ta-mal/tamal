@@ -43,6 +43,7 @@ def test_a_push_never_waits_past_its_limit_while_the_job_heals_a_large_day(
     # real 8 s cap (`transaction_timeout`) for one of them and the server ends the connection
     # (CI, 2026-12-11). The setup is not under test: no cap for it. The test below is about the
     # job's lock holds, which it measures itself.
+    # TODO: #575 the two wall-clock assertions at the end; the same cap in test_cutover_batches_db
     monkeypatch.setattr(push_apply, "PUSH_TIMEOUT", "0")
     sick = refused(rig, monkeypatch, DAY)  # lists the day; the job re-projects all its orders
     tablet, cashier = rig.device(), rig.person("cashier")
