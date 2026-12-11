@@ -420,7 +420,6 @@ def _after() -> Tables:
             "unit": w.unit,
             "reason_code": w.reason_code,
             "note": w.note,
-            "value": w.value,
             "occurred_at": _iso(w.occurred_at),
             "business_date": _iso(w.business_date),
             "created_by": str(w.created_by) if w.created_by else None,
@@ -428,6 +427,18 @@ def _after() -> Tables:
             "order_line_id": str(void_line) if w.source.value == "void" else None,
         }
         for w in d.WASTE
+    ]
+    # TM-562: what waste and production cost is costing data, apart from the quantities
+    out["waste_entry_cost"] = [
+        {
+            "id": t.pos_id(f"waste_cost:{w.id}"),
+            "tenant_id": tenant,
+            "location_id": loc,
+            "waste_entry_id": str(w.id),
+            "value": w.value,
+        }
+        for w in d.WASTE
+        if w.value is not None
     ]
     b = d.PRODUCTION
     out["production_batch"] = [
@@ -439,10 +450,20 @@ def _after() -> Tables:
             "ingredient_id": str(b.ingredient_id),
             "produced_qty": _num(b.produced_qty),
             "expected_qty": _num(b.expected_qty),
-            "unit_cost": _num(b.unit_cost),
             "produced_at": _iso(b.produced_at),
             "created_by": str(b.created_by),
         }
+    ]
+    out["production_batch_cost"] = [
+        {
+            "id": t.pos_id(f"production_cost:{b.id}"),
+            "tenant_id": tenant,
+            "location_id": loc,
+            "production_batch_id": str(b.id),
+            "unit_cost": _num(b.unit_cost),
+        }
+        for b in [d.PRODUCTION]
+        if b.unit_cost is not None
     ]
     count = d.count()
     out["stock_count"] = [

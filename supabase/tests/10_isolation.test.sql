@@ -229,7 +229,7 @@ select is((select count(*) from result where expected is distinct from actual), 
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
           'the matrix covers every table and every scenario');
-select is((select count(*) from cls), 86::bigint, 'the matrix has all 86 tables');
+select is((select count(*) from cls), 88::bigint, 'the matrix has all 88 tables');
 select is((select count(*) from scenario), 121::bigint,
           'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
 select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),
@@ -240,13 +240,15 @@ select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls wher
           'payroll_entry=finance.read,pending_change=reports.read,'
           'pos_cash_movement=reports.read,pos_check=reports.read,pos_device=devices.manage,pos_order=reports.read,'
           'pos_order_event=reports.read,pos_order_line=reports.read,pos_payment=reports.read,pos_shift=reports.read,'
-          'price_suggestion=costing.read,production_batch=inventory.read,purchase_doc=purchasing.read,'
+          'price_suggestion=costing.read,production_batch=inventory.read,production_batch_cost=costing.read,'
+          'purchase_doc=purchasing.read,'
           'purchase_line=purchasing.read,recipe=costing.read,recipe_line=costing.read,recurring_expense=finance.read,'
           'sale_line=reports.read,sale_ticket=reports.read,source=reports.read,stock_count=inventory.read,'
           'stock_count_expected=inventory.write,stock_count_line=inventory.read,stock_level=inventory.read,'
-          'stock_movement=inventory.read,storage_area=inventory.read,supplier=purchasing.read,'
-          'unit_conversion=inventory.read,waste_entry=inventory.read',
-          'the tables that check a permission: the POS orders, shifts, cash and devices, main''s sales, costs, purchases, alerts, imports, pending changes and audit log, and the ERP''s stock, counts, waste, production and finance');
+          'stock_movement=costing.read,storage_area=inventory.read,supplier=purchasing.read,'
+          'unit_conversion=inventory.read,waste_entry=inventory.read,waste_entry_cost=costing.read',
+          'the tables that check a permission: the POS orders, shifts, cash and devices, main''s sales, costs, purchases, alerts, imports, pending changes and audit log, and the ERP''s stock, counts, waste, production and finance; '
+          'the stock ledger and what waste and production cost are costing data (TM-562)');
 select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null and cls not in ('X')),
           'dining_area,dining_table,expense_category,import_issue,location,menu_category,menu_item,menu_item_location,'
           'menu_item_modifier_group,menu_item_price,modifier_group,modifier_link,modifier_option,'
@@ -257,7 +259,8 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 -- alerts (4 roles by account, 3 by PIN, 2 with a session that does not say), 10 for inventory.read
 -- (kitchen as well), 3 for devices.manage (by account only). Readable claim shapes: 3 for a class
 -- L or LP table (A all, A centro, B all), 6 for class T (every shape with a valid tenant), 2 for F.
---   L/LP reports, costing, alerts: 15 + 1 + 2 + 1 tables, 9 pairs, 3 shapes   = 513
+--   L/LP reports, costing, alerts: 15 + 1 + 5 + 1 tables, 9 pairs, 3 shapes   = 594
+--     (TM-562: stock_movement, waste_entry_cost and production_batch_cost are L costing tables)
 --   L devices.manage: 1 table, 3 pairs, 3 shapes                             =   9
 --   T purchasing, costing: 4 + 4 tables, 9 pairs, 6 shapes                   = 432
 --     (TM-555: modifier_option_effect is the fourth costing table)
@@ -265,12 +268,13 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 --   F reports.read: 2 tables, 9 pairs, 2 shapes                              =  36
 -- TM-122: 7 pairs hold inventory.write (owner, admin, manager by account; owner, manager by PIN;
 -- 2 with a session that does not say), 2 hold finance.read (owner, admin, by account only):
---   L inventory.read: 8 tables, 10 pairs, 3 shapes                           = 240
+--   L inventory.read: 7 tables, 10 pairs, 3 shapes                           = 210
+--     (TM-562: stock_movement left for costing.read)
 --   L inventory.write: 1 table, 7 pairs, 3 shapes                            =  21
 --   L finance.read: 3 tables, 2 pairs, 3 shapes                              =  18
-select is((select count(*) from result where perm is not null and expected <> '0'), 1389::bigint,
+select is((select count(*) from result where perm is not null and expected <> '0'), 1440::bigint,
           'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), 1389::bigint,
+select is((select count(*) from result where perm is not null and actual <> '0'), 1440::bigint,
           'and in no other combination of claims, role and session');
 select is((select count(*) from result r join cls c on c.tbl = r.tbl
            where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')
