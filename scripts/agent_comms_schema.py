@@ -40,9 +40,9 @@ HEADER_RE = re.compile(
 # Dates, times, Slack ts and URLs are taken out before the number checks below.
 # The number exemptions below never touch digits that could belong to a phone number: nothing
 # digit-like (one or two separators, a "+", a ".") before them, and for lists nothing after.
-# Accepted refusals (process.md, "Agent comms: leftovers of the #563 reviews"): a number next to
-# a date, lists of numbers joined by "/" or " - ", other own-repo link shapes, "PRs 520 521 522
-# 523": agents write "#520, #521". Refusing too much is the safe side here.
+# Accepted refusals and gaps (process.md, "Agent comms: leftovers of the #563 reviews"): refused
+# are a number next to a date, other own-repo link shapes and "PRs 520 521 522 523" (agents write
+# "#520, #521"); lists of 3-digit numbers joined by "/" or " - " are a known gap.
 # Separators a phone number is written with: space, brackets, dot, slash and the dashes.
 _SEP = (
     r"\s().\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}\N{EM DASH}"

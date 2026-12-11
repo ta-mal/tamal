@@ -50,17 +50,19 @@ def test_post_still_lets_ordinary_text_through(text: str) -> None:
 
 
 def _seconds(text: str) -> float:
-    start = time.perf_counter()
-    scan(text)
-    return time.perf_counter() - start
+    """The best of three runs, so one pause of the machine does not decide the test."""
+    best = float("inf")
+    for _ in range(3):
+        start = time.perf_counter()
+        scan(text)
+        best = min(best, time.perf_counter() - start)
+    return best
 
 
 def test_a_long_input_is_scanned_in_linear_time() -> None:
-    small, large = "a" * 5_000, "a" * 50_000
-    _seconds(small)  # warm the regex cache
-    base = max(_seconds(small), 1e-4)
+    base = max(_seconds("a" * 5_000), 1e-4)
     # 10x the input: linear is about 10x; the old email pattern was about 100x
-    assert _seconds(large) < base * 40
+    assert _seconds("a" * 50_000) < base * 40
 
 
 def test_scan_still_refuses_an_email_inside_long_text() -> None:

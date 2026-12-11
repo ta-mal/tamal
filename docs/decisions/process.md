@@ -45,7 +45,8 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Why: the reviews of #563 left six minor refusals and gaps in `scripts/agent_comms_schema.py`.
 - What it means:
   - Fixed: camelCase tokens (`"accessToken": "..."`), `Bearer <16+ characters>`, `token: <20+ characters with a digit>` outside JSON, fullwidth hyphen and fraction slash as phone separators, a Slack-ts-shaped phone number (a ts only counts when it starts 15 to 19), URL-encoded digits, and the email pattern (linear, was quadratic). `2026-12-10–12` (en-dash day range) passes.
-  - Accepted refusals, unchanged: a number right before or after a date; lists of numbers joined by `/` or ` - ` that pass (`447 - 911 - 123 - 456`, `005/213/312/345/678`) and the split-number hole in the version exemption; own-repo links of other shapes and links to other sites with long ids; `PRs 520 521 522 523` (write `#520, #521`). Each is the safe side (a refusal costs a rewrite, a gap leaks a number), and widening an exemption would let real numbers through.
+  - Accepted refusals, unchanged (a refusal costs a rewrite): a number right before or after a date; own-repo links of other shapes and links to other sites with long ids; `PRs 520 521 522 523` (write `#520, #521`); the token and bearer checks also refuse ordinary words that look like a value (`token: TM-566-comms-leftovers`).
+  - Accepted gaps, unchanged (known leaks, not refusals): lists of 3-digit numbers joined by `/` or ` - ` (`447 - 911 - 123 - 456`, `005/213/312/345/678`) pass, and the version exemption can hide a split number; an unquoted camelCase key (`accessToken: ...`), double-encoded digits and a URL-encoded card number are not caught. Widening the checks would refuse too much ordinary text.
 - Links: #566, #563, #545, `scripts/agent_comms_schema.py`, `scripts/tests/test_agent_comms_scan.py`.
 
 ### 2026-12-11 · Agent comms: the phone, card and token checks catch more (TM-545, proposed, recommended default)
