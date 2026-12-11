@@ -41,7 +41,11 @@ begin
 end
 $$;
 
--- 23001: active items or active subcategories still use the category.
+-- 23001: active items or active subcategories still use the category. Items of kind 'modifier' (an
+-- import's extras) do not count: they are not menu items to the API or the devices.
+-- shortcut: an item created into the category after this archive committed is not refused
+-- (app.menu_check_refs is stable and takes no lock), so it can sit in an archived category; close it
+-- by locking the category there when it matters.
 create function app.menu_check_category_unused(p_tenant uuid, p_id uuid) returns void
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -89,6 +93,7 @@ declare
   kept jsonb := jsonb_strip_nulls(p_values);
 begin
   w := app.menu_writer();
+  perform pg_advisory_xact_lock(hashtextextended('menu_category_tree:' || w.tenant_id::text, 0));
   if not app.menu_covers_all(w.tenant_id, w.all_locations, w.location_ids) then
     raise exception 'a category every location shares needs a scope over every location' using errcode = '42501';
   end if;
@@ -137,6 +142,10 @@ begin
       raise exception 'field % is not changed here', key using errcode = '22023', detail = key;
     end if;
   end loop;
+  -- one writer at a time changes the tree (two crossed moves could make a loop)
+  if p_changes ?| array['parent_id', 'is_active'] then
+  perform pg_advisory_xact_lock(hashtextextended('menu_category_tree:' || w.tenant_id::text, 0));
+  end if;
   cat := app.menu_category_for_write(w.tenant_id, w.all_locations, w.location_ids, p_id);
   version := cat.version;
   if p_version is not null and p_version <> cat.version then
@@ -201,7 +210,10 @@ declare
   cat public.menu_category;
 begin
   w := app.menu_writer();
+  perform pg_advisory_xact_lock(hashtextextended('menu_category_tree:' || w.tenant_id::text, 0));
   cat := app.menu_category_for_write(w.tenant_id, w.all_locations, w.location_ids, p_id);
+  -- for update (not no key update): an item inserted into it before now makes this wait
+  perform 1 from public.menu_category c where c.tenant_id = w.tenant_id and c.id = p_id for update;
   changed := cat.is_active;
   if not changed then
     return;

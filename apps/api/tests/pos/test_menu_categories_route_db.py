@@ -33,6 +33,7 @@ class Cats:
     def __init__(self, m: Menu) -> None:
         self.m = m
         self.made: list[UUID] = []
+        self.users: list[UUID] = [OWNER, MANAGER]
         self.other_tenant = uuid4()
         self.theirs = uuid4()
         a = m.qr.admin
@@ -51,7 +52,9 @@ class Cats:
         headers = {"Idempotency-Key": key} if key else {}
         answer = self.m.qr.api.post(URL, json=body, headers={**self.m.qr.bearer(user), **headers})
         if answer.status_code == 201:
-            self.made.append(UUID(answer.json()["id"]))
+            made = UUID(answer.json()["id"])
+            if made not in self.made:  # a replayed key answers 201 with the same id
+                self.made.append(made)
         return answer
 
     def made_ok(self, name: str, **extra: Any) -> UUID:
@@ -77,6 +80,7 @@ class Cats:
         a = self.m.qr.admin
         ids = [*self.made, self.theirs]
         a.execute("set session_replication_role = replica")
+        a.execute("delete from public.api_idempotency_key where user_id = any(%s)", (self.users,))
         a.execute("delete from public.audit_log where entity_id = any(%s)", (ids,))
         a.execute("delete from public.sync_change where entity_id = any(%s)", (ids,))
         a.execute("delete from public.menu_category where id = any(%s)", (ids,))
@@ -96,7 +100,7 @@ def cats(m: Menu) -> Iterator[Cats]:
     try:
         yield made
     finally:
-        made.cleanup()  # before the rig removes its items: the categories hang on nothing else
+        made.cleanup()  # FKs are off in cleanup (replica mode), so the order against the rig's items is free
 
 
 def test_the_owner_adds_postres_and_a_subcategory_and_the_devices_get_them(cats: Cats) -> None:
@@ -116,8 +120,7 @@ def test_the_owner_adds_postres_and_a_subcategory_and_the_devices_get_them(cats:
     assert cats.held(UUID(got["id"])) and cats.held(child), "in the next pull"
     pulls = m.qr.one("select count(*) from public.sync_change where entity_id = %s", (got["id"],))
     assert pulls >= 1, "the cursor moved"
-    listed = m.call("GET", f"{URL}?limit=200", OWNER).json()["items"]
-    assert {got["id"], str(child)} <= {x["id"] for x in listed}
+    assert m.call("GET", f"{URL}/{child}", OWNER).json()["parent_id"] == got["id"]
     assert m.call("GET", f"{URL}/{got['id']}", MANAGER).json() == got, "every role reads"
 
 
@@ -185,8 +188,14 @@ def test_archiving_a_category_in_use_is_409_and_an_empty_one_leaves_the_snapshot
     assert not cats.held(parent)
 
     def ids(query: str) -> set[str]:
-        got = m.call("GET", f"{URL}?limit=200{query}", OWNER).json()["items"]
-        return {x["id"] for x in got}
+        found: set[str] = set()
+        cursor = ""
+        while True:
+            body = m.call("GET", f"{URL}?limit=200{query}{cursor}", OWNER).json()
+            found |= {x["id"] for x in body["items"]}
+            if body["next_cursor"] is None:
+                return found
+            cursor = f"&cursor={body['next_cursor']}"
 
     assert str(child) not in ids("") and str(child) in ids("&include_inactive=true")
     back = m.call("PATCH", f"{URL}/{child}", OWNER, json={"is_active": True})
