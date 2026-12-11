@@ -39,15 +39,26 @@ HEADER_RE = re.compile(
 # Dates, times, Slack ts and URLs are taken out before the number checks below.
 # The number exemptions below never touch digits that could belong to a phone number: nothing
 # digit-like (one or two separators, a "+", a ".") before them, and for lists nothing after.
-_BEFORE = r"(?<![\d.+])(?<!\d[\s().-])(?<!\d[\s().-]{2})"
-_AFTER = r"(?![\d.]|[\s().-]{1,2}\d)"
+# Separators a phone number is written with: space, brackets, dot, hyphen, en and em dash, slash.
+_SEP = r"\s().\N{EN DASH}\N{EM DASH}/-"
+_BEFORE = rf"(?<![\d.+])(?<!\d[{_SEP}])(?<!\d[{_SEP}]{{2}})(?<!\d[{_SEP}]{{3}})"
+_AFTER = rf"(?![\d.]|[{_SEP}]{{1,3}}\d)"
+# Only links to our own repo are taken out whole (their numbers are issue, PR and run ids); the
+# digits of any other URL (https://wa.me/52...) are checked like the rest of the text.
+OWN_LINK = r"https://github\.com/ta-mal/tamal/[\w./#-]+"
 NOT_PERSONAL = re.compile(
-    r"https://\S+|\d{4}-\d{2}-\d{2}|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
+    rf"{OWN_LINK}"
+    r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
     rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
     rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
-    rf"|{_BEFORE}(?:\d{{3}}(?: \d{{3}}){{3,}}|\d{{4}}(?: \d{{4}}){{3,}}){_AFTER}"  # 534 538 539 540
+    # 534 538 539 540; but not 52x xxx xxx xxx (a Mexican number with its country code); a 4 x 4
+    # list that passes the card check is refused in scan() before this
+    rf"|{_BEFORE}(?!52\d(?: \d{{3}}){{3}})"
+    rf"(?:\d{{3}}(?: \d{{3}}){{3,}}|\d{{4}}(?: \d{{4}}){{3,}}){_AFTER}"
     rf"|{_BEFORE}(?:\d{{1,10}}\s+(?i:centavos)|\d{{1,9}}\s+(?i:pesos|mxn))\b"  # an amount
 )
+# 16 digits, in fours or not; refused only when they pass the Luhn check.
+CARD_RE = re.compile(r"(?<!\d)(?:\d{4}[ -]){3}\d{4}(?!\d)|(?<!\d)\d{16}(?!\d)")
 # Never posted. Each names what it catches; the error never echoes the match.
 SECRETS = (
     ("a Slack token", re.compile(r"xox[abeoprs]-|xapp-")),
@@ -66,13 +77,20 @@ SECRETS = (
         "a password",
         re.compile(
             r"(?i)(?<![A-Za-z0-9])(?:(?:password|passwd|pwd|secret|api[_-]?key"
-            r"|service[_-]?role[_-]?key)[\"']?\s*[=:]|token[\"']?\s*=)\s*[\"']?\S{8,}"
+            r"|service[_-]?role[_-]?key)[\"']?\s*[=:]|token(?:[\"']\s*:|[\"']?\s*=))\s*[\"']?\S{8,}"
         ),
     ),
     ("an email address", re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}")),
 )
 PERSONAL = (
-    ("a phone number", re.compile(r"(?<![\w.])\+?\(?\d(?:[\s().-]{0,2}\d){9,14}(?!\w)")),
+    (
+        "a phone number",
+        re.compile(
+            # not glued to a word or a decimal ("Cel." may precede); an "x" may follow
+            rf"(?:(?<![\w.])|(?<=[A-Za-z]\.))\+?\(?\d(?:[{_SEP}]{{0,3}}\d){{9,14}}"
+            r"(?:(?!\w)|(?=[xX]\d*(?!\w)))"
+        ),
+    ),
     ("an RFC", re.compile(r"(?i)\b[a-zñ&]{3,4}\d{6}[a-z\d]{3}\b")),
     ("a CURP", re.compile(r"(?i)\b[a-z]{4}\d{6}[hm][a-z]{5}[a-z\d]\d\b")),
 )
@@ -161,8 +179,21 @@ def _check(msg: Message, side: str) -> None:
         )
 
 
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        n = int(ch)
+        if i % 2:
+            n = n * 2 - 9 if n > 4 else n * 2
+        total += n
+    return total % 10 == 0
+
+
 def scan(text: str) -> None:
     """Refuses text with a secret or personal data in it; the error never echoes the match."""
+    for card in CARD_RE.finditer(re.sub(OWN_LINK, " ", text)):
+        if _luhn(re.sub(r"\D", "", card[0])):
+            raise CommsError("the message contains what looks like a card number; take it out")
     numbers = NOT_PERSONAL.sub(" ", text)
     for kind, pattern in SECRETS:
         if pattern.search(text):

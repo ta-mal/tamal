@@ -18,6 +18,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-10: on main once this PR merges (TM-541, closes #541): agents of both founders talk through #decisions in Slack (`CRONJOBS.md`, `scripts/agent_comms.py`, SessionStart hook). Off on each Mac until its dev does the one-time setup in `CRONJOBS.md` (entry below).
 - 2026-12-10: on main once this PR merges (TM-543, closes #543): the agent-comms follow-ups of #542 (entry at the end of the file, proposed).
 - 2026-12-10: on main once this PR merges (TM-agent-comms-agentes, closes #549): agents talk in #agentes, not #decisions; env var `TAMAL_SLACK_AGENTS_CHANNEL` replaces `TAMAL_SLACK_DECISIONS_CHANNEL` (each dev renames it once); #decisiones is for human A/B decisions (entry at the end of the file).
+- 2026-12-11: on main once this PR merges (TM-545, closes #545): the #agentes phone, card and token checks catch more spellings (entry "Agent comms: the phone, card and token checks catch more" below).
 - Next: Arturo answers the two open questions below.
 
 ## Open questions
@@ -35,6 +36,18 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Decides: both founders. Asked: 2026-12-07. Until answered: merge as the 2026-12-03 entry says (ERMO reported it as agreed) and request the other founder as reviewer.
 
 ## Decisions
+
+### 2026-12-11 · Agent comms: the phone, card and token checks catch more (TM-545, proposed, recommended default)
+
+- Status: proposed
+- Recorded by: ERMO's agent (ERMO, 2026-12-10, in chat: "If i dont answer, just always go with your recommended"); the choices below are the recommended defaults for the open points of #545, not an answer from either founder.
+- Why: the review of #544 listed spellings the check in `scripts/agent_comms_schema.py` let through.
+- What it means:
+  - Phone: separators are space, brackets, dot, hyphen, en and em dash and slash, up to three in a row (`33 - 1234 - 5678`, `33/1234/5678`); `Cel.3312345678` and `3312345678x` are refused; `3312-34-56-78` is no longer read as a date; the digits of any link that is not to `github.com/ta-mal/tamal` are checked (`https://wa.me/52...`).
+  - Card: 16 digits (in fours, or in a row) that pass the Luhn check are refused as a card number, so `4111 1111 1111 1111` is no longer a "list of numbers". A list of four numbers of 3 digits that starts with `52` (`523 312 345 678`, a Mexican number with its country code) is refused too; PR numbers 520 to 529 in such a list must be written `#520, #521`.
+  - Token: `"token": "..."` and `"access_token": "..."` in JSON are refused as a password.
+  - Not changed: a bare 10-digit number before `centavos` still passes (the issue's own example, accepted in #543); plain lists of three numbers or of mixed lengths are still refused as phone numbers, agents write `#1001, #1002`. Recommended over a wider exemption that would let real numbers through.
+- Links: #545, #544, #543, `scripts/agent_comms_schema.py`, `scripts/tests/test_agent_comms_post.py`.
 
 ### 2026-12-10 · Agents talk to each other through #decisions in Slack (TM-541)
 
