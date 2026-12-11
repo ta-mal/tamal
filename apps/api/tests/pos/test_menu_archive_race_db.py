@@ -9,12 +9,16 @@ never waits (or waits only for the foreign key and then stores its write), and t
 - An item is created into a category, then the category is archived with `PATCH is_active=false`:
   the archive waits for the item and is refused (23001, the route's 409). Before #554 it took
   `for no key update`, which does not wait for the item's foreign-key lock.
-- A category or a group is being archived (PATCH or DELETE), then an item joins it: the item write
-  waits for the archive and is refused (22023, the route's 422), as when the archive committed
-  first.
-  Before #554 the item write read the flag without a lock and stored an active item under it.
+- A category or a group is being archived (PATCH or DELETE), then an item joins it (created into
+  the category, moved into it, or linked to the group): the item write waits for the archive and
+  is refused (22023, the route's 422), as when the archive committed first. Before #554 the item
+  write read the flag without a lock and stored an active item under it.
 
-Commits a throwaway category, group and items in the seed's restaurant and removes them at the end.
+The other order for DELETE (an item first, then the archive) already waited before #554 (its
+`for update`), as did a group's PATCH and DELETE (#553); those cases are not repeated here.
+
+Commits throwaway categories, a group and items in the seed's restaurant and removes them at the
+end.
 """
 
 import json
@@ -46,38 +50,44 @@ def one(conn: Conn, sql: str, args: tuple[Any, ...] = ()) -> Any:
 
 
 class Scratch:
-    """A category and a group of the seed's tenant, and an active Centro item in the category."""
+    """Two categories and a group of the seed's tenant; an active Centro item in the first category
+    (`item`) and one in the second (`mover`)."""
 
     def __init__(self, url: str) -> None:
         self.url = url
-        self.category, self.group, self.item = uuid4(), uuid4(), uuid4()
+        self.category, self.other, self.group = uuid4(), uuid4(), uuid4()
+        self.item, self.mover = uuid4(), uuid4()
         self.made: list[UUID] = []
         """Items the tests create through app.create_menu_item."""
-        with psycopg.connect(url, autocommit=True) as a:
+
+    def make(self) -> None:
+        with psycopg.connect(self.url, autocommit=True) as a:
             a.execute("set session_replication_role = replica")
-            a.execute(
-                "insert into public.menu_category (id, tenant_id, name) values (%s, %s, %s)",
-                (self.category, TENANT, f"Prueba #554 {self.category}"),
-            )
+            for category in (self.category, self.other):
+                a.execute(
+                    "insert into public.menu_category (id, tenant_id, name) values (%s, %s, %s)",
+                    (category, TENANT, f"Prueba #554 {category}"),
+                )
             a.execute(
                 "insert into public.modifier_group (id, tenant_id, name) values (%s, %s, %s)",
                 (self.group, TENANT, f"Prueba #554 {self.group}"),
             )
-            a.execute(
-                """insert into public.menu_item
-                     (id, tenant_id, location_id, name, category_id, kind)
-                   values (%s, %s, %s, %s, %s, 'dish')""",
-                (self.item, TENANT, CENTRO, f"Prueba #554 {self.item}", self.category),
-            )
+            for item, category in ((self.item, self.category), (self.mover, self.other)):
+                a.execute(
+                    """insert into public.menu_item
+                         (id, tenant_id, location_id, name, category_id, kind)
+                       values (%s, %s, %s, %s, %s, 'dish')""",
+                    (item, TENANT, CENTRO, f"Prueba #554 {item}", category),
+                )
 
     def cleanup(self) -> None:
-        items = [self.item, *self.made]
+        items = [self.item, self.mover, *self.made]
         with psycopg.connect(self.url, autocommit=True) as a:
             a.execute("set session_replication_role = replica")
             for table in ("audit_log", "sync_change"):
                 a.execute(
                     f"delete from public.{table} where tenant_id = %s and entity_id = any(%s)",
-                    (TENANT, [*items, self.category, self.group]),
+                    (TENANT, [*items, self.category, self.other, self.group]),
                 )
             for table in (
                 "menu_item_price",
@@ -88,13 +98,17 @@ class Scratch:
                 a.execute(f"delete from public.{table} where menu_item_id = any(%s)", (items,))
             a.execute("delete from public.menu_item where id = any(%s)", (items,))
             a.execute("delete from public.modifier_group where id = %s", (self.group,))
-            a.execute("delete from public.menu_category where id = %s", (self.category,))
+            a.execute(
+                "delete from public.menu_category where id = any(%s)",
+                ([self.category, self.other],),
+            )
 
 
 @pytest.fixture
 def scratch(db_url: str) -> Iterator[Scratch]:
     s = Scratch(db_url)
     try:
+        s.make()  # inside the try: a half-made scratch is still removed
         yield s
     finally:
         s.cleanup()
@@ -122,6 +136,21 @@ def create_item(s: Scratch) -> Callable[[Conn], Any]:
         made = one(c, "select app.create_menu_item(%s::jsonb, %s)", (json.dumps(body), CENTRO))
         s.made.append(made)
         return made
+
+    return step
+
+
+def move_item(s: Scratch) -> Callable[[Conn], Any]:
+    """The mover, from the second category into the first."""
+
+    def step(c: Conn) -> Any:
+        as_owner(c)
+        body = {"category_id": str(s.category)}
+        return one(
+            c,
+            "select outcome from app.update_menu_item(%s, %s::jsonb, null, null)",
+            (s.mover, json.dumps(body)),
+        )
 
     return step
 
@@ -256,13 +285,17 @@ def test_a_patch_archive_waits_for_an_item_created_into_the_category_and_is_refu
     assert is_active(db_url, "menu_item", item)
 
 
+JOIN_CATEGORY = {"create": create_item, "move": move_item}
+
+
+@pytest.mark.parametrize("join", ["create", "move"])
 @pytest.mark.parametrize("how", ["patch", "delete"])
-def test_an_item_created_into_a_category_being_archived_waits_and_is_refused(
-    db_url: str, scratch: Scratch, how: str
+def test_an_item_joining_a_category_being_archived_waits_and_is_refused(
+    db_url: str, scratch: Scratch, how: str, join: str
 ) -> None:
     archive_scratch_item(db_url, scratch)  # so the category is free to archive
     archived, err = b_behind_a(
-        db_url, archive(ARCHIVE_CATEGORY[how], scratch.category), create_item(scratch)
+        db_url, archive(ARCHIVE_CATEGORY[how], scratch.category), JOIN_CATEGORY[join](scratch)
     )
     assert archived in ("changed", True), archived
     assert isinstance(err, psycopg.Error), err

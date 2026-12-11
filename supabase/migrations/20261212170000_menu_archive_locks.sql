@@ -37,9 +37,12 @@ begin
   -- A category of one location only for that location's own item.
   if p_values ? 'category_id' then
     -- key share before the flag is read: an archive of the category (for update) and this write wait for
-    -- each other, and the check below reads what the archive committed
+    -- each other, and the check below reads what the archive committed. Only a category the check could
+    -- accept is locked, so a writer never waits on (or learns of) one outside its locations.
     perform 1 from public.menu_category mc
     where mc.tenant_id = p_tenant and mc.id = (p_values ->> 'category_id')::uuid
+      and app.can_see_location(mc.location_id)
+      and (mc.location_id is null or mc.location_id is not distinct from p_item_location)
     for key share;
     if not exists (
          select 1 from public.menu_category mc
