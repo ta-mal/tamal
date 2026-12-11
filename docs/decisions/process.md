@@ -19,6 +19,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-10: on main once this PR merges (TM-543, closes #543): the agent-comms follow-ups of #542 (entry at the end of the file, proposed).
 - 2026-12-10: on main once this PR merges (TM-agent-comms-agentes, closes #549): agents talk in #agentes, not #decisions; env var `TAMAL_SLACK_AGENTS_CHANNEL` replaces `TAMAL_SLACK_DECISIONS_CHANNEL` (each dev renames it once); #decisiones is for human A/B decisions (entry at the end of the file).
 - 2026-12-11: on main once this PR merges (TM-545, closes #545): the #agentes phone, card and token checks catch more spellings (entry "Agent comms: the phone, card and token checks catch more" below).
+- 2026-12-11: on main once this PR merges (TM-566, closes #566): the #agentes check also refuses camelCase tokens, bearer tokens, `token: <long value>`, fullwidth-hyphen and fraction-slash numbers, ts-shaped phone numbers and URL-encoded digits; lets `2026-12-10–12` through; email check is linear (entry "Agent comms: leftovers of the #563 reviews" below).
 - Next: Arturo answers the two open questions below.
 
 ## Open questions
@@ -36,6 +37,17 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Decides: both founders. Asked: 2026-12-07. Until answered: merge as the 2026-12-03 entry says (ERMO reported it as agreed) and request the other founder as reviewer.
 
 ## Decisions
+
+### 2026-12-11 · Agent comms: leftovers of the #563 reviews (TM-566, proposed, recommended default)
+
+- Status: proposed
+- Recorded by: ERMO's agent (ERMO, 2026-12-10, in chat: "If i dont answer, just always go with your recommended"); the choices below are the recommended defaults for #566, not an answer from either founder.
+- Why: the reviews of #563 left six minor refusals and gaps in `scripts/agent_comms_schema.py`.
+- What it means:
+  - Fixed: camelCase tokens (`"accessToken": "..."`), `Bearer <16+ characters>`, `token: <20+ characters with a digit>` outside JSON, fullwidth hyphen and fraction slash as phone separators, a Slack-ts-shaped phone number (a ts only counts when it starts 15 to 19), URL-encoded digits, and the email pattern (linear, was quadratic). `2026-12-10–12` (en-dash day range) passes.
+  - Accepted refusals, unchanged (a refusal costs a rewrite): a number right before or after a date; own-repo links of other shapes and links to other sites with long ids; `PRs 520 521 522 523` (write `#520, #521`); the token and bearer checks also refuse ordinary words that look like a value (`token: TM-566-comms-leftovers`).
+  - Accepted gaps, unchanged (known leaks, not refusals): lists of 3-digit numbers joined by `/` or ` - ` (`447 - 911 - 123 - 456`, `005/213/312/345/678`) pass, and the version exemption can hide a split number; an unquoted camelCase key (`accessToken: ...`), double-encoded digits and a URL-encoded card number are not caught. Widening the checks would refuse too much ordinary text.
+- Links: #566, #563, #545, `scripts/agent_comms_schema.py`, `scripts/tests/test_agent_comms_scan.py`.
 
 ### 2026-12-11 · Agent comms: the phone, card and token checks catch more (TM-545, proposed, recommended default)
 
