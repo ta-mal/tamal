@@ -150,7 +150,13 @@ class ModifierOption(Model):
     price_delta: Cents = 0
     sort_order: int = 0
     is_active: bool = True
-    ingredient_effects: list[IngredientEffect] = []
+    ingredient_effects: list[IngredientEffect] = Field(
+        default=[],
+        description=(
+            "Recipe quantities are costing data: `[]` for a caller without `costing.read` "
+            "(user-token reads; the POS snapshot is a separate question)."
+        ),
+    )
 
 
 class ModifierOptionInput(Model):

@@ -214,3 +214,33 @@ def test_waste_recorded_at_the_register_comes_back_without_its_cost() -> None:
     assert cashier.json()["value"] is None
     manager = client.post("/v1/inventory/waste", json=body, headers=_as(Role.manager))
     assert manager.json()["value"] == demo.WASTE[1].value
+
+
+def _effects(body: Any) -> list[Any]:
+    """Every option's `ingredient_effects` in a group answer, or in a page of them."""
+    groups = body.get("items", [body])
+    return [e for g in groups for o in g["options"] for e in o["ingredient_effects"]]
+
+
+def test_recipe_quantities_of_modifier_options_need_costing_read() -> None:
+    """#569: as the real API since TM-555, a role without `costing.read` gets `[]`."""
+    demo_effects = [
+        e for g in demo.MODIFIER_GROUPS for o in g.options for e in o.ingredient_effects
+    ]
+    assert demo_effects, "the demo must carry recipe quantities for this test to mean anything"
+    one = f"/v1/menu/modifier-groups/{demo.G_EXTRAS}"
+    for role in [None, *Role]:
+        if role is not None and Permission.catalog_read not in permissions_of(role):
+            continue
+        costs = role is None or Permission.costing_read in permissions_of(role)
+        listed = _effects(_get("/v1/menu/modifier-groups", {}, role))
+        read = _effects(_get(one, {}, role))
+        if costs:
+            assert len(listed) == len(demo_effects), role
+            assert read, role
+        else:
+            assert (listed, read) == ([], []), role
+    # the rest of the option stays for the waiter
+    group = _get(one, {}, Role.waiter)
+    extras = next(g for g in demo.MODIFIER_GROUPS if g.id == demo.G_EXTRAS)
+    assert [o["name"] for o in group["options"]] == [o.name for o in extras.options]
