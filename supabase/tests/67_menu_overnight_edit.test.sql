@@ -23,6 +23,8 @@ select * from no_plan();
 \set DUPE '''97000000-0000-7000-8000-000000000507'''
 \set LONG '''07000000-0000-7000-8000-000000000507'''
 \set TWIN '''d7000000-0000-7000-8000-000000000507'''
+\set WIDE '''e7000000-0000-7000-8000-000000000507'''
+\set NARROW '''f7000000-0000-7000-8000-000000000507'''
 
 insert into public.tenant (id, name) values (:TA, 'Fonda de la noche');
 insert into public.location (tenant_id, id, name, timezone) values (:TA, :A1, 'Centro', 'America/Mexico_City');
@@ -40,7 +42,16 @@ values (:TA, :RICE, :A1, 'Arroz', :CAT, 'dish'),
        (:TA, :AGUA, :A1, 'Agua', :CAT, 'dish'),
        (:TA, :DUPE, :A1, 'Torta', :CAT, 'dish'),
        (:TA, :LONG, :A1, 'Platillo largo', :CAT, 'dish'),
-       (:TA, :TWIN, :A1, 'Platillo doble', :CAT, 'dish');
+       (:TA, :TWIN, :A1, 'Platillo doble', :CAT, 'dish'),
+       (:TA, :WIDE, :A1, 'Platillo ancho', :CAT, 'dish'),
+       (:TA, :NARROW, :A1, 'Platillo angosto', :CAT, 'dish');
+-- #540: the wide plate's own row of the business day starts on it and runs past the calendar day's row (to
+-- mid-2027); the narrow plate's ends before it
+insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, effective_from, effective_to)
+values (:TA, :A1, :WIDE, 39000, '2026-12-09', '2027-06-30'),
+       (:TA, :A1, :WIDE, 40000, '2026-12-10', '2026-12-31'),
+       (:TA, :A1, :NARROW, 39000, '2026-12-09', '2026-12-09'),
+       (:TA, :A1, :NARROW, 40000, '2026-12-10', '2026-12-31');
 -- the twin plate: two rows start on the business day itself, then the calendar day's row
 insert into public.menu_item_price (tenant_id, location_id, menu_item_id, price_gross, effective_from, effective_to)
 values (:TA, :A1, :TWIN, 37000, '2026-12-09', '2026-12-09');
@@ -228,6 +239,21 @@ select is(pg_temp.audit(:LONG) -> 'before' -> 'cut',
   'the audit shows the older row that ran to mid-2027');
 select is(pg_temp.audit(:LONG) -> 'after' -> 'cut', '[{"from": "2026-01-01", "to": "2026-12-08"}]'::jsonb,
   'and where it ends now');
+
+-- 11b. #540: the business day's own row starts on the business day and runs past the calendar day's row: the
+-- edit deletes it, 2027 has no price, and the audit lists it in `cut` (after: null, the row is gone).
+select is(pg_temp.set_price(:WIDE, 42000), 'changed', 'the owner raises the wide plate at 01:30');
+select results_eq($$select * from pg_temp.rows('e7000000-0000-7000-8000-000000000507')$$,
+  $$values (42000::bigint, date '2026-12-09', date '2026-12-31')$$,
+  'the business day''s own row is gone, so 2027 has no price');
+select is(pg_temp.audit(:WIDE) -> 'before' ->> 'price', '39000', 'the audit''s before is still the 39000');
+select is(pg_temp.audit(:WIDE) -> 'before' -> 'cut',
+  '[{"price": 39000, "tax_rate": null, "from": "2026-12-09", "to": "2027-06-30"}]'::jsonb,
+  'the audit lists the row that ran to mid-2027');
+select is(pg_temp.audit(:WIDE) -> 'after' -> 'cut', '[null]'::jsonb, 'and that it is gone');
+-- the business day's row that ends before the calendar day's row is not a loss: nothing is cut
+select is(pg_temp.set_price(:NARROW, 42000), 'changed', 'the owner raises the narrow plate at 01:30');
+select is(pg_temp.audit(:NARROW) -> 'before' -> 'cut', null, 'nothing is cut: the business day''s row ends first');
 
 -- 12. In the afternoon nothing is overnight: an equal price is "same".
 set local app.now = '2026-12-10 20:00:00+00';
