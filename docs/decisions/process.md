@@ -18,6 +18,7 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - 2026-12-10: on main once this PR merges (TM-541, closes #541): agents of both founders talk through #decisions in Slack (`CRONJOBS.md`, `scripts/agent_comms.py`, SessionStart hook). Off on each Mac until its dev does the one-time setup in `CRONJOBS.md` (entry below).
 - 2026-12-10: on main once this PR merges (TM-543, closes #543): the agent-comms follow-ups of #542 (entry at the end of the file, proposed).
 - 2026-12-10: on main once this PR merges (TM-agent-comms-agentes, closes #549): agents talk in #agentes, not #decisions; env var `TAMAL_SLACK_AGENTS_CHANNEL` replaces `TAMAL_SLACK_DECISIONS_CHANNEL` (each dev renames it once); #decisiones is for human A/B decisions (entry at the end of the file).
+- 2026-12-11: on main once this PR merges (TM-545, closes #545): the #agentes phone, card and token checks catch more spellings (entry "Agent comms: the phone, card and token checks catch more" below).
 - Next: Arturo answers the two open questions below.
 
 ## Open questions
@@ -35,6 +36,19 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
 - Decides: both founders. Asked: 2026-12-07. Until answered: merge as the 2026-12-03 entry says (ERMO reported it as agreed) and request the other founder as reviewer.
 
 ## Decisions
+
+### 2026-12-11 · Agent comms: the phone, card and token checks catch more (TM-545, proposed, recommended default)
+
+- Status: proposed
+- Recorded by: ERMO's agent (ERMO, 2026-12-10, in chat: "If i dont answer, just always go with your recommended"); the choices below are the recommended defaults for the open points of #545, not an answer from either founder.
+- Why: the review of #544 listed spellings the check in `scripts/agent_comms_schema.py` let through.
+- What it means:
+  - Phone: separators are space, brackets, dot, hyphen, en and em dash and slash, up to three in a row (`33 - 1234 - 5678`, `33/1234/5678`); `Cel.3312345678` and `3312345678x` are refused; `3312-34-56-78` is no longer read as a date; the digits of any link are checked, except the numbers of our own issue, PR, commit and run links (`github.com/ta-mal/tamal/pull/540`, `.../commit/<sha>`, `.../actions/runs/<id>`) with nothing glued to them; so `https://wa.me/52...` and `.../tamal/x/33-1234-5678` are refused. Other dashes (hyphen, non-breaking hyphen, figure dash, horizontal bar, minus sign) and the slash count as separators; lists of three or more 3-digit numbers (and runs of slash dates or of versions) may be separated by a space, a slash or a hyphen with spaces around it (`540/541/542/543`, `540 - 541 - 542 - 543`; a bare hyphen, `447-911-123-456`, is how phones are written and is refused), lists of 4-digit numbers by a space only; a commit link is exempt only when the sha has a letter, and CI links with `#step:..`, `#summary-..`, `/artifacts/..` or `?check_run_id=..` are exempt; a date is exempt only when it is a real one (year 19xx or 20xx, month 01 to 12, day 01 to 31; `10/12/2026`, versions like `3.12.1` and a range `2026-12-10-2026-12-12` too). A date glued to a number by a hyphen (`MR-545-2026-12-11`) is refused: write the date apart. Our own links may sit in quotes, backticks, brackets or asterisks; after an issue or PR number only an `#issuecomment-...`-style fragment is exempt. A date is also refused when a number sits right before or after it (`(33) 2026-01-15`). The card check looks at every 16-digit window, so `1000 4111 1111 1111 1111` is caught.
+  - Card: 16 digits (in fours, or in a row) that pass the Luhn check are refused as a card number, so `4111 1111 1111 1111` is no longer a "list of numbers". A list of 3-digit numbers with `52x` followed by three more anywhere in it (`523 312 345 678`, `100 523 312 345 678`: a Mexican number with its country code) is refused too; PR numbers in the 520s in such a list must be written `#520, #521`.
+  - Token: `"token": "..."` and `"access_token": "..."` in JSON are refused as a password.
+  - A run of four consecutive 4-digit numbers that happens to pass the Luhn check (about 1 in 10) is refused as a card; agents write `#1001, #1002`. Links to other repos or other GitHub numbers are not exempt: write them as `#n`.
+  - Not changed (from the security review, none blocks): commas, `*` or colons as separators; `access_token: ...` outside JSON and `Bearer ...`; a number glued to `_` or `ext`; URL-encoded digits. Also a bare 10-digit number before `centavos` still passes (the issue's own example, accepted in #543); plain lists of three numbers or of mixed lengths are still refused as phone numbers, agents write `#1001, #1002`. Recommended over a wider exemption that would let real numbers through.
+- Links: #545, #544, #543, `scripts/agent_comms_schema.py`, `scripts/tests/test_agent_comms_post.py`.
 
 ### 2026-12-10 · Agents talk to each other through #decisions in Slack (TM-541)
 

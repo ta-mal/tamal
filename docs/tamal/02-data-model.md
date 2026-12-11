@@ -391,7 +391,7 @@ the read RPCs (security invoker) are unchanged; a claim without `app_role` reads
 tables. The tenant, its locations, the menu, the floor and staff stay without a permission;
 a modifier option's ingredient effects are recipe quantities, so they ask for `costing.read`
 (`20261212170000_modifier_effect_costing_read.sql`, TM-555). The storeroom's money is costing
-data too (`20261212200000_storeroom_costs_need_costing_read.sql`, TM-562): the stock ledger asks
+data too (`20261212210000_storeroom_costs_need_costing_read.sql`, TM-562): the stock ledger asks
 for `costing.read`, and what a waste entry or a production batch cost lives in its own
 `costing.read` table. The kitchen (`inventory.read`) keeps stock on hand, counts, waste and
 production, without money: the only money columns it can read are the menu's sale prices (pgTAP
