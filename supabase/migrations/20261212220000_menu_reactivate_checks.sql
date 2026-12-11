@@ -111,6 +111,7 @@ language plpgsql volatile security definer set search_path = ''
 as $$
 begin
   if not (p_changes ? 'category_id') and p_category is not null then
+    -- the item's own category: the caller already may write the item, so no location filter is needed here
     perform 1 from public.menu_category mc where mc.tenant_id = p_tenant and mc.id = p_category for key share;
     if not exists (select 1 from public.menu_category mc
                    where mc.tenant_id = p_tenant and mc.id = p_category and mc.is_active) then

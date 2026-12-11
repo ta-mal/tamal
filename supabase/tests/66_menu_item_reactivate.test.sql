@@ -109,6 +109,10 @@ select is((select after -> 'modifier_group_ids' from public.audit_log
 select is(pg_temp.patch(:I_ST, '{"is_active": true}'), 'ERR 22023 station_id',
   'an item routed to an archived station is not turned back on: 422 on its station');
 select is(pg_temp.active(:I_ST), false, 'it stays archived');
+select is(pg_temp.patch(:I_ST, '{"is_active": true, "price": 5000}', :A1), 'ERR 22023 station_id',
+  'also with a new price in the same request');
+select is((select count(*) from public.menu_item_price where menu_item_id = :I_ST), 0::bigint,
+  'whose price, written before the check, is rolled back with it');
 select is(pg_temp.patch(:I_ST, format('{"is_active": true, "station_id": "%s"}', :ST), :A1), 'changed',
   'routed to an active station of the location in the same request, it is turned back on');
 select is((select station_id from public.menu_item_location where menu_item_id = :I_ST), :ST::uuid,
