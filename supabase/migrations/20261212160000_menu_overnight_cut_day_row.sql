@@ -3,8 +3,9 @@
 -- The edit deletes the business day's own row when that row starts on the business day (the delete of the other
 -- calendar-day rows takes it too), so when it also runs past the end of the calendar day's row, the days after
 -- that row are left with no price, and neither `cut` nor `dropped` said so (the audit showed only its price, as
--- "before"). Now `cut` lists it too: price, tax rate, start and end before; `null` after (the row is gone). A
--- business-day row that ends with or before the calendar day's row loses no day and is still not listed.
+-- "before"). Now `cut` lists it too: price, tax rate, start and end before (end null: it had none); `null` after
+-- (the row is gone). A business-day row that ends with or before the calendar day's row loses no day and is
+-- still not listed.
 -- (An older row that starts before the business day is cut as before, to the day before the business day.)
 
 create or replace function app.menu_set_place(
@@ -116,8 +117,11 @@ begin
         into cut_before, cut_after
       from public.menu_item_price p
       where p.tenant_id = p_tenant and p.location_id = p_place and p.menu_item_id = p_item
-        and p.id <> cur.id and p.effective_to > cur.effective_to
-        and (p.effective_from < today or p.id is not distinct from day_id);
+        and p.id <> cur.id
+        and ((p.effective_from < today and p.effective_to > cur.effective_to)
+             -- the business day's own row, deleted by the edit: no end date runs past too
+             or (p.id is not distinct from day_id and p.effective_from >= today
+                 and (p.effective_to is null or p.effective_to > cur.effective_to)));
       if cut_before <> '[]' then
         was := was || jsonb_build_object('cut', cut_before);
         now_is := now_is || jsonb_build_object('cut', cut_after);
