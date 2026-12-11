@@ -19,6 +19,9 @@ Before any database work (security review F1, F2):
   the push checks it before reading its body.
 - **A cap on connections.** The POS routes hold at most `TAMAL_POS_DB_CONNECTIONS` (default 10)
   connections at once in this process; past it `503` with `Retry-After`, nothing opened.
+- **Unknown tokens, by address** (#335, `pos_strangers`). An address that sent too many tokens
+  the server does not know gets `429` with `Retry-After` for any token this process does not
+  know, before a connection; a tablet the server knows is never held back.
 """
 
 import datetime as dt
@@ -35,7 +38,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.security.utils import get_authorization_scheme_param
 
@@ -43,7 +46,7 @@ from mermia_api.server_secret import ServerSecrets, server_secrets
 from tamal_contracts.common import ErrorCode
 from tamal_contracts.identity import PAIRING_CODE_PREFIX
 
-from . import pos_config
+from . import pos_config, pos_strangers
 from .errors import ApiError, unauthenticated, unavailable
 from .session import db_url
 
@@ -96,8 +99,12 @@ def secret_version_missing(device: "PosDevice") -> ApiError:
 
 
 def new_device_token() -> str:
-    """A device token as pairing issues it: the prefix and 32 random bytes in base64url."""
-    return TOKEN_PREFIX + secrets.token_urlsafe(32)
+    """A device token as pairing issues it: the prefix and 32 random bytes in base64url. Kept
+    as known (#335): a tablet paired through this process is never held back by the limit on
+    unknown tokens. A token whose pairing failed is never sent, so nobody can use it."""
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    pos_strangers.mint(token_hash(token))
+    return token
 
 
 def new_pairing_token() -> str:
@@ -232,6 +239,29 @@ def pos_connection() -> Iterator[Conn]:
 PosConnection = Annotated[Conn, Depends(pos_connection, scope="function")]
 
 
+def _all_token_hashes() -> list[str] | None:
+    """#335: every token hash the database holds, paired or un-paired (`pos_strangers` loads
+    them before refusing a token it does not know). One of the POS connections, or `None` when
+    every one is in use or the database fails: the caller is refused as before."""
+    slots = connection_slots()
+    if not slots.acquire(blocking=False):
+        return None
+    try:
+        with (
+            psycopg.connect(db_url(), connect_timeout=CONNECT_TIMEOUT) as conn,
+            conn.transaction(),
+        ):
+            conn.execute(f"set local role {BACKEND_ROLE}")
+            conn.execute("set local statement_timeout = '2s'")
+            rows = conn.execute("select token_hash from public.pos_device").fetchall()
+        return [row[0] for row in rows]
+    except (psycopg.Error, RuntimeError) as e:
+        log.warning("pos: could not load the known device tokens: %s", _cause(e))
+        return None
+    finally:
+        slots.release()
+
+
 def find_device(conn: Conn, token: str) -> PosDevice:
     """The device behind a token, in a short transaction of its own as `service_role`."""
     with conn.transaction():
@@ -255,19 +285,55 @@ def find_device(conn: Conn, token: str) -> PosDevice:
     )
 
 
+def client_address(request: Request) -> str:
+    """The caller's address as uvicorn set it from the proxy headers it trusts (`render.yaml`,
+    #508). Never read from a forwarding header here: that would let a caller choose it."""
+    return request.client.host if request.client else "unknown"
+
+
+def refuse_stranger(request: Request, token: str) -> None:
+    """#335: `429` for a token this process does not know from an address over the limit on
+    unknown tokens, before a connection. It may load every token hash first (`pos_strangers`)."""
+    host = client_address(request)
+    refusal = pos_strangers.check(host, token_hash(token), _all_token_hashes)
+    if refusal is None:
+        return
+    if refusal.first:
+        try:  # the keyed address, as `pairing.code_unknown` logs it: never the address itself
+            address = server_secrets().pairing_address(pos_strangers.address_key(host))
+        except RuntimeError:
+            address = "?"
+        log.warning(
+            "pos.token_unknown_held_back address=%s retry_after=%d", address, refusal.seconds
+        )
+    raise pos_strangers.rate_limited(refusal.seconds)
+
+
 def device_token(
     auth: Annotated[HTTPAuthorizationCredentials | None, Depends(device_bearer)],
+    request: Request,
 ) -> str:
     if auth is None or not well_formed(auth.credentials):
         raise unauthenticated()  # not a token the server issues: no connection is opened
+    refuse_stranger(request, auth.credentials)
     return auth.credentials
 
 
 def this_device(
     token: Annotated[str, Depends(device_token)],  # first: no token, no connection opened
     conn: PosConnection,
+    request: Request,
 ) -> PosDevice:
-    return find_device(conn, token)
+    try:
+        device = find_device(conn, token)
+    except ApiError as e:
+        if e.body.code == ErrorCode.unauthenticated:  # #335: counted against the address
+            pos_strangers.count(client_address(request), token_hash(token))
+        elif e.body.code == ErrorCode.device_revoked:  # a token the server knows: it hears so
+            pos_strangers.known(token_hash(token))
+        raise
+    pos_strangers.known(token_hash(token))
+    return device
 
 
 ThisDevice = Annotated[PosDevice, Depends(this_device)]

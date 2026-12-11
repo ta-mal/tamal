@@ -1,0 +1,343 @@
+"""#335: well-formed device tokens the server does not know, limited by the caller's address on
+`/v1/pos/*` (docs/tamal/03-api-contract.md section 2: any operation may answer `429
+rate_limited` with `Retry-After`).
+
+No database: the connection is a stand-in that counts, and the token lookup and the load of every
+token hash read a table of this file. A snapshot or a pull that gets through answers `404` (the
+device's location is not the one asked for), a push gets through to a stand-in `apply_push`.
+
+- A flood of unknown tokens from one address gets `429` once it passes the limit, before a
+  connection is opened and before a push's body is read.
+- A tablet the server knows is never held back, at that same address too: seen by this process,
+  paired through it, or only in the database (paired before a restart).
+- Other addresses, and the same address once its window has passed, are looked up as before.
+"""
+
+import datetime as dt
+import secrets
+from collections.abc import Iterator
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from mermia_api.main import app
+from mermia_api.pos import push_apply
+from mermia_api.server_secret import ServerSecrets
+from mermia_api.v1 import pos_device, pos_limits, pos_strangers
+from mermia_api.v1.errors import unauthenticated
+from mermia_api.v1.pos_device import (
+    TOKEN_PREFIX,
+    PosDevice,
+    device_revoked,
+    new_device_token,
+    pos_connection,
+    pos_secrets,
+    token_hash,
+)
+from tamal_contracts.sync import PushResponse
+
+ELSEWHERE = uuid4()
+SNAPSHOT = f"/v1/pos/snapshot?location_id={ELSEWHERE}"
+PULL = f"/v1/pos/sync/pull?location_id={ELSEWHERE}&cursor=c1.0.00000000"
+PUSH = "/v1/pos/sync/push"
+NOW = dt.datetime(2026, 12, 11, 14, 0, tzinfo=dt.UTC)
+ROUTER = "203.0.113.7"  # one restaurant's router: every tablet there, and the flood, behind it
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+    def wait(self, seconds: float) -> None:
+        self.t += seconds
+
+
+def _token() -> str:
+    """A token of the issued shape that this process never minted: a stranger's, or a tablet
+    paired before a restart."""
+    return TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+class Rig:
+    """The device rows by token (`None` once un-paired), read by the lookup and by the load of
+    every hash; each counts, and so do the connections opened."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, PosDevice | None] = {}
+        self.lookups = 0
+        self.loads = 0
+        self.opened = 0
+
+    def pair(self, token: str | None = None) -> str:
+        token = token or _token()
+        self.rows[token] = PosDevice(uuid4(), uuid4(), uuid4(), b"salt", 1)
+        return token
+
+    def find(self, _conn: object, token: str) -> PosDevice:
+        self.lookups += 1
+        if token not in self.rows:
+            raise unauthenticated()
+        device = self.rows[token]
+        if device is None:
+            raise device_revoked()
+        return device
+
+    def hashes(self) -> list[str]:
+        self.loads += 1
+        return [token_hash(t) for t in self.rows]
+
+    def connection(self) -> Iterator[object]:
+        self.opened += 1
+        yield object()
+
+
+def _pushed(*_: object, **__: object) -> PushResponse:
+    return PushResponse(results=[], server_time=NOW)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    c = Clock()
+    monkeypatch.setattr(pos_strangers, "now", c)
+    monkeypatch.setattr(pos_limits, "now", c)
+    pos_strangers.reset()
+    pos_limits.reset()
+    return c
+
+
+@pytest.fixture
+def rig(monkeypatch: pytest.MonkeyPatch, clock: Clock) -> Iterator[Rig]:
+    r = Rig()
+    monkeypatch.setattr(pos_device, "find_device", r.find)
+    monkeypatch.setattr(pos_device, "_all_token_hashes", r.hashes)
+    monkeypatch.setattr(push_apply, "apply_push", _pushed)
+    app.dependency_overrides[pos_connection] = r.connection
+    app.dependency_overrides[pos_secrets] = lambda: ServerSecrets({1: secrets.token_bytes(32)})
+    try:
+        yield r
+    finally:
+        app.dependency_overrides.clear()
+        pos_strangers.reset()
+        pos_limits.reset()
+
+
+def _client(address: str = ROUTER) -> TestClient:
+    return TestClient(app, client=(address, 50000))
+
+
+def _auth(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def push(api: TestClient, token: str) -> Any:
+    body = {"device_id": str(uuid4()), "location_id": str(uuid4()), "sent_at": NOW.isoformat()}
+    return api.post(PUSH, json=body, headers=_auth(token))
+
+
+def pull(api: TestClient, token: str) -> Any:
+    return api.get(PULL, headers=_auth(token))
+
+
+def snapshot(api: TestClient, token: str) -> Any:
+    return api.get(SNAPSHOT, headers=_auth(token))
+
+
+PASSED = {push: 200, pull: 404, snapshot: 404}
+
+
+def _passes(send: Any, answer: Any) -> None:
+    assert answer.status_code == PASSED[send], answer.text
+
+
+def _unknown(answer: Any) -> None:
+    assert answer.status_code == 401, answer.text
+    assert answer.json()["error"]["code"] == "unauthenticated"
+
+
+def _limited(answer: Any) -> int:
+    """The contract's `429`; its `Retry-After` in seconds."""
+    assert answer.status_code == 429, answer.text
+    error = answer.json()["error"]
+    assert error["code"] == "rate_limited"
+    assert error["message"] and error["message_es"] and error["request_id"]
+    retry_after: str = answer.headers["Retry-After"]
+    assert retry_after.isdigit() and int(retry_after) >= 1
+    return int(retry_after)
+
+
+def _flood(api: TestClient) -> None:
+    """As many unknown tokens as the limit lets through: each one is looked up and is `401`."""
+    for _ in range(pos_strangers.MOST):
+        _unknown(push(api, _token()))
+
+
+# A flood ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("send", [push, pull, snapshot])
+def test_a_flood_of_unknown_tokens_is_held_back_before_a_connection(rig: Rig, send: Any) -> None:
+    api = _client()
+    _flood(api)
+    lookups, opened = rig.lookups, rig.opened
+    for _ in range(200):
+        _limited(send(api, _token()))
+    assert (rig.lookups, rig.opened) == (lookups, opened), "no lookup, no connection"
+    assert rig.loads == 1, "one load of the known hashes, not one per request"
+
+
+def test_a_held_back_push_is_answered_before_its_body_is_read(rig: Rig) -> None:
+    api = _client()
+    _flood(api)
+
+    def chunks() -> Iterator[bytes]:
+        raise AssertionError("the body must not be read")
+        yield b""  # pragma: no cover
+
+    _limited(api.post(PUSH, content=chunks(), headers=_auth(_token())))
+
+
+def test_the_address_is_looked_up_again_once_its_window_has_passed(rig: Rig, clock: Clock) -> None:
+    """Refused requests are not counted: a stale tablet that keeps asking gets its `401` (and
+    goes back to pairing) once the window of the ones that were looked up has passed."""
+    api = _client()
+    _flood(api)
+    for _ in range(100):
+        _limited(push(api, _token()))
+        clock.wait(0.5)
+    clock.wait(pos_strangers.WINDOW_S - 50)
+    _unknown(push(api, _token()))
+
+
+def test_another_address_is_not_held_back(rig: Rig) -> None:
+    _flood(_client())
+    _unknown(push(_client("198.51.100.20"), _token()))
+
+
+def test_an_ipv6_caller_counts_per_64(rig: Rig) -> None:
+    """One subscriber usually holds a whole /64: changing the last bits is the same caller."""
+    for n in range(pos_strangers.MOST):
+        _unknown(push(_client(f"2001:db8:1:2::{n + 1:x}"), _token()))
+    _limited(push(_client("2001:db8:1:2:ffff::1"), _token()))
+    _unknown(push(_client("2001:db8:1:3::1"), _token()))
+
+
+# Known tablets are never held back --------------------------------------------------------------
+
+
+def test_a_tablet_this_server_has_seen_keeps_selling_behind_a_flooding_router(
+    rig: Rig, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = _client()
+    tablet = rig.pair()
+    _passes(push, push(api, tablet))
+    loads: list[int] = []
+
+    def nothing_in_the_database() -> list[str]:  # only this process's memory knows the tablet
+        loads.append(1)
+        return []
+
+    monkeypatch.setattr(pos_device, "_all_token_hashes", nothing_in_the_database)
+    _flood(api)
+    for _ in range(60):
+        _limited(push(api, _token()))
+        _passes(push, push(api, tablet))  # its lookup found it once: no load needed for it
+        _passes(pull, pull(api, tablet))
+        clock.wait(1)
+    _passes(snapshot, snapshot(api, tablet))
+    assert len(loads) <= 60 / pos_strangers.RELOAD_S, "at most one load every RELOAD_S seconds"
+
+
+def test_a_tablet_paired_through_this_server_is_never_held_back(rig: Rig) -> None:
+    """Pairing mints its token here (`new_device_token`): known before its first request."""
+    api = _client()
+    _flood(api)
+    _limited(push(api, _token()))  # the flood's load happened before the pairing
+    tablet = rig.pair(new_device_token())
+    _passes(snapshot, snapshot(api, tablet))
+    _passes(push, push(api, tablet))
+
+
+def test_a_tablet_paired_before_a_restart_is_found_in_the_database(rig: Rig) -> None:
+    """This process never saw it: the load of every hash finds it before it could be refused."""
+    api = _client()
+    _flood(api)
+    tablet = rig.pair()
+    lookups = rig.lookups
+    _passes(push, push(api, tablet))
+    assert rig.loads == 1
+    assert rig.lookups == lookups + 1, "then looked up as always"
+
+
+def test_an_unpaired_tablet_hears_it_was_unpaired_not_429(rig: Rig) -> None:
+    api = _client()
+    tablet = rig.pair()
+    rig.rows[tablet] = None
+    _flood(api)
+    answer = push(api, tablet)
+    assert answer.status_code == 401, answer.text
+    assert answer.json()["error"]["code"] == "device_revoked"
+
+
+def test_a_failed_load_refuses_and_the_next_one_finds_the_tablet(
+    rig: Rig, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No free connection (or the database down) for the load: the tablet's own lookup would
+    have failed too, so it is told to come back in at most `RELOAD_S` seconds."""
+    api = _client()
+    _flood(api)
+    tablet = rig.pair()
+    monkeypatch.setattr(pos_device, "_all_token_hashes", lambda: None)
+    wait = _limited(push(api, tablet))
+    assert wait <= pos_strangers.RELOAD_S
+    monkeypatch.setattr(pos_device, "_all_token_hashes", rig.hashes)
+    clock.wait(wait)
+    _passes(push, push(api, tablet))
+
+
+def test_a_known_token_whose_row_is_gone_counts_again(rig: Rig) -> None:
+    """A database reset: the token is `401`, counted, and no longer skips the address limit."""
+    api = _client()
+    tablet = rig.pair()
+    _passes(push, push(api, tablet))
+    del rig.rows[tablet]
+    for _ in range(pos_strangers.MOST):
+        _unknown(push(api, tablet))
+    _limited(push(api, tablet))
+
+
+# The limiter alone ------------------------------------------------------------------------------
+
+
+def test_addresses_with_nothing_in_their_window_are_forgotten(clock: Clock) -> None:
+    for n in range(50):
+        pos_strangers.count(f"192.0.2.{n}")
+    assert pos_strangers.tracked() == 50
+    clock.wait(pos_strangers.WINDOW_S + 1)
+    pos_strangers.count("192.0.2.200")
+    assert pos_strangers.tracked() == 1
+
+
+def test_minted_tokens_are_kept_up_to_a_bound(clock: Clock) -> None:
+    """Every pairing attempt mints a token, failed ones too: memory stays bounded."""
+    for _ in range(pos_strangers.MINTED_KEPT + 10):
+        new_device_token()
+    assert pos_strangers.minted() == pos_strangers.MINTED_KEPT
+
+
+@pytest.mark.parametrize(
+    ("host", "key"),
+    [
+        ("203.0.113.7", "203.0.113.7"),
+        ("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"),
+        ("::ffff:203.0.113.7", "203.0.113.7"),
+        ("fe80::1%eth0", "fe80::/64"),
+        ("testclient", "testclient"),
+    ],
+)
+def test_the_address_key(host: str, key: str) -> None:
+    assert pos_strangers.address_key(host) == key

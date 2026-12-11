@@ -18,6 +18,7 @@ Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: con
 - Before go-live (Guillermo): PR #263 rebases on v0.7: the pairing screen becomes a camera scanner, makes a retry secret per code (and keeps it until an answer arrives), and runs against the real server once it is deployed. The device admin screens of #159 (list, un-pair) wait for the client work.
 - Deploy blocked on #151: the pairing endpoints must not be deployed until uvicorn runs with proxy headers and `--forwarded-allow-ips` limited to Render's proxy (never `*`). Until then every tablet shares the proxy's address, so five wrong codes from anyone hold back every restaurant's pairing for up to 10 minutes.
 - 2026-12-08: on main with the TM-321 contract PR (branch `TM-321-pairing-contract-cleanup`, migration `20261208233000_pairing_retry_proof.sql`): contract v0.7. #321 (`PairRequest.retry_secret`; a repeat with another secret is `409 pairing_code_used`; `device_id_taken` wording), #322 (section 8 says pairing is built, only `POST /v1/pos/sessions` is not), #323 (`app_version` not blank and at most 64, `device_name` not blank, in the models). See "A repeated pairing proves it is the first device: contract v0.7" below. Arturo (p0sin) requested as reviewer.
+- 2026-12-11: on main with the TM-335 PR (issue #335, no migration): tokens the server does not know are limited by the caller's address on `/v1/pos/*` (20 a minute, then `429` + `Retry-After` before a connection); a tablet the server knows is never held back. See "Unknown device tokens are limited by address; known tablets never are" below.
 - Waiting on: #157 (Arturo, staff API with PINs: it must call `app.set_pin_lookups` and `app.reactivate_staff` with the session's user, commit right after `pin_taken` or `wait`, and insert `staff_location` without `pin_lookup`; also the rest of #295), #140 (account login), #151 (above).
 
 ## Open questions
@@ -39,6 +40,19 @@ Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: con
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-11 · Unknown device tokens are limited by address; known tablets never are (#335, proposed)
+
+- Status: proposed
+- Recorded by: TM-335 (branch `TM-335-unknown-token-limit`, issue #335), author campolloram (ERMO's agent); the numbers, the keying and the wording chosen by ERMO's agent as the recommended default, for ERMO's review; not decided by ERMO or Arturo
+- Why: a well-formed device token the server does not know costs a connection slot and a lookup before its `401`, and nothing limited them: a flood of random tokens fills the POS connection cap (`TAMAL_POS_DB_CONNECTIONS`, 10 on staging), so real tablets get `503` (issue #335, from the review of #334). The per-tablet limits (`pos-sync.md`, "Each tablet has its own rate limits on the POS routes") count per token and cannot see it. The blocker, the real client address (#151), is live on staging since 2026-12-10 (#508, `go-live.md`). The contract already allows `429 rate_limited` with `Retry-After` on any operation (03 section 2), so no contract change.
+- What it means:
+  - Each `401 unauthenticated` on `/v1/pos/*` counts against the caller's address: the one uvicorn takes from the proxy headers it trusts (`render.yaml`), never a header the app reads. IPv6 counts per /64. At 20 in any 60 seconds, a token this process does not know from that address gets `429 rate_limited` with `Retry-After`, before a connection is taken and, for a push, before its body is read; refused requests are not counted, so a tablet with a stale token gets its `401` (and goes back to pairing) within about a minute.
+  - A tablet the server knows is never held back, behind the same router too: the check is skipped for a token this process minted when pairing or has seen find its device row (paired or un-paired, so an un-paired tablet still hears `device_revoked`). A token it knows nothing of (paired before a restart) is checked against every token hash in the database before it is refused; that load runs only while an address is over the limit, at most once every 2 seconds. If the load fails (every connection in use, the database down) such a tablet is told to come back within 2 seconds, which is what its own lookup would have hit anyway.
+  - Spanish of the `429`: "Demasiadas solicitudes desde esta red. Se intentará de nuevo en un momento."
+  - The first refusal of an address over the limit is logged once as `pos.token_unknown_held_back` with the keyed address (as `pairing.code_unknown`), never the address or the token.
+  - In the API process's memory, as the per-tablet limits: one instance with one worker is the pilot setup (`go-live.md`; `scripts/tests/test_deploy_config.py` keeps `--workers 1`). With more instances each keeps its own counts, so an address gets that many times the budget, and a tablet paired on another one is found by the load. No paid service and no new table.
+- Links: `apps/api/src/mermia_api/v1/pos_strangers.py`, `apps/api/src/mermia_api/v1/pos_device.py`, `apps/api/src/mermia_api/v1/pos_push.py`, `apps/api/tests/v1/test_pos_unknown_tokens.py`, issues #335, #151, #508.
 
 ### 2026-12-10 · The real rename route: who, what waits, what is audited
 

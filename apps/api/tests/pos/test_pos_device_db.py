@@ -6,8 +6,9 @@ import pytest
 from push_rig import Rig
 from route_rig import give_token
 
+from mermia_api.v1 import pos_device
 from mermia_api.v1.errors import ApiError
-from mermia_api.v1.pos_device import find_device, new_device_token, pos_connection
+from mermia_api.v1.pos_device import find_device, new_device_token, pos_connection, token_hash
 
 pytestmark = pytest.mark.db
 
@@ -49,6 +50,36 @@ def test_a_pos_connection_is_service_role_from_the_start(
         with conn.transaction():
             conn.execute("set local role service_role")
         assert conn.execute("select current_user").fetchone() == ("service_role",)
+
+
+def test_the_known_tokens_load_has_every_hash_paired_or_not(
+    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#335: what `pos_strangers` checks a token it never saw against, before refusing it."""
+    monkeypatch.setenv("MERMIA_DB_URL", db_url)
+    paired, unpaired = rig.device(), rig.device()
+    tokens = [give_token(rig, paired), give_token(rig, unpaired)]
+    rig.conn.execute("update public.pos_device set revoked_at = now() where id = %s", (unpaired,))
+    rig.conn.commit()
+    loaded = pos_device._all_token_hashes()
+    assert loaded is not None
+    assert {token_hash(t) for t in tokens} <= set(loaded)
+    assert token_hash(new_device_token()) not in loaded
+
+
+def test_the_known_tokens_load_waits_for_no_connection(
+    db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every POS connection in use: no load (the caller refuses as before), nothing held."""
+    monkeypatch.setenv("MERMIA_DB_URL", db_url)
+    monkeypatch.setenv("TAMAL_POS_DB_CONNECTIONS", "1")
+    pos_device.connection_slots.cache_clear()
+    try:
+        with pos_device.connection_slot():
+            assert pos_device._all_token_hashes() is None
+        assert pos_device._all_token_hashes() is not None
+    finally:
+        pos_device.connection_slots.cache_clear()
 
 
 def test_the_lookup_leaves_no_transaction_open(rig: Rig) -> None:
