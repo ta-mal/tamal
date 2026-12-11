@@ -80,8 +80,8 @@ begin
 end
 $$;
 
--- The area a new table goes in, share-locked: the tenant's (else 22023 `area_id`), in the writer's scope
--- (else P0002), active (else 22023 `area_id`).
+-- The area a new table goes in, share-locked: the tenant's, in the writer's scope and active (else 22023
+-- `area_id`, the same answer for each).
 create function app.floor_target_area(p_tenant uuid, p_all boolean, p_locations uuid[], p_area uuid)
 returns public.dining_area
 language plpgsql security definer set search_path = ''
@@ -93,9 +93,9 @@ begin
   if not found then
     raise exception 'no such area' using errcode = '22023', detail = 'area_id';
   end if;
-  perform app.floor_check_scope(p_tenant, p_all, p_locations, a.location_id);
-  if not a.is_active then
-    raise exception 'the area is archived' using errcode = '22023', detail = 'area_id';
+  -- out of scope looks like not there (22023): a writer cannot tell another location's area from none
+  if not a.is_active or not app.menu_in_scope(p_tenant, p_all, p_locations, a.location_id) then
+    raise exception 'no such active area' using errcode = '22023', detail = 'area_id';
   end if;
   return a;
 end
@@ -125,15 +125,13 @@ begin
 end
 $$;
 
--- 23001: the table has an open order (status 'open' and not merged into another, as the pull and the push
--- count an order still being served).
+-- 23001: the table has an open order (status 'open', merged or not: the snapshot sends every open order).
 create function app.floor_check_table_closed(p_tenant uuid, p_id uuid) returns void
 language plpgsql stable security definer set search_path = ''
 as $$
 begin
   if exists (select 1 from public.pos_order o
-             where o.tenant_id = p_tenant and o.table_id = p_id and o.status = 'open'
-               and o.merged_into_order_id is null) then
+             where o.tenant_id = p_tenant and o.table_id = p_id and o.status = 'open') then
     raise exception 'table % has an open order', p_id using errcode = '23001';
   end if;
 end

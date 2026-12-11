@@ -321,6 +321,12 @@ def test_what_is_in_use_is_409_by_delete_and_by_patch_and_nothing_changes(f: Flo
 
     f.open_order(table["id"], "closed")  # a closed bill does not hold the table
     open_order = f.open_order(table["id"])
+    f.m.qr.admin.execute("set session_replication_role = replica")
+    f.m.qr.admin.execute(
+        "update public.pos_order set merged_into_order_id = %s where id = %s",
+        (uuid4(), open_order),
+    )  # an open order merged into another still shows on the tablet: it holds the table
+    f.m.qr.admin.execute("set session_replication_role = origin")
     for method, kw in (("DELETE", {}), ("PATCH", {"json": {"is_active": False}})):
         r = f.call(method, f"{TABLES}/{table['id']}", **kw)
         assert error(r)[:2] == (409, "conflict")
@@ -372,10 +378,14 @@ def test_a_manager_of_one_location_writes_that_location_and_gets_404_for_the_oth
     created = (
         (AREAS, {"location_id": str(POLANCO), "name": f.name("Ajena")}),
         (STATIONS, {"location_id": str(POLANCO), "name": f.name("Ajena")}),
-        (TABLES, {"area_id": polanco["id"], "label": f.label("8")}),
     )
     for url, body in created:
         assert error(f.create(url, MANAGER, body))[:2] == (404, "not_found"), url
+    # an area of another location answers as one that does not exist
+    hidden = {"area_id": polanco["id"], "label": f.label("8")}
+    assert error(f.create(TABLES, MANAGER, hidden)) == (422, "validation_error", ["area_id"])
+    ghost = {"area_id": str(uuid4()), "label": f.label("8")}
+    assert error(f.create(TABLES, MANAGER, ghost)) == (422, "validation_error", ["area_id"])
     for url, row, change in (
         (AREAS, polanco, {"name": "X"}),
         (TABLES, polanco_table, {"seats": 9}),
