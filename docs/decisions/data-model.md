@@ -46,7 +46,7 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
 ### 2026-12-11 · The storeroom's money and its ledger are costing data
 
 - Status: proposed, recommended default (ERMO's agent, TM-562; Arturo owns the ERP tables and has not answered)
-- Recorded by: the TM-562 PR, author campolloram
+- Recorded by: PR #565, author campolloram
 - Why: the kitchen holds `inventory.read`, and RLS filters rows, not columns, so a kitchen session reading the tables directly saw `stock_movement.unit_cost` and `value`, `waste_entry.value` and `production_batch.unit_cost` (security review of #561, issue #562). The ledger also adds up to recipes: a sale line's movements, and a dish's waste, take each ingredient in the recipe's quantity, which TM-555 hid on `modifier_option_effect`.
 - What it means:
   - Owner, admin, manager and support (`costing.read`) read everything as before, by account or by PIN; costs of waste and production now through `waste_entry_cost` and `production_batch_cost`.
