@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.27)
 
-Date: 2026-12-02. Status: **proposed, v0.27.0** (`API_VERSION` 0.27.0; v0.27.0, 2026-12-11, #564,
+Date: 2026-12-02. Status: **proposed, v0.27.1** (`API_VERSION` 0.27.1; v0.27.1, 2026-12-11, #569, text only:
+`ModifierOption.ingredient_effects` (recipe quantities) is `[]` for a caller without
+`costing.read` on user-token reads, as the real API since TM-555; v0.27.0, 2026-12-11, #564,
 proposed: the storeroom's money, the stock ledger and recipes are costing data, as the database
 has them since TM-562: `GET /v1/inventory/movements`, `GET /v1/recipes`, `GET /v1/recipes/{id}`
 and `GET /v1/inventory/counts/{id}/variance` need `costing.read`, and the kitchen's reads answer

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.27.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.27.1).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -318,6 +318,7 @@ export interface IngredientEffect {
 
 export interface ModifierOption {
   id: string;
+  /** Recipe quantities are costing data: `[]` for a caller without `costing.read` (user-token reads; the POS snapshot is a separate question). */
   ingredient_effects?: IngredientEffect[];
   is_active?: boolean;
   /**

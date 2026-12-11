@@ -346,14 +346,24 @@ def _options(inputs: list[c.ModifierOptionInput]) -> list[c.ModifierOption]:
     return [c.ModifierOption(**{**o.model_dump(), "id": o.id or uuid4()}) for o in inputs]
 
 
+def _shown_group(group: c.ModifierGroup, auth: UserAuth) -> c.ModifierGroup:
+    """Recipe quantities are costing data (#569, TM-555): `[]` without `costing.read`."""
+    if P.costing_read in me_of(auth.credentials if auth else "").permissions:
+        return group
+    options = [o.model_copy(update={"ingredient_effects": []}) for o in group.options]
+    return group.model_copy(update={"options": options})
+
+
 @router.get(
     "/menu/modifier-groups", tags=[MENU], summary="List modifier groups", **perm(P.catalog_read)
 )
 def list_modifier_groups(
-    include_inactive: bool = False, limit: Limit = 100, cursor: CursorParam = None
+    auth: UserAuth,
+    include_inactive: bool = False,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
 ) -> Page[c.ModifierGroup]:
-    # TODO: #569 ingredient_effects are [] for a caller without costing.read, as the real API
-    return page(demo.MODIFIER_GROUPS, limit, cursor)
+    return page([_shown_group(g, auth) for g in demo.MODIFIER_GROUPS], limit, cursor)
 
 
 @router.post(
@@ -382,9 +392,8 @@ def create_modifier_group(
     summary="Read a modifier group",
     **perm(P.catalog_read),
 )
-def get_modifier_group(id: UUID) -> c.ModifierGroup:
-    # TODO: #569 ingredient_effects are [] for a caller without costing.read, as the real API
-    return find(demo.MODIFIER_GROUPS, id, "modifier group")
+def get_modifier_group(id: UUID, auth: UserAuth) -> c.ModifierGroup:
+    return _shown_group(find(demo.MODIFIER_GROUPS, id, "modifier group"), auth)
 
 
 @router.patch(
