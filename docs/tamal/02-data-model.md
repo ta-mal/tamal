@@ -390,7 +390,8 @@ cashier, waiter or kitchen login would read costs, sales and purchases. Owner, a
 the read RPCs (security invoker) are unchanged; a claim without `app_role` reads none of these
 tables. The tenant, its locations, the menu, the floor and staff stay without a permission;
 a modifier option's ingredient effects are recipe quantities, so they ask for `costing.read`
-(`20261212170000_modifier_effect_costing_read.sql`, TM-555).
+(`20261212170000_modifier_effect_costing_read.sql`, TM-555). TODO: #562 the kitchen still reads
+the money columns of `stock_movement`, `waste_entry` and `production_batch` through `inventory.read`.
 
 **A PIN session reads less** (`03-api-contract.md` section 5.7). A token of `pos_session_token` lets
 a person who came in by PIN call the back office. When the backend reads for them as

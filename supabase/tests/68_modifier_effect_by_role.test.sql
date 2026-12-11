@@ -55,5 +55,13 @@ select is(pg_temp.seen('{"role":"authenticated","tenant_id":"03299e41-28bd-5779-
 select is(pg_temp.seen('{"role":"authenticated","tenant_id":"aaaaaaaa-0000-7000-8000-000000000009","location_ids":null,"app_role":"owner","session":"account"}'),
           0::bigint, 'the owner of another tenant reads none of El Güero''s effects');
 
+-- The audit rows of a modifier group change (20261212140000_modifier_group_writes.sql) carry the
+-- options' effects in before/after, and audit_log asks for reports.read. So every role that holds
+-- reports.read must hold costing.read too, or the audit log would show it recipe quantities.
+select is((select string_agg(r, ',' order by r)
+           from unnest(array['owner', 'admin', 'manager', 'support', 'cashier', 'waiter', 'kitchen']) r
+           where 'reports.read' = any (app.role_permissions(r)) and not 'costing.read' = any (app.role_permissions(r))),
+          null, 'every role that reads the audit log (reports.read) also holds costing.read');
+
 select * from finish();
 rollback;
