@@ -71,6 +71,12 @@ _SLASH_DATE = r"\d{1,2}/\d{1,2}/(?:19|20)\d{2}"  # 10/12/2026
 # A real date (a year of 19xx or 20xx, month 01-12, day 01-31): not one a phone number could
 # pass for, and a range of dates may be joined by a hyphen.
 _DATE = r"(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])"
+# A migration file's timestamp (YYYYMMDDHHMMSS, a real date and time) and GitHub's 11-digit run and
+# job ids when a label names them ("run 27012345678", "runs/...", "job ..."). A phone number is
+# never 14 digits or 11, so these do not hide one; a bare number or a 10-digit one is still checked.
+_STAMP = r"(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])[0-5]\d[0-5]\d"
+_ID_LABEL = r"(?<![\w.])(?i:(?:check[_ ]?)?run|job)s?(?: id)?[ #:/=]{1,2}"
+_AFTER_ID = rf"(?!\d|\.\d|[{_SEP}]{{1,3}}\d)"  # unlike _AFTER, "x.sql" and "x." may follow
 NOT_PERSONAL = re.compile(
     rf"{OWN_LINK}"
     # a date: no digit before it (but a date and a hyphen or space may), none after it
@@ -79,6 +85,8 @@ NOT_PERSONAL = re.compile(
     # runs of slash dates or of versions, as a list of numbers is
     rf"|{_BEFORE}{_SLASH_DATE}(?:{_LS}{_SLASH_DATE})*{_AFTER}"
     rf"|{_BEFORE}{_VER}(?:{_LS}{_VER})*{_AFTER}"
+    rf"|{_BEFORE}{_STAMP}(?:{_LS}{_STAMP})*{_AFTER_ID}"  # migration timestamps
+    rf"|{_ID_LABEL}\d{{11}}{_AFTER_ID}"  # run and job ids
     r"|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
     rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
     rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
