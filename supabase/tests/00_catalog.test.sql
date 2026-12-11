@@ -161,7 +161,7 @@ insert into expected_class values
   ('external_ref','rls_class=X'),('conversation','rls_class=X'),('llm_usage','rls_class=X'),('message_log','rls_class=X'),
   ('dish_cost_backfill','rls_class=X'),
   -- TM-121: the POS tables. `perm` is the permission the policy adds (tamal_contracts.permissions).
-  ('modifier_group','rls_class=T'),('modifier_option','rls_class=T'),('modifier_option_effect','rls_class=T'),
+  ('modifier_group','rls_class=T'),('modifier_option','rls_class=T'),('modifier_option_effect','rls_class=T;perm=costing.read'),
   ('menu_item_modifier_group','rls_class=T'),
   ('prep_station','rls_class=L;loc_col=location_id'),('menu_item_location','rls_class=L;loc_col=location_id'),
   ('dining_area','rls_class=L;loc_col=location_id'),('dining_table','rls_class=L;loc_col=location_id'),

@@ -85,7 +85,7 @@ Every table has `id`, `tenant_id`, `created_at`, `updated_at`, `version` and a u
 | `dining_table` | L | `location_id` (the area's), `area_id`, `label`, `seats`, `sort_order`, `is_active`. Unique `(tenant_id, area_id, label)` among active rows. |
 | `modifier_group` | T | `name`, `min_select`, `max_select`, `is_active`. Check `min_select >= 0`, `max_select >= 1`, `min_select <= max_select`. |
 | `modifier_option` | T | `group_id`, `name`, `price_delta bigint`, `sort_order`, `is_active` |
-| `modifier_option_effect` | T | `option_id`, `ingredient_id`, `qty_delta numeric(18,6)` (base unit, signed, not zero). Unique `(tenant_id, option_id, ingredient_id)`. |
+| `modifier_option_effect` | T + `costing.read` | `option_id`, `ingredient_id`, `qty_delta numeric(18,6)` (base unit, signed, not zero). Unique `(tenant_id, option_id, ingredient_id)`. |
 | `menu_item_modifier_group` | T | `menu_item_id`, `group_id`, `sort_order`. Unique `(tenant_id, menu_item_id, group_id)`. |
 | `pos_device` | L + `devices.manage` | `location_id`, `name`, `platform`, `app_version`, `folio_prefix` (1 to 6 capitals or digits; unique per location and never reused, not even after the device is un-paired), `token_hash` (SHA-256 of the bearer token, hex; unique across tenants because the backend finds the device by it), `paired_by` (to `app_user`), `paired_at` (the latest pairing: a new QR moves it; `created_at` is the first), `last_seen_at`, `revoked_at`, `verifier_key_salt` (32 bytes, new at each pairing with a new code) and `verifier_key_version`: what the device's verifier key is derived from; the key itself is not stored (3.6). `id` is the id the device generated. `token_hash` and the two `verifier_key_*` columns are not selectable by `authenticated`. `id`, `tenant_id` and `location_id` never change and the backend never deletes a device (un-pairing, `app.revoke_device` (TM-159), sets `revoked_at` and removes the device's `pos_session_token` rows; a push holds its device's lock shared and the un-pairing takes it exclusive, so no push lands after it and pushes cannot hold it off; the backend has no TRUNCATE either), so a device id stays with the place it was first paired to; a tablet moved to another location pairs there under a new id (TM-274). |
 | `device_pairing_code` | X | `location_id`, `code_hash` (the SHA-256 of the pairing token, hex: 3.6; contract v0.5), `device_name` (the name the manager gives on the phone, up to 120 characters; `20261208140000_qr_pairing.sql`), `expires_at`, `used_at`, `device_id` (the device that used it, set with `used_at`; a device of the code's own location: the key is `(tenant_id, location_id, device_id)`), `retry_hash` (the SHA-256 of the device's retry secret, hex, set with `used_at`; contract v0.7, `20261208233000_pairing_retry_proof.sql`), `created_by` (to `app_user`). Until it expires, the device that used a code can pair with it again (a lost answer) while it is not un-paired and only with the same retry secret, and no other can; a code spent with no `retry_hash` (before v0.7) pairs no one again. So a used code stays alive, and every stored code is unique across tenants (pairing has only the code, no tenant): the backend picks another code when the insert collides. When it makes a new one it deletes codes that expired or were used more than a day ago, never newer ones, so an old QR answers expired or used and never counts as a wrong code. |
@@ -379,7 +379,7 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
 | Permission | Tables |
 |---|---|
 | `reports.read` | `pos_order`, `pos_check`, `pos_order_line`, `pos_payment`, `pos_order_event`, `pos_shift`, `pos_cash_movement`; main's `sale_ticket`, `sale_line`, `payment`, `item_sales_agg`, `daily_sales_agg`, `daily_location_metrics`, `import_batch` (and `import_issue` through it), `source`, `pending_change`, `audit_log` |
-| `costing.read` | `ingredient_price`, `recipe`, `recipe_line`, `dish_cost_snapshot`, `price_suggestion` |
+| `costing.read` | `ingredient_price`, `recipe`, `recipe_line`, `dish_cost_snapshot`, `price_suggestion`; the POS's `modifier_option_effect` (TM-555) |
 | `purchasing.read` | `supplier`, `ingredient_alias`, `purchase_doc`, `purchase_line` |
 | `inventory.read` | `ingredient`, `unit_conversion` |
 | `alerts.read` | `alert` |
@@ -388,7 +388,10 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
 Main's tables are on the list too (`20261202100200_main_tables_by_role.sql`): without it a
 cashier, waiter or kitchen login would read costs, sales and purchases. Owner, admin, manager and support hold all five read permissions, so their reads and
 the read RPCs (security invoker) are unchanged; a claim without `app_role` reads none of these
-tables. The tenant, its locations, the menu, the floor and staff stay without a permission.
+tables. The tenant, its locations, the menu, the floor and staff stay without a permission;
+a modifier option's ingredient effects are recipe quantities, so they ask for `costing.read`
+(`20261212170000_modifier_effect_costing_read.sql`, TM-555). TODO: #562 the kitchen still reads
+the money columns of `stock_movement`, `waste_entry` and `production_batch` through `inventory.read`.
 
 **A PIN session reads less** (`03-api-contract.md` section 5.7). A token of `pos_session_token` lets
 a person who came in by PIN call the back office. When the backend reads for them as

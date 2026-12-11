@@ -236,7 +236,8 @@ select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls wher
           'alert=alerts.read,audit_log=reports.read,daily_location_metrics=reports.read,daily_sales_agg=reports.read,'
           'dish_cost_snapshot=costing.read,expense=finance.read,import_batch=reports.read,ingredient=inventory.read,'
           'ingredient_alias=purchasing.read,ingredient_location=inventory.read,ingredient_price=costing.read,'
-          'item_sales_agg=reports.read,payment=reports.read,payroll_entry=finance.read,pending_change=reports.read,'
+          'item_sales_agg=reports.read,modifier_option_effect=costing.read,payment=reports.read,'
+          'payroll_entry=finance.read,pending_change=reports.read,'
           'pos_cash_movement=reports.read,pos_check=reports.read,pos_device=devices.manage,pos_order=reports.read,'
           'pos_order_event=reports.read,pos_order_line=reports.read,pos_payment=reports.read,pos_shift=reports.read,'
           'price_suggestion=costing.read,production_batch=inventory.read,purchase_doc=purchasing.read,'
@@ -248,16 +249,18 @@ select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls wher
           'the tables that check a permission: the POS orders, shifts, cash and devices, main''s sales, costs, purchases, alerts, imports, pending changes and audit log, and the ERP''s stock, counts, waste, production and finance');
 select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null and cls not in ('X')),
           'dining_area,dining_table,expense_category,import_issue,location,menu_category,menu_item,menu_item_location,'
-          'menu_item_modifier_group,menu_item_price,modifier_group,modifier_link,modifier_option,modifier_option_effect,'
+          'menu_item_modifier_group,menu_item_price,modifier_group,modifier_link,modifier_option,'
           'prep_station,staff,staff_location,tenant',
-          'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor and staff (the POS reads them), expense categories (a cash out picks one), and import_issue, which follows its batch');
+          'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor and staff (the POS reads them), expense categories (a cash out picks one), and import_issue, which follows its batch; '
+          'a modifier''s ingredient effects are costing data (TM-555)');
 -- Pairs of app_role and session that hold a permission: 9 for reports, costing, purchasing and
 -- alerts (4 roles by account, 3 by PIN, 2 with a session that does not say), 10 for inventory.read
 -- (kitchen as well), 3 for devices.manage (by account only). Readable claim shapes: 3 for a class
 -- L or LP table (A all, A centro, B all), 6 for class T (every shape with a valid tenant), 2 for F.
 --   L/LP reports, costing, alerts: 15 + 1 + 2 + 1 tables, 9 pairs, 3 shapes   = 513
 --   L devices.manage: 1 table, 3 pairs, 3 shapes                             =   9
---   T purchasing, costing: 4 + 3 tables, 9 pairs, 6 shapes                   = 378
+--   T purchasing, costing: 4 + 4 tables, 9 pairs, 6 shapes                   = 432
+--     (TM-555: modifier_option_effect is the fourth costing table)
 --   T inventory.read: 2 tables, 10 pairs, 6 shapes                           = 120
 --   F reports.read: 2 tables, 9 pairs, 2 shapes                              =  36
 -- TM-122: 7 pairs hold inventory.write (owner, admin, manager by account; owner, manager by PIN;
@@ -265,9 +268,9 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 --   L inventory.read: 8 tables, 10 pairs, 3 shapes                           = 240
 --   L inventory.write: 1 table, 7 pairs, 3 shapes                            =  21
 --   L finance.read: 3 tables, 2 pairs, 3 shapes                              =  18
-select is((select count(*) from result where perm is not null and expected <> '0'), 1335::bigint,
+select is((select count(*) from result where perm is not null and expected <> '0'), 1389::bigint,
           'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), 1335::bigint,
+select is((select count(*) from result where perm is not null and actual <> '0'), 1389::bigint,
           'and in no other combination of claims, role and session');
 select is((select count(*) from result r join cls c on c.tbl = r.tbl
            where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')
