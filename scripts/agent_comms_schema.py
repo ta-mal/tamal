@@ -40,25 +40,34 @@ HEADER_RE = re.compile(
 # The number exemptions below never touch digits that could belong to a phone number: nothing
 # digit-like (one or two separators, a "+", a ".") before them, and for lists nothing after.
 # Separators a phone number is written with: space, brackets, dot, hyphen, en and em dash, slash.
-_SEP = r"\s().\N{EN DASH}\N{EM DASH}/-"
+_SEP = (
+    r"\s().\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}\N{EM DASH}"
+    r"\N{HORIZONTAL BAR}\N{MINUS SIGN}\N{MIDDLE DOT}/-"
+)
 _BEFORE = rf"(?<![\d.+])(?<!\d[{_SEP}])(?<!\d[{_SEP}]{{2}})(?<!\d[{_SEP}]{{3}})"
 _AFTER = rf"(?![\d.]|[{_SEP}]{{1,3}}\d)"
 # Only links to our own repo are taken out whole (their numbers are issue, PR and run ids); the
 # digits of any other URL (https://wa.me/52...) are checked like the rest of the text.
-OWN_LINK = r"https://github\.com/ta-mal/tamal/[\w./#-]+"
+# Only the shapes with a number in them, and nothing glued to either end.
+OWN_LINK = (
+    r"(?<![^\s(\[])https://github\.com/ta-mal/tamal/"
+    r"(?:(?:issues|pull)/\d{1,6}(?:/files)?(?:#[\w-]{1,40})?"
+    r"|commit/[0-9a-f]{7,40}|actions/runs/\d{1,14}(?:/jobs?/\d{1,14})?)(?![\w/#-]|\.\w)"
+)
 NOT_PERSONAL = re.compile(
     rf"{OWN_LINK}"
-    r"|(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
+    r"|(?<![\d-])\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])"
+    r"|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
     rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
     rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
-    # 534 538 539 540; but not 52x xxx xxx xxx (a Mexican number with its country code); a 4 x 4
-    # list that passes the card check is refused in scan() before this
-    rf"|{_BEFORE}(?!52\d(?: \d{{3}}){{3}})"
+    # 534 538 539 540; but not when 52x xxx xxx xxx (a Mexican number with its country code) sits
+    # anywhere in the list; a 4 x 4 list that passes the card check is refused in scan() before this
+    rf"|{_BEFORE}(?!(?:\d{{3}} )*52\d(?: \d{{3}}){{3}})"
     rf"(?:\d{{3}}(?: \d{{3}}){{3,}}|\d{{4}}(?: \d{{4}}){{3,}}){_AFTER}"
     rf"|{_BEFORE}(?:\d{{1,10}}\s+(?i:centavos)|\d{{1,9}}\s+(?i:pesos|mxn))\b"  # an amount
 )
 # 16 digits, in fours or not; refused only when they pass the Luhn check.
-CARD_RE = re.compile(r"(?<!\d)(?:\d{4}[ -]){3}\d{4}(?!\d)|(?<!\d)\d{16}(?!\d)")
+CARD_RE = re.compile(r"(?<![\w.])(?:\d{4}[ -]){3}\d{4}(?![\w.])|(?<![\w.])\d{16}(?![\w.])")
 # Never posted. Each names what it catches; the error never echoes the match.
 SECRETS = (
     ("a Slack token", re.compile(r"xox[abeoprs]-|xapp-")),

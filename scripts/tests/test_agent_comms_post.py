@@ -199,6 +199,13 @@ def test_agent_text_cannot_mention_or_mark_up() -> None:
         ("523 312 345 678", "a phone number"),
         ("4111 1111 1111 1111", "a card number"),
         ("4111111111111111", "a card number"),
+        ("100 523 312 345 678", "a phone number"),
+        ("33\N{MINUS SIGN}1234\N{NON-BREAKING HYPHEN}5678", "a phone number"),
+        ("33 1234-56-78", "a phone number"),
+        ("https://github.com/ta-mal/tamal/x/33-1234-5678", "a phone number"),
+        ("https://github.com/ta-mal/tamal/pull/1#.wa.me/523312345678", "a phone number"),
+        ("xhttps://github.com/ta-mal/tamal/pull/3312345678", "a phone number"),
+        ("https://github.com/ta-mal/tamal/4111-1111-1111-1111", "a card number"),
         ("GOAA800101AB1", "an RFC"),
         ("goaa800101ab1", "an RFC"),
         ("GOAA800101HJCRRN09", "a CURP"),
@@ -233,6 +240,9 @@ def test_post_refuses_secrets_and_personal_data(text: str, kind: str) -> None:
         "from 2026-12-10 - 2026-12-12",
         "the token tokens are in the Keychain",
         "see https://github.com/ta-mal/tamal/pull/540#issuecomment-1234567890",
+        "run https://github.com/ta-mal/tamal/actions/runs/12345678901.",
+        "thread https://ta-mal.slack.com/archives/C08ABCDEF/p4111111111111111",
+        "(https://github.com/ta-mal/tamal/pull/540) and 2026-02-28",
     ],
 )
 def test_dates_versions_and_ts_are_not_phone_numbers(text: str) -> None:
