@@ -10,7 +10,8 @@
 --    add up to a dish's recipe: a sale line's movements (source order_line) and a dish's waste
 --    (source waste) take each ingredient in the recipe's quantity, which TM-555 hid on
 --    modifier_option_effect and recipe_line. The kitchen still reads stock on hand (stock_level),
---    counts, waste and production.
+--    counts, waste and production. Accepted: on_hand moves with each sale, so reading it before
+--    and after one sale still shows what that sale took (docs/decisions/data-model.md).
 -- 2. What a waste entry cost (value, centavos) moves to waste_entry_cost, and what a production
 --    batch cost (unit_cost, pesos per base unit) to production_batch_cost: one row per entry or
 --    batch, in its location, only when the cost is known (the column was nullable). Both ask for

@@ -677,7 +677,7 @@ Functions to write with these tables (SQL, in centavos):
 | `Ingredient` (`purchase_units`, `levels`, `current_cost`) | `ingredient` + `unit_conversion` + `ingredient_location` + latest `ingredient_price` |
 | `Recipe`, `RecipeLine` | `recipe`, `recipe_line` (a sub-recipe line is stored as `sub_recipe_id`; the contract shows the prepared ingredient) |
 | `StockItem`, `StockMovement` | `stock_level`, `stock_movement` |
-| `WasteEntry` (`value`), `ProductionBatch` (`unit_cost`) | `waste_entry` + `waste_entry_cost`, `production_batch` + `production_batch_cost` (a caller without `costing.read` gets the money as null) |
+| `WasteEntry` (`value`), `ProductionBatch` (`unit_cost`) | `waste_entry` + `waste_entry_cost`, `production_batch` + `production_batch_cost` (planned, no route reads them yet: a caller without `costing.read` gets the money as null; the contract follows in #564) |
 | `Count`, `Variance` | `stock_count`, `stock_count_line` |
 | `Purchase`, `PurchaseLine` | `purchase_doc`, `purchase_line` |
 | `Expense`, `RecurringExpense`, `PayrollEntry` | `expense`, `recurring_expense`, `payroll_entry` |

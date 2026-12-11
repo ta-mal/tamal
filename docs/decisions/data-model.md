@@ -52,7 +52,8 @@ Status (2026-12-08): migrations append-only; role-based reads (#286); POS tables
   - Owner, admin, manager and support (`costing.read`) read everything as before, by account or by PIN; costs of waste and production now through `waste_entry_cost` and `production_batch_cost`.
   - The kitchen reads stock on hand (`stock_level`), counts, waste entries and production batches, with no money; it reads no ledger row. Cashier and waiter read none of these.
   - The money split into its own tables follows `stock_count_expected` ("the kitchen counts blind", 2026-12-03); writes stay the backend's.
-  - Options weighed: (a) the whole ledger needs `costing.read` (chosen: simplest, and no recipe can be pieced together); (b) the ledger's money in a side table and the kitchen reads non-sale rows (more rules for a history the kitchen does not use; a dish's waste rows still show its recipe); (c) column grants (they apply to every role the same, so the owner would lose the costs over REST too).
+  - Accepted, not closed: `stock_level.on_hand` (which the kitchen keeps) changes with each sale, so reading it just before and after one sale still shows what that sale took. Pieced together one sale at a time, not read off a table.
+  - Options weighed: (a) the whole ledger needs `costing.read` (chosen: simplest, and the ledger no longer lists recipes row by row); (b) the ledger's money in a side table and the kitchen reads non-sale rows (more rules for a history the kitchen does not use; a dish's waste rows still show its recipe); (c) column grants (they apply to every role the same, so the owner would lose the costs over REST too).
   - The contract still gives the ledger route to `inventory.read` (#564).
 - Links: issue #562, PR #561, `supabase/migrations/20261212180000_storeroom_costs_need_costing_read.sql`, `docs/tamal/02-data-model.md` sections 3.4 and 4.
 
