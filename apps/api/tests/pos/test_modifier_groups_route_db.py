@@ -235,6 +235,38 @@ def test_the_rules_of_a_group_and_its_ingredients_are_422(g: Groups) -> None:
     assert error(m.call("PATCH", url, OWNER, json={"options": [foreign, made["options"][0]]}))[
         2
     ] == ["options"]
+    # an option of another group (same tenant) or of another tenant is not editable here
+    other = g.made_ok(g.body())["options"][0]
+    theirs_group, theirs_option = uuid4(), uuid4()
+    a = m.qr.admin
+    a.execute("set session_replication_role = replica")
+    a.execute(
+        "insert into public.modifier_group (id, tenant_id, name) values (%s, %s, 'Ajeno')",
+        (theirs_group, g.tenant2),
+    )
+    a.execute(
+        "insert into public.modifier_option (id, tenant_id, group_id, name) values (%s, %s, %s, 'Ajena')",
+        (theirs_option, g.tenant2, theirs_group),
+    )
+    a.execute("set session_replication_role = origin")
+    try:
+        for stolen in (other["id"], str(theirs_option)):
+            options = [{**made["options"][0]}, {"id": stolen, "name": "Robada"}]
+            r = m.call("PATCH", url, OWNER, json={"options": options})
+            assert error(r) == (422, "validation_error", ["options"]), stolen
+        names = a.execute(
+            "select id, name, group_id from public.modifier_option where id = any(%s)",
+            ([UUID(other["id"]), theirs_option],),
+        ).fetchall()
+        assert {(r[1], r[2]) for r in names} == {
+            (other["name"], g.made[1]),
+            ("Ajena", theirs_group),
+        }
+    finally:
+        a.execute("set session_replication_role = replica")
+        a.execute("delete from public.modifier_option where id = %s", (theirs_option,))
+        a.execute("delete from public.modifier_group where id = %s", (theirs_group,))
+        a.execute("set session_replication_role = origin")
     only_one = m.call("PATCH", url, OWNER, json={"options": [made["options"][0]]})
     assert error(only_one) == (422, "validation_error", ["max_select"]), "max 2 but one active"
     assert g.audits(UUID(made["id"]))[-1][0] == "modifier_group.created"

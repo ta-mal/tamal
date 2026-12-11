@@ -113,3 +113,12 @@ def test_a_null_on_a_field_that_needs_a_value_is_refused(field: str) -> None:
 @pytest.mark.parametrize("field", ["short_name", "sku", "station_id", "tax_rate"])
 def test_a_null_clears_the_fields_that_may_be_empty(field: str) -> None:
     menu._null_fields(c.MenuItemUpdate.model_validate({field: None, "location_id": None}))
+
+
+def test_every_role_that_writes_the_catalog_may_read_costing() -> None:
+    """A modifier group PATCH rewrites an option's effects, which only `costing.read` sees."""
+    from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission
+
+    for role, perms in ROLE_PERMISSIONS.items():
+        if Permission.catalog_write in perms:
+            assert Permission.costing_read in perms, role

@@ -12,6 +12,9 @@
 - `ingredient_effects` are stored in `modifier_option_effect` (each ingredient one of the tenant's,
   else `422 options`). They are costing data: the reads return them only to a caller with
   `costing.read`, and `[]` to the others (the POS snapshot always sends `[]`, `pos/documents.py`).
+- A PATCH's `options` is the full list: an option sent without `ingredient_effects` loses its
+  effects. Only roles with `costing.read` see them, and today every role with `catalog.write` has it
+  (`tests/v1/test_menu_guards.py` pins that).
 - Archiving (a `DELETE`, or `is_active: false`) a group that active menu items use is `409
   conflict` and changes nothing. Linking a group to items is `modifier_group_ids` of
   `/v1/menu/items`.

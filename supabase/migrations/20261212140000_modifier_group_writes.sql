@@ -248,7 +248,7 @@ begin
       raise exception 'field % is not changed here', key using errcode = '22023', detail = key;
     end if;
   end loop;
-  -- one writer at a time changes a tenant's groups (the "active options" and "in use" rules read other rows)
+  -- serializes the writes of a tenant's groups
   perform pg_advisory_xact_lock(hashtextextended('modifier_group:' || w.tenant_id::text, 0));
   g := app.modifier_group_for_write(w.tenant_id, w.all_locations, w.location_ids, p_id);
   version := g.version;
@@ -274,6 +274,8 @@ begin
     raise exception 'min_select must be between 0 and max_select' using errcode = '22023', detail = 'min_select';
   end if;
   if g.is_active and not v_active then
+    -- for update, as the DELETE: an item linked before now makes this wait and the check sees it
+    perform 1 from public.modifier_group x where x.tenant_id = w.tenant_id and x.id = p_id for update;
     perform app.modifier_check_group_unused(w.tenant_id, p_id);
   end if;
 
