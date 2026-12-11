@@ -22,7 +22,22 @@ CONTRACT = Path(__file__).parents[4] / "packages/api-contracts/openapi/tamal.v1.
 ITEMS, ITEM = "/v1/menu/items", "/v1/menu/items/{id}"
 CATEGORIES, CATEGORY = "/v1/menu/categories", "/v1/menu/categories/{id}"
 GROUPS, GROUP = "/v1/menu/modifier-groups", "/v1/menu/modifier-groups/{id}"
+AREAS, AREA = "/v1/floor/areas", "/v1/floor/areas/{id}"
+TABLES, TABLE = "/v1/floor/tables", "/v1/floor/tables/{id}"
+STATIONS, STATION = "/v1/stations", "/v1/stations/{id}"
+FLOOR = [
+    (path, method, status, permission)
+    for collection, one in ((AREAS, AREA), (TABLES, TABLE), (STATIONS, STATION))
+    for path, method, status, permission in (
+        (collection, "get", "200", "catalog.read"),
+        (collection, "post", "201", "catalog.write"),
+        (one, "get", "200", "catalog.read"),
+        (one, "patch", "200", "catalog.write"),
+        (one, "delete", "204", "catalog.write"),
+    )
+]
 OPERATIONS = [
+    *FLOOR,
     (GROUPS, "get", "200", "catalog.read"),
     (GROUPS, "post", "201", "catalog.write"),
     (GROUP, "get", "200", "catalog.read"),
@@ -69,6 +84,7 @@ def client() -> Iterator[TestClient]:
         ("get", GROUP),
         ("patch", GROUP),
         ("delete", GROUP),
+        *[(m, p) for p, m, _, _ in FLOOR],
     ],
 )
 def test_it_needs_an_account(client: TestClient, method: str, path: str) -> None:
