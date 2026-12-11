@@ -52,31 +52,41 @@ _AFTER = rf"(?![\d.]|[{_SEP}]{{1,3}}\d)"
 # digits of any other URL (https://wa.me/52...) are checked like the rest of the text.
 # Only the shapes with a number in them, and nothing glued to either end (but quotes, backticks,
 # brackets and "*" may surround a link).
-OWN_LINK = (
-    r"(?<![\w/.#-])https://github\.com/ta-mal/tamal/"
-    r"(?:(?:issues|pull)/\d{1,6}(?:/files)?(?:#[\w-]{1,40})?"
-    r"|commit/[0-9a-f]{7,40}"
-    r"|actions/runs/\d{1,14}(?:/attempts/\d{1,3})?(?:/jobs?/\d{1,14})?)(?![\w/#-]|\.\w)"
+_ANCHOR = (
+    r"#(?:(?:issue(?:comment)?|discussion_r|pullrequestreview|summary)-?\d{1,14}|step:\d+:\d+|logs)"
 )
+OWN_LINK = (
+    r"(?<![\w/.#-])https://github\.com/ta-mal/tamal/(?:"
+    rf"(?:issues|pull)/\d{{1,6}}(?:/files|/checks\?check_run_id=\d{{1,14}})?(?:{_ANCHOR})?"
+    r"|commit/(?=[0-9]*[a-f])[0-9a-f]{7,40}"  # a sha has a letter in it
+    rf"|actions/runs/\d{{1,14}}(?:/attempts/\d{{1,3}})?(?:/jobs?/\d{{1,14}})?(?:/artifacts/\d{{1,14}})?"
+    rf"(?:{_ANCHOR})?"
+    r")(?![\w/#-]|\.\w)"
+)
+_VER = r"v?\d{1,3}\.\d{1,3}\.\d{1,3}"  # 3.12.1
+_SLASH_DATE = r"\d{1,2}/\d{1,2}/(?:19|20)\d{2}"  # 10/12/2026
 # A real date (a year of 19xx or 20xx, month 01-12, day 01-31): not one a phone number could
 # pass for, and a range of dates may be joined by a hyphen.
 _DATE = r"(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])"
 NOT_PERSONAL = re.compile(
     rf"{OWN_LINK}"
-    rf"|(?:(?<!\d)(?<!\d-)|(?<={_DATE}-)){_DATE}(?!\d|-(?!{_DATE}))"
-    r"|(?<![\d/])\d{1,2}/\d{1,2}/(?:19|20)\d{2}(?![\d/])"  # 10/12/2026
-    r"|(?<![\d.])v?\d{1,3}\.\d{1,3}\.\d{1,3}(?![\d.])"  # 3.12.1
+    # a date: no digit before it (but a date and a hyphen or space may), none after it
+    rf"|(?:{_BEFORE}|(?<={_DATE}-)|(?<={_DATE} )|(?<={_DATE} - )){_DATE}"
+    rf"(?![\d.]|[{_SEP}]{{1,3}}(?!{_DATE})\d)"
+    # runs of slash dates or of versions, as a list of numbers is
+    rf"|{_BEFORE}{_SLASH_DATE}(?:{_LS}{_SLASH_DATE})*{_AFTER}"
+    rf"|{_BEFORE}{_VER}(?:{_LS}{_VER})*{_AFTER}"
     r"|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
     rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
     rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
     # 534 538 539 540; but not when 52x xxx xxx xxx (a Mexican number with its country code) sits
     # anywhere in the list; a 4 x 4 list that passes the card check is refused in scan() before this
     rf"|{_BEFORE}(?!(?:\d{{3}}{_LS})*52\d(?:{_LS}\d{{3}}){{3}})"
-    rf"(?:\d{{3}}(?:{_LS}\d{{3}}){{3,}}|\d{{4}}(?:{_LS}\d{{4}}){{3,}}){_AFTER}"
+    rf"(?:\d{{3}}(?:{_LS}\d{{3}}){{3,}}|\d{{4}}(?: \d{{4}}){{3,}}){_AFTER}"
     rf"|{_BEFORE}(?:\d{{1,10}}\s+(?i:centavos)|\d{{1,9}}\s+(?i:pesos|mxn))\b"  # an amount
 )
 # 16 digits, in fours or not; refused only when they pass the Luhn check.
-CARD_RE = re.compile(r"(?<![\w.])(?:\d{4}[ -]){3}\d{4}(?![\w.])|(?<![\w.])\d{16}(?![\w.])")
+CARD_RE = re.compile(r"(?<![\w.])(?=((?:\d{4}[ /-]){3}\d{4}(?![\w.])|\d{16}(?![\w.])))")
 # Never posted. Each names what it catches; the error never echoes the match.
 SECRETS = (
     ("a Slack token", re.compile(r"xox[abeoprs]-|xapp-")),
@@ -210,7 +220,7 @@ def _luhn(digits: str) -> bool:
 def scan(text: str) -> None:
     """Refuses text with a secret or personal data in it; the error never echoes the match."""
     for card in CARD_RE.finditer(re.sub(OWN_LINK, " ", text)):
-        if _luhn(re.sub(r"\D", "", card[0])):
+        if _luhn(re.sub(r"\D", "", card[1])):
             raise CommsError("the message contains what looks like a card number; take it out")
     numbers = NOT_PERSONAL.sub(" ", text)
     for kind, pattern in SECRETS:
