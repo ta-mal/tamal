@@ -11,7 +11,8 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import Page
 from tamal_contracts.permissions import Permission as P
-from tamal_mock_api import demo
+from tamal_mock_api import costs, demo
+from tamal_mock_api.costs import SeesCosts
 from tamal_mock_api.kit import (
     CursorParam,
     IdempotencyKey,
@@ -70,6 +71,7 @@ crud(
     build=lambda b: inv.Ingredient(
         id=uuid4(), version=1, **{**b.model_dump(), "yield_pct": b.yield_pct or "100"}
     ),
+    shown=costs.ingredient,
 )
 
 
@@ -86,7 +88,16 @@ def get_ingredient_price_history(
     return page(demo.PRICE_HISTORY, limit, cursor)
 
 
-@router.get("/recipes", tags=[INVENTORY], summary="List recipes", **perm(P.inventory_read))
+_RECIPES_ARE_COSTING = "Recipes are costing data: their quantities and costs need `costing.read`."
+
+
+@router.get(
+    "/recipes",
+    tags=[INVENTORY],
+    summary="List recipes",
+    description=_RECIPES_ARE_COSTING,
+    **perm(P.costing_read),
+)
 def list_recipes(
     target_kind: Annotated[inv.RecipeTargetKind | None, Query()] = None,
     target_id: Annotated[UUID | None, Query()] = None,
@@ -100,7 +111,13 @@ def list_recipes(
     return page([r for r in rows if target_id is None or r.target_id == target_id], limit, cursor)
 
 
-@router.get("/recipes/{id}", tags=[INVENTORY], summary="Read a recipe", **perm(P.inventory_read))
+@router.get(
+    "/recipes/{id}",
+    tags=[INVENTORY],
+    summary="Read a recipe",
+    description=_RECIPES_ARE_COSTING,
+    **perm(P.costing_read),
+)
 def get_recipe(id: UUID) -> inv.Recipe:
     return find(demo.RECIPES, id, "recipe")
 
@@ -146,26 +163,30 @@ def upsert_recipe(body: inv.RecipeUpsert, idempotency_key: IdempotencyKey = None
     "/inventory/stock",
     tags=[INVENTORY],
     summary="What should be on the shelf",
-    description="Theoretical stock: the sum of the ledger, valued at today's cost.",
+    description="Theoretical stock: the sum of the ledger, valued at today's cost. "
+    "`unit_cost` and `value` are null for a caller without `costing.read`.",
     **perm(P.inventory_read),
 )
 def list_stock(
     location_id: LocationId,
+    sees_costs: SeesCosts,
     storage_area_id: Annotated[UUID | None, Query()] = None,
     status: Annotated[inv.StockStatus | None, Query()] = None,
     limit: Limit = 200,
     cursor: CursorParam = None,
 ) -> Page[inv.StockItem]:
     rows = [s for s in demo.STOCK if status is None or s.status is status]
-    return page(
-        [s for s in rows if storage_area_id is None or s.storage_area_id == storage_area_id],
-        limit,
-        cursor,
-    )
+    rows = [s for s in rows if storage_area_id is None or s.storage_area_id == storage_area_id]
+    return page([costs.stock_item(s, sees_costs) for s in rows], limit, cursor)
 
 
 @router.get(
-    "/inventory/movements", tags=[INVENTORY], summary="The stock ledger", **perm(P.inventory_read)
+    "/inventory/movements",
+    tags=[INVENTORY],
+    summary="The stock ledger",
+    description="Costing data: besides its money, a sale's or a dish's waste movements add up "
+    "to the recipe. The kitchen reads stock on hand in `GET /v1/inventory/stock`.",
+    **perm(P.costing_read),
 )
 def list_stock_movements(
     location_id: LocationId,
@@ -197,12 +218,14 @@ def create_stock_adjustment(
     "/inventory/production",
     tags=[INVENTORY],
     summary="List production batches",
+    description="For a caller without `costing.read`, `unit_cost` is null and `consumed` "
+    "(rows of the stock ledger) is empty.",
     **perm(P.inventory_read),
 )
 def list_production_batches(
-    location_id: LocationId, limit: Limit = 50, cursor: CursorParam = None
+    location_id: LocationId, sees_costs: SeesCosts, limit: Limit = 50, cursor: CursorParam = None
 ) -> Page[inv.ProductionBatch]:
-    return page([demo.PRODUCTION], limit, cursor)
+    return page([costs.production_batch(demo.PRODUCTION, sees_costs)], limit, cursor)
 
 
 @router.post(
@@ -214,20 +237,30 @@ def list_production_batches(
     **perm(P.inventory_write),
 )
 def create_production_batch(
-    body: inv.ProductionCreate, idempotency_key: IdempotencyKey = None
+    body: inv.ProductionCreate, sees_costs: SeesCosts, idempotency_key: IdempotencyKey = None
 ) -> inv.ProductionBatch:
-    return demo.PRODUCTION
+    return costs.production_batch(demo.PRODUCTION, sees_costs)
 
 
-@router.get("/inventory/waste", tags=[INVENTORY], summary="List waste", **perm(P.inventory_read))
+_WASTE_VALUE = "`value` is null for a caller without `costing.read`."
+
+
+@router.get(
+    "/inventory/waste",
+    tags=[INVENTORY],
+    summary="List waste",
+    description=_WASTE_VALUE,
+    **perm(P.inventory_read),
+)
 def list_waste(
     location_id: LocationId,
+    sees_costs: SeesCosts,
     start: Annotated[dt.date | None, Query()] = None,
     end: Annotated[dt.date | None, Query()] = None,
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[inv.WasteEntry]:
-    return page(demo.WASTE, limit, cursor)
+    return page([costs.waste_entry(w, sees_costs) for w in demo.WASTE], limit, cursor)
 
 
 @router.post(
@@ -235,11 +268,14 @@ def list_waste(
     tags=[INVENTORY],
     status_code=201,
     summary="Record waste",
-    description="Of an ingredient or of a finished dish. Valued at today's cost.",
+    description="Of an ingredient or of a finished dish. Valued at today's cost. " + _WASTE_VALUE,
     **perm(P.inventory_waste),
 )
-def create_waste(body: inv.WasteCreate, idempotency_key: IdempotencyKey = None) -> inv.WasteEntry:
-    return demo.WASTE[1].model_copy(update={"id": body.id or uuid4()})
+def create_waste(
+    body: inv.WasteCreate, sees_costs: SeesCosts, idempotency_key: IdempotencyKey = None
+) -> inv.WasteEntry:
+    made = demo.WASTE[1].model_copy(update={"id": body.id or uuid4()})
+    return costs.waste_entry(made, sees_costs)
 
 
 # Counts --------------------------------------------------------------------------------------
@@ -265,15 +301,20 @@ def _count(id: UUID) -> inv.Count:
 
 
 @router.get(
-    "/inventory/counts", tags=[INVENTORY], summary="List physical counts", **perm(P.inventory_count)
+    "/inventory/counts",
+    tags=[INVENTORY],
+    summary="List physical counts",
+    description="`difference_value` is null for a caller without `costing.read`.",
+    **perm(P.inventory_count),
 )
 def list_counts(
     location_id: LocationId,
+    sees_costs: SeesCosts,
     status: Annotated[inv.CountStatus | None, Query()] = None,
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[inv.CountSummary]:
-    return page([_count_summary(demo.count())], limit, cursor)
+    return page([costs.count_summary(_count_summary(demo.count()), sees_costs)], limit, cursor)
 
 
 @router.post(
@@ -345,7 +386,11 @@ def close_count(id: UUID) -> inv.Variance:
     "/inventory/counts/{id}/variance",
     tags=[INVENTORY],
     summary="Theoretical versus real",
-    **perm(P.inventory_read),
+    description="Costing data: what the count expected and what the difference is worth. The "
+    "person counting never sees the expected quantity. Read through `count_variance`, which "
+    "answers only `costing.read`, in the caller's tenant and locations (the expected "
+    "quantities alone are `inventory.write`).",
+    **perm(P.costing_read),
 )
 def get_count_variance(id: UUID) -> inv.Variance:
     _count(id)

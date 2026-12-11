@@ -661,7 +661,14 @@ Functions to write with these tables (SQL, in centavos):
   effects, to stock movements. A prepared ingredient with stock is discounted as itself.
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
 - `income_statement(location, start, end, granularity)`.
-- `count_variance(count)`.
+- `count_variance(count)`: a definer, since the expected quantities it reads
+  (`stock_count_expected`) are `inventory.write`, which `support` lacks (contract v0.27, #564).
+  It returns nothing unless the caller holds `costing.read`
+  (`app.has_permission('costing.read')`) and the count is in the caller's tenant
+  (`app.current_tenant_id()`) at a location the caller can see (`app.can_see_location`); it is
+  not granted to `anon` or `authenticated` (no REST call), only the API calls it. So the
+  kitchen never reads expected quantities through it (it counts blind), its count list gets
+  `difference_value` null, and the variance route answers `403` without `costing.read`.
 
 ## 5. Which contract model lives where
 
@@ -677,7 +684,7 @@ Functions to write with these tables (SQL, in centavos):
 | `Ingredient` (`purchase_units`, `levels`, `current_cost`) | `ingredient` + `unit_conversion` + `ingredient_location` + latest `ingredient_price` |
 | `Recipe`, `RecipeLine` | `recipe`, `recipe_line` (a sub-recipe line is stored as `sub_recipe_id`; the contract shows the prepared ingredient) |
 | `StockItem`, `StockMovement` | `stock_level`, `stock_movement` |
-| `WasteEntry` (`value`), `ProductionBatch` (`unit_cost`) | `waste_entry` + `waste_entry_cost`, `production_batch` + `production_batch_cost` (planned, no route reads them yet: a caller without `costing.read` gets the money as null; the contract follows in #564) |
+| `WasteEntry` (`value`), `ProductionBatch` (`unit_cost`) | `waste_entry` + `waste_entry_cost`, `production_batch` + `production_batch_cost` (no route reads them yet: a caller without `costing.read` gets the money as null, contract v0.27, #564; the ledger, recipes and a count's variance need `costing.read`) |
 | `Count`, `Variance` | `stock_count`, `stock_count_line` |
 | `Purchase`, `PurchaseLine` | `purchase_doc`, `purchase_line` |
 | `Expense`, `RecurringExpense`, `PayrollEntry` | `expense`, `recurring_expense`, `payroll_entry` |

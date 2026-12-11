@@ -113,14 +113,19 @@ def crud(
     what_es: str,
     can_delete: bool = True,
     changed: Callable[[Any], None] | None = None,
+    shown: Callable[[Any, HTTPAuthorizationCredentials | None], Model] | None = None,
 ) -> None:
     """Register list, create, read, update and archive for one resource.
 
     The mock answers from the demo restaurant and stores nothing: a create echoes what it
     would have saved, an update returns the demo row with the change applied. `changed` is
-    for the few resources the mock does remember: it is given the updated row.
+    for the few resources the mock does remember: it is given the updated row. `shown` is what
+    the caller may see of a row, given their token (an ingredient's cost needs `costing.read`).
     """
     label = noun.replace("_", " ")
+
+    def show(row: Model, auth: HTTPAuthorizationCredentials | None) -> Model:
+        return row if shown is None else shown(row, auth)
 
     @router.get(
         path,
@@ -130,11 +135,12 @@ def crud(
         **perm(read),
     )
     def list_(
+        auth: UserAuth,
         limit: Limit = 100,
         cursor: CursorParam = None,
         include_inactive: Annotated[bool, Query(description="Also return archived rows.")] = False,
     ) -> Page[resource]:  # type: ignore[valid-type]
-        return page(items(), limit, cursor)
+        return page([show(row, auth) for row in items()], limit, cursor)
 
     @router.post(
         path,
@@ -144,14 +150,14 @@ def crud(
         status_code=201,
         **perm(write),
     )
-    def create_(body: create, idempotency_key: IdempotencyKey = None) -> resource:  # type: ignore[valid-type]
-        return build(body)
+    def create_(body: create, auth: UserAuth, idempotency_key: IdempotencyKey = None) -> resource:  # type: ignore[valid-type]
+        return show(build(body), auth)
 
     @router.get(
         path + "/{id}", name=f"get_{noun}", tags=[tag], summary=f"Read a {label}", **perm(read)
     )
-    def get_(id: UUID) -> resource:  # type: ignore[valid-type]
-        return find(items(), id, what_es)
+    def get_(id: UUID, auth: UserAuth) -> resource:  # type: ignore[valid-type]
+        return show(find(items(), id, what_es), auth)
 
     @router.patch(
         path + "/{id}",
@@ -160,11 +166,11 @@ def crud(
         summary=f"Update a {label}",
         **perm(write),
     )
-    def update_(id: UUID, body: update) -> resource:  # type: ignore[valid-type]
+    def update_(id: UUID, body: update, auth: UserAuth) -> resource:  # type: ignore[valid-type]
         row = patched(find(items(), id, what_es), body)
         if changed is not None:
             changed(row)
-        return row
+        return show(row, auth)
 
     if can_delete:
 
