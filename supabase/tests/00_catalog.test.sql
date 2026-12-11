@@ -132,7 +132,7 @@ select is((
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
   0::bigint, 'enums in app match spec 5.3 and the Tamal data model (38 types, ordered labels)');
 
--- the 86 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
+-- the 88 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
   -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
@@ -178,13 +178,17 @@ insert into expected_class values
   -- TM-122: the ERP tables
   ('storage_area','rls_class=L;loc_col=location_id;perm=inventory.read'),
   ('ingredient_location','rls_class=L;loc_col=location_id;perm=inventory.read'),
-  ('stock_movement','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  -- TM-562: the ledger's costs and rows add up to recipes, so it asks for costing.read
+  ('stock_movement','rls_class=L;loc_col=location_id;perm=costing.read'),
   ('stock_level','rls_class=L;loc_col=location_id;perm=inventory.read'),
   ('stock_count','rls_class=L;loc_col=location_id;perm=inventory.read'),
   ('stock_count_line','rls_class=L;loc_col=location_id;perm=inventory.read'),
   ('stock_count_expected','rls_class=L;loc_col=location_id;perm=inventory.write'),
   ('waste_entry','rls_class=L;loc_col=location_id;perm=inventory.read'),
   ('production_batch','rls_class=L;loc_col=location_id;perm=inventory.read'),
+  -- TM-562: what waste and production cost, apart from their quantities
+  ('waste_entry_cost','rls_class=L;loc_col=location_id;perm=costing.read'),
+  ('production_batch_cost','rls_class=L;loc_col=location_id;perm=costing.read'),
   ('expense_category','rls_class=T'),
   ('expense','rls_class=L;loc_col=location_id;perm=finance.read'),
   ('recurring_expense','rls_class=L;loc_col=location_id;perm=finance.read'),
@@ -203,11 +207,11 @@ insert into expected_class values
   -- #501: each change of an item's minimum weight, so the push checks a line at its day's minimum
   ('menu_item_min_weight_change','rls_class=X');
 
-select is((select count(*) from expected_class), 86::bigint, 'the expected list has 86 tables');
+select is((select count(*) from expected_class), 88::bigint, 'the expected list has 88 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 86 domain tables');
+          0::bigint, 'public holds exactly the 88 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');

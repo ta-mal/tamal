@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: e066d6153fa6abab877e98c7aeee61789188c59a1628754e41461986d0b4acc7
+migrations_sha256: 0cf23170f849c8d9b7fe855d5234a180807ead8647270183ed654b5d9c5a2445
 """
 
 import datetime as dt
@@ -1451,10 +1451,22 @@ class ProductionBatchRow(RowModel):
     ingredient_id: UUID
     produced_qty: Quantity
     expected_qty: Quantity
-    unit_cost: UnitPricePesosPerBaseUnit | None = None
     produced_at: AwareDatetime
     created_by: UUID
     note: str | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class ProductionBatchCostRow(RowModel):
+    """Row of public.production_batch_cost. rls_class=L;loc_col=location_id;perm=costing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    production_batch_id: UUID
+    unit_cost: UnitPricePesosPerBaseUnit
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
@@ -1768,7 +1780,7 @@ class StockLevelRow(RowModel):
 
 
 class StockMovementRow(RowModel):
-    """Row of public.stock_movement. rls_class=L;loc_col=location_id;perm=inventory.read."""
+    """Row of public.stock_movement. rls_class=L;loc_col=location_id;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -1903,12 +1915,24 @@ class WasteEntryRow(RowModel):
     reason_code: str
     note: str | None = None
     photo_file_id: UUID | None = None
-    value: Cents | None = None
     occurred_at: AwareDatetime
     business_date: dt.date
     created_by: UUID | None = None
     source: str
     order_line_id: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class WasteEntryCostRow(RowModel):
+    """Row of public.waste_entry_cost. rls_class=L;loc_col=location_id;perm=costing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    waste_entry_id: UUID
+    value: Cents
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
