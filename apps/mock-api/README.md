@@ -74,7 +74,8 @@ What it does:
   waste, production and the count list answer every cost as null and a production batch's
   `consumed` as `[]`; the quantities stay. Like most of its routes, it does not refuse a call
   without the permission, so the `costing.read` routes (the ledger, recipes, a count's
-  variance) answer anyone; read `x-permission` for who may call them.
+  variance) answer anyone; read `x-permission` for who may call them. A user token it did
+  not issue (not `mock-<role>`, not a PIN session's) is the owner, and sees the costs.
 - **Remembers a changed menu item, location and settings.** `PATCH /v1/menu/items/{id}` (a new
   price, `is_available` false), `PATCH /v1/locations/{id}` (the receipt header, the day
   cutoff) and `PATCH /v1/settings` are kept, and every POS device gets them in its next pull:

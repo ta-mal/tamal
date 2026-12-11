@@ -465,7 +465,10 @@ records waste; for a caller without `costing.read` every cost in those answers i
 today, so the writes (`POST /v1/recipes`, adjustments, production, closing a count) answer
 their costs as before. The real routes read the costs through the `costing.read` tables
 (`waste_entry_cost`, `production_batch_cost`, `ingredient_price`, the ledger) with a left join,
-so RLS gives the null; none is built yet (#178, #205).
+so RLS gives the null; none is built yet (#178, #205). A count's expected quantities are
+`inventory.write` in the database (`stock_count_expected`), which `support` lacks, so the
+variance and `CountSummary.difference_value` are read through `count_variance(count)`
+(`02-data-model.md` section 4), which checks `costing.read` itself.
 
 **Purchasing**
 

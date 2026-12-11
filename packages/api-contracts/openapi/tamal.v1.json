@@ -22462,7 +22462,7 @@
     },
     "/v1/inventory/counts/{id}/variance": {
       "get": {
-        "description": "Costing data: what the count expected and what the difference is worth. The person counting never sees the expected quantity.",
+        "description": "Costing data: what the count expected and what the difference is worth. The person counting never sees the expected quantity. Read through `count_variance`, which checks `costing.read` (the expected quantities alone are `inventory.write`).",
         "operationId": "get_count_variance",
         "parameters": [
           {

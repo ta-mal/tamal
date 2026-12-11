@@ -99,6 +99,10 @@ def test_the_ledger_recipes_and_the_variance_need_costing_read() -> None:
         assert _needs("get", declared) in kitchen, declared
     assert _needs("post", "/v1/inventory/waste") in kitchen
     assert _needs("put", "/v1/inventory/counts/{id}/lines") in kitchen
+    # the writes answer their costs: whoever may write the storeroom may read its money
+    for role in Role:
+        if Permission.inventory_write in permissions_of(role):
+            assert Permission.costing_read in permissions_of(role), role
 
 
 def test_only_a_caller_with_costing_read_sees_the_storeroom_money() -> None:

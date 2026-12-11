@@ -352,6 +352,7 @@ def _options(inputs: list[c.ModifierOptionInput]) -> list[c.ModifierOption]:
 def list_modifier_groups(
     include_inactive: bool = False, limit: Limit = 100, cursor: CursorParam = None
 ) -> Page[c.ModifierGroup]:
+    # TODO: #569 ingredient_effects are [] for a caller without costing.read, as the real API
     return page(demo.MODIFIER_GROUPS, limit, cursor)
 
 

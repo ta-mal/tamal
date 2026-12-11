@@ -661,7 +661,9 @@ Functions to write with these tables (SQL, in centavos):
   effects, to stock movements. A prepared ingredient with stock is discounted as itself.
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
 - `income_statement(location, start, end, granularity)`.
-- `count_variance(count)`.
+- `count_variance(count)`: a definer that checks `costing.read` itself, since the expected
+  quantities it reads (`stock_count_expected`) are `inventory.write`, which `support` lacks
+  (contract v0.27, #564).
 
 ## 5. Which contract model lives where
 
