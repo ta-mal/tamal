@@ -21,7 +21,13 @@ from tamal_contracts import catalog as c
 CONTRACT = Path(__file__).parents[4] / "packages/api-contracts/openapi/tamal.v1.json"
 ITEMS, ITEM = "/v1/menu/items", "/v1/menu/items/{id}"
 CATEGORIES, CATEGORY = "/v1/menu/categories", "/v1/menu/categories/{id}"
+GROUPS, GROUP = "/v1/menu/modifier-groups", "/v1/menu/modifier-groups/{id}"
 OPERATIONS = [
+    (GROUPS, "get", "200", "catalog.read"),
+    (GROUPS, "post", "201", "catalog.write"),
+    (GROUP, "get", "200", "catalog.read"),
+    (GROUP, "patch", "200", "catalog.write"),
+    (GROUP, "delete", "204", "catalog.write"),
     (CATEGORIES, "get", "200", "catalog.read"),
     (CATEGORIES, "post", "201", "catalog.write"),
     (CATEGORY, "get", "200", "catalog.read"),
@@ -58,6 +64,11 @@ def client() -> Iterator[TestClient]:
         ("get", CATEGORY),
         ("patch", CATEGORY),
         ("delete", CATEGORY),
+        ("get", GROUPS),
+        ("post", GROUPS),
+        ("get", GROUP),
+        ("patch", GROUP),
+        ("delete", GROUP),
     ],
 )
 def test_it_needs_an_account(client: TestClient, method: str, path: str) -> None:
