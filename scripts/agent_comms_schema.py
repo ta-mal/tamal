@@ -39,31 +39,40 @@ HEADER_RE = re.compile(
 # Dates, times, Slack ts and URLs are taken out before the number checks below.
 # The number exemptions below never touch digits that could belong to a phone number: nothing
 # digit-like (one or two separators, a "+", a ".") before them, and for lists nothing after.
-# Separators a phone number is written with: space, brackets, dot, hyphen, en and em dash, slash.
+# Separators a phone number is written with: space, brackets, dot, slash and the dashes.
 _SEP = (
     r"\s().\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}\N{EM DASH}"
-    r"\N{HORIZONTAL BAR}\N{MINUS SIGN}\N{MIDDLE DOT}/-"
+    r"\N{HORIZONTAL BAR}\N{MINUS SIGN}/-"
 )
+# What may separate the numbers of a list: a space, or a slash or hyphen (with or without spaces).
+_LS = r"(?: ?[/-] ?| )"
 _BEFORE = rf"(?<![\d.+])(?<!\d[{_SEP}])(?<!\d[{_SEP}]{{2}})(?<!\d[{_SEP}]{{3}})"
 _AFTER = rf"(?![\d.]|[{_SEP}]{{1,3}}\d)"
 # Only links to our own repo are taken out whole (their numbers are issue, PR and run ids); the
 # digits of any other URL (https://wa.me/52...) are checked like the rest of the text.
-# Only the shapes with a number in them, and nothing glued to either end.
+# Only the shapes with a number in them, and nothing glued to either end (but quotes, backticks,
+# brackets and "*" may surround a link).
 OWN_LINK = (
-    r"(?<![^\s(\[])https://github\.com/ta-mal/tamal/"
+    r"(?<![\w/.#-])https://github\.com/ta-mal/tamal/"
     r"(?:(?:issues|pull)/\d{1,6}(?:/files)?(?:#[\w-]{1,40})?"
-    r"|commit/[0-9a-f]{7,40}|actions/runs/\d{1,14}(?:/jobs?/\d{1,14})?)(?![\w/#-]|\.\w)"
+    r"|commit/[0-9a-f]{7,40}"
+    r"|actions/runs/\d{1,14}(?:/attempts/\d{1,3})?(?:/jobs?/\d{1,14})?)(?![\w/#-]|\.\w)"
 )
+# A real date (a year of 19xx or 20xx, month 01-12, day 01-31): not one a phone number could
+# pass for, and a range of dates may be joined by a hyphen.
+_DATE = r"(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])"
 NOT_PERSONAL = re.compile(
     rf"{OWN_LINK}"
-    r"|(?<![\d-])\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])"
+    rf"|(?:(?<!\d)(?<!\d-)|(?<={_DATE}-)){_DATE}(?!\d|-(?!{_DATE}))"
+    r"|(?<![\d/])\d{1,2}/\d{1,2}/(?:19|20)\d{2}(?![\d/])"  # 10/12/2026
+    r"|(?<![\d.])v?\d{1,3}\.\d{1,3}\.\d{1,3}(?![\d.])"  # 3.12.1
     r"|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
     rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
     rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
     # 534 538 539 540; but not when 52x xxx xxx xxx (a Mexican number with its country code) sits
     # anywhere in the list; a 4 x 4 list that passes the card check is refused in scan() before this
-    rf"|{_BEFORE}(?!(?:\d{{3}} )*52\d(?: \d{{3}}){{3}})"
-    rf"(?:\d{{3}}(?: \d{{3}}){{3,}}|\d{{4}}(?: \d{{4}}){{3,}}){_AFTER}"
+    rf"|{_BEFORE}(?!(?:\d{{3}}{_LS})*52\d(?:{_LS}\d{{3}}){{3}})"
+    rf"(?:\d{{3}}(?:{_LS}\d{{3}}){{3,}}|\d{{4}}(?:{_LS}\d{{4}}){{3,}}){_AFTER}"
     rf"|{_BEFORE}(?:\d{{1,10}}\s+(?i:centavos)|\d{{1,9}}\s+(?i:pesos|mxn))\b"  # an amount
 )
 # 16 digits, in fours or not; refused only when they pass the Luhn check.
