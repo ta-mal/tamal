@@ -14,7 +14,12 @@ from fastapi.testclient import TestClient
 from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.identity import PairResponse, StaffSession
-from tamal_contracts.permissions import Permission, Role, permissions_of
+from tamal_contracts.permissions import (
+    Permission,
+    Role,
+    permissions_of,
+    pin_session_permissions,
+)
 from tamal_contracts.sync import PosSnapshot
 from tamal_mock_api import demo
 from tamal_mock_api.app import app
@@ -101,8 +106,9 @@ def test_the_ledger_recipes_and_the_variance_need_costing_read() -> None:
     assert _needs("put", "/v1/inventory/counts/{id}/lines") in kitchen
     # the writes answer their costs: whoever may write the storeroom may read its money
     for role in Role:
-        if Permission.inventory_write in permissions_of(role):
-            assert Permission.costing_read in permissions_of(role), role
+        for held in (set(permissions_of(role)), set(pin_session_permissions(role))):
+            if Permission.inventory_write in held:
+                assert Permission.costing_read in held, role
 
 
 def test_only_a_caller_with_costing_read_sees_the_storeroom_money() -> None:

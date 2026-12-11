@@ -661,9 +661,12 @@ Functions to write with these tables (SQL, in centavos):
   effects, to stock movements. A prepared ingredient with stock is discounted as itself.
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
 - `income_statement(location, start, end, granularity)`.
-- `count_variance(count)`: a definer that checks `costing.read` itself, since the expected
-  quantities it reads (`stock_count_expected`) are `inventory.write`, which `support` lacks
-  (contract v0.27, #564).
+- `count_variance(count)`: a definer, since the expected quantities it reads
+  (`stock_count_expected`) are `inventory.write`, which `support` lacks (contract v0.27, #564).
+  It returns nothing unless the count is in the caller's tenant (`app.current_tenant_id()`) and
+  at a location the caller can see (`app.can_see_location`), and returns null money unless
+  the caller holds `costing.read`, so the kitchen's count list gets `difference_value` null; only
+  the variance route answers `403` without `costing.read`.
 
 ## 5. Which contract model lives where
 
