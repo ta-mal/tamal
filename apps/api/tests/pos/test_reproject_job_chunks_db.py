@@ -23,7 +23,7 @@ from push_rig import Rig
 from reproject_rig import broken_for, chunks, listed_days, on_day, refused
 from sales_rig import found, gap, on, paid_order
 
-from mermia_api.pos import reproject_job, sales_facts, sales_reproject
+from mermia_api.pos import push_apply, reproject_job, sales_facts, sales_reproject
 from mermia_api.pos.reproject_job import Chunk
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
@@ -39,6 +39,12 @@ this machine, so a hold the probe sees under 1 s here stays under a push's wait 
 def test_a_push_never_waits_past_its_limit_while_the_job_heals_a_large_day(
     rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Filling the day takes 10 pushes of 100 orders; a slow runner can take more than a push's
+    # real 8 s cap (`transaction_timeout`) for one of them and the server ends the connection
+    # (CI, 2026-12-11). The setup is not under test: no cap for it. The test below is about the
+    # job's lock holds, which it measures itself.
+    # TODO: #575 the two wall-clock assertions at the end; the same cap in test_cutover_batches_db
+    monkeypatch.setattr(push_apply, "PUSH_TIMEOUT", "0")
     sick = refused(rig, monkeypatch, DAY)  # lists the day; the job re-projects all its orders
     tablet, cashier = rig.device(), rig.person("cashier")
     orders = [paid_order(rig, tablet, cashier, on(DAY), 2800, 1500, 900) for _ in range(LARGE_DAY)]
