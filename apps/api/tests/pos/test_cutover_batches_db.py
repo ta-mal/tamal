@@ -26,6 +26,7 @@ from sales_rig import OWNER, audited, gap, on, paid_order, summary, ticket
 
 from mermia_api.pos import (
     cutover_drain,
+    push_apply,
     reproject_chunk,
     reproject_job,
     sales_approvals,
@@ -49,9 +50,14 @@ is 2 to 5 times slower than this machine."""
 
 
 @pytest.fixture(autouse=True)
-def no_date(conn: psycopg.Connection[Any], rig: Rig) -> None:
+def no_date(conn: psycopg.Connection[Any], rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
     """Days up to mid-2027 are inside the window, every push carries its PIN sessions, and the
-    location starts with no Tamal start date (its POS orders count nowhere yet)."""
+    location starts with no Tamal start date (its POS orders count nowhere yet).
+
+    Filling the days takes up to 24 pushes of 100 orders; a slow runner can take more than a
+    push's real 8 s cap (`transaction_timeout`) for one of them and the server ends the connection
+    (CI, 2026-12-11, #575). The setup is not under test: no cap for these tests' pushes."""
+    monkeypatch.setattr(push_apply, "PUSH_TIMEOUT", "0")
     conn.execute("set app.today = '2027-06-30'")
     conn.commit()
     rig.prove = True

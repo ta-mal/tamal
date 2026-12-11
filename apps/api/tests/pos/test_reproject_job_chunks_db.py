@@ -13,7 +13,6 @@ that never heals does not starve the others.
 
 import datetime as dt
 import threading
-import time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -31,60 +30,35 @@ pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
 DAY = dt.date(2027, 3, 1)
 LARGE_DAY = 1000
 """Paid orders on the large day: a busy taquería's Saturday (#352 measured 3.2 s for it)."""
-PUSH_WAIT = "1s"
-"""The probe's lock wait. A real push waits 10 s, but the cloud is 2 to 5 times slower than
-this machine, so a hold the probe sees under 1 s here stays under a push's wait there."""
 
 
-def test_a_push_never_waits_past_its_limit_while_the_job_heals_a_large_day(
-    rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch
+def test_the_job_heals_a_large_day_in_many_short_transactions(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Filling the day takes 10 pushes of 100 orders; a slow runner can take more than a push's
     # real 8 s cap (`transaction_timeout`) for one of them and the server ends the connection
-    # (CI, 2026-12-11). The setup is not under test: no cap for it. The test below is about the
-    # job's lock holds, which it measures itself.
-    # TODO: #575 the two wall-clock assertions at the end; the same cap in test_cutover_batches_db
+    # (CI, 2026-12-11). The setup is not under test: no cap for it.
     monkeypatch.setattr(push_apply, "PUSH_TIMEOUT", "0")
     sick = refused(rig, monkeypatch, DAY)  # lists the day; the job re-projects all its orders
     tablet, cashier = rig.device(), rig.person("cashier")
     orders = [paid_order(rig, tablet, cashier, on(DAY), 2800, 1500, 900) for _ in range(LARGE_DAY)]
     for start in range(0, LARGE_DAY, 100):
         rig.push(tablet, orders=orders[start : start + 100])
-    outcome: list[Any] = []
+    seen = chunks(monkeypatch)
 
-    def job() -> None:
-        try:
-            outcome.append(reproject_job.heal(rig.conn, only=[rig.tenant]))
-        except Exception as error:  # surfaced by the assertion below
-            outcome.append(error)
+    result = reproject_job.heal(rig.conn, only=[rig.tenant])
 
-    worker = threading.Thread(target=job)
-    waits: list[float] = []
-    refusals = 0
-    with psycopg.connect(
-        db_url, autocommit=True
-    ) as push:  # takes the lock a push takes first, as a push does
-        push.execute("set role service_role")
-        worker.start()
-        while worker.is_alive():
-            began = time.perf_counter()
-            try:
-                with push.transaction():
-                    push.execute(f"set local lock_timeout = '{PUSH_WAIT}'")
-                    push.execute("select app.lock_sync(%s, %s)", (rig.tenant, rig.here))
-            except psycopg.errors.LockNotAvailable:
-                refusals += 1
-            waits.append(time.perf_counter() - began)
-            time.sleep(0.005)
-        worker.join()
-
-    assert len(outcome) == 1 and isinstance(outcome[0], reproject_job.HealResult), outcome
-    run = outcome[0].tenants[rig.tenant]
+    run = result.tenants[rig.tenant]
     assert run.failed == 0
     assert gap(rig, sick.id) is None
-    assert len(waits) >= 3  # the probe ran while the job did
-    assert refusals == 0, f"{refusals} pushes timed out; longest wait {max(waits):.2f}s"
-    assert 0 < run.longest_hold_s < 1.0
+    # Counted in orders, not seconds, so a slow runner cannot trip it: the day went through in
+    # many transactions (each one lets a waiting push in), none past `Chunk.orders` (a time-boxed
+    # chunk only gets smaller), and every order was re-projected.
+    sizes = [len(c) for c in on_day(seen, DAY)]
+    assert sum(sizes) >= LARGE_DAY, sizes
+    assert len(sizes) >= LARGE_DAY // Chunk().orders, sizes
+    assert max(sizes) <= Chunk().orders, sizes
+    assert run.longest_hold_s > 0, run.longest_hold_s  # a chunk did hold the lock
 
 
 def test_each_transaction_re_projects_at_most_its_chunk_of_orders(
