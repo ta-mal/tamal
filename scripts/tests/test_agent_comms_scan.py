@@ -42,6 +42,8 @@ def test_post_refuses_the_spellings_the_reviews_found(text: str, kind: str) -> N
         "the token: tamal-slack-bot is in the Keychain",
         "the bearer tokens are in the Keychain",
         "reply to 1765400000.123456 and 1797021454.360559",
+        "reply to 1765400000.123456.",
+        "ts 1765400000.123456, then 1797021454.360559.",
         "100% done, see %23538",
     ],
 )

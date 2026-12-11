@@ -91,7 +91,7 @@ NOT_PERSONAL = re.compile(
     rf"|{_BEFORE}{_STAMP}(?:{_LS}{_STAMP})*{_AFTER_ID}"  # migration timestamps
     rf"|{_ID_LABEL}\d{{11}}{_AFTER_ID}"  # run and job ids
     # a Slack ts (seconds since 2017 to 2033, so no phone number starts like it)
-    r"|(?<![\d.])1[5-9]\d{8}\.\d{6}(?![\d.])|\b\d{1,2}:\d{2}\b"
+    r"|(?<![\d.])1[5-9]\d{8}\.\d{6}(?!\d|\.\d)|\b\d{1,2}:\d{2}\b"
     rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
     rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
     # 534 538 539 540; but not when 52x xxx xxx xxx (a Mexican number with its country code) sits
