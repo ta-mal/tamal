@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.27)
 
-Date: 2026-12-02. Status: **proposed, v0.27.1** (`API_VERSION` 0.27.1; v0.27.1, 2026-12-11, #569, text only:
+Date: 2026-12-02. Status: **proposed, v0.27.2** (`API_VERSION` 0.27.2; v0.27.2, 2026-12-11, #570, text only: turning a
+menu item back on is refused while its category, a group or its station is archived, section 3;
+v0.27.1, 2026-12-11, #569, text only:
 `ModifierOption.ingredient_effects` (recipe quantities) is `[]` for a caller without
 `costing.read` on user-token reads, as the real API since TM-555; v0.27.0, 2026-12-11, #564,
 proposed: the storeroom's money, the stock ledger and recipes are costing data, as the database
@@ -366,7 +368,14 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
   alone with a `location_id` of another location than the item's own is `422` too (since v0.24.0,
   #488). A station needs one location. A category, group
   or station the catalog does not have (or has archived), a group listed twice, or a station of
-  another location is `422 validation_error` with the field in `details`, and changes nothing. One
+  another location is `422 validation_error` with the field in `details`, and changes nothing.
+  Since v0.27.2 (#559, #570) turning an item back on (`is_active` true on an archived item) is also
+  `422 validation_error` while its category, one of its modifier groups or its station (at a
+  location) is archived, even when the body names none of them: `category_id`, `modifier_group_ids`
+  or `station_id` is in `details`, and the item stays archived. The same request can fix it: send
+  another `category_id`, the item's full `modifier_group_ids` list (it replaces every link, so links
+  to groups not in it go, archived ones included), or another `station_id` (or null) for that
+  location. One
   audit row per change, `menu_item.updated`, with only the fields that changed (a location's under
   `at`); a body of the marks alone is still `menu_item.marked`. Every change moves `version`.
 - `POST` with no `location_id` makes an item every location sells, priced the same at each (a scope
