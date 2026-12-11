@@ -100,7 +100,7 @@ def cats(m: Menu) -> Iterator[Cats]:
     try:
         yield made
     finally:
-        made.cleanup()  # FKs are off in cleanup (replica mode), so the order against the rig's items is free
+        made.cleanup()  # FKs are off in cleanup (replica mode): the order is free
 
 
 def test_the_owner_adds_postres_and_a_subcategory_and_the_devices_get_them(cats: Cats) -> None:
