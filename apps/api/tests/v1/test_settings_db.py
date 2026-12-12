@@ -18,10 +18,14 @@ from v1_rig import VERIFIER, token
 from mermia_api import v1
 from mermia_api.admin.onboard import DEFAULT_SETTINGS
 from mermia_api.v1 import errors
-from mermia_api.v1.devices import SETTINGS_NOT_SAVED_EN, SETTINGS_NOT_SAVED_ES
+from mermia_api.v1.devices import (
+    SETTINGS_NOT_SAVED_ASK_ES,
+    SETTINGS_NOT_SAVED_EN,
+    SETTINGS_NOT_SAVED_ES,
+)
 from mermia_api.v1.session import token_verifier
 from tamal_contracts.identity import TenantSettings
-from tamal_mock_api.devices import SETTINGS_NOT_SAVED
+from tamal_mock_api.devices import SETTINGS_NOT_SAVED, SETTINGS_NOT_SAVED_ASK
 
 pytestmark = pytest.mark.db
 
@@ -154,6 +158,17 @@ def test_a_pairing_qr_is_refused_until_the_settings_are_saved(
     ).fetchone()
     assert count == (0,)
     assert not [a for a in _audit(admin, rig.tenant) if a[0].startswith("device.")]
+
+
+def test_a_manager_is_told_who_can_save_the_settings(client: TestClient, rig: Rig) -> None:
+    """TM-600: a manager may create a QR but not save settings, so the message names who can."""
+    r = rig.qr(client, "manager")
+    assert r.status_code == 422, r.text
+    err = r.json()["error"]
+    assert err["code"] == "settings_not_saved"
+    assert err["message_es"] == SETTINGS_NOT_SAVED_ASK_ES == SETTINGS_NOT_SAVED_ASK[1]
+    assert "el dueño o un administrador debe guardar" in err["message_es"]
+    assert rig.qr(client, "owner").json()["error"]["message_es"] == SETTINGS_NOT_SAVED_ES
 
 
 def test_an_empty_body_is_422_and_saves_nothing(client: TestClient, rig: Rig) -> None:

@@ -69,6 +69,14 @@ SETTINGS_NOT_SAVED = (
     "the restaurant's settings are not saved: save them before a device pairs",
     "Antes de vincular una tablet, guarda los ajustes del restaurante (IVA, motivos y propinas).",
 )
+UNSAVED_MANAGER_TOKEN = "mock-manager-unsaved-settings"
+"""The same restaurant seen by its manager (#600): `devices.manage` but not `settings.manage`."""
+SETTINGS_NOT_SAVED_ASK = (
+    SETTINGS_NOT_SAVED[0],
+    "Antes de vincular una tablet, el dueño o un administrador debe guardar los ajustes del "
+    "restaurante (IVA, motivos y propinas).",
+)
+"""What a caller who may not save settings hears (#600): who can."""
 DEMO_DEVICE_NAME = "Tablet de prueba"
 """The name a device paired with `ALWAYS_PAIRS` or `ALWAYS_TAKEN` gets."""
 DEMO_VERIFIER_KEY = hashlib.sha256(b"tamal mock: the demo device's verifier key").digest()

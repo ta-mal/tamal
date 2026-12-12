@@ -25,6 +25,16 @@ def test_the_contract_text_lists_the_new_error_and_the_pairing_gate() -> None:
     assert "Antes de vincular una tablet, guarda los ajustes del restaurante" in text
 
 
+def test_the_contract_text_tells_a_caller_who_cannot_save_who_can() -> None:
+    """TM-600, v0.28.1: a manager has `devices.manage` but not `settings.manage`."""
+    assert tuple(int(n) for n in API_VERSION.split(".")) >= (0, 28, 1)
+    text = " ".join(CONTRACT.read_text().split())
+    assert (
+        "Antes de vincular una tablet, el dueño o un administrador debe guardar los ajustes del "
+        "restaurante (IVA, motivos y propinas)."
+    ) in text
+
+
 @pytest.mark.parametrize("rate", ["0.16", "0.08", "0.1600", "0.0800"])
 def test_the_default_tax_rate_is_iva_16_or_the_border_zones_8(rate: str) -> None:
     assert TenantSettingsUpdate(default_tax_rate=D(rate)).default_tax_rate == D(rate)

@@ -86,6 +86,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - 2026-12-11: on main with the TM-570 PR (issue #570, contract v0.27.2, text only, no migration): section 3 of `docs/tamal/03-api-contract.md` now says what the 2026-12-11 entry "An archived menu item is turned back on only under an active category, groups and stations" decides (still proposed): the `422`, the fields in `details`, and that the same request can fix it.
 - 2026-12-11: on main with the TM-535 PR (#584, issue #535, migration `20261212230000_pos_push_per_order_work.sql`, no contract change), proposed: a push gives each order one sync number per transaction (its parts written after it no longer renumber it), the day's sum in the sales bounds reads the POS sources once, and the check that an order's ids are free uses the primary keys. Entry "An order takes one sync number per transaction, not one per part" below; it also restates one line of the 2026-12-10 entry "A push writes its documents in one database call".
 - 2026-12-11: on main with the TM-305 PR (issue #305, contract v0.28.0, migration `20261212233000_tenant_settings.sql`, proposed): `GET` and `PATCH /v1/settings` on the real API, and no pairing QR until the settings are saved (`422 settings_not_saved`). Entry "Our side builds `GET/PATCH /v1/settings`" below.
+- 2026-12-11: on main with the TM-600 PR (issue #600, contract v0.28.1, text only, no migration), proposed: a caller who may create a pairing QR but not save settings (a manager) hears who can, when the settings are not saved.
 - Next: `POST /v1/pos/sessions`.
 - Open: sealing PINs through the staff API (#157 Arturo), pairing on real devices (client half of #141), the service's connection pool (#151 Arturo), inventory events of pushed lines (#182 Arturo; the hook is a `# TODO: #182` in `push_apply.py`), the conformance test (#150 Arturo). Client side: outbox (PR #264) and local database (PR #256), open.
 - Real devices still cannot sync: no PIN is sealed until #157 and no device is paired until #141. Until then only the seeded demo devices and test rows reach the routes.
@@ -147,6 +148,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed) rate: `default_tax_rate` is saved only as `0.16` or `0.08` (the border zone); any other value is `422 validation_error`.
 - What it means: contract v0.28.0, migration `20261212233000_tenant_settings.sql`, `apps/api/src/mermia_api/v1/core.py`, mock token `mock-owner-unsaved-settings`. Options were (a) this; (b) wait for Arturo's agent to build the routes; for the lists, (c) none (a cashier cannot void) or (d) a longer list.
 - Links: issue #305, PR #548, `docs/tamal/03-api-contract.md` sections 3 and 5.8.
+
+### 2026-12-11 · A manager who asks for a pairing QR before the settings are saved hears who can save them (#600, proposed)
+
+- Status: proposed, recommended default (ERMO's lane brief of 2026-12-11 proposed the text; he has not confirmed the Spanish).
+- Recorded by: the TM-600 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: the 2026-12-11 gate entry above told every caller "guarda los ajustes", but a manager has `devices.manage` (can ask for the QR) and not `settings.manage` (`ROLE_PERMISSIONS`), so only an owner or admin can save them: the manager was told to do what they cannot.
+- DECISION (proposed) text: for a caller without `settings.manage`, `message_es` is "Antes de vincular una tablet, el dueño o un administrador debe guardar los ajustes del restaurante (IVA, motivos y propinas)."; a caller with it keeps "Antes de vincular una tablet, guarda los ajustes del restaurante (IVA, motivos y propinas)." Code, status and `message` are unchanged.
+- What it means: contract v0.28.1 (text only), `apps/api/src/mermia_api/v1/devices.py`, mock token `mock-manager-unsaved-settings`. Options were (a) this; (b) one text for everyone, naming the owner; (c) let a manager save settings (changes the roles, not chosen).
+- Links: issue #600, issue #305, PR #588, `docs/tamal/03-api-contract.md` section 5.8.
 
 ### 2026-12-11 · An order takes one sync number per transaction, not one per part (#535, proposed)
 

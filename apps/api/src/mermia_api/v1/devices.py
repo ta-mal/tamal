@@ -67,6 +67,11 @@ SETTINGS_NOT_SAVED_EN = "the restaurant's settings are not saved: save them befo
 SETTINGS_NOT_SAVED_ES = (
     "Antes de vincular una tablet, guarda los ajustes del restaurante (IVA, motivos y propinas)."
 )
+SETTINGS_NOT_SAVED_ASK_ES = (
+    "Antes de vincular una tablet, el dueño o un administrador debe guardar los ajustes del "
+    "restaurante (IVA, motivos y propinas)."
+)
+"""For a caller without `settings.manage` (a manager), who cannot save them (#600)."""
 CREATE_TRIES = 3
 """Draws of a new token when one is already stored: with 256 bits, never more than one."""
 _BUSY = (
@@ -212,8 +217,10 @@ def create_pairing_code(
             if exc.diag.message_primary != "settings_not_saved":
                 raise
             # TM-305: the mock's words (tamal_mock_api.devices.SETTINGS_NOT_SAVED), exactly
+            can_save = P.settings_manage in s.caller.permissions
+            words_es = SETTINGS_NOT_SAVED_ES if can_save else SETTINGS_NOT_SAVED_ASK_ES
             raise ApiError(
-                422, ErrorCode.settings_not_saved, SETTINGS_NOT_SAVED_EN, SETTINGS_NOT_SAVED_ES
+                422, ErrorCode.settings_not_saved, SETTINGS_NOT_SAVED_EN, words_es
             ) from None
         if row is not None and row[0] is not None:
             break
