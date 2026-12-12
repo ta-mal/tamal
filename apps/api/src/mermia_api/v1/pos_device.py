@@ -108,10 +108,11 @@ def new_device_token() -> str:
     return TOKEN_PREFIX + secrets.token_urlsafe(32)
 
 
-def paired(token: str) -> None:
+def paired(token: str, device_id: UUID) -> None:
     """Keeps a token whose pairing was stored as known (#335): a tablet paired through this
-    process is never held back by the limit on unknown tokens."""
-    pos_strangers.mint(token_hash(token))
+    process is never held back by the limit on unknown tokens. Only the device's newest: a
+    repeat of its pairing replaced the earlier token in the database (#599)."""
+    pos_strangers.mint(token_hash(token), str(device_id))
 
 
 def new_pairing_token() -> str:

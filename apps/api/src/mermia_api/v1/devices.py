@@ -10,11 +10,11 @@
   credential. In this order, before any connection: the body's shape (a code that is not a
   Tamal pairing token is `422` and never counted), the server secret (none: `500`, nothing read
   or spent, #295). Then one transaction as `service_role` through the POS connection cap,
-  inside the few connections pairing shares whatever the address (#594, `pairing_slots`):
-  `app.pairing_code_lookup` / `app.pair_device` take the address's wait (#272), and the tenant
-  and location from the code's row, never from the body. The outcome is a value, so a counted
-  unknown code commits with its answer (`404`); the address is a keyed hash, and the token and
-  its hash never reach a log.
+  inside the few connections pairing shares whatever the address (#594, `pairing_slots`), one
+  request at a time per address (#598): `app.pairing_code_lookup` / `app.pair_device` take the
+  address's wait (#272), and the tenant and location from the code's row, never from the body.
+  The outcome is a value, so a counted unknown code commits with its answer (`404`); the
+  address is a keyed hash, and the token and its hash never reach a log.
 - A blank device name or app version, a longer one, or a missing retry secret is `422` from the
   contract's models (v0.7). The database keeps only the retry secret's SHA-256, and a repeat
   with the same `device_id` but another secret is `409 pairing_code_used` with its own log line
@@ -25,13 +25,14 @@
 import logging
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
+from functools import partial
 from typing import Annotated, Any
 
 import psycopg
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from psycopg.rows import dict_row
 
-from mermia_api.pos import sales_approvals, sales_rules
+from mermia_api.pos import sales_rules
 from mermia_api.server_secret import ServerSecrets, UnknownSecretVersion
 from tamal_contracts import identity as i
 from tamal_contracts import pin
@@ -54,7 +55,7 @@ from .pos_device import (
     token_hash,
 )
 from .pos_strangers import address_key
-from .session import UserSession, db_url
+from .session import UserSession
 from .writes import audit
 
 log = logging.getLogger(__name__)
@@ -84,12 +85,15 @@ _BUSY = (
 Connect = Callable[[], AbstractContextManager[Conn]]
 
 
-def pairing_connect() -> Connect:
+def pairing_connect(request: Request) -> Connect:
     """Opens the POS connection only when called: after the body and the secret are checked
     (a dependency that opened it would run before FastAPI validates the body). Inside the
     pairing share (#594, `pairing_slots`): a flood from many addresses never takes the whole
-    POS cap, and a request past the share opens nothing."""
-    return contextmanager(pairing_slots.pairing_connection)
+    POS cap, and a request past the share opens nothing. One request at a time per address
+    (#598), counted as the wrong-code wait counts it (IPv6 per /64)."""
+    return partial(
+        contextmanager(pairing_slots.pairing_connection), address_key(caller_address(request))
+    )
 
 
 PairingConnect = Annotated[Connect, Depends(pairing_connect)]
@@ -349,22 +353,20 @@ def pair_device(
             except UnknownSecretVersion:
                 raise secret_version_missing(device) from None
             # #312: under `autostart` a location's first tablet starts its POS sales counting;
-            # as with a person's move (TM-314), the location's re-count runs after the commit.
+            # as with a person's move (TM-314), the location's re-count runs after the commit,
+            # on one of the POS connections (#599).
             started = sales_rules.start_on_pairing(
                 cur.connection, device.tenant_id, device.location_id
             )
             if started is not None:
-                # TODO: #599 the cutover opens its own connection, outside the POS cap
                 tasks.add_task(
-                    sales_approvals.finish_cutover_after,
-                    db_url(),
-                    device.tenant_id,
-                    device.location_id,
+                    pairing_slots.recount_after_pairing, device.tenant_id, device.location_id
                 )
     if row["outcome"] != "paired":
         raise _refusal(row["outcome"], row["retry_after"], address, "pair")
-    paired(token)  # stored: known here from its first request (#335), never a refused one (#594)
-    # TODO: #599 repeats of one pairing each add a token: keep only the newest per device
+    # stored: known here from its first request (#335), never a refused one (#594); a repeat of
+    # the same pairing replaces the device's earlier token (#599)
+    paired(token, body.device_id)
     _never_cached(response)
     return i.PairResponse(
         device=i.Device(
