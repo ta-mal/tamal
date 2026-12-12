@@ -88,8 +88,9 @@ class Rig:
         return device
 
     def hashes(self) -> list[str]:
+        """The paired ones, as `pos_device._all_token_hashes`."""
         self.loads += 1
-        return [token_hash(t) for t in self.rows]
+        return [token_hash(t) for t, device in self.rows.items() if device is not None]
 
     def connection(self) -> Iterator[object]:
         self.opened += 1
@@ -273,14 +274,49 @@ def test_a_tablet_paired_before_a_restart_is_found_in_the_database(rig: Rig) -> 
     assert rig.lookups == lookups + 1, "then looked up as always"
 
 
-def test_an_unpaired_tablet_hears_it_was_unpaired_not_429(rig: Rig) -> None:
+def test_an_unpaired_token_counts_like_an_unknown_one(rig: Rig) -> None:
+    """A stolen tablet's token once un-paired: no per-tablet limit counts it (it finds no paired
+    device), so its address does. Under the limit it still hears `device_revoked`."""
     api = _client()
-    tablet = rig.pair()
-    rig.rows[tablet] = None
+    stolen = rig.pair()
+    _passes(push, push(api, stolen))
+    rig.rows[stolen] = None
+    for _ in range(pos_strangers.MOST):
+        answer = push(api, stolen)
+        assert answer.status_code == 401, answer.text
+        assert answer.json()["error"]["code"] == "device_revoked"
+    lookups = rig.lookups
+    _limited(push(api, stolen))
+    assert rig.lookups == lookups
+
+
+# Retry-After ------------------------------------------------------------------------------------
+
+
+def test_retry_after_is_the_window_once_a_load_did_not_find_the_token(
+    rig: Rig, clock: Clock
+) -> None:
+    api = _client()
     _flood(api)
-    answer = push(api, tablet)
-    assert answer.status_code == 401, answer.text
-    assert answer.json()["error"]["code"] == "device_revoked"
+    clock.wait(10)
+    assert _limited(push(api, _token())) == pos_strangers.WINDOW_S - 10
+    assert rig.loads == 1
+
+
+def test_a_token_that_comes_while_a_load_runs_waits_for_the_next_one(rig: Rig) -> None:
+    """Nobody waits for a load (under a flood that would hold the thread pool): a token that
+    comes while it runs is told to come back for the next one, in at most `RELOAD_S`."""
+    _flood(_client())
+    during: list[pos_strangers.Refusal | None] = []
+
+    def slow_load() -> list[str]:
+        during.append(pos_strangers.check(ROUTER, token_hash(_token()), rig.hashes))
+        return rig.hashes()
+
+    first = pos_strangers.check(ROUTER, token_hash(_token()), slow_load)
+    assert first is not None and first.seconds == pos_strangers.WINDOW_S
+    assert during[0] is not None and 1 <= during[0].seconds <= pos_strangers.RELOAD_S
+    assert rig.loads == 1, "the one that came during the load did not start another"
 
 
 def test_a_failed_load_refuses_and_the_next_one_finds_the_tablet(

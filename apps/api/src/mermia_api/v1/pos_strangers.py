@@ -6,22 +6,27 @@ A well-formed token the server does not know costs a connection slot and a looku
 `401`; a flood of them takes the slots (`TAMAL_POS_DB_CONNECTIONS`) and real tablets get `503`.
 `pos_limits` cannot help: it counts per token, and a flood brings a new token every time.
 
-- **Counted by address.** Each such `401` counts against the caller's address, as uvicorn sets
-  it from the proxy headers it trusts (`render.yaml`: `--proxy-headers` and
-  `--forwarded-allow-ips` limited to Render's and Cloudflare's hops, #151, #508). The app never
-  reads a forwarding header itself. IPv6 counts per /64, what one subscriber usually holds.
-- **Past the limit, before a slot.** An address with `MOST` unknown tokens in any `WINDOW_S`
+- **Counted by address.** Each such `401` (`unauthenticated`, and `device_revoked`: a stolen
+  tablet's token once un-paired) counts against the caller's address, as uvicorn sets it from
+  the proxy headers it trusts (`render.yaml`: `--proxy-headers` and `--forwarded-allow-ips`
+  limited to Render's and Cloudflare's hops, #151, #508). The app never reads a forwarding
+  header itself. IPv6 counts per /64, what one subscriber usually holds.
+- **Past the limit, before a slot.** An address with `MOST` such tokens in any `WINDOW_S`
   seconds gets `429` with `Retry-After` for a token this process does not know, before a
-  connection is taken (and, for a push, before its body is read). A refused request is not
-  counted, so the address is looked up again once the window of the counted ones has passed: a
-  tablet with a stale token gets its `401` (and goes back to pairing) within a minute.
-- **A tablet the server knows is never held back.** The check is skipped for a token this
-  process minted (pairing, `pos_device.new_device_token`) or has seen find a device row (paired
-  or un-paired). A token it knows nothing of (paired before a restart) is checked against every
+  connection is taken (and, for a push, before its body is read). `Retry-After` is when the
+  oldest counted one leaves the window. A refused request is not counted, so a tablet with a
+  stale token gets its `401` (and goes back to pairing) within a minute.
+- **A paired tablet is never held back but for one short wait.** The check is skipped for a
+  token this process minted (pairing, `pos_device.new_device_token`) or has seen find a paired
+  device. A token it knows nothing of (paired before a restart) is checked against every paired
   token hash in the database before it is refused: they are loaded when such a token comes
-  from an address over the limit, at most once every `RELOAD_S` seconds. The one case a known
-  tablet is told to wait is a load that failed (no free connection, the database down), when its
-  own lookup would have failed too; it waits at most `RELOAD_S` seconds.
+  from an address over the limit, at most once every `RELOAD_S` seconds. Only while that load
+  runs or after it failed (no free connection, the database down: its own lookup would fail
+  too) is such a tablet refused, with a `Retry-After` of at most `RELOAD_S`. No request waits
+  for a load: under a flood that would hold the thread pool.
+- **Not against many addresses.** A botnet, or one IPv6 /48 going through its /64s, gets
+  `MOST` lookups a minute per address and can still fill the connection cap.
+  TODO: #583 a cap on the connections unknown tokens may hold, whatever the address.
 - **In this process.** As `pos_limits`: one Render instance runs the API with one worker
   (`scripts/tests/test_deploy_config.py` keeps `--workers 1`). With more, each keeps its own
   windows and its own set of known tokens, and a token paired on another is found by the load.
@@ -79,6 +84,7 @@ def address_key(host: str) -> str:
     if isinstance(ip, ipaddress.IPv6Address):
         if ip.ipv4_mapped is not None:
             return str(ip.ipv4_mapped)
+        # TODO: #583 a total per /48 too, with a higher limit
         return str(ipaddress.IPv6Network((int(ip) >> 64 << 64, 64)))
     return str(ip)
 
@@ -106,6 +112,7 @@ class Strangers:
         self._lock = threading.Lock()
         self._next_load = -math.inf
         self._loading = False
+        self._last_load_ok = False
         self._next_sweep = 0.0
 
     def _wait(self, entry: _Address, at: float) -> int:
@@ -131,7 +138,7 @@ class Strangers:
             self._known.add(token_hash)
 
     def count(self, host: str, token_hash: str | None = None) -> None:
-        """A lookup found no device for a token from `host`."""
+        """A lookup found no paired device for a token from `host` (unknown or un-paired)."""
         at = now()
         with self._lock:
             if token_hash is not None:
@@ -168,6 +175,7 @@ class Strangers:
             finally:
                 with self._lock:
                     self._loading = False
+                    self._last_load_ok = hashes is not None
                     if hashes is not None:
                         self._known.update(hashes)
         with self._lock:
@@ -175,8 +183,10 @@ class Strangers:
                 return None
             first = not entry.warned
             entry.warned = True
-            until_load = math.ceil(self._next_load - at)
-        return Refusal(max(1, min(seconds, until_load)), first)
+            if self._loading or not self._last_load_ok:
+                # the load that could find it runs now or failed: come back for the next one
+                seconds = min(seconds, math.ceil(self._next_load - at))
+        return Refusal(max(1, seconds), first)
 
     def _sweep(self, at: float) -> None:
         """Forget addresses with nothing left in their window, at most once a window."""

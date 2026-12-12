@@ -20,8 +20,9 @@ Before any database work (security review F1, F2):
 - **A cap on connections.** The POS routes hold at most `TAMAL_POS_DB_CONNECTIONS` (default 10)
   connections at once in this process; past it `503` with `Retry-After`, nothing opened.
 - **Unknown tokens, by address** (#335, `pos_strangers`). An address that sent too many tokens
-  the server does not know gets `429` with `Retry-After` for any token this process does not
-  know, before a connection; a tablet the server knows is never held back.
+  the server does not know (or un-paired ones) gets `429` with `Retry-After` for any token this
+  process does not know, before a connection; a paired tablet is not held back (see there for
+  its one short wait).
 """
 
 import datetime as dt
@@ -240,9 +241,9 @@ PosConnection = Annotated[Conn, Depends(pos_connection, scope="function")]
 
 
 def _all_token_hashes() -> list[str] | None:
-    """#335: every token hash the database holds, paired or un-paired (`pos_strangers` loads
-    them before refusing a token it does not know). One of the POS connections, or `None` when
-    every one is in use or the database fails: the caller is refused as before."""
+    """#335: the token hash of every paired device (`pos_strangers` loads them before refusing a
+    token it does not know). One of the POS connections, or `None` when every one is in use or
+    the database fails: the caller is refused as before."""
     slots = connection_slots()
     if not slots.acquire(blocking=False):
         return None
@@ -253,7 +254,9 @@ def _all_token_hashes() -> list[str] | None:
         ):
             conn.execute(f"set local role {BACKEND_ROLE}")
             conn.execute("set local statement_timeout = '2s'")
-            rows = conn.execute("select token_hash from public.pos_device").fetchall()
+            rows = conn.execute(
+                "select token_hash from public.pos_device where revoked_at is null"
+            ).fetchall()
         return [row[0] for row in rows]
     except (psycopg.Error, RuntimeError) as e:
         log.warning("pos: could not load the known device tokens: %s", _cause(e))
@@ -327,10 +330,10 @@ def this_device(
     try:
         device = find_device(conn, token)
     except ApiError as e:
-        if e.body.code == ErrorCode.unauthenticated:  # #335: counted against the address
+        # #335: unknown or un-paired (a stolen tablet's token once un-paired: no per-tablet
+        # limit counts it), counted against the address
+        if e.body.code in (ErrorCode.unauthenticated, ErrorCode.device_revoked):
             pos_strangers.count(client_address(request), token_hash(token))
-        elif e.body.code == ErrorCode.device_revoked:  # a token the server knows: it hears so
-            pos_strangers.known(token_hash(token))
         raise
     pos_strangers.known(token_hash(token))
     return device

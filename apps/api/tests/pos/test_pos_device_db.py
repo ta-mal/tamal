@@ -52,18 +52,20 @@ def test_a_pos_connection_is_service_role_from_the_start(
         assert conn.execute("select current_user").fetchone() == ("service_role",)
 
 
-def test_the_known_tokens_load_has_every_hash_paired_or_not(
+def test_the_known_tokens_load_has_every_paired_hash(
     rig: Rig, db_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#335: what `pos_strangers` checks a token it never saw against, before refusing it."""
+    """#335: what `pos_strangers` checks a token it never saw against, before refusing it. An
+    un-paired device's token is not there: it counts against its address like a stranger's."""
     monkeypatch.setenv("MERMIA_DB_URL", db_url)
     paired, unpaired = rig.device(), rig.device()
-    tokens = [give_token(rig, paired), give_token(rig, unpaired)]
+    kept, dropped = give_token(rig, paired), give_token(rig, unpaired)
     rig.conn.execute("update public.pos_device set revoked_at = now() where id = %s", (unpaired,))
     rig.conn.commit()
     loaded = pos_device._all_token_hashes()
     assert loaded is not None
-    assert {token_hash(t) for t in tokens} <= set(loaded)
+    assert token_hash(kept) in loaded
+    assert token_hash(dropped) not in loaded
     assert token_hash(new_device_token()) not in loaded
 
 
