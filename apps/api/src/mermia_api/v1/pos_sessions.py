@@ -265,8 +265,13 @@ def start_pin_session(
         psycopg.errors.QueryCanceled,
         psycopg.errors.LockNotAvailable,
         psycopg.errors.DeadlockDetected,  # with a staff write on the same person: nothing kept
-    ):
-        log.warning("pos: PIN session %s waited past %s, answered 503", body.id, STATEMENT_TIMEOUT)
+    ) as e:
+        log.warning(
+            "pos: PIN session %s could not finish (%s, timeout %s), answered 503",
+            body.id,
+            type(e).__name__,
+            STATEMENT_TIMEOUT,
+        )
         raise unavailable(RETRY_AFTER) from None
     return StaffSession(
         session_id=body.id,

@@ -57,6 +57,7 @@ def test_a_token_asked_while_the_pin_changes_does_not_outlive_the_change(pins: P
     sealed = SECRETS.seal_pin_key(pins.rig.tenant, pins.manager, secrets.token_bytes(32))
     answers: list[Any] = []
     asked = threading.Thread(target=lambda: answers.append(pins.start(session)))
+    waited = False
     with psycopg.connect(pins.rig.db_url, autocommit=False) as writer:
         writer.execute(
             "update public.staff set pin_salt = %s, pin_key_sealed = %s where id = %s",
@@ -64,16 +65,21 @@ def test_a_token_asked_while_the_pin_changes_does_not_outlive_the_change(pins: P
         )
         asked.start()
         with psycopg.connect(pins.rig.db_url, autocommit=True) as watch:
-            for _ in range(150):  # until the request waits on the person's row, or answered
-                waiting = watch.execute(
+            # Until the request waits on the person's row (well within the route's 5 s statement
+            # timeout), or answers without waiting.
+            for _ in range(200):
+                row = watch.execute(
                     """select count(*) from pg_stat_activity
-                       where wait_event_type = 'Lock' and pid <> pg_backend_pid()"""
+                       where wait_event_type = 'Lock' and pid <> pg_backend_pid()
+                         and query like '%%from public.staff%%for share%%'"""
                 ).fetchone()
-                if answers or (waiting is not None and waiting[0] > 0):
+                waited = row is not None and row[0] > 0
+                if waited or answers:
                     break
                 threading.Event().wait(0.02)
         writer.commit()
     asked.join(timeout=30)
+    assert waited, ("the request did not wait for the PIN change", answers)
     assert len(answers) == 1
     answer = answers[0]
     if answer.status_code == 201:  # it must not work after the change
