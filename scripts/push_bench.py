@@ -2,7 +2,10 @@
 
 Run from the repo root, with a local Supabase started and reset:
   MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:<port>/postgres \
-    uv run python scripts/push_bench.py [round trip ms (20)] [orders (200)] [tries (3)]
+    uv run python scripts/push_bench.py [round trip ms (20)] [orders (200)] [tries (3)] [open|paid]
+With `paid` (TM-535) the orders are closed and paid, all on one location-day, so each push also
+projects their sales facts (the day's sum that bounds them included) on a day that keeps
+growing from one push to the next; the PIN sessions behind them are pushed first, untimed.
 Each push of `orders` orders of 5 lines (the shape `push_load.py` sends staging) goes through
 `wire_rig.Wire`, which adds the round trip to every message exchange with the database and
 counts them. It prints the round trips, the time, and the time spent waiting on the network
@@ -11,6 +14,7 @@ database tests do, and removes what it wrote (`push_rig.Rig.cleanup`). Never aga
 `push_load.py` (the Load test workflow) measures there.
 """
 
+import datetime as dt
 import os
 import sys
 import time
@@ -22,11 +26,14 @@ sys.path[:0] = ["apps/api/tests/pos", "apps/api/tests", "packages/pos-core/tests
 import psycopg  # noqa: E402
 from psycopg.conninfo import conninfo_to_dict  # noqa: E402
 from push_rig import T0, Rig, open_price  # noqa: E402
+from sales_rig import SALES_TODAY, on, paid_order  # noqa: E402
 from wire_rig import Wire  # noqa: E402
 
 from tamal_contracts import pos as p  # noqa: E402
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+PAID_DAY = dt.date(2027, 3, 1)
+CUTOVER = "2026-10-12"  # the POS conftest's
 
 
 def place(conn: psycopg.Connection[Any]) -> tuple[Any, Any, Any, Any]:
@@ -60,10 +67,42 @@ def orders_of(rig: Rig, device: Any, waiter: Any, count: int) -> list[p.Order]:
     return made
 
 
+def paid_orders_of(rig: Rig, device: Any, cashier: Any, count: int) -> list[p.Order]:
+    return [paid_order(rig, device, cashier, on(PAID_DAY), *[2800] * 5) for _ in range(count)]
+
+
+def sell_in_2027(conn: psycopg.Connection[Any], rig: Rig) -> None:
+    """The sales tests' `sales_day`: a business today after the day sold on, a cut-over date
+    (no POS fact counts without one) and PIN sessions behind every act."""
+    conn.execute(f"set app.today = '{SALES_TODAY.isoformat()}'")
+    conn.execute("set local role postgres")
+    conn.execute(
+        """insert into public.pos_sales_cutover (tenant_id, location_id, cutover_date)
+           values (%s, %s, %s)""",
+        (rig.tenant, rig.here, CUTOVER),
+    )
+    conn.commit()
+    rig.prove = True
+
+
+def tickets(conn: psycopg.Connection[Any], orders: list[p.Order]) -> str:
+    """How many of `orders` have a paid sales ticket now (their facts were projected)."""
+    if not orders or orders[0].status is not p.OrderStatus.closed:
+        return ""
+    row = conn.execute(
+        "select count(*) from public.sale_ticket where status = 'paid' and external_id = any(%s)",
+        ([str(o.id) for o in orders],),
+    ).fetchone()
+    conn.rollback()
+    return f", {row[0] if row else 0} paid tickets"
+
+
 def main() -> None:
     rtt_ms = float(sys.argv[1]) if len(sys.argv) > 1 else 20.0
     count = int(sys.argv[2]) if len(sys.argv) > 2 else 200
     tries = int(sys.argv[3]) if len(sys.argv) > 3 else 3
+    paid = (sys.argv[4] if len(sys.argv) > 4 else "open") == "paid"
+    today = SALES_TODAY.isoformat() if paid else "2026-12-03"
     db = os.environ["MERMIA_DB_URL"]
     target = conninfo_to_dict(db)
     if str(target.get("host") or "") not in LOCAL_HOSTS:
@@ -80,14 +119,23 @@ def main() -> None:
     rig = Rig(conn=conn, db_url=db, tenant=tenant, here=here, there=there, item=item)
     open_price(db, item, True)
     try:
-        waiter = rig.person("waiter")
-        print(f"{count} orders x 5 lines, round trip {rtt_ms:g} ms")
+        if paid:
+            sell_in_2027(conn, rig)
+        waiter = rig.person("cashier" if paid else "waiter")
+        shape = "paid on one day" if paid else "open"
+        print(f"{count} orders x 5 lines ({shape}), round trip {rtt_ms:g} ms")
         for n in range(tries):
             device = rig.device()
-            orders = orders_of(rig, device, waiter, count)
+            if paid:
+                orders = paid_orders_of(rig, device, waiter, count)
+                behind = rig._sessions_behind(device, orders)
+                rig.push(device, sessions=behind, sent=max(o.updated_at for o in orders))
+                rig.prove = False
+            else:
+                orders = orders_of(rig, device, waiter, count)
             with Wire(db, rtt_s=rtt_ms / 1000) as wire, psycopg.connect(wire.url) as through:
                 through.execute("set role service_role")
-                through.execute("set app.today = '2026-12-03'")
+                through.execute(f"set app.today = '{today}'")
                 through.commit()
                 before = wire.round_trips
                 started, cpu = time.monotonic(), time.process_time()
@@ -98,10 +146,11 @@ def main() -> None:
                     outcomes = ["past the push cap: 503, nothing stored"]
                 took, cpu = time.monotonic() - started, time.process_time() - cpu
                 trips = wire.round_trips - before
+            rig.prove = paid
             print(
                 f"push {n + 1}: {took:.2f} s, {trips} round trips"
                 f" ({trips * rtt_ms / 1000:.2f} s of them on the network),"
-                f" {cpu:.2f} s of this process's CPU, {outcomes}"
+                f" {cpu:.2f} s of this process's CPU, {outcomes}{tickets(conn, orders)}"
             )
     finally:
         rig.cleanup()

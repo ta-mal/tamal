@@ -13777,7 +13777,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.27.3"
+    "version": "0.27.4"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -15849,6 +15849,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -16622,6 +16624,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -17583,6 +17587,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -18356,6 +18362,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -19129,6 +19137,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -19902,6 +19912,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -20733,6 +20745,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -21506,6 +21520,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -21862,6 +21878,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -23041,6 +23059,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -23626,6 +23646,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -23964,6 +23986,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -24733,6 +24757,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -25558,6 +25584,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -26346,6 +26374,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -28403,6 +28433,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -29943,6 +29975,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -31296,6 +31330,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -31470,6 +31506,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -32637,6 +32675,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -33559,6 +33599,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -34332,6 +34374,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -35105,6 +35149,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 255,
+                  "minLength": 1,
                   "type": "string"
                 },
                 {

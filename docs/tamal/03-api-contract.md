@@ -1,8 +1,9 @@
 # 03 - Tamal API contract (v0.27)
 
-Date: 2026-12-02. Status: **proposed, v0.27.3** (`API_VERSION` 0.27.3; v0.27.3, 2026-12-11, #590, text only: a PIN
+Date: 2026-12-02. Status: **proposed, v0.27.4** (`API_VERSION` 0.27.4; v0.27.4, 2026-12-11, #590, text only: a PIN
 session token reads (any write outside `/v1/pos/*` is `403`), and what its `401`s are, section 5.7;
-v0.27.2, 2026-12-11, #570, text only: turning a
+v0.27.3, 2026-12-11, #150: the `Idempotency-Key`
+of a create is 1 to 255 characters, as the real API already answers, section 3; v0.27.2, 2026-12-11, #570, text only: turning a
 menu item back on is refused while its category, a group or its station is archived, section 3;
 v0.27.1, 2026-12-11, #569, text only:
 `ModifierOption.ingredient_effects` (recipe quantities) is `[]` for a caller without
@@ -251,7 +252,8 @@ send it back to get a `409` instead of overwriting someone else's change.
 
 **Deletes.** `DELETE` archives. History that points at the row is kept, and reports still show it.
 
-**Retries.** Creates accept an `Idempotency-Key` header: the same key replays the first answer.
+**Retries.** Creates accept an `Idempotency-Key` header of 1 to 255 characters (an empty or longer
+one is `422`): the same key replays the first answer.
 Every `create...` operation takes it, a menu item and a modifier group included.
 
 - **The POS push takes one too**, and for a push the key stands for the **documents**,
@@ -1546,7 +1548,7 @@ what changes who can do what (people, PINs, devices, settings) nor the money of 
 Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
 "pin"`, the device, the device's location alone, and that shorter list.
 
-Since v0.27.3 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
+Since v0.27.4 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
 on `GET` only; any other method answers `403 forbidden`, whatever the list says (a manager's
 list still has `catalog.write`, and editing the menu from a tablet needs the manager's own
 account). Every write the server has today records an account. The token is good for 10
