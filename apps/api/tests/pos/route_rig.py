@@ -5,7 +5,7 @@ sealed the way the server seals it (`mermia_api.server_secret`)."""
 import datetime as dt
 import os
 import secrets
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -117,7 +117,7 @@ def client(db_url: str, clock: Clock) -> Iterator[TestClient]:
             conn.commit()
             yield conn
 
-    overrides = {
+    overrides: dict[Callable[..., Any], Callable[..., Any]] = {
         pos_connection: connection,
         pairing_connect: lambda: contextmanager(connection),  # pairing opens it by itself
         pos_secrets: lambda: SECRETS,

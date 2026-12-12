@@ -41,7 +41,8 @@ A well-formed token the server does not know costs a connection slot and a looku
 
 Memory: an address is kept while it has a counted request in its window (each one cost a real
 lookup, under the connection cap); the known set holds at most every hash the database had
-since the start; minted tokens are capped at `MINTED_KEPT`, the newest kept.
+since the start; minted tokens are capped at `MINTED_KEPT`, the newest kept, one per device
+(a repeat of one pairing replaces its device's earlier token, #599).
 """
 
 import ipaddress
@@ -135,7 +136,10 @@ class Strangers:
         """False: a load replaces what the last one found (tokens that expire, #590)."""
         self._addresses: dict[str, _Address] = {}
         self._known: set[str] = set()
-        self._minted: OrderedDict[str, None] = OrderedDict()
+        self._minted: OrderedDict[str, str | None] = OrderedDict()
+        """Minted token hash -> the device it was minted for, oldest first."""
+        self._newest: dict[str, str] = {}
+        """Device -> its newest minted token hash (#599), for the devices in `_minted`."""
         self._lock = threading.Lock()
         self._next_load = -math.inf
         self._loading = False
@@ -154,11 +158,28 @@ class Strangers:
     def _knows(self, token_hash: str) -> bool:
         return token_hash in self._known or token_hash in self._minted
 
-    def mint(self, token_hash: str) -> None:
+    def mint(self, token_hash: str, device: str | None = None) -> None:
+        """A token whose pairing was stored. With its `device`, it replaces that device's
+        earlier one: a repeat of one pairing (same code, `device_id` and retry secret) stores a
+        new token in place of the old (#599), so repeats never push other tablets out. Two
+        repeats at once may land here in the other order than in the database: the device's
+        live token is then not kept, and it goes through the unknown-token path (a lookup),
+        which still finds it. Only the device itself can repeat (it holds the retry secret)."""
         with self._lock:
-            self._minted[token_hash] = None
+            if device is not None:
+                earlier = self._newest.get(device)
+                if earlier is not None:
+                    self._minted.pop(earlier, None)
+                    self._known.discard(earlier)
+                self._newest[device] = token_hash
+            self._minted[token_hash] = device
             while len(self._minted) > MINTED_KEPT:
-                self._minted.popitem(last=False)
+                self._forget_minted(*self._minted.popitem(last=False))
+
+    def _forget_minted(self, token_hash: str, device: str | None) -> None:
+        """Under the lock, once `token_hash` has left `_minted`."""
+        if device is not None and self._newest.get(device) == token_hash:
+            del self._newest[device]
 
     def known(self, token_hash: str) -> None:
         with self._lock:
@@ -170,7 +191,8 @@ class Strangers:
         with self._lock:
             if token_hash is not None:
                 self._known.discard(token_hash)
-                self._minted.pop(token_hash, None)
+                if token_hash in self._minted:
+                    self._forget_minted(token_hash, self._minted.pop(token_hash))
             self._sweep(at)
             entry = self._addresses.setdefault(address_key(host), _Address())
             if not self._wait(entry, at):  # lookups that raced past the limit are not kept
@@ -276,8 +298,8 @@ def reset() -> None:
     _full_logged = -math.inf
 
 
-def mint(token_hash: str) -> None:
-    _strangers.mint(token_hash)
+def mint(token_hash: str, device: str | None = None) -> None:
+    _strangers.mint(token_hash, device)
 
 
 def known(token_hash: str) -> None:
