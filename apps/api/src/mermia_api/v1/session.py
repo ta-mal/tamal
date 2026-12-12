@@ -35,6 +35,7 @@ from tamal_contracts.identity import SessionKind
 from tamal_contracts.permissions import Permission, Role, permissions_of, pin_session_permissions
 
 from . import pin_tokens
+from .caller_address import caller_address
 from .errors import forbidden, request_id, unauthenticated
 
 READ_METHODS = frozenset({"GET", "HEAD"})
@@ -201,8 +202,8 @@ def open_session(
     if auth is None:
         raise unauthenticated()
     token = auth.credentials
-    host = request.client.host if request.client else "unknown"  # as `pos_device.client_address`
     if pin_tokens.is_pin_token(token):
+        host = caller_address(request)  # as `pos_device.client_address` (#583)
         if request.method not in READ_METHODS:
             # TODO: #593 decide which writes (the kitchen's counts and waste?) a PIN session makes
             raise forbidden()  # a PIN session reads; a write needs the person's own account

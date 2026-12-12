@@ -26,8 +26,10 @@ checked locally first, this one cannot be), so before any connection (`holder_of
   limiter loads paired tokens, only while an address is over the limit; each load replaces the
   last, so the memory stays bounded);
 - the lookup runs in a short connection of its own, at most `pos_config.max_connections()` at
-  once (`503` past it): a flood from many addresses cannot take every database connection.
-  TODO: #583 the spread attack, for device and PIN tokens alike.
+  once, and a token this process does not know holds one of the few kept for such tokens too
+  (#583's share, 3 of 10), so a flood from many addresses leaves the rest to tokens it gave;
+  past either, `503` with `Retry-After`.
+- the address is `caller_address`'s (#583): what Render's and Cloudflare's hops report.
 In this process, like the other limits (one worker, `scripts/tests/test_deploy_config.py`).
 """
 
@@ -37,8 +39,9 @@ import logging
 import re
 import secrets
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, partial
 from typing import Any
 from uuid import UUID
 
@@ -111,6 +114,13 @@ def lookup_slots() -> threading.BoundedSemaphore:
     return threading.BoundedSemaphore(pos_config.max_connections())
 
 
+@cache
+def stranger_slots() -> threading.BoundedSemaphore:
+    """Of `lookup_slots`, those a PIN token this process does not know may hold (3 of 10)."""
+    connections = pos_config.max_connections()
+    return threading.BoundedSemaphore(pos_strangers.stranger_connections(connections))
+
+
 def _connect(url: str) -> Conn:
     return psycopg.connect(url, connect_timeout=CONNECT_TIMEOUT, autocommit=False)
 
@@ -146,19 +156,47 @@ def holder_of(url: str, token: str, host: str) -> PinHolder:
     if not well_formed(token):
         pos_strangers.pin_strangers.count(host, hashed)
         raise unauthenticated()
-    refusal = pos_strangers.pin_strangers.check(host, hashed, lambda: _live_hashes(url))
+    load = partial(_live_hashes, url)
+    refusal = pos_strangers.pin_strangers.check(host, hashed, load)
     if refusal is not None:
         raise pos_strangers.rate_limited(refusal.seconds)
-    slots = lookup_slots()
-    if not slots.acquire(blocking=False):
-        log.warning("pin tokens: every lookup connection is in use, answered 503")
+    release = _take_slots(hashed, load)
+    if release is None:
+        log.warning("pin tokens: the lookup connections are in use, answered 503")
         raise unavailable(RETRY_AFTER)
     try:
         with _connect(url) as conn, conn.transaction():
             conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
             return find_holder(conn, token, host)
     finally:
-        slots.release()
+        release()
+
+
+def _take_slots(hashed: str, load: Callable[[], list[str] | None]) -> Callable[[], None] | None:
+    """A lookup slot, and for a token this process does not know one of the few kept for such
+    tokens too (#583's share, `pos_strangers.stranger_connections`), so a flood from many
+    addresses leaves the rest to tokens it gave. The share full: the live tokens are loaded if a
+    load is due, and one found there goes on without it. Their release, or `None` (`503`)."""
+    taken: list[threading.BoundedSemaphore] = []
+    strangers = pos_strangers.pin_strangers
+    if not strangers.knows(hashed):
+        share = stranger_slots()
+        if share.acquire(blocking=False):
+            taken.append(share)
+        elif not strangers.recognise(hashed, load):
+            return None
+    slots = lookup_slots()
+    if not slots.acquire(blocking=False):
+        for held in taken:
+            held.release()
+        return None
+    taken.append(slots)
+
+    def release() -> None:
+        while taken:
+            taken.pop().release()
+
+    return release
 
 
 def find_holder(conn: Conn, token: str, host: str) -> PinHolder:

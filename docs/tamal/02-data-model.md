@@ -110,7 +110,7 @@ order's by a composite foreign key.
 | `pos_pin_session` | `location_id`, `staff_id` (as sent), `device_id` (a paired device: a session of another device than the one that pushes is rejected), `started_at`, `proof`, `flags text[]`. "This person typed their PIN on this device at this instant" (`PinSession`), as the device pushed it. **Append-only**, backend-only, and no `change_seq`: no device pulls one. Indexed to find the sessions of a person on a device that cover an instant. |
 | `pos_session_token` | `location_id`, `pin_session_id`, `device_id`, `staff_id`, `token_hash` (SHA-256 of the token, unique), `expires_at`. The short-lived token a verified PIN session gets for the back office (`StaffSession`). Backend-only. Un-pairing the device ends its tokens because every call also checks the device and the person; expired rows are deleted. |
 | `pos_push_key` | `location_id`, `device_id`, `key_hash` (SHA-256 of the `Idempotency-Key`), `fingerprint` (SHA-256 of the pushed documents without `sent_at`), `response jsonb` (the `PushResponse` to replay), `expires_at` (72 hours after it arrived). Unique per device and key; what a key stood for and its answer never change. Backend-only. |
-| `sync_counter` | `location_id` (unique), `last_seq bigint`. Backend-only. One row per location: the number of its last change. It only goes up and is never deleted (triggers). `app.next_sync_seq(tenant, location)` adds one and returns it, and holds the row until the caller commits; `app.lock_sync` takes the same lock without a number; `app.sync_head` reads the last committed number. |
+| `sync_counter` | `location_id` (unique), `last_seq bigint`. Backend-only. One row per location: the number of its last change. It only goes up and is never deleted (triggers). `app.next_sync_seq(tenant, location)` adds one and returns it, and holds the row until the caller commits; `app.lock_sync` takes the same lock without a number; `app.sync_head` reads the last committed number. `xact_id` (xid8), `xact_started` and `xact_first_seq`: the transaction that took the location's last number, when it started, and the first number it took there; `app.next_sync_seq` sets them (see "A change to a part is a change of the order" below). |
 | `sync_change` | `location_id`, `seq bigint` (unique per location; written by the database from `sync_counter`), `entity_type`, `entity_id`, `deleted boolean`, `at`. The pull reads this for everything that is not an order, a shift or a cash movement. Backend-only. A row never changes; old rows can be deleted. `app.record_sync_change(tenant, location, entity_type, entity_id, deleted)` writes it; a null location writes one row per location of the tenant (a tenant-level row: a menu item, a modifier group). **Every row is written by a trigger**, whoever makes the change: the catalog's (see "Sync numbers" below), and `location` (entity = the location) when its `name`, `timezone`, `address`, `business_day_cutoff`, `closed_weekdays` or `receipt` changes, and `settings` (entity = the tenant, one row per location) when `tenant.settings` changes. |
 
 Rules the migration enforces:
@@ -195,9 +195,13 @@ seen. A Postgres sequence has that hole. What shuts it here:
   after the guards, so a refused write takes no lock.
 - **A change to a part is a change of the order.** A statement that inserts, updates or deletes
   checks, lines, payments or events gives each order it touched a new number (the pull sends an
-  order whole, so the order's number is the only one). A push that writes an order and its
-  parts in several statements takes several numbers; gaps mean nothing.
-  <!-- TODO: #587 since #584 a part written in the transaction that numbered its order takes no number; restate, and list sync_counter's xact_* columns -->
+  order whole, so the order's number is the only one), except a part written in a transaction
+  that already numbered its order: it takes no number, because the order commits whole at that number and no pull can have read it
+  yet; so a push that writes an order and its parts takes one number for the order (an upsert of
+  an existing order takes two: its insert's trigger, then its update's), not one per part. A
+  part written in a later transaction still gives the order a new number. `touch_sync_order`
+  renumbers an order only when its number is older than the first number its transaction took
+  at the location (`sync_counter.xact_first_seq`). Gaps mean nothing.
 - **A counter never goes back and is never deleted**, and an order or a shift cannot move to
   another location.
 

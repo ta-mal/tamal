@@ -250,7 +250,6 @@ def refusals(w: Walk, who: dict[str, str]) -> None:
 def test_the_real_api_answers_what_the_contract_says(
     account: Account, seed: tuple[Review, Pairing, Walk]
 ) -> None:
-    # TODO: #589 replay a create with its Idempotency-Key (the replay skips the response model)
     assert os.environ.get("MERMIA_DB_URL"), "the app reads the test's database"
     review, qr, w = seed
     who = account.bearer
@@ -261,4 +260,6 @@ def test_the_real_api_answers_what_the_contract_says(
 
     left: list[Any] = w.uncovered(BUILT)
     assert left == [], f"built routes the walk never called: {left}"
+    unreplayed: list[Any] = w.unreplayed(BUILT)
+    assert unreplayed == [], f"built routes with an Idempotency-Key never replayed: {unreplayed}"
     assert not (BUILT & NOT_BUILT), "a built route is still listed in NOT_BUILT"

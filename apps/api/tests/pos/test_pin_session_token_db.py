@@ -24,7 +24,7 @@ from push_rig import Rig
 from route_rig import auth
 from v1_rig import token
 
-from mermia_api.v1 import pos_strangers
+from mermia_api.v1 import pin_tokens, pos_strangers
 from tamal_contracts.identity import Me, SessionKind
 from tamal_contracts.permissions import Role, pin_session_permissions
 
@@ -150,6 +150,31 @@ def test_unknown_pin_tokens_from_one_address_wait_but_a_given_one_goes_through(
     assert 1 <= int(held.headers["Retry-After"]) <= pos_strangers.WINDOW_S
     assert pins.api.get(ME, headers=auth(token)).status_code == 200
     assert pins.api.get(ME, headers=auth(before_a_restart)).status_code == 200  # loaded
+
+
+def test_unknown_pin_tokens_from_many_addresses_leave_the_rest_to_given_ones(pins: Pins) -> None:
+    """#583's share: with every slot kept for unknown tokens taken, an unknown one is `503` before
+    a connection; one this process gave, or one the database holds (given before a restart),
+    still goes through."""
+    token = pins.staff_token(pins.session())
+    fresh = pins.session()
+    pins.store(fresh)
+    before_a_restart = pins.given(fresh, 5 * MINUTE)
+    pin_tokens.stranger_slots.cache_clear()
+    share = pin_tokens.stranger_slots()
+    held = 0
+    while share.acquire(blocking=False):
+        held += 1
+    try:
+        busy = pins.api.get(ME, headers=auth(stranger()))
+        assert error(busy) == (503, "unavailable")
+        assert busy.headers["Retry-After"] == str(pin_tokens.RETRY_AFTER)
+        assert pins.api.get(ME, headers=auth(token)).status_code == 200
+        assert pins.api.get(ME, headers=auth(before_a_restart)).status_code == 200
+    finally:
+        for _ in range(held):
+            share.release()
+        pin_tokens.stranger_slots.cache_clear()
 
 
 def test_tokens_that_ran_out_are_no_flood(pins: Pins) -> None:
