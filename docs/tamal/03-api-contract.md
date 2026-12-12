@@ -767,9 +767,12 @@ The details:
    would replace the one the server holds for a line (one dated earlier, or one at the same
    instant whose JSON sorts first, rule 2) is a new act and is asked the same proof as a first
    void (section 5.7): a PIN session of its `by` on the pushing device, and the authorization
-   proof of its `authorized_by` for that line at its own `at`. The held void's own proof does
-   not count for it: a proof names the person, the device, the line and the instant, not the
-   reason or `was_prepared`. Without that proof, and whenever the server's own rules would
+   proof of its `authorized_by` for that line at its own `at`. A different void at the held
+   void's own millisecond never counts as proven: a proof names the person, the device, the
+   line and the instant in whole milliseconds, not the reason or `was_prepared`, so whatever
+   proved the held void would prove it too. A void with no `authorized_by` is proven by any PIN
+   session of its `by` on the pushing device that covers its instant, so a session already open
+   is enough for an earlier one. Without that proof, and whenever the server's own rules would
    change a held void with no pushed void behind it (a merge dated at its instant, rule 2b),
    the server keeps the void it holds and flags the order `identity_unverified`. It refuses
    nothing: the rest of the push is merged. A proven replacement stands, and like a first void

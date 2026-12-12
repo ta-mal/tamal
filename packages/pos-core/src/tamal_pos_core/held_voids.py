@@ -7,19 +7,20 @@ manager booked as waste could go back to stock with nobody's PIN behind the chan
 
 A first void is a new act: its `by` needs a PIN session on the pushing device and its
 `authorized_by` the proof of exactly that void (`identity`, contract section 5.7). A void that
-would replace a held one is asked the same, and the held void's own authorization proof does
-not count for it: that proof names the line, the device and the instant, not the reason or
-`was_prepared`, so a device that kept it could otherwise change those at the same instant.
+would replace a held one is asked the same. One at the held void's own millisecond never
+counts as proven: a proof names the person, the device, the line and the instant, not the
+reason or `was_prepared`, so whatever proved the held void would prove it too.
 
 When the merged order holds another void for a line than the server held, and what changed it
-is not a proven void of this push (it is unproven, or no pushed void stands there: the server's
-own rules changed it), the held void is put back and the order is flagged
-`identity_unverified`. Nothing is refused: the rest of the
-push is merged, and the sale is kept. A pushed void dated after the held one never stood, so it
-is asked nothing.
+is not a proven void of this push (it is unproven, at the held void's millisecond, or no pushed
+void stands there: the server's own rules changed it), the held void is put back and the order
+is flagged `identity_unverified`. Nothing is refused: the rest of the push is merged, and the
+sale is kept. A pushed void dated after the held one never stood, so it is asked nothing.
 
-A proven replacement stands, as the earliest void would, and is flagged like a first void:
-`permission_missing` when neither its `by` nor its `authorized_by` may void a sent line.
+A proven replacement (dated earlier) stands, as the earliest void would, and is flagged like a
+first void: `permission_missing` when neither its `by` nor its `authorized_by` may void a sent
+line. A void with no `authorized_by` is proven by any PIN session of its `by` on the pushing
+device that covers its instant, so a session already open is enough (#626).
 
 Not asked when the server checks no PIN proofs (`UNCHECKED`: the mock's demo device and tests).
 """
@@ -27,6 +28,7 @@ Not asked when the server checks no PIN proofs (`UNCHECKED`: the mock's demo dev
 from collections.abc import Callable
 from uuid import UUID
 
+from tamal_contracts import pin
 from tamal_contracts.pos import LineVoid, Order
 from tamal_pos_core.identity import Act, void_act
 
@@ -46,9 +48,12 @@ def _proven_change(
 ) -> bool:
     if mine is None or mine == held or not _stands(now, mine):
         return False
-    # An authorization proof names the person, the device, the line and the instant, not the
-    # reason or `was_prepared`: the held void's own proof is no new one for other words.
-    if mine.authorized_by is not None and mine.authorization_proof == held.authorization_proof:
+    # A proof names the person, the device, the line and the instant in whole milliseconds, not
+    # the reason or `was_prepared`; a PIN session covers any instant of its hours. So whatever
+    # proves another void at the held void's millisecond also proved the held one (its proof
+    # text can be spelled more than one way, and its `at` in another offset): it is no new
+    # proof, and such a void never replaces the held one.
+    if pin.instant_ms(mine.at) == pin.instant_ms(held.at):
         return False
     # TODO: #626 a proven replacement stands with no record of the void it replaced.
     return proven(void_act(line_id, mine))

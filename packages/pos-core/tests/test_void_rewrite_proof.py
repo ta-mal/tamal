@@ -8,6 +8,7 @@ asked for the same proof as a first void; without it the server keeps the one it
 flags the order `identity_unverified`. It refuses nothing.
 """
 
+import datetime as dt
 from dataclasses import replace
 from itertools import permutations
 
@@ -31,12 +32,14 @@ from pos_documents import (
     with_line,
 )
 
+from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome, PushRequest, as_json
 from tamal_pos_core import PushContext, StoredDocuments, merge_order, merge_push
 
 L1 = uid(2, 1)
+SUB_MS = dt.timedelta(microseconds=500)
 ANA = pin_session(1, WAITER, t=0)
 """The waiter typed her PIN on device 0 at second 0."""
 CHECKED = replace(CTX, device_id=DEVICE0, proof_keys=PROOF_KEYS, staff=STAFF, pin_sessions=[ANA])
@@ -106,6 +109,72 @@ def test_a_void_at_the_same_instant_that_sorts_first_needs_a_proof_too() -> None
     stranger = void(10, by=uid(0, 10), was_prepared=True)
     kept, flags = _push(_held(), stranger)
     assert (kept, flags) == (WASTE, [SyncFlag.identity_unverified])
+
+
+def _respelled(proof: str) -> str:
+    """The same proof bytes in another base64 spelling: the last letter's two spare bits."""
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    last = alphabet.index(proof[-2])
+    return proof[:-2] + alphabet[last ^ 1] + "="
+
+
+def test_nothing_at_the_held_voids_millisecond_replaces_it() -> None:
+    """Whatever proved the held void proves another one at its millisecond: no new proof."""
+    assert WASTE.authorization_proof is not None
+    respelled = _respelled(WASTE.authorization_proof)
+    assert pin.unb64(respelled) == pin.unb64(WASTE.authorization_proof)
+    far_west = WASTE.at.astimezone(dt.timezone(dt.timedelta(hours=-12)))  # sorts first as text
+    cases = [
+        WASTE.model_copy(update={"was_prepared": False}),
+        WASTE.model_copy(update={"was_prepared": False, "at": far_west}),
+        WASTE.model_copy(
+            update={"was_prepared": False, "at": far_west, "authorization_proof": respelled}
+        ),
+    ]
+    for rewrite in cases:
+        assert (_push(_held(), rewrite)) == (WASTE, [SyncFlag.identity_unverified]), rewrite
+    # earlier, but within the same millisecond: the proof message counts whole milliseconds
+    late_in_ms = _void(10, was_prepared=True).model_copy(update={"at": at(10) + SUB_MS})
+    proof = pin.prove(
+        PROOF_KEYS[MANAGER],
+        pin.authorization_message(MANAGER, DEVICE0, "void", L1, late_in_ms.at),
+    )
+    late_in_ms = late_in_ms.model_copy(update={"authorization_proof": proof})
+    held = merge_order(None, _voided(SENT, late_in_ms, 10), CHECKED).document
+    assert held is not None and held.flags == []
+    earlier = late_in_ms.model_copy(update={"was_prepared": False, "at": at(10)})
+    assert (
+        pin.instant_ms(earlier.at) == pin.instant_ms(late_in_ms.at) and earlier.at < late_in_ms.at
+    )
+    merged = merge_order(held, _voided(SENT, earlier, 20), CHECKED)
+    assert merged.document is not None and merged.document.lines[0].void == late_in_ms
+    assert merged.result.flags == [SyncFlag.identity_unverified]
+
+
+def test_a_void_proven_by_a_session_alone_is_no_new_proof_at_its_millisecond() -> None:
+    """The manager voids the taco as waste in her own session, with nobody to authorize it.
+    The same session would prove a void with other words at that instant."""
+    ctx = replace(CHECKED, pin_sessions=[ANA, pin_session(2, MANAGER, t=0)])
+    own = void(10, by=MANAGER, was_prepared=True)
+    held = merge_order(None, _voided(SENT, own, 10), ctx).document
+    assert held is not None and held.flags == []
+    rewrite = own.model_copy(update={"was_prepared": False})
+    merged = merge_order(held, _voided(SENT, rewrite, 20), ctx)
+    assert merged.document is not None and merged.document.lines[0].void == own
+    assert merged.result.flags == [SyncFlag.identity_unverified]
+
+
+def test_an_order_named_twice_in_one_push_is_asked_the_same() -> None:
+    held = _held()
+    request = PushRequest(
+        device_id=DEVICE0,
+        location_id=LOC,
+        sent_at=at(20),
+        orders=as_json([_voided(SENT, _void(8, proof_t=10), 20), _voided(SENT, _void(9), 21)]),
+    )
+    merged = merge_push(request, StoredDocuments(orders={held.id: held}), CHECKED)
+    assert [r.flags for r in merged.results] == [[SyncFlag.identity_unverified]] * 2
+    assert merged.orders[0].lines[0].void == WASTE
 
 
 def test_an_earlier_void_with_its_own_proof_stands() -> None:
