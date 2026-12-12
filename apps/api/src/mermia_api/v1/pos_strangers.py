@@ -32,7 +32,7 @@ A well-formed token the server does not know costs a connection slot and a looku
   every `RELOAD_S`), so a tablet paired before a restart gets through; anything else gets `503`
   with `Retry-After`, as when every connection is in use. No per-/48 count: on the token routes
   this share already bounds what any number of addresses can take. The pairing routes, which
-  take no token, are not covered (#594).
+  take no token, have a share of their own (`pairing_slots`, #594).
 - **In this process.** As `pos_limits`: one Render instance runs the API with one worker
   (`scripts/tests/test_deploy_config.py` keeps `--workers 1`). With more, each keeps its own
   windows and its own set of known tokens, and a token paired on another is found by the load;
