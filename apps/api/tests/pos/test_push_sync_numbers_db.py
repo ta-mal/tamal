@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 import pytest
 from push_rig import Rig
 from sales_rig import found, on, paid_order
+from test_push_refusals_db import refusing
 
 from tamal_contracts import pos as p
 from tamal_contracts.sync import PushOutcome, PushResponse
@@ -88,6 +89,46 @@ def test_an_order_pushed_again_with_a_new_line_takes_no_number_for_its_parts(rig
     # checks, lines, payments and events none
     assert taken == 2, f"the order took {taken} sync numbers"
     assert seq_of(rig, first.id) == rig.head() > was
+
+
+def test_an_order_refused_mid_push_gives_its_number_back_and_the_rest_keep_one_each(
+    rig: Rig, db_url: str
+) -> None:
+    """The refused order took a number in its own subtransaction before the database refused
+    it; the rollback gives that number back, and with it the counter's note of which numbers
+    the push took, so the orders after it still keep one number each and stay renumbered by a
+    later transaction."""
+    tablet = rig.device()
+    cashier = rig.person("cashier")
+    good = paid_order(rig, tablet, cashier, on(DAY, 13), 2800)
+    bad = paid_order(rig, tablet, cashier, on(DAY, 13), 2800).model_copy(
+        update={"note": "rechazar"}
+    )
+    later = paid_order(rig, tablet, cashier, on(DAY, 13), 4500)
+    head = rig.head()
+    rule = (
+        "alter table public.pos_order add constraint push_test_refuses"
+        " check (note is distinct from 'rechazar') not valid"
+    )
+    with refusing(db_url, rule):
+        taken, answer = pushed(rig, tablet, [good, bad, later])
+
+    assert [r.outcome for r in answer.results] == [
+        PushOutcome.applied, PushOutcome.rejected, PushOutcome.applied
+    ]  # fmt: skip
+    assert taken == 2, f"two stored orders took {taken} sync numbers"
+    assert [seq_of(rig, good.id), seq_of(rig, later.id)] == [head + 1, head + 2]
+    assert rig.stored(bad.id) is None
+
+    rig.conn.execute("set local role postgres")
+    rig.conn.execute(
+        """insert into public.pos_order_event
+             (id, tenant_id, location_id, order_id, kind, at, by, device_id)
+           values (%s, %s, %s, %s, 'receipt_printed', %s, %s, %s)""",
+        (uuid4(), rig.tenant, rig.here, good.id, on(DAY, 16), cashier, tablet),
+    )
+    rig.conn.commit()
+    assert seq_of(rig, good.id) == rig.head() == head + 3
 
 
 def test_a_part_written_in_a_later_transaction_still_renumbers_the_order(rig: Rig) -> None:

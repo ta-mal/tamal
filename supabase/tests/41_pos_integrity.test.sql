@@ -826,6 +826,10 @@ select is(pg_temp.moved($$update public.pos_order set note = 'otra vez' where id
 select is((select xact_first_seq from public.sync_counter where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'),
           (select change_seq from public.pos_order where id = '0de70000-0000-7000-8000-000000000003') - 1,
           'the counter keeps the first number this transaction took there since it last forgot');
+-- a transaction id can come back after a logical restore into a new cluster: the start time tells
+update public.sync_counter set xact_started = xact_started - interval '1 day' where location_id = 'a3a3a3a3-0000-7000-8000-000000000003';
+select is(pg_temp.moved($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, device_id) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'reprinted', now(), gen_random_uuid(), gen_random_uuid())$$), 1::bigint,
+  'a note with this transaction''s id but an earlier start is another transaction''s: the part renumbers its order');
 select is(pg_temp.moved($$update public.pos_order_line set sent_at = sent_at where false$$), 0::bigint, 'a statement that touches no row takes no number');
 select is(pg_temp.moved($$insert into public.pos_shift (id, tenant_id, location_id, device_id, business_date, opened_at, opened_by, opening_float, client_updated_at, change_seq)
   values ('5a1f7000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', gen_random_uuid(), '2026-12-01', now(), gen_random_uuid(), 50000, now(), 1)$$), 1::bigint, 'a new shift takes one number');
