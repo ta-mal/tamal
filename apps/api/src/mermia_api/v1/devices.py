@@ -37,6 +37,7 @@ from tamal_contracts import pin
 from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.permissions import Permission as P
 
+from .caller_address import caller_address
 from .core import perm
 from .errors import ApiError, forbidden, not_found, request_id, unavailable
 from .pos_device import (
@@ -50,6 +51,7 @@ from .pos_device import (
     secret_version_missing,
     token_hash,
 )
+from .pos_strangers import address_key
 from .session import UserSession, db_url
 from .writes import audit
 
@@ -78,6 +80,8 @@ Connect = Callable[[], AbstractContextManager[Conn]]
 def pairing_connect() -> Connect:
     """Opens the POS connection only when called: after the body and the secret are checked
     (a dependency that opened it would run before FastAPI validates the body)."""
+    # TODO: #594 a small share of the connections for pairing, taken before this one opens: a
+    # flood from many addresses takes the whole POS cap here (`pairing_wait` is in the database).
     return contextmanager(pos_connection)
 
 
@@ -227,11 +231,11 @@ def create_pairing_code(
 
 
 def _address(request: Request, secrets: ServerSecrets) -> str:
-    # TODO: #151 deploy is blocked until #151 sets proxy headers: behind Render's proxy
-    # `request.client` is the proxy for every tablet, so one wrong-code budget is shared by all
-    # restaurants. Run uvicorn with --proxy-headers and --forwarded-allow-ips limited to the proxy
-    # only (never "*", or a caller picks the address it is counted under).
-    return secrets.pairing_address(request.client.host if request.client else "unknown")
+    # The caller's own address behind Render's and Cloudflare's hops (#508), one it cannot choose
+    # even when it sends from Cloudflare's ranges (#583): each restaurant has its own budget.
+    # Keyed as the unknown-token limit keys it: IPv6 per /64 (one subscriber's), so a caller
+    # cannot get a fresh budget from each address of its /64; an IPv4-mapped one as IPv4.
+    return secrets.pairing_address(address_key(caller_address(request)))
 
 
 @contextmanager
