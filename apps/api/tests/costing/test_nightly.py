@@ -88,8 +88,8 @@ def add_two_zone_tenant(conn: psycopg.Connection[Any]) -> tuple[UUID, UUID]:
     conn.execute(
         """insert into public.ingredient_price
              (tenant_id, ingredient_id, unit_price_net, effective_from, source)
-           values (%s, %s, 0.1, least(current_date, %s::date) - 60, 'cfdi')""",
-        (tenant, ingredient, SEED_TODAY),  # before SEED_TODAY too, whatever the calendar says
+           values (%s, %s, 0.1, %s::date - 60, 'cfdi')""",
+        (tenant, ingredient, SEED_TODAY),  # #586: never the wall clock's date
     )
     for n, dish in enumerate(dishes):
         conn.execute(
@@ -111,7 +111,7 @@ def add_two_zone_tenant(conn: psycopg.Connection[Any]) -> tuple[UUID, UUID]:
         conn.execute(
             """insert into public.menu_item_price
                  (tenant_id, location_id, menu_item_id, price_gross, tax_rate, effective_from)
-               select %s, l.id, %s, 5000, 0.16, least(current_date, %s::date) - 60
+               select %s, l.id, %s, 5000, 0.16, %s::date - 60
                from public.location l where l.tenant_id = %s""",
             (tenant, dish, SEED_TODAY, tenant),
         )
