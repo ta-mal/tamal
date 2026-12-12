@@ -787,6 +787,14 @@ begin
   execute format('select change_seq from public.%I where id = $1', tbl) into n using row_id;
   return n = app.sync_head('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003');
 end $$;
+-- TM-535: a part written in the transaction that already numbered its order does not renumber it
+-- (the order commits whole at that number). This file is one transaction, so a part "written
+-- later" first forgets which transaction took the location's numbers, as a commit would.
+create function pg_temp.moved_later(stmt text) returns bigint language plpgsql as $$
+begin
+  update public.sync_counter set xact_id = null where location_id = 'a3a3a3a3-0000-7000-8000-000000000003';
+  return pg_temp.moved(stmt);
+end $$;
 create temp table other_heads as select l.id, app.sync_head(l.tenant_id, l.id) as head from public.location l where l.id in ('a1a1a1a1-0000-7000-8000-000000000001', 'a2a2a2a2-0000-7000-8000-000000000002', 'b1b1b1b1-0000-7000-8000-000000000001');
 
 select is(pg_temp.moved($$insert into public.pos_order (id, tenant_id, location_id, business_date, folio, channel, opened_at, opened_by, assigned_to, device_id, client_updated_at, change_seq)
@@ -798,20 +806,33 @@ select is(pg_temp.moved($$update public.pos_order set note = 'sin prisa', change
 select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003'), 'and a number written by hand cannot put it back');
 select is(pg_temp.moved($$update public.pos_order set note = 'sin prisa' where id = '0de70000-0000-7000-8000-000000000003'$$), 1::bigint, 'every write of the order takes a number: what counts as a change is the merge''s business');
 select throws_ok($$update public.pos_order set folio = 'C-0009' where id = '0de70000-0000-7000-8000-000000000003'$$, '42501', 'pos_order.folio cannot change once written', 'the header of the order is still fixed');
-select is(pg_temp.moved($$insert into public.pos_check (id, tenant_id, location_id, order_id, seq) values ('c4ec0000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 1), ('c4ec0000-0000-7000-8000-000000000008', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 2), ('c4ec0000-0000-7000-8000-00000000000a', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000004', 1)$$), 2::bigint,
+select is(pg_temp.moved_later($$insert into public.pos_check (id, tenant_id, location_id, order_id, seq) values ('c4ec0000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 1), ('c4ec0000-0000-7000-8000-000000000008', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 2), ('c4ec0000-0000-7000-8000-00000000000a', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000004', 1)$$), 2::bigint,
   'new checks give each of their orders one new number, however many checks the statement wrote');
 select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003') or pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000004'), 'the orders carry those numbers');
-select is(pg_temp.moved($$update public.pos_check set total = 100 where id = 'c4ec0000-0000-7000-8000-000000000007'$$), 1::bigint, 'a changed check gives its order a new number');
-select is(pg_temp.moved($$insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, price, tax_rate, created_at_device, created_by, device_id, gross, discount_total, net, tax)
+select is(pg_temp.moved_later($$update public.pos_check set total = 100 where id = 'c4ec0000-0000-7000-8000-000000000007'$$), 1::bigint, 'a changed check gives its order a new number');
+select is(pg_temp.moved_later($$insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, price, tax_rate, created_at_device, created_by, device_id, gross, discount_total, net, tax)
   values ('11ae0000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'c4ec0000-0000-7000-8000-000000000007', gen_random_uuid(), 'Taco', 1, 2800, 0.16, now(), gen_random_uuid(), gen_random_uuid(), 2800, 0, 2800, 386)$$), 1::bigint, 'a new line gives its order a new number');
 select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003'), 'the order carries it');
-select is(pg_temp.moved($$update public.pos_order_line set sent_at = now() where id = '11ae0000-0000-7000-8000-000000000007'$$), 1::bigint, 'so does a line sent to its station');
-select is(pg_temp.moved($$insert into public.pos_payment (id, tenant_id, location_id, order_id, check_id, shift_id, method, amount, created_at_device, created_by, device_id)
+select is(pg_temp.moved_later($$update public.pos_order_line set sent_at = now() where id = '11ae0000-0000-7000-8000-000000000007'$$), 1::bigint, 'so does a line sent to its station');
+select is(pg_temp.moved_later($$insert into public.pos_payment (id, tenant_id, location_id, order_id, check_id, shift_id, method, amount, created_at_device, created_by, device_id)
   values ('9a1d0000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'c4ec0000-0000-7000-8000-000000000007', '5a1f7000-0000-7000-8000-000000000007', 'card', 2800, now(), gen_random_uuid(), gen_random_uuid())$$), 1::bigint, 'a payment');
-select is(pg_temp.moved($$update public.pos_payment set reversal_at = now(), reversal_by = gen_random_uuid(), reversal_reason_code = 'wrong_method' where id = '9a1d0000-0000-7000-8000-000000000007'$$), 1::bigint, 'a reversal');
-select is(pg_temp.moved($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, device_id) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'reprinted', now(), gen_random_uuid(), gen_random_uuid())$$), 1::bigint, 'an event');
-select is(pg_temp.moved($$delete from public.pos_check where id = 'c4ec0000-0000-7000-8000-000000000008'$$), 1::bigint, 'and a check that leaves the order');
+select is(pg_temp.moved_later($$update public.pos_payment set reversal_at = now(), reversal_by = gen_random_uuid(), reversal_reason_code = 'wrong_method' where id = '9a1d0000-0000-7000-8000-000000000007'$$), 1::bigint, 'a reversal');
+select is(pg_temp.moved_later($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, device_id) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'reprinted', now(), gen_random_uuid(), gen_random_uuid())$$), 1::bigint, 'an event');
+select is(pg_temp.moved_later($$delete from public.pos_check where id = 'c4ec0000-0000-7000-8000-000000000008'$$), 1::bigint, 'and a check that leaves the order');
 select ok(pg_temp.at_head('pos_order', '0de70000-0000-7000-8000-000000000003'), 'after all of it the order stands at the head of its location');
+select is(pg_temp.moved($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, device_id) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'reprinted', now(), gen_random_uuid(), gen_random_uuid())$$), 0::bigint,
+  'a part written in the transaction that numbered its order takes no number: the order commits whole at it (TM-535)');
+select is(pg_temp.moved($$update public.pos_order set note = 'otra vez' where id = '0de70000-0000-7000-8000-000000000003'$$), 1::bigint, 'the order''s own write still takes one');
+select is((select xact_first_seq from public.sync_counter where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'),
+          (select change_seq from public.pos_order where id = '0de70000-0000-7000-8000-000000000003') - 1,
+          'the counter keeps the first number this transaction took there since it last forgot');
+-- a transaction id can come back after a logical restore into a new cluster: the start time tells
+update public.sync_counter set xact_started = xact_started - interval '1 day' where location_id = 'a3a3a3a3-0000-7000-8000-000000000003';
+select is(pg_temp.moved($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, device_id) values ('aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', '0de70000-0000-7000-8000-000000000003', 'reprinted', now(), gen_random_uuid(), gen_random_uuid())$$), 1::bigint,
+  'a note with this transaction''s id but an earlier start is another transaction''s: the part renumbers its order');
+select is((select xact_first_seq from public.sync_counter where location_id = 'a3a3a3a3-0000-7000-8000-000000000003'),
+          (select change_seq from public.pos_order where id = '0de70000-0000-7000-8000-000000000003'),
+          'and the counter starts this transaction''s numbers there again, not from the other one''s first');
 select is(pg_temp.moved($$update public.pos_order_line set sent_at = sent_at where false$$), 0::bigint, 'a statement that touches no row takes no number');
 select is(pg_temp.moved($$insert into public.pos_shift (id, tenant_id, location_id, device_id, business_date, opened_at, opened_by, opening_float, client_updated_at, change_seq)
   values ('5a1f7000-0000-7000-8000-000000000007', 'aaaaaaaa-0000-7000-8000-000000000001', 'a3a3a3a3-0000-7000-8000-000000000003', gen_random_uuid(), '2026-12-01', now(), gen_random_uuid(), 50000, now(), 1)$$), 1::bigint, 'a new shift takes one number');
