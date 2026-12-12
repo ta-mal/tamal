@@ -29,9 +29,10 @@ paired tablets would then get `503`.
 - **A budget per network** (#603). Two networks sending back to back would still hold both
   connections. So a network may start `PER_MINUTE` pairing requests that took a connection in
   any `WINDOW_S` seconds; past it, `429` with `Retry-After` (when its oldest leaves the window)
-  before the share. Two addresses then hold the share for a few short transactions a minute;
-  holding it all the time takes hundreds of addresses. A request turned away (by this, or by
-  the full share) is not counted. `PER_MINUTE` is ten tablets' lookup and pair a minute behind
+  before the share. Two addresses then hold the share for 40 requests a minute; holding it all
+  the time takes about 6 / (the seconds one request holds its connection, a new connection
+  each) networks: some 20 to 60 at 0.1 to 0.3 s. A request turned away (by this, or by the full
+  share) is not counted. `PER_MINUTE` is ten tablets' lookup and pair a minute behind
   one address; the wrong-code wait (`pairing_wait`, #272) still applies in the database. Not
   mirrored here: it counts only unknown codes and per /64, so a /48 going through its /64s
   never meets it; this budget counts every request. A flood from many networks still needs the
@@ -119,9 +120,10 @@ _over_logged = -math.inf
 _running: dict[str, int] = {}
 """Network -> its pairing requests running now: at most one entry per running request."""
 _started: dict[str, deque[float]] = {}
-"""Network -> when its requests that took a connection started, those in the last `WINDOW_S`
-seconds (at most `PER_MINUTE` each): a network is kept only while one is in its window, and
-each one held a pairing connection, so the share bounds how many there are."""
+"""Network -> when its requests that got a connection started, those in the last `WINDOW_S`
+seconds (at most `PER_MINUTE` each): a network is forgotten at the first sweep after its last
+one leaves the window (within two windows), and each one held a pairing connection, so the
+share bounds how many there are."""
 _next_sweep = -math.inf
 _running_lock = threading.Lock()
 
@@ -252,11 +254,13 @@ def pairing_slot() -> Iterator[None]:
 def pairing_connection(host: str) -> Iterator[pos_device.Conn]:
     """The POS connection for one pairing request from `host` (`caller_address`): its
     network's turn and budget, then the pairing share, are taken first, so a request refused by
-    either opens nothing and is not counted."""
+    either opens nothing and is not counted. Counted once the connection is open: a request
+    the full POS cap or an unreachable database answers `503` spends no budget."""
     network = network_key(host)
-    with address_slot(network), pairing_slot():
+    connection = contextmanager(pos_device.pos_connection)
+    with address_slot(network), pairing_slot(), connection() as conn:
         _started_one(network)
-        yield from pos_device.pos_connection()
+        yield conn
 
 
 def recount_after_pairing(tenant_id: UUID, location_id: UUID) -> None:

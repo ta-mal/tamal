@@ -12,12 +12,14 @@ for `psycopg.connect` that waits until the test lets it go.
 """
 
 from collections.abc import Iterator
+from typing import Any
 
+import psycopg
 import pytest
 from test_pairing_flood import CAP, LOOKUP, PAIR, Rig, _finish, pairing, rig
 from test_pairing_one_address import _burst
 
-from mermia_api.v1 import pairing_slots
+from mermia_api.v1 import pairing_slots, pos_device
 
 __all__ = ["rig"]  # the fixture, used by name
 
@@ -107,6 +109,31 @@ def test_a_request_turned_away_by_the_full_share_spends_no_budget(rig: Rig, cloc
     for _ in range(pairing_slots.PER_MINUTE + 1):
         assert pairing("198.51.100.7").status_code == 503
     _finish(rig, threads)
+    assert pairing("198.51.100.7").status_code == 404
+
+
+@pytest.mark.parametrize("why", ["database down", "every POS connection in use"])
+def test_a_request_that_got_no_connection_spends_no_budget(
+    rig: Rig, clock: _Clock, monkeypatch: pytest.MonkeyPatch, why: str
+) -> None:
+    """A restaurant's app retrying every `Retry-After` while the database is down, or while
+    tablets hold every POS connection, still pairs once it comes back."""
+
+    def down(*_: object, **__: object) -> Any:
+        raise psycopg.OperationalError("connection refused")
+
+    slots = pos_device.connection_slots()
+    held = 0
+    if why == "database down":
+        monkeypatch.setattr(psycopg, "connect", down)
+    else:
+        while slots.acquire(blocking=False):
+            held += 1
+    for _ in range(pairing_slots.PER_MINUTE + 1):
+        assert pairing("198.51.100.7").status_code == 503
+    monkeypatch.setattr(psycopg, "connect", rig.connect)
+    for _ in range(held):
+        slots.release()
     assert pairing("198.51.100.7").status_code == 404
 
 
