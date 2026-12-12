@@ -5,10 +5,11 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from tamal_mock_api.app import app
-from tamal_mock_api.devices import UNSAVED_SETTINGS_TOKEN
+from tamal_mock_api.devices import UNSAVED_MANAGER_TOKEN, UNSAVED_SETTINGS_TOKEN
 from tamal_mock_api.state import STATE
 
 client = TestClient(app)
+FORM = {"tip_presets_pct": ["10", "15", "20"]}
 BODY = {"location_id": str(uuid4()), "device_name": "Caja 2"}
 UNSAVED = {"Authorization": f"Bearer {UNSAVED_SETTINGS_TOKEN}"}
 
@@ -26,6 +27,23 @@ def test_unsaved_settings_refuse_a_pairing_qr_until_they_are_saved() -> None:
     form = {"tip_presets_pct": ["10", "15", "20"]}
     assert client.patch("/v1/settings", json=form, headers=UNSAVED).status_code == 200
     assert client.post("/v1/devices/pairing-codes", json=BODY, headers=UNSAVED).status_code == 201
+
+
+def test_a_manager_who_cannot_save_is_told_who_can() -> None:
+    STATE.unsaved_settings_saved = False
+    manager = {"Authorization": f"Bearer {UNSAVED_MANAGER_TOKEN}"}
+    refused = client.post("/v1/devices/pairing-codes", json=BODY, headers=manager)
+    assert refused.status_code == 422
+    error = refused.json()["error"]
+    assert error["code"] == "settings_not_saved"
+    assert error["message_es"] == (
+        "Antes de vincular una tablet, el dueño o un administrador debe guardar los ajustes "
+        "del restaurante (IVA, motivos y propinas)."
+    )
+    owner = client.post("/v1/devices/pairing-codes", json=BODY, headers=UNSAVED)
+    assert owner.json()["error"]["message_es"].startswith("Antes de vincular una tablet, guarda")
+    assert client.patch("/v1/settings", json=FORM, headers=UNSAVED).status_code == 200
+    assert client.post("/v1/devices/pairing-codes", json=BODY, headers=manager).status_code == 201
 
 
 def test_other_tokens_pair_as_before() -> None:

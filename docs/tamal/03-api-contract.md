@@ -1,8 +1,10 @@
 # 03 - Tamal API contract (v0.28)
 
-Date: 2026-12-02. Status: **proposed, v0.28.1** (`API_VERSION` 0.28.1; v0.28.1, 2026-12-11, #590, text only: a PIN
+Date: 2026-12-02. Status: **proposed, v0.28.2** (`API_VERSION` 0.28.2; v0.28.2, 2026-12-11, #590, text only: a PIN
 session token reads (any write outside `/v1/pos/*` is `403`), and what its `401`s are, section 5.7;
-v0.28.0, 2026-12-11, #305,
+v0.28.1, 2026-12-11, #600,
+text only: the `settings_not_saved` message for a caller who cannot save settings names who can,
+section 5.8; v0.28.0, 2026-12-11, #305,
 proposed: `POST /v1/devices/pairing-codes` is refused with `422 settings_not_saved` until the
 restaurant's settings are saved, `GET` and `PATCH /v1/settings` are on the real API, and
 `default_tax_rate` may only be saved as `0.16` or `0.08`, section 3 "Settings" and section 5.8;
@@ -1568,7 +1570,7 @@ what changes who can do what (people, PINs, devices, settings) nor the money of 
 Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
 "pin"`, the device, the device's location alone, and that shorter list.
 
-Since v0.28.1 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
+Since v0.28.2 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
 on `GET` only; any other method answers `403 forbidden`, whatever the list says (a manager's
 list still has `catalog.write`, and editing the menu from a tablet needs the manager's own
 account). Every write the server has today records an account. The token is good for 10
@@ -1649,7 +1651,10 @@ Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does 
 discount without reasons, so a device must not pair before the restaurant's settings are saved
 (section 3 "Settings"). While they are not, `POST /v1/devices/pairing-codes` is `422
 settings_not_saved` with `message_es` "Antes de vincular una tablet, guarda los ajustes del
-restaurante (IVA, motivos y propinas)." Permissions and the location are checked first, so a
+restaurante (IVA, motivos y propinas)." (v0.28.1, #600: a manager may create the QR but cannot
+save settings, so a caller without `settings.manage` gets "Antes de vincular una tablet, el dueño
+o un administrador debe guardar los ajustes del restaurante (IVA, motivos y propinas)."; the
+`message` and `code` are the same). Permissions and the location are checked first, so a
 caller who may not create a QR still gets `403` or `404`. Pairing with a code already made is not
 refused: the manager acts on the QR, the tablet has no login.
 

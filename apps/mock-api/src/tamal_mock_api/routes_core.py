@@ -13,7 +13,13 @@ from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
-from tamal_mock_api.devices import DEVICES, SETTINGS_NOT_SAVED, UNSAVED_SETTINGS_TOKEN
+from tamal_mock_api.devices import (
+    DEVICES,
+    SETTINGS_NOT_SAVED,
+    SETTINGS_NOT_SAVED_ASK,
+    UNSAVED_MANAGER_TOKEN,
+    UNSAVED_SETTINGS_TOKEN,
+)
 from tamal_mock_api.kit import (
     ApiError,
     CursorParam,
@@ -72,7 +78,9 @@ def me_of(token: str) -> i.Me:
     if token == UNLINKED_TOKEN:  # a manager with no PIN linked to the account yet (#346)
         return demo.me(Role.manager).model_copy(update={"staff_id": None})
     role = Role.owner
-    if token.startswith("mock-") and token[5:] in Role.__members__:
+    if token == UNSAVED_MANAGER_TOKEN:
+        role = Role.manager
+    elif token.startswith("mock-") and token[5:] in Role.__members__:
         role = Role(token[5:])
     return demo.me(role)
 
@@ -203,10 +211,12 @@ def create_pairing_code(body: i.PairingCodeCreate, auth: UserAuth) -> i.PairingC
     until it changes them (#305)."""
     if (
         auth is not None
-        and auth.credentials == UNSAVED_SETTINGS_TOKEN
+        and auth.credentials in (UNSAVED_SETTINGS_TOKEN, UNSAVED_MANAGER_TOKEN)
         and not STATE.unsaved_settings_saved
     ):
-        raise ApiError(422, ErrorCode.settings_not_saved, *SETTINGS_NOT_SAVED)
+        can_save = P.settings_manage in me_of(auth.credentials).permissions
+        words = SETTINGS_NOT_SAVED if can_save else SETTINGS_NOT_SAVED_ASK
+        raise ApiError(422, ErrorCode.settings_not_saved, *words)
     return DEVICES.new_code(body)
 
 
