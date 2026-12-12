@@ -32,7 +32,9 @@ paired tablets would then get `503`.
   before the share. Two addresses then hold the share for 40 requests a minute; holding it all
   the time takes about 6 / (the seconds one request holds its connection, a new connection
   each) networks: some 20 to 60 at 0.1 to 0.3 s. A request turned away (by this, or by the full
-  share) is not counted. `PER_MINUTE` is ten tablets' lookup and pair a minute behind
+  share) or that got no connection (the POS cap full, the database down) is not counted.
+  Someone sharing a carrier's /48 or IPv4 address can spend its budget (a known risk, in the
+  decision log). `PER_MINUTE` is ten tablets' lookup and pair a minute behind
   one address; the wrong-code wait (`pairing_wait`, #272) still applies in the database. Not
   mirrored here: it counts only unknown codes and per /64, so a /48 going through its /64s
   never meets it; this budget counts every request. A flood from many networks still needs the
@@ -121,9 +123,9 @@ _running: dict[str, int] = {}
 """Network -> its pairing requests running now: at most one entry per running request."""
 _started: dict[str, deque[float]] = {}
 """Network -> when its requests that got a connection started, those in the last `WINDOW_S`
-seconds (at most `PER_MINUTE` each): a network is forgotten at the first sweep after its last
-one leaves the window (within two windows), and each one held a pairing connection, so the
-share bounds how many there are."""
+seconds (at most `PER_MINUTE` each): a network is forgotten at the first sweep (at the next
+counted request, at most once a window) after its last one leaves the window, and each one held
+a pairing connection, so the share bounds how many there are."""
 _next_sweep = -math.inf
 _running_lock = threading.Lock()
 
