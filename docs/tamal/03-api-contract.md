@@ -1,6 +1,10 @@
-# 03 - Tamal API contract (v0.27)
+# 03 - Tamal API contract (v0.28)
 
-Date: 2026-12-02. Status: **proposed, v0.27.2** (`API_VERSION` 0.27.2; v0.27.2, 2026-12-11, #570, text only: turning a
+Date: 2026-12-02. Status: **proposed, v0.28.0** (`API_VERSION` 0.28.0; v0.28.0, 2026-12-11, #305,
+proposed: `POST /v1/devices/pairing-codes` is refused with `422 settings_not_saved` until the
+restaurant's settings are saved, `GET` and `PATCH /v1/settings` are on the real API, and
+`default_tax_rate` may only be saved as `0.16` or `0.08`, section 3 "Settings" and section 5.8;
+v0.27.2, 2026-12-11, #570, text only: turning a
 menu item back on is refused while its category, a group or its station is archived, section 3;
 v0.27.1, 2026-12-11, #569, text only:
 `ModifierOption.ingredient_effects` (recipe quantities) is `[]` for a caller without
@@ -223,6 +227,7 @@ tenant's row answers `404`, not `403`.
 | 409 | `conflict` | A rule was broken (confirming a purchase with unmatched lines) |
 | 409 | `idempotency_conflict` | Same `Idempotency-Key`, different body (for a push: different documents) |
 | 409 | `pairing_code_used` | Another device already paired with this code |
+| 422 | `settings_not_saved` | A pairing QR was asked for while the restaurant's settings are not saved (section 5.8) |
 | 409 | `device_id_taken` | This device id is already paired: to another location or restaurant, or still here |
 | 409 | `not_held`, `not_informational` | Nothing to clear or acknowledge on that row now (section 5.9) |
 | 409 | `sr_sales_on_or_after`, `held_sales_in_range` | The Tamal start date cannot move there (section 5.9). `too_many_orders` is deprecated since v0.11: no server answers it, and it is removed in the next breaking change |
@@ -432,6 +437,19 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
 | PATCH | `/v1/locations/{id}` | Update a location | `settings.manage` |
 | GET | `/v1/settings` | Read the restaurant's settings | `catalog.read` |
 | PATCH | `/v1/settings` | Change the restaurant's settings | `settings.manage` |
+
+**The restaurant's settings** (v0.28, #305, proposed). The real API serves `GET` and `PATCH
+/v1/settings` for the caller's restaurant (account session; the database checks `settings.manage`
+again). A restaurant that never saved them is read as the starter settings: IVA 16 %, tips 10, 15
+and 20 %, and short Mexican-Spanish lists of void, discount, cash movement and waste reasons, all
+editable. The first `PATCH` of such a restaurant saves the whole document, even when the values it
+sends equal the starters, so a settings screen confirms them by sending its form. A body with no
+field to change is `422 validation_error`. After the first save, a `PATCH` changes only the fields
+it sends (a null leaves a field alone), the same values again write nothing, and a `version` that is
+no longer current is `409 version_conflict`. `default_tax_rate` is `0.16` or `0.08` and nothing
+else (`422 validation_error` otherwise): a sold line keeps the rate it was sold at. Every change
+is audited and reaches the devices in their next pull. Settings are saved when the restaurant's
+document holds the rate, the tips and the four reason lists (`app.tenant_settings_saved`).
 
 **Inventory**
 
@@ -1610,6 +1628,14 @@ fake QR cannot send a tablet to another server) and no location (the server know
 token). The token sits after `#`, which a phone's camera never sends to a server. The app's
 scanner accepts only this prefix and this shape, and anything else gets "Ese código no es de
 Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does not cancel an older one; each expires on its own.
+
+**Settings first** (v0.28, #305). A sold line's `tax_rate` never changes, and a cashier cannot void or
+discount without reasons, so a device must not pair before the restaurant's settings are saved
+(section 3 "Settings"). While they are not, `POST /v1/devices/pairing-codes` is `422
+settings_not_saved` with `message_es` "Antes de vincular una tablet, guarda los ajustes del
+restaurante (IVA, motivos y propinas)." Permissions and the location are checked first, so a
+caller who may not create a QR still gets `403` or `404`. Pairing with a code already made is not
+refused: the manager acts on the QR, the tablet has no login.
 
 1. **Look (optional).** `POST /v1/devices/pairing-codes/lookup` with the code answers the
    restaurant (`tenant`), the `location` and when the code expires, and spends nothing. The

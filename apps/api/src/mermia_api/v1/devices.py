@@ -59,6 +59,10 @@ router = APIRouter()
 
 TAG = "Staff and devices"
 RETRY_AFTER = 2
+SETTINGS_NOT_SAVED_EN = "the restaurant's settings are not saved: save them before a device pairs"
+SETTINGS_NOT_SAVED_ES = (
+    "Antes de vincular una tablet, guarda los ajustes del restaurante (IVA, motivos y propinas)."
+)
 CREATE_TRIES = 3
 """Draws of a new token when one is already stored: with 256 bits, never more than one."""
 _BUSY = (
@@ -172,6 +176,13 @@ _PAIR_ERRORS: dict[int | str, dict[str, Any]] = {
     tags=[TAG],
     status_code=201,
     summary="Create a pairing QR for a new device",
+    responses={
+        422: {
+            "model": ErrorResponse,
+            "description": "`settings_not_saved`: the restaurant's settings are not saved yet "
+            "(save them with `PATCH /v1/settings` first). `validation_error`: a bad body.",
+        }
+    },
     **perm(P.devices_manage),
 )
 def create_pairing_code(
@@ -191,6 +202,13 @@ def create_pairing_code(
             raise forbidden() from None
         except psycopg.errors.NoDataFound:
             raise not_found("location") from None
+        except psycopg.errors.RaiseException as exc:
+            if exc.diag.message_primary != "settings_not_saved":
+                raise
+            # TM-305: the mock's words (tamal_mock_api.devices.SETTINGS_NOT_SAVED), exactly
+            raise ApiError(
+                422, ErrorCode.settings_not_saved, SETTINGS_NOT_SAVED_EN, SETTINGS_NOT_SAVED_ES
+            ) from None
         if row is not None and row[0] is not None:
             break
     else:

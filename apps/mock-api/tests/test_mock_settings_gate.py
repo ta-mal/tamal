@@ -1,0 +1,38 @@
+"""TM-305: the mock refuses a pairing QR for a restaurant whose settings were never saved."""
+
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from tamal_mock_api.app import app
+from tamal_mock_api.devices import UNSAVED_SETTINGS_TOKEN
+from tamal_mock_api.state import STATE
+
+client = TestClient(app)
+BODY = {"location_id": str(uuid4()), "device_name": "Caja 2"}
+UNSAVED = {"Authorization": f"Bearer {UNSAVED_SETTINGS_TOKEN}"}
+
+
+def test_unsaved_settings_refuse_a_pairing_qr_until_they_are_saved() -> None:
+    STATE.unsaved_settings_saved = False
+    refused = client.post("/v1/devices/pairing-codes", json=BODY, headers=UNSAVED)
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "settings_not_saved"
+    assert refused.json()["error"]["message_es"].startswith("Antes de vincular una tablet")
+
+    empty = client.patch("/v1/settings", json={}, headers=UNSAVED)
+    assert (empty.status_code, empty.json()["error"]["code"]) == (422, "validation_error")
+    assert client.post("/v1/devices/pairing-codes", json=BODY, headers=UNSAVED).status_code == 422
+    form = {"tip_presets_pct": ["10", "15", "20"]}
+    assert client.patch("/v1/settings", json=form, headers=UNSAVED).status_code == 200
+    assert client.post("/v1/devices/pairing-codes", json=BODY, headers=UNSAVED).status_code == 201
+
+
+def test_other_tokens_pair_as_before() -> None:
+    assert client.post("/v1/devices/pairing-codes", json=BODY).status_code == 201
+
+
+def test_the_default_tax_rate_is_16_or_8_only() -> None:
+    assert client.patch("/v1/settings", json={"default_tax_rate": "0.08"}).status_code == 200
+    assert client.patch("/v1/settings", json={"default_tax_rate": "0.5"}).status_code == 422
+    client.patch("/v1/settings", json={"default_tax_rate": "0.16"})
