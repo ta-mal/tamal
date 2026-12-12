@@ -39,8 +39,8 @@ class Inv:
         a.execute("insert into public.app_user (id, name, auth_user_id) values (%s, %s, %s)",
                   (self.kitchen, f"Cocina {self.run}", self.kitchen_auth))  # fmt: skip
         a.execute(
-            "insert into public.membership (tenant_id, user_id, role, all_locations)"
-            " values (%s, %s, 'kitchen', true)",
+            "insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)"
+            " values (%s, %s, 'kitchen', null, true)",
             (TENANT, self.kitchen),
         )
         m.qr.auth[self.kitchen] = self.kitchen_auth
@@ -76,7 +76,7 @@ class Inv:
         self, url: str, body: dict[str, Any], user: UUID = OWNER, key: str | None = None
     ) -> Any:
         headers = {"Idempotency-Key": key} if key else {}
-        answer = self.call("POST", url, user, json=body, headers=headers)
+        answer = self.m.qr.api.post(url, json=body, headers={**self.m.qr.bearer(user), **headers})
         if answer.status_code == 201 and UUID(answer.json()["id"]) not in self.ids:
             self.ids.append(UUID(answer.json()["id"]))
         return answer
@@ -338,7 +338,7 @@ def test_a_manager_of_one_location_and_another_tenants_rows(i: Inv) -> None:
     )
     assert mine.status_code == 200 and mine.json()["levels"][0]["min_qty"] == "5"
     outside = {"location_id": str(POLANCO), "min_qty": "5"}
-    assert i.patch(INGREDIENTS, flour, {"levels": [outside]}, MANAGER).status_code == 404
+    assert i.patch(INGREDIENTS, mine.json(), {"levels": [outside]}, MANAGER).status_code == 404
     assert i.call("GET", f"{AREAS}/{far['id']}", MANAGER).status_code == 404
     assert i.call("PATCH", f"{AREAS}/{far['id']}", MANAGER, json={"name": "x"}).status_code == 404
     assert i.create(AREAS, {"location_id": str(POLANCO), "name": "x"}, MANAGER).status_code == 404

@@ -533,7 +533,7 @@ begin
   perform app.api_audit('storage_area.created', 'storage_area', id, null,
                         (select jsonb_build_object('location_id', x.location_id, 'name', x.name, 'kind', x.kind,
                                                    'sort_order', x.sort_order)
-                         from public.storage_area x where x.id = id), p_request_id);
+                         from public.storage_area x where x.id = create_storage_area.id), p_request_id);
 end
 $$;
 
