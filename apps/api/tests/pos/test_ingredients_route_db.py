@@ -125,8 +125,9 @@ class Inv:
         a.execute(
             "insert into public.recipe (id, tenant_id, menu_item_id, recipe_version,"
             " effective_from, effective_to, yield_qty, status)"
-            " values (%s, %s, %s, 1, '2026-01-01', %s, 1, 'confirmed')",
-            (rid, TENANT, self.m.fish, effective_to),
+            " values (%s, %s, %s, (select count(*) + 1 from public.recipe where menu_item_id = %s),"
+            " '2026-01-01', %s, 1, 'confirmed')",
+            (rid, TENANT, self.m.fish, self.m.fish, effective_to),
         )
         a.execute(
             "insert into public.recipe_line (tenant_id, recipe_id, ingredient_id, qty_base)"
@@ -153,8 +154,9 @@ class Inv:
         ):
             a.execute(
                 f"insert into public.recipe (id, tenant_id, {kind}, recipe_version, effective_from,"
-                " yield_qty, status) values (%s, %s, %s, 1, '2026-01-01', 1000, 'confirmed')",
-                (rid, TENANT, target),
+                f" yield_qty, status) values (%s, %s, %s, (select count(*) + 1 from public.recipe"
+                f" where {kind} = %s), '2026-01-01', 1000, 'confirmed')",
+                (rid, TENANT, target, target),
             )
             self.recipes.append(rid)
         a.execute(

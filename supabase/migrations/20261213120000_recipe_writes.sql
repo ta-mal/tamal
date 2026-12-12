@@ -21,7 +21,46 @@
 --   the backstop;
 -- - the same recipe again (same lines, yield, status; the latest version already in effect) writes nothing and answers
 --   that version;
+-- - takes the lock apply_recipe takes for the same target ('pending_change_target:<id>'), so an AI change and a direct
+--   write never both compute the next version; a unique index on (tenant, target, recipe_version) is the backstop;
 -- - one audit row `recipe.created`; the snapshots of the dishes the recipe can move are recomputed from its start.
+
+-- A target (a dish or the ingredient a sub-recipe makes) has one row per version.
+create unique index recipe_target_version_key
+  on public.recipe (tenant_id, (coalesce(menu_item_id, produces_ingredient_id)), recipe_version);
+
+-- What the person captured for a line (a quantity in a unit); `qty_base` stays what costing uses. Null for a line the
+-- AI path or an older version wrote: those read back as qty_base in the base unit.
+alter table public.recipe_line add column qty numeric(18, 6), add column unit text;
+select app.tag('public.recipe_line', 'unit=quantity', array['qty']);
+select app.add_text_checks('public.recipe_line');
+
+-- A pending recipe change is stale (the conflict path) when a confirmed version starts after today: applying it would
+-- make a higher version that hides the scheduled one. Same as 20261202090000 otherwise.
+create or replace function app.pending_base_version(kind text, target_id uuid, payload jsonb) returns int
+language sql stable set search_path = ''
+as $$
+  select case kind
+    when 'ingredient_price.set' then
+      (select count(*)::int from public.ingredient_price p where p.ingredient_id = target_id)
+    when 'menu_item_price.set' then
+      (select count(*)::int from public.menu_item_price p
+       where p.menu_item_id = target_id and p.location_id = (payload -> 'values' ->> 'location_id')::uuid)
+    when 'recipe.upsert' then
+      case when exists (
+             select 1 from public.recipe f
+             where f.menu_item_id = target_id and f.status = 'confirmed'
+               and f.effective_from > app.tenant_today((select m.tenant_id from public.menu_item m where m.id = target_id)))
+           then -1
+           else (select r.recipe_version from public.recipe r
+                 where r.id = app.recipe_of_record(target_id, null,
+                   app.tenant_today((select m.tenant_id from public.menu_item m where m.id = target_id)))) end
+    when 'import_batch.approve' then
+      (select b.version from public.import_batch b where b.id = target_id)
+    when 'import_batch.rollback' then
+      (select b.version from public.import_batch b where b.id = target_id)
+  end
+$$;
 
 create function app.insert_recipe_version(
   p_tenant uuid, p_item uuid, p_produces uuid, p_from date, p_yield numeric, p_status app.recipe_status
@@ -34,8 +73,7 @@ begin
   insert into public.recipe (tenant_id, menu_item_id, produces_ingredient_id, recipe_version, effective_from, yield_qty, status)
   values (p_tenant, p_item, p_produces,
           (select coalesce(max(x.recipe_version), 0) + 1 from public.recipe x
-           where x.tenant_id = p_tenant and x.menu_item_id is not distinct from p_item
-             and x.produces_ingredient_id is not distinct from p_produces),
+           where x.tenant_id = p_tenant and coalesce(x.menu_item_id, x.produces_ingredient_id) = coalesce(p_item, p_produces)),
           p_from, p_yield, p_status)
   returning * into r;
   return r;
@@ -126,6 +164,7 @@ declare
 begin
   w := app.inventory_writer();
   perform app.inventory_lock(w.tenant_id);
+  perform pg_advisory_xact_lock(hashtextextended('pending_change_target:' || target::text, 0));  -- apply_recipe's key
   if not app.menu_covers_all(w.tenant_id, w.all_locations, w.location_ids) then
     raise exception 'a recipe is the same at every location: a scope over every location is needed' using errcode = '42501';
   end if;
@@ -190,17 +229,17 @@ begin
       end if;
     end if;
     lines := lines || jsonb_build_object('ingredient_id', case when sub is null then ing.id end, 'sub_recipe_id', sub,
-                                         'made', ing.id, 'qty_base', qty_base, 'pct', pct);
+                                         'made', ing.id, 'qty_base', qty_base, 'pct', pct,
+                                         'qty', round((l ->> 'qty')::numeric, 6), 'unit', l ->> 'unit');
   end loop;
 
   select * into prev from public.recipe x
-  where x.tenant_id = w.tenant_id and x.menu_item_id is not distinct from item
-    and x.produces_ingredient_id is not distinct from produces
+  where x.tenant_id = w.tenant_id and coalesce(x.menu_item_id, x.produces_ingredient_id) = target
   order by x.recipe_version desc limit 1;
   if found then
     if exists (select 1 from public.recipe x
-               where x.tenant_id = w.tenant_id and x.menu_item_id is not distinct from item
-                 and x.produces_ingredient_id is not distinct from produces and x.effective_from > eff) then
+               where x.tenant_id = w.tenant_id and coalesce(x.menu_item_id, x.produces_ingredient_id) = target
+                 and x.status = 'confirmed' and x.effective_from > eff) then
       raise exception 'a later version of this recipe already starts after that date'
         using errcode = '22023', detail = 'effective_from';
     end if;
@@ -219,15 +258,15 @@ begin
   if status = 'confirmed' then
     update public.recipe x
     set effective_to = case when x.effective_from >= eff then eff else eff - 1 end
-    where x.tenant_id = w.tenant_id and x.menu_item_id is not distinct from item
-      and x.produces_ingredient_id is not distinct from produces and x.status = 'confirmed'
+    where x.tenant_id = w.tenant_id and coalesce(x.menu_item_id, x.produces_ingredient_id) = target
+      and x.status = 'confirmed'
       and (x.effective_to is null or x.effective_to >= eff) and (x.effective_from is null or x.effective_from <= eff);
   end if;
   r := app.insert_recipe_version(w.tenant_id, item, produces, eff, yield, status::app.recipe_status);
   for l in select e.value from jsonb_array_elements(lines) e loop
-    insert into public.recipe_line (tenant_id, recipe_id, ingredient_id, sub_recipe_id, qty_base, yield_override_pct)
+    insert into public.recipe_line (tenant_id, recipe_id, ingredient_id, sub_recipe_id, qty_base, yield_override_pct, qty, unit)
     values (w.tenant_id, r.id, (l ->> 'ingredient_id')::uuid, (l ->> 'sub_recipe_id')::uuid, (l ->> 'qty_base')::numeric,
-            (l ->> 'pct')::numeric);
+            (l ->> 'pct')::numeric, (l ->> 'qty')::numeric, l ->> 'unit');
   end loop;
   if produces is not null then
     update public.ingredient i set is_prepared = true where i.id = produces and not i.is_prepared;

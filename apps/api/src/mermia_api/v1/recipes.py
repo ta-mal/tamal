@@ -10,8 +10,8 @@
   first answer. `migrations/20261213120000_recipe_writes.sql` has the rules: version = max + 1,
   `effective_from` null = today, a past date is `422`, the previous version is closed, a line
   with a prepared ingredient points at its sub-recipe, a cycle is `422`.
-- The database stores only `qty_base`, so a line reads back with `qty` = `qty_base` and `unit` =
-  the ingredient's base unit; costs are today's (`app.recipe_cost`), null when a price is missing.
+- A line reads back with the `qty` and `unit` captured (one the AI wrote has none: `qty_base` in
+  the base unit); costs are today's (`app.recipe_cost`), null when a price is missing.
 """
 
 import datetime as dt
@@ -45,8 +45,8 @@ select r.id, case when r.menu_item_id is not null then 'menu_item' else 'ingredi
   r.recipe_version, coalesce(r.effective_from, r.created_at::date), r.effective_to,
   trim_scale(coalesce(r.yield_qty, 1))::text, r.status::text,
   coalesce((select jsonb_agg(jsonb_build_object(
-      'id', rl.id, 'ingredient_id', li.id, 'qty', trim_scale(rl.qty_base)::text,
-      'unit', li.base_unit::text, 'qty_base', trim_scale(rl.qty_base)::text,
+      'id', rl.id, 'ingredient_id', li.id, 'qty', trim_scale(coalesce(rl.qty, rl.qty_base))::text,
+      'unit', coalesce(rl.unit, li.base_unit::text), 'qty_base', trim_scale(rl.qty_base)::text,
       'yield_override_pct', trim_scale(rl.yield_override_pct)::text,
       'cost', case when rl.sub_recipe_id is not null then (
           select round(rl.qty_base * c.cost)::bigint

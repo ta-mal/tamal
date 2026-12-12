@@ -85,6 +85,7 @@ def test_taco_with_a_salsa_costs_the_sum_and_the_sub_recipe_is_a_pointer(i: Inv)
     assert (sub["target_kind"], sub["recipe_version"], sub["cost_per_yield_unit"]) == (
         "ingredient", 1, "0.015")  # fmt: skip
     assert sub["lines"][0]["qty_base"] == "500"  # 0.5 kg in grams
+    assert (sub["lines"][0]["qty"], sub["lines"][0]["unit"]) == ("0.5", "kg")  # as captured
     assert i.call("GET", f"{INGREDIENTS}/{salsa}").json()["is_prepared"] is True
 
     taco = recipe(i, "menu_item", i.m.fish, [line(tortilla, "2", "pza"), line(salsa, "30", "ml")])
@@ -161,6 +162,35 @@ def test_a_new_version_closes_the_previous_and_the_same_recipe_writes_nothing(i:
         i, "menu_item", i.m.fish, [line(tortilla, "5", "pza")], effective_from=start, key=key
     )
     assert (one.status_code, two.json()) == (201, one.json())
+
+
+def test_a_second_version_the_same_day_wins_and_a_draft_closes_nothing(i: Inv) -> None:
+    tortilla = ingredient(i, "Tortilla", "pza", "2")
+    now = today(i)
+    first = recipe(i, "menu_item", i.m.fish, [line(tortilla, "2", "pza")]).json()
+    second = recipe(i, "menu_item", i.m.fish, [line(tortilla, "3", "pza")]).json()
+    assert second["recipe_version"] == 2 and second["effective_to"] is None
+    assert i.call("GET", f"{RECIPES}/{first['id']}").json()["effective_to"] == str(now)
+    got = i.call("GET", f"{RECIPES}?target_id={i.m.fish}").json()["items"]
+    assert [x["recipe_version"] for x in got] == [2]
+    soon = str(now + timedelta(days=1))
+    draft = recipe(
+        i, "menu_item", i.m.fish, [line(tortilla, "9", "pza")], status="draft", effective_from=soon
+    )
+    assert draft.json()["status"] == "draft"
+    assert (
+        i.call("GET", f"{RECIPES}/{second['id']}").json()["effective_to"] is None
+    )  # closed nothing
+    # a confirmed version that starts later makes an AI change proposed before it stale
+    recipe(
+        i,
+        "menu_item",
+        i.m.fish,
+        [line(tortilla, "4", "pza")],
+        effective_from=str(now + timedelta(days=5)),
+    )
+    version = i.m.qr.one("select app.pending_base_version('recipe.upsert', %s, '{}')", (i.m.fish,))
+    assert version == -1
 
 
 def test_a_cycle_a_b_a_is_422_in_spanish_and_writes_nothing(i: Inv) -> None:
