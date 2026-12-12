@@ -17,6 +17,7 @@ services:
     # before it and is ignored (#508). Never `*`.
     # shortcut: Cloudflare's ranges are copied from https://www.cloudflare.com/ips/ (2026-12-10);
     # if they change, callers from new ranges count as Cloudflare's address. Re-check when it moves.
+    # TODO: #583 check whether a caller sending from Cloudflare's own ranges picks its address.
     startCommand: >-
       uv run --no-sync uvicorn mermia_api.main:app --host 0.0.0.0 --port $PORT
       --workers 1 --proxy-headers
