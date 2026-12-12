@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.28)
 
-Date: 2026-12-02. Status: **proposed, v0.28.2** (`API_VERSION` 0.28.2; v0.28.2, 2026-12-11, #590, text only: a PIN
+Date: 2026-12-02. Status: **proposed, v0.28.3** (`API_VERSION` 0.28.3; v0.28.3, 2026-12-12, #612, proposed: a table
+merge's void is stored with `was_prepared: false`, so inventory takes the dish once, section 5.1
+rule 2b and section 5.3 rule 17; v0.28.2, 2026-12-11, #590, text only: a PIN
 session token reads (any write outside `/v1/pos/*` is `403`), and what its `401`s are, section 5.7;
 v0.28.1, 2026-12-11, #600,
 text only: the `settings_not_saved` message for a caller who cannot save settings names who can,
@@ -745,6 +747,19 @@ The details:
    a subject dated in the future (past the server's clock by more than those 5 minutes) is
    itself a wrong clock, so the rule does not apply to its facts and the earliest stands as
    before.
+2b. **A table merge's voids are no waste** (v0.28.3, proposed, #612). A merge voids the live
+   lines of the order it empties and copies them onto the other order: the dish moved, nothing
+   was thrown away. Inventory reads `void.was_prepared: true` as waste (the depletion job), so
+   such a void would take the dish from stock twice, as waste and again through the copy. A
+   merge's void is one of a line of an order with `merged_into_order_id`, dated (`void.at`)
+   exactly at one of the order's `merged_out` events (the app writes both in one action,
+   section 5.3 rule 17). The server stores it with `was_prepared: false`, whatever the device
+   sent, and refuses nothing; the devices see it so on their next pull. Any other void keeps
+   what was sent: one dated before the event (a dish thrown away and then the table merged is
+   still waste), one dated after it (another tablet, offline, voided a line the merge never
+   saw, so never copied), and every void of an order with no `merged_out` event. The rule
+   reads only the merged order, so it holds whatever the order of arrival (the server-held
+   `void` may change from `true` to `false` when the merge arrives after it).
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
@@ -1090,6 +1105,15 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     it.** Give every authorization its proof (`authorization_proof`). Keep the verifier key in
     the device's protected store, never in the local database, and forget a person's proof
     key as soon as the proof is made. Section 5.7 has each step.
+17. **Merge a table in one action** (v0.28.3, #612). Set the emptied order's
+    `merged_into_order_id`, add its `merged_out` event, void each of its live lines with
+    `was_prepared: false` dated exactly at that event's `at`, and add the copies to the
+    other order (with its `merged_in` event), each with its source line's `sent_at` (the
+    kitchen already has it: a copy is not sent again, and inventory takes only a sent line, so
+    an unsent copy would leave the dish out of stock counts), in one local transaction, and
+    push both orders in one push (the copies are checked against the lines they came from only
+    then, section 5.2 `price_changed`). The server stores a merge's void as not prepared anyway
+    (section 5.1, rule 2b).
 
 ### 5.4 After a push
 
