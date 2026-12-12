@@ -190,6 +190,14 @@ def pos(w: Walk, review: Review, qr: Pairing, who: dict[str, str]) -> None:
     held, held_seq = review.held()
     merged, merged_seq = review.merged_away()
     w.call("GET", "/v1/sales/review", 200, who)
+    # a refusal by permission (a cashier reads no orders) and by state (a merged-away row is
+    # not held, so it cannot be cleared) carry the contract's error body too
+    cashier = review.bearer(review.user("cashier"))
+    w.call("GET", "/v1/orders", 403, cashier)
+    w.call(
+        "POST", "/v1/sales/review/{order_id}/clear", 409, who, order_id=merged.id,
+        body={"change_seq": merged_seq},
+    )  # fmt: skip
     w.call(
         "POST", "/v1/sales/review/{order_id}/clear", 200, who, order_id=held.id,
         body={"change_seq": held_seq},

@@ -791,6 +791,16 @@ def test_creating_a_menu_item_or_a_modifier_group_takes_an_idempotency_key() -> 
     assert answer.status_code == 201, answer.text
 
 
+def test_an_idempotency_key_is_one_to_255_characters() -> None:
+    """TM-150, v0.27.3: what the real API already answers; an empty or longer key is `422`."""
+    body = {"name": "Salsas", "options": [{"name": "Verde"}]}
+    for key, status in (("k" * 255, 201), ("k" * 256, 422), ("", 422)):
+        answer = client.post(
+            "/v1/menu/modifier-groups", json=body, headers={"Idempotency-Key": key}
+        )
+        assert answer.status_code == status, (len(key), answer.text)
+
+
 # Pairing, identity on a shared device, a push that can be repeated -------------------------------
 
 

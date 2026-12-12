@@ -47,6 +47,9 @@ def request_schema(op: dict[str, Any]) -> dict[str, Any] | None:
 
 def errors(doc: dict[str, Any], schema: dict[str, Any], instance: Any) -> list[str]:
     """What is wrong with `instance` under `schema`, one line each (empty: it conforms)."""
+    # Without the rfc3339-validator package a `date-time` is never checked, and an instant with
+    # no UTC offset would pass: the contract promises one.
+    assert "date-time" in FormatChecker().checkers, "install rfc3339-validator"
     wrapped = {"$id": "urn:tamal", "components": doc["components"], **schema}
     validator = Draft202012Validator(wrapped, format_checker=FormatChecker())
     return [

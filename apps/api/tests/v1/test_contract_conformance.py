@@ -2,11 +2,13 @@
 operation, from the two OpenAPI documents (no database). The answers themselves, over a real
 database, are checked in tests/pos/test_conformance_db.py.
 
-For each operation both documents name: the status codes the real route can answer are all in the
-contract, the security and `x-permission` are the same, the parameters, the request body and the
-success body accept the same things. An operation only the contract names must be in `NOT_BUILT`,
-and one only the real API names in `NOT_IN_CONTRACT`, so the lists fail when they drift: building
-a route, or adding one, is a change to this file in the same PR.
+For each operation both documents name: the status codes the real route declares are all in the
+contract (the refusals every route can give, 401, 403, 426, 429, are declared by the contract only
+and the walk in the database test checks a few of them), the security and `x-permission` are the
+same, and the parameters, the request body and the success body accept the same things.
+An operation only the contract names must be in `NOT_BUILT`, and one only the real API names in
+`NOT_IN_CONTRACT`, so the lists fail when they drift: building a route, or adding one, is a change
+to this file in the same PR.
 """
 
 from typing import Any
@@ -161,7 +163,6 @@ def _params(doc: dict[str, Any], op: dict[str, Any]) -> dict[tuple[str, str], An
         # header names are case-blind (HTTP), so FastAPI's `idempotency-key` is the alias's
         (p["in"], p["name"].lower()): (p.get("required", False), shape(doc, p.get("schema", {})))
         for p in op.get("parameters", [])
-        if p["in"] != "header" or p["name"].lower() in {"idempotency-key", "x-tamal-app-version"}
     }
 
 
