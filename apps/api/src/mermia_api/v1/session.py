@@ -38,7 +38,7 @@ from . import pin_tokens
 from .caller_address import caller_address
 from .errors import forbidden, request_id, unauthenticated
 
-READ_METHODS = frozenset({"GET", "HEAD"})
+READ_METHODS = frozenset({"GET"})
 """What a PIN session may send outside `/v1/pos/*`."""
 
 Conn = psycopg.Connection[Any]

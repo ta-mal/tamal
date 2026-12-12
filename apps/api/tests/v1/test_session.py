@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from uuid import UUID, uuid4
 
 import jwt
+import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
@@ -134,6 +135,24 @@ def test_a_pin_token_of_another_shape_or_past_the_lookup_cap_opens_no_connection
     finally:
         slots.release()
         pin_tokens.lookup_slots.cache_clear()
+
+
+def test_a_pin_token_lookup_the_database_cannot_answer_is_503(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#590: a lookup past its statement timeout, or a connect refused for a while, is `503`
+    with `Retry-After`, as on the POS routes; never a bare `500`."""
+    monkeypatch.setenv("MERMIA_DB_URL", "postgresql://nobody@127.0.0.1:1/none")
+    pin = {"Authorization": "Bearer tamal_pin_" + "c" * 43}
+
+    def canceled(_url: str) -> None:
+        raise psycopg.errors.QueryCanceled("canceling statement due to statement timeout")
+
+    for connect in (pin_tokens._connect, canceled):  # port 1 refuses the connection
+        monkeypatch.setattr(pin_tokens, "_connect", connect)
+        r = client.get("/v1/me", headers=pin)
+        assert (r.status_code, r.json()["error"]["code"]) == (503, "unavailable")
+        assert r.headers["Retry-After"] == str(pin_tokens.RETRY_AFTER)
 
 
 def test_a_pin_callers_claims_name_no_account_and_hold_the_fewer_permissions() -> None:

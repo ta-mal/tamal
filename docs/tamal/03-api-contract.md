@@ -1549,7 +1549,7 @@ Those need the person's own account. `GET /v1/me` answers for a PIN session with
 "pin"`, the device, the device's location alone, and that shorter list.
 
 Since v0.27.4 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
-on `GET` and `HEAD` only; any other method answers `403 forbidden`, whatever the list says (a manager's
+on `GET` only; any other method answers `403 forbidden`, whatever the list says (a manager's
 list still has `catalog.write`, and editing the menu from a tablet needs the manager's own
 account). Every write the server has today records an account. The token is good for 10
 minutes and never past the session's 12 hours; each call checks again that the person is still

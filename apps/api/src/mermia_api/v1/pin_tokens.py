@@ -150,8 +150,9 @@ def holder_of(url: str, token: str, host: str) -> PinHolder:
     """Who a PIN token stands for, or the contract's `401`, looked up in a short connection of
     its own, under `lookup_slots`. Before any connection: a token of another shape is `401`, and
     an address over the limit on failed PIN tokens gets `429` for one this process does not know.
-    Every connection in use: `503` with `Retry-After`, nothing read. A refusal counts against
-    `host`."""
+    Every connection in use, a lookup past `STATEMENT_TIMEOUT` or a connect that fails for a
+    while (`pos_device.transient`): `503` with `Retry-After`, nothing read. A refusal counts
+    against `host`."""
     hashed = token_hash(token)
     if not well_formed(token):
         pos_strangers.pin_strangers.count(host, hashed)
@@ -168,6 +169,16 @@ def holder_of(url: str, token: str, host: str) -> PinHolder:
         with _connect(url) as conn, conn.transaction():
             conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
             return find_holder(conn, token, host)
+    except psycopg.errors.QueryCanceled:
+        log.warning("pin tokens: a lookup ran past %s, answered 503", STATEMENT_TIMEOUT)
+        raise unavailable(RETRY_AFTER) from None
+    except psycopg.OperationalError as e:
+        from .pos_device import transient  # not at the top: pos_device imports `session`
+
+        if not transient(e):
+            raise
+        log.warning("pin tokens: the database could not be reached, answered 503")
+        raise unavailable(RETRY_AFTER) from None
     finally:
         release()
 
