@@ -40,7 +40,7 @@ minutes after 14:00.
 | -50 | **off** | |
 | -45 | off | Ana opens a's drawer with 1,000.00; Caro opens b's with 500.00. |
 | 5 to 195 | off | Each device sells 13 orders of its own (below). |
-| 30 to 160 | off | Both devices work on S1 to S4 without seeing each other (below). |
+| 30 to 220 | off | Both devices work on S1 to S4 without seeing each other (below). |
 | 100 | off | Caro pays a supplier 50.00 from b's drawer. |
 | 230 | off | Caro closes b's shift: she counts 1,615.00. |
 | 240 | **on** | Each device has three pushes waiting: its work up to minute 100, 200 and 239. |
@@ -60,8 +60,8 @@ The four shared tables, each changed on both devices while offline:
 
 | Table | On a | On b | Merged |
 |---|---|---|---|
-| S1 (a taco) | adds a plate; moves the table to "Terraza 2"; later sets 4 guests | writes the note "sin cebolla"; takes the taco back (not sent) | the plate, the table, the note and the guests: 116.00 |
-| S2 (a plate) | gives it to Ana; adds a taco | gives it to Caro (later); adds a taco; later writes a note | Caro has it; a plate and two tacos: 232.00 |
+| S1 (a taco) | adds a plate; moves the table to "Terraza 2"; at 150 sets 4 guests, at 210 sets 5 | writes the note "sin cebolla"; takes the taco back (not sent) | the plate, the table, the note and 5 guests; the taco stays taken back: 116.00 |
+| S2 (a plate) | gives it to Ana; adds a taco | gives it to Caro (later); adds a taco; at 160 writes "cumpleaños", at 220 changes it to "cumpleaños, sin picante" | Caro has it, with the last note; a plate and two tacos: 232.00 |
 | S3 (a plate, a taco) | splits the taco onto a second check and takes it in cash | adds a taco to the first check (never saw the split) | check 1: plate and taco, 174.00 due; check 2: taco, paid |
 | S4 (a taco) | changes it to two tacos (a line that replaces it) | changes it to three tacos (later) | three tacos count; the other two lines count for nothing: 174.00 |
 
@@ -70,8 +70,8 @@ The four shared tables, each changed on both devices while offline:
 The six offline pushes (A1 to A3, B1 to B3) reach the server in three orders, one per run:
 
 - `each_device_in_turn`: A1 A2 A3 B1 B2 B3.
-- `newest_first_interleaved`: B3 A3 B2 A2 B1 A1. Every push after the first of its device is an
-  old copy.
+- `newest_first_interleaved`: B3 A3 B2 A2 B1 A1. S1 is in all of a's pushes and S2 in all of
+  b's, so every push after the first of its device brings an old copy of one of them.
 - `shuffled_with_retries`: B2 A1 B3 A3 B1 A2, then A1 again (an old copy, new key), B2 replayed
   with its first key, A3 again, B1 again.
 
@@ -105,14 +105,17 @@ For every arrival order:
    there are distinct ids, however many times a push arrived.
 3. **The same end, whatever the order.** The server's documents equal what `merge_push` makes of
    the same pushes in memory, and that is the same for all 43 arrival orders.
-4. **Both devices end the same.** After a pull, a and b hold the same orders, shifts and cash
-   movements, equal to the server's.
+4. **Both devices pull the same documents.** After a pull from their snapshot's cursor, a and b
+   hold the same orders, shifts and cash movements, equal to the server's. (Both copies come
+   from the same server, so this catches a pull bug; how the real app applies a pull is the
+   tablet half's to test.)
 5. **Nothing is rewritten.** Every line, payment and event either device pushed, in any copy, is
    in the final order exactly as written; a void or a send any copy carried is still there; the
    order's header (location, day, folio, opened, device) never changes.
 6. **The rules of section 5.1 hold on real conflicts.** The later change of each fact wins (the
    waiter of S2), facts changed on different devices all stay (S1), a check the other device never
    saw keeps its line and payment (S3), and of two lines that replace one, the later counts (S4).
+   These are checked against the table above, written by hand, not only against `merge_push`.
 7. **The books add up to the centavo.** The two shift reports the server answers and the sales
    facts match the hand count above, and no flag asks a manager to look.
 

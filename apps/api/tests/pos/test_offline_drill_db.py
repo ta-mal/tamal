@@ -146,13 +146,19 @@ def test_two_devices_offline_end_the_same_and_the_books_add_up(
     assert_nothing_rewritten([a0, *svc.pushes.values()], ref.orders)
     merged = [ref.orders[o.id] for o in svc.shared]
     assert tuple(o.totals.total for o in merged) == SHARED_TOTALS
-    assert merged[1].assigned_to == svc.caro, "the later change of waiter stands"
-    assert (merged[0].table_label, merged[0].note, merged[0].guests) == (
-        "Terraza 2",
-        "sin cebolla",
-        4,
-    )
-    assert [x.superseded_by is None for x in merged[3].lines] == [False, False, True]
+    s1, s2, s3, s4 = merged
+    assert (s1.table_label, s1.note, s1.guests) == ("Terraza 2", "sin cebolla", 5)
+    assert [x.void is not None for x in s1.lines] == [True, False], "the taco stays taken back"
+    assert (s2.assigned_to, s2.note) == (svc.caro, "cumpleaños, sin picante"), "later changes"
+    # S3, by hand: the plate and b's taco on the first check, a's taco paid on the second.
+    first = svc.shared[2].checks[0].id
+    on_check = sorted((x.check_id == first, x.price) for x in s3.lines)
+    assert on_check == [(False, TACO), (True, TACO), (True, PLATE)]
+    checks = [
+        (c.id == first, c.seq, c.totals.total, c.totals.paid, c.totals.due) for c in s3.checks
+    ]
+    assert checks == [(True, 1, PLATE + TACO, 0, PLATE + TACO), (False, 2, TACO, TACO, 0)]
+    assert [x.superseded_by is None for x in s4.lines] == [False, False, True]
 
     # Back online, the register settles the shared orders and closes its shift.
     paid, close = settle(svc, copies[0].docs["orders"])

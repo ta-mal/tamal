@@ -244,13 +244,18 @@ def shared_work(svc: Service, seen_a: dict[UUID, p.Order], seen_b: dict[UUID, p.
     rig, a, b, beto, caro = svc.rig, svc.a, svc.b, svc.beto, svc.caro
     s1, s2, s3, s4 = (o.id for o in svc.shared)
 
-    # S1: a adds a plate and moves the table, then sets the guests; b writes a note and takes the
-    # taco back before it was sent. Total: the plate.
+    # S1: a adds a plate and moves the table, then sets 4 guests, then 5; b writes a note and
+    # takes the taco back before it was sent. Total: the plate. S1 is in all of a's pushes, so
+    # each one that arrives after a later one is an old copy.
     o = seen_a[s1]
     plate = rig.line(a.id, o.checks[0].id, beto, price=PLATE, t=30)
     s1_a = added(o, plate, 30, table_label="Terraza 2", changed_at=clocks(o, 30, "table"))
     a.did(30, s1_a)
-    a.did(150, edited(s1_a, guests=4, changed_at=clocks(s1_a, 150, "guests"), updated_at=at(150)))
+    for minute, guests in ((150, 4), (210, 5)):
+        s1_a = edited(
+            s1_a, guests=guests, changed_at=clocks(s1_a, minute, "guests"), updated_at=at(minute)
+        )
+        a.did(minute, s1_a)
     o = seen_b[s1]
     back = p.LineVoid(at=at(36), by=caro, reason_code="error_captura", was_prepared=False)
     b.did(36, edited(
@@ -259,7 +264,8 @@ def shared_work(svc: Service, seen_a: dict[UUID, p.Order], seen_b: dict[UUID, p.
     ))  # fmt: skip
 
     # S2: both give the table to someone else (b later: Caro keeps it) and each adds a taco;
-    # later b writes a note. Total: a plate and two tacos.
+    # later b writes a note, then changes it. Total: a plate and two tacos. S2 is in all of b's
+    # pushes.
     o = seen_a[s2]
     taco = rig.line(a.id, o.checks[0].id, beto, price=TACO, t=41)
     a.did(41, added(o, taco, 41, assigned_to=svc.ana, changed_at=clocks(o, 40, "assigned_to")))
@@ -267,9 +273,11 @@ def shared_work(svc: Service, seen_a: dict[UUID, p.Order], seen_b: dict[UUID, p.
     taco = rig.line(b.id, o.checks[0].id, caro, price=TACO, t=46)
     s2_b = added(o, taco, 46, assigned_to=caro, changed_at=clocks(o, 45, "assigned_to"))
     b.did(46, s2_b)
-    b.did(160, edited(
-        s2_b, note="cumpleaños", changed_at=clocks(s2_b, 160, "note"), updated_at=at(160)
-    ))  # fmt: skip
+    for minute, note in ((160, "cumpleaños"), (220, "cumpleaños, sin picante")):
+        s2_b = edited(
+            s2_b, note=note, changed_at=clocks(s2_b, minute, "note"), updated_at=at(minute)
+        )
+        b.did(minute, s2_b)
 
     # S3: a splits the taco onto a second check and takes it in cash; b, which never saw the
     # split, adds a taco to the first check. Total: a plate and two tacos, 58.00 paid.
