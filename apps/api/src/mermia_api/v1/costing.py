@@ -19,11 +19,11 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from tamal_contracts import finance as f
-from tamal_contracts.common import Page
+from tamal_contracts.common import ErrorCode, ErrorDetail, Page
 from tamal_contracts.permissions import Permission as P
 
 from .core import perm
-from .errors import not_found
+from .errors import ApiError, not_found
 from .inventory import _RESPONSES
 from .pages import CursorParam, Limit, after, page
 from .session import UserSession
@@ -102,7 +102,7 @@ def list_dish_costs(
     summary="Where a dish's cost comes from",
     description="The dish's cost and its recipe lines on `as_of` (None = today). "
     "Needs `costing.read`.",
-    responses={404: _RESPONSES[404]},
+    responses={404: _RESPONSES[404], 422: _RESPONSES[422]},
     dependencies=[_needs(P.costing_read)],
     **perm(P.costing_read),
 )
@@ -115,7 +115,16 @@ def get_dish_cost(
     s.require(P.costing_read)
     _see_location(s, location_id)
     today = s.conn.execute("select app.business_today(%s)", (location_id,)).fetchone()
-    day: dt.date = as_of or today[0]  # type: ignore[index]
+    business_day: dt.date = today[0]  # type: ignore[index]
+    day = as_of or business_day
+    if day > business_day:
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "as_of is after the business day: nothing is costed for the future.",
+            "La fecha no puede ser posterior a hoy.",
+            [ErrorDetail(field="as_of", message="after the business day")],
+        )
     rows = s.conn.execute(
         _DISH,
         {

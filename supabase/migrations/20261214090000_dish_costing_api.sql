@@ -77,7 +77,10 @@ as $$
            s.cost as snap_cost, s.price_net as snap_net, s.confidence::text as snap_confidence,
            app.recipe_of_record(m.id, null, p_on) as recipe_id
     from loc
-    join public.menu_item m on m.tenant_id = loc.tenant_id and m.is_active and (p_item is null or m.id = p_item)
+    -- shortcut: a dish with no category is left out (the contract's DishCost.category_id is not null and
+    -- the importer can make such dishes); lift it when the contract allows a null category.
+    join public.menu_item m on m.tenant_id = loc.tenant_id and m.is_active and m.category_id is not null
+                           and (p_item is null or m.id = p_item)
     cross join lateral app.menu_price_row(m.id, p_loc, p_on) pr
     left join public.dish_cost_snapshot s
       on s.tenant_id = m.tenant_id and s.menu_item_id = m.id and s.location_id = p_loc and s.date = p_on
@@ -90,7 +93,10 @@ as $$
     -- strict: with no snapshot cost and a recipe the engine's cost is read; otherwise no call
     left join lateral app.dish_cost_live(case when r.snap_cost is null then r.recipe_id end, p_on) lv on true
   ), p as (
-    select c.*, case when c.net > 0 and c.cost_c is not null then round(100.0 * c.cost_c / c.net, 4) end as pct
+    select c.*, -- numeric(7,4) in the contract: a near-free dish (cost over ~10x its net price) has no food cost %,
+    -- as the engine's snapshot rule
+    case when c.net > 0 and c.cost_c is not null and round(100.0 * c.cost_c / c.net, 4) < 1000
+         then round(100.0 * c.cost_c / c.net, 4) end as pct
     from c
   )
   select p.id, p.name, p.category_id, p.price_gross, p.net, p.cost_c, p.pct,
@@ -140,10 +146,12 @@ $$;
 
 revoke all on function app.food_cost_target(uuid), app.price_step_cents(), app.suggested_price(bigint, numeric, numeric),
   app.dish_cost_live(uuid, date), app.dish_costs(uuid, date, uuid), app.dish_cost_components(uuid, date)
-  from public, anon;
-grant execute on function app.food_cost_target(uuid), app.price_step_cents(), app.suggested_price(bigint, numeric, numeric),
+  from public, anon, service_role;
+-- the API runs the reads as the caller; the evaluator (service_role) needs only the target
+grant execute on function app.food_cost_target(uuid) to authenticated, service_role;
+grant execute on function app.price_step_cents(), app.suggested_price(bigint, numeric, numeric),
   app.dish_cost_live(uuid, date), app.dish_costs(uuid, date, uuid), app.dish_cost_components(uuid, date)
-  to authenticated, service_role;
+  to authenticated;
 
 -- The readers and the evaluator, with the tenant's target (the bodies of 20261210130000_sales_held_no_data.sql,
 -- 20261203200000_read_rpcs_require_role.sql and 20261203090000_erp_tables.sql; only the target changes).
