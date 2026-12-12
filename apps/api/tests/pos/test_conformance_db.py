@@ -200,6 +200,27 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     )  # fmt: skip
     w.call("GET", "/v1/recipes/{id}", 200, who, id=recipe["id"])
     w.call("GET", "/v1/recipes", 200, who)
+    salsa = w.call(
+        "POST", "/v1/ingredients", 201, who, body={"name": "Salsa TM-183", "base_unit": "ml"}
+    )
+    sub = w.call(
+        "POST", "/v1/recipes", 201, who,
+        body={
+            "target_kind": "ingredient",
+            "target_id": salsa["id"],
+            "yield_qty": "2000",
+            "lines": [{"ingredient_id": salt["id"], "qty": "50", "unit": "g"}],
+        },
+    )  # fmt: skip
+    w.call(
+        "POST", "/v1/inventory/production", 201, who,
+        body={
+            "location_id": loc["id"],
+            "recipe_id": sub["id"],
+            "produced": {"qty": "1800", "unit": "ml"},
+        },
+    )  # fmt: skip
+    w.call("GET", "/v1/inventory/production", 200, who, params={"location_id": loc["id"]})
     # archive what the walk made, the item first (a category with an active item is refused)
     for template, row in (
         ("/v1/menu/items/{id}", item),
