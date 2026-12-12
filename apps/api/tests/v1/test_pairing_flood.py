@@ -200,13 +200,13 @@ def pairing(address: str, path: str = LOOKUP) -> Any:
 
 
 def _flood(rig: Rig, n: int, send: Any) -> tuple[list[threading.Thread], list[int]]:
-    """`n` requests at once, each from its own address (one /48's /64s): returns once every one
-    is holding a connection or answered."""
+    """`n` requests at once, each from its own network (an IPv6 /48 each: one /48's /64s count
+    as one, #603): returns once every one is holding a connection or answered."""
     answers: list[int] = []
     start = rig.inside
 
     def one(k: int) -> None:
-        answers.append(send(f"2001:db8:1:{k:x}::1").status_code)
+        answers.append(send(f"2001:db8:{k:x}::1").status_code)
 
     threads = [threading.Thread(target=one, args=(k,), daemon=True) for k in range(n)]
     for t in threads:
