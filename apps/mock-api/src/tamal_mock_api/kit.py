@@ -66,6 +66,16 @@ class ApiError(Exception):
         )
 
 
+def forbidden() -> ApiError:
+    """The real API's words (`mermia_api.v1.errors.forbidden`)."""
+    return ApiError(
+        403,
+        ErrorCode.forbidden,
+        "Missing the permission for this operation.",
+        "No tienes permiso para hacer esto.",
+    )
+
+
 def not_found(what: str) -> ApiError:
     return ApiError(404, ErrorCode.not_found, f"{what} not found", "No lo encontramos.")
 

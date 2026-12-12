@@ -189,7 +189,9 @@ class Me(Model):
     role: Role
     permissions: list[Permission] = Field(
         description="What this session may call. A PIN session has its role's permissions "
-        "less the ones that need an account (`PIN_SESSION_EXCLUDED_PERMISSIONS`)."
+        "less the ones that need an account (`PIN_SESSION_EXCLUDED_PERMISSIONS`) and, since "
+        "v0.29, less the back-office writes it does not make (`PIN_SESSION_HELD_WRITES`): it "
+        "reads."
     )
     all_locations: bool
     locations: list[LocationRef]

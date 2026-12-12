@@ -1,6 +1,10 @@
-# 03 - Tamal API contract (v0.28)
+# 03 - Tamal API contract (v0.29)
 
-Date: 2026-12-02. Status: **proposed, v0.28.3** (`API_VERSION` 0.28.3; v0.28.3, 2026-12-12, #612, proposed: a table
+Date: 2026-12-02. Status: **proposed, v0.29.0** (`API_VERSION` 0.29.0; v0.29.0, 2026-12-12, #593,
+proposed: a PIN session's permission list leaves out the back-office writes it cannot make
+(`PIN_SESSION_HELD_WRITES`, `x-pin-session-held-writes`), a write with a PIN-shaped token is `403`
+before the token is looked up, and the mock refuses those writes too, section 5.7; v0.28.3,
+2026-12-12, #612, proposed: a table
 merge's void is stored with `was_prepared: false`, so inventory takes the dish once, section 5.1
 rule 2b and section 5.3 rule 17; v0.28.2, 2026-12-11, #590, text only: a PIN
 session token reads (any write outside `/v1/pos/*` is `403`), and what its `401`s are, section 5.7;
@@ -207,8 +211,9 @@ server checks both when the push arrives (section 5.7).
 permission table is `tamal_contracts.permissions`, and the OpenAPI file carries it as
 `x-role-permissions`; `GET /v1/me` returns the caller's list and the app shows or hides modules
 from it. Without the permission: `403`. A PIN session has its role's permissions minus
-`PIN_SESSION_EXCLUDED_PERMISSIONS` (section 5.7); `x-pin-session-excluded-permissions` in the
-OpenAPI file carries that list.
+`PIN_SESSION_EXCLUDED_PERMISSIONS` and minus `PIN_SESSION_HELD_WRITES` (section 5.7);
+`x-pin-session-excluded-permissions` and `x-pin-session-held-writes` in the OpenAPI file carry
+those lists.
 
 **Tenancy.** The tenant comes from the token, never from the request. Asking for another
 tenant's row answers `404`, not `403`.
@@ -1595,14 +1600,27 @@ Those need the person's own account. `GET /v1/me` answers for a PIN session with
 "pin"`, the device, the device's location alone, and that shorter list.
 
 Since v0.28.2 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
-on `GET` only; any other method answers `403 forbidden`, whatever the list says (a manager's
-list still has `catalog.write`, and editing the menu from a tablet needs the manager's own
-account). Every write the server has today records an account. The token is good for 10
+on `GET` only; any other method answers `403 forbidden` (editing the menu from a tablet needs
+the manager's own account). Every write the server has today records an account. Since v0.29.0
+(#593, proposed) the list says so: it also leaves out `PIN_SESSION_HELD_WRITES`
+(`catalog.write`, `inventory.write`, `inventory.waste`, `purchasing.write`), whose only use
+outside `/v1/pos/*` is a write, so an app that shows buttons by permission shows no edit button
+that answers `403`. No `GET` needs one of them. The POS permissions stay: the person sells, takes
+payments and runs the shift through the device's own calls. Three writes need a permission the
+list keeps for its reads: acknowledging an alert (`alerts.read`), entering a count
+(`inventory.count`, which also reads the counts) and uploading a file (no permission); the app
+hides those for a PIN session. The kitchen's counts and waste from a PIN on a tablet (#207)
+would each need a writer that records a staff member instead of an account; until then they
+need an account. A write is refused from the token's shape alone, before it is looked up, so an
+expired or unknown PIN token on a write is also `403`, not `401`: the app treats `403` on a
+write as "needs the person's account" either way. The token is good for 10
 minutes and never past the session's 12 hours; each call checks again that the person is still
 active at the device's location (else `401 session_expired`, and asking again with the same
 session gets `401 unauthenticated`). Un-pairing deletes the device's tokens, so after it they
 answer `401 unauthenticated` (the mock answers `device_revoked`), and pairing the device again
-never brings one back. The mock does not refuse these writes.
+never brings one back. Setting a person's PIN again or clearing it deletes their tokens too
+(`401 unauthenticated` after it, #593). The mock refuses these writes as the real API does
+(since v0.29.0).
 
 **What this defends, and what it does not.**
 

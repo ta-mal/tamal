@@ -98,9 +98,28 @@ PIN_SESSION_EXCLUDED_PERMISSIONS = frozenset(
 )
 
 
+# #593 (proposed): a PIN session token reads (contract section 5.7): outside `/v1/pos/*` every
+# write answers `403`. These are the back-office permissions whose only use there is a write, so a
+# PIN session's list leaves them out too and the app shows no edit button that would answer `403`.
+# Unlike the excluded ones, the database does not hold them back: its writers already refuse a
+# session without an account (`app.api_caller`). The POS permissions stay: the device does those
+# through `/v1/pos/*` with its own token. `inventory.count` stays too: it also opens the counts'
+# reads (`GET /v1/inventory/counts`); only entering a count needs an account.
+PIN_SESSION_HELD_WRITES = frozenset(
+    {
+        _P.catalog_write,
+        _P.inventory_write,
+        _P.inventory_waste,
+        _P.purchasing_write,
+    }
+)
+
+
 def pin_session_permissions(role: Role) -> list[Permission]:
-    """What a PIN session of this role may call: the role's permissions, less the excluded."""
-    return sorted(ROLE_PERMISSIONS[role] - PIN_SESSION_EXCLUDED_PERMISSIONS)
+    """What a PIN session of this role may call: the role's permissions, less the excluded and
+    the back-office writes it does not make."""
+    held = PIN_SESSION_EXCLUDED_PERMISSIONS | PIN_SESSION_HELD_WRITES
+    return sorted(ROLE_PERMISSIONS[role] - held)
 
 
 def permissions_of(role: Role) -> list[Permission]:

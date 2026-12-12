@@ -9,12 +9,14 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
+import psycopg
 from fastapi.testclient import TestClient
 from push_rig import Rig
 from route_rig import Clock, auth, client, give_token, seal_pins, session
 from v1_rig import VERIFIER
+from v1_rig import token as v1_token
 
 from mermia_api.main import app
 from mermia_api.v1 import pos_limits
@@ -124,6 +126,34 @@ class Pins:
         row = self.rig.conn.execute(sql, args).fetchone()
         self.rig.conn.commit()
         return None if row is None else row[0]
+
+
+@contextmanager
+def owner(pins: Pins) -> Iterator[dict[str, str]]:
+    """An owner of the rig's restaurant with an account (its bearer header), removed after with
+    the audit rows it or the rig tablet wrote."""
+    user, sub = uuid4(), uuid4()
+    conn = pins.rig.conn
+    conn.execute(
+        "insert into public.app_user (id, name, auth_user_id) values (%s, 'Dueña', %s)", (user, sub)
+    )
+    conn.execute(
+        """insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)
+           values (%s, %s, 'owner', null, true)""",
+        (pins.rig.tenant, user),
+    )
+    conn.commit()
+    try:
+        yield {"Authorization": f"Bearer {v1_token(sub)}"}
+    finally:
+        with psycopg.connect(pins.rig.db_url, autocommit=True) as admin:
+            admin.execute("set session_replication_role = replica")
+            admin.execute(
+                "delete from public.audit_log where entity_id = %s or actor_user_id = %s",
+                (pins.tablet, user),
+            )
+            admin.execute("delete from public.membership where user_id = %s", (user,))
+            admin.execute("delete from public.app_user where id = %s", (user,))
 
 
 @contextmanager

@@ -15,15 +15,12 @@ import datetime as dt
 import re
 import secrets
 from collections.abc import Iterator
-from contextlib import contextmanager
 from uuid import uuid4
 
-import psycopg
 import pytest
-from pin_session_rig import ME, Pins, error, pin_rig
+from pin_session_rig import ME, Pins, error, owner, pin_rig
 from push_rig import Rig
 from route_rig import auth
-from v1_rig import token
 
 from mermia_api.main import app
 from mermia_api.v1 import pin_tokens, pos_strangers
@@ -62,7 +59,9 @@ def test_me_says_pin_the_person_the_tablet_and_its_location_alone(pins: Pins) ->
 def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: Pins) -> None:
     """Every built `GET` outside `/v1/pos/*` takes a PIN token: it reads (`200`), is refused by
     permission (`403`), or finds nothing at a made-up id (`404`); never a `500` from a database
-    reader that wants an account (`app.api_caller`)."""
+    reader that wants an account (`app.api_caller`). A route with an id in its path is reached
+    only at a made-up id, so only its not-found branch runs here. `GET /v1/settings`, whose
+    reader once wanted an account, must read (`200`)."""
     token = pins.staff_token(pins.session())
     paths = app.openapi()["paths"]
     reads = sorted(
@@ -84,6 +83,7 @@ def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: 
         params = {"location_id": str(pins.rig.here)} if path in needs_place else {}
         answer = pins.api.get(url, params=params, headers=auth(token))
         assert answer.status_code in (200, 403, 404), (path, answer.status_code, answer.text)
+    assert pins.api.get("/v1/settings", headers=auth(token)).status_code == 200
 
 
 def test_a_pin_session_reads_the_back_office(pins: Pins) -> None:
@@ -214,30 +214,3 @@ def test_tokens_that_ran_out_are_no_flood(pins: Pins) -> None:
         ran_out = pins.given(fresh, -MINUTE / 2)
         assert error(pins.api.get(ME, headers=auth(ran_out))) == (401, "session_expired")
     assert error(pins.api.get(ME, headers=auth(stranger()))) == (401, "unauthenticated")
-
-
-@contextmanager
-def owner(pins: Pins) -> Iterator[dict[str, str]]:
-    """An owner of the rig's restaurant with an account, removed after."""
-    user, sub = uuid4(), uuid4()
-    conn = pins.rig.conn
-    conn.execute(
-        "insert into public.app_user (id, name, auth_user_id) values (%s, 'Dueña', %s)", (user, sub)
-    )
-    conn.execute(
-        """insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)
-           values (%s, %s, 'owner', null, true)""",
-        (pins.rig.tenant, user),
-    )
-    conn.commit()
-    try:
-        yield {"Authorization": f"Bearer {token(sub)}"}
-    finally:
-        with psycopg.connect(pins.rig.db_url, autocommit=True) as admin:
-            admin.execute("set session_replication_role = replica")
-            admin.execute(
-                "delete from public.audit_log where entity_id = %s or actor_user_id = %s",
-                (pins.tablet, user),
-            )
-            admin.execute("delete from public.membership where user_id = %s", (user,))
-            admin.execute("delete from public.app_user where id = %s", (user,))

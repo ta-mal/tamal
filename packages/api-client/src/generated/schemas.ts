@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.28.3).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.29.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1298,7 +1298,7 @@ export interface Me {
   /** For a PIN session: the device it was opened on. */
   device_id?: string | null;
   locations: LocationRef[];
-  /** What this session may call. A PIN session has its role's permissions less the ones that need an account (`PIN_SESSION_EXCLUDED_PERMISSIONS`). */
+  /** What this session may call. A PIN session has its role's permissions less the ones that need an account (`PIN_SESSION_EXCLUDED_PERMISSIONS`) and, since v0.29, less the back-office writes it does not make (`PIN_SESSION_HELD_WRITES`): it reads. */
   permissions: Permission[];
   role: Role;
   session?: SessionKind;
