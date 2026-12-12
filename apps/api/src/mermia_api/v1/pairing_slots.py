@@ -24,10 +24,11 @@ paired tablets would then get `503`.
   to back hold all of it. So before the share, an address (as `pos_strangers.address_key`
   counts it: IPv6 per /64) with a pairing request still running gets `429 rate_limited` with
   `Retry-After` at once; the rest of the share stays for other addresses. A restaurant pairing
-  two tablets at the same moment behind one router: the second retries after `Retry-After`. A
-  spread flood still needs as many addresses as the share has connections.
-- **The re-count after a first pairing is inside the cap** (#599, `recount_after_pairing`).
-  It takes one of the POS connections once the pairing has answered, or none when every one is
+  two tablets at the same moment behind one router (or a carrier's shared address): the second
+  retries after `Retry-After`. Not covered: as many addresses as the share has connections (two
+  IPv4 addresses, two /64s of one /48) still hold it all (#603).
+- **The re-count after a first pairing is inside the share** (#599, `recount_after_pairing`).
+  It takes one of the pairing connections once the pairing has answered, or none when all are
   in use: then the hourly job re-counts within the hour.
 - **In this process.** As `pos_strangers`: one Render instance runs the API with one worker.
 """
@@ -118,6 +119,8 @@ def address_slot(address: str) -> Iterator[None]:
     while its other request runs, logged at most once a minute (never an address). Kept only
     while the request runs: memory is bounded by the requests running."""
     global _busy_logged
+    # TODO: #603 two addresses still hold the whole share: count IPv6 per /48 here, or mirror
+    # the address's wrong-code wait in memory.
     with _running_lock:
         running = _running.get(address, 0)
         if running < PER_ADDRESS:
@@ -132,7 +135,7 @@ def address_slot(address: str) -> Iterator[None]:
         yield
     finally:
         with _running_lock:
-            left = _running[address] - 1
+            left = _running.get(address, 1) - 1  # 1: a `reset` (tests) cleared it meanwhile
             if left:
                 _running[address] = left
             else:
@@ -167,18 +170,29 @@ def pairing_connection(address: str) -> Iterator[pos_device.Conn]:
 
 def recount_after_pairing(tenant_id: UUID, location_id: UUID) -> None:
     """#599: `sales_approvals.finish_cutover_after` for a location's first pairing, run once the
-    pairing has answered, on one of the POS connections. None free: it opens nothing, and the
+    pairing has answered, on one of the POS connections inside the pairing share, so tablets the
+    process knows keep theirs. None free (the share or the cap): it opens nothing, and the
     hourly job re-counts the days within the hour (the date already stands)."""
-    slots = pos_device.connection_slots()
-    if not slots.acquire(blocking=False):
-        log.warning(
-            "pairing.recount_left_to_the_hourly_job: every POS connection is in use; "
-            "tenant %s, location %s",
-            tenant_id,
-            location_id,
-        )
+    share, cap = pairing_slots(), pos_device.connection_slots()
+    if not share.acquire(blocking=False):
+        _left_to_the_hourly_job(tenant_id, location_id)
         return
     try:
-        sales_approvals.finish_cutover_after(db_url(), tenant_id, location_id)
+        if not cap.acquire(blocking=False):
+            _left_to_the_hourly_job(tenant_id, location_id)
+            return
+        try:
+            sales_approvals.finish_cutover_after(db_url(), tenant_id, location_id)
+        finally:
+            cap.release()
     finally:
-        slots.release()
+        share.release()
+
+
+def _left_to_the_hourly_job(tenant_id: UUID, location_id: UUID) -> None:
+    log.warning(
+        "pairing.recount_left_to_the_hourly_job: no POS connection free in the pairing share; "
+        "tenant %s, location %s",
+        tenant_id,
+        location_id,
+    )

@@ -159,7 +159,10 @@ class Strangers:
     def mint(self, token_hash: str, device: str | None = None) -> None:
         """A token whose pairing was stored. With its `device`, it replaces that device's
         earlier one: a repeat of one pairing (same code, `device_id` and retry secret) stores a
-        new token in place of the old (#599), so repeats never push other tablets out."""
+        new token in place of the old (#599), so repeats never push other tablets out. Two
+        repeats at once may land here in the other order than in the database: the device's
+        live token is then not kept, and it goes through the unknown-token path (a lookup),
+        which still finds it. Only the device itself can repeat (it holds the retry secret)."""
         with self._lock:
             if device is not None:
                 earlier = self._newest.get(device)

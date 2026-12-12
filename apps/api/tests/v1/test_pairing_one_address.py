@@ -139,14 +139,20 @@ class _Cutover:
     def __init__(self) -> None:
         self.free: list[int] = []
 
+        self.share_free: list[int] = []
+
     def __call__(self, url: str, tenant_id: UUID, location_id: UUID) -> None:
-        slots = pos_device.connection_slots()
-        free = 0
-        while slots.acquire(blocking=False):
-            free += 1
-        for _ in range(free):
-            slots.release()
-        self.free.append(free)
+        self.free.append(_free(pos_device.connection_slots()))
+        self.share_free.append(_free(pairing_slots.pairing_slots()))
+
+
+def _free(slots: threading.BoundedSemaphore) -> int:
+    free = 0
+    while slots.acquire(blocking=False):
+        free += 1
+    for _ in range(free):
+        slots.release()
+    return free
 
 
 @pytest.fixture
@@ -160,21 +166,27 @@ def cutover(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> _Cutover:
     return ran
 
 
-def test_the_recount_after_a_first_pairing_takes_a_pos_connection(cutover: _Cutover) -> None:
+def test_the_recount_after_a_first_pairing_takes_a_pairing_connection(cutover: _Cutover) -> None:
     assert pairing("192.0.2.60", PAIR).status_code == 201
     assert cutover.free == [CAP - 1], "it held one of the POS connections while it ran"
+    kept = pairing_slots.pairing_connections(CAP)
+    assert cutover.share_free == [kept - 1], "from the pairing share: tablets keep theirs"
 
 
-def test_the_recount_is_left_to_the_hourly_job_when_every_connection_is_in_use(
-    cutover: _Cutover, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("held", ["cap", "share"])
+def test_the_recount_is_left_to_the_hourly_job_when_no_connection_is_free(
+    cutover: _Cutover, caplog: pytest.LogCaptureFixture, held: str
 ) -> None:
-    slots = pos_device.connection_slots()
-    for _ in range(CAP):  # tablets hold every POS connection when the task starts
+    slots = pos_device.connection_slots() if held == "cap" else pairing_slots.pairing_slots()
+    taken = _free(slots)
+    for _ in range(taken):  # tablets, or pairings, hold every one when the task starts
         assert slots.acquire(blocking=False)
     try:
         pairing_slots.recount_after_pairing(uuid4(), uuid4())
     finally:
-        for _ in range(CAP):
+        for _ in range(taken):
             slots.release()
-    assert cutover.free == [], "it opened nothing outside the cap"
+    assert cutover.free == [], "it opened nothing outside the cap or the share"
     assert "pairing.recount_left_to_the_hourly_job" in caplog.text
+    assert _free(pos_device.connection_slots()) == CAP, "every one given back"
+    assert _free(pairing_slots.pairing_slots()) == pairing_slots.pairing_connections(CAP)
