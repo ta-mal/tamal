@@ -31,6 +31,8 @@ def moved_not_wasted(
     if merged_into is None or not outs:
         return list(lines)
     merged_at = min(outs)
+    # TODO: #615 a prepared void the server held before the merge arrived turns not prepared
+    # here, but a waste entry the depletion job already wrote for it stays.
     kept: list[OrderLine] = []
     for line in lines:
         void = line.void
