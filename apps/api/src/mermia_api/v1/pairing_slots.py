@@ -29,7 +29,6 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from functools import cache
 
 from . import pos_config, pos_device
 from .errors import unavailable
@@ -49,9 +48,17 @@ def pairing_connections(connections: int) -> int:
     return max(1, min(room, connections * PAIRING_SHARE_PCT // 100))
 
 
-@cache
+_slots: threading.BoundedSemaphore | None = None
+_slots_lock = threading.Lock()
+
+
 def pairing_slots() -> threading.BoundedSemaphore:
-    return threading.BoundedSemaphore(pairing_connections(pos_config.max_connections()))
+    """The share, made once under a lock: requests arriving together at start get the same."""
+    global _slots
+    with _slots_lock:
+        if _slots is None:
+            _slots = threading.BoundedSemaphore(pairing_connections(pos_config.max_connections()))
+        return _slots
 
 
 _FULL_LOG_S = 60.0
@@ -60,8 +67,9 @@ _full_logged = -math.inf
 
 def reset() -> None:
     """Size the share again and forget the last log line (tests)."""
-    global _full_logged
-    pairing_slots.cache_clear()
+    global _slots, _full_logged
+    with _slots_lock:
+        _slots = None
     _full_logged = -math.inf
 
 
@@ -70,6 +78,8 @@ def pairing_slot() -> Iterator[None]:
     """One of the connections kept for pairing, or `503` with `Retry-After` at once when all are
     in use, logged at most once a minute (never an address)."""
     global _full_logged
+    # TODO: #598 a per-address check in memory before the share: one address sending back to
+    # back can hold it alone (`pairing_wait` is checked in the database, after the slot).
     slots = pairing_slots()
     if not slots.acquire(blocking=False):
         at = time.monotonic()

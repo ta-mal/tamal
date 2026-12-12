@@ -23,7 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mermia_api.main import app
-from mermia_api.pos import push_apply
+from mermia_api.pos import push_apply, sales_rules
 from mermia_api.server_secret import ServerSecrets
 from mermia_api.v1 import pairing_slots, pos_device, pos_limits, pos_strangers
 from mermia_api.v1.errors import unauthenticated
@@ -43,7 +43,26 @@ LOOKUP = "/v1/devices/pairing-codes/lookup"
 PAIR = "/v1/devices/pair"
 
 
+def _paired() -> dict[str, Any]:
+    return {
+        "outcome": "paired",
+        "tenant_id": uuid4(),
+        "tenant_name": "Demo",
+        "location_id": uuid4(),
+        "location_name": "Centro",
+        "verifier_key_salt": b"salt",
+        "verifier_key_version": 1,
+        "device_name": "Caja 1",
+        "folio_prefix": "A",
+        "paired_at": NOW,
+        "paired_by": uuid4(),
+    }
+
+
 class _Cursor:
+    def __init__(self, conn: "_Conn") -> None:
+        self.connection = conn
+
     def __enter__(self) -> "_Cursor":
         return self
 
@@ -51,14 +70,22 @@ class _Cursor:
         return None
 
     def execute(self, *_: object) -> "_Cursor":
+        if self.connection.fail is not None:
+            raise self.connection.fail
         return self
 
     def fetchone(self) -> dict[str, Any]:
-        return {"outcome": "invalid", "retry_after": 0}
+        if self.connection.outcome == "paired":
+            return _paired()
+        return {"outcome": self.connection.outcome, "retry_after": 0}
 
 
 class _Conn:
     """What `pos_connection` and the pairing transaction use of a connection."""
+
+    def __init__(self, outcome: str, fail: Exception | None) -> None:
+        self.outcome = outcome
+        self.fail = fail
 
     def __enter__(self) -> "_Conn":
         return self
@@ -77,7 +104,7 @@ class _Conn:
         yield
 
     def cursor(self, **_: object) -> _Cursor:
-        return _Cursor()
+        return _Cursor(self)
 
 
 class Rig:
@@ -87,6 +114,8 @@ class Rig:
         self.lock = threading.Lock()
         self.inside = 0  # requests holding a connection until the gate opens
         self.opened = 0  # connections opened, by anyone
+        self.outcome = "invalid"  # what the pairing functions answer
+        self.fail: Exception | None = None  # or what the transaction raises
 
     def pair(self) -> str:
         token = TOKEN_PREFIX + secrets.token_urlsafe(32)
@@ -103,7 +132,7 @@ class Rig:
         with self.lock:
             self.opened += 1
         self._held()
-        return _Conn()
+        return _Conn(self.outcome, self.fail)
 
     def find(self, _conn: object, token: str) -> PosDevice:
         if token in self.rows:
@@ -130,6 +159,7 @@ def rig(monkeypatch: pytest.MonkeyPatch) -> Iterator[Rig]:
     monkeypatch.setattr(
         push_apply, "apply_push", lambda *_, **__: PushResponse(results=[], server_time=NOW)
     )
+    monkeypatch.setattr(sales_rules, "start_on_pairing", lambda *_: None)
     pos_device.connection_slots.cache_clear()
     pairing_slots.reset()
     pos_strangers.reset()
@@ -243,24 +273,51 @@ def test_pairing_and_unknown_token_floods_together_leave_known_tablets_selling(r
     _finish(rig, pairs + strangers)
 
 
-def test_a_failed_connection_gives_its_pairing_slot_back(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("where", ["connect", "transaction"])
+def test_a_failed_request_gives_its_pairing_slot_back(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, where: str
 ) -> None:
-    """The database down: each pairing request answers `503` and gives its slot back, so the
-    whole share is there again once it is up."""
+    """The database down, or a lock wait cut short inside the transaction: each pairing request
+    answers `503` and gives its slot back, so the whole share is there again afterwards."""
 
     def down(*_: object, **__: object) -> Any:
         raise psycopg.OperationalError("connection refused")
 
-    monkeypatch.setattr(psycopg, "connect", down)
+    rig.gate.set()
+    if where == "connect":
+        monkeypatch.setattr(psycopg, "connect", down)
+    else:
+        rig.fail = psycopg.errors.QueryCanceled("canceling statement due to lock timeout")
     for _ in range(CAP + 1):
         assert pairing("192.0.2.99").status_code == 503
     monkeypatch.setattr(psycopg, "connect", rig.connect)
+    rig.fail = None
+    rig.gate.clear()
+    before = rig.inside  # the failed transactions went through the stand-in too
     threads, answers = _flood(rig, CAP, pairing)
     kept = pairing_slots.pairing_connections(CAP)
-    assert rig.inside == kept, "the share, whole again, and no more"
+    assert rig.inside - before == kept, "the share, whole again, and no more"
     assert sorted(answers) == [503] * (CAP - kept)
     _finish(rig, threads)
+
+
+def test_only_a_stored_pairing_makes_its_token_known(rig: Rig) -> None:
+    """A refused or turned-away `pair` adds nothing to the tokens this process knows (#335's
+    `MINTED_KEPT` newest), so a flood of them cannot push out a tablet that just paired."""
+    rig.gate.set()
+    assert pairing("192.0.2.99", PAIR).status_code == 404
+    rig.gate.clear()
+    threads, _ = _flood(rig, pairing_slots.pairing_connections(CAP), pairing)
+    assert pairing("192.0.2.99", PAIR).status_code == 503
+    _finish(rig, threads)
+    assert pos_strangers.minted() == 0
+
+    rig.outcome = "paired"
+    answer = pairing("192.0.2.99", PAIR)
+    assert answer.status_code == 201, answer.text
+    token = answer.json()["device_token"]
+    assert pos_strangers.minted() == 1
+    assert pos_strangers.knows(pos_device.token_hash(token))
 
 
 @pytest.mark.parametrize(

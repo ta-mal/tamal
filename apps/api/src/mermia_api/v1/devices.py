@@ -49,6 +49,7 @@ from .pos_device import (
     PosSecrets,
     new_device_token,
     new_pairing_token,
+    paired,
     secret_version_missing,
     token_hash,
 )
@@ -336,6 +337,7 @@ def pair_device(
                 )
     if row["outcome"] != "paired":
         raise _refusal(row["outcome"], row["retry_after"], address, "pair")
+    paired(token)  # stored: known here from its first request (#335), never a refused one (#594)
     _never_cached(response)
     return i.PairResponse(
         device=i.Device(
