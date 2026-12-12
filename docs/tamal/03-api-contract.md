@@ -752,13 +752,14 @@ The details:
    was thrown away. Inventory reads `void.was_prepared: true` as waste (the depletion job), so
    such a void would take the dish from stock twice, as waste and again through the copy. A
    merge's void is one of a line of an order with `merged_into_order_id`, dated (`void.at`)
-   at or after the order's earliest `merged_out` event. The server stores it with
-   `was_prepared: false`, whatever the device sent, and refuses nothing; the devices see it so
-   on their next pull. A void dated before that event is the waiter's own and keeps what
-   was sent (a dish thrown away and then the table merged is still waste), and so does every
-   void of an order with no `merged_out` event. The rule reads only the merged order, so it
-   holds whatever the order of arrival (the server-held `void` may change from `true` to
-   `false` when the merge arrives after it).
+   exactly at one of the order's `merged_out` events (the app writes both in one action,
+   section 5.3 rule 17). The server stores it with `was_prepared: false`, whatever the device
+   sent, and refuses nothing; the devices see it so on their next pull. Any other void keeps
+   what was sent: one dated before the event (a dish thrown away and then the table merged is
+   still waste), one dated after it (another tablet, offline, voided a line the merge never
+   saw, so never copied), and every void of an order with no `merged_out` event. The rule
+   reads only the merged order, so it holds whatever the order of arrival (the server-held
+   `void` may change from `true` to `false` when the merge arrives after it).
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
@@ -1106,7 +1107,7 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     key as soon as the proof is made. Section 5.7 has each step.
 17. **Merge a table in one action** (v0.28.3, #612). Set the emptied order's
     `merged_into_order_id`, add its `merged_out` event, void each of its live lines with
-    `was_prepared: false` dated at that event's `at` or after it, and add the copies to the
+    `was_prepared: false` dated exactly at that event's `at`, and add the copies to the
     other order (with its `merged_in` event), in one local transaction, and push both orders in
     one push (the copies are checked against the lines they came from only then, section 5.2
     `price_changed`). The server stores a merge's void as not prepared anyway (section 5.1,

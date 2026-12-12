@@ -1163,7 +1163,7 @@ export interface LineVoid {
    * @pattern ^[a-z0-9_]+$
    */
   reason_code: string;
-  /** True: the kitchen already made it, so inventory counts it as waste. Since v0.28.3 (#612): always false for a void a table merge makes (dated at or after the order's `merged_out` event); the server stores it so whatever was sent. */
+  /** True: the kitchen already made it, so inventory counts it as waste. Since v0.28.3 (#612): always false for a void a table merge makes (dated exactly at the order's `merged_out` event); the server stores it so whatever was sent. */
   was_prepared: boolean;
 }
 

@@ -3,7 +3,7 @@
 A merge voids the emptied order's live lines and copies them onto the other order. The dish
 moved; nothing was thrown away. Inventory reads a void marked `was_prepared` as waste (#182), so
 such a void would take the dish from stock twice: as waste here and as a sale through the copy.
-The server stores a void a merge made (dated at or after the order's `merged_out` event) with
+The server stores a void a merge made (dated exactly at the order's `merged_out` event) with
 `was_prepared` false, whatever the device sent, and never refuses it.
 
 Table 1's order A has a taco; at MERGE_T one push merges A into table 2's order B (times in
@@ -11,14 +11,21 @@ seconds).
 """
 
 from collections.abc import Sequence
+from itertools import permutations
 from typing import Any
 from uuid import UUID
 
-from pos_documents import CTX, at, event, line, order, uid, void
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from pos_documents import CTX, OPS, Op, act, at, edit, event, line, order, uid, void
 
 from tamal_contracts import pos as p
 from tamal_contracts.sync import PushOutcome, PushRequest, as_json
-from tamal_pos_core import StoredDocuments, merge_push
+from tamal_pos_core import StoredDocuments, merge_order, merge_push
+
+OPS_LIST = st.lists(
+    st.tuples(st.sampled_from(OPS), st.integers(0, 999), st.integers(0, 999)), max_size=8
+)
 
 A_ID, B_ID = uid(9, 1), uid(9, 2)
 MERGE_T = 3600
@@ -64,7 +71,6 @@ def _prepared(held: dict[UUID, p.Order]) -> list[bool]:
 
 def test_a_merges_void_is_stored_not_prepared_whatever_the_device_sent() -> None:
     assert _prepared(_after([_b(), _a()])) == [False]
-    assert _prepared(_after([_b(), _a(MERGE_T + 30)])) == [False]  # after the event too
     assert _prepared(_after([_b(), _a(prepared=False)])) == [False]
     # nothing else changes: the copy is live, the void keeps who and when
     held = _after([_b(), _a()])
@@ -73,10 +79,13 @@ def test_a_merges_void_is_stored_not_prepared_whatever_the_device_sent() -> None
     assert taco.void is not None and taco.void.at == at(MERGE_T) and taco.void.by == void().by
 
 
-def test_a_void_before_the_merge_or_without_one_keeps_what_was_sent() -> None:
+def test_a_void_not_at_the_merge_or_without_one_keeps_what_was_sent() -> None:
     # a dish thrown away before the table was merged is still waste
     assert _prepared(_after([_b(), _a(MERGE_T - 1)])) == [True]
     assert _prepared(_after([_b(), _a(60)])) == [True]
+    # after it: another tablet, offline, rang the taco and threw it away; the merge never saw
+    # nor copied it, so it is waste
+    assert _prepared(_after([_b(), _a(MERGE_T + 1)])) == [True]
     # no merge, or a merge with no `merged_out` event to date it
     assert _prepared(_after([_a(merged=False)])) == [True]
     assert _prepared(_after([_b(), _a(out=False)])) == [True]
@@ -91,3 +100,39 @@ def test_whatever_arrives_first_the_server_holds_the_same_order() -> None:
     # the same merge pushed again as prepared changes nothing
     again = _after([_b(), _a(prepared=False)], [_a()])
     assert again[A_ID] == together and _prepared(again) == [False]
+
+
+def _broken_merge(document: p.Order, t: float) -> p.Order:
+    """A tablet that breaks rule 17: it merges the order at second `t` and voids every live
+    line as prepared."""
+    gone = void(t, was_prepared=True)
+    lines = [x.model_copy(update={"void": gone}) if x.void is None else x for x in document.lines]
+    out = event(990, "merged_out", t=t, device=3)
+    return edit(document, t, lines=lines, merged_into_order_id=B_ID, events=[*document.events, out])
+
+
+@settings(deadline=None, database=None, max_examples=150, derandomize=True)
+@given(OPS_LIST, OPS_LIST, OPS_LIST, st.sampled_from([100, 102, 104, 131]))
+def test_any_history_with_a_merge_ends_the_same_and_its_voids_are_no_waste(
+    base_ops: list[Op], ops_a: list[Op], ops_b: list[Op], t: int
+) -> None:
+    """Other tablets void lines (some as prepared, some at the merge's instant) while one
+    merges the order; whatever order the pushes arrive in, the server holds the same order,
+    and exactly the voids dated at the merge are not prepared."""
+    base = act(order(), 0, base_ops, start=0)
+    other = act(base, 1, ops_a, start=100)
+    merged = _broken_merge(act(base, 2, ops_b, start=100), t + 10)
+    ends = set()
+    for pushes in permutations([base, other, merged]):
+        stored: p.Order | None = None
+        for pushed in pushes:
+            done = merge_order(stored, pushed, CTX)
+            assert done.document is not None
+            stored = done.document
+        assert stored is not None
+        ends.add(stored.model_copy(update={"flags": []}).model_dump_json())
+        for x in stored.lines:
+            if x.void is not None and stored.merged_into_order_id is not None:
+                merge_times = {e.at for e in stored.events if e.kind is p.OrderEventKind.merged_out}
+                assert not x.void.was_prepared or x.void.at not in merge_times
+    assert len(ends) == 1
