@@ -11,6 +11,7 @@ The catalog routes run in a tenant of their own (`Account`, removed whole); the 
 shifts and sales review routes run in the seed's restaurant through the rigs the route tests share.
 """
 
+import datetime as dt
 import os
 from collections.abc import Iterator
 from typing import Any
@@ -23,7 +24,7 @@ from contract_rig import Op
 from pairing_rig import CENTRO, RETRY_SECRET, Pairing
 from push_rig import Rig
 from review_rig import Review, pinned_url
-from route_rig import Clock, auth, client, push_body
+from route_rig import SECRETS, Clock, auth, client, push_body, session
 from sales_rig import LUPITA, OWNER, SALES_TODAY
 from shift_rig import push_day
 from test_contract_conformance import NOT_BUILT, REAL, WANTED
@@ -183,6 +184,27 @@ def devices(w: Walk, who: dict[str, str], location: UUID) -> None:
     w.call("DELETE", "/v1/devices/{id}", 204, who, id=device)
 
 
+def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> None:
+    """#590: a manager types their PIN on the Centro tablet, which trades the PIN session for a
+    back-office token; `GET /v1/me` with it is the PIN session's."""
+    rig = review.rig
+    manager = rig.person("manager")
+    review.admin.execute(
+        "insert into public.staff_location (tenant_id, staff_id, location_id)"
+        " values (%s, %s, %s) on conflict do nothing",
+        (rig.tenant, manager, CENTRO),
+    )
+    review.admin.execute(
+        "update public.staff set pin_key_sealed = %s where id = %s",
+        (SECRETS.seal_pin_key(rig.tenant, manager, rig.pin_keys[manager]), manager),
+    )
+    typed = session(rig, device, manager, dt.datetime.now(dt.UTC))
+    body = typed.model_dump(mode="json", exclude={"flags"})
+    staff = w.call("POST", "/v1/pos/sessions", 201, tablet, body=body)
+    me = w.call("GET", "/v1/me", 200, auth(staff["token"]))
+    assert (me["session"], me["device_id"]) == ("pin", str(device))
+
+
 def pos(w: Walk, review: Review, qr: Pairing, who: dict[str, str]) -> None:
     """The tablet's routes, the back office's reads of what it pushed, and the sales review."""
     day = push_day(review.rig, qr)
@@ -233,6 +255,7 @@ def pos(w: Walk, review: Review, qr: Pairing, who: dict[str, str]) -> None:
         body={"cutover_date": "2026-10-12"},
     )  # fmt: skip
     w.call("GET", "/v1/health", 200, {})
+    pin_me(w, review, day.centro, tablet)  # last: the rig's own pushes take its stand-in seals
 
 
 def refusals(w: Walk, who: dict[str, str]) -> None:

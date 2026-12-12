@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.28)
 
-Date: 2026-12-02. Status: **proposed, v0.28.1** (`API_VERSION` 0.28.1; v0.28.1, 2026-12-11, #600,
+Date: 2026-12-02. Status: **proposed, v0.28.2** (`API_VERSION` 0.28.2; v0.28.2, 2026-12-11, #590, text only: a PIN
+session token reads (any write outside `/v1/pos/*` is `403`), and what its `401`s are, section 5.7;
+v0.28.1, 2026-12-11, #600,
 text only: the `settings_not_saved` message for a caller who cannot save settings names who can,
 section 5.8; v0.28.0, 2026-12-11, #305,
 proposed: `POST /v1/devices/pairing-codes` is refused with `422 settings_not_saved` until the
@@ -1568,6 +1570,16 @@ what changes who can do what (people, PINs, devices, settings) nor the money of 
 Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
 "pin"`, the device, the device's location alone, and that shorter list.
 
+Since v0.28.2 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
+on `GET` only; any other method answers `403 forbidden`, whatever the list says (a manager's
+list still has `catalog.write`, and editing the menu from a tablet needs the manager's own
+account). Every write the server has today records an account. The token is good for 10
+minutes and never past the session's 12 hours; each call checks again that the person is still
+active at the device's location (else `401 session_expired`, and asking again with the same
+session gets `401 unauthenticated`). Un-pairing deletes the device's tokens, so after it they
+answer `401 unauthenticated` (the mock answers `device_revoked`), and pairing the device again
+never brings one back. The mock does not refuse these writes.
+
 **What this defends, and what it does not.**
 
 | Someone has | Without the proofs and the verifier key | With them |
@@ -1901,7 +1913,8 @@ way.
   page in 3.7, how secrets are kept in 3.6). They include the stores of pairing tries, PIN
   session tokens and push keys. Pairing is built (`POST /v1/devices/pairing-codes`,
   `.../lookup` and `POST /v1/devices/pair`, #324) and the push checks pushed PIN sessions
-  (#307); only the PIN-session token route (`POST /v1/pos/sessions`) is not built yet.
+  (#307); since #590 the real API also gives PIN-session tokens (`POST /v1/pos/sessions`)
+  and takes them where `userAuth` is asked (section 5.7).
   Section 5.5 says what the sync endpoints do with the sync numbers.
 - **Held sales and the start date** (since v0.6) are in the contract, the mock and, since
   #349, the real API (#312). The mock's held rows are examples, unknown to
