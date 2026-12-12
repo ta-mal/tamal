@@ -11,10 +11,11 @@
   Tamal pairing token is `422` and never counted), the server secret (none: `500`, nothing read
   or spent, #295). Then one transaction as `service_role` through the POS connection cap,
   inside the few connections pairing shares whatever the address (#594, `pairing_slots`), one
-  request at a time per address (#598): `app.pairing_code_lookup` / `app.pair_device` take the
-  address's wait (#272), and the tenant and location from the code's row, never from the body.
-  The outcome is a value, so a counted unknown code commits with its answer (`404`); the
-  address is a keyed hash, and the token and its hash never reach a log.
+  request at a time and a budget a minute per network (#598, #603):
+  `app.pairing_code_lookup` / `app.pair_device` take the address's wait (#272), and the tenant
+  and location from the code's row, never from the body. The outcome is a value, so a counted
+  unknown code commits with its answer (`404`); the address is a keyed hash, and the
+  token and its hash never reach a log.
 - A blank device name or app version, a longer one, or a missing retry secret is `422` from the
   contract's models (v0.7). The database keeps only the retry secret's SHA-256, and a repeat
   with the same `device_id` but another secret is `409 pairing_code_used` with its own log line
@@ -89,11 +90,9 @@ def pairing_connect(request: Request) -> Connect:
     """Opens the POS connection only when called: after the body and the secret are checked
     (a dependency that opened it would run before FastAPI validates the body). Inside the
     pairing share (#594, `pairing_slots`): a flood from many addresses never takes the whole
-    POS cap, and a request past the share opens nothing. One request at a time per address
-    (#598), counted as the wrong-code wait counts it (IPv6 per /64)."""
-    return partial(
-        contextmanager(pairing_slots.pairing_connection), address_key(caller_address(request))
-    )
+    POS cap, and a request past the share opens nothing. One request at a time per network,
+    within its budget a minute (#598, #603; IPv6 per /48, `pairing_slots.network_key`)."""
+    return partial(contextmanager(pairing_slots.pairing_connection), caller_address(request))
 
 
 PairingConnect = Annotated[Connect, Depends(pairing_connect)]
