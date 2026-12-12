@@ -76,6 +76,7 @@ from tamal_pos_core.identity import (
     session_is_proven,
 )
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
+from tamal_pos_core.merge_voids import moved_not_wasted
 from tamal_pos_core.prices import days_checked, rung_off_menu
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
@@ -366,6 +367,8 @@ def _join(old: Order, new: Order) -> Order:
     payments.sort(key=lambda p: (p.created_at, p.id))
     events: list[OrderEvent] = _union(old.events, new.events, _keep_first)
     events.sort(key=lambda e: (e.at, e.id))
+    merged_into = _merged_into(old, new)
+    lines = moved_not_wasted(lines, merged_into, events)  # a merge's voids are no waste (#612)
 
     values, clocks = _merge_facts(old, new, _ORDER_FACTS)
     split = _last_written(old, new, lambda order: order.changed_at.split, _split_of)
@@ -376,7 +379,7 @@ def _join(old: Order, new: Order) -> Order:
                 **_status(old, new),
                 "split_mode": split.split_mode,
                 "changed_at": OrderChangedAt(**clocks, split=split.changed_at.split),
-                "merged_into_order_id": _merged_into(old, new),
+                "merged_into_order_id": merged_into,
                 "lines": lines,
                 "checks": _merge_checks(old, new, split, lines, payments),
                 "payments": payments,

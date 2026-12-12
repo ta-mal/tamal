@@ -279,6 +279,47 @@ def test_a_void_after_preparation_is_waste_and_on_hand_does_not_fall_twice(
     assert kitchen.run()["wasted"] == 0
 
 
+def test_a_table_merge_takes_the_dish_once_even_if_its_void_says_prepared(
+    kitchen: Kitchen,
+) -> None:
+    """#612: A is merged into B, its taco voided and copied onto B. The tablet marks the merge's
+    void as prepared; the server stores it as not prepared, so A gives the taco back and B's copy
+    takes it: once, with no waste."""
+    a = kitchen.sold()
+    kitchen.run()  # A's taco is taken
+    taco = a.lines[0]
+    rig, merge = kitchen.rig, at(10)
+    gone = taco.model_copy(
+        update={"void": p.LineVoid(at=merge, by=kitchen.waiter, reason_code="union_de_mesas",
+                                   was_prepared=True)}
+    )  # fmt: skip
+
+    def event(kind: p.OrderEventKind) -> p.OrderEvent:
+        return p.OrderEvent(
+            id=uuid4(), kind=kind, at=merge, by=kitchen.waiter, device_id=kitchen.tablet
+        )
+
+    check = uuid4()
+    copy = taco.model_copy(update={"id": uuid4(), "check_id": check, "created_at": merge})
+    b = rig.order(kitchen.tablet, kitchen.waiter, [copy], check=check, t=10,
+                  events=[event(p.OrderEventKind.merged_in)])  # fmt: skip
+    a_merged = rig.order(
+        kitchen.tablet, kitchen.waiter, [gone], check=a.checks[0].id, t=10, id=a.id,
+        folio=a.folio, merged_into_order_id=b.id, events=[event(p.OrderEventKind.merged_out)],
+    )  # fmt: skip
+    rig.push(kitchen.tablet, orders=[b, a_merged])
+
+    out_run = kitchen.run()
+    assert out_run["sold"] == 1 and out_run["returned"] == 1 and out_run["wasted"] == 0
+    assert kitchen.on_hand(kitchen.a) == Decimal("-260")  # one taco of 2, not two
+    assert kitchen.on_hand(kitchen.prep) == Decimal("-4")
+    assert sorted(m[0] for m in kitchen.moves(taco.id)) == [
+        "sale", "sale", "sale_return", "sale_return"]  # fmt: skip
+    assert [m[0] for m in kitchen.moves(copy.id)] == ["sale", "sale"]
+    wasted = rig.count("select count(*) from public.waste_entry where order_line_id = %s", taco.id)
+    assert wasted == 0
+
+
 def test_a_line_with_no_recipe_writes_nothing_and_stops_no_one(kitchen: Kitchen) -> None:
     bare = kitchen.sold(item=kitchen.bare)
     good = kitchen.sold()
