@@ -95,7 +95,6 @@ NOT_BUILT: set[Op] = {
     ("POST", "/v1/inventory/counts/{id}/close"),
     ("POST", "/v1/inventory/production"),
     ("POST", "/v1/inventory/waste"),
-    ("POST", "/v1/pos/sessions"),
     ("POST", "/v1/purchases"),
     ("POST", "/v1/purchases/import/cfdi"),
     ("POST", "/v1/purchases/import/photo"),
