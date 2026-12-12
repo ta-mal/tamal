@@ -107,7 +107,9 @@ class _Address:
 class Strangers:
     """Thread-safe: the routes run in FastAPI's thread pool."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, keep_loaded: bool = True) -> None:
+        self._keep_loaded = keep_loaded
+        """False: a load replaces what the last one found (tokens that expire, #590)."""
         self._addresses: dict[str, _Address] = {}
         self._known: set[str] = set()
         self._minted: OrderedDict[str, None] = OrderedDict()
@@ -178,8 +180,10 @@ class Strangers:
                 with self._lock:
                     self._loading = False
                     self._last_load_ok = hashes is not None
-                    if hashes is not None:
+                    if hashes is not None and self._keep_loaded:
                         self._known.update(hashes)
+                    elif hashes is not None:
+                        self._known = set(hashes)
         with self._lock:
             if self._knows(token_hash):
                 return None
@@ -210,17 +214,18 @@ class Strangers:
 
 
 _strangers = Strangers()
-pin_strangers = Strangers()
+pin_strangers = Strangers(keep_loaded=False)
 """#590: PIN session tokens that failed where `userAuth` is asked, by address, with the same
 numbers (`pin_tokens`). An instance of their own: a device token's count never holds back a PIN
-token, nor the other way round. Read it as `pos_strangers.pin_strangers` (`reset` replaces it)."""
+token, nor the other way round. Its load is the tokens that have not expired, and replaces the
+last one's. Read it as `pos_strangers.pin_strangers` (`reset` replaces it)."""
 
 
 def reset() -> None:
     """Forget every address and token (tests)."""
     global _strangers, pin_strangers
     _strangers = Strangers()
-    pin_strangers = Strangers()
+    pin_strangers = Strangers(keep_loaded=False)
 
 
 def mint(token_hash: str) -> None:

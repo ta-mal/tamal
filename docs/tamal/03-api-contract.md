@@ -1549,14 +1549,14 @@ Those need the person's own account. `GET /v1/me` answers for a PIN session with
 "pin"`, the device, the device's location alone, and that shorter list.
 
 Since v0.27.4 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
-on `GET` only; any other method answers `403 forbidden`, whatever the list says (a manager's
+on `GET` and `HEAD` only; any other method answers `403 forbidden`, whatever the list says (a manager's
 list still has `catalog.write`, and editing the menu from a tablet needs the manager's own
 account). Every write the server has today records an account. The token is good for 10
-minutes and never past the session's 12 hours; each call checks again that the device is still
-paired (`401 device_revoked`) and that the person is still active at its location (else `401
-session_expired`, and asking again with the same session gets `401 unauthenticated`). Un-pairing
-deletes the device's tokens, so after it they answer `401 unauthenticated`. The mock does not
-refuse these writes.
+minutes and never past the session's 12 hours; each call checks again that the person is still
+active at the device's location (else `401 session_expired`, and asking again with the same
+session gets `401 unauthenticated`). Un-pairing deletes the device's tokens, so after it they
+answer `401 unauthenticated` (the mock answers `device_revoked`), and pairing the device again
+never brings one back. The mock does not refuse these writes.
 
 **What this defends, and what it does not.**
 

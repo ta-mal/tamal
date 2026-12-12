@@ -6,7 +6,9 @@ PIN for a token of minutes (`StaffSession`) that goes where `userAuth` is asked 
 What is checked, in one transaction as `service_role`, with the database's clock:
 
 - **The device** is the token's (`pos_limits.SessionsDevice`: the unknown-token limit by address
-  of #335, then a limit per tablet, `pos_limits.SESSIONS`). The session must name it.
+  of #335, then a limit per tablet, `pos_limits.SESSIONS`). The session must name it. Inside the
+  transaction the device is read again by its token, under the shared pairing lock (as
+  `app.pos_push_begin`): an un-pairing waits for the token to be written, and then deletes it.
 - **The proof**, as the push checks it (`tamal_pos_core.identity.session_is_proven`): the person's
   sealed pin key (only an active person with a POS role at the device's location has one here,
   `app.pos_push_context`) and this device's verifier key. Another device's session, an unknown or
@@ -29,11 +31,11 @@ shift report, it never answers `426`.
 import base64
 import datetime as dt
 import logging
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from psycopg.types.json import Jsonb
 
 from mermia_api.server_secret import ServerSecrets, UnknownSecretVersion
@@ -52,7 +54,9 @@ from .pos_device import (
     PosDevice,
     PosSecrets,
     device_revoked,
+    device_token,
     secret_version_missing,
+    token_hash,
 )
 from .pos_limits import SessionsDevice
 
@@ -75,6 +79,32 @@ router = APIRouter(
         503: {"model": ErrorResponse, "description": "Nothing changed: retry after `Retry-After`."},
     },
 )
+
+
+def _still_paired(conn: Conn, device_id: UUID, bearer: str) -> PosDevice:
+    """The device again, inside this transaction, under the shared pairing lock that un-pairing
+    and pairing take exclusively (as `app.pos_push_begin`): no un-pairing commits until this
+    token is written, so it deletes it, and the verifier key is the current pairing's."""
+    conn.execute(
+        "select pg_advisory_xact_lock_shared(hashtextextended('tamal/pair-device/' || %s, 0))",
+        (str(device_id),),
+    )
+    row = conn.execute(
+        """select tenant_id, location_id, revoked_at, verifier_key_salt, verifier_key_version
+           from public.pos_device where id = %s and token_hash = %s""",
+        (device_id, token_hash(bearer)),
+    ).fetchone()
+    if row is None:  # paired again since the token was looked up: this one is gone
+        raise unauthenticated()
+    if row[2] is not None:
+        raise device_revoked()
+    return PosDevice(
+        id=device_id,
+        tenant_id=row[0],
+        location_id=row[1],
+        verifier_key_salt=bytes(row[3]),
+        verifier_key_version=row[4],
+    )
 
 
 def _proof_key(
@@ -183,14 +213,19 @@ def _issue(conn: Conn, device: PosDevice, body: PinSession, token: str) -> dt.da
     "without it for everything the POS does.",
 )
 def start_pin_session(
-    body: PinSession, secrets: PosSecrets, device: SessionsDevice, conn: PosConnection
+    body: PinSession,
+    secrets: PosSecrets,
+    found: SessionsDevice,
+    bearer: Annotated[str, Depends(device_token)],  # the one `found` was found by (cached)
+    conn: PosConnection,
 ) -> StaffSession:
-    if body.device_id != device.id:
+    if body.device_id != found.id:
         raise unauthenticated()
     try:
         with conn.transaction():
             conn.execute(f"set local role {BACKEND_ROLE}")
             conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+            device = _still_paired(conn, found.id, bearer)
             person = _person(conn, device, body.staff_id)
             key = None if person is None else _proof_key(secrets, device, body.staff_id, person[1])
             if person is None or key is None or not session_is_proven(body, {body.staff_id: key}):
@@ -216,7 +251,7 @@ def start_pin_session(
             token = pin_tokens.new_token()
             expires_at = _issue(conn, device, body, token)
     except UnknownSecretVersion:  # its verifier key cannot be made: nothing was stored
-        raise secret_version_missing(device) from None
+        raise secret_version_missing(found) from None
     except (psycopg.errors.QueryCanceled, psycopg.errors.LockNotAvailable):
         log.warning("pos: PIN session %s waited past %s, answered 503", body.id, STATEMENT_TIMEOUT)
         raise unavailable(RETRY_AFTER) from None

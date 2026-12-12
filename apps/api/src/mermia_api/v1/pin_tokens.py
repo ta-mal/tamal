@@ -15,20 +15,30 @@ query, that:
   app asks for the PIN).
 
 A token the server does not know costs a database connection and a lookup (a Supabase token is
-checked locally first, this one cannot be), so the PIN tokens that fail are counted by the
-caller's address as `pos_strangers` counts unknown device tokens (#335), in a limiter of their
-own (`pos_strangers.pin_strangers`): an address with `pos_strangers.MOST` failed PIN tokens in
-a minute gets `429` with `Retry-After` for any PIN token this process did not mint, before a
-connection. One minted here is never held back (tokens last minutes: the newest `MINTED_KEPT`
-are kept; a token seen working is not added, so the memory stays bounded).
+checked locally first, this one cannot be), so before any connection (`holder_of`):
+
+- a token of another shape is `401` at once;
+- the PIN tokens that failed (unknown, or of an un-paired device; not one that ran out) are
+  counted by the caller's address as `pos_strangers` counts unknown device tokens (#335), in a
+  limiter of their own (`pos_strangers.pin_strangers`): an address with `pos_strangers.MOST` of
+  them in a minute gets `429` with `Retry-After` for a PIN token this process does not know.
+  One it minted is never held back, nor one the database holds unexpired (loaded, as the device
+  limiter loads paired tokens, only while an address is over the limit; each load replaces the
+  last, so the memory stays bounded);
+- the lookup runs in a short connection of its own, at most `pos_config.max_connections()` at
+  once (`503` past it): a flood from many addresses cannot take every database connection.
+  TODO: #583 the spread attack, for device and PIN tokens alike.
 In this process, like the other limits (one worker, `scripts/tests/test_deploy_config.py`).
 """
 
 import datetime as dt
 import hashlib
+import logging
 import re
 import secrets
+import threading
 from dataclasses import dataclass
+from functools import cache
 from typing import Any
 from uuid import UUID
 
@@ -38,10 +48,16 @@ from tamal_contracts.common import ErrorCode
 from tamal_contracts.permissions import Role
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
 
-from . import pos_strangers
-from .errors import ApiError, unauthenticated
+from . import pos_config, pos_strangers
+from .errors import ApiError, unauthenticated, unavailable
+
+log = logging.getLogger(__name__)
 
 Conn = psycopg.Connection[Any]
+
+CONNECT_TIMEOUT = 5
+STATEMENT_TIMEOUT = "2s"
+RETRY_AFTER = 2
 
 TOKEN_PREFIX = "tamal_pin_"
 _TOKEN = re.compile(rf"{TOKEN_PREFIX}[A-Za-z0-9_-]{{43}}")
@@ -72,18 +88,6 @@ def new_token() -> str:
     return token
 
 
-def _nothing_to_load() -> tuple[str, ...]:
-    """The PIN tokens a restart forgot are not loaded: one held back asks for a new one."""
-    return ()
-
-
-def refuse_stranger(host: str, token: str) -> None:
-    """`429` for a PIN token this process did not mint, from an address over the limit."""
-    refusal = pos_strangers.pin_strangers.check(host, token_hash(token), _nothing_to_load)
-    if refusal is not None:
-        raise pos_strangers.rate_limited(refusal.seconds)
-
-
 @dataclass(frozen=True, slots=True)
 class PinHolder:
     """Who a PIN session's token stands for, as the database says now."""
@@ -97,17 +101,82 @@ class PinHolder:
     device_id: UUID
 
 
+def well_formed(token: str) -> bool:
+    return _TOKEN.fullmatch(token) is not None
+
+
+@cache
+def lookup_slots() -> threading.BoundedSemaphore:
+    """The connections PIN token lookups may hold at once, as many as the POS routes'."""
+    return threading.BoundedSemaphore(pos_config.max_connections())
+
+
+def _connect(url: str) -> Conn:
+    return psycopg.connect(url, connect_timeout=CONNECT_TIMEOUT, autocommit=False)
+
+
+def _live_hashes(url: str) -> list[str] | None:
+    """Every PIN token not expired (`pos_strangers` checks a token it does not know against them
+    before refusing it: one given before a restart is never held back). `None` when every lookup
+    connection is in use or the database fails: the caller is refused as before."""
+    slots = lookup_slots()
+    if not slots.acquire(blocking=False):
+        return None
+    try:
+        with _connect(url) as conn, conn.transaction():
+            conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+            rows = conn.execute(
+                "select token_hash from public.pos_session_token where expires_at > now()"
+            ).fetchall()
+        return [row[0] for row in rows]
+    except psycopg.Error:
+        log.warning("pin tokens: could not load the live tokens")
+        return None
+    finally:
+        slots.release()
+
+
+def holder_of(url: str, token: str, host: str) -> PinHolder:
+    """Who a PIN token stands for, or the contract's `401`, looked up in a short connection of
+    its own, under `lookup_slots`. Before any connection: a token of another shape is `401`, and
+    an address over the limit on failed PIN tokens gets `429` for one this process does not know.
+    Every connection in use: `503` with `Retry-After`, nothing read. A refusal counts against
+    `host`."""
+    hashed = token_hash(token)
+    if not well_formed(token):
+        pos_strangers.pin_strangers.count(host, hashed)
+        raise unauthenticated()
+    refusal = pos_strangers.pin_strangers.check(host, hashed, lambda: _live_hashes(url))
+    if refusal is not None:
+        raise pos_strangers.rate_limited(refusal.seconds)
+    slots = lookup_slots()
+    if not slots.acquire(blocking=False):
+        log.warning("pin tokens: every lookup connection is in use, answered 503")
+        raise unavailable(RETRY_AFTER)
+    try:
+        with _connect(url) as conn, conn.transaction():
+            conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+            return find_holder(conn, token, host)
+    finally:
+        slots.release()
+
+
 def find_holder(conn: Conn, token: str, host: str) -> PinHolder:
-    """The person behind a PIN token, or the contract's `401`. A refusal counts against `host`."""
+    """The person behind a PIN token, or the contract's `401`. A token the server does not hold
+    (or of an un-paired device) counts against `host`; a token it gave that ran out does not:
+    tablets behind one address renewing at once are no flood."""
     try:
         return _find(conn, token)
-    except ApiError:
-        pos_strangers.pin_strangers.count(host, token_hash(token))
+    except ApiError as e:
+        if e.body.code is not ErrorCode.session_expired:
+            pos_strangers.pin_strangers.count(host, token_hash(token))
         raise
 
 
 def _find(conn: Conn, token: str) -> PinHolder:
-    if _TOKEN.fullmatch(token) is None:
+    """A token given before the device's latest pairing is unknown: un-pairing deletes the
+    device's tokens, and this keeps one that raced it from working after a new pairing."""
+    if not well_formed(token):
         raise unauthenticated()
     row = conn.execute(
         """select t.expires_at > now() and ps.started_at + %s >= now(),
@@ -122,7 +191,8 @@ def _find(conn: Conn, token: str) -> PinHolder:
            join public.pos_device d on d.tenant_id = t.tenant_id and d.id = t.device_id
            join public.staff s on s.tenant_id = t.tenant_id and s.id = t.staff_id
            join public.tenant ten on ten.id = t.tenant_id
-           where t.token_hash = %s and ps.device_id = t.device_id and ps.staff_id = t.staff_id""",
+           where t.token_hash = %s and ps.device_id = t.device_id and ps.staff_id = t.staff_id
+             and t.created_at >= d.paired_at""",
         (SESSION_MAX, token_hash(token)),
     ).fetchone()
     if row is None:

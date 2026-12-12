@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from v1_rig import ISSUER, KEY, VERIFIER, token
 
 from mermia_api.main import app
+from mermia_api.v1 import pin_tokens
 from mermia_api.v1.errors import ApiError
 from mermia_api.v1.pages import after, page
 from mermia_api.v1.session import Caller, TokenVerifier, token_verifier
@@ -112,6 +113,27 @@ def test_a_pin_session_writes_nothing_and_never_reaches_the_database(
     for method, path in (("POST", "/v1/menu/items"), ("PATCH", f"/v1/locations/{uuid4()}")):
         r = client.request(method, path, json={}, headers=pin)
         assert (r.status_code, r.json()["error"]["code"]) == (403, "forbidden"), path
+
+
+def test_a_pin_token_of_another_shape_or_past_the_lookup_cap_opens_no_connection(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#590: a malformed PIN token is `401`, and with every lookup connection in use a
+    well-formed one is `503` with `Retry-After`, both before any connection is opened."""
+    monkeypatch.setenv("MERMIA_DB_URL", "postgresql://nobody@127.0.0.1:1/none")
+    monkeypatch.setenv("TAMAL_POS_DB_CONNECTIONS", "1")
+    malformed = client.get("/v1/me", headers={"Authorization": "Bearer tamal_pin_short"})
+    assert (malformed.status_code, malformed.json()["error"]["code"]) == (401, "unauthenticated")
+    pin_tokens.lookup_slots.cache_clear()
+    slots = pin_tokens.lookup_slots()
+    assert slots.acquire(blocking=False)
+    try:
+        busy = client.get("/v1/me", headers={"Authorization": "Bearer tamal_pin_" + "b" * 43})
+        assert (busy.status_code, busy.json()["error"]["code"]) == (503, "unavailable")
+        assert busy.headers["Retry-After"] == "2"
+    finally:
+        slots.release()
+        pin_tokens.lookup_slots.cache_clear()
 
 
 def test_a_pin_callers_claims_name_no_account_and_hold_the_fewer_permissions() -> None:

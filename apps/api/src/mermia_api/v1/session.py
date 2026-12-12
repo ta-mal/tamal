@@ -206,15 +206,17 @@ def open_session(
         if request.method not in READ_METHODS:
             # TODO: #593 decide which writes (the kitchen's counts and waste?) a PIN session makes
             raise forbidden()  # a PIN session reads; a write needs the person's own account
-        pin_tokens.refuse_stranger(host, token)  # before a connection
+        holder: pin_tokens.PinHolder | None = pin_tokens.holder_of(db_url(), token, host)
         auth_user_id = None
     else:
+        holder = None
         auth_user_id = verifier.subject(token)
     # shortcut: one connection per request, no pool; add psycopg_pool with staging (TM-151).
     with psycopg.connect(db_url()) as conn:
-        if auth_user_id is None:
-            caller = pin_caller(pin_tokens.find_holder(conn, token, host))
+        if holder is not None:
+            caller = pin_caller(holder)
         else:
+            assert auth_user_id is not None
             caller = load_caller(conn, auth_user_id)
         conn.execute("set local role authenticated")
         conn.execute(
