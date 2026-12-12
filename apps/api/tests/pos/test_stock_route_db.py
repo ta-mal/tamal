@@ -174,3 +174,25 @@ def test_a_manager_of_one_location_stays_there(i: Inv) -> None:
     # another tenant's location is not found either
     assert adjust(i, "opening_balance", "1", "g", ing, loc=i.location2).status_code == 404
     assert i.call("GET", f"{STOCK}?location_id={i.location2}").status_code == 404
+
+
+def test_an_archived_ingredient_with_stock_is_corrected_and_lines_do_not_repeat(i: Inv) -> None:
+    flour = i.flour()
+    ing = flour["id"]
+    assert adjust(i, "opening_balance", "5", "kg", ing).status_code == 201
+    assert i.call("DELETE", f"{INGREDIENTS}/{ing}").status_code == 204
+    shown = item(i, ing)
+    assert shown is not None and shown["on_hand"] == "5000"  # archived, but its stock shows
+    assert adjust(i, "manual_adjustment", "-5", "kg", ing).status_code == 201
+    got = item(i, ing)
+    assert got is None or got["on_hand"] == "0"
+    assert error(adjust(i, "opening_balance", "0", "kg", ing))[0] == 422  # archived: no opening
+    other = i.flour()["id"]
+    assert adjust(i, "opening_balance", "1", "g", other).status_code == 201
+    assert error(adjust(i, "opening_balance", "0", "g", other))[0] == 409  # it has movements
+    twice = {"location_id": str(CENTRO), "kind": "manual_adjustment", "lines": [
+        {"ingredient_id": other, "qty": "1", "unit": "g"},
+        {"ingredient_id": other, "qty": "2", "unit": "g"}]}  # fmt: skip
+    answer = i.m.qr.api.post(ADJUSTMENTS, json=twice, headers=i.m.qr.bearer(OWNER))
+    assert error(answer) == (422, "validation_error", ["lines[1].ingredient_id"])
+    assert len(ledger(i, other)) == 1  # the twice request wrote nothing

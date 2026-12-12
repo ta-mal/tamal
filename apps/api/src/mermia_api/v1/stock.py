@@ -242,6 +242,7 @@ def create_stock_adjustment(
                 (Jsonb(body.model_dump(mode="json")), s.request_id),
             ).fetchone(),
         )
+        # read under costing.read RLS: every role that holds inventory.write holds it today
         made = s.conn.execute(
             _MOVEMENT + " and m.source_type = 'adjustment' and m.source_id = %(src)s order by m.id",
             {"tenant": s.caller.tenant_id, "after": UUID(int=0), "src": row[0]},

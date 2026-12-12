@@ -43,6 +43,7 @@ declare
   qty numeric;
   cost numeric;
   written jsonb := '[]';
+  seen uuid[] := '{}';
 begin
   w := app.inventory_writer();
   c := app.api_caller();
@@ -71,10 +72,15 @@ begin
 
   for l, n in select e.value, e.ordinality from jsonb_array_elements(p_doc -> 'lines') with ordinality e loop
     select * into ing from public.ingredient i
-    where i.id = (l ->> 'ingredient_id')::uuid and i.tenant_id = w.tenant_id and i.is_active;
-    if not found then
+    where i.id = (l ->> 'ingredient_id')::uuid and i.tenant_id = w.tenant_id;
+    -- an archived ingredient may still hold stock: a manual adjustment can correct it, an opening balance cannot
+    if not found or (kind = 'opening_balance' and not ing.is_active) then
       raise exception 'line %: no such active ingredient', n using errcode = '22023', detail = format('lines[%s].ingredient_id', n - 1);
     end if;
+    if ing.id = any (seen) then
+      raise exception 'line %: the ingredient is already in this adjustment', n using errcode = '22023', detail = format('lines[%s].ingredient_id', n - 1);
+    end if;
+    seen := seen || ing.id;
     qty := app.inv_num(l, 'qty', -1000000000000, 1000000000000);
     if qty is null then
       raise exception 'line %: qty is needed', n using errcode = '22023', detail = format('lines[%s].qty', n - 1);
@@ -84,11 +90,11 @@ begin
       if qty < 0 then
         raise exception 'line %: an opening balance is not negative', n using errcode = '22023', detail = format('lines[%s].qty', n - 1);
       end if;
-      continue when qty = 0;
       if exists (select 1 from public.stock_movement m
                  where m.tenant_id = w.tenant_id and m.location_id = loc and m.ingredient_id = ing.id) then
         raise exception 'line %: % already has movements here', n, ing.name using errcode = '23001';
       end if;
+      continue when qty = 0;
     elsif qty = 0 then
       raise exception 'line %: an adjustment is not 0', n using errcode = '22023', detail = format('lines[%s].qty', n - 1);
     end if;

@@ -64,16 +64,25 @@ def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: 
     permission (`403`), or finds nothing at a made-up id (`404`); never a `500` from a database
     reader that wants an account (`app.api_caller`)."""
     token = pins.staff_token(pins.session())
+    paths = app.openapi()["paths"]
     reads = sorted(
         path
-        for path, ops in app.openapi()["paths"].items()
+        for path, ops in paths.items()
         if "get" in ops and path.startswith("/v1/") and not path.startswith("/v1/pos/")
     )
+    needs_place = {  # reads with a required `location_id` (stock, the ledger) get the session's own
+        p
+        for p in reads
+        if any(
+            q["name"] == "location_id" and q.get("required")
+            for q in paths[p]["get"].get("parameters", [])
+        )
+    }
     assert "/v1/settings" in reads and "/v1/orders" in reads
     for path in reads:
         url = re.sub(r"\{[^}]+\}", str(uuid4()), path)
-        # a read that wants a place (stock, the ledger) gets the session's own; others ignore it
-        answer = pins.api.get(url, params={"location_id": str(pins.rig.here)}, headers=auth(token))
+        params = {"location_id": str(pins.rig.here)} if path in needs_place else {}
+        answer = pins.api.get(url, params=params, headers=auth(token))
         assert answer.status_code in (200, 403, 404), (path, answer.status_code, answer.text)
 
 
