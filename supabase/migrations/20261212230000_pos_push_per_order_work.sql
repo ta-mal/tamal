@@ -6,42 +6,44 @@
 --    four updates of the location's one sync_counter row and four new versions of the order's
 --    row, each with its triggers. Those numbers told no device anything. Numbers are handed out
 --    under the sync_counter row's lock, held from the first one to the commit, so every number
---    above the one this transaction took first at a location is this transaction's, and no pull
---    can have read it (a pull answers up to the last committed number). An order that already
---    has such a number commits whole, its parts included, at it. So touch_sync_order now
---    renumbers only an order whose number is older than the transaction's first one at its
---    location: a part written in a later transaction still gives the order a new number, and a
---    device that pulled the order before sees the change (contract 03 section 5.5).
+--    from the first one a transaction took at a location is that transaction's, and no pull can
+--    have read it (a pull answers up to the last committed number). An order that already has
+--    such a number commits whole, its parts included, at it. So touch_sync_order now renumbers
+--    only an order whose number is older than its transaction's first one at its location: a
+--    part written in a later transaction still gives the order a new number, and a device that
+--    pulled the order before sees the change (contract 03 section 5.5).
 --
---    The first number is kept in a transaction-local setting, app.sync_numbered_from_<location
---    id without dashes>, set by touch_sync when the transaction takes its first number there. A
---    subtransaction that rolls back takes its number and its setting back together (and the lock
---    taken in it, when it was the first); a number taken first elsewhere (app.next_sync_seq from
---    another trigger) only makes the setting higher, so fewer orders keep theirs, never more. Only
---    the backend writes these tables (finish_table 'backend'), so only it could set the setting
---    by hand.
+--    The counter keeps which transaction took its last number (xact_id, the top-level
+--    transaction id, which never repeats) and the first number that transaction took there
+--    (xact_first_seq), both set by app.next_sync_seq. A subtransaction that rolls back takes them
+--    back with its number. Only the backend may write the counter (finish_table 'backend'), and a
+--    value can only matter to the transaction whose id it holds: one left by an older transaction
+--    never matches a newer one.
 --
---    ended_seq and merged_seq (touch_sync_steps) do not move: they are set by the order's own
---    write, never by a renumbering for a part. A hold's change_seq is recorded by the facts,
---    after all the order's parts are written, so it is the order's final number as before.
+--    The order's own write still takes a number every time (touch_sync is unchanged), so
+--    ended_seq and merged_seq (touch_sync_steps) are set as before; they never moved with a
+--    renumbering for a part. A hold's change_seq is recorded by the facts after all the order's
+--    parts are written, so it is the order's final number, as before.
 --
 -- 2. The day's sum in app.pos_sales_bounds reads the tenant's POS sources once instead of once
 --    for each ticket of the location-day. Same rows, same sum: source.id is unique, so the join
 --    it replaces matched at most one source a ticket. The sum is still over the day's tickets
 --    for each paid order (O(orders x tickets of the day)); measured in the TM-535 PR.
 
-create or replace function app.touch_sync() returns trigger
-language plpgsql set search_path = ''
+alter table public.sync_counter add column xact_id xid8, add column xact_first_seq bigint;
+select app.tag('public.sync_counter', 'unit=sequence', array['xact_first_seq']);
+
+create or replace function app.next_sync_seq(p_tenant_id uuid, p_location_id uuid) returns bigint
+language sql set search_path = ''
 as $$
-declare
-  first_here constant text := 'app.sync_numbered_from_' || replace(new.location_id::text, '-', '');
-begin
-  new.change_seq := app.next_sync_seq(new.tenant_id, new.location_id);
-  if coalesce(current_setting(first_here, true), '') = '' then
-    perform set_config(first_here, new.change_seq::text, true);
-  end if;
-  return new;
-end
+  insert into public.sync_counter as c (tenant_id, location_id, last_seq, xact_id, xact_first_seq)
+  values (p_tenant_id, p_location_id, 1, pg_current_xact_id(), 1)
+  on conflict (tenant_id, location_id) do update
+    set last_seq = c.last_seq + 1,
+        xact_first_seq = case when c.xact_id = pg_current_xact_id() then c.xact_first_seq
+                              else c.last_seq + 1 end,
+        xact_id = pg_current_xact_id()
+  returning c.last_seq
 $$;
 
 create or replace function app.touch_sync_order() returns trigger
@@ -50,9 +52,9 @@ as $$
 begin
   update public.pos_order o set change_seq = o.change_seq
   where (o.tenant_id, o.id) in (select c.tenant_id, c.order_id from changed_rows c)
-    and o.change_seq < coalesce(
-      nullif(current_setting('app.sync_numbered_from_' || replace(o.location_id::text, '-', ''), true), '')::bigint,
-      9223372036854775807);
+    and not exists (select 1 from public.sync_counter s
+                    where s.tenant_id = o.tenant_id and s.location_id = o.location_id
+                      and s.xact_id = pg_current_xact_id() and o.change_seq >= s.xact_first_seq);
   return null;
 end
 $$;
