@@ -71,7 +71,9 @@ def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: 
     )
     assert "/v1/settings" in reads and "/v1/orders" in reads
     for path in reads:
-        answer = pins.api.get(re.sub(r"\{[^}]+\}", str(uuid4()), path), headers=auth(token))
+        url = re.sub(r"\{[^}]+\}", str(uuid4()), path)
+        # a read that wants a place (stock, the ledger) gets the session's own; others ignore it
+        answer = pins.api.get(url, params={"location_id": str(pins.rig.here)}, headers=auth(token))
         assert answer.status_code in (200, 403, 404), (path, answer.status_code, answer.text)
 
 
