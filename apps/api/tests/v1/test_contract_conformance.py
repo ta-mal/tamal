@@ -32,7 +32,6 @@ NOT_BUILT: set[Op] = {
     ("DELETE", "/v1/finance/payroll/{id}"),
     ("DELETE", "/v1/finance/recurring-expenses/{id}"),
     ("DELETE", "/v1/ingredients/{id}"),
-    ("DELETE", "/v1/staff/{id}"),
     ("DELETE", "/v1/storage-areas/{id}"),
     ("DELETE", "/v1/suppliers/{id}"),
     ("GET", "/v1/alerts"),
@@ -66,8 +65,6 @@ NOT_BUILT: set[Op] = {
     ("GET", "/v1/recipes/{id}"),
     ("GET", "/v1/reports/dashboard"),
     ("GET", "/v1/reports/sales"),
-    ("GET", "/v1/staff"),
-    ("GET", "/v1/staff/{id}"),
     ("GET", "/v1/storage-areas"),
     ("GET", "/v1/storage-areas/{id}"),
     ("GET", "/v1/suppliers"),
@@ -78,7 +75,6 @@ NOT_BUILT: set[Op] = {
     ("PATCH", "/v1/finance/recurring-expenses/{id}"),
     ("PATCH", "/v1/ingredients/{id}"),
     ("PATCH", "/v1/purchases/{id}"),
-    ("PATCH", "/v1/staff/{id}"),
     ("PATCH", "/v1/storage-areas/{id}"),
     ("PATCH", "/v1/suppliers/{id}"),
     ("POST", "/v1/alerts/{id}/ack"),
@@ -99,11 +95,9 @@ NOT_BUILT: set[Op] = {
     ("POST", "/v1/purchases/{id}/confirm"),
     ("POST", "/v1/purchases/{id}/reverse"),
     ("POST", "/v1/recipes"),
-    ("POST", "/v1/staff"),
     ("POST", "/v1/storage-areas"),
     ("POST", "/v1/suppliers"),
     ("PUT", "/v1/inventory/counts/{id}/lines"),
-    ("PUT", "/v1/staff/{id}/pin"),
 }
 
 BUILT = sorted(set(REAL) & set(WANTED))

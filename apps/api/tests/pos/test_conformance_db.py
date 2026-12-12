@@ -97,6 +97,19 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         body={"tip_presets_pct": ["10", "15"], "version": settings["version"]},
     )  # fmt: skip
 
+    person = w.call(
+        "POST", "/v1/staff", 201, who,
+        body={"display_name": "Mesero TM-150", "role": "waiter", "location_ids": [loc["id"]]},
+    )  # fmt: skip
+    w.call("GET", "/v1/staff", 200, who)
+    w.call("GET", "/v1/staff/{id}", 200, who, id=person["id"])
+    person = w.call(
+        "PATCH", "/v1/staff/{id}", 200, who, id=person["id"],
+        body={"display_name": "Mesera TM-150", "version": person["version"]},
+    )  # fmt: skip
+    w.call("PUT", "/v1/staff/{id}/pin", 204, who, id=person["id"], body={"pin": "4821"})
+    w.call("DELETE", "/v1/staff/{id}", 204, who, id=person["id"])
+
     area = w.call(
         "POST", "/v1/floor/areas", 201, who, body={"location_id": loc["id"], "name": "Salón"}
     )
