@@ -1,0 +1,230 @@
+"""TM-150: the real API answers what the contract file says, over a real database.
+
+Every route both the real API and the contract name is called with what a client would send
+(a person's session or a paired tablet's token), and each answer's status and body are checked
+against the contract's own schema for that status (`tamal.v1.json`, not the Python models). The
+walk ends by checking that no built route was left out. The document-level comparison (paths,
+methods, statuses, parameters, request and success bodies) is in
+tests/v1/test_contract_conformance.py.
+
+The catalog routes run in a tenant of their own (`Account`, removed whole); the POS, orders,
+shifts and sales review routes run in the seed's restaurant through the rigs the route tests share.
+"""
+
+import os
+from collections.abc import Iterator
+from typing import Any
+from uuid import UUID, uuid4
+
+import psycopg
+import pytest
+from conformance_rig import Account, Walk
+from contract_rig import Op
+from pairing_rig import CENTRO, RETRY_SECRET, Pairing
+from push_rig import Rig
+from review_rig import Review, pinned_url
+from route_rig import Clock, auth, client, push_body
+from sales_rig import LUPITA, OWNER, SALES_TODAY
+from shift_rig import push_day
+from test_contract_conformance import NOT_BUILT, REAL, WANTED
+from v1_rig import VERIFIER
+
+from mermia_api.main import app
+from mermia_api.v1.session import token_verifier
+
+pytestmark = pytest.mark.db
+
+BUILT: set[Op] = set(REAL) & set(WANTED)
+
+
+@pytest.fixture
+def seed(
+    rig: Rig, db_url: str, sales_day: None, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[Review, Pairing, Walk]]:
+    """The seed's restaurant under the app, with the sales tests' business today."""
+    url = pinned_url(db_url)
+    monkeypatch.setenv("MERMIA_DB_URL", url)
+    with (
+        psycopg.connect(db_url, autocommit=True) as admin,
+        client(url, Clock(today=SALES_TODAY)) as api,
+    ):
+        app.dependency_overrides[token_verifier] = lambda: VERIFIER
+        review = Review(rig=rig, api=api, admin=admin)
+        qr = Pairing(api=api, admin=admin, auth=review.auth)
+        for person in (OWNER, LUPITA):
+            review.auth[person] = uuid4()
+            admin.execute(
+                "update public.app_user set auth_user_id = %s where id = %s",
+                (review.auth[person], person),
+            )
+        try:
+            yield review, qr, Walk(api)
+        finally:
+            app.dependency_overrides.pop(token_verifier, None)
+            qr.cleanup()
+            review.cleanup()
+
+
+@pytest.fixture
+def account(db_url: str) -> Iterator[Account]:
+    with psycopg.connect(db_url, autocommit=True) as admin:
+        a = Account(admin)
+        a.create()
+        try:
+            yield a
+        finally:
+            a.remove()
+
+
+def catalog(w: Walk, who: dict[str, str]) -> UUID:
+    """Locations, floor, stations, the menu and the devices of a new restaurant; every write
+    route answers, then archives what it made. Answers the location's id."""
+    w.call("GET", "/v1/me", 200, who)
+    loc = w.call(
+        "POST", "/v1/locations", 201, who,
+        body={"name": "Centro TM-150", "timezone": "America/Mexico_City"},
+    )  # fmt: skip
+    w.call("GET", "/v1/locations", 200, who)
+    w.call("GET", "/v1/locations/{id}", 200, who, id=loc["id"])
+    w.call(
+        "PATCH", "/v1/locations/{id}", 200, who, id=loc["id"],
+        body={"name": "Centro 2", "version": loc["version"]},
+    )  # fmt: skip
+
+    area = w.call(
+        "POST", "/v1/floor/areas", 201, who, body={"location_id": loc["id"], "name": "Salón"}
+    )
+    table = w.call("POST", "/v1/floor/tables", 201, who, body={"area_id": area["id"], "label": "1"})
+    station = w.call(
+        "POST", "/v1/stations", 201, who, body={"location_id": loc["id"], "name": "Cocina"}
+    )
+    for template, row, change in (
+        ("/v1/floor/areas/{id}", area, {"name": "Terraza"}),
+        ("/v1/floor/tables/{id}", table, {"label": "2"}),
+        ("/v1/stations/{id}", station, {"name": "Barra"}),
+    ):
+        w.call("GET", template, 200, who, id=row["id"])
+        w.call(
+            "PATCH", template, 200, who, id=row["id"], body={**change, "version": row["version"]}
+        )
+    for template in ("/v1/floor/areas", "/v1/floor/tables", "/v1/stations"):
+        w.call("GET", template, 200, who)
+
+    cat = w.call("POST", "/v1/menu/categories", 201, who, body={"name": "Tacos"})
+    group = w.call(
+        "POST", "/v1/menu/modifier-groups", 201, who,
+        body={"name": "Extras", "options": [{"name": "Queso", "price_delta": 1000}]},
+    )  # fmt: skip
+    item = w.call(
+        "POST", "/v1/menu/items", 201, who,
+        body={"name": "Taco", "category_id": cat["id"], "price": 2500},
+    )  # fmt: skip
+    for template, row, change in (
+        ("/v1/menu/categories/{id}", cat, {"name": "Tacos 2"}),
+        ("/v1/menu/modifier-groups/{id}", group, {"name": "Extras 2"}),
+        ("/v1/menu/items/{id}", item, {"name": "Taco 2"}),
+    ):
+        w.call("GET", template, 200, who, id=row["id"])
+        w.call(
+            "PATCH", template, 200, who, id=row["id"], body={**change, "version": row["version"]}
+        )
+    for template in ("/v1/menu/categories", "/v1/menu/modifier-groups", "/v1/menu/items"):
+        w.call("GET", template, 200, who)
+    # archive what the walk made, the item first (a category with an active item is refused)
+    for template, row in (
+        ("/v1/menu/items/{id}", item),
+        ("/v1/menu/modifier-groups/{id}", group),
+        ("/v1/menu/categories/{id}", cat),
+        ("/v1/floor/tables/{id}", table),
+        ("/v1/floor/areas/{id}", area),
+        ("/v1/stations/{id}", station),
+    ):
+        w.call("DELETE", template, 204, who, id=row["id"])
+    return UUID(loc["id"])
+
+
+def devices(w: Walk, who: dict[str, str], location: UUID) -> None:
+    """A tablet is paired by a code the owner makes, renamed, listed and revoked."""
+    code = w.call(
+        "POST", "/v1/devices/pairing-codes", 201, who,
+        body={"location_id": str(location), "device_name": "Caja TM-150"},
+    )  # fmt: skip
+    secret = code["code"]
+    w.call("POST", "/v1/devices/pairing-codes/lookup", 200, {}, body={"code": secret})
+    device = uuid4()
+    paired = w.call(
+        "POST", "/v1/devices/pair", 201, {},
+        body={
+            "code": secret, "device_id": str(device), "platform": "android",
+            "app_version": "1.0.0", "retry_secret": RETRY_SECRET,
+        },
+    )  # fmt: skip
+    assert paired["device"]["id"] == str(device)
+    w.call("GET", "/v1/devices", 200, who)
+    w.call("PATCH", "/v1/devices/{id}", 200, who, id=device, body={"name": "Caja 2"})
+    w.call("DELETE", "/v1/devices/{id}", 204, who, id=device)
+
+
+def pos(w: Walk, review: Review, qr: Pairing, who: dict[str, str]) -> None:
+    """The tablet's routes, the back office's reads of what it pushed, and the sales review."""
+    day = push_day(review.rig, qr)
+    tablet = auth(day.tokens[day.centro])
+    here = str(CENTRO)
+    snap = w.call("GET", "/v1/pos/snapshot", 200, tablet, params={"location_id": here})
+    w.call(
+        "GET", "/v1/pos/sync/pull", 200, tablet,
+        params={"location_id": here, "cursor": snap["cursor"]},
+    )  # fmt: skip
+    w.call(
+        "POST", "/v1/pos/sync/push", 200, tablet,
+        body=push_body(day.centro, CENTRO, sent=day.cash_in.created_at),
+    )  # fmt: skip
+    w.call("GET", "/v1/pos/shifts/{id}/report", 200, tablet, id=day.shift.id)
+
+    w.call("GET", "/v1/orders", 200, who)
+    w.call("GET", "/v1/orders/{id}", 200, who, id=day.a.id)
+    w.call("GET", "/v1/shifts", 200, who)
+    w.call("GET", "/v1/shifts/{id}", 200, who, id=day.shift.id)
+    w.call("GET", "/v1/shifts/{id}/stray-payments", 200, who, id=day.shift.id)
+
+    held, held_seq = review.held()
+    merged, merged_seq = review.merged_away()
+    w.call("GET", "/v1/sales/review", 200, who)
+    w.call(
+        "POST", "/v1/sales/review/{order_id}/clear", 200, who, order_id=held.id,
+        body={"change_seq": held_seq},
+    )  # fmt: skip
+    w.call(
+        "POST", "/v1/sales/review/{order_id}/acknowledge", 200, who, order_id=merged.id,
+        body={"change_seq": merged_seq},
+    )  # fmt: skip
+    w.call("GET", "/v1/sales/cutovers", 200, who)
+    w.call("GET", "/v1/sales/cutovers/{location_id}", 200, who, location_id=here)
+    w.call(
+        "PUT", "/v1/sales/cutovers/{location_id}", 200, who, location_id=here,
+        body={"cutover_date": "2026-10-12"},
+    )  # fmt: skip
+    w.call("GET", "/v1/health", 200, {})
+
+
+def refusals(w: Walk, who: dict[str, str]) -> None:
+    """The error body of a refusal is the contract's: no token, nothing there, a bad request."""
+    w.call("GET", "/v1/me", 401, {})
+    w.call("GET", "/v1/locations/{id}", 404, who, id=uuid4())
+    w.call("GET", "/v1/locations/{id}", 422, who, id="not-a-uuid")
+
+
+def test_the_real_api_answers_what_the_contract_says(
+    account: Account, seed: tuple[Review, Pairing, Walk], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert os.environ.get("MERMIA_DB_URL"), "the app reads the test's database"
+    review, qr, w = seed
+    who = account.bearer
+    location = catalog(w, who)
+    devices(w, who, location)
+    refusals(w, who)
+    pos(w, review, qr, review.bearer(OWNER))
+
+    left: list[Any] = w.uncovered(BUILT)
+    assert left == [], f"built routes the walk never called: {left}"
+    assert not (BUILT & NOT_BUILT)
