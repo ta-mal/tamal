@@ -69,6 +69,7 @@ def test_demo_dishes_give_the_mocks_numbers_and_a_dish_without_recipe_is_missing
             want.margin,
             want.over_target,
         ), item.name
+        assert got["margin_after_card_fee"] == want.margin_after_card_fee, item.name
         assert got["confidence"] in ("confirmed", "estimated")  # the engine's, not the mock's
         if got["over_target"]:
             exact = (
@@ -165,6 +166,11 @@ class Own:
             (json.dumps({"target_food_cost_pct": pct}), self.tenant),
         )
 
+    def settings(self, **kv: str) -> None:
+        self.i.m.qr.admin.execute(
+            "update public.tenant set settings = %s where id = %s", (json.dumps(kv), self.tenant)
+        )
+
     def get(self, url: str, user: UUID | None = None) -> Any:
         return self.i.call("GET", url, user or self.user)
 
@@ -207,6 +213,61 @@ def test_the_target_comes_from_the_tenants_setting(own: Own) -> None:
     exact = Decimal(400) * 100 / 28 * Decimal("1.16")
     assert after["suggested_price"] % 500 == 0 and after["suggested_price"] >= exact
     assert after["suggested_price"] - exact < 500
+
+
+def test_margin_after_card_fee_follows_only_the_card_fee_setting(own: Own) -> None:
+    def dish() -> dict[str, Any]:
+        items = own.get(f"{DISHES}?location_id={own.loc}").json()["items"]
+        found: dict[str, Any] = {d["name"]: d for d in items}["Plato"]
+        return found
+
+    own.settings(card_fee_pct="3.5")  # 1500 gross, net 1293, cost 400: fee 1500 x 3.5 % x 1.16 = 61
+    first = dish()
+    assert first["margin_after_card_fee"] == 1293 - 400 - 61
+    own.settings(card_fee_pct="0")
+    second = dish()
+    assert second["margin_after_card_fee"] == first["margin"] == 893
+    own.settings(card_fee_pct="10")
+    third = dish()
+    assert third["margin_after_card_fee"] == 1293 - 400 - 174
+    keep = (
+        "price",
+        "price_net",
+        "cost",
+        "margin",
+        "food_cost_pct",
+        "over_target",
+        "suggested_price",
+    )
+    assert all(first[k] == second[k] == third[k] for k in keep)
+
+
+def test_a_116_dish_at_16_percent_and_a_missing_cost(own: Own) -> None:
+    a = own.i.m.qr.admin
+    a.execute(
+        "update public.menu_item_price set price_gross = 11600 where menu_item_id = %s", (own.dish,)
+    )
+    a.execute(
+        "update public.ingredient_price set unit_price_net = 0.175 where ingredient_id = %s",
+        (own.ing,),
+    )
+    own.settings(card_fee_pct="3.5")
+    got = {d["name"]: d for d in own.get(f"{DISHES}?location_id={own.loc}").json()["items"]}[
+        "Plato"
+    ]
+    # net 10000, cost 200 x 0.175 = 35 pesos, fee 116 x 3.5 % x 1.16 = 4.71
+    assert (got["price"], got["price_net"], got["cost"]) == (11600, 10000, 3500)
+    assert got["margin_after_card_fee"] == 10000 - 3500 - 471 == 6029
+    a.execute(
+        "delete from public.recipe_line where recipe_id in"
+        " (select id from public.recipe where menu_item_id = %s)",
+        (own.dish,),
+    )
+    a.execute("delete from public.recipe where menu_item_id = %s", (own.dish,))
+    gone = {d["name"]: d for d in own.get(f"{DISHES}?location_id={own.loc}").json()["items"]}[
+        "Plato"
+    ]
+    assert (gone["cost"], gone["margin_after_card_fee"]) == (None, None)
 
 
 def test_an_uncategorized_dish_is_left_out_and_a_near_free_dish_has_no_pct(own: Own) -> None:
