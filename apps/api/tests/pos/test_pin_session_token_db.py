@@ -12,6 +12,7 @@ and tokens that ran out are not counted.
 """
 
 import datetime as dt
+import re
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -24,6 +25,7 @@ from push_rig import Rig
 from route_rig import auth
 from v1_rig import token
 
+from mermia_api.main import app
 from mermia_api.v1 import pin_tokens, pos_strangers
 from tamal_contracts.identity import Me, SessionKind
 from tamal_contracts.permissions import Role, pin_session_permissions
@@ -55,6 +57,22 @@ def test_me_says_pin_the_person_the_tablet_and_its_location_alone(pins: Pins) ->
     assert me.permissions == pin_session_permissions(Role.manager)
     assert not me.all_locations
     assert [loc.id for loc in me.locations] == [pins.rig.here]
+
+
+def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: Pins) -> None:
+    """Every built `GET` outside `/v1/pos/*` takes a PIN token: it reads (`200`), is refused by
+    permission (`403`), or finds nothing at a made-up id (`404`); never a `500` from a database
+    reader that wants an account (`app.api_caller`)."""
+    token = pins.staff_token(pins.session())
+    reads = sorted(
+        path
+        for path, ops in app.openapi()["paths"].items()
+        if "get" in ops and path.startswith("/v1/") and not path.startswith("/v1/pos/")
+    )
+    assert "/v1/settings" in reads and "/v1/orders" in reads
+    for path in reads:
+        answer = pins.api.get(re.sub(r"\{[^}]+\}", str(uuid4()), path), headers=auth(token))
+        assert answer.status_code in (200, 403, 404), (path, answer.status_code, answer.text)
 
 
 def test_a_pin_session_reads_the_back_office(pins: Pins) -> None:
