@@ -164,6 +164,8 @@ class ErrorCode(StrEnum):
     pairing_code_expired = "pairing_code_expired"
     pairing_code_used = "pairing_code_used"
     device_id_taken = "device_id_taken"  # the device id is already paired (elsewhere, or here)
+    # v0.28 (#305): a pairing QR is refused until the restaurant's settings are saved.
+    settings_not_saved = "settings_not_saved"
     # Held sales and the Tamal start date (contract 5.9). Which of the two 403s a server
     # answers, and to whom, follows ERMO's rule of 2026-12-08 (`ownerdate`, pos-sync.md).
     role_not_allowed = "role_not_allowed"  # the role may not do this at this location
