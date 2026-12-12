@@ -74,14 +74,26 @@ def test_otherwise_it_is_uvicorns_address(forwarded: list[str], cf: list[str]) -
     assert caller_address.resolve("192.0.2.1", forwarded, cf) == "192.0.2.1"
 
 
-def test_cloudflare_without_its_header_is_logged_once(caplog: pytest.LogCaptureFixture) -> None:
+def test_each_line_of_forwarded_for_counts_as_the_hops_wrote_it() -> None:
+    """A proxy may add its own `X-Forwarded-For` line instead of appending: read as one list."""
+    forwarded = [f"6.6.6.6, {WORKER}", EDGE, BALANCER]
+    assert caller_address.resolve("6.6.6.6", forwarded, [WORKER]) == WORKER
+
+
+def test_a_fallback_behind_cloudflare_is_logged_once_per_reason(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     caller_address._warned.clear()
     with caplog.at_level(logging.WARNING, logger=caller_address.__name__):
         for _ in range(3):
             caller_address.resolve(CLIENT, _forwarded(CLIENT, EDGE, BALANCER), [])
+            caller_address.resolve(CLIENT, _forwarded(CLIENT, EDGE, BALANCER), [CLIENT, CLIENT])
+            caller_address.resolve(CLIENT, _forwarded(CLIENT, "[2001:db8::1]:443", BALANCER), [])
     assert [r.message.split(":")[0] for r in caplog.records] == [
-        "caller_address.no_cloudflare_header"
+        "caller_address.no_cloudflare_header",
+        "caller_address.unreadable_forwarded_for",
     ]
+    assert CLIENT not in caplog.text, "never the address itself"
 
 
 def test_the_cloudflare_ranges_are_render_yamls() -> None:
@@ -91,10 +103,10 @@ def test_the_cloudflare_ranges_are_render_yamls() -> None:
     assert trusted - hops == {str(n) for n in caller_address.CLOUDFLARE}
 
 
-def _request(forwarded: str, cf: str) -> Request:
+def _request(forwarded: str, cf: str, client: str = "6.6.6.6") -> Request:
     scope: dict[str, Any] = {
         "type": "http",
-        "client": ("6.6.6.6", 0),  # what uvicorn set: the entry the Worker forged
+        "client": (client, 0),  # what uvicorn set (by default the entry a Worker forged)
         "headers": [(b"x-forwarded-for", forwarded.encode()), (b"cf-connecting-ip", cf.encode())],
     }
     return Request(scope)
@@ -103,7 +115,20 @@ def _request(forwarded: str, cf: str) -> Request:
 def test_pairing_counts_a_worker_under_cloudflares_workers_address() -> None:
     keys = ServerSecrets({1: secrets.token_bytes(32)})
     request = _request(f"6.6.6.6, {WORKER}, {EDGE}, {BALANCER}", WORKER)
-    assert devices._address(request, keys) == keys.pairing_address(WORKER)
+    assert devices._address(request, keys) == keys.pairing_address("2a06:98c0:3600::/64")
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [("2001:db8:1:2::1", "2001:db8:1:2:ffff::9"), ("::ffff:203.0.113.7", "203.0.113.7")],
+)
+def test_pairing_counts_an_ipv6_caller_per_64(one: str, other: str) -> None:
+    """One subscriber's /64 is one wrong-code budget, as for unknown tokens; an IPv4-mapped
+    address is its IPv4 one."""
+    keys = ServerSecrets({1: secrets.token_bytes(32)})
+    first = _request(f"{one}, {EDGE}, {BALANCER}", one, client=one)
+    second = _request(f"{other}, {EDGE}, {BALANCER}", other, client=other)
+    assert devices._address(first, keys) == devices._address(second, keys)
 
 
 def _no_device(_conn: object, _token: str) -> Any:

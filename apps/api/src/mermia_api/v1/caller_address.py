@@ -21,9 +21,13 @@ here instead, from what only the hops wrote:
   count.
 - **Otherwise uvicorn's.** No hop (a local run, a test), a hop outside Cloudflare (on Render,
   uvicorn's answer is that hop), an entry that is no address, or no single valid
-  `CF-Connecting-IP`: `request.client.host`, as before #583. The last case is logged once per
-  process (`caller_address.no_cloudflare_header`): it means Render no longer passes Cloudflare's
-  header on, and a Worker could choose its address again.
+  `CF-Connecting-IP`: `request.client.host`, as before #583. The last two are logged once per
+  process (`caller_address.unreadable_forwarded_for`, `caller_address.no_cloudflare_header`):
+  they mean the hops no longer write what this reads (Render no longer passes Cloudflare's
+  header on, say), and a Worker could choose its address again.
+- **Not covered.** A caller that reaches Render's load balancer from a Cloudflare address without
+  going through Cloudflare's proxy (a Worker's raw TCP socket, if Render's ingress takes one)
+  could write `CF-Connecting-IP` itself. Staging check on #583.
 
 Reading `X-Forwarded-For` here is right only behind Render's proxy, which writes the entries at
 its right end; `scripts/tests/test_deploy_config.py` keeps `--proxy-headers` on every service.
@@ -75,7 +79,19 @@ CLOUDFLARE: tuple[Network, ...] = tuple(
     )
 )
 
-_warned = threading.Event()
+_warned: set[str] = set()
+_warned_lock = threading.Lock()
+
+
+def _fallback(client_host: str, reason: str, what: str) -> str:
+    """uvicorn's address, which a caller from Cloudflare's ranges can choose: logged once per
+    process and reason (never the addresses), so on-call sees the read stopped working."""
+    with _warned_lock:
+        first = reason not in _warned
+        _warned.add(reason)
+    if first:
+        log.warning("caller_address.%s: %s; counting by uvicorn's address (#583)", reason, what)
+    return client_host
 
 
 def _address(text: str) -> Address | None:
@@ -92,11 +108,13 @@ def _within(ip: Address, networks: tuple[Network, ...]) -> bool:
 def resolve(client_host: str, forwarded_for: list[str], cf_connecting_ip: list[str]) -> str:
     """The counted address, from uvicorn's `client_host` and the raw header values (every
     `X-Forwarded-For` line, every `CF-Connecting-IP` line)."""
+    if not forwarded_for:
+        return client_host  # no proxy in front: a local run, a test
     hop: Address | None = None
     for entry in reversed(",".join(forwarded_for).split(",")):
         ip = _address(entry)
-        if ip is None:
-            return client_host  # not an address where a hop writes one: nothing to read
+        if ip is None:  # not an address where a hop writes one: nothing to read
+            return _fallback(client_host, "unreadable_forwarded_for", "an entry is no address")
         if not _within(ip, RENDER_HOPS):
             hop = ip
             break
@@ -104,13 +122,11 @@ def resolve(client_host: str, forwarded_for: list[str], cf_connecting_ip: list[s
         return client_host
     caller = _address(cf_connecting_ip[0]) if len(cf_connecting_ip) == 1 else None
     if caller is None:
-        if not _warned.is_set():
-            _warned.set()
-            log.warning(
-                "caller_address.no_cloudflare_header: a request came through Cloudflare without "
-                "one CF-Connecting-IP; counting by X-Forwarded-For as uvicorn reads it (#583)"
-            )
-        return client_host
+        return _fallback(
+            client_host,
+            "no_cloudflare_header",
+            "a request came through Cloudflare without one valid CF-Connecting-IP",
+        )
     return str(caller)
 
 

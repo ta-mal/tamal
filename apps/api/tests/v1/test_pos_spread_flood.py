@@ -136,14 +136,20 @@ def _flood(rig: Rig, n: int) -> tuple[list[threading.Thread], list[int]]:
 def test_a_flood_from_many_addresses_leaves_known_tablets_selling(rig: Rig, clock: Clock) -> None:
     tablet = rig.pair()
     assert push("198.51.100.20", tablet).status_code == 200  # seen once: known to this process
-    before_restart = rig.pair()  # paired, but this process never saw it
     threads, answers = _flood(rig, CAP)
 
     for _ in range(5):
         answer = push("198.51.100.20", tablet)
         assert answer.status_code == 200, answer.text
+    # Paired after the flood's refusals loaded every hash: only the database knows it
+    before_restart = rig.pair()
+    loads = rig.loads
+    waited = push("198.51.100.21", before_restart)
+    assert waited.status_code == 503, "no load due yet: its one short wait"
+    assert waited.headers["Retry-After"] == str(pos_strangers.RELOAD_S)
     clock.t += pos_strangers.RELOAD_S  # the next load is due: it finds the tablet in the database
     assert push("198.51.100.21", before_restart).status_code == 200
+    assert rig.loads == loads + 1
     stranger = push("192.0.2.99", _token())
     assert stranger.status_code == 503, stranger.text
     assert stranger.headers["Retry-After"] == str(pos_device.RETRY_AFTER)
