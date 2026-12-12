@@ -17,7 +17,8 @@ import { Shell, Spinner } from './ui/Shell';
 
 type View =
   | { k: 'loading' }
-  | { k: 'welcome'; unpaired: UnpairedReason | null }
+  /** `badLink`: opened from a `/p` link whose code is not a Tamal pairing code. */
+  | { k: 'welcome'; unpaired: UnpairedReason | null; badLink?: boolean }
   | { k: 'scan' }
   | { k: 'pair'; code: string }
   | { k: 'device' };
@@ -32,6 +33,8 @@ const tablet = new Tablet(new IndexedDbKeyValue());
  * token is then taken out of the address bar and the history.
  */
 const START_CODE = codeFromLocation(window.location.pathname, window.location.hash);
+/** A `/p` link with a damaged or cut code: say so instead of the plain welcome. */
+const START_BAD_LINK = window.location.pathname === '/p' && START_CODE === null;
 if (window.location.pathname === '/p') window.history.replaceState(null, '', '/');
 
 /** The tablet: paired or not, locked or with someone in. */
@@ -85,11 +88,17 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       if (known !== null) {
         setDevice(known);
         setStaff((await tablet.loadStaff())?.staff ?? null);
+        // A QR opened on a tablet that is already paired: say why nothing changes.
+        if (code !== null) setNotice(S.lock.alreadyPaired(known.paired.location.name));
         setView({ k: 'device' });
       } else if (code !== null) {
         setView({ k: 'pair', code });
       } else {
-        setView({ k: 'welcome', unpaired: await tablet.unpairedReason() });
+        setView({
+          k: 'welcome',
+          unpaired: await tablet.unpairedReason(),
+          badLink: START_BAD_LINK,
+        });
       }
     })();
   }, []);
@@ -148,6 +157,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       return (
         <WelcomeScreen
           unpaired={view.unpaired}
+          badLink={view.badLink === true}
           onScan={() => {
             setView({ k: 'scan' });
           }}

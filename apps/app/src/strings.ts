@@ -3,7 +3,7 @@ import type { Role } from '@tamal/api-client';
 
 export const ROLE_ES: Record<Role, string> = {
   owner: 'Dueño',
-  admin: 'Administración',
+  admin: 'Admin',
   manager: 'Gerente',
   cashier: 'Caja',
   waiter: 'Mesero',
@@ -11,87 +11,109 @@ export const ROLE_ES: Record<Role, string> = {
   support: 'Soporte',
 };
 
+/** A wait or a countdown in words: "45 segundos", "4:59 min". Never shows 0 while waiting. */
 export function clock(ms: number): string {
   const s = Math.ceil(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (s < 60) return s === 1 ? '1 segundo' : `${s} segundos`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min`;
 }
 
 export const S = {
   welcome: {
     title: 'Esta tablet todavía no está vinculada',
-    body: 'Pide al gerente que abra Tamal en su teléfono y te muestre el código QR de vinculación.',
+    body: 'Pide al gerente que abra Tamal en su teléfono y te muestre el QR para vincularla.',
     scan: 'Escanear el QR',
-    manager: 'Soy gerente: crear un QR',
+    manager: 'Entrar como gerente',
   },
   scan: {
     title: 'Escanea el QR del gerente',
-    hint: 'Apunta la cámara al código en el teléfono del gerente.',
+    hint: 'Apunta la cámara al QR en el teléfono del gerente.',
     starting: 'Abriendo la cámara…',
     denied:
-      'No pudimos usar la cámara. Permite el acceso a la cámara en el navegador e intenta de nuevo.',
+      'La cámara está bloqueada. Permite el acceso a la cámara en los ajustes de esta tablet y toca “Intentar de nuevo”.',
     noCamera:
-      'No encontramos una cámara. También puedes abrir el QR con la app de cámara de esta tablet.',
+      'Esta tablet no tiene cámara disponible. Abre la app de cámara de la tablet y escanea el QR desde ahí.',
     notTamal: 'Ese código no es de Tamal. Escanea el QR del teléfono del gerente.',
     retry: 'Intentar de nuevo',
     cancel: 'Cancelar',
   },
   confirm: {
-    looking: 'Revisando el código…',
-    title: 'Vincular esta tablet',
+    looking: 'Revisando el QR…',
+    label: 'Vincular esta tablet a',
     place: (tenant: string, location: string) => `${tenant}, ${location}`,
-    expires: (time: string) => `El código vence a las ${time}.`,
+    expires: (minutes: number) =>
+      minutes <= 1
+        ? 'Este QR vence en menos de un minuto.'
+        : `Este QR vence en ${minutes} minutos.`,
     pair: 'Vincular',
     cancel: 'Cancelar',
   },
   pairing: {
     pairing: 'Vinculando…',
-    downloading: 'Descargando al personal de la sucursal…',
-    busy: (s: number) => `El servidor está ocupado. Lo intentamos de nuevo en ${s} s.`,
+    downloading: 'Cargando al equipo de la sucursal…',
+    /** While waiting as the server asked (429 too many tries, or 503 busy). */
+    busy: (s: number) =>
+      s === 1
+        ? 'Espera un momento. Reintentamos en 1 segundo.'
+        : `Espera un momento. Reintentamos en ${s} segundos.`,
     again: 'Intentar de nuevo',
     otherQr: 'Escanear otro QR',
-    offline: 'No hay conexión con el servidor. Revisa el internet de la tablet.',
+    offline: 'No hay internet. Revisa la conexión de la tablet e intenta de nuevo.',
+    /** Headlines of the screens a pairing can end on, by what went wrong. */
+    titles: {
+      used: 'Este QR ya se usó',
+      expired: 'Este QR ya venció',
+      invalid: 'Este QR no sirve',
+      offline: 'Sin internet',
+      tooMany: 'Demasiados intentos',
+      busy: 'Tamal está muy ocupado',
+      other: 'No se pudo vincular',
+    },
   },
   lock: {
     who: '¿Quién eres?',
+    pick: 'Toca tu nombre para escribir tu PIN.',
     nobody:
-      'Nadie tiene PIN en esta sucursal todavía. El gerente puede asignarlos desde su cuenta, en Personal.',
+      'Nadie tiene PIN en esta sucursal todavía. Pide al gerente que los cree desde su cuenta.',
     hello: (name: string) => `Hola, ${name}. Escribe tu PIN.`,
     wrong: (left: number) =>
       left === 1
         ? 'PIN incorrecto. Te queda 1 intento.'
         : `PIN incorrecto. Te quedan ${left} intentos.`,
-    wait: (t: string) => `Demasiados intentos. Espera ${t} para volver a intentar.`,
+    waitTitle: 'Demasiados intentos',
+    wait: (name: string) => `${name} puede intentar de nuevo en`,
     erase: 'Borrar',
     other: 'Cambiar de persona',
-    idle: 'Se bloqueó por inactividad.',
-    offline: 'Sin internet: puedes entrar igual.',
+    idle: 'La tablet se bloqueó porque nadie la usó. Escribe tu PIN para seguir.',
+    alreadyPaired: (location: string) =>
+      `Esta tablet ya está vinculada a ${location}. Para cambiarla de lugar, un gerente debe desvincularla primero.`,
+    offline: 'Sin internet: puedes entrar con tu PIN.',
     checking: 'Revisando…',
-    cantCheck: 'Este PIN no se puede revisar en esta tablet. Pide al gerente que lo cambie.',
-    enter: 'Entrar',
+    cantCheck: 'Esta tablet no puede revisar tu PIN. Pide al gerente que lo cambie.',
   },
   home: {
     hello: (name: string) => `Hola, ${name}`,
     where: (role: string, location: string) => `${role} en ${location}`,
-    next: 'Aquí abrirá la venta. Por ahora puedes bloquear la tablet para el siguiente turno.',
-    online: 'Conectada con la oficina',
+    next: 'Todavía no se pueden abrir ventas desde aquí. Por ahora, bloquea la tablet al terminar tu turno.',
+    online: 'Con internet',
     offline: 'Sin internet: la tablet sigue funcionando.',
     lock: 'Bloquear',
   },
   unpaired: {
     revoked: 'Un gerente desvinculó esta tablet',
     unknown: 'Esta tablet ya no está vinculada',
-    body: 'Ya no puede sincronizar. Para usarla otra vez, vincúlala con un QR nuevo.',
+    body: 'Esta tablet ya no está conectada con el restaurante. Para usarla otra vez, vincúlala con un QR nuevo.',
     again: 'Vincular de nuevo',
   },
-  tablet: (name: string, prefix: string) => `${name} (folio ${prefix})`,
   manager: {
     signInTitle: 'Entra con tu cuenta',
     email: 'Correo',
     password: 'Contraseña',
     signIn: 'Entrar',
     badLogin: 'Correo o contraseña incorrectos.',
-    demoTitle: 'Entrar al servidor de prueba',
-    demoAs: (role: string) => `Entrar como ${role.toLowerCase()}`,
+    demoTitle: 'Entrar en modo de prueba',
+    demoManager: 'Probar como gerente',
+    demoOwner: 'Probar como dueño',
     signOut: 'Salir',
     pairTitle: 'Vincular una tablet',
     location: 'Sucursal',
@@ -100,11 +122,13 @@ export const S = {
     nameHint: 'Así la verás en la lista de tablets.',
     nameMissing: 'Escribe un nombre para la tablet.',
     create: 'Crear QR',
-    scanThis: (name: string) => `Escanea este código con la tablet “${name}”.`,
-    expiresIn: (t: string) => `Vence en ${t}`,
-    expired: 'Este código ya venció.',
-    newCode: 'Nuevo código',
-    done: 'Listo',
+    scanThis: (name: string) => `Escanea este QR con la tablet “${name}”.`,
+    expiresIn: 'Vence en',
+    expired: 'Este QR ya venció. Toca “Nuevo QR”.',
+    newCode: 'Nuevo QR',
+    done: 'Cerrar',
+    settingsTitle: 'Faltan los ajustes del restaurante',
+    retry: 'Intentar de nuevo',
     forbidden: 'Tu cuenta no puede vincular tablets. Pídeselo al dueño.',
     back: 'Volver',
   },

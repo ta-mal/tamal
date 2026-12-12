@@ -106,7 +106,7 @@ export function ScanScreen({ onCode, onCancel }: Props) {
         <h1 id="scan-title" className="title">
           {S.scan.title}
         </h1>
-        <div className="viewfinder" data-live={live && !blocked}>
+        <div className="viewfinder" data-live={live && !blocked} hidden={blocked}>
           <video ref={video} muted playsInline aria-hidden="true" />
           <span className="viewfinder-frame" aria-hidden="true" />
           {!live && !blocked && <p className="viewfinder-note">{S.scan.starting}</p>}

@@ -29,19 +29,25 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => void }) {
         <h1 id="signin-title" className="title">
           {S.manager.demoTitle}
         </h1>
-        <div className="row">
-          {(['manager', 'owner'] as const).map((role) => (
-            <button
-              key={role}
-              type="button"
-              className="btn btn-primary btn-pos"
-              onClick={() => {
-                onSignedIn(demoAccount(role));
-              }}
-            >
-              {S.manager.demoAs(role === 'manager' ? 'Gerente' : 'Dueño')}
-            </button>
-          ))}
+        <div className="stack-actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-pos"
+            onClick={() => {
+              onSignedIn(demoAccount('manager'));
+            }}
+          >
+            {S.manager.demoManager}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-pos"
+            onClick={() => {
+              onSignedIn(demoAccount('owner'));
+            }}
+          >
+            {S.manager.demoOwner}
+          </button>
         </div>
       </section>
     );

@@ -19,6 +19,8 @@ interface Props {
   onEnter: (person: PosStaff, session: PinSession) => void;
 }
 
+const ignore = () => undefined;
+
 /** "Who are you", then that person's PIN, checked on the tablet with no network. */
 export function LockScreen({
   paired,
@@ -38,6 +40,12 @@ export function LockScreen({
   const [tries, setTries] = useState<Tries>(NO_TRIES);
   const [now, setNow] = useState(Date.now());
   const digits = useRef<number[]>([]);
+  const pad = useRef<HTMLElement>(null);
+
+  // One column or a zoomed screen: bring the pad into view when a person is picked.
+  useEffect(() => {
+    if (who !== null) pad.current?.scrollIntoView({ block: 'nearest' });
+  }, [who]);
 
   const wait = waitLeft(tries, now);
   useEffect(() => {
@@ -109,10 +117,8 @@ export function LockScreen({
   }, []);
 
   return (
-    <Shell
-      context={{ strong: paired.location.name, rest: S.tablet(paired.name, paired.folioPrefix) }}
-    >
-      <div className="lock">
+    <Shell context={{ strong: paired.location.name, rest: paired.name }}>
+      <div className="lock" data-picked={who !== null}>
         <section className="lock-people" aria-labelledby="who-title">
           <div className="lock-head">
             <h1 id="who-title" className="title">
@@ -152,22 +158,21 @@ export function LockScreen({
             </ul>
           )}
         </section>
-        {who?.pin != null && (
-          <section className="lock-pad card" aria-labelledby="pin-title">
+        {who?.pin != null ? (
+          <section ref={pad} className="lock-pad card" aria-labelledby="pin-title">
             <h2 id="pin-title" className="pin-title">
-              {S.lock.hello(who.display_name)}
+              {wait > 0 ? S.lock.waitTitle : S.lock.hello(who.display_name)}
             </h2>
             <PinPad
               length={who.pin.digits}
               typed={typed}
               disabled={checking || wait > 0}
               shake={shake}
+              message={checking ? S.lock.checking : message}
+              wait={wait > 0 ? { caption: S.lock.wait(who.display_name), time: clock(wait) } : null}
               onDigit={onDigit}
               onErase={onErase}
             />
-            <p className="pin-message" role="alert">
-              {checking ? S.lock.checking : wait > 0 ? S.lock.wait(clock(wait)) : (message ?? '')}
-            </p>
             <button
               type="button"
               className="btn btn-ghost"
@@ -178,6 +183,22 @@ export function LockScreen({
               {S.lock.other}
             </button>
           </section>
+        ) : (
+          people.length > 0 && (
+            <section className="lock-pad lock-pad-resting card" aria-hidden="true">
+              <p className="pin-title">{S.lock.pick}</p>
+              <PinPad
+                length={4}
+                typed={0}
+                disabled
+                shake={false}
+                message={null}
+                wait={null}
+                onDigit={ignore}
+                onErase={ignore}
+              />
+            </section>
+          )
         )}
       </div>
     </Shell>

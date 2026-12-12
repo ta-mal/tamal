@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useEffect, useState } from 'react';
+import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { type ApiClient, isApiError, type LocationRef, type PairingCode } from '@tamal/api-client';
 import { clock, S } from '../strings';
 import { Spinner } from '../ui/Shell';
@@ -33,9 +33,15 @@ export function PairTablet({ api, locations }: Props) {
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState(false);
   const [code, setCode] = useState<PairingCode | null>(null);
-  const [problem, setProblem] = useState<{ text: string; warn: boolean } | null>(null);
+  const [problem, setProblem] = useState<{ text: string; settings: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const left = useLeft(code?.expires_at ?? null);
+  const qrTitle = useRef<HTMLHeadingElement>(null);
+
+  // The button that made the QR is gone: keyboard and screen reader users land on the QR.
+  useEffect(() => {
+    if (code !== null) qrTitle.current?.focus();
+  }, [code]);
 
   async function create() {
     if (name.trim() === '') {
@@ -52,11 +58,14 @@ export function PairTablet({ api, locations }: Props) {
       );
     } catch (error) {
       if (isApiError(error) && error.code === 'settings_not_saved') {
-        setProblem({ text: error.messageEs, warn: true });
+        setProblem({ text: error.messageEs, settings: true });
       } else if (isApiError(error) && error.status === 403) {
-        setProblem({ text: S.manager.forbidden, warn: false });
+        setProblem({ text: S.manager.forbidden, settings: false });
       } else {
-        setProblem({ text: isApiError(error) ? error.messageEs : S.pairing.offline, warn: false });
+        setProblem({
+          text: isApiError(error) && !error.unreachable ? error.messageEs : S.pairing.offline,
+          settings: false,
+        });
       }
     } finally {
       setBusy(false);
@@ -72,16 +81,22 @@ export function PairTablet({ api, locations }: Props) {
     const expired = left === 0;
     return (
       <section className="card stack pair-qr" aria-labelledby="qr-title">
-        <h1 id="qr-title" className="title">
+        <h1 id="qr-title" className="title" tabIndex={-1} ref={qrTitle}>
           {S.manager.pairTitle}
         </h1>
-        <p>{S.manager.scanThis(name.trim())}</p>
+        {!expired && <p>{S.manager.scanThis(name.trim())}</p>}
         <div className="qr-frame" data-expired={expired}>
           <Qr text={code.qr_text} label={S.manager.scanThis(name.trim())} />
         </div>
-        <p className={expired ? 'notice' : 'countdown mono'} role="timer" aria-live="off">
-          {expired ? S.manager.expired : S.manager.expiresIn(clock(left))}
-        </p>
+        {expired ? (
+          <p className="notice" role="status">
+            {S.manager.expired}
+          </p>
+        ) : (
+          <p className="countdown" role="timer" aria-live="off">
+            {S.manager.expiresIn} <strong className="mono">{clock(left)}</strong>
+          </p>
+        )}
         <div className="row">
           <button
             type="button"
@@ -89,6 +104,7 @@ export function PairTablet({ api, locations }: Props) {
             disabled={busy}
             onClick={() => void create()}
           >
+            {/* TODO: #624 a new QR should cancel this one (today both stay live). */}
             {busy && <Spinner />}
             {S.manager.newCode}
           </button>
@@ -103,6 +119,30 @@ export function PairTablet({ api, locations }: Props) {
             {S.manager.done}
           </button>
         </div>
+      </section>
+    );
+  }
+
+  if (problem?.settings === true) {
+    // The way out is the restaurant settings, which have no screen in the app yet.
+    // TODO: #621 link "Ir a ajustes" here once the settings screen exists.
+    return (
+      <section className="card stack narrow" aria-labelledby="settings-title">
+        <h1 id="settings-title" className="title">
+          {S.manager.settingsTitle}
+        </h1>
+        <p className="notice" role="alert">
+          {problem.text}
+        </p>
+        <button
+          type="button"
+          className="btn btn-outline btn-pos"
+          disabled={busy}
+          onClick={() => void create()}
+        >
+          {busy && <Spinner />}
+          {S.manager.retry}
+        </button>
       </section>
     );
   }
@@ -149,7 +189,7 @@ export function PairTablet({ api, locations }: Props) {
         </span>
       </div>
       {problem !== null && (
-        <p className={problem.warn ? 'notice' : 'notice notice-error'} role="alert">
+        <p className="notice notice-error" role="alert">
           {problem.text}
         </p>
       )}

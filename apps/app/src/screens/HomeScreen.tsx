@@ -55,9 +55,7 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
   }, [api, tokens, onLock, onDeviceError]);
 
   return (
-    <Shell
-      context={{ strong: paired.location.name, rest: S.tablet(paired.name, paired.folioPrefix) }}
-    >
+    <Shell context={{ strong: paired.location.name, rest: paired.name }}>
       <section className="home stack" aria-labelledby="home-title">
         <h1 id="home-title" className="display">
           {S.home.hello(person.display_name)}

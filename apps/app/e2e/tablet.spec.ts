@@ -15,8 +15,12 @@ test.describe('pairing a tablet (contract 5.8)', () => {
   });
 
   test('an expired or used QR says so and offers another scan', async ({ page }) => {
-    for (const code of [DEMO.expired, DEMO.used]) {
+    for (const [code, title] of [
+      [DEMO.expired, 'Este QR ya venció'],
+      [DEMO.used, 'Este QR ya se usó'],
+    ] as const) {
       await page.goto(`/p#${code}`);
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
       await expect(page.getByRole('alert')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Escanear otro QR' })).toBeVisible();
     }
@@ -46,7 +50,7 @@ test.describe('pairing a tablet (contract 5.8)', () => {
     await page.goto(`/p#${DEMO.pairs}`);
     await page.getByRole('button', { name: 'Vincular', exact: true }).click();
     await expect(
-      page.getByText(/El servidor está ocupado\. Lo intentamos de nuevo en \d s\./),
+      page.getByText(/Espera un momento\. Reintentamos en \d segundos?\./),
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible({
       timeout: 15_000,
@@ -62,19 +66,32 @@ test.describe('pairing a tablet (contract 5.8)', () => {
     });
     await page.goto(`/p#${DEMO.taken}`);
     await page.getByRole('button', { name: 'Vincular', exact: true }).click();
-    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No se pudo vincular' })).toBeVisible();
     expect(new Set(sent).size).toBe(sent.length);
     expect(sent.length).toBeGreaterThan(1);
+  });
+
+  test('a damaged pairing link says the QR does not work', async ({ page }) => {
+    await page.goto('/p#tamal_pair_cut-short');
+    await expect(page.getByRole('heading', { name: 'Este QR no sirve' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Escanear otro QR' })).toBeVisible();
+    expect(page.url()).not.toContain('tamal_pair_');
+  });
+
+  test('a QR opened on a tablet already paired says why nothing changes', async ({ page }) => {
+    await pairByLink(page);
+    await page.goto(`/p#${DEMO.pairs}`);
+    await expect(page.getByText(/^Esta tablet ya está vinculada a Centro\./)).toBeVisible();
+    await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
   });
 
   test('scans the QR with the camera', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Chromium plays a fake camera file');
     await page.goto('/');
     await page.getByRole('button', { name: 'Escanear el QR' }).click();
-    await expect(page.getByRole('heading', { name: 'Vincular esta tablet' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Taquería El Güero, Centro' })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText('Taquería El Güero, Centro')).toBeVisible();
   });
 });
 
@@ -83,7 +100,7 @@ test.describe('the PIN (contract 5.7)', () => {
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
     await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
-    await expect(page.getByText('Conectada con la oficina')).toBeVisible();
+    await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Bloquear' }).click();
     await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
   });
@@ -93,12 +110,15 @@ test.describe('the PIN (contract 5.7)', () => {
     await enter(page, 'Ana', '0000');
     await expect(page.getByText('PIN incorrecto. Te quedan 4 intentos.')).toBeVisible();
     for (let i = 0; i < 4; i += 1) await typePin(page, '0000');
-    await expect(page.getByText(/Demasiados intentos\. Espera [01]:\d\d/)).toBeVisible();
-    await expect(page.locator('.pin-key').first()).toBeDisabled();
+    await expect(page.getByRole('heading', { name: 'Demasiados intentos' })).toBeVisible();
+    await expect(page.getByRole('timer')).toHaveText(
+      /^Ana puede intentar de nuevo en(1:00 min|\d{1,2} segundos)$/,
+    );
+    await expect(page.locator('.lock-pad:not(.lock-pad-resting) .pin-key').first()).toBeDisabled();
     // The wait survives a restart of the app.
     await page.reload();
     await page.getByRole('button', { name: /^Ana / }).click();
-    await expect(page.getByText(/Demasiados intentos/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Demasiados intentos' })).toBeVisible();
     await enter(page, 'Beto', '2222');
     await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
   });
@@ -107,7 +127,7 @@ test.describe('the PIN (contract 5.7)', () => {
     await pairByLink(page);
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
-    await expect(page.getByText('Sin internet: puedes entrar igual.')).toBeVisible();
+    await expect(page.getByText('Sin internet: puedes entrar con tu PIN.')).toBeVisible();
     await enter(page, 'Beto', '2222');
     await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
     await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toBeVisible();
@@ -127,13 +147,15 @@ test.describe('the PIN (contract 5.7)', () => {
     await page.clock.install();
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
-    await expect(page.getByText('Conectada con la oficina')).toBeVisible();
+    await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
     // No request in flight while the fake clock jumps (its 15 s request timeout would fire).
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     for (let s = 0; s < 170; s += 10) await page.clock.runFor(10_000);
     await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
     for (let s = 0; s < 20; s += 10) await page.clock.runFor(10_000);
-    await expect(page.getByText('Se bloqueó por inactividad.')).toBeVisible();
+    await expect(
+      page.getByText('La tablet se bloqueó porque nadie la usó. Escribe tu PIN para seguir.'),
+    ).toBeVisible();
   });
 });
 

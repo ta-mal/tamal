@@ -22,6 +22,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   function signOut() {
     saveAccount(null);
     setAccount(null);
+    setState({ k: 'loading' });
   }
 
   useEffect(() => {
@@ -57,7 +58,9 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     };
   }, [account, api]);
 
-  const who = state.k === 'ready' || state.k === 'forbidden' ? state.me : null;
+  // Signed out: the bar names nobody, even before the state catches up.
+  const who =
+    account !== null && (state.k === 'ready' || state.k === 'forbidden') ? state.me : null;
   return (
     <Shell
       center={account === null || state.k !== 'ready'}

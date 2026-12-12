@@ -1,7 +1,20 @@
-/* ---- welcome: a finder pattern drawn as wall tiles ------------------------------------- */
+/* ---- status screens (not paired, un-paired, pairing failed): a finder pattern as tiles ---- */
 
-.welcome {
+.status {
   width: min(560px, 100%);
+}
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* Two actions stacked full width: one primary, one outline. */
+.stack-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .qr-tiles {
@@ -22,6 +35,9 @@
 }
 .qr-tiles i.on:nth-child(25) {
   background: var(--warning);
+}
+.qr-tiles-error i.on:nth-child(25) {
+  background: var(--destructive);
 }
 
 /* ---- scanning ----------------------------------------------------------------------------- */
@@ -61,10 +77,13 @@
 
 /* ---- pairing ------------------------------------------------------------------------------ */
 
+.label {
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-weight: 500;
+}
 .place {
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-size: 28px;
 }
 
 .progress {
@@ -147,9 +166,13 @@
 }
 .person-role {
   color: var(--muted-foreground);
-  font-size: 14px;
+  font-size: 15px;
 }
-/* The One Lifted Rule: only the person typing their PIN rises. */
+/* The One Lifted Rule: only the person typing their PIN rises; the rest flatten. */
+.lock[data-picked='true'] .person:not([aria-pressed='true']) {
+  background: var(--muted);
+  box-shadow: none;
+}
 .person[aria-pressed='true'] {
   background: var(--primary);
   border-color: var(--primary);
@@ -175,12 +198,40 @@
   font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  text-align: center;
+}
+.lock-pad-resting .pin-title {
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.lock-pad-resting .pinpad {
+  opacity: 0.55;
 }
 .pin-message {
   min-height: 1.5em;
-  font-size: 15px;
-  font-weight: 500;
+  margin-top: -8px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
   color: var(--destructive);
+}
+.pin-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.pin-wait strong {
+  color: var(--destructive);
+  font-size: 42px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.pinpad[data-waiting='true'] .pin-keys {
+  opacity: 0.35;
 }
 
 /* ---- the PIN pad: ten glazed tiles -------------------------------------------------------- */
@@ -194,13 +245,13 @@
 .pin-dots {
   display: flex;
   justify-content: center;
-  gap: 14px;
-  min-height: 18px;
+  gap: 18px;
+  min-height: 22px;
 }
 .pin-dots i {
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
   border: 2px solid var(--input);
   background: var(--card);
 }
@@ -208,8 +259,13 @@
   border-color: var(--primary);
   background: var(--primary);
 }
-.shake {
+/* A wrong PIN: the dots turn wine and shake, where the eye already is. */
+.pin-dots.wrong {
   animation: shake 320ms var(--ease-out);
+}
+.pin-dots.wrong i {
+  border-color: var(--destructive);
+  background: var(--destructive-soft);
 }
 @keyframes shake {
   20%,
@@ -284,11 +340,8 @@
 }
 .qr-frame {
   width: min(300px, 100%);
-  padding: 10px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
+  padding: 4px;
   background: #fff;
-  box-shadow: var(--shadow-card);
 }
 .qr-frame[data-expired='true'] {
   opacity: 0.25;
@@ -299,7 +352,12 @@
   height: auto;
 }
 .countdown {
-  font-size: 20px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+.countdown strong {
+  color: var(--foreground);
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.03em;
 }
@@ -309,6 +367,10 @@
 @media (max-width: 820px) {
   .lock {
     grid-template-columns: 1fr;
+  }
+  /* One column: the resting pad would only push the people down. */
+  .lock-pad-resting {
+    display: none;
   }
   .display {
     font-size: 30px;

@@ -46,7 +46,7 @@ for (const size of SIZES) {
     await enter(page, 'Marisol', '11');
     await shot(page, size.name, '07-typing');
     await typePin(page, '11');
-    await expect(page.getByText('Conectada con la oficina')).toBeVisible();
+    await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
     await shot(page, size.name, '08-home');
 
     await request.delete(`/v1/devices/${deviceId}`, {
@@ -60,9 +60,9 @@ for (const size of SIZES) {
   test(`manager screens at ${size.name}`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto('/gerente');
-    await expect(page.getByRole('button', { name: 'Entrar como gerente' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible();
     await shot(page, size.name, '20-signin');
-    await page.getByRole('button', { name: 'Entrar como gerente' }).click();
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
     await expect(page.getByRole('button', { name: 'Crear QR' })).toBeVisible();
     await page.getByRole('button', { name: 'Crear QR' }).click();
     await shot(page, size.name, '21-name-missing');
@@ -85,10 +85,12 @@ for (const size of SIZES) {
         }),
       }),
     );
-    await page.getByRole('button', { name: 'Listo' }).click();
+    await page.getByRole('button', { name: 'Cerrar' }).click();
     await page.getByLabel('Nombre de la tablet').fill('Caja 3');
     await page.getByRole('button', { name: 'Crear QR' }).click();
-    await expect(page.getByText(/guarda los ajustes/)).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Faltan los ajustes del restaurante' }),
+    ).toBeVisible();
     await shot(page, size.name, '23-settings-not-saved');
   });
 }

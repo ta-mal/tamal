@@ -12,7 +12,7 @@ export const DEMO_QR = `https://tamal.app/p#${DEMO.pairs}`;
 /** Opens the pairing link the way a tablet's camera app would, and pairs. Gives the device id. */
 export async function pairByLink(page: Page, code: string = DEMO.pairs): Promise<string> {
   await page.goto(`/p#${code}`);
-  await expect(page.getByRole('heading', { name: 'Vincular esta tablet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Taquería El Güero, Centro' })).toBeVisible();
   const paired = page.waitForResponse((r) => r.url().endsWith('/v1/devices/pair') && r.ok());
   await page.getByRole('button', { name: 'Vincular', exact: true }).click();
   const body = (await (await paired).json()) as { device: { id: string } };
