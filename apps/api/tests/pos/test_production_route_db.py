@@ -181,3 +181,70 @@ def test_a_manager_of_one_location_stays_there(i: Inv) -> None:
     assert i.call("GET", f"{PRODUCTION}?location_id={POLANCO}", MANAGER).status_code == 404
     assert s.make("1", loc=i.location2).status_code == 404
     assert i.call("GET", f"{PRODUCTION}?location_id={i.location2}").status_code == 404
+
+
+def test_a_yield_override_takes_the_gross_quantity(i: Inv) -> None:
+    s = Salsa(i)
+    i.m.qr.admin.execute(
+        "update public.recipe_line set yield_override_pct = 80"
+        " where recipe_id = %s and ingredient_id = %s",
+        (UUID(s.recipe), UUID(s.flour)),
+    )
+    b = s.make("2").json()
+    got = {x["ingredient_id"]: x["qty_delta"] for x in b["consumed"]}
+    assert got == {s.flour: "-625", s.chile: "-100"}  # 500 x 100 / 80
+
+
+def test_a_sub_recipe_line_consumes_its_prepared_ingredient(i: Inv) -> None:
+    s = Salsa(i)
+    top = i.ok(INGREDIENTS, {"name": i.name("Salsa verde"), "base_unit": "ml"})["id"]
+    made = i.create(RECIPES, {
+        "target_kind": "ingredient", "target_id": top, "yield_qty": "1000",
+        "lines": [{"ingredient_id": s.salsa, "qty": "200", "unit": "ml"},
+                  {"ingredient_id": s.chile, "qty": "10", "unit": "g"}]})  # fmt: skip
+    assert made.status_code == 201, made.text
+    b = s.make("1", recipe=made.json()["id"]).json()
+    assert {x["ingredient_id"]: x["qty_delta"] for x in b["consumed"]} == {
+        s.salsa: "-200", s.chile: "-10"}  # fmt: skip
+    assert b["ingredient_id"] == top and s.on_hand(top) == "1000"
+
+
+def test_an_ingredient_without_a_price_leaves_the_cost_null(i: Inv) -> None:
+    s = Salsa(i)
+    i.m.qr.admin.execute(
+        "delete from public.ingredient_price where ingredient_id = %s", (UUID(s.chile),)
+    )
+    b = s.make("2").json()
+    assert b["unit_cost"] is None
+    rows = i.call("GET", f"/v1/inventory/movements?location_id={CENTRO}&kind=production_in")
+    mine = [x for x in rows.json()["items"] if x["ingredient_id"] == s.salsa]
+    assert [(x["qty_delta"], x["unit_cost"], x["value"]) for x in mine] == [("2000", None, None)]
+    assert (
+        i.m.qr.one(
+            "select count(*) from public.production_batch_cost c join public.production_batch b"
+            " on b.id = c.production_batch_id where b.ingredient_id = %s",
+            (UUID(s.salsa),),
+        )
+        == 0
+    )
+
+
+def test_a_recipe_without_yield_is_refused(i: Inv) -> None:
+    s = Salsa(i)
+    i.m.qr.admin.execute("update public.recipe set yield_qty = 0 where id = %s", (UUID(s.recipe),))
+    assert error(s.make("1"))[:2] == (422, "validation_error")
+    assert count(i, "production_batch", [s.salsa]) == 0
+
+
+def test_a_future_time_and_an_archived_prepared_ingredient_are_refused(i: Inv) -> None:
+    s = Salsa(i)
+    body = {"location_id": str(CENTRO), "recipe_id": s.recipe,
+            "produced": {"qty": "1", "unit": "l"},
+            "produced_at": "2999-01-01T00:00:00Z"}  # fmt: skip
+    answer = i.m.qr.api.post(PRODUCTION, json=body, headers=i.m.qr.bearer(OWNER))
+    assert error(answer) == (422, "validation_error", ["produced_at"])
+    assert i.call("DELETE", f"{INGREDIENTS}/{s.salsa}").status_code in (204, 409)
+    i.m.qr.admin.execute(
+        "update public.ingredient set is_active = false where id = %s", (UUID(s.salsa),)
+    )
+    assert error(s.make("1"))[:2] == (422, "validation_error")

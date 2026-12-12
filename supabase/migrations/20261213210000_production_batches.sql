@@ -4,7 +4,7 @@
 -- 42501 = 403). It takes the tenant's inventory lock and, in one transaction, writes a `production_batch`, one 'production_out'
 -- `stock_movement` per ingredient of the recipe and one 'production_in' of the prepared ingredient (source_type 'production',
 -- source_id the batch).
---   recipe_id must be a confirmed sub-recipe in effect on the batch's business day (else 22023, detail recipe_id); its yield_qty must be > 0.
+--   recipe_id must be a confirmed sub-recipe in effect today (app.tenant_today, as recipes are authored) (else 22023, detail recipe_id); its yield_qty must be > 0.
 --   location outside the writer's scope or not there: P0002 = 404. produced > 0 (22023, detail produced.qty), in a unit that
 --   converts to the prepared ingredient's base unit (app.unit_factor, detail produced.unit).
 --   produced_at defaults to now(); the business day is the location's (app.menu_business_day).
@@ -15,6 +15,7 @@
 --   and the ingredient (the ledger's unique key). unit_cost of each is app.ingredient_cost that day.
 --   The batch's unit cost = value consumed / produced_base, pesos per base unit, in production_batch_cost, only when every consumed
 --   ingredient has a cost; the production_in movement carries it. Recipe costs do not change.
+--   produced_at more than 5 minutes ahead is 22023 (detail produced_at); an archived prepared ingredient is 22023 (detail recipe_id).
 -- One audit row (`production.recorded`). Stock may go below zero.
 
 create function app.create_production_batch(p_doc jsonb, p_request_id text default null, out batch_id uuid)
@@ -53,19 +54,30 @@ begin
   end if;
   begin
     at_ := coalesce((p_doc ->> 'produced_at')::timestamptz, now());
-    select * into r from public.recipe x where x.id = (p_doc ->> 'recipe_id')::uuid and x.tenant_id = w.tenant_id;
   exception when invalid_text_representation or datetime_field_overflow or invalid_datetime_format then
-    raise exception 'recipe_id or produced_at is not valid' using errcode = '22023', detail = 'recipe_id';
+    raise exception 'produced_at is not a date and time' using errcode = '22023', detail = 'produced_at';
+  end;
+  if at_ > now() + interval '5 minutes' then
+    raise exception 'produced_at is in the future' using errcode = '22023', detail = 'produced_at';
+  end if;
+  begin
+    select * into r from public.recipe x where x.id = (p_doc ->> 'recipe_id')::uuid and x.tenant_id = w.tenant_id;
+  exception when invalid_text_representation then
+    raise exception 'recipe_id is not an id' using errcode = '22023', detail = 'recipe_id';
   end;
   day := app.menu_business_day(w.tenant_id, loc, at_);
   if r.id is null or r.produces_ingredient_id is null or r.status <> 'confirmed'
-     or (r.effective_from is not null and r.effective_from > day) or (r.effective_to is not null and r.effective_to < day) then
+     or (r.effective_from is not null and r.effective_from > app.tenant_today(w.tenant_id))
+     or (r.effective_to is not null and r.effective_to < app.tenant_today(w.tenant_id)) then
     raise exception 'recipe is not a confirmed sub-recipe in effect' using errcode = '22023', detail = 'recipe_id';
   end if;
   if coalesce(r.yield_qty, 0) <= 0 then
     raise exception 'the sub-recipe has no yield' using errcode = '22023', detail = 'recipe_id';
   end if;
   select * into prep from public.ingredient i where i.id = r.produces_ingredient_id and i.tenant_id = w.tenant_id;
+  if not prep.is_active then
+    raise exception 'the prepared ingredient is archived' using errcode = '22023', detail = 'recipe_id';
+  end if;
   if jsonb_typeof(p_doc -> 'produced') is distinct from 'object' then
     raise exception 'produced is needed' using errcode = '22023', detail = 'produced';
   end if;
@@ -86,7 +98,7 @@ begin
   end if;
   n := greatest(1, round(produced / r.yield_qty));
   expected := n * r.yield_qty;
-  batch_id := gen_random_uuid();
+  batch_id := app.uuid_v7();
 
   insert into public.production_batch (id, tenant_id, location_id, recipe_id, ingredient_id, produced_qty, expected_qty,
                                        produced_at, created_by, note)
