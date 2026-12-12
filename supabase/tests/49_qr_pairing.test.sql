@@ -25,7 +25,9 @@ select * from no_plan();
 \set DB '''de71ce00-0000-7000-8000-0000000000db'''
 \set DOLD '''de71ce00-0000-7000-8000-0000000000d0'''
 
-insert into public.tenant (id, name) values (:TA, 'Taquería QR'), (:TB, 'Otra');
+-- TM-305: only a tenant with saved settings gets a QR; TA saved them, TB (never) did not.
+insert into public.tenant (id, name, settings) values (:TA, 'Taquería QR', app.starter_settings());
+insert into public.tenant (id, name) values (:TB, 'Otra');
 insert into public.location (tenant_id, id, name, timezone) values
   (:TA, :A1, 'Centro', 'America/Mexico_City'), (:TA, :A2, 'Polanco', 'America/Mexico_City'),
   (:TB, :B1, 'Lejos', 'America/Mexico_City');
@@ -118,6 +120,18 @@ select is(pg_temp.make(:OWN, :TA, 'owner', 'null', 'account', :B1, 'qr-other'), 
           'another tenant''s location is not found');
 select is(pg_temp.make(:BOWN, :TA, 'owner', 'null', 'account', :A1, 'qr-tenant'), 'ERR 42501',
           'an account is a member of the claimed tenant or it cannot');
+select is(pg_temp.make(:BOWN, :TB, 'owner', 'null', 'account', :B1, 'qr-unsaved'), 'ERR P0001',
+          'TM-305: a tenant whose settings were never saved gets no QR');
+select is(pg_temp.make(:BOWN, :TB, 'owner', 'null', 'account', gen_random_uuid(), 'qr-unsaved-2'), 'ERR P0002',
+          'but a location that is not theirs is answered first');
+select is((select count(*) from public.device_pairing_code where tenant_id = :TB), 0::bigint, 'and nothing is stored for it');
+update public.tenant set settings = '{"default_tax_rate": "0.08", "tip_presets_pct": []}' where id = :TB;
+select is(pg_temp.make(:BOWN, :TB, 'owner', 'null', 'account', :B1, 'qr-unsaved'), 'ERR P0001',
+          'settings that lack the reason lists are not saved');
+update public.tenant set settings = app.settings_view('{"default_tax_rate": "0.08"}') where id = :TB;
+select is(pg_temp.make(:BOWN, :TB, 'owner', 'null', 'account', :B1, 'qr-saved-later'), 'OK',
+          'a tenant that saved (the border zone, with the starter lists) gets one');
+delete from public.device_pairing_code where tenant_id = :TB;
 select is(pg_temp.make(:OWN, :TA, 'owner', 'null', 'account', :A1, 'qr-owner'), 'COLLISION',
           'a token already stored answers a collision, and the backend draws another');
 select is(pg_temp.make(:OWN, :TA, 'owner', 'null', 'account', :A1, 'qr-blank', ' '), 'ERR 23514', 'a device has a name');

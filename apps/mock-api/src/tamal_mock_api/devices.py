@@ -62,6 +62,13 @@ ALWAYS_EXPIRED = _demo_token("demo-always-expired")
 ALWAYS_USED = _demo_token("demo-always-used")
 ALWAYS_TAKEN = _demo_token("demo-always-taken")
 _FIXED = (ALWAYS_PAIRS, ALWAYS_EXPIRED, ALWAYS_USED, ALWAYS_TAKEN)
+UNSAVED_SETTINGS_TOKEN = "mock-owner-unsaved-settings"
+"""A user token whose restaurant never saved its settings (#305): it is the owner, and
+`POST /v1/devices/pairing-codes` answers `422 settings_not_saved` until it `PATCH`es them."""
+SETTINGS_NOT_SAVED = (
+    "the restaurant's settings are not saved: save them before a device pairs",
+    "Antes de vincular una tablet, guarda los ajustes del restaurante (IVA, motivos y propinas).",
+)
 DEMO_DEVICE_NAME = "Tablet de prueba"
 """The name a device paired with `ALWAYS_PAIRS` or `ALWAYS_TAKEN` gets."""
 DEMO_VERIFIER_KEY = hashlib.sha256(b"tamal mock: the demo device's verifier key").digest()

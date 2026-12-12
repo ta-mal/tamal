@@ -2350,6 +2350,7 @@
           "pairing_code_expired",
           "pairing_code_used",
           "device_id_taken",
+          "settings_not_saved",
           "role_not_allowed",
           "cannot_clear_own_hold",
           "not_held",
@@ -9194,6 +9195,8 @@
             "type": "string"
           },
           "label_es": {
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Label Es",
             "type": "string"
           }
@@ -13060,6 +13063,7 @@
                 "type": "null"
               }
             ],
+            "description": "IVA 16 % ('0.16') or the border zone's 8 % ('0.08') only.",
             "title": "Default Tax Rate"
           },
           "discount_reasons": {
@@ -13136,6 +13140,7 @@
                 "type": "null"
               }
             ],
+            "description": "Send it to get a 409 instead of overwriting.",
             "title": "Version"
           },
           "void_reasons": {
@@ -13777,7 +13782,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.27.4"
+    "version": "0.28.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -14832,7 +14837,7 @@
     },
     "/v1/devices/pairing-codes": {
       "post": {
-        "description": "A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5\nminutes and for one device, which gets the name chosen here. Nobody types it.",
+        "description": "A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5\nminutes and for one device, which gets the name chosen here. Nobody types it. Mock: the\ntoken `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,\nuntil it changes them (#305).",
         "operationId": "create_pairing_code",
         "requestBody": {
           "content": {
@@ -14913,7 +14918,7 @@
                 }
               }
             },
-            "description": "The request does not match the contract."
+            "description": "`settings_not_saved`: the restaurant's settings are not saved yet (save them with `PATCH /v1/settings` first). `validation_error`: a bad body."
           },
           "426": {
             "content": {

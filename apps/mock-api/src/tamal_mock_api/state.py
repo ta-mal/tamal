@@ -97,6 +97,8 @@ class PosState:
         self.end_history: dict[UUID, list[StoredEnd]] = {}
         self.location: tuple[int, Location] = (0, demo.LOCATION)
         self.settings: tuple[int, TenantSettings] = (0, demo.SETTINGS)
+        # #305: the unsaved-settings token's restaurant, until its first PATCH of the settings
+        self.unsaved_settings_saved = False
         # The demo documents go through the same merge, so what a device pulls is already in
         # the form the server keeps (lines by time, then id).
         seed = PushRequest(

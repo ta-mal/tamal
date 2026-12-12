@@ -9,12 +9,13 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from tamal_contracts import API_VERSION
 from tamal_contracts import catalog as c
 from tamal_contracts import identity as i
-from tamal_contracts.common import ErrorResponse, Page
+from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
-from tamal_mock_api.devices import DEVICES
+from tamal_mock_api.devices import DEVICES, SETTINGS_NOT_SAVED, UNSAVED_SETTINGS_TOKEN
 from tamal_mock_api.kit import (
+    ApiError,
     CursorParam,
     IdempotencyKey,
     Limit,
@@ -89,10 +90,25 @@ def get_settings() -> i.TenantSettings:
     summary="Change the restaurant's settings",
     **perm(P.settings_manage),
 )
-def update_settings(body: i.TenantSettingsUpdate) -> i.TenantSettings:
+def update_settings(body: i.TenantSettingsUpdate, auth: UserAuth) -> i.TenantSettings:
     """The mock remembers it: POS devices get the new settings in their next pull."""
-    settings = patched(STATE.settings[1], body)
+    sent = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
+    if not set(sent) - {"version"}:
+        raise ApiError(422, ErrorCode.validation_error, "send at least one setting to change",
+                       "No hay ajustes que guardar.")  # fmt: skip
+    current = STATE.settings[1]
+    if body.version is not None and body.version != current.version:
+        raise ApiError(
+            409,
+            ErrorCode.version_conflict,
+            f"The settings are at version {current.version}.",
+            "Los ajustes cambiaron desde que los viste. Revísalos otra vez.",
+        )
+    # A null leaves a field alone, as on the real API.
+    settings = patched(current, i.TenantSettingsUpdate.model_validate(sent))
     STATE.change_settings(settings)
+    if auth is not None and auth.credentials == UNSAVED_SETTINGS_TOKEN:
+        STATE.unsaved_settings_saved = True
     return settings
 
 
@@ -171,11 +187,26 @@ def list_devices(
     tags=["Staff and devices"],
     status_code=201,
     summary="Create a pairing QR for a new device",
+    responses={
+        422: {
+            "model": ErrorResponse,
+            "description": "`settings_not_saved`: the restaurant's settings are not saved yet "
+            "(save them with `PATCH /v1/settings` first). `validation_error`: a bad body.",
+        }
+    },
     **perm(P.devices_manage),
 )
-def create_pairing_code(body: i.PairingCodeCreate) -> i.PairingCode:
+def create_pairing_code(body: i.PairingCodeCreate, auth: UserAuth) -> i.PairingCode:
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
-    minutes and for one device, which gets the name chosen here. Nobody types it."""
+    minutes and for one device, which gets the name chosen here. Nobody types it. Mock: the
+    token `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,
+    until it changes them (#305)."""
+    if (
+        auth is not None
+        and auth.credentials == UNSAVED_SETTINGS_TOKEN
+        and not STATE.unsaved_settings_saved
+    ):
+        raise ApiError(422, ErrorCode.settings_not_saved, *SETTINGS_NOT_SAVED)
     return DEVICES.new_code(body)
 
 

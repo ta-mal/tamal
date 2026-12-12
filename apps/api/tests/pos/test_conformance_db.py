@@ -91,6 +91,11 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         "PATCH", "/v1/locations/{id}", 200, who, id=loc["id"],
         body={"name": "Centro 2", "version": loc["version"]},
     )  # fmt: skip
+    settings = w.call("GET", "/v1/settings", 200, who)
+    w.call(
+        "PATCH", "/v1/settings", 200, who,
+        body={"tip_presets_pct": ["10", "15"], "version": settings["version"]},
+    )  # fmt: skip
 
     area = w.call(
         "POST", "/v1/floor/areas", 201, who, body={"location_id": loc["id"], "name": "Salón"}
@@ -245,6 +250,8 @@ def refusals(w: Walk, who: dict[str, str]) -> None:
     w.call("GET", "/v1/me", 401, {})
     w.call("GET", "/v1/locations/{id}", 404, who, id=uuid4())
     w.call("GET", "/v1/locations/{id}", 422, who, id="not-a-uuid")
+    w.call("PATCH", "/v1/settings", 422, who, body={"default_tax_rate": "0.5"})
+    w.call("PATCH", "/v1/settings", 409, who, body={"tip_presets_pct": ["5"], "version": 1})
 
 
 def test_the_real_api_answers_what_the_contract_says(

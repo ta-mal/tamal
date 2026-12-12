@@ -8,6 +8,10 @@
   each: `location.created`, `location.updated` (only what changed). The one function that makes a
   location row is `app.insert_location`, which the onboarding script calls too.
 
+- `GET /v1/settings` (`catalog.read`) and `PATCH /v1/settings` (`settings.manage`, TM-305): the
+  restaurant's POS settings; see `update_settings`. `app.create_pairing_code` refuses until they
+  are saved (`devices.py`).
+
 Signatures copied from apps/mock-api (`routes_core.py`); each later ticket adds its routes the
 same way, one module per domain.
 """
@@ -214,3 +218,89 @@ def update_location(id: UUID, body: i.LocationUpdate, s: UserSession) -> i.Locat
         before, after_ = {k: old[k] for k in keys}, {k: new[k] for k in keys}
         audit(s, "location.updated", "location", id, before, after_)
     return _read(s, id)
+
+
+# The restaurant's settings (TM-305) --------------------------------------------------------------
+
+NO_SETTINGS_EN = "send at least one setting to change"
+NO_SETTINGS_ES = "No hay ajustes que guardar."
+SETTINGS_CHANGED_ES = "Los ajustes cambiaron desde que los viste. Revísalos otra vez."
+_SETTINGS_RESPONSES: dict[int | str, dict[str, Any]] = {
+    409: {"model": ErrorResponse, "description": "`version_conflict`: it changed meanwhile."},
+    422: {
+        "model": ErrorResponse,
+        "description": "`validation_error`: a bad value (the rate is 0.16 or 0.08 only).",
+    },
+}
+
+
+@router.get(
+    "/settings", tags=["Settings"], summary="Read the restaurant's settings", **perm(P.catalog_read)
+)
+def get_settings(s: UserSession) -> i.TenantSettings:
+    """A restaurant that never saved them reads as the starter settings (IVA 16 %, tips, short
+    reason lists in Mexican Spanish); its first `PATCH` saves them whole."""
+    s.require(P.catalog_read)
+    row = s.conn.execute("select settings, version from app.api_read_settings()").fetchone()
+    if row is None:
+        raise not_found("settings")
+    return i.TenantSettings.model_validate({**row[0], "version": row[1]})
+
+
+@router.patch(
+    "/settings",
+    tags=["Settings"],
+    summary="Change the restaurant's settings",
+    responses=_SETTINGS_RESPONSES,
+    **perm(P.settings_manage),
+)
+def update_settings(body: i.TenantSettingsUpdate, s: UserSession) -> i.TenantSettings:
+    """`settings.manage` on an account session, checked again in the database
+    (`app.settings_writer`). A null leaves a field alone; a `version` that is not the current
+    one is `409 version_conflict`; the same values again write nothing. The first save of a
+    restaurant writes the whole document, even when the values sent equal the starters. A body
+    with no field to change is `422`. One audit row: `settings.saved` (the first, with every
+    value) or `settings.updated` (only what changed)."""
+    s.require(P.settings_manage)
+    sent = body.model_dump(mode="json", include=body.model_fields_set - {"version"})
+    changes = {k: v for k, v in sent.items() if v is not None}
+    if not changes:
+        raise ApiError(422, ErrorCode.validation_error, NO_SETTINGS_EN, NO_SETTINGS_ES)
+    try:
+        row = s.conn.execute(
+            "select outcome, was_saved, old_values, new_values, new_version"
+            " from app.api_update_settings(%s, %s)",
+            (Jsonb(changes), body.version),
+        ).fetchone()
+    except psycopg.errors.InsufficientPrivilege:
+        raise forbidden() from None
+    except psycopg.errors.NoDataFound:
+        raise not_found("settings") from None
+    except psycopg.errors.CheckViolation as exc:
+        column = exc.diag.column_name
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "The database refuses these settings.",
+            CHECK_ES,
+            details=[ErrorDetail(field=column, message="refused")] if column else [],
+        ) from None
+    if row is None:
+        raise not_found("settings")
+    outcome, was_saved, old, new, version = row
+    if outcome == "stale":
+        raise ApiError(
+            409,
+            ErrorCode.version_conflict,
+            f"The settings are at version {version}.",
+            SETTINGS_CHANGED_ES,
+        )
+    if outcome == "updated":
+        if was_saved:
+            keys = [k for k in new if new[k] != old[k]]
+            if keys:
+                audit(s, "settings.updated", "tenant", s.caller.tenant_id,
+                      {k: old[k] for k in keys}, {k: new[k] for k in keys})  # fmt: skip
+        else:
+            audit(s, "settings.saved", "tenant", s.caller.tenant_id, None, new)
+    return i.TenantSettings.model_validate({**new, "version": version})

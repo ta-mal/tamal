@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.27.4).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.28.1).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -857,6 +857,7 @@ export type ErrorCode =
   | 'pairing_code_expired'
   | 'pairing_code_used'
   | 'device_id_taken'
+  | 'settings_not_saved'
   | 'role_not_allowed'
   | 'cannot_clear_own_hold'
   | 'not_held'
@@ -2355,6 +2356,10 @@ export interface ReasonOption {
    * @pattern ^[a-z0-9_]+$
    */
   code: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
   label_es: string;
 }
 
@@ -2988,11 +2993,13 @@ export interface TenantSettings {
 export interface TenantSettingsUpdate {
   card_fee_pct?: DecimalString | null;
   cash_movement_reasons?: ReasonOption[] | null;
+  /** IVA 16 % ('0.16') or the border zone's 8 % ('0.08') only. */
   default_tax_rate?: DecimalString | null;
   discount_reasons?: ReasonOption[] | null;
   target_food_cost_pct?: DecimalString | null;
   tip_presets_pct?: DecimalString[] | null;
   variance_tolerance_pct?: DecimalString | null;
+  /** Send it to get a 409 instead of overwriting. */
   version?: number | null;
   void_reasons?: ReasonOption[] | null;
   waste_reasons?: ReasonOption[] | null;
