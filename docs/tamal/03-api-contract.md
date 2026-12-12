@@ -770,7 +770,9 @@ The details:
    proof of its `authorized_by` for that line at its own `at`. A different void at the held
    void's own millisecond never counts as proven: a proof names the person, the device, the
    line and the instant in whole milliseconds, not the reason or `was_prepared`, so whatever
-   proved the held void would prove it too. A void with no `authorized_by` is proven by any PIN
+   proved the held void would prove it too. The held void sent back with its `at` cut to the
+   millisecond or in another offset, or its proof spelled another way in base64, is no change
+   and raises nothing. A void with no `authorized_by` is proven by any PIN
    session of its `by` on the pushing device that covers its instant, so a session already open
    is enough for an earlier one. Without that proof, and whenever the server's own rules would
    change a held void with no pushed void behind it (a merge dated at its instant, rule 2b),
@@ -779,7 +781,9 @@ The details:
    raises `permission_missing` when neither its `by` nor its `authorized_by` may void a sent
    line. A pushed void dated after the held one never stood, so it is asked nothing. Proofs
    that do not hold make this depend on the order of arrival (an unproven void that arrived
-   first stays, flagged); proven ones do not.
+   first stays, flagged), and so do two different voids of a line in the same millisecond, even
+   by different people (the first to arrive stays; the other is flagged). Proven voids at
+   different milliseconds do not.
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and

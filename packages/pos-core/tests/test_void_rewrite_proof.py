@@ -177,6 +177,49 @@ def test_an_order_named_twice_in_one_push_is_asked_the_same() -> None:
     assert merged.orders[0].lines[0].void == WASTE
 
 
+def test_the_held_void_sent_back_cut_to_the_millisecond_is_no_change() -> None:
+    """A tablet that keeps times to the millisecond pushes the whole order again: the held void
+    comes back with its `at` cut (and maybe its proof spelled otherwise). Nothing changed."""
+    exact = WASTE.model_copy(update={"at": at(10) + SUB_MS})
+    exact = exact.model_copy(
+        update={
+            "authorization_proof": pin.prove(
+                PROOF_KEYS[MANAGER],
+                pin.authorization_message(MANAGER, DEVICE0, "void", L1, exact.at),
+            )
+        }
+    )
+    held = merge_order(None, _voided(SENT, exact, 10), CHECKED).document
+    assert held is not None and exact.authorization_proof is not None
+    for proof in (exact.authorization_proof, _respelled(exact.authorization_proof)):
+        cut = exact.model_copy(update={"at": at(10), "authorization_proof": proof})
+        merged = merge_order(held, _voided(SENT, cut, 10), CHECKED)
+        assert merged.document is not None and merged.document.lines[0].void == exact
+        assert merged.result.flags == [], proof
+
+
+def test_a_session_already_open_proves_an_earlier_void_with_no_authorizer() -> None:
+    """Rule 2c as it stands (#626): the manager's open session covers an earlier void of hers."""
+    ctx = replace(CHECKED, pin_sessions=[ANA, pin_session(2, MANAGER, t=0)])
+    own = void(10, by=MANAGER, was_prepared=True)
+    held = merge_order(None, _voided(SENT, own, 10), ctx).document
+    assert held is not None
+    earlier = void(9, by=MANAGER, was_prepared=False)
+    merged = merge_order(held, _voided(SENT, earlier, 20), ctx)
+    assert merged.document is not None and merged.document.lines[0].void == earlier
+    assert merged.result.flags == []
+
+
+def test_two_voids_in_one_millisecond_by_different_people_keep_the_first_to_arrive() -> None:
+    ctx = replace(CHECKED, pin_sessions=[ANA, pin_session(2, MANAGER, t=0)])
+    hers, his = void(10, by=WAITER, authorized_by=None), void(10, by=MANAGER, was_prepared=True)
+    for first, second in ((hers, his), (his, hers)):
+        held = merge_order(None, _voided(SENT, first, 10), ctx).document
+        assert held is not None
+        merged = merge_order(held, _voided(SENT, second, 20), ctx).document
+        assert merged is not None and merged.lines[0].void == first
+
+
 def test_an_earlier_void_with_its_own_proof_stands() -> None:
     proven = _void(8, proof_t=8, was_prepared=False)
     kept, flags = _push(_held(), proven)
