@@ -197,6 +197,7 @@ seen. A Postgres sequence has that hole. What shuts it here:
   checks, lines, payments or events gives each order it touched a new number (the pull sends an
   order whole, so the order's number is the only one). A push that writes an order and its
   parts in several statements takes several numbers; gaps mean nothing.
+  <!-- TODO: #587 since #584 a part written in the transaction that numbered its order takes no number; restate, and list sync_counter's xact_* columns -->
 - **A counter never goes back and is never deleted**, and an order or a shift cannot move to
   another location.
 
