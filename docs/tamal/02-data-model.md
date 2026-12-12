@@ -195,9 +195,8 @@ seen. A Postgres sequence has that hole. What shuts it here:
   after the guards, so a refused write takes no lock.
 - **A change to a part is a change of the order.** A statement that inserts, updates or deletes
   checks, lines, payments or events gives each order it touched a new number (the pull sends an
-  order whole, so the order's number is the only one), with one exception: an order takes one
-  number per transaction. A part written in the transaction that already numbered its order
-  takes no number, because the order commits whole at that number and no pull can have read it
+  order whole, so the order's number is the only one), except a part written in a transaction
+  that already numbered its order: it takes no number, because the order commits whole at that number and no pull can have read it
   yet; so a push that writes an order and its parts takes one number for the order (an upsert of
   an existing order takes two: its insert's trigger, then its update's), not one per part. A
   part written in a later transaction still gives the order a new number. `touch_sync_order`
