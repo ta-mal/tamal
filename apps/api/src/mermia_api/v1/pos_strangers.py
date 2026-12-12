@@ -29,7 +29,9 @@ A well-formed token the server does not know costs a connection slot and a looku
   TODO: #583 a cap on the connections unknown tokens may hold, whatever the address.
 - **In this process.** As `pos_limits`: one Render instance runs the API with one worker
   (`scripts/tests/test_deploy_config.py` keeps `--workers 1`). With more, each keeps its own
-  windows and its own set of known tokens, and a token paired on another is found by the load.
+  windows and its own set of known tokens, and a token paired on another is found by the load;
+  one paired there just after a load here succeeded waits out the address's window (up to
+  `WINDOW_S`). Render's old and new instances overlap for a moment during a deploy.
 
 Memory: an address is kept while it has a counted request in its window (each one cost a real
 lookup, under the connection cap); the known set holds at most every hash the database had

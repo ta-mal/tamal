@@ -18,7 +18,7 @@ Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: con
 - Before go-live (Guillermo): PR #263 rebases on v0.7: the pairing screen becomes a camera scanner, makes a retry secret per code (and keeps it until an answer arrives), and runs against the real server once it is deployed. The device admin screens of #159 (list, un-pair) wait for the client work.
 - Deploy blocked on #151: the pairing endpoints must not be deployed until uvicorn runs with proxy headers and `--forwarded-allow-ips` limited to Render's proxy (never `*`). Until then every tablet shares the proxy's address, so five wrong codes from anyone hold back every restaurant's pairing for up to 10 minutes.
 - 2026-12-08: on main with the TM-321 contract PR (branch `TM-321-pairing-contract-cleanup`, migration `20261208233000_pairing_retry_proof.sql`): contract v0.7. #321 (`PairRequest.retry_secret`; a repeat with another secret is `409 pairing_code_used`; `device_id_taken` wording), #322 (section 8 says pairing is built, only `POST /v1/pos/sessions` is not), #323 (`app_version` not blank and at most 64, `device_name` not blank, in the models). See "A repeated pairing proves it is the first device: contract v0.7" below. Arturo (p0sin) requested as reviewer.
-- 2026-12-11: on main with the TM-335 PR (issue #335, no migration): tokens the server does not know are limited by the caller's address on `/v1/pos/*` (20 a minute, then `429` + `Retry-After` before a connection); a paired tablet is not held back. Spread attacks and the Cloudflare address check: #583. See "Unknown device tokens are limited by address; known tablets never are" below.
+- 2026-12-11: on main with the TM-335 PR (issue #335, no migration): tokens the server does not know are limited by the caller's address on `/v1/pos/*` (20 a minute, then `429` + `Retry-After` before a connection); a paired tablet is not held back. Spread attacks and the Cloudflare address check: #583. See "Unknown device tokens are limited by address; paired tablets are not held back" below.
 - Waiting on: #157 (Arturo, staff API with PINs: it must call `app.set_pin_lookups` and `app.reactivate_staff` with the session's user, commit right after `pin_taken` or `wait`, and insert `staff_location` without `pin_lookup`; also the rest of #295), #140 (account login), #151 (above).
 
 ## Open questions
@@ -41,7 +41,7 @@ Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: con
 
 ## Decisions
 
-### 2026-12-11 · Unknown device tokens are limited by address; known tablets never are (#335, proposed)
+### 2026-12-11 · Unknown device tokens are limited by address; paired tablets are not held back (#335, proposed)
 
 - Status: proposed
 - Recorded by: TM-335 (branch `TM-335-unknown-token-limit`, issue #335), author campolloram (ERMO's agent); the numbers, the keying and the wording chosen by ERMO's agent as the recommended default, for ERMO's review; not decided by ERMO or Arturo
@@ -52,7 +52,7 @@ Status (2026-12-08): a tablet pairs by scanning a QR on the manager's phone: con
   - Not covered (#583): many addresses at once (a botnet, or one IPv6 /48 going through its /64s) still get 20 lookups a minute each and can fill the connection cap; and whether a caller sending from Cloudflare's own ranges can pick the address it is counted under (this touches the pairing limits too).
   - Spanish of the `429`: "Demasiadas solicitudes desde esta red. Se intentará de nuevo en un momento."
   - The first refusal of an address over the limit is logged once as `pos.token_unknown_held_back` with the keyed address (as `pairing.code_unknown`), never the address or the token.
-  - In the API process's memory, as the per-tablet limits: one instance with one worker is the pilot setup (`go-live.md`; `scripts/tests/test_deploy_config.py` keeps `--workers 1`). With more instances each keeps its own counts, so an address gets that many times the budget, and a tablet paired on another one is found by the load. No paid service and no new table.
+  - In the API process's memory, as the per-tablet limits: one instance with one worker is the pilot setup (`go-live.md`; `scripts/tests/test_deploy_config.py` keeps `--workers 1`). With more instances each keeps its own counts, so an address gets that many times the budget, and a tablet paired on another one is found by the load; one paired there just after a load here succeeded waits out the address's window (up to 60 seconds). Render's old and new instances overlap for a moment during a deploy. No paid service and no new table.
 - Links: `apps/api/src/mermia_api/v1/pos_strangers.py`, `apps/api/src/mermia_api/v1/pos_device.py`, `apps/api/src/mermia_api/v1/pos_push.py`, `apps/api/tests/v1/test_pos_unknown_tokens.py`, issues #335, #151, #508, #583.
 
 ### 2026-12-10 · The real rename route: who, what waits, what is audited
