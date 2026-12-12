@@ -9,7 +9,8 @@
 - `POST /v1/devices/pairing-codes/lookup` and `POST /v1/devices/pair`: no login, the code is the
   credential. In this order, before any connection: the body's shape (a code that is not a
   Tamal pairing token is `422` and never counted), the server secret (none: `500`, nothing read
-  or spent, #295). Then one transaction as `service_role` through the POS connection cap:
+  or spent, #295). Then one transaction as `service_role` through the POS connection cap,
+  inside the few connections pairing shares whatever the address (#594, `pairing_slots`):
   `app.pairing_code_lookup` / `app.pair_device` take the address's wait (#272), and the tenant
   and location from the code's row, never from the body. The outcome is a value, so a counted
   unknown code commits with its answer (`404`); the address is a keyed hash, and the token and
@@ -37,6 +38,7 @@ from tamal_contracts import pin
 from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.permissions import Permission as P
 
+from . import pairing_slots
 from .caller_address import caller_address
 from .core import perm
 from .errors import ApiError, forbidden, not_found, request_id, unavailable
@@ -47,7 +49,7 @@ from .pos_device import (
     PosSecrets,
     new_device_token,
     new_pairing_token,
-    pos_connection,
+    paired,
     secret_version_missing,
     token_hash,
 )
@@ -79,10 +81,10 @@ Connect = Callable[[], AbstractContextManager[Conn]]
 
 def pairing_connect() -> Connect:
     """Opens the POS connection only when called: after the body and the secret are checked
-    (a dependency that opened it would run before FastAPI validates the body)."""
-    # TODO: #594 a small share of the connections for pairing, taken before this one opens: a
-    # flood from many addresses takes the whole POS cap here (`pairing_wait` is in the database).
-    return contextmanager(pos_connection)
+    (a dependency that opened it would run before FastAPI validates the body). Inside the
+    pairing share (#594, `pairing_slots`): a flood from many addresses never takes the whole
+    POS cap, and a request past the share opens nothing."""
+    return contextmanager(pairing_slots.pairing_connection)
 
 
 PairingConnect = Annotated[Connect, Depends(pairing_connect)]
@@ -345,6 +347,7 @@ def pair_device(
                 cur.connection, device.tenant_id, device.location_id
             )
             if started is not None:
+                # TODO: #599 the cutover opens its own connection, outside the POS cap
                 tasks.add_task(
                     sales_approvals.finish_cutover_after,
                     db_url(),
@@ -353,6 +356,8 @@ def pair_device(
                 )
     if row["outcome"] != "paired":
         raise _refusal(row["outcome"], row["retry_after"], address, "pair")
+    paired(token)  # stored: known here from its first request (#335), never a refused one (#594)
+    # TODO: #599 repeats of one pairing each add a token: keep only the newest per device
     _never_cached(response)
     return i.PairResponse(
         device=i.Device(

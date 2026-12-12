@@ -16,7 +16,7 @@ A well-formed token the server does not know costs a connection slot and a looku
   oldest counted one leaves the window. A refused request is not counted, so a tablet with a
   stale token gets its `401` (and goes back to pairing) within a minute.
 - **A paired tablet is never held back but for one short wait.** The check is skipped for a
-  token this process minted (pairing, `pos_device.new_device_token`) or has seen find a paired
+  token this process minted (a stored pairing, `pos_device.paired`) or has seen find a paired
   device. A token it knows nothing of (paired before a restart) is checked against every paired
   token hash in the database before it is refused: they are loaded when such a token comes
   from an address over the limit, at most once every `RELOAD_S` seconds. Only while that load
@@ -32,7 +32,7 @@ A well-formed token the server does not know costs a connection slot and a looku
   every `RELOAD_S`), so a tablet paired before a restart gets through; anything else gets `503`
   with `Retry-After`, as when every connection is in use. No per-/48 count: on the token routes
   this share already bounds what any number of addresses can take. The pairing routes, which
-  take no token, are not covered (#594).
+  take no token, have a share of their own (`pairing_slots`, #594).
 - **In this process.** As `pos_limits`: one Render instance runs the API with one worker
   (`scripts/tests/test_deploy_config.py` keeps `--workers 1`). With more, each keeps its own
   windows and its own set of known tokens, and a token paired on another is found by the load;
