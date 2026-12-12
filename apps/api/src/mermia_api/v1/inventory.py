@@ -162,6 +162,16 @@ def _refused(s: Session, noun: str, id: UUID | None) -> ApiError:
     return forbidden()
 
 
+RECIPE_CYCLE_ES = (
+    "Esta receta se contendría a sí misma, directa o por una sub-receta. Quita ese ingrediente."
+)
+
+
+def _is_cycle(message: str | None) -> bool:
+    """`recipe_cycle` is app.upsert_recipe's; the others are the recipe_line trigger's backstop."""
+    return bool(message) and ("cycle" in message or "use itself" in message)  # type: ignore[operator]
+
+
 def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[[], Any]) -> Any:
     """A write in the database, its refusals as the API's answers."""
     try:
@@ -184,6 +194,16 @@ def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[
             "Ya hay un área con ese nombre en esta sucursal. Usa otro nombre.",
         ) from None
     except _REFUSED_BY_CATALOG as exc:
+        if isinstance(exc, psycopg.errors.CheckViolation) and _is_cycle(exc.diag.message_primary):
+            raise ApiError(
+                422,
+                ErrorCode.validation_error,
+                "A recipe cannot contain itself, directly or through its sub-recipes.",
+                RECIPE_CYCLE_ES,
+                details=[ErrorDetail(field=exc.diag.message_detail, message="cycle")]
+                if exc.diag.message_detail
+                else [],
+            ) from None
         field = (
             exc.diag.message_detail
             if isinstance(exc, psycopg.errors.InvalidParameterValue)

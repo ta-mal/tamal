@@ -20,6 +20,7 @@ from . import (
     pos_report,
     pos_sessions,
     pos_sync,
+    recipes,
     sales_review,
     staff,
 )
@@ -44,3 +45,4 @@ router.include_router(menu_modifier_groups.router)  # TM-155: modifier groups
 router.include_router(floor.router)  # TM-156: floor areas, tables and prep stations
 router.include_router(staff.router)  # TM-157: staff, roles and PINs
 router.include_router(inventory.router)  # TM-179: ingredients and storage areas
+router.include_router(recipes.router)  # TM-180: recipes and sub-recipes
