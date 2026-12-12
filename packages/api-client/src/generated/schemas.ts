@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.28.2).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.28.3).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1163,7 +1163,7 @@ export interface LineVoid {
    * @pattern ^[a-z0-9_]+$
    */
   reason_code: string;
-  /** True: the kitchen already made it, so inventory counts it as waste. */
+  /** True: the kitchen already made it, so inventory counts it as waste. Since v0.28.3 (#612): always false for a void a table merge makes (dated at or after the order's `merged_out` event); the server stores it so whatever was sent. */
   was_prepared: boolean;
 }
 

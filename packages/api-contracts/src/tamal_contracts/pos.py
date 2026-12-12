@@ -148,7 +148,9 @@ class LineVoid(Model):
     reason_code: Code
     note: Note | None = None
     was_prepared: bool = Field(
-        description="True: the kitchen already made it, so inventory counts it as waste."
+        description="True: the kitchen already made it, so inventory counts it as waste. "
+        "Since v0.28.3 (#612): always false for a void a table merge makes (dated at or after "
+        "the order's `merged_out` event); the server stores it so whatever was sent."
     )
 
 
