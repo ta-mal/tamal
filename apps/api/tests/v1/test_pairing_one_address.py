@@ -2,9 +2,9 @@
 
 - **One address, one request at a time** (#598). The wait for wrong codes is checked in the
   database, after the share is taken, so one address sending back to back could hold every
-  pairing connection. A second request from an address (IPv6 per /64) whose first one still
-  runs gets `429` with `Retry-After` before the share, and the other connections stay free for
-  other addresses.
+  pairing connection. A second request from an address (IPv6 per /48 since #603, so a /64 too)
+  whose first one still runs gets `429` with `Retry-After` before the share, and the other
+  connections stay free for other addresses.
 - **Repeats of one pairing keep one token** (#599). The same code, `device_id` and retry secret
   pair again until the code expires, each time with a new token; only the device's newest is
   kept as known, so repeats never push other tablets off the list.
