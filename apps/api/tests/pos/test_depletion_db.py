@@ -10,6 +10,7 @@ stays put; a line with no recipe writes nothing and stops no one.
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -21,7 +22,6 @@ from mermia_api import depletion
 from tamal_contracts import pos as p
 
 pytestmark = pytest.mark.db
-SINCE = at(-24 * 60)  # keeps the seed's own lines (days earlier) out of the run
 
 
 @dataclass
@@ -35,6 +35,7 @@ class Kitchen:
     bare: UUID  # a menu item with no recipe
     tablet: UUID
     waiter: UUID
+    since: datetime  # the database's clock when the test began: the seed's lines are older
 
     def on_hand(self, ing: UUID) -> Decimal:
         return Decimal(
@@ -55,10 +56,14 @@ class Kitchen:
         self.rig.conn.rollback()
         return [(r[0], r[1], r[2]) for r in rows]
 
-    def run(self) -> dict[str, object]:
-        out = depletion.run_job(self.rig.db_url, tenant=self.rig.tenant, since=SINCE)
+    def run(self, since: datetime | None = None) -> dict[str, object]:
+        out = depletion.run_job(self.rig.db_url, tenant=self.rig.tenant, since=since or self.since)
         assert out is not None
         return out
+
+    def admin(self, sql: str, *args: object) -> None:
+        with psycopg.connect(self.rig.db_url, autocommit=True) as a:
+            a.execute(sql, args)
 
     def sold(self, *, qty: str = "2", sent: bool = True, item: UUID | None = None) -> p.Order:
         check = uuid4()
@@ -166,12 +171,19 @@ def kitchen(rig: Rig) -> Iterator[Kitchen]:
         ).fetchone()
         assert bare, "the seed has an item with no recipe"
         open_price(rig.db_url, bare[0], True)
-        k = Kitchen(rig, ia, ib, prep, opt[0], grp[0], bare[0], rig.device(), rig.person("waiter"))
+        # it has a recipe, but only from the year 3000: none of record on the day of the sale
+        later = recipe(bare[0], None, None)
+        a.execute("update public.recipe set effective_from = '2999-01-01' where id = %s", (later,))
+        began = a.execute("select now()").fetchone()
+        assert began
+        k = Kitchen(
+            rig, ia, ib, prep, opt[0], grp[0], bare[0], rig.device(), rig.person("waiter"), began[0]
+        )
         try:
             yield k
         finally:
             ings = [ia, ib, prep]
-            rids = [sub, dish]
+            rids = [sub, dish, later]
             a.execute("set session_replication_role = replica")
             lines = "select id from public.pos_order_line where device_id = %s"
             a.execute(
@@ -275,3 +287,46 @@ def test_a_line_with_no_recipe_writes_nothing_and_stops_no_one(kitchen: Kitchen)
     assert out["no_recipe_ids"] == [str(bare.lines[0].id)]
     assert kitchen.moves(bare.lines[0].id) == []
     assert len(kitchen.moves(good.lines[0].id)) == 2
+
+
+def test_a_bought_ingredient_is_taken_gross_by_its_yield(kitchen: Kitchen) -> None:
+    kitchen.admin("update public.ingredient set default_yield_pct = 80 where id = %s", kitchen.a)
+    order = kitchen.sold(qty="1")
+    assert kitchen.run()["sold"] == 1
+    # 100 net / 0.80 = 125 gross, plus the option's 30 as stated; the prepared one has no yield
+    assert kitchen.on_hand(kitchen.a) == Decimal("-155")
+    assert kitchen.on_hand(kitchen.prep) == Decimal("-2")
+    assert len(kitchen.moves(order.lines[0].id)) == 2
+
+
+def test_a_recipe_with_no_yield_skips_that_line_and_invents_nothing(kitchen: Kitchen) -> None:
+    kitchen.admin(
+        "update public.recipe_line set yield_override_pct = 0 where ingredient_id = %s", kitchen.a
+    )
+    order = kitchen.sold()
+    out = kitchen.run()
+    assert out["sold"] == 0 and out["failed_ids"] == [str(order.lines[0].id)]
+    assert kitchen.moves(order.lines[0].id) == []
+
+
+def test_the_window_is_the_servers_clock_not_the_devices(kitchen: Kitchen) -> None:
+    """The line says it was sent on 3 December (a tablet offline for days) but arrived just now."""
+    kitchen.sold()
+    soon = kitchen.since + timedelta(hours=1)
+    assert kitchen.run(since=soon)["sold"] == 0  # not stored since then
+    assert kitchen.run()["sold"] == 1  # stored since the test began: its old `sent_at` is no matter
+
+
+def test_a_second_worker_gets_none_and_a_busy_tenant_waits(kitchen: Kitchen) -> None:
+    kitchen.sold()
+    with psycopg.connect(kitchen.rig.db_url) as other:
+        other.execute("select pg_advisory_xact_lock(hashtextextended('tamal:sales_depletion', 0))")
+        assert depletion.run_job(kitchen.rig.db_url, since=kitchen.since) is None
+    with psycopg.connect(kitchen.rig.db_url) as holder:  # an adjustment holds the tenant's lock
+        holder.execute(
+            "select pg_advisory_xact_lock(hashtextextended('inventory:' || %s::text, 0))",
+            (kitchen.rig.tenant,),
+        )
+        out = kitchen.run()
+        assert out["busy_tenants"] == 1 and out["sold"] == 0
+    assert kitchen.run()["sold"] == 1  # the next run takes it

@@ -28,7 +28,7 @@ from mermia_api.costing.nightly import ServiceRoleError, become_service_role
 BATCH = 500
 """Lines a tenant gets per kind of work per run; the rest wait for the next run."""
 LOCK_TIMEOUT = "5s"
-"""A busy tenant lock (an adjustment holding it) fails the run fast; the next run retries."""
+"""For the row locks of a run; a tenant whose inventory lock is held is skipped (`busy_tenants`)."""
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ def run_job(
                 f"cannot switch to service_role: {failure_reason(error)}"
             ) from None
         with conn.transaction():
-            conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+            conn.execute("select set_config('lock_timeout', %s, true)", (LOCK_TIMEOUT,))
             row = conn.execute(
                 "select app.deplete_sales(%s::int, %s::uuid, %s::timestamptz)",
                 (BATCH, tenant, since),
@@ -63,6 +63,8 @@ def run_job(
     failed, no_recipe = result["failed_ids"], result["no_recipe"]
     if failed:
         log.warning("sale depletion: %d lines skipped, ids %s", len(failed), failed)
+    if result["busy_tenants"]:
+        log.info("sale depletion: %d tenants busy, left for the next run", result["busy_tenants"])
     busy = any(result[k] for k in ("sold", "returned", "wasted"))
     if busy or no_recipe:
         # lines with no recipe are counted every run (they may get one): INFO only with news

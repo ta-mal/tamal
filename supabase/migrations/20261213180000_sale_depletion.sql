@@ -3,23 +3,30 @@
 -- app.deplete_sales(p_batch, p_tenant, p_since) is the one call of the 30 s job (`mermia_api.depletion`), by the service connection only. It takes a
 -- job-wide advisory lock (a second worker gets null and does nothing), then, tenant by tenant, app.inventory_lock(tenant) (so it
 -- serializes with an adjustment's opening-balance check) and at most p_batch lines of each kind of pending work. All of it is in
--- the caller's transaction: the locks are released when it ends. Lines are looked at when sent in the last 7 days.
+-- the caller's transaction: the locks are released when it ends. Lines are looked at when stored or changed in the last 7 days (`updated_at`, the server's clock).
 --   1. A line with a first `sent_at` and no 'sale' movement yet (not superseded; not voided, or voided after it was prepared) takes
 --      the recipe of record of its menu item on the location's business day of `sent_at` (app.menu_business_day), x qty / the
---      recipe's yield_qty (1 when unset: the same share recipe_cost uses), plus each chosen option's modifier_option_effect.qty_delta
---      x the option's qty x line qty. A sub-recipe line is taken as the prepared ingredient it produces (not exploded to raw).
+--      recipe's yield_qty (1 when unset: the same share recipe_cost uses). recipe_line.qty_base is the NET usable quantity (recipe_cost
+--      divides by the yield), stock is GROSS: a bought ingredient is taken as qty_base x 100 / yield_pct (the line's yield_override_pct,
+--      else the ingredient's default_yield_pct); a yield of 0 or null raises for that line (skipped, its id returned), no number is
+--      invented. A sub-recipe line has no yield (it is in the sub-recipe's yield_qty). Each chosen option's
+--      modifier_option_effect.qty_delta (base unit, signed; costing does not use it) x the option's qty x line qty is taken as stated,
+--      with no yield. A sub-recipe line is taken as the prepared ingredient it produces (not exploded to raw).
 --      One 'sale' movement per (line, ingredient): source order_line, source_id the order, source_line_id the line, occurred_at
 --      `sent_at`, unit_cost app.ingredient_cost that day, value signed. What nets to zero or less writes nothing. The ledger's unique
---      key makes a retry a no-op. A line whose item has no recipe of record, or one with no lines, writes nothing: it is counted.
+--      key makes a retry a no-op. A line whose item has recipes but none of record that day, or one with no lines, writes nothing: it is counted. An item that
+--      never had a recipe is not looked at.
 --   2. A voided line that was depleted: before preparation (void_was_prepared false) 'sale_return' movements give back exactly what
 --      was taken; after it, the food was made and thrown away, so the sale is reclassified: the same 'sale_return' and a
 --      waste_entry (source 'void', one per line) with 'waste' movements of the same quantities and costs (source waste, id the
 --      entry), so on-hand does not fall twice. A line voided before the job ever depleted it writes nothing (before preparation).
 -- p_tenant narrows the run to one tenant and p_since replaces the 7 days (tests, a rerun by hand); the job passes none.
 -- A line that raises is skipped (its own savepoint) and returned by id; the rest go on. Stock may go below zero.
--- Returns {sold, returned, wasted, no_recipe, no_recipe_ids, failed_ids}, or null when another run holds the job lock.
+-- Returns {sold, returned, wasted, no_recipe, no_recipe_ids, failed_ids, busy_tenants}, or null when another run holds the job lock.
 
-create index pos_order_line_sent_idx on public.pos_order_line (tenant_id, sent_at) where sent_at is not null;
+-- the 7 days run on the server's clock (`updated_at`, set on every receipt or change), not on the device's `sent_at`: an offline
+-- tablet's old sent_at, or a void sent late, is still looked at
+create index pos_order_line_updated_idx on public.pos_order_line (tenant_id, updated_at) where sent_at is not null;
 
 create function app.deplete_sale_line(p_line uuid, p_recipe uuid, p_day date) returns int
 language plpgsql security definer set search_path = ''
@@ -29,11 +36,20 @@ declare
   n int;
 begin
   select * into l from public.pos_order_line x where x.id = p_line;
+  if exists (select 1 from public.recipe_line rl
+             join public.ingredient i on i.tenant_id = rl.tenant_id and i.id = rl.ingredient_id
+             where rl.tenant_id = l.tenant_id and rl.recipe_id = p_recipe
+               and coalesce(coalesce(rl.yield_override_pct, i.default_yield_pct), 0) <= 0) then
+    raise exception 'recipe % has a bought ingredient with no yield', p_recipe using errcode = '22023';
+  end if;
   with need as (
     select coalesce(rl.ingredient_id, sr.produces_ingredient_id) as ingredient_id,
-           rl.qty_base / coalesce(r.yield_qty, 1) * l.qty as q
+           case when rl.ingredient_id is not null
+             then rl.qty_base * 100 / coalesce(rl.yield_override_pct, bi.default_yield_pct)
+             else rl.qty_base end / coalesce(r.yield_qty, 1) * l.qty as q
     from public.recipe r
     join public.recipe_line rl on rl.tenant_id = r.tenant_id and rl.recipe_id = r.id
+    left join public.ingredient bi on bi.tenant_id = rl.tenant_id and bi.id = rl.ingredient_id
     left join public.recipe sr on sr.tenant_id = rl.tenant_id and sr.id = rl.sub_recipe_id
     where r.tenant_id = l.tenant_id and r.id = p_recipe
     union all
@@ -107,6 +123,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   cutoff constant timestamptz := coalesce(p_since, now() - interval '7 days');
+  busy int := 0;
   t uuid;
   l record;
   sold int := 0;
@@ -124,10 +141,14 @@ begin
   end if;
   for t in
     select tn.id from public.tenant tn
-    where (p_tenant is null or tn.id = p_tenant) and exists (select 1 from public.pos_order_line x where x.tenant_id = tn.id and x.sent_at >= cutoff)
+    where (p_tenant is null or tn.id = p_tenant) and exists (select 1 from public.pos_order_line x where x.tenant_id = tn.id and x.sent_at is not null and x.updated_at >= cutoff)
     order by tn.id
   loop
-    perform app.inventory_lock(t);
+    -- the same key as app.inventory_lock; a tenant whose lock is held (an adjustment) waits for the next run, the others go on
+    if not pg_try_advisory_xact_lock(hashtextextended('inventory:' || t::text, 0)) then
+      busy := busy + 1;
+      continue;
+    end if;
     tried := 0;
     -- 1. lines to take from stock
     for l in
@@ -135,7 +156,8 @@ begin
       from public.pos_order_line p
       cross join lateral (select app.menu_business_day(p.tenant_id, p.location_id, p.sent_at) as day) d
       cross join lateral (select app.recipe_of_record(p.menu_item_id, null, d.day) as rid) r
-      where p.tenant_id = t and p.sent_at >= cutoff and p.superseded_by is null
+      where p.tenant_id = t and p.sent_at is not null and p.updated_at >= cutoff and p.superseded_by is null
+        and exists (select 1 from public.recipe rr where rr.tenant_id = p.tenant_id and rr.menu_item_id = p.menu_item_id)
         and (p.void_at is null or p.void_was_prepared)
         and not exists (select 1 from public.stock_movement m
                         where m.tenant_id = p.tenant_id and m.source_type = 'order_line' and m.source_line_id = p.id and m.kind = 'sale')
@@ -158,7 +180,7 @@ begin
     -- 2. voided lines that were depleted
     for l in
       select p.id from public.pos_order_line p
-      where p.tenant_id = t and p.sent_at >= cutoff and p.void_at is not null
+      where p.tenant_id = t and p.sent_at is not null and p.updated_at >= cutoff and p.void_at is not null
         and exists (select 1 from public.stock_movement m
                     where m.tenant_id = p.tenant_id and m.source_type = 'order_line' and m.source_line_id = p.id and m.kind = 'sale')
         and case when p.void_was_prepared
@@ -179,7 +201,7 @@ begin
     end loop;
   end loop;
   return jsonb_build_object('sold', sold, 'returned', returned - wasted, 'wasted', wasted, 'no_recipe', none,
-                            'no_recipe_ids', to_jsonb(none_ids), 'failed_ids', to_jsonb(failed));
+                            'no_recipe_ids', to_jsonb(none_ids), 'failed_ids', to_jsonb(failed), 'busy_tenants', busy);
 end
 $$;
 
