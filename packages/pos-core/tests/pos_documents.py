@@ -365,6 +365,7 @@ OPS = (
     "close",
     "cancel",
     "reopen",
+    "merge",
 )
 _QTYS = ("1", "2", "3", "0.5", "0.333", "1.275")
 _RATES = ("0.16", "0.16", "0.08", "0")
@@ -494,6 +495,20 @@ def act(document: p.Order, device: int, ops: Sequence[Op], *, start: float) -> p
                 "status": p.OrderStatus.cancelled,
                 "cancelled_at": at(t),
                 "events": [*doc.events, cancelled],
+            }
+        elif name == "merge" and doc.merged_into_order_id is None:
+            # A table merge as the app makes it (#612, section 5.3 rule 17): every live line
+            # voided, not prepared, at the instant of the `merged_out` event. Another device's
+            # prepared void at that same instant is a merge's void too.
+            gone = void(t, by=WAITER)
+            lines = [
+                x.model_copy(update={"void": gone}) if x.void is None else x for x in doc.lines
+            ]
+            out = event(n, "merged_out", t=t, device=device)
+            changes = {
+                "lines": lines,
+                "merged_into_order_id": uid(9, 500 + a % 2),
+                "events": [*doc.events, out],
             }
         elif name == "reopen" and doc.status is not p.OrderStatus.open:
             reopened = event(n, "reopened", t=t, device=device, by=MANAGER)
