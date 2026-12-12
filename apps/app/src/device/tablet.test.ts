@@ -30,6 +30,18 @@ describe('the tablet’s storage', () => {
     expect(loaded?.paired).toMatchObject({ deviceId: 'dev-1', name: 'Caja 1', folioPrefix: 'A' });
   });
 
+  it('keeps a pairing attempt sealed until an answer arrives, for that code only', async () => {
+    const kv = new MemoryKeyValue();
+    const tablet = new Tablet(kv);
+    const attempt = { code: 'tamal_pair_one', deviceId: 'dev-9', retrySecret: 'shh-secret' };
+    await tablet.saveAttempt(attempt);
+    expect(JSON.stringify([...kv.map.keys()])).not.toContain('shh');
+    expect(await tablet.attemptFor('tamal_pair_one')).toEqual(attempt);
+    expect(await tablet.attemptFor('tamal_pair_two')).toBeNull();
+    await tablet.savePairing(ANSWER);
+    expect(await tablet.attemptFor('tamal_pair_one')).toBeNull();
+  });
+
   it('opens nothing once its key is gone', async () => {
     const kv = new MemoryKeyValue();
     const tablet = new Tablet(kv);

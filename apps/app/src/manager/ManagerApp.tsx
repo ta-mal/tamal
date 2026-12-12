@@ -3,7 +3,7 @@ import { isApiError, type LocationRef, type Me } from '@tamal/api-client';
 import { makeApi } from '../api';
 import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
-import { type Account, loadAccount, saveAccount } from './account';
+import type { Account } from './account';
 import { PairTablet } from './PairTablet';
 import { SignIn } from './SignIn';
 
@@ -15,12 +15,12 @@ type State =
 
 /** The manager's side, on a phone or a computer: sign in, then make a pairing QR. */
 export function ManagerApp({ onBack }: { onBack: () => void }) {
-  const [account, setAccount] = useState<Account | null>(() => loadAccount());
+  // In memory only: this screen closing signs the manager out (see account.ts).
+  const [account, setAccount] = useState<Account | null>(null);
   const [state, setState] = useState<State>({ k: 'loading' });
   const api = useMemo(() => makeApi({ user: () => account?.token ?? null }), [account]);
 
   function signOut() {
-    saveAccount(null);
     setAccount(null);
     setState({ k: 'loading' });
   }
@@ -43,7 +43,6 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       } catch (error) {
         if (run.stopped) return;
         if (isApiError(error) && error.status === 401) {
-          saveAccount(null);
           setAccount(null);
         } else {
           setState({
@@ -80,7 +79,6 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       {account === null ? (
         <SignIn
           onSignedIn={(a) => {
-            saveAccount(a);
             setAccount(a);
           }}
         />

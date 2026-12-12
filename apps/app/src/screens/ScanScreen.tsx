@@ -38,6 +38,9 @@ export function ScanScreen({ onCode, onCancel }: Props) {
   const [problem, setProblem] = useState<Problem>(null);
   const [live, setLive] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // The camera keeps running when the parent re-renders with a new `onCode`.
+  const onCodeRef = useRef(onCode);
+  onCodeRef.current = onCode;
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -62,7 +65,13 @@ export function ScanScreen({ onCode, onCancel }: Props) {
         );
         return;
       }
-      if (stopped || video.current === null) return;
+      if (stopped || video.current === null) {
+        // The screen closed while the camera was being opened: turn it off again.
+        stream.getTracks().forEach((t) => {
+          t.stop();
+        });
+        return;
+      }
       video.current.srcObject = stream;
       await video.current.play().catch(() => undefined);
       setLive(true);
@@ -78,7 +87,7 @@ export function ScanScreen({ onCode, onCancel }: Props) {
           if (text !== null) {
             const code = codeFromQrText(text);
             if (code !== null) {
-              onCode(code);
+              onCodeRef.current(code);
               return;
             }
             setProblem('notTamal');
@@ -97,7 +106,7 @@ export function ScanScreen({ onCode, onCancel }: Props) {
         t.stop();
       });
     };
-  }, [onCode, attempt]);
+  }, [attempt]);
 
   const blocked = problem === 'denied' || problem === 'noCamera';
   return (

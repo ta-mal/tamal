@@ -24,6 +24,18 @@ export default defineConfig({
   },
   server: {
     strictPort: true,
+    // Vite's own list plus the repo's local keys: a dev server started with `--host` must not
+    // serve `supabase/signing_keys.json` (or any key) to the network.
+    fs: {
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem,key}',
+        '**/.git/**',
+        '**/signing_keys.json',
+        '**/supabase/**',
+      ],
+    },
     proxy: {
       '/v1': { target: apiTarget, changeOrigin: true },
       ...(signIn === 'password'

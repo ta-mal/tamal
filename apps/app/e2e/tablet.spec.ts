@@ -58,6 +58,36 @@ test.describe('pairing a tablet (contract 5.8)', () => {
     expect(refusals).toBe(3);
   });
 
+  test('a long wait asked by the server can be left, and a very long one is not waited', async ({
+    page,
+  }) => {
+    let seconds = 30;
+    await page.route('**/v1/devices/pairing-codes/lookup', (route) =>
+      route.fulfill({
+        status: 429,
+        headers: { 'Retry-After': String(seconds), 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          error: {
+            code: 'rate_limited',
+            message: 'wait',
+            message_es: 'Demasiados intentos. Espera unos minutos.',
+          },
+        }),
+      }),
+    );
+    await page.goto(`/p#${DEMO.pairs}`);
+    await expect(
+      page.getByText(/^Espera un momento\. Reintentamos en \d+ segundos\.$/),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(page.getByRole('button', { name: 'Escanear el QR' })).toBeVisible();
+
+    seconds = 600;
+    await page.goto(`/p#${DEMO.pairs}`);
+    await expect(page.getByRole('heading', { name: 'Demasiados intentos' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
+  });
+
   test('a device id taken elsewhere gets a new one, with the same code', async ({ page }) => {
     const sent: string[] = [];
     page.on('request', (r) => {

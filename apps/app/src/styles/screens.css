@@ -88,9 +88,13 @@
 
 .progress {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   color: var(--muted-foreground);
+}
+.progress > .btn {
+  flex-basis: 100%;
 }
 
 /* ---- the lock screen ---------------------------------------------------------------------- */

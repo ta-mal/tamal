@@ -1,5 +1,6 @@
 import type { LocationRef, PairResponse, PosStaff, TenantRef } from '@tamal/api-client';
 import { parseTries, type Tries } from '../pin/throttle';
+import type { PairingAttempt } from './pairing';
 import { type KeyValue, Vault } from './store';
 
 /** What the tablet knows about its own pairing (not secret). */
@@ -70,7 +71,25 @@ export class Tablet {
     await this.kv.set('paired', paired);
     await this.kv.set('last-device-id', paired.deviceId);
     await this.kv.delete('unpaired');
+    await this.vault.remove('pairing-attempt');
     return { paired, secrets };
+  }
+
+  /**
+   * The pairing request in flight (code, device id, retry secret), sealed until an answer
+   * arrives: scanning the same QR again after a reload repeats it, as contract 5.8 asks.
+   */
+  async saveAttempt(attempt: PairingAttempt): Promise<void> {
+    await this.vault.put('pairing-attempt', attempt);
+  }
+
+  async attemptFor(code: string): Promise<PairingAttempt | null> {
+    const a = await this.vault.take('pairing-attempt');
+    if (typeof a !== 'object' || a === null) return null;
+    const { code: c, deviceId, retrySecret } = a as Record<string, unknown>;
+    return c === code && typeof deviceId === 'string' && typeof retrySecret === 'string'
+      ? { code, deviceId, retrySecret }
+      : null;
   }
 
   /**

@@ -29,6 +29,7 @@ export function afterWrong(tries: Tries, now: number): Tries {
 }
 
 /** Milliseconds this person still waits (0: they may type). */
+// TODO: #627 a clock moved forward ends the wait, and two tabs count apart.
 export function waitLeft(tries: Tries, now: number): number {
   if (tries.waitMs === 0) return 0;
   // A clock moved backwards: count the whole wait again from now.

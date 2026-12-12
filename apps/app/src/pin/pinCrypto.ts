@@ -62,6 +62,7 @@ async function hmac(key: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuffer>)
  * The proof key when `digits` is this verifier's PIN, else null. Throws
  * `UnsupportedVerifierError` when the verifier cannot be checked here.
  */
+// TODO: #627 zero the derived key bytes on the error paths too.
 export async function checkPin(
   digits: readonly number[],
   verifier: PinVerifier,

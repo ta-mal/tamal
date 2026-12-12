@@ -74,6 +74,14 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
   const [busy, setBusy] = useState(0);
   const attempt = useRef<PairingAttempt | null>(null);
   const api = useRef(makeApi({}));
+  /** False once the screen is gone (Cancelar during a wait): a wait still running stops. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   const waits: Waits = {
     onWait: (seconds) => {
@@ -81,9 +89,11 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
     },
     sleep: async (ms) => {
       for (let left = ms; left > 0; left -= 1000) {
+        if (!here.current) throw new Left();
         setBusy(Math.ceil(left / 1000));
         await new Promise((r) => setTimeout(r, Math.min(1000, left)));
       }
+      if (!here.current) throw new Left();
       setBusy(0);
     },
   };
@@ -123,14 +133,23 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
 
   async function go() {
     setStep({ k: 'pairing' });
-    attempt.current ??= newAttempt(code, await tablet.lastDeviceId());
+    // The same QR scanned again after a reload repeats the request that may have paired.
+    attempt.current ??=
+      (await tablet.attemptFor(code)) ?? newAttempt(code, await tablet.lastDeviceId());
+    await tablet.saveAttempt(attempt.current);
     try {
       const done = await pair(
         pairingApi(api.current),
         attempt.current,
         APP_VERSION,
         waitsRef.current,
+        (next) => {
+          attempt.current = next;
+          void tablet.saveAttempt(next);
+        },
       );
+      // Left during the last wait: nothing is saved; the kept attempt repeats on the next scan.
+      if (!here.current) return;
       attempt.current = done.attempt;
       const device = await tablet.savePairing(done.answer);
       setStep({ k: 'downloading' });
@@ -139,6 +158,7 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
       await refreshStaff(withToken, tablet, device.paired);
       onPaired(device);
     } catch (error) {
+      if (error instanceof Left || !here.current) return;
       setStep({ k: 'error', ...failureOf(error) });
     }
   }
@@ -199,6 +219,11 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
                     ? S.pairing.pairing
                     : S.pairing.downloading}
             </p>
+            {busy > 0 && (
+              <button type="button" className="btn btn-outline btn-pos" onClick={onCancel}>
+                {S.confirm.cancel}
+              </button>
+            )}
           </div>
         )}
       </section>

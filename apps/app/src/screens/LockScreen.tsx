@@ -145,6 +145,7 @@ export function LockScreen({
                     type="button"
                     className="person"
                     aria-pressed={who?.id === p.id}
+                    disabled={checking}
                     onClick={() => void choose(p)}
                   >
                     <span className="person-initial" aria-hidden="true">
@@ -176,6 +177,7 @@ export function LockScreen({
             <button
               type="button"
               className="btn btn-ghost"
+              disabled={checking}
               onClick={() => {
                 setWho(null);
               }}

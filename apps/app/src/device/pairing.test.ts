@@ -73,6 +73,37 @@ describe('pairing (contract 5.8)', () => {
     expect(attempt.deviceId).toBe(sent[1]?.device_id);
   });
 
+  it('tells the caller each new attempt, so a lost answer repeats the newest one', async () => {
+    const { api, sent, waits } = setup([
+      apiError('device_id_taken', 409),
+      apiError('unavailable', 503, null),
+    ]);
+    const told: string[] = [];
+    // The second request gets no usable answer: the screen must hold its id and secret.
+    await expect(
+      pair(
+        api,
+        newAttempt(CODE, 'dev-1'),
+        '0.1.0',
+        {
+          ...waits,
+          sleep: () => Promise.reject(apiError('unavailable', 503, null)),
+        },
+        (a) => told.push(`${a.deviceId}/${a.retrySecret}`),
+      ),
+    ).rejects.toMatchObject({ code: 'unavailable' });
+    expect(told).toEqual([`${sent[1]?.device_id}/${sent[1]?.retry_secret}`]);
+  });
+
+  it('does not wait on its own when the server asks for more than a minute', async () => {
+    const { api, waited, waits } = setup([apiError('rate_limited', 429, 600), ANSWER]);
+    await expect(pair(api, newAttempt(CODE, null), '0.1.0', waits)).rejects.toMatchObject({
+      code: 'rate_limited',
+      retryAfterSeconds: 600,
+    });
+    expect(waited).toEqual([]);
+  });
+
   it('gives up with the server’s error for a used, expired or unknown code', async () => {
     for (const [code, status] of [
       ['pairing_code_used', 409],

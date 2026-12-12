@@ -1,34 +1,18 @@
 /**
- * The manager's account session, until #140 brings the real sign-in (kept across restarts, with
- * refresh and a location picker). For now it lives in this tab only (`sessionStorage`) and ends
- * when it expires.
+ * The manager's account session, until #140 brings the real sign-in (with refresh and a location
+ * picker). For now it lives in memory only: leaving the manager's side, or a reload, signs out,
+ * so a manager who signs in on a shared tablet and walks away leaves nothing behind.
  *
  * - `password`: Supabase Auth's password sign-in, through the dev server (which adds the
  *   project's public key on the way), against a real API.
  * - `demo`: the mock API's demo accounts (`mock-manager`, `mock-owner`). Never a real server.
  */
-// TODO: #140 keep the session across restarts in the platform's protected store, and refresh it.
+// TODO: #140 keep the session in the platform's protected store with a short idle timeout.
 
 export interface Account {
   token: string;
   /** Milliseconds since 1970. */
   expiresAt: number;
-}
-
-const KEY = 'tamal-account';
-
-export function loadAccount(now: number = Date.now()): Account | null {
-  try {
-    const v = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Account | null;
-    return v !== null && typeof v.token === 'string' && v.expiresAt > now ? v : null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveAccount(account: Account | null): void {
-  if (account === null) sessionStorage.removeItem(KEY);
-  else sessionStorage.setItem(KEY, JSON.stringify(account));
 }
 
 export class BadLogin extends Error {

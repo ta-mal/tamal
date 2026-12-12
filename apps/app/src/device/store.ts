@@ -2,11 +2,15 @@
  * Where the tablet keeps what it needs between starts.
  *
  * A browser has no protected store like the Keychain. The device token and the verifier key are
- * sealed with AES-GCM under a key WebCrypto made non-extractable: the page can use it but never
- * read it, so a copy of the stored values (a backup, the profile's files read by hand) gives
- * nothing without the browser that holds the key. What runs inside the page can still use it:
- * contract 5.7 says this plainly about the web build.
+ * sealed with AES-GCM under a key WebCrypto made non-extractable: the page's code can use it but
+ * never read it, and a dump of the stored values through the page's APIs is useless without it.
+ * It is not a protected store: the browser writes that key to the profile's files beside the
+ * sealed values, so a copy of the profile's files (a disk image, a stolen terminal, another
+ * program run by the same user) unseals the token and the verifier key, and with the staff
+ * verifiers every PIN falls offline. On the web build the profile is the device's database of
+ * contract 5.7's threat table. What runs inside the page can also use the key.
  */
+// TODO: #137 the native shells keep the vault key in the Keystore / Keychain.
 
 export interface KeyValue {
   get(key: string): Promise<unknown>;

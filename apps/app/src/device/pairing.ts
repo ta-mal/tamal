@@ -45,17 +45,21 @@ export function newAttempt(code: string, deviceId: string | null): PairingAttemp
 const MAX_WAITS = 8;
 /** When the server asks to wait but does not say how long. */
 const DEFAULT_WAIT_S = 2;
-/** A Retry-After longer than this is shown, but the screen offers to stop. */
-const MAX_WAIT_S = 600;
+/**
+ * Longer than this, the app does not wait on its own: the screen shows the server's words and
+ * "Intentar de nuevo" (a person can leave; a reload would lose nothing, see `PairScreen`).
+ */
+const MAX_AUTO_WAIT_S = 60;
 const MAX_NEW_IDS = 3;
 
 function waitFor(error: unknown): number | null {
   if (!isApiError(error)) return null;
   if (error.code !== 'rate_limited' && error.code !== 'unavailable') return null;
-  return Math.min(error.retryAfterSeconds ?? DEFAULT_WAIT_S, MAX_WAIT_S);
+  const seconds = error.retryAfterSeconds ?? DEFAULT_WAIT_S;
+  return seconds > MAX_AUTO_WAIT_S ? null : seconds;
 }
 
-/** Runs `call`, waiting as the server asks on 429 and 503. */
+/** Runs `call`, waiting as the server asks on 429 and 503 (short waits only). */
 export async function withServerWaits<T>(call: () => Promise<T>, waits: Waits): Promise<T> {
   for (let tries = 0; ; tries += 1) {
     try {
@@ -75,13 +79,15 @@ export function lookUp(api: PairingApi, code: string, waits: Waits): Promise<Pai
 
 /**
  * Pairs, and gives the answer with the attempt that got it (its device id may be new).
- * Throws the last `ApiError` when it cannot.
+ * `onNewAttempt` hears each new id and secret before it is sent, so a caller that loses the
+ * answer repeats that one, as the contract asks. Throws the last `ApiError` when it cannot.
  */
 export async function pair(
   api: PairingApi,
   attempt: PairingAttempt,
   appVersion: string,
   waits: Waits,
+  onNewAttempt: (attempt: PairingAttempt) => void = () => undefined,
 ): Promise<{ answer: PairResponse; attempt: PairingAttempt }> {
   let current = attempt;
   for (let newIds = 0; ; newIds += 1) {
@@ -105,6 +111,7 @@ export async function pair(
       }
       // The code was not spent: same code, a new id and a new secret for it.
       current = newAttempt(sent.code, null);
+      onNewAttempt(current);
     }
   }
 }

@@ -35,6 +35,7 @@ const tablet = new Tablet(new IndexedDbKeyValue());
 const START_CODE = codeFromLocation(window.location.pathname, window.location.hash);
 /** A `/p` link with a damaged or cut code: say so instead of the plain welcome. */
 const START_BAD_LINK = window.location.pathname === '/p' && START_CODE === null;
+// TODO: #627 the visited link can stay in the browser's own history list.
 if (window.location.pathname === '/p') window.history.replaceState(null, '', '/');
 
 /** The tablet: paired or not, locked or with someone in. */

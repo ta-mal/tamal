@@ -23,6 +23,19 @@ test.describe("the manager's QR (contract 5.8)", () => {
     await tablet.close();
   });
 
+  test('leaving the manager’s side on a tablet signs the manager out', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Entrar como gerente' }).click();
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Escanear el QR' })).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible();
+  });
+
   test('signing out leaves nobody named in the bar', async ({ page }) => {
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como gerente' }).click();

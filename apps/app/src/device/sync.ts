@@ -32,5 +32,8 @@ export async function refreshStaff(
 export function unpairedBy(error: unknown): UnpairedReason | null {
   if (!isApiError(error) || error.status !== 401) return null;
   if (error.code === 'device_revoked') return 'revoked';
-  return error.operation === 'getPosSnapshot' ? 'unknown' : null;
+  // Only the contract's own answer: a 401 page from a proxy in between must not wipe the token.
+  return error.code === 'unauthenticated' && error.operation === 'getPosSnapshot'
+    ? 'unknown'
+    : null;
 }
