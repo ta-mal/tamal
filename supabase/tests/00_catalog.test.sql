@@ -76,7 +76,9 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- TM-181: an account with inventory.write adjusts the stock; the cost today is read as the caller
                     'create_stock_adjustment', 'ingredient_cost',
                     -- TM-183: an account with inventory.write records a production batch of a sub-recipe
-                    'create_production_batch'],
+                    'create_production_batch',
+                    -- TM-188: what a dish costs and the price that hits the target, read as the caller
+                    'price_step_cents', 'suggested_price', 'dish_cost_live', 'dish_costs', 'dish_cost_components'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 -- TM-182: the sale depletion is the service connection's alone; its helpers nobody's
