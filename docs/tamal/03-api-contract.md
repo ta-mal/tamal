@@ -1,6 +1,7 @@
 # 03 - Tamal API contract (v0.27)
 
-Date: 2026-12-02. Status: **proposed, v0.27.2** (`API_VERSION` 0.27.2; v0.27.2, 2026-12-11, #570, text only: turning a
+Date: 2026-12-02. Status: **proposed, v0.27.3** (`API_VERSION` 0.27.3; v0.27.3, 2026-12-11, #150: the `Idempotency-Key`
+of a create is 1 to 255 characters, as the real API already answers, section 3; v0.27.2, 2026-12-11, #570, text only: turning a
 menu item back on is refused while its category, a group or its station is archived, section 3;
 v0.27.1, 2026-12-11, #569, text only:
 `ModifierOption.ingredient_effects` (recipe quantities) is `[]` for a caller without
@@ -249,7 +250,8 @@ send it back to get a `409` instead of overwriting someone else's change.
 
 **Deletes.** `DELETE` archives. History that points at the row is kept, and reports still show it.
 
-**Retries.** Creates accept an `Idempotency-Key` header: the same key replays the first answer.
+**Retries.** Creates accept an `Idempotency-Key` header of 1 to 255 characters (an empty or longer
+one is `422`): the same key replays the first answer.
 Every `create...` operation takes it, a menu item and a modifier group included.
 
 - **The POS push takes one too**, and for a push the key stands for the **documents**,
