@@ -56,8 +56,6 @@ NOT_BUILT: set[Op] = {
     ("GET", "/v1/purchases/{id}"),
     ("GET", "/v1/purchasing/capture-usage"),
     ("GET", "/v1/purchasing/reorder-suggestions"),
-    ("GET", "/v1/recipes"),
-    ("GET", "/v1/recipes/{id}"),
     ("GET", "/v1/reports/dashboard"),
     ("GET", "/v1/reports/sales"),
     ("GET", "/v1/suppliers"),
@@ -84,7 +82,6 @@ NOT_BUILT: set[Op] = {
     ("POST", "/v1/purchases/import/photo"),
     ("POST", "/v1/purchases/{id}/confirm"),
     ("POST", "/v1/purchases/{id}/reverse"),
-    ("POST", "/v1/recipes"),
     ("POST", "/v1/suppliers"),
     ("PUT", "/v1/inventory/counts/{id}/lines"),
 }
