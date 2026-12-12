@@ -25,6 +25,7 @@ from mermia_api.v1.pos_device import (
     pos_secrets,
     token_hash,
 )
+from mermia_api.v1.staff import lazy_secrets
 from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.sync import PushRequest, as_json
@@ -121,6 +122,7 @@ def client(db_url: str, clock: Clock) -> Iterator[TestClient]:
         pos_connection: connection,
         pairing_connect: lambda: contextmanager(connection),  # pairing opens it by itself
         pos_secrets: lambda: SECRETS,
+        lazy_secrets: lambda: lambda: SECRETS,  # staff PINs
         pos_clock: lambda: clock.now,
     }
     app.dependency_overrides.update(overrides)

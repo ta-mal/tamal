@@ -25,7 +25,7 @@ Before the first tablet pairs:
 - [ ] Each pilot location has its cut-over date set. Source: TM-291 (#291).
 - [ ] The host sets `TAMAL_HOURLY_JOBS=on` and `MERMIA_DB_URL` (a direct or session-mode URL, not the transaction pooler), so refused or missing POS sales facts heal every hour; the service log (stderr, `INFO:     mermia_api.pos.reproject_job: ...`) shows one `pos sales re-project on ...` line an hour, the first about a minute after start, and an ERROR line names a tenant whose facts stay refused or missing for over a day; a WARNING line "a start date move has stayed pending for N runs" names a location whose start-date re-count is not finishing (#399). Source: TM-313; `architecture.md` "Hourly jobs run in the API service".
 - [ ] On the host, after a busy day, that hourly line's `longest lock hold` stays under 1 s (locally 0.25 s; a push waits at most 10 s for the lock). Source: #352; `pos-sync.md` "The hourly job holds a location's sync lock a quarter of a second at a time".
-- [ ] #157 (Arturo): the staff API seals PINs, so staff can log in on a paired tablet. Until then real devices cannot sync. Source: `pos-sync.md` and `pos-auth-pairing.md` (`## Now`).
+- [x] #157 (Arturo): the staff API seals PINs, so staff can log in on a paired tablet. Done in PR #557 (TM-157). Needs `TAMAL_SERVER_SECRET_V1` kept in the secret store for good (PIN lookups use v1). Source: `pos-sync.md` and `pos-auth-pairing.md` (`## Now`).
 - [ ] #141: the app's pairing screen (PR #263, rebased on contract v0.5 as a QR scanner) runs against the real server. Source: `pos-auth-pairing.md` (`## Now`, "Before go-live").
 
 Already done:

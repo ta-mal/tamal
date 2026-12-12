@@ -11,7 +11,14 @@ The secret has versions. Each is 32 random bytes, base64, in the host's secret s
 while a device paired under it, or a pin key sealed with it, exists. A missing or malformed
 secret raises RuntimeError: the POS routes then answer 500 and read or store nothing.
 
-#157 (`PUT /v1/staff/{id}/pin`) seals with `seal_pin_key`; pairing (#141, `v1/devices.py`)
+    pin lookup = HMAC-SHA-256(HMAC-SHA-256(secret v1, "tamal/pin-lookup/v1" + location id), PIN)
+
+`PUT /v1/staff/{id}/pin` and `POST /v1/staff` (#157) seal with `seal_pin_key` and write
+`staff_location.pin_lookup` with `pin_lookup`: the same PIN gives the same value in the same
+location, so the unique index finds two active people with one PIN. The lookup uses secret v1
+for good (a newer version would make the same PIN differ from the lookups already stored, and
+two people could then share one), so v1 must stay in the secret store; a missing v1 raises
+UnknownSecretVersion. Pairing (#141, `v1/devices.py`)
 answers `verifier_key(...)` as `PairResponse.verifier_key_b64` and counts wrong codes under
 `pairing_address(...)`.
 """
@@ -46,6 +53,9 @@ _ENV_NAME = re.compile(r"TAMAL_SERVER_SECRET_V([1-9][0-9]{0,2})")
 _VERIFIER_KEY_LABEL = b"tamal/verifier-key/v1"
 _SEAL_LABEL = b"tamal/pin-key-seal/v1"
 _PAIRING_ADDRESS_LABEL = b"tamal/pairing-address/v1"
+_PIN_LOOKUP_LABEL = b"tamal/pin-lookup/v1"
+_PIN_FINGERPRINT_LABEL = b"tamal/pin-idempotency/v1"
+PIN_LOOKUP_VERSION = 1
 
 
 class UnknownSecretVersion(LookupError):
@@ -82,6 +92,22 @@ class ServerSecrets:
         hash with the newest version, in hex. A new version starts every count afresh."""
         key = hmac.new(self._secret(self.current), _PAIRING_ADDRESS_LABEL, hashlib.sha256)
         return hmac.new(key.digest(), address.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    def pin_lookup(self, location_id: UUID, pin_digits: str) -> bytes:
+        """What `staff_location.pin_lookup` keeps of a PIN at one location (never the PIN)."""
+        key = hmac.new(
+            self._secret(PIN_LOOKUP_VERSION), _PIN_LOOKUP_LABEL + location_id.bytes, hashlib.sha256
+        ).digest()
+        return hmac.new(key, pin_digits.encode("ascii"), hashlib.sha256).digest()
+
+    def pin_fingerprint(self, pin_digits: str) -> str:
+        """What an Idempotency-Key's fingerprint sees of a PIN: a keyed hash (hex) with its own
+        label and secret version 1 for good (a rotation must not turn a retry into a conflict): the
+        stored value tests no guess without the secret."""
+        key = hmac.new(
+            self._secret(PIN_LOOKUP_VERSION), _PIN_FINGERPRINT_LABEL, hashlib.sha256
+        ).digest()
+        return hmac.new(key, pin_digits.encode("ascii"), hashlib.sha256).hexdigest()
 
     def _seal_key(self, version: int) -> AESGCM:
         return AESGCM(hmac.new(self._secret(version), _SEAL_LABEL, hashlib.sha256).digest())
