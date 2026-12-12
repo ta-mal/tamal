@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PinSession, PosStaff } from '@tamal/api-client';
+import { makeApi } from './api';
+import { codeFromLocation } from './device/pairingLink';
+import { IndexedDbKeyValue } from './device/store';
+import { refreshStaff, unpairedBy } from './device/sync';
+import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
+import { StaffTokens } from './pin/pinSession';
+import { useIdleLock } from './pin/useIdleLock';
+import { HomeScreen } from './screens/HomeScreen';
+import { LockScreen } from './screens/LockScreen';
+import { PairScreen } from './screens/PairScreen';
+import { ScanScreen } from './screens/ScanScreen';
+import { WelcomeScreen } from './screens/WelcomeScreen';
+import { S } from './strings';
+import { Shell, Spinner } from './ui/Shell';
+
+type View =
+  | { k: 'loading' }
+  | { k: 'welcome'; unpaired: UnpairedReason | null }
+  | { k: 'scan' }
+  | { k: 'pair'; code: string }
+  | { k: 'device' };
+
+/** Staff and verifiers are refreshed this often while the app is open (and at every start). */
+const REFRESH_MS = 5 * 60_000;
+
+const tablet = new Tablet(new IndexedDbKeyValue());
+
+/**
+ * A pairing link the page was opened with (`/p#<code>`), read once when the app loads; the
+ * token is then taken out of the address bar and the history.
+ */
+const START_CODE = codeFromLocation(window.location.pathname, window.location.hash);
+if (window.location.pathname === '/p') window.history.replaceState(null, '', '/');
+
+/** The tablet: paired or not, locked or with someone in. */
+export function DeviceApp({ onManager }: { onManager: () => void }) {
+  const [view, setView] = useState<View>({ k: 'loading' });
+  const [device, setDevice] = useState<{ paired: Paired; secrets: Secrets } | null>(null);
+  const [staff, setStaff] = useState<PosStaff[] | null>(null);
+  const [online, setOnline] = useState(true);
+  const [person, setPerson] = useState<{ who: PosStaff; tokens: StaffTokens } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const tokenRef = useRef<string | null>(null);
+  tokenRef.current = device?.secrets.token ?? null;
+  const tokensRef = useRef<StaffTokens | null>(null);
+  tokensRef.current = person?.tokens ?? null;
+
+  const api = useMemo(
+    () =>
+      makeApi({
+        device: () => tokenRef.current,
+        user: () => tokensRef.current?.token() ?? null,
+      }),
+    [],
+  );
+
+  const unpair = useCallback((reason: UnpairedReason) => {
+    setDevice(null);
+    setPerson(null);
+    setStaff(null);
+    setView({ k: 'welcome', unpaired: reason });
+  }, []);
+
+  /** For screens whose calls use the device token: true when it said "not paired". */
+  const onDeviceError = useCallback(
+    (error: unknown) => {
+      const reason = unpairedBy(error);
+      if (reason === null) return false;
+      void tablet.forget(reason).then(() => {
+        unpair(reason);
+      });
+      return true;
+    },
+    [unpair],
+  );
+
+  // Start: a pairing link (`/p#<code>`) or what the tablet already knows.
+  useEffect(() => {
+    const code = START_CODE;
+    void (async () => {
+      const known = await tablet.load();
+      if (known !== null) {
+        setDevice(known);
+        setStaff((await tablet.loadStaff())?.staff ?? null);
+        setView({ k: 'device' });
+      } else if (code !== null) {
+        setView({ k: 'pair', code });
+      } else {
+        setView({ k: 'welcome', unpaired: await tablet.unpairedReason() });
+      }
+    })();
+  }, []);
+
+  // While paired: take the staff list again now and then; notice an un-pairing.
+  const paired = device?.paired ?? null;
+  useEffect(() => {
+    if (paired === null) return;
+    let stopped = false;
+    const refresh = async () => {
+      const result = await refreshStaff(api, tablet, paired);
+      if (stopped) return;
+      if (result === 'ok') {
+        setOnline(true);
+        setStaff((await tablet.loadStaff())?.staff ?? null);
+      } else if (result === 'later') {
+        setOnline(false);
+      } else {
+        unpair(result);
+      }
+    };
+    void refresh();
+    const t = window.setInterval(() => void refresh(), REFRESH_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(t);
+    };
+  }, [api, paired, unpair]);
+
+  const lock = useCallback((message: string | null) => {
+    setPerson(null);
+    setNotice(message);
+  }, []);
+  const idle = useCallback(() => {
+    lock(S.lock.idle);
+  }, [lock]);
+  useIdleLock(person !== null, idle);
+
+  const enter = useCallback(
+    (who: PosStaff, session: PinSession) => {
+      const tokens = new StaffTokens((s) => api.call('startPinSession', { body: s }), session);
+      setNotice(null);
+      setPerson({ who, tokens });
+    },
+    [api],
+  );
+
+  switch (view.k) {
+    case 'loading':
+      return (
+        <Shell center>
+          <Spinner />
+        </Shell>
+      );
+    case 'welcome':
+      return (
+        <WelcomeScreen
+          unpaired={view.unpaired}
+          onScan={() => {
+            setView({ k: 'scan' });
+          }}
+          onManager={onManager}
+        />
+      );
+    case 'scan':
+      return (
+        <ScanScreen
+          onCode={(code) => {
+            setView({ k: 'pair', code });
+          }}
+          onCancel={() => {
+            setView({ k: 'welcome', unpaired: null });
+          }}
+        />
+      );
+    case 'pair':
+      return (
+        <PairScreen
+          code={view.code}
+          tablet={tablet}
+          onPaired={(d) => {
+            setDevice(d);
+            setOnline(true);
+            void tablet.loadStaff().then((s) => {
+              setStaff(s?.staff ?? null);
+              setView({ k: 'device' });
+            });
+          }}
+          onScanAgain={() => {
+            setView({ k: 'scan' });
+          }}
+          onCancel={() => {
+            setView({ k: 'welcome', unpaired: null });
+          }}
+        />
+      );
+    case 'device':
+      if (device === null) return null;
+      return person === null ? (
+        <LockScreen
+          paired={device.paired}
+          verifierKeyB64={device.secrets.verifierKeyB64}
+          staff={staff}
+          tablet={tablet}
+          online={online}
+          notice={notice}
+          onEnter={enter}
+        />
+      ) : (
+        <HomeScreen
+          paired={device.paired}
+          person={person.who}
+          tokens={person.tokens}
+          api={api}
+          onLock={lock}
+          onDeviceError={onDeviceError}
+        />
+      );
+  }
+}

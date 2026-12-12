@@ -1,0 +1,44 @@
+/* DESIGN.md tokens, under the shadcn variable names. */
+:root {
+  --primary: #1f3fa8;
+  --primary-hover: #2a4cc0;
+  --primary-foreground: #ffffff;
+  --background: #eef1f6;
+  --foreground: #111a33;
+  --card: #ffffff;
+  --secondary: #e4e9f2;
+  --muted: #f6f8fb;
+  --muted-foreground: #56627a;
+  --accent: #e8edff;
+  --accent-foreground: #1f3fa8;
+  --border: #dce2ec;
+  --input: #cbd3e0;
+  --ring: #3558d6;
+  --sidebar-foreground: #d6dfff;
+  --sidebar-accent: rgba(255, 255, 255, 0.14);
+  --focus-on-dark: #ffe07a;
+  --destructive: #9f1f3a;
+  --destructive-soft: #fbe9ed;
+  --success: #17784a;
+  --success-soft: #e2f4ea;
+  --warning: #f2b705;
+  --warning-soft: #fff4cc;
+  --warning-line: #eed98a;
+  --warning-foreground: #5c4500;
+
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius: 14px;
+  --radius-panel: 18px;
+
+  --shadow-sm: 0 1px 2px rgba(17, 26, 51, 0.06);
+  --shadow-card: 0 1px 2px rgba(17, 26, 51, 0.05), 0 4px 12px rgba(17, 26, 51, 0.06);
+  --shadow-lift: 0 2px 4px rgba(17, 26, 51, 0.08), 0 12px 24px rgba(17, 26, 51, 0.14);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --glaze: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, monospace;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
