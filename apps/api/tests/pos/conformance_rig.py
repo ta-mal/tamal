@@ -69,7 +69,10 @@ class Account:
 
     def create(self) -> None:
         self.admin.execute(
-            "insert into public.tenant (id, name) values (%s, 'TM-150')", (self.tenant,)
+            # TM-305: settings saved, or a pairing QR is refused
+            "insert into public.tenant (id, name, settings)"
+            " values (%s, 'TM-150', app.starter_settings())",
+            (self.tenant,),
         )
         self.admin.execute(
             "insert into public.app_user (id, name, auth_user_id) values (%s, 'Prueba', %s)",
