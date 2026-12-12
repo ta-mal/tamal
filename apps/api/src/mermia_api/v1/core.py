@@ -89,6 +89,8 @@ def get_me(s: UserSession) -> i.Me:
         permissions=c.permissions,
         all_locations=c.all_locations,
         locations=[i.LocationRef(id=r[0], name=r[1]) for r in rows],
+        staff_id=c.staff_id,  # a PIN session's person (#590); an account's link waits on #551
+        device_id=c.device_id,
     )
 
 

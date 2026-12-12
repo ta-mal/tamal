@@ -210,12 +210,17 @@ class Strangers:
 
 
 _strangers = Strangers()
+pin_strangers = Strangers()
+"""#590: PIN session tokens that failed where `userAuth` is asked, by address, with the same
+numbers (`pin_tokens`). An instance of their own: a device token's count never holds back a PIN
+token, nor the other way round. Read it as `pos_strangers.pin_strangers` (`reset` replaces it)."""
 
 
 def reset() -> None:
     """Forget every address and token (tests)."""
-    global _strangers
+    global _strangers, pin_strangers
     _strangers = Strangers()
+    pin_strangers = Strangers()
 
 
 def mint(token_hash: str) -> None:

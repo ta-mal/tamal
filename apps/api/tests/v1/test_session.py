@@ -13,7 +13,9 @@ from v1_rig import ISSUER, KEY, VERIFIER, token
 from mermia_api.main import app
 from mermia_api.v1.errors import ApiError
 from mermia_api.v1.pages import after, page
-from mermia_api.v1.session import TokenVerifier, token_verifier
+from mermia_api.v1.session import Caller, TokenVerifier, token_verifier
+from tamal_contracts.identity import SessionKind
+from tamal_contracts.permissions import Permission, Role, pin_session_permissions
 
 SUB = uuid4()
 
@@ -99,3 +101,38 @@ def test_a_cursor_the_api_did_not_write_answers_422() -> None:
     with pytest.raises(ApiError) as e:
         after("!!")
     assert e.value.status == 422
+
+
+def test_a_pin_session_writes_nothing_and_never_reaches_the_database(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#590: a PIN session reads; any write is `403` before a connection is opened."""
+    monkeypatch.setenv("MERMIA_DB_URL", "postgresql://nobody@127.0.0.1:1/none")
+    pin = {"Authorization": "Bearer tamal_pin_" + "a" * 43}
+    for method, path in (("POST", "/v1/menu/items"), ("PATCH", f"/v1/locations/{uuid4()}")):
+        r = client.request(method, path, json={}, headers=pin)
+        assert (r.status_code, r.json()["error"]["code"]) == (403, "forbidden"), path
+
+
+def test_a_pin_callers_claims_name_no_account_and_hold_the_fewer_permissions() -> None:
+    """#590: no `sub` and no `app_user_id` (no database writer takes it), the device's location
+    alone, and `session: pin` (`app.has_permission` withholds the excluded permissions)."""
+    staff, place = uuid4(), uuid4()
+    caller = Caller(
+        user_id=staff,
+        user_name="Lupita",
+        user_email=None,
+        tenant_id=uuid4(),
+        tenant_name="Taquería",
+        role=Role.manager,
+        all_locations=False,
+        location_ids=(place,),
+        session=SessionKind.pin,
+        staff_id=staff,
+        device_id=uuid4(),
+    )
+    claims = caller.claims(None)
+    assert "sub" not in claims and "app_user_id" not in claims
+    assert (claims["session"], claims["location_ids"]) == ("pin", [str(place)])
+    assert caller.permissions == pin_session_permissions(Role.manager)
+    assert Permission.staff_manage not in caller.permissions

@@ -17,6 +17,7 @@ from . import (
     pos_config,
     pos_push,
     pos_report,
+    pos_sessions,
     pos_sync,
     sales_review,
 )
@@ -31,6 +32,7 @@ router.include_router(device_admin.router)  # TM-159: list and un-pair devices
 router.include_router(pos_sync.router)
 router.include_router(pos_push.router)  # its own router: a push is never answered 426
 router.include_router(pos_report.router)  # TM-176: a tablet's shift report (no 426 either)
+router.include_router(pos_sessions.router)  # #590: a PIN session's back-office token (no 426)
 router.include_router(orders_shifts.router)  # TM-176: the back office reads orders and shifts
 router.include_router(sales_review.router)  # #312: held sales and the Tamal start date
 router.include_router(menu.router)  # #462 the marks, #463 the menu item writes

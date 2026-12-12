@@ -72,6 +72,9 @@ PUSH = Limit("push", most=120, window_s=60)
 REPORT = Limit("report", most=30, window_s=60)
 """TM-176: a shift report is read when a cashier closes or reprints a shift: a few a minute at
 most."""
+SESSIONS = Limit("sessions", most=30, window_s=60)
+"""#590: a token for a PIN session, when a person opens the back office or a token runs out
+(every 10 minutes): a few a minute even with people taking turns on the tablet."""
 
 
 def rate_limited(retry_after: int) -> ApiError:
@@ -158,7 +161,7 @@ class DeviceLimiter:
             return len(self._tablets)
 
 
-_LIMITERS = {limit.name: DeviceLimiter(limit) for limit in (SNAPSHOT, PULL, PUSH, REPORT)}
+_LIMITERS = {limit.name: DeviceLimiter(limit) for limit in (SNAPSHOT, PULL, PUSH, REPORT, SESSIONS)}
 
 
 def reset() -> None:
@@ -201,3 +204,4 @@ SnapshotDevice = Annotated[PosDevice, Depends(_limited_device(SNAPSHOT))]
 PullDevice = Annotated[PosDevice, Depends(_limited_device(PULL))]
 PushingDevice = Annotated[PosDevice, Depends(_limited_device(PUSH))]
 ReportDevice = Annotated[PosDevice, Depends(_limited_device(REPORT))]
+SessionsDevice = Annotated[PosDevice, Depends(_limited_device(SESSIONS))]
