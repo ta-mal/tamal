@@ -72,7 +72,9 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'create_ingredient', 'update_ingredient', 'archive_ingredient',
                     'create_storage_area', 'update_storage_area', 'archive_storage_area',
                     -- TM-180: an account with inventory.write writes a recipe or a new version of one
-                    'upsert_recipe'],
+                    'upsert_recipe',
+                    -- TM-181: an account with inventory.write adjusts the stock; the cost today is read as the caller
+                    'create_stock_adjustment', 'ingredient_cost'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 select ok(has_schema_privilege('authenticated', 'app', 'usage'), 'authenticated has usage on app');

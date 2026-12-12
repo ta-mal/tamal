@@ -155,6 +155,16 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     for template in ("/v1/storage-areas", "/v1/ingredients"):
         w.call("GET", template, 200, who)
     w.call("GET", "/v1/ingredients/{id}/price-history", 200, who, id=flour["id"])
+    w.call(
+        "POST", "/v1/inventory/adjustments", 201, who,
+        body={
+            "location_id": loc["id"],
+            "kind": "opening_balance",
+            "lines": [{"ingredient_id": flour["id"], "qty": "1", "unit": "costal"}],
+        },
+    )  # fmt: skip
+    w.call("GET", "/v1/inventory/stock", 200, who, params={"location_id": loc["id"]})
+    w.call("GET", "/v1/inventory/movements", 200, who, params={"location_id": loc["id"]})
 
     cat = w.call("POST", "/v1/menu/categories", 201, who, body={"name": "Tacos"})
     group = w.call(

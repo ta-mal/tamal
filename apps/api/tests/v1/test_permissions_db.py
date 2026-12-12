@@ -131,6 +131,12 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "yield_qty": "1",
         "lines": [{"ingredient_id": str(uuid4()), "qty": "1", "unit": "g"}],
     },
+    # A location that does not exist: a holder gets 404 and writes nothing.
+    ("POST", "/v1/inventory/adjustments"): {
+        "location_id": str(uuid4()),
+        "kind": "manual_adjustment",
+        "lines": [{"ingredient_id": str(uuid4()), "qty": "1", "unit": "g"}],
+    },
     ("POST", "/v1/storage-areas"): {"location_id": str(uuid4()), "name": "Bodega"},
     # A location and a person that do not exist: a holder gets 404 and writes nothing.
     ("POST", "/v1/staff"): {

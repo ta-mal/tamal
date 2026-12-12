@@ -23,6 +23,7 @@ from . import (
     recipes,
     sales_review,
     staff,
+    stock,
 )
 
 # At startup: a malformed POS setting or an ambiguous secret version stops the service here.
@@ -46,3 +47,4 @@ router.include_router(floor.router)  # TM-156: floor areas, tables and prep stat
 router.include_router(staff.router)  # TM-157: staff, roles and PINs
 router.include_router(inventory.router)  # TM-179: ingredients and storage areas
 router.include_router(recipes.router)  # TM-180: recipes and sub-recipes
+router.include_router(stock.router)  # TM-181: stock on hand, the ledger and adjustments
