@@ -14,6 +14,10 @@ not a whole run (#355); the lifespan waits for it off the event loop.
 
 Jobs today: the POS sales-fact re-project (`mermia_api.pos.reproject_job.run_job`, on
 `MERMIA_DB_URL`, which must be a direct or session-mode URL).
+
+TM-182: the same switch also starts a second runner, `depletion_from_env`, whose one job takes the
+sales sent to the kitchen from the inventory (`mermia_api.depletion.run_job`) every 30 s, the
+first run 5 s after the start. It is a separate thread so an hour-long re-project never delays it.
 """
 
 from __future__ import annotations
@@ -24,19 +28,22 @@ import threading
 from collections.abc import Callable, Mapping
 from functools import partial
 
+from mermia_api import depletion
 from mermia_api.pos import reproject_job
 
 ENV = "TAMAL_HOURLY_JOBS"
 EVERY_S = 3600.0
 FIRST_AFTER_S = 60.0
 STOP_WAIT_S = 30.0
+DEPLETION_EVERY_S = 30.0
+DEPLETION_FIRST_AFTER_S = 5.0
 
 log = logging.getLogger(__name__)
 
 Job = Callable[[threading.Event], object]
 """Takes the stop event: set when the service shuts down, so the job ends after its step."""
 
-JOB_LOGGERS = (__name__, reproject_job.__name__)
+JOB_LOGGERS = (__name__, reproject_job.__name__, depletion.__name__)
 
 
 class _StderrHandler(logging.StreamHandler):  # type: ignore[type-arg]
@@ -78,8 +85,10 @@ class HourlyJobs:
         *,
         every_s: float = EVERY_S,
         first_after_s: float = FIRST_AFTER_S,
+        label: str = "hourly",
     ) -> None:
         self.jobs = dict(jobs)
+        self._label = label
         self._every_s = every_s
         self._first_after_s = first_after_s
         self._stopping = threading.Event()
@@ -93,9 +102,9 @@ class HourlyJobs:
         if self.running:
             return
         self._stopping.clear()
-        self._thread = threading.Thread(target=self._loop, name="tamal-hourly", daemon=True)
+        self._thread = threading.Thread(target=self._loop, name=f"tamal-{self._label}", daemon=True)
         self._thread.start()
-        log.info("hourly jobs started: %s", ", ".join(self.jobs))
+        log.info("%s jobs started: %s", self._label, ", ".join(self.jobs))
 
     def stop(self) -> None:
         """Asks the thread and its running job to end, and waits for the job's step in progress
@@ -111,7 +120,7 @@ class HourlyJobs:
             try:
                 job(self._stopping)
             except Exception as error:  # the thread must outlive any job's failure
-                log.error("hourly job %s failed: %s", name, type(error).__name__)
+                log.error("%s job %s failed: %s", self._label, name, type(error).__name__)
 
     def _loop(self) -> None:
         if self._stopping.wait(self._first_after_s):
@@ -122,10 +131,10 @@ class HourlyJobs:
                 return
 
 
-def from_env(environ: Mapping[str, str]) -> HourlyJobs | None:
-    """The service's hourly jobs, or None when `TAMAL_HOURLY_JOBS` is off or unset. A value other
-    than on or off, or on without `MERMIA_DB_URL`, raises ValueError: the service does not start
-    with a setting it would silently ignore."""
+def _db_url(environ: Mapping[str, str]) -> str | None:
+    """`MERMIA_DB_URL` when `TAMAL_HOURLY_JOBS` is on, None when off or unset. A value other than
+    on or off, or on without `MERMIA_DB_URL`, raises ValueError: the service does not start with
+    a setting it would silently ignore."""
     value = environ.get(ENV, "off")
     if value == "off":
         return None
@@ -134,5 +143,26 @@ def from_env(environ: Mapping[str, str]) -> HourlyJobs | None:
     db_url = environ.get("MERMIA_DB_URL")
     if not db_url:
         raise ValueError(f"{ENV}=on needs MERMIA_DB_URL")
+    return db_url
+
+
+def from_env(environ: Mapping[str, str]) -> HourlyJobs | None:
+    """The service's hourly jobs, or None when `TAMAL_HOURLY_JOBS` is off or unset (`_db_url`)."""
+    db_url = _db_url(environ)
+    if db_url is None:
+        return None
     tried = reproject_job.Tried()  # the re-project's memory between runs (#351)
     return HourlyJobs({"pos sales re-project": partial(reproject_job.run_job, db_url, tried=tried)})
+
+
+def depletion_from_env(environ: Mapping[str, str]) -> HourlyJobs | None:
+    """TM-182: the 30 s runner of the sale depletion, on the same switch as `from_env`."""
+    db_url = _db_url(environ)
+    if db_url is None:
+        return None
+    return HourlyJobs(
+        {"sale depletion": partial(depletion.run_job, db_url)},
+        every_s=DEPLETION_EVERY_S,
+        first_after_s=DEPLETION_FIRST_AFTER_S,
+        label="depletion",
+    )

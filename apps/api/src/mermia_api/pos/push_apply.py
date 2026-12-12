@@ -439,9 +439,7 @@ def _write_waiting(
             continue
         if isinstance(item.document, Order):
             stored_now.add(doc_id)
-            # TODO: #182 (Arturo) inventory events of this order go here: a line's first
-            # `sent_at` consumes its recipe; a void gives it back, or is waste when
-            # `was_prepared`. Idempotent per line (stock_movement's unique key).
+            # inventory events are the background job's: `mermia_api.depletion` (#182)
             if written.facts_refused is not None:
                 why = written.facts_refused
                 sales_reproject.log_refused(doc_id, why.sqlstate, why.constraint or why.message)

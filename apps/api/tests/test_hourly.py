@@ -15,7 +15,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from mermia_api import hourly, main
+from mermia_api import depletion, hourly, main
 from mermia_api.pos import reproject_job
 
 URL = "postgresql://job@db.invalid:5432/postgres"
@@ -137,7 +137,7 @@ def test_the_api_stops_the_jobs_off_its_event_loop(monkeypatch: pytest.MonkeyPat
     with TestClient(main.app):
         pass
 
-    assert on_loop == [False]  # a stop that waits must not freeze the other requests' loop
+    assert on_loop == [False, False]  # a stop that waits must not freeze the other requests' loop
 
 
 def test_the_api_starts_and_stops_the_jobs_with_the_service(
@@ -151,9 +151,9 @@ def test_the_api_starts_and_stops_the_jobs_with_the_service(
 
     with TestClient(main.app) as client:
         assert client.get("/health").status_code == 200
-        assert calls == ["start"]
+        assert calls == ["start", "start"]  # the hourly runner and the depletion one
 
-    assert calls == ["start", "stop"]
+    assert calls == ["start", "start", "stop", "stop"]
 
 
 @pytest.fixture
@@ -185,3 +185,31 @@ def test_the_hourly_summary_is_emitted_under_the_services_logging(
     out = capsys.readouterr().err
     assert "pos sales re-project on db: 0 tenants" in out
     assert "a route's chatter" not in out  # other modules keep their volume
+
+
+def test_the_sale_depletion_runs_every_30_seconds_and_only_when_the_switch_is_on() -> None:
+    """TM-182: its own runner, 30 s apart and the first run 5 s in, never the hourly one."""
+    assert hourly.depletion_from_env({"MERMIA_DB_URL": URL}) is None
+    assert hourly.depletion_from_env({hourly.ENV: "off", "MERMIA_DB_URL": URL}) is None
+    with pytest.raises(ValueError, match=hourly.ENV):
+        hourly.depletion_from_env({hourly.ENV: "on"})
+    runner = hourly.depletion_from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
+    assert runner is not None
+    assert list(runner.jobs) == ["sale depletion"]
+    assert (runner._every_s, runner._first_after_s) == (30.0, 5.0)
+    hourly_jobs = hourly.from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
+    assert hourly_jobs is not None and "sale depletion" not in hourly_jobs.jobs
+    assert hourly_jobs._every_s == 3600.0
+
+
+def test_the_depletion_job_gets_the_database_url_and_the_stop_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    got: list[tuple[str, object]] = []
+    monkeypatch.setattr(depletion, "run_job", lambda url, stop=None: got.append((url, stop)))
+    runner = hourly.depletion_from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
+    assert runner is not None
+
+    runner.run_once()
+
+    assert len(got) == 1 and got[0][0] == URL and isinstance(got[0][1], threading.Event)

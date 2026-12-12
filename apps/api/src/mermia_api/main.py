@@ -18,16 +18,18 @@ if TYPE_CHECKING:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Starts the hourly jobs with the service when the host turns them on (TM-313)."""
-    jobs = hourly.from_env(os.environ)
-    if jobs is not None:
+    """Starts the hourly jobs and the 30 s sale depletion with the service when the host turns them
+    on (TM-313, TM-182)."""
+    runners = [r for r in (hourly.from_env(os.environ), hourly.depletion_from_env(os.environ)) if r]
+    if runners:
         hourly.configure_logging()
-        jobs.start()
+    for runner in runners:
+        runner.start()
     try:
         yield
     finally:
-        if jobs is not None:  # it waits for a job's step: not on the loop that serves requests
-            await asyncio.to_thread(jobs.stop)
+        for runner in runners:  # it waits for a job's step: not on the loop that serves requests
+            await asyncio.to_thread(runner.stop)
 
 
 # Errors (and ERROR log lines, such as a failed hourly job) go to Sentry only where the host sets
