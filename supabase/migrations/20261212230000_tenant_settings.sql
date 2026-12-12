@@ -3,7 +3,7 @@
 --
 -- 1. app.starter_settings / app.settings_view: what a restaurant that never saved its settings is read
 --    as (IVA 16 %, tips, short Mexican-Spanish reason lists), the same document the onboarding script
---    saves (mermia_api.settings_defaults.DEFAULT_SETTINGS; a database test compares them).
+--    saves (mermia_api.admin.onboard.DEFAULT_SETTINGS; a database test compares them).
 -- 2. app.tenant_settings_saved: the settings hold every key a device sells with (the rate, the tips and
 --    the four reason lists), the same test as pos/documents.py `_SETTINGS_DEFAULTS`.
 -- 3. app.api_read_settings / app.api_update_settings: what GET and PATCH /v1/settings call as
@@ -123,10 +123,23 @@ begin
     where e.key in ('default_tax_rate', 'target_food_cost_pct', 'card_fee_pct', 'tip_presets_pct',
                     'variance_tolerance_pct', 'void_reasons', 'discount_reasons',
                     'cash_movement_reasons', 'waste_reasons')), '{}');
-  if p_changes ? 'default_tax_rate' and p_changes ->> 'default_tax_rate' not in ('0.16', '0.08', '0.1600', '0.0800') then
+  -- The API validates the body; these checks keep a direct call of this function from storing anything else.
+  if p_changes ? 'default_tax_rate' and (jsonb_typeof(p_changes -> 'default_tax_rate') is distinct from 'string'
+     or p_changes ->> 'default_tax_rate' not in ('0.16', '0.08', '0.1600', '0.0800')) then
     raise exception 'default_tax_rate must be 0.16 or 0.08' using errcode = '23514', column = 'default_tax_rate';
   end if;
+  if exists (select 1 from jsonb_each(p_changes) e
+             where (e.key in ('target_food_cost_pct', 'card_fee_pct', 'variance_tolerance_pct')
+                    and jsonb_typeof(e.value) is distinct from 'string')
+                or (e.key in ('tip_presets_pct', 'void_reasons', 'discount_reasons',
+                              'cash_movement_reasons', 'waste_reasons')
+                    and jsonb_typeof(e.value) is distinct from 'array')) then
+    raise exception 'a setting has the wrong type' using errcode = '23514';
+  end if;
   merged := t.settings || new_values;
+  if pg_column_size(merged) > 65536 then
+    raise exception 'the settings are too large' using errcode = '23514';
+  end if;
   if merged = t.settings then
     outcome := 'unchanged';
     return;

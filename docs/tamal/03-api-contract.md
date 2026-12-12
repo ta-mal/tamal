@@ -227,7 +227,6 @@ tenant's row answers `404`, not `403`.
 | 409 | `conflict` | A rule was broken (confirming a purchase with unmatched lines) |
 | 409 | `idempotency_conflict` | Same `Idempotency-Key`, different body (for a push: different documents) |
 | 409 | `pairing_code_used` | Another device already paired with this code |
-| 422 | `settings_not_saved` | A pairing QR was asked for while the restaurant's settings are not saved (section 5.8) |
 | 409 | `device_id_taken` | This device id is already paired: to another location or restaurant, or still here |
 | 409 | `not_held`, `not_informational` | Nothing to clear or acknowledge on that row now (section 5.9) |
 | 409 | `sr_sales_on_or_after`, `held_sales_in_range` | The Tamal start date cannot move there (section 5.9). `too_many_orders` is deprecated since v0.11: no server answers it, and it is removed in the next breaking change |
@@ -235,6 +234,7 @@ tenant's row answers `404`, not `403`.
 | 402 | `plan_limit_reached` | The plan's photo captures for the month are used up |
 | 413 | `payload_too_large` | A push over 1 MiB (section 5.2) |
 | 422 | `validation_error` | The body does not match the contract |
+| 422 | `settings_not_saved` | A pairing QR was asked for while the restaurant's settings are not saved (section 5.8) |
 | 426 | `upgrade_required` | The app version is below `min_app_version`, or (since v0.21.1) a sales review clear that only an updated app can make (section 5.9). Never the answer to a push |
 | 429 | `rate_limited` | Too many requests. Wait as long as `Retry-After` says |
 | 503 | `unavailable` | The server cannot answer now. Wait as long as `Retry-After` says |
@@ -447,7 +447,9 @@ sends equal the starters, so a settings screen confirms them by sending its form
 field to change is `422 validation_error`. After the first save, a `PATCH` changes only the fields
 it sends (a null leaves a field alone), the same values again write nothing, and a `version` that is
 no longer current is `409 version_conflict`. `default_tax_rate` is `0.16` or `0.08` and nothing
-else (`422 validation_error` otherwise): a sold line keeps the rate it was sold at. Every change
+else (`422 validation_error` otherwise): a sold line keeps the rate it was sold at. Percentages are
+0 to 100, at most 10 tips and 50 reasons per list, each reason with its own `code` and a label of
+1 to 120 characters. Every change
 is audited and reaches the devices in their next pull. Settings are saved when the restaurant's
 document holds the rate, the tips and the four reason lists (`app.tenant_settings_saved`).
 

@@ -32,6 +32,18 @@ def test_other_tokens_pair_as_before() -> None:
     assert client.post("/v1/devices/pairing-codes", json=BODY).status_code == 201
 
 
+def test_a_null_leaves_a_setting_alone_and_a_stale_version_is_409() -> None:
+    before = client.get("/v1/settings").json()
+    body = {"card_fee_pct": None, "tip_presets_pct": ["10", "15", "20"]}
+    done = client.patch("/v1/settings", json=body)
+    assert done.status_code == 200 and done.json()["card_fee_pct"] == before["card_fee_pct"]
+    stale = client.patch(
+        "/v1/settings", json={"tip_presets_pct": ["5"], "version": done.json()["version"] - 1}
+    )
+    assert (stale.status_code, stale.json()["error"]["code"]) == (409, "version_conflict")
+    assert client.get("/v1/settings").json()["tip_presets_pct"] == ["10", "15", "20"]
+
+
 def test_the_default_tax_rate_is_16_or_8_only() -> None:
     assert client.patch("/v1/settings", json={"default_tax_rate": "0.08"}).status_code == 200
     assert client.patch("/v1/settings", json={"default_tax_rate": "0.5"}).status_code == 422

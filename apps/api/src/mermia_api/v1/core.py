@@ -272,6 +272,8 @@ def update_settings(body: i.TenantSettingsUpdate, s: UserSession) -> i.TenantSet
         ).fetchone()
     except psycopg.errors.InsufficientPrivilege:
         raise forbidden() from None
+    except psycopg.errors.NoDataFound:
+        raise not_found("settings") from None
     except psycopg.errors.CheckViolation as exc:
         column = exc.diag.column_name
         raise ApiError(
@@ -294,8 +296,9 @@ def update_settings(body: i.TenantSettingsUpdate, s: UserSession) -> i.TenantSet
     if outcome == "updated":
         if was_saved:
             keys = [k for k in new if new[k] != old[k]]
-            audit(s, "settings.updated", "tenant", s.caller.tenant_id,
-                  {k: old[k] for k in keys}, {k: new[k] for k in keys})  # fmt: skip
+            if keys:
+                audit(s, "settings.updated", "tenant", s.caller.tenant_id,
+                      {k: old[k] for k in keys}, {k: new[k] for k in keys})  # fmt: skip
         else:
             audit(s, "settings.saved", "tenant", s.caller.tenant_id, None, new)
     return i.TenantSettings.model_validate({**new, "version": version})

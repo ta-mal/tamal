@@ -2356,6 +2356,10 @@ export interface ReasonOption {
    * @pattern ^[a-z0-9_]+$
    */
   code: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
   label_es: string;
 }
 

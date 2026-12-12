@@ -9195,6 +9195,8 @@
             "type": "string"
           },
           "label_es": {
+            "maxLength": 120,
+            "minLength": 1,
             "title": "Label Es",
             "type": "string"
           }

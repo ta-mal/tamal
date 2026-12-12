@@ -2,6 +2,7 @@
 
 from decimal import Decimal as D
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -33,6 +34,24 @@ def test_the_default_tax_rate_is_iva_16_or_the_border_zones_8(rate: str) -> None
 def test_any_other_default_tax_rate_is_refused(rate: str) -> None:
     with pytest.raises(ValidationError, match="default_tax_rate"):
         TenantSettingsUpdate.model_validate({"default_tax_rate": rate})
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"tip_presets_pct": ["-5"]},
+        {"tip_presets_pct": ["101"]},
+        {"tip_presets_pct": ["1"] * 11},
+        {"card_fee_pct": "-1"},
+        {"target_food_cost_pct": "150"},
+        {"void_reasons": [{"code": "a", "label_es": "A"}] * 2},
+        {"void_reasons": [{"code": f"c{n}", "label_es": "A"} for n in range(51)]},
+        {"waste_reasons": [{"code": "a", "label_es": "x" * 121}]},
+    ],
+)
+def test_settings_limits_keep_a_restaurants_document_small_and_sane(body: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        TenantSettingsUpdate.model_validate(body)
 
 
 def test_leaving_the_rate_out_is_fine() -> None:

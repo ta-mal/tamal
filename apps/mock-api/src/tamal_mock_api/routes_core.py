@@ -92,12 +92,20 @@ def get_settings() -> i.TenantSettings:
 )
 def update_settings(body: i.TenantSettingsUpdate, auth: UserAuth) -> i.TenantSettings:
     """The mock remembers it: POS devices get the new settings in their next pull."""
-    if not {k for k, v in body.model_dump(exclude_unset=True).items() if v is not None} - {
-        "version"
-    }:
+    sent = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
+    if not set(sent) - {"version"}:
         raise ApiError(422, ErrorCode.validation_error, "send at least one setting to change",
                        "No hay ajustes que guardar.")  # fmt: skip
-    settings = patched(STATE.settings[1], body)
+    current = STATE.settings[1]
+    if body.version is not None and body.version != current.version:
+        raise ApiError(
+            409,
+            ErrorCode.version_conflict,
+            f"The settings are at version {current.version}.",
+            "Los ajustes cambiaron desde que los viste. Revísalos otra vez.",
+        )
+    # A null leaves a field alone, as on the real API.
+    settings = patched(current, i.TenantSettingsUpdate.model_validate(sent))
     STATE.change_settings(settings)
     if auth is not None and auth.credentials == UNSAVED_SETTINGS_TOKEN:
         STATE.unsaved_settings_saved = True
