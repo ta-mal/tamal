@@ -7,7 +7,8 @@ The route puts `mermia_api.pos.push_apply` behind HTTP:
   body itself before anything parses it, and stops past `MAX_PUSH_BYTES`: a chunked body has no
   Content-Length, and a header can say less than what follows. Nothing is stored.
 - **Too many pushes from one tablet** (`pos_limits`, TM-330): `429` with `Retry-After`; a tablet
-  already over its limit is answered right after the token's shape, before its body is read.
+  already over its limit is answered right after the token's shape, before its body is read;
+  so is a token the server does not know from an address that sent too many (#335).
 - **The device is the token's.** `apply_push` gets the token's device id; its SQL finds tenant
   and location from the device row and takes the location's lock. The body's `device_id` and
   `location_id` are only compared (every document `wrong_device` / `wrong_location`).
@@ -34,6 +35,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.routing import APIRoute
 from fastapi.security.utils import get_authorization_scheme_param
+from starlette.concurrency import run_in_threadpool
 from starlette.types import Message
 
 from mermia_api.pos import push_apply, push_store
@@ -49,6 +51,7 @@ from .pos_device import (
     PosSecrets,
     device_revoked,
     device_token,
+    refuse_stranger,
     secret_version_missing,
     token_hash,
     well_formed_header,
@@ -102,6 +105,9 @@ class _ByteCountedRoute(APIRoute):
             # TM-330: a tablet over its push limit is answered before its body is read
             token = get_authorization_scheme_param(authorization)[1]
             pos_limits.refuse_if_over(pos_limits.PUSH, token)
+            # #335: so is a token it does not know from an address over the unknown-token limit
+            # (in the thread pool: it may load every token hash from the database)
+            await run_in_threadpool(refuse_stranger, request, token)
             declared = request.headers.get("content-length", "")
             if declared.isdigit() and int(declared) > MAX_PUSH_BYTES:
                 raise _too_large()  # said up front: no need to read it
