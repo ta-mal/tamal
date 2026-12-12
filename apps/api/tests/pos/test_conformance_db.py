@@ -129,6 +129,33 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     for template in ("/v1/floor/areas", "/v1/floor/tables", "/v1/stations"):
         w.call("GET", template, 200, who)
 
+    store = w.call(
+        "POST", "/v1/storage-areas", 201, who,
+        body={"location_id": loc["id"], "name": "Almacén"},
+    )  # fmt: skip
+    flour = w.call(
+        "POST", "/v1/ingredients", 201, who,
+        body={
+            "name": "Harina TM-179",
+            "base_unit": "g",
+            "purchase_units": [{"name": "costal", "qty_base": "25000", "is_default": True}],
+            "levels": [
+                {"location_id": loc["id"], "storage_area_id": store["id"], "min_qty": "1000"}
+            ],
+        },
+    )  # fmt: skip
+    for template, row, change in (
+        ("/v1/storage-areas/{id}", store, {"name": "Bodega"}),
+        ("/v1/ingredients/{id}", flour, {"name": "Harina 2"}),
+    ):
+        w.call("GET", template, 200, who, id=row["id"])
+        w.call(
+            "PATCH", template, 200, who, id=row["id"], body={**change, "version": row["version"]}
+        )
+    for template in ("/v1/storage-areas", "/v1/ingredients"):
+        w.call("GET", template, 200, who)
+    w.call("GET", "/v1/ingredients/{id}/price-history", 200, who, id=flour["id"])
+
     cat = w.call("POST", "/v1/menu/categories", 201, who, body={"name": "Tacos"})
     group = w.call(
         "POST", "/v1/menu/modifier-groups", 201, who,
@@ -154,6 +181,8 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         ("/v1/menu/items/{id}", item),
         ("/v1/menu/modifier-groups/{id}", group),
         ("/v1/menu/categories/{id}", cat),
+        ("/v1/ingredients/{id}", flour),  # before its storage area, which it is assigned to
+        ("/v1/storage-areas/{id}", store),
         ("/v1/floor/tables/{id}", table),
         ("/v1/floor/areas/{id}", area),
         ("/v1/stations/{id}", station),
