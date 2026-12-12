@@ -205,7 +205,9 @@ def test_a_pin_session_reads_and_its_writes_are_refused_as_on_the_real_api() -> 
     `/v1/pos/*`; any write answers `403 forbidden`, and its list names no back-office write."""
     chuy = {"Authorization": f"Bearer {_pin_token(demo.CHUY, '4444')}"}
     me = client.get("/v1/me", headers=chuy).json()
-    assert set(me["permissions"]) == {"catalog.read", "inventory.read"}
+    assert set(me["permissions"]) == {"catalog.read", "inventory.read", "inventory.count"}
+    counts = client.get("/v1/inventory/counts", params=AT_LOC, headers=chuy)
+    assert counts.status_code == 200  # `inventory.count` stays for the counts' reads
     waste = {
         "location_id": LOC,
         "subject_kind": "ingredient",
@@ -214,8 +216,10 @@ def test_a_pin_session_reads_and_its_writes_are_refused_as_on_the_real_api() -> 
         "unit": "kg",
         "reason_code": "spoiled",
     }
-    refused = client.post("/v1/inventory/waste", json=waste, headers=chuy)
+    in_a_browser = chuy | {"Origin": "http://localhost:5173"}
+    refused = client.post("/v1/inventory/waste", json=waste, headers=in_a_browser)
     assert (refused.status_code, refused.json()["error"]["code"]) == (403, "forbidden")
+    assert refused.headers["access-control-allow-origin"] == "*"  # a browser app can read it
     assert client.get("/v1/inventory/stock", params=AT_LOC, headers=chuy).status_code == 200
     marisol = {"Authorization": f"Bearer {_pin_token(demo.MARISOL, '1111')}"}
     item = f"/v1/menu/items/{demo.MENU_ITEMS[0].id}"

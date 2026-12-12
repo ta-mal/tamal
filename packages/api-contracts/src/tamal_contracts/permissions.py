@@ -103,12 +103,12 @@ PIN_SESSION_EXCLUDED_PERMISSIONS = frozenset(
 # PIN session's list leaves them out too and the app shows no edit button that would answer `403`.
 # Unlike the excluded ones, the database does not hold them back: its writers already refuse a
 # session without an account (`app.api_caller`). The POS permissions stay: the device does those
-# through `/v1/pos/*` with its own token.
+# through `/v1/pos/*` with its own token. `inventory.count` stays too: it also opens the counts'
+# reads (`GET /v1/inventory/counts`); only entering a count needs an account.
 PIN_SESSION_HELD_WRITES = frozenset(
     {
         _P.catalog_write,
         _P.inventory_write,
-        _P.inventory_count,
         _P.inventory_waste,
         _P.purchasing_write,
     }

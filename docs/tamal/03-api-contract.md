@@ -1578,12 +1578,13 @@ Since v0.28.2 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/
 on `GET` only; any other method answers `403 forbidden` (editing the menu from a tablet needs
 the manager's own account). Every write the server has today records an account. Since v0.29.0
 (#593, proposed) the list says so: it also leaves out `PIN_SESSION_HELD_WRITES`
-(`catalog.write`, `inventory.write`, `inventory.count`, `inventory.waste`, `purchasing.write`),
-whose only use outside `/v1/pos/*` is a write, so an app that shows buttons by permission shows
-no edit button that answers `403`. The POS permissions stay: the person sells, takes payments
-and runs the shift through the device's own calls. Two writes need a permission the list keeps
-for its reads: acknowledging an alert (`alerts.read`) and uploading a file (no permission); the
-app hides both for a PIN session. The kitchen's counts and waste from a PIN on a tablet (#207)
+(`catalog.write`, `inventory.write`, `inventory.waste`, `purchasing.write`), whose only use
+outside `/v1/pos/*` is a write, so an app that shows buttons by permission shows no edit button
+that answers `403`. No `GET` needs one of them. The POS permissions stay: the person sells, takes
+payments and runs the shift through the device's own calls. Three writes need a permission the
+list keeps for its reads: acknowledging an alert (`alerts.read`), entering a count
+(`inventory.count`, which also reads the counts) and uploading a file (no permission); the app
+hides those for a PIN session. The kitchen's counts and waste from a PIN on a tablet (#207)
 would each need a writer that records a staff member instead of an account; until then they
 need an account. A write is refused from the token's shape alone, before it is looked up, so an
 expired or unknown PIN token on a write is also `403`, not `401`: the app treats `403` on a

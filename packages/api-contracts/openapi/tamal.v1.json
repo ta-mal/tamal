@@ -35815,7 +35815,6 @@
   ],
   "x-pin-session-held-writes": [
     "catalog.write",
-    "inventory.count",
     "inventory.waste",
     "inventory.write",
     "purchasing.write"

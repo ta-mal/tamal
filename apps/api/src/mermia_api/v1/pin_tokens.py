@@ -231,7 +231,8 @@ def _find(conn: Conn, token: str) -> PinHolder:
     row = conn.execute(
         """select t.expires_at > now() and ps.started_at + %s >= now(),
                   d.revoked_at is null,
-                  s.is_active and s.pos_role is not null and exists (
+                  s.is_active and s.pos_role is not null and s.pin_key_sealed is not null
+                  and exists (
                     select 1 from public.staff_location sl
                     where sl.tenant_id = t.tenant_id and sl.staff_id = s.id
                       and sl.location_id = d.location_id),

@@ -183,7 +183,27 @@ app = _TamalApi(
     # the tests and the OpenAPI export read it without the flag.
     lifespan=_only_in_development,
 )
-# A browser hides a response header from the app unless the server names it here.
+
+
+@app.middleware("http")
+async def _pin_sessions_read(request: Request, call_next: Any) -> Any:
+    """#593, as the real API (contract 5.7): a PIN session token is taken on `GET` only outside
+    `/v1/pos/*`; any other method answers `403` before the route, whatever the token's state.
+    Added before CORS, so CORS wraps it and a browser can read the `403`."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if (
+        scheme.lower() == "bearer"
+        and is_pin_token(token.strip())
+        and request.method != "GET"
+        and not request.url.path.startswith("/v1/pos/")
+    ):
+        refused = forbidden()
+        return JSONResponse(refused.body.model_dump(mode="json"), status_code=refused.status)
+    return await call_next(request)
+
+
+# A browser hides a response header from the app unless the server names it here. Added last, so
+# it is the outermost layer: every answer, a middleware's refusal included, carries its headers.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -197,21 +217,6 @@ app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
 app.include_router(sales_review.router)
 app.include_router(routes_erp.router)
-
-
-@app.middleware("http")
-async def _pin_sessions_read(request: Request, call_next: Any) -> Any:
-    """#593, as the real API (contract 5.7): a PIN session token is taken on `GET` only outside
-    `/v1/pos/*`; any other method answers `403` before the route, whatever the token's state."""
-    scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    if (
-        scheme.lower() == "bearer"
-        and is_pin_token(token.strip())
-        and request.method != "GET"
-        and not request.url.path.startswith("/v1/pos/")
-    ):
-        return await _api_error(request, forbidden())
-    return await call_next(request)
 
 
 @app.exception_handler(ApiError)

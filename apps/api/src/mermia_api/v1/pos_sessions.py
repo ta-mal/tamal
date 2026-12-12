@@ -124,7 +124,14 @@ def _proof_key(
 
 
 def _person(conn: Conn, device: PosDevice, staff_id: UUID) -> tuple[Role, bytes] | None:
-    """The person's POS role and sealed pin key, if they may enter on this device now."""
+    """The person's POS role and sealed pin key, if they may enter on this device now. Their row
+    is held (`for share`) until the token is written: a PIN being set again or cleared commits
+    first and this reads the new one, or it waits for this token and its trigger deletes it
+    (`app.pin_change_ends_tokens`, #593)."""
+    conn.execute(
+        "select 1 from public.staff where tenant_id = %s and id = %s for share",
+        (device.tenant_id, staff_id),
+    )
     try:
         rows = conn.execute(
             """select kind, value from app.pos_push_context(%s, '{}'::uuid[], null, null)
@@ -254,7 +261,11 @@ def start_pin_session(
             expires_at = _issue(conn, device, body, token)
     except UnknownSecretVersion:  # its verifier key cannot be made: nothing was stored
         raise secret_version_missing(found) from None
-    except (psycopg.errors.QueryCanceled, psycopg.errors.LockNotAvailable):
+    except (
+        psycopg.errors.QueryCanceled,
+        psycopg.errors.LockNotAvailable,
+        psycopg.errors.DeadlockDetected,  # with a staff write on the same person: nothing kept
+    ):
         log.warning("pos: PIN session %s waited past %s, answered 503", body.id, STATEMENT_TIMEOUT)
         raise unavailable(RETRY_AFTER) from None
     return StaffSession(

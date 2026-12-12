@@ -10,7 +10,9 @@
 -- those again on every call (`mermia_api.v1.pin_tokens`).
 --
 -- A definer: the writer of `staff` may be a role that cannot delete from the backend's token
--- table. It deletes only that person's rows in that tenant.
+-- table. It deletes only that person's rows in that tenant. `POST /v1/pos/sessions` holds the
+-- person's row `for share` while it gives a token, so a token given during the change waits for
+-- it (and then finds the new PIN) or is written before it (and then deleted here).
 create function app.pin_change_ends_tokens() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -20,7 +22,7 @@ begin
 end
 $$;
 
-revoke all on function app.pin_change_ends_tokens() from public, anon, authenticated;
+revoke all on function app.pin_change_ends_tokens() from public, anon, authenticated, service_role;
 
 create trigger pin_change_ends_tokens after update of pin_salt, pin_key_sealed on public.staff
   for each row when (old.pin_salt is distinct from new.pin_salt
