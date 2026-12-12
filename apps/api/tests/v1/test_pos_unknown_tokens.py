@@ -260,7 +260,7 @@ def test_a_tablet_paired_through_this_server_is_never_held_back(rig: Rig) -> Non
     _flood(api)
     _limited(push(api, _token()))  # the flood's load happened before the pairing
     tablet = rig.pair(new_device_token())
-    pos_device.paired(tablet)
+    pos_device.paired(tablet, uuid4())
     _passes(snapshot, snapshot(api, tablet))
     _passes(push, push(api, tablet))
 
@@ -363,7 +363,7 @@ def test_addresses_with_nothing_in_their_window_are_forgotten(clock: Clock) -> N
 def test_minted_tokens_are_kept_up_to_a_bound(clock: Clock) -> None:
     """Every stored pairing keeps its token: memory stays bounded."""
     for _ in range(pos_strangers.MINTED_KEPT + 10):
-        pos_device.paired(new_device_token())
+        pos_device.paired(new_device_token(), uuid4())
     assert pos_strangers.minted() == pos_strangers.MINTED_KEPT
 
 

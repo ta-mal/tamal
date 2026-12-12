@@ -20,6 +20,15 @@ paired tablets would then get `503`.
 - **Signed-in people are not in the cap.** A manager's or owner's session (`session.py`,
   creating a pairing QR included) opens its own connection, outside the POS cap; bounding the
   pairing routes inside the cap is what keeps the database's connections for them.
+- **One request at a time per address** (#598). The share alone lets one address sending back
+  to back hold all of it. So before the share, an address (as `pos_strangers.address_key`
+  counts it: IPv6 per /64) with a pairing request still running gets `429 rate_limited` with
+  `Retry-After` at once; the rest of the share stays for other addresses. A restaurant pairing
+  two tablets at the same moment behind one router: the second retries after `Retry-After`. A
+  spread flood still needs as many addresses as the share has connections.
+- **The re-count after a first pairing is inside the cap** (#599, `recount_after_pairing`).
+  It takes one of the POS connections once the pairing has answered, or none when every one is
+  in use: then the hourly job re-counts within the hour.
 - **In this process.** As `pos_strangers`: one Render instance runs the API with one worker.
 """
 
@@ -29,12 +38,20 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from uuid import UUID
+
+from mermia_api.pos import sales_approvals
+from tamal_contracts.common import ErrorCode
 
 from . import pos_config, pos_device
-from .errors import unavailable
+from .errors import ApiError, unavailable
 from .pos_strangers import stranger_connections
+from .session import db_url
 
 log = logging.getLogger(__name__)
+
+PER_ADDRESS = 1
+"""Pairing requests one address may have running at once (#598)."""
 
 PAIRING_SHARE_PCT = 20
 """The share of the POS connections, in percent, that the pairing routes may hold at once."""
@@ -63,14 +80,63 @@ def pairing_slots() -> threading.BoundedSemaphore:
 
 _FULL_LOG_S = 60.0
 _full_logged = -math.inf
+_busy_logged = -math.inf
+
+_running: dict[str, int] = {}
+"""Address key -> its pairing requests running now: at most one entry per running request."""
+_running_lock = threading.Lock()
 
 
 def reset() -> None:
-    """Size the share again and forget the last log line (tests)."""
-    global _slots, _full_logged
+    """Size the share again, forget the running requests and the last log lines (tests)."""
+    global _slots, _full_logged, _busy_logged
     with _slots_lock:
         _slots = None
-    _full_logged = -math.inf
+    with _running_lock:
+        _running.clear()
+    _full_logged = _busy_logged = -math.inf
+
+
+def addresses_in_flight() -> int:
+    with _running_lock:
+        return len(_running)
+
+
+def _one_at_a_time() -> ApiError:
+    return ApiError(
+        429,
+        ErrorCode.rate_limited,
+        "a pairing request from this network is still running: retry after Retry-After seconds",
+        "Demasiadas solicitudes desde esta red. Se intentará de nuevo en un momento.",
+        headers={"Retry-After": str(pos_device.RETRY_AFTER)},
+    )
+
+
+@contextmanager
+def address_slot(address: str) -> Iterator[None]:
+    """The address's turn (`PER_ADDRESS` running at once), or `429` with `Retry-After` at once
+    while its other request runs, logged at most once a minute (never an address). Kept only
+    while the request runs: memory is bounded by the requests running."""
+    global _busy_logged
+    with _running_lock:
+        running = _running.get(address, 0)
+        if running < PER_ADDRESS:
+            _running[address] = running + 1
+    if running >= PER_ADDRESS:
+        at = time.monotonic()
+        if at - _busy_logged >= _FULL_LOG_S:
+            _busy_logged = at
+            log.warning("pairing.address_busy: pairing requests answered 429")
+        raise _one_at_a_time()
+    try:
+        yield
+    finally:
+        with _running_lock:
+            left = _running[address] - 1
+            if left:
+                _running[address] = left
+            else:
+                del _running[address]
 
 
 @contextmanager
@@ -78,8 +144,6 @@ def pairing_slot() -> Iterator[None]:
     """One of the connections kept for pairing, or `503` with `Retry-After` at once when all are
     in use, logged at most once a minute (never an address)."""
     global _full_logged
-    # TODO: #598 a per-address check in memory before the share: one address sending back to
-    # back can hold it alone (`pairing_wait` is checked in the database, after the slot).
     slots = pairing_slots()
     if not slots.acquire(blocking=False):
         at = time.monotonic()
@@ -93,8 +157,28 @@ def pairing_slot() -> Iterator[None]:
         slots.release()
 
 
-def pairing_connection() -> Iterator[pos_device.Conn]:
-    """The POS connection for one pairing request, inside the pairing share: the share is taken
-    first, so a request past it opens nothing."""
-    with pairing_slot():
+def pairing_connection(address: str) -> Iterator[pos_device.Conn]:
+    """The POS connection for one pairing request from `address` (an address key): the
+    address's turn, then the pairing share, are taken first, so a request refused by either
+    opens nothing."""
+    with address_slot(address), pairing_slot():
         yield from pos_device.pos_connection()
+
+
+def recount_after_pairing(tenant_id: UUID, location_id: UUID) -> None:
+    """#599: `sales_approvals.finish_cutover_after` for a location's first pairing, run once the
+    pairing has answered, on one of the POS connections. None free: it opens nothing, and the
+    hourly job re-counts the days within the hour (the date already stands)."""
+    slots = pos_device.connection_slots()
+    if not slots.acquire(blocking=False):
+        log.warning(
+            "pairing.recount_left_to_the_hourly_job: every POS connection is in use; "
+            "tenant %s, location %s",
+            tenant_id,
+            location_id,
+        )
+        return
+    try:
+        sales_approvals.finish_cutover_after(db_url(), tenant_id, location_id)
+    finally:
+        slots.release()
