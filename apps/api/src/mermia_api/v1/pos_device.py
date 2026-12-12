@@ -102,12 +102,16 @@ def secret_version_missing(device: "PosDevice") -> ApiError:
 
 
 def new_device_token() -> str:
-    """A device token as pairing issues it: the prefix and 32 random bytes in base64url. Kept
-    as known (#335): a tablet paired through this process is never held back by the limit on
-    unknown tokens. A token whose pairing failed is never sent, so nobody can use it."""
-    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    """A device token as pairing issues it: the prefix and 32 random bytes in base64url. Not
+    known to this process until its pairing is stored (`paired`): a refused pairing adds
+    nothing (#594). A token whose pairing failed is never sent, so nobody can use it."""
+    return TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+def paired(token: str) -> None:
+    """Keeps a token whose pairing was stored as known (#335): a tablet paired through this
+    process is never held back by the limit on unknown tokens."""
     pos_strangers.mint(token_hash(token))
-    return token
 
 
 def new_pairing_token() -> str:
