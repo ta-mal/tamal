@@ -1,11 +1,12 @@
 """Who is using the app, where, and on which device."""
 
 import datetime as dt
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, Field, field_validator, model_validator
 
 from tamal_contracts.common import NOT_BLANK, Code, Model, Name, Pct, Rate
 from tamal_contracts.permissions import Permission, Role
@@ -88,7 +89,7 @@ class ReasonOption(Model):
     """One entry of a pick list (void reasons, waste reasons, ...)."""
 
     code: Code
-    label_es: str
+    label_es: Name
 
 
 class TenantSettings(Model):
@@ -106,8 +107,18 @@ class TenantSettings(Model):
     version: int
 
 
+IVA_RATES = (Decimal("0.16"), Decimal("0.08"))
+"""The only default rates a restaurant may save: IVA 16 %, or 8 % in the border zone (v0.28)."""
+
+
+MAX_TIPS = 10
+MAX_REASONS = 50
+
+
 class TenantSettingsUpdate(Model):
-    default_tax_rate: Rate | None = None
+    default_tax_rate: Rate | None = Field(
+        default=None, description="IVA 16 % ('0.16') or the border zone's 8 % ('0.08') only."
+    )
     target_food_cost_pct: Pct | None = None
     card_fee_pct: Pct | None = None
     tip_presets_pct: list[Pct] | None = None
@@ -116,7 +127,39 @@ class TenantSettingsUpdate(Model):
     discount_reasons: list[ReasonOption] | None = None
     cash_movement_reasons: list[ReasonOption] | None = None
     waste_reasons: list[ReasonOption] | None = None
-    version: int | None = None
+    version: int | None = Field(
+        default=None, description="Send it to get a 409 instead of overwriting."
+    )
+
+    @field_validator("tip_presets_pct")
+    @classmethod
+    def _tips(cls, tips: list[Decimal] | None) -> list[Decimal] | None:
+        if tips is not None and (len(tips) > MAX_TIPS or any(not 0 <= t <= 100 for t in tips)):
+            raise ValueError(f"at most {MAX_TIPS} tips, each from 0 to 100")
+        return tips
+
+    @field_validator("target_food_cost_pct", "card_fee_pct", "variance_tolerance_pct")
+    @classmethod
+    def _percent(cls, pct: Decimal | None) -> Decimal | None:
+        if pct is not None and not 0 <= pct <= 100:
+            raise ValueError("a percentage from 0 to 100")
+        return pct
+
+    @field_validator("void_reasons", "discount_reasons", "cash_movement_reasons", "waste_reasons")
+    @classmethod
+    def _reasons(cls, reasons: list[ReasonOption] | None) -> list[ReasonOption] | None:
+        if reasons is not None and (
+            len(reasons) > MAX_REASONS or len({r.code for r in reasons}) != len(reasons)
+        ):
+            raise ValueError(f"at most {MAX_REASONS} reasons, each with its own code")
+        return reasons
+
+    @field_validator("default_tax_rate")
+    @classmethod
+    def _iva_only(cls, rate: Decimal | None) -> Decimal | None:
+        if rate is not None and rate not in IVA_RATES:
+            raise ValueError("default_tax_rate must be 0.16 or 0.08")
+        return rate
 
 
 class UserRef(Model):
