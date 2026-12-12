@@ -666,7 +666,14 @@ Functions to write with these tables (SQL, in centavos):
   It returns nothing unless the caller holds `costing.read`
   (`app.has_permission('costing.read')`) and the count is in the caller's tenant
   (`app.current_tenant_id()`) at a location the caller can see (`app.can_see_location`); it is
-  not granted to `anon` or `authenticated` (no REST call), only the API calls it. So the
+  not callable over REST: its migration runs `revoke all on function ... from public, anon,
+  authenticated` (Postgres grants EXECUTE to PUBLIC by default, so not granting `authenticated`
+  is not enough) and `grant execute ... to service_role`, and only the API calls it, as
+  `service_role` with the user's `request.jwt.claims` still set (as `_backend` in
+  `apps/api/src/mermia_api/v1/orders_shifts.py` does): the checks above read those claims, and
+  without them the function returns nothing and owners see no variance.
+  <!-- TODO: #571 build this with those grants; the function does not exist yet (Arturo's ERP) -->
+  So the
   kitchen never reads expected quantities through it (it counts blind), its count list gets
   `difference_value` null, and the variance route answers `403` without `costing.read`.
 
