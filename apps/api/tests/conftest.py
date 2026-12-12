@@ -4,11 +4,12 @@ from collections.abc import Iterator
 
 import pytest
 
-from mermia_api.v1 import pin_tokens, pos_strangers
+from mermia_api.v1 import pairing_slots, pin_tokens, pos_strangers
 
 
 def _forget() -> None:
     pos_strangers.reset()
+    pairing_slots.reset()  # #603: the pairing budget is per address too
     pin_tokens.lookup_slots.cache_clear()
     pin_tokens.stranger_slots.cache_clear()
 
