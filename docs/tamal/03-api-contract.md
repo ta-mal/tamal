@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.28)
 
-Date: 2026-12-02. Status: **proposed, v0.28.0** (`API_VERSION` 0.28.0; v0.28.0, 2026-12-11, #305,
+Date: 2026-12-02. Status: **proposed, v0.28.1** (`API_VERSION` 0.28.1; v0.28.1, 2026-12-11, #600,
+text only: the `settings_not_saved` message for a caller who cannot save settings names who can,
+section 5.8; v0.28.0, 2026-12-11, #305,
 proposed: `POST /v1/devices/pairing-codes` is refused with `422 settings_not_saved` until the
 restaurant's settings are saved, `GET` and `PATCH /v1/settings` are on the real API, and
 `default_tax_rate` may only be saved as `0.16` or `0.08`, section 3 "Settings" and section 5.8;
@@ -1637,7 +1639,10 @@ Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does 
 discount without reasons, so a device must not pair before the restaurant's settings are saved
 (section 3 "Settings"). While they are not, `POST /v1/devices/pairing-codes` is `422
 settings_not_saved` with `message_es` "Antes de vincular una tablet, guarda los ajustes del
-restaurante (IVA, motivos y propinas)." Permissions and the location are checked first, so a
+restaurante (IVA, motivos y propinas)." (v0.28.1, #600: a manager may create the QR but cannot
+save settings, so a caller without `settings.manage` gets "Antes de vincular una tablet, el dueño
+o un administrador debe guardar los ajustes del restaurante (IVA, motivos y propinas)."; the
+`message` and `code` are the same). Permissions and the location are checked first, so a
 caller who may not create a QR still gets `403` or `404`. Pairing with a code already made is not
 refused: the manager acts on the QR, the tablet has no login.
 
