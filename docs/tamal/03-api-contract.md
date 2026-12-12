@@ -1108,10 +1108,12 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
 17. **Merge a table in one action** (v0.28.3, #612). Set the emptied order's
     `merged_into_order_id`, add its `merged_out` event, void each of its live lines with
     `was_prepared: false` dated exactly at that event's `at`, and add the copies to the
-    other order (with its `merged_in` event), in one local transaction, and push both orders in
-    one push (the copies are checked against the lines they came from only then, section 5.2
-    `price_changed`). The server stores a merge's void as not prepared anyway (section 5.1,
-    rule 2b).
+    other order (with its `merged_in` event), each with its source line's `sent_at` (the
+    kitchen already has it: a copy is not sent again, and inventory takes only a sent line, so
+    an unsent copy would leave the dish out of stock counts), in one local transaction, and
+    push both orders in one push (the copies are checked against the lines they came from only
+    then, section 5.2 `price_changed`). The server stores a merge's void as not prepared anyway
+    (section 5.1, rule 2b).
 
 ### 5.4 After a push
 

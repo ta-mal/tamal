@@ -131,8 +131,16 @@ def test_any_history_with_a_merge_ends_the_same_and_its_voids_are_no_waste(
             stored = done.document
         assert stored is not None
         ends.add(stored.model_copy(update={"flags": []}).model_dump_json())
+        merge_times = {e.at for e in stored.events if e.kind is p.OrderEventKind.merged_out}
+        sent = {
+            (x.id, x.void.model_dump_json())
+            for doc in (base, other, merged) for x in doc.lines if x.void is not None
+        }  # fmt: skip
         for x in stored.lines:
-            if x.void is not None and stored.merged_into_order_id is not None:
-                merge_times = {e.at for e in stored.events if e.kind is p.OrderEventKind.merged_out}
-                assert not x.void.was_prepared or x.void.at not in merge_times
+            if x.void is None:
+                continue
+            if x.void.at in merge_times:  # the merge's: never waste
+                assert not x.void.was_prepared
+            else:  # any other void is one a device sent, as it sent it
+                assert (x.id, x.void.model_dump_json()) in sent
     assert len(ends) == 1
