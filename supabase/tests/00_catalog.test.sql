@@ -67,7 +67,10 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'create_dining_table', 'update_dining_table', 'archive_dining_table',
                     'create_prep_station', 'update_prep_station', 'archive_prep_station',
                     -- TM-157: an account with staff.manage reads, creates, changes and deactivates staff and sets PINs
-                    'read_staff', 'create_staff', 'update_staff', 'archive_staff', 'set_staff_pin', 'staff_pin_attempt'],
+                    'read_staff', 'create_staff', 'update_staff', 'archive_staff', 'set_staff_pin', 'staff_pin_attempt',
+                    -- TM-179: an account with inventory.write creates, changes and archives ingredients and storage areas
+                    'create_ingredient', 'update_ingredient', 'archive_ingredient',
+                    'create_storage_area', 'update_storage_area', 'archive_storage_area'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 select ok(has_schema_privilege('authenticated', 'app', 'usage'), 'authenticated has usage on app');

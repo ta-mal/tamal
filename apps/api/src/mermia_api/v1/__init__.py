@@ -9,6 +9,7 @@ from . import (
     device_admin,
     devices,
     floor,
+    inventory,
     menu,
     menu_categories,
     menu_modifier_groups,
@@ -42,3 +43,4 @@ router.include_router(menu_categories.router)  # TM-154: menu categories
 router.include_router(menu_modifier_groups.router)  # TM-155: modifier groups
 router.include_router(floor.router)  # TM-156: floor areas, tables and prep stations
 router.include_router(staff.router)  # TM-157: staff, roles and PINs
+router.include_router(inventory.router)  # TM-179: ingredients and storage areas
