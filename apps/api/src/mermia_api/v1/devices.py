@@ -329,6 +329,7 @@ def pair_device(
                 cur.connection, device.tenant_id, device.location_id
             )
             if started is not None:
+                # TODO: #599 the cutover opens its own connection, outside the POS cap
                 tasks.add_task(
                     sales_approvals.finish_cutover_after,
                     db_url(),
@@ -338,6 +339,7 @@ def pair_device(
     if row["outcome"] != "paired":
         raise _refusal(row["outcome"], row["retry_after"], address, "pair")
     paired(token)  # stored: known here from its first request (#335), never a refused one (#594)
+    # TODO: #599 repeats of one pairing each add a token: keep only the newest per device
     _never_cached(response)
     return i.PairResponse(
         device=i.Device(
