@@ -144,3 +144,29 @@ def test_the_pairing_address_is_the_documented_keyed_hash() -> None:
     assert both.pairing_address("203.0.113.7") == expected
     assert both.pairing_address("203.0.113.8") != expected
     assert ServerSecrets({1: V1}).pairing_address("203.0.113.7") != expected
+
+
+def test_the_pin_lookup_is_the_documented_hmac() -> None:
+    location = uuid4()
+    key = hmac.new(V1, b"tamal/pin-lookup/v1" + location.bytes, hashlib.sha256).digest()
+    expected = hmac.new(key, b"4821", hashlib.sha256).digest()
+    assert ServerSecrets({1: V1}).pin_lookup(location, "4821") == expected
+
+
+def test_the_same_pin_gives_the_same_lookup_in_a_location_and_another_elsewhere() -> None:
+    keys, here = ServerSecrets({1: V1, 2: V2}), uuid4()
+    first = keys.pin_lookup(here, "4821")
+    assert keys.pin_lookup(here, "4821") == first
+    assert keys.pin_lookup(here, "4822") != first
+    assert keys.pin_lookup(uuid4(), "4821") != first
+    assert ServerSecrets({1: V2}).pin_lookup(here, "4821") != first
+    assert len(first) == 32 and b"4821" not in first
+
+
+def test_a_newer_secret_does_not_change_the_pin_lookup() -> None:
+    here = uuid4()
+    assert ServerSecrets({1: V1}).pin_lookup(here, "4821") == ServerSecrets(
+        {1: V1, 2: V2}
+    ).pin_lookup(here, "4821")
+    with pytest.raises(UnknownSecretVersion):
+        ServerSecrets({2: V2}).pin_lookup(here, "4821")

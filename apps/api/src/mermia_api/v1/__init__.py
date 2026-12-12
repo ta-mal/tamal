@@ -19,6 +19,7 @@ from . import (
     pos_report,
     pos_sync,
     sales_review,
+    staff,
 )
 
 # At startup: a malformed POS setting or an ambiguous secret version stops the service here.
@@ -38,3 +39,4 @@ router.include_router(menu_reads.router)  # #463: the back office reads menu ite
 router.include_router(menu_categories.router)  # TM-154: menu categories
 router.include_router(menu_modifier_groups.router)  # TM-155: modifier groups
 router.include_router(floor.router)  # TM-156: floor areas, tables and prep stations
+router.include_router(staff.router)  # TM-157: staff, roles and PINs

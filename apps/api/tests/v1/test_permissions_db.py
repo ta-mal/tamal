@@ -119,6 +119,13 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/v1/floor/areas"): {"location_id": str(uuid4()), "name": "Terraza"},
     ("POST", "/v1/floor/tables"): {"area_id": str(uuid4()), "label": "1"},
     ("POST", "/v1/stations"): {"location_id": str(uuid4()), "name": "Barra"},
+    # A location and a person that do not exist: a holder gets 404 and writes nothing.
+    ("POST", "/v1/staff"): {
+        "display_name": "Ana",
+        "role": "cashier",
+        "location_ids": [str(uuid4())],
+    },
+    ("PUT", "/v1/staff/{id}/pin"): {"pin": "4821"},
     ("POST", "/v1/menu/items"): {"name": "Taco", "category_id": str(uuid4()), "price": 2500},
 }
 

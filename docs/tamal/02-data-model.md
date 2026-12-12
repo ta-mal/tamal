@@ -513,7 +513,7 @@ and forms only.
 | Value | How |
 |---|---|
 | `staff.pin_key_sealed` | One version byte, a 12-byte nonce, then AES-256-GCM of the pin key under HMAC-SHA-256(secret, "tamal/pin-key-seal/v1"), with the tenant id and the staff id as associated data, so a sealed key copied to another person does not open: 61 bytes. The column refuses 32 bytes, the size of a bare key. |
-| `staff_location.pin_lookup` | HMAC-SHA-256(HMAC-SHA-256(secret, "tamal/pin-lookup/v1" + location id), the PIN's digits). |
+| `staff_location.pin_lookup` | HMAC-SHA-256(HMAC-SHA-256(secret v1, "tamal/pin-lookup/v1" + location id), the PIN's digits). Always secret version 1 (`ServerSecrets.pin_lookup`, TM-157): a newer version would give the same PIN another lookup and let two people share it, so v1 is never retired while a lookup made with it exists. |
 | `device_pairing_failure.address` | HMAC-SHA-256(HMAC-SHA-256(secret, "tamal/pairing-address/v1"), the address), in hex. |
 
 Sealing the pin key is OWASP's pepper, as encryption: "The pepper should be stored separately
