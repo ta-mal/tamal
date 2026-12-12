@@ -3600,7 +3600,7 @@
             "type": "string"
           },
           "was_prepared": {
-            "description": "True: the kitchen already made it, so inventory counts it as waste.",
+            "description": "True: the kitchen already made it, so inventory counts it as waste. Since v0.28.3 (#612): always false for a void a table merge makes (dated exactly at the order's `merged_out` event); the server stores it so whatever was sent.",
             "title": "Was Prepared",
             "type": "boolean"
           }
