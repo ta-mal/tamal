@@ -37,7 +37,11 @@ PushKey = Annotated[
 ]
 IdempotencyKey = Annotated[
     str | None,
-    Header(description="Send the same key when you retry a create; the first answer is replayed."),
+    Header(
+        min_length=1,
+        max_length=255,
+        description="Send the same key when you retry a create; the first answer is replayed.",
+    ),
 ]
 Limit = Annotated[int, Query(ge=1, le=200)]
 CursorParam = Annotated[str | None, Query(description="`next_cursor` of the previous page.")]
