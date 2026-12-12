@@ -172,10 +172,6 @@ def pos(w: Walk, review: Review, qr: Pairing, who: dict[str, str]) -> None:
     here = str(CENTRO)
     snap = w.call("GET", "/v1/pos/snapshot", 200, tablet, params={"location_id": here})
     w.call(
-        "GET", "/v1/pos/sync/pull", 200, tablet,
-        params={"location_id": here, "cursor": snap["cursor"]},
-    )  # fmt: skip
-    w.call(
         "POST", "/v1/pos/sync/push", 200, tablet,
         body=push_body(day.centro, CENTRO, sent=day.cash_in.created_at),
     )  # fmt: skip
@@ -189,6 +185,12 @@ def pos(w: Walk, review: Review, qr: Pairing, who: dict[str, str]) -> None:
 
     held, held_seq = review.held()
     merged, merged_seq = review.merged_away()
+    # pulled from the snapshot's cursor, after the orders above were pushed: the page has changes
+    page = w.call(
+        "GET", "/v1/pos/sync/pull", 200, tablet,
+        params={"location_id": here, "cursor": snap["cursor"]},
+    )  # fmt: skip
+    assert page["changes"]["orders"], "the pull carries the orders pushed since the snapshot"
     w.call("GET", "/v1/sales/review", 200, who)
     # a refusal by permission (a cashier reads no orders) and by state (a merged-away row is
     # not held, so it cannot be cleared) carry the contract's error body too
@@ -223,8 +225,9 @@ def refusals(w: Walk, who: dict[str, str]) -> None:
 
 
 def test_the_real_api_answers_what_the_contract_says(
-    account: Account, seed: tuple[Review, Pairing, Walk], capsys: pytest.CaptureFixture[str]
+    account: Account, seed: tuple[Review, Pairing, Walk]
 ) -> None:
+    # TODO: #589 replay a create with its Idempotency-Key (the replay skips the response model)
     assert os.environ.get("MERMIA_DB_URL"), "the app reads the test's database"
     review, qr, w = seed
     who = account.bearer
@@ -235,4 +238,4 @@ def test_the_real_api_answers_what_the_contract_says(
 
     left: list[Any] = w.uncovered(BUILT)
     assert left == [], f"built routes the walk never called: {left}"
-    assert not (BUILT & NOT_BUILT)
+    assert not (BUILT & NOT_BUILT), "a built route is still listed in NOT_BUILT"
