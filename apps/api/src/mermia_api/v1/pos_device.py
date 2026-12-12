@@ -22,7 +22,8 @@ Before any database work (security review F1, F2):
 - **Unknown tokens, by address** (#335, `pos_strangers`). An address that sent too many tokens
   the server does not know (or un-paired ones) gets `429` with `Retry-After` for any token this
   process does not know, before a connection; a paired tablet is not held back (see there for
-  its one short wait).
+  its one short wait). Whatever the address, such tokens share a few of the connections
+  (#583, `stranger_slot`), so a flood from many addresses leaves the rest to known tablets.
 """
 
 import datetime as dt
@@ -31,7 +32,7 @@ import logging
 import re
 import secrets
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
@@ -48,6 +49,7 @@ from tamal_contracts.common import ErrorCode
 from tamal_contracts.identity import PAIRING_CODE_PREFIX
 
 from . import pos_config, pos_strangers
+from .caller_address import caller_address
 from .errors import ApiError, unauthenticated, unavailable
 from .session import db_url
 
@@ -289,9 +291,9 @@ def find_device(conn: Conn, token: str) -> PosDevice:
 
 
 def client_address(request: Request) -> str:
-    """The caller's address as uvicorn set it from the proxy headers it trusts (`render.yaml`,
-    #508). Never read from a forwarding header here: that would let a caller choose it."""
-    return request.client.host if request.client else "unknown"
+    """The address the caller is counted under (`caller_address`, #583): never one it can
+    choose, a caller sending from Cloudflare's own ranges included."""
+    return caller_address(request)
 
 
 def refuse_stranger(request: Request, token: str) -> None:
@@ -322,8 +324,25 @@ def device_token(
     return auth.credentials
 
 
+def stranger_slot(token: Annotated[str, Depends(device_token)]) -> Iterator[Callable[[], None]]:
+    """#583: a token this process does not know holds one of the connections kept for such
+    tokens (`pos_strangers.take_slot`) until its lookup ends; this yields the release. All in
+    use and still unknown after a load: `503` with `Retry-After`, before a connection."""
+    release = pos_strangers.take_slot(token_hash(token), _all_token_hashes)
+    if release is None:
+        raise unavailable(RETRY_AFTER)
+    try:
+        yield release
+    finally:
+        release()
+
+
+StrangerSlot = Annotated[Callable[[], None], Depends(stranger_slot, scope="function")]
+
+
 def this_device(
     token: Annotated[str, Depends(device_token)],  # first: no token, no connection opened
+    release: StrangerSlot,  # before the connection: an unknown token waits for no slot
     conn: PosConnection,
     request: Request,
 ) -> PosDevice:
@@ -335,6 +354,8 @@ def this_device(
         if e.body.code in (ErrorCode.unauthenticated, ErrorCode.device_revoked):
             pos_strangers.count(client_address(request), token_hash(token))
         raise
+    finally:
+        release()  # #583: the lookup is over, found or not
     pos_strangers.known(token_hash(token))
     return device
 

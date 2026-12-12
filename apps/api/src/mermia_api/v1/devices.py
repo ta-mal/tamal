@@ -37,6 +37,7 @@ from tamal_contracts import pin
 from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.permissions import Permission as P
 
+from .caller_address import caller_address
 from .core import perm
 from .errors import ApiError, forbidden, not_found, request_id, unavailable
 from .pos_device import (
@@ -209,11 +210,9 @@ def create_pairing_code(
 
 
 def _address(request: Request, secrets: ServerSecrets) -> str:
-    # TODO: #151 deploy is blocked until #151 sets proxy headers: behind Render's proxy
-    # `request.client` is the proxy for every tablet, so one wrong-code budget is shared by all
-    # restaurants. Run uvicorn with --proxy-headers and --forwarded-allow-ips limited to the proxy
-    # only (never "*", or a caller picks the address it is counted under).
-    return secrets.pairing_address(request.client.host if request.client else "unknown")
+    # The caller's own address behind Render's and Cloudflare's hops (#508), one it cannot choose
+    # even when it sends from Cloudflare's ranges (#583): each restaurant has its own budget.
+    return secrets.pairing_address(caller_address(request))
 
 
 @contextmanager

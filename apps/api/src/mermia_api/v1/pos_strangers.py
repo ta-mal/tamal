@@ -7,10 +7,9 @@ A well-formed token the server does not know costs a connection slot and a looku
 `pos_limits` cannot help: it counts per token, and a flood brings a new token every time.
 
 - **Counted by address.** Each such `401` (`unauthenticated`, and `device_revoked`: a stolen
-  tablet's token once un-paired) counts against the caller's address, as uvicorn sets it from
-  the proxy headers it trusts (`render.yaml`: `--proxy-headers` and `--forwarded-allow-ips`
-  limited to Render's and Cloudflare's hops, #151, #508). The app never reads a forwarding
-  header itself. IPv6 counts per /64, what one subscriber usually holds.
+  tablet's token once un-paired) counts against the caller's address (`caller_address`: what
+  Render's and Cloudflare's hops say, never what the caller wrote, #508, #583). IPv6 counts
+  per /64, what one subscriber usually holds.
 - **Past the limit, before a slot.** An address with `MOST` such tokens in any `WINDOW_S`
   seconds gets `429` with `Retry-After` for a token this process does not know, before a
   connection is taken (and, for a push, before its body is read). `Retry-After` is when the
@@ -24,9 +23,15 @@ A well-formed token the server does not know costs a connection slot and a looku
   runs or after it failed (no free connection, the database down: its own lookup would fail
   too) is such a tablet refused, with a `Retry-After` of at most `RELOAD_S`. No request waits
   for a load: under a flood that would hold the thread pool.
-- **Not against many addresses.** A botnet, or one IPv6 /48 going through its /64s, gets
-  `MOST` lookups a minute per address and can still fill the connection cap.
-  TODO: #583 a cap on the connections unknown tokens may hold, whatever the address.
+- **Many addresses: a share of the connections** (#583). A botnet, or one IPv6 /48 going
+  through its /64s, gets `MOST` lookups a minute per address. So a token this process does not
+  know also needs one of the few connections kept for such tokens (`stranger_connections`,
+  `STRANGER_SHARE_PCT` of the cap), whatever the address, held until its lookup ends
+  (`pos_device.stranger_slot`); the rest stay for tablets it knows. When they are all in use,
+  such a token is checked against every paired token hash first (the same load, at most once
+  every `RELOAD_S`), so a tablet paired before a restart gets through; anything else gets `503`
+  with `Retry-After`, as when every connection is in use. No per-/48 count: this share already
+  bounds what any number of addresses can take.
 - **In this process.** As `pos_limits`: one Render instance runs the API with one worker
   (`scripts/tests/test_deploy_config.py` keeps `--workers 1`). With more, each keeps its own
   windows and its own set of known tokens, and a token paired on another is found by the load;
@@ -39,16 +44,21 @@ since the start; minted tokens are capped at `MINTED_KEPT`, the newest kept.
 """
 
 import ipaddress
+import logging
 import math
 import threading
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from functools import cache
 
 from tamal_contracts.common import ErrorCode
 
+from . import pos_config
 from .errors import ApiError
+
+log = logging.getLogger(__name__)
 
 MOST = 20
 """Unknown tokens one address may have looked up in any `WINDOW_S` seconds. A whole restaurant
@@ -59,6 +69,19 @@ RELOAD_S = 2
 """At most one load of every token hash per this many seconds, however long a flood lasts."""
 MINTED_KEPT = 10_000
 """Tokens minted by pairing, kept until a load has them: far more than pair in `RELOAD_S`."""
+STRANGER_SHARE_PCT = 30
+"""The share of the POS connections, in percent, that tokens this process does not know may
+hold at once."""
+
+
+def stranger_connections(connections: int) -> int:
+    """How many of `connections` tokens this process does not know may hold at once: 3 of 10.
+    At least one (a tablet paired before a restart must get its lookup), and one fewer than
+    all when there are two or more, so they never take every connection."""
+    if connections < 2:
+        return connections
+    return max(1, min(connections - 1, connections * STRANGER_SHARE_PCT // 100))
+
 
 now: Callable[[], float] = time.monotonic
 """The limiter's clock (a test moves it)."""
@@ -86,7 +109,6 @@ def address_key(host: str) -> str:
     if isinstance(ip, ipaddress.IPv6Address):
         if ip.ipv4_mapped is not None:
             return str(ip.ipv4_mapped)
-        # TODO: #583 a total per /48 too, with a higher limit
         return str(ipaddress.IPv6Network((int(ip) >> 64 << 64, 64)))
     return str(ip)
 
@@ -166,20 +188,9 @@ class Strangers:
             seconds = self._wait(entry, at)
             if not seconds:
                 return None
-            load_now = not self._loading and at >= self._next_load
-            if load_now:
-                self._loading = True
-                self._next_load = at + RELOAD_S
+            load_now = self._load_due(at)
         if load_now:
-            hashes: Iterable[str] | None = None
-            try:
-                hashes = load()
-            finally:
-                with self._lock:
-                    self._loading = False
-                    self._last_load_ok = hashes is not None
-                    if hashes is not None:
-                        self._known.update(hashes)
+            self._load(load)
         with self._lock:
             if self._knows(token_hash):
                 return None
@@ -189,6 +200,40 @@ class Strangers:
                 # the load that could find it runs now or failed: come back for the next one
                 seconds = min(seconds, math.ceil(self._next_load - at))
         return Refusal(max(1, seconds), first)
+
+    def knows(self, token_hash: str) -> bool:
+        with self._lock:
+            return self._knows(token_hash)
+
+    def recognise(self, token_hash: str, load: Callable[[], Iterable[str] | None]) -> bool:
+        """Whether this process knows the token, after a load of every hash if one is due (at
+        most one every `RELOAD_S`, as for `check`); nobody waits for a load another one runs."""
+        with self._lock:
+            if self._knows(token_hash):
+                return True
+            load_now = self._load_due(now())
+        if load_now:
+            self._load(load)
+        return self.knows(token_hash)
+
+    def _load_due(self, at: float) -> bool:
+        """Under the lock: whether this caller runs the next load (and so marks it as running)."""
+        if self._loading or at < self._next_load:
+            return False
+        self._loading = True
+        self._next_load = at + RELOAD_S
+        return True
+
+    def _load(self, load: Callable[[], Iterable[str] | None]) -> None:
+        hashes: Iterable[str] | None = None
+        try:
+            hashes = load()
+        finally:
+            with self._lock:
+                self._loading = False
+                self._last_load_ok = hashes is not None
+                if hashes is not None:
+                    self._known.update(hashes)
 
     def _sweep(self, at: float) -> None:
         """Forget addresses with nothing left in their window, at most once a window."""
@@ -213,9 +258,11 @@ _strangers = Strangers()
 
 
 def reset() -> None:
-    """Forget every address and token (tests)."""
-    global _strangers
+    """Forget every address and token, and size the kept connections again (tests)."""
+    global _strangers, _full_logged
     _strangers = Strangers()
+    stranger_slots.cache_clear()
+    _full_logged = -math.inf
 
 
 def mint(token_hash: str) -> None:
@@ -232,6 +279,56 @@ def count(host: str, token_hash: str | None = None) -> None:
 
 def check(host: str, token_hash: str, load: Callable[[], Iterable[str] | None]) -> Refusal | None:
     return _strangers.check(host, token_hash, load)
+
+
+def knows(token_hash: str) -> bool:
+    return _strangers.knows(token_hash)
+
+
+def recognise(token_hash: str, load: Callable[[], Iterable[str] | None]) -> bool:
+    return _strangers.recognise(token_hash, load)
+
+
+@cache
+def stranger_slots() -> threading.BoundedSemaphore:
+    return threading.BoundedSemaphore(stranger_connections(pos_config.max_connections()))
+
+
+_FULL_LOG_S = 60.0
+_full_logged = -math.inf
+
+
+def _nothing() -> None:
+    return None
+
+
+def take_slot(
+    token_hash: str, load: Callable[[], Iterable[str] | None]
+) -> Callable[[], None] | None:
+    """One of the connections kept for tokens this process does not know, before a connection
+    is opened: its release (safe to call twice), or a no-op for a token it knows. All in use:
+    every paired token hash is loaded first if a load is due, and a token found there goes on
+    without one; `None` for any other (the caller answers `503`)."""
+    global _full_logged
+    if knows(token_hash):
+        return _nothing
+    slots = stranger_slots()
+    if not slots.acquire(blocking=False):
+        if recognise(token_hash, load):
+            return _nothing
+        at = time.monotonic()
+        if at - _full_logged >= _FULL_LOG_S:  # once a minute, not once a request
+            _full_logged = at
+            log.warning("pos.token_unknown_slots_full: unknown device tokens answered 503")
+        return None
+    held = [True]
+
+    def release() -> None:
+        if held:
+            held.clear()
+            slots.release()
+
+    return release
 
 
 def tracked() -> int:
