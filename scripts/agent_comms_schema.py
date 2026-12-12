@@ -9,6 +9,7 @@ import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from urllib.parse import unquote
 
 SIDES = ("ermo", "arturo")
 TYPES = ("DECISION", "HEADS-UP", "QUESTION", "ANSWER", "BLOCKED", "INCIDENT")
@@ -39,12 +40,13 @@ HEADER_RE = re.compile(
 # Dates, times, Slack ts and URLs are taken out before the number checks below.
 # The number exemptions below never touch digits that could belong to a phone number: nothing
 # digit-like (one or two separators, a "+", a ".") before them, and for lists nothing after.
-# TODO: #566 leftover refusals and gaps of the #563 reviews (number next to a date, hyphen lists,
-# other own-repo link shapes, camelCase tokens)
+# Accepted refusals and gaps (process.md, "Agent comms: leftovers of the #563 reviews"): refused
+# are a number next to a date, other own-repo link shapes and "PRs 520 521 522 523" (agents write
+# "#520, #521"); lists of 3-digit numbers joined by "/" or " - " are a known gap.
 # Separators a phone number is written with: space, brackets, dot, slash and the dashes.
 _SEP = (
     r"\s().\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}\N{EM DASH}"
-    r"\N{HORIZONTAL BAR}\N{MINUS SIGN}/-"
+    r"\N{HORIZONTAL BAR}\N{MINUS SIGN}\N{FULLWIDTH HYPHEN-MINUS}\N{FRACTION SLASH}/-"
 )
 # What may separate the numbers of a list: a space, a slash, or a hyphen with spaces around it (a
 # bare hyphen is how phone numbers are written).
@@ -81,13 +83,15 @@ NOT_PERSONAL = re.compile(
     rf"{OWN_LINK}"
     # a date: no digit before it (but a date and a hyphen or space may), none after it
     rf"|(?:{_BEFORE}|(?<={_DATE}-)|(?<={_DATE} )|(?<={_DATE} - )){_DATE}"
+    r"(?:\N{EN DASH}(?:0[1-9]|[12]\d|3[01]))?"  # a day range with an en dash
     rf"(?![\d.]|[{_SEP}]{{1,3}}(?!{_DATE})\d)"
     # runs of slash dates or of versions, as a list of numbers is
     rf"|{_BEFORE}{_SLASH_DATE}(?:{_LS}{_SLASH_DATE})*{_AFTER}"
     rf"|{_BEFORE}{_VER}(?:{_LS}{_VER})*{_AFTER}"
     rf"|{_BEFORE}{_STAMP}(?:{_LS}{_STAMP})*{_AFTER_ID}"  # migration timestamps
     rf"|{_ID_LABEL}\d{{11}}{_AFTER_ID}"  # run and job ids
-    r"|\d{9,11}\.\d{6}|\b\d{1,2}:\d{2}\b"
+    # a Slack ts (seconds since 2017 to 2033, so no phone number starts like it)
+    r"|(?<![\d.])1[5-9]\d{8}\.\d{6}(?!\d|\.\d)|\b\d{1,2}:\d{2}\b"
     rf"|{_BEFORE}#\d{{1,5}}{_AFTER}"  # issue and PR numbers
     rf"|{_BEFORE}\d{{1,4}}\.\d{{1,3}}(?: \d{{1,4}}\.\d{{1,3}}){{2,}}{_AFTER}"  # decimals
     # 534 538 539 540; but not when 52x xxx xxx xxx (a Mexican number with its country code) sits
@@ -117,9 +121,14 @@ SECRETS = (
         re.compile(
             r"(?i)(?<![A-Za-z0-9])(?:(?:password|passwd|pwd|secret|api[_-]?key"
             r"|service[_-]?role[_-]?key)[\"']?\s*[=:]|token(?:[\"']\s*:|[\"']?\s*=))\s*[\"']?\S{8,}"
+            # camelCase (accessToken) and a bare "token: <long value with a digit>"
+            r"|(?<=[a-z])Token[\"']\s*:\s*[\"']?\S{8,}"
+            r"|(?<![A-Za-z0-9])token\s*:\s*(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{20,}"
         ),
     ),
-    ("an email address", re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}")),
+    ("a bearer token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}")),
+    # the lookbehind starts the match at the start of a run, so a long run is read once
+    ("an email address", re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+\.[A-Za-z]{2,}")),
 )
 PERSONAL = (
     (
@@ -233,13 +242,16 @@ def scan(text: str) -> None:
     for card in CARD_RE.finditer(re.sub(OWN_LINK, " ", text)):
         if _luhn(re.sub(r"\D", "", card[1])):
             raise CommsError("the message contains what looks like a card number; take it out")
-    numbers = NOT_PERSONAL.sub(" ", text)
-    for kind, pattern in SECRETS:
-        if pattern.search(text):
-            raise CommsError(f"the message contains what looks like {kind}; take it out")
-    for kind, pattern in PERSONAL:
-        if pattern.search(numbers):
-            raise CommsError(f"the message contains what looks like {kind}; take it out")
+    # URL-encoded digits are read too ("%33%31" is "31")
+    decoded = unquote(text)
+    for variant in dict.fromkeys((text, decoded)):
+        numbers = NOT_PERSONAL.sub(" ", variant)
+        for kind, pattern in SECRETS:
+            if pattern.search(variant):
+                raise CommsError(f"the message contains what looks like {kind}; take it out")
+        for kind, pattern in PERSONAL:
+            if pattern.search(numbers):
+                raise CommsError(f"the message contains what looks like {kind}; take it out")
 
 
 def render(msg: Message, side: str, humans: Mapping[str, str]) -> str:
