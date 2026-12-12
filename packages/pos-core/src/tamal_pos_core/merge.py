@@ -28,6 +28,7 @@ import datetime as dt
 import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Protocol
 from uuid import UUID
 
@@ -65,6 +66,7 @@ from tamal_pos_core.flags import (
     state_flags_of_order,
     state_flags_of_shift,
 )
+from tamal_pos_core.held_voids import held_voids_kept
 from tamal_pos_core.identity import (
     Act,
     acts_of_cash_movement,
@@ -416,6 +418,10 @@ def _unproven(acts: list[Act], ctx: PushContext) -> bool:
     )
 
 
+def _proven(act: Act, *, ctx: PushContext) -> bool:
+    return not _unproven([act], ctx)
+
+
 def _same_id(stored: _HasId | None, pushed: _HasId) -> None:
     """A mistake of the caller, not of a device: it loaded the wrong stored document."""
     if stored is not None and stored.id != pushed.id:
@@ -496,6 +502,12 @@ def merge_order(
     # act either way: `as_sent` and `pushed` give the same acts here (#493).
     if _unproven(new_acts_of_order(stored, as_sent), ctx):
         flags.add(SyncFlag.identity_unverified)
+    # A void the server holds changes only with a proven void of this push (#620). Not asked
+    # when the server checks no PIN proofs, like every act.
+    if ctx.proof_keys is not UNCHECKED:
+        merged, held_back = held_voids_kept(stored, pushed, merged, partial(_proven, ctx=ctx))
+        if held_back:
+            flags.add(SyncFlag.identity_unverified)
     # A table merge's copies are checked against the lines they came from, not the menu (#481).
     copies = copied_lines(
         stored, merged, merged_in, days=days_checked(merged, ctx),
