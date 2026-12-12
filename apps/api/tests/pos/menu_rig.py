@@ -81,12 +81,17 @@ class Menu:
         ).fetchall()
 
     def prices(self, item: UUID, location: UUID) -> list[tuple[Any, ...]]:
-        """(price, tax rate, starts today, ends yesterday) of each price row, oldest first."""
+        """(price, tax rate, starts today, ends yesterday) of each price row, oldest first.
+
+        "Today" is the menu business day, the day every menu write dates its rows with
+        (`app.menu_business_day`: yesterday until the location's cutoff), never the calendar day."""
         return self.qr.admin.execute(
             """select p.price_gross, p.tax_rate,
-                      p.effective_from = app.business_today(p.location_id),
-                      coalesce(p.effective_to = app.business_today(p.location_id) - 1, false)
+                      p.effective_from = d.day,
+                      coalesce(p.effective_to = d.day - 1, false)
                from public.menu_item_price p
+               cross join lateral (
+                 select app.menu_business_day(p.tenant_id, p.location_id) as day) d
                where p.menu_item_id = %s and p.location_id = %s order by p.effective_from, p.id""",
             (item, location),
         ).fetchall()
