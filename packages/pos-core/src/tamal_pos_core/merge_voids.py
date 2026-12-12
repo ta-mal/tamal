@@ -31,10 +31,11 @@ def moved_not_wasted(
     outs = {e.at for e in events if e.kind is OrderEventKind.merged_out}
     if merged_into is None or not outs:
         return list(lines)
-    # TODO: #615 a prepared void the server held before the merge arrived turns not prepared
-    # here, but a waste entry the depletion job already wrote for it stays.
-    # TODO: #620 a device can rewrite a stored void (an earlier one, or a merge at its instant)
-    # with no new PIN proof, and nothing records it.
+    # A prepared void the server held before the merge arrived turns not prepared here, but
+    # `held_voids` puts it back when the server checks PIN proofs (#620): only a proven pushed
+    # void changes a held one.
+    # TODO: #615 a proven earlier void that is not prepared still replaces a held prepared one,
+    # and a waste entry the depletion job already wrote for it stays.
     kept: list[OrderLine] = []
     for line in lines:
         void = line.void
