@@ -41,6 +41,7 @@ interface ApiErrorInit {
   messageEs: string;
   details?: readonly ErrorDetail[];
   requestId?: string | null;
+  retryAfterSeconds?: number | null;
   cause?: unknown;
 }
 
@@ -60,6 +61,11 @@ export class ApiError extends Error {
   readonly messageEs: string;
   readonly details: readonly ErrorDetail[];
   readonly requestId: string | null;
+  /**
+   * How many seconds the API asked to wait before trying again (its `Retry-After` header, sent
+   * with `429 rate_limited` and `503 unavailable`), or null when it gave none in seconds.
+   */
+  readonly retryAfterSeconds: number | null;
 
   constructor(init: ApiErrorInit) {
     super(init.message, init.cause === undefined ? undefined : { cause: init.cause });
@@ -70,6 +76,7 @@ export class ApiError extends Error {
     this.messageEs = init.messageEs;
     this.details = init.details ?? [];
     this.requestId = init.requestId ?? null;
+    this.retryAfterSeconds = init.retryAfterSeconds ?? null;
   }
 
   /**
@@ -98,6 +105,15 @@ export function clientError(
     ...CLIENT_MESSAGES[code],
     cause: options.cause,
   });
+}
+
+/**
+ * A `Retry-After` header in seconds (the form the API sends), or null when it is missing or
+ * not a whole number of seconds.
+ */
+export function readRetryAfter(value: string | null): number | null {
+  if (value === null || !/^\d{1,6}$/.test(value.trim())) return null;
+  return Number(value.trim());
 }
 
 /** The contract's error body inside a non-2xx answer, or null when the answer is something else. */

@@ -12,6 +12,7 @@ concurrency:
   # Cancel superseded PR runs only; every commit on main gets a full result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# TODO: #627 add `permissions: contents: read` (no job here writes to the repo).
 jobs:
   python:
     name: Python (ruff, mypy, pytest)
@@ -80,6 +81,38 @@ jobs:
 
       - name: Vitest
         run: pnpm test
+
+  # TM-141: the tablet app in a browser against the mock API (pairing, PIN, un-pairing).
+  # Chromium and Firefox only; the config starts the mock and the app's dev server.
+  app-e2e:
+    name: App (Playwright, Chromium and Firefox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install the mock API
+        run: uv sync --locked --package tamal-mock-api
+
+      - name: Install the browsers
+        run: pnpm --filter @tamal/app exec playwright install --with-deps chromium firefox
+
+      - name: Browser tests
+        run: pnpm --filter @tamal/app test:e2e
 
   # TM-agent-sync: a PR must not add a migration that sorts before main's newest, nor change the
   # contract without raising API_VERSION above main's. Only reads git, no secrets. The script is

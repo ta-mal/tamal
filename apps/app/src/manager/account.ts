@@ -1,0 +1,44 @@
+/**
+ * The manager's account session, until #140 brings the real sign-in (with refresh and a location
+ * picker). For now it lives in memory only: leaving the manager's side, or a reload, signs out,
+ * so a manager who signs in on a shared tablet and walks away leaves nothing behind.
+ *
+ * - `password`: Supabase Auth's password sign-in, through the dev server (which adds the
+ *   project's public key on the way), against a real API.
+ * - `demo`: the mock API's demo accounts (`mock-manager`, `mock-owner`). Never a real server.
+ */
+// TODO: #140 keep the session in the platform's protected store with a short idle timeout.
+
+export interface Account {
+  token: string;
+  /** Milliseconds since 1970. */
+  expiresAt: number;
+}
+
+export class BadLogin extends Error {
+  override name = 'BadLogin';
+}
+
+export async function signInWithPassword(email: string, password: string): Promise<Account> {
+  let response: Response;
+  try {
+    response = await fetch('/auth/v1/token?grant_type=password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+  } catch (cause) {
+    throw new Error('Auth server unreachable', { cause });
+  }
+  if (response.status === 400 || response.status === 401) throw new BadLogin('Bad login');
+  if (!response.ok) throw new Error(`Auth answered ${response.status}`);
+  const body = (await response.json()) as { access_token?: unknown; expires_in?: unknown };
+  if (typeof body.access_token !== 'string' || typeof body.expires_in !== 'number') {
+    throw new Error('Auth answered without a token');
+  }
+  return { token: body.access_token, expiresAt: Date.now() + body.expires_in * 1000 };
+}
+
+export function demoAccount(role: 'manager' | 'owner'): Account {
+  return { token: `mock-${role}`, expiresAt: Date.now() + 8 * 3600_000 };
+}

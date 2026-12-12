@@ -1,0 +1,125 @@
+import type { PinVerifier } from '@tamal/api-client';
+import { concat, constantTimeEqual, fromBase64, toBase64, utf8 } from '../lib/bytes';
+
+/**
+ * The PIN sums of contract section 5.7, with WebCrypto and no network.
+ *
+ *   pin key       = PBKDF2-HMAC-SHA-256(digits, salt, iterations)      32 bytes
+ *   verifier hash = HMAC-SHA-256(verifier key, "tamal/pin-verifier/v1" + pin key)
+ *   proof key     = HMAC-SHA-256(verifier key, "tamal/pin-proof/v1" + pin key)
+ *   proof         = HMAC-SHA-256(proof key, message)
+ *
+ * The verifier key lives in the device vault, never beside the verifiers. The PIN is handled as
+ * digits, never made into a string, and the bytes are zeroed after use.
+ */
+
+export class UnsupportedVerifierError extends Error {
+  override name = 'UnsupportedVerifierError';
+}
+
+const SCHEME = 'pbkdf2-sha256+device-key';
+const MIN_ITERATIONS = 100_000;
+const MAX_ITERATIONS = 5_000_000;
+export const MIN_PIN_DIGITS = 4;
+export const MAX_PIN_DIGITS = 6;
+
+/** What a right PIN gives: the key that signs this person's proofs, for this moment only. */
+export interface PinKeys {
+  proofKey: Uint8Array<ArrayBuffer>;
+}
+
+function parse(verifier: PinVerifier): { salt: Uint8Array<ArrayBuffer>; hash: Uint8Array } {
+  // A value from the server: a newer scheme can arrive before this app knows it.
+  const algo: string = verifier.algo ?? SCHEME;
+  if (algo !== SCHEME) {
+    throw new UnsupportedVerifierError('Unknown PIN scheme.');
+  }
+  const { iterations, digits } = verifier;
+  if (!Number.isInteger(iterations) || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) {
+    throw new UnsupportedVerifierError('PIN verifier rounds out of range.');
+  }
+  if (!Number.isInteger(digits) || digits < MIN_PIN_DIGITS || digits > MAX_PIN_DIGITS) {
+    throw new UnsupportedVerifierError('PIN verifier length out of range.');
+  }
+  try {
+    const salt = fromBase64(verifier.salt_b64);
+    const hash = fromBase64(verifier.hash_b64);
+    if (salt.length < 8 || hash.length !== 32) throw new Error('size');
+    return { salt, hash };
+  } catch {
+    throw new UnsupportedVerifierError('PIN verifier is damaged.');
+  }
+}
+
+async function hmac(key: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuffer>) {
+  const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+  ]);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
+}
+
+/**
+ * The proof key when `digits` is this verifier's PIN, else null. Throws
+ * `UnsupportedVerifierError` when the verifier cannot be checked here.
+ */
+// TODO: #627 zero the derived key bytes on the error paths too.
+export async function checkPin(
+  digits: readonly number[],
+  verifier: PinVerifier,
+  verifierKey: Uint8Array<ArrayBuffer>,
+): Promise<PinKeys | null> {
+  const { salt, hash } = parse(verifier);
+  const valid =
+    digits.length === verifier.digits &&
+    digits.every((d) => Number.isInteger(d) && d >= 0 && d < 10);
+  // A PIN of the wrong shape still costs one derivation, so the answer takes the same time.
+  const pin = new Uint8Array(valid ? digits.length : verifier.digits);
+  if (valid) digits.forEach((d, i) => (pin[i] = 0x30 + d));
+  try {
+    const base = await crypto.subtle.importKey('raw', pin, 'PBKDF2', false, ['deriveBits']);
+    const pinKey = new Uint8Array(
+      await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: verifier.iterations },
+        base,
+        256,
+      ),
+    );
+    const mine = await hmac(verifierKey, concat(utf8('tamal/pin-verifier/v1'), pinKey));
+    const same = constantTimeEqual(mine, hash) && valid;
+    const proofKey = same
+      ? await hmac(verifierKey, concat(utf8('tamal/pin-proof/v1'), pinKey))
+      : null;
+    pinKey.fill(0);
+    return proofKey === null ? null : { proofKey };
+  } finally {
+    pin.fill(0);
+  }
+}
+
+export function sessionMessage(
+  id: string,
+  staffId: string,
+  deviceId: string,
+  startedAtMs: number,
+): string {
+  return ['tamal/pin-session/v1', id, staffId, deviceId, String(Math.floor(startedAtMs))].join(
+    '\n',
+  );
+}
+
+/** The proof of a PIN session; the caller forgets `keys` right after. */
+export async function proveSession(
+  keys: PinKeys,
+  id: string,
+  staffId: string,
+  deviceId: string,
+  startedAtMs: number,
+): Promise<string> {
+  const message = sessionMessage(
+    id.toLowerCase(),
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    startedAtMs,
+  );
+  return toBase64(await hmac(keys.proofKey, utf8(message)));
+}
