@@ -15,6 +15,14 @@ from v1_rig import token
 Conn = psycopg.Connection[Any]
 
 
+def takes_key(op: dict[str, Any]) -> bool:
+    """The contract says this route takes an `Idempotency-Key` header."""
+    return any(
+        p.get("in") == "header" and p.get("name", "").lower() == "idempotency-key"
+        for p in op.get("parameters", [])
+    )
+
+
 class Walk:
     def __init__(self, api: TestClient) -> None:
         self.api = api
@@ -22,6 +30,8 @@ class Walk:
         self.ops = operations(self.doc)
         self.hits: set[tuple[str, str, str]] = set()
         """(method, path template, status) of every answer that conformed."""
+        self.replays: set[Op] = set()
+        """The routes whose success was sent a second time with the same Idempotency-Key."""
 
     def call(
         self,
@@ -38,6 +48,27 @@ class Walk:
         the contract lists for the route, and the body conforms to its schema (no body for a
         status that has none)."""
         url = concrete(template, **{k: str(v) for k, v in ids.items()})
+        op = self.ops[(method, template)]
+        keyed = expect < 300 and takes_key(op)
+        sent = {**headers, "Idempotency-Key": f"tm589-{uuid4()}"} if keyed else headers
+        first = self._answer(method, template, url, expect, sent, params, body)
+        if keyed:
+            # the same key again: the stored answer comes back, and it too must be the contract's
+            again = self._answer(method, template, url, expect, sent, params, body)
+            assert again == first, f"{method} {template}: the replay differs from the first answer"
+            self.replays.add((method, template))
+        return first
+
+    def _answer(
+        self,
+        method: str,
+        template: str,
+        url: str,
+        expect: int,
+        headers: dict[str, str],
+        params: dict[str, Any] | None,
+        body: Any,
+    ) -> Any:
         r = self.api.request(method, url, headers=headers, params=params, json=body)
         assert r.status_code == expect, f"{method} {url}: {r.status_code} {r.text[:400]}"
         op = self.ops[(method, template)]
@@ -51,6 +82,10 @@ class Walk:
             assert not problems, f"{method} {template} {code} breaks the contract: {problems[:6]}"
         self.hits.add((method, template, code))
         return r.json() if r.content else None
+
+    def unreplayed(self, built: set[Op]) -> list[Op]:
+        """The built routes that take an Idempotency-Key and were never called twice with one."""
+        return sorted(o for o in built if takes_key(self.ops[o]) and o not in self.replays)
 
     def uncovered(self, built: set[Op]) -> list[Op]:
         """The built routes the walk never saw answer with their success status."""
