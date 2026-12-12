@@ -9,7 +9,8 @@ query, that:
 - the token is known and not past `expires_at`, and its PIN session is not over
   (`started_at + pin_session_max`): else `401 session_expired`;
 - the device it was given through is still paired: else `401 device_revoked` (un-pairing also
-  deletes the device's tokens, which then answer `401 unauthenticated`);
+  deletes the device's tokens, which then answer `401 unauthenticated`; so does setting the
+  person's PIN again or clearing it, #593, `app.pin_change_ends_tokens`);
 - the person is still active, has a POS role and works at the device's location: else
   `401 session_expired` (asking again with the same PIN session is then refused too, and the
   app asks for the PIN).

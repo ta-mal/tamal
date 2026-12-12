@@ -62,7 +62,9 @@ def test_me_says_pin_the_person_the_tablet_and_its_location_alone(pins: Pins) ->
 def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: Pins) -> None:
     """Every built `GET` outside `/v1/pos/*` takes a PIN token: it reads (`200`), is refused by
     permission (`403`), or finds nothing at a made-up id (`404`); never a `500` from a database
-    reader that wants an account (`app.api_caller`)."""
+    reader that wants an account (`app.api_caller`). A route with an id in its path is reached
+    only at a made-up id, so only its not-found branch runs here. `GET /v1/settings`, whose
+    reader once wanted an account, must read (`200`)."""
     token = pins.staff_token(pins.session())
     paths = app.openapi()["paths"]
     reads = sorted(
@@ -84,6 +86,7 @@ def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: 
         params = {"location_id": str(pins.rig.here)} if path in needs_place else {}
         answer = pins.api.get(url, params=params, headers=auth(token))
         assert answer.status_code in (200, 403, 404), (path, answer.status_code, answer.text)
+    assert pins.api.get("/v1/settings", headers=auth(token)).status_code == 200
 
 
 def test_a_pin_session_reads_the_back_office(pins: Pins) -> None:

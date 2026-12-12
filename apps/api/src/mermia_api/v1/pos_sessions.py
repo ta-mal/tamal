@@ -24,8 +24,9 @@ A session the server does not hold yet is stored as a push stores it (`app.pos_p
 session`, its audit row included), unflagged since its proof checked, under the location's sync
 lock so a push carrying the same session at the same moment never collides with it. The token is
 kept only as its SHA-256, with `expires_at` = `TOKEN_LIFETIME` from now, never past the session's
-end. The answer's `permissions` are the role's less `PIN_SESSION_EXCLUDED_PERMISSIONS`. Like the
-shift report, it never answers `426`.
+end. The answer's `permissions` are the role's less `PIN_SESSION_EXCLUDED_PERMISSIONS` and the
+back-office writes a PIN session does not make (`PIN_SESSION_HELD_WRITES`, #593). Like the shift
+report, it never answers `426`.
 """
 
 import base64
@@ -38,6 +39,7 @@ import psycopg
 from fastapi import APIRouter, Depends
 from psycopg.types.json import Jsonb
 
+from mermia_api import pin_token_cleanup
 from mermia_api.server_secret import ServerSecrets, UnknownSecretVersion
 from tamal_contracts import pin
 from tamal_contracts.common import ErrorResponse
@@ -66,8 +68,9 @@ Conn = psycopg.Connection[Any]
 
 FIRST_TOKEN_WITHIN = dt.timedelta(minutes=5)
 """A session's first token comes this close to the PIN (the mock's `PIN_FRESH`)."""
-_FORGET_AFTER = pin_tokens.SESSION_MAX + dt.timedelta(hours=1)
-"""A token row is deleted once it expired this long ago: its session is over by then."""
+_FORGET_AFTER = pin_token_cleanup.FORGET_AFTER
+"""A token row is deleted once it expired this long ago: its session is over by then. Here for
+this device's rows; the hourly job (`pin_token_cleanup`) deletes those of every device."""
 STATEMENT_TIMEOUT = "5s"
 RETRY_AFTER = 2
 
@@ -192,7 +195,6 @@ def _issue(conn: Conn, device: PosDevice, body: PinSession, token: str) -> dt.da
     ).fetchone()
     if row is None:
         raise pin_tokens.session_expired()
-    # TODO: #593 an hourly cleanup for the rows of devices that stopped asking
     conn.execute(
         """delete from public.pos_session_token
            where tenant_id = %s and device_id = %s and expires_at < now() - %s""",

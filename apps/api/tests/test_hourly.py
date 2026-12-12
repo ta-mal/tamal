@@ -32,10 +32,10 @@ def test_a_bad_setting_stops_the_service_at_start(environ: dict[str, str]) -> No
         hourly.from_env(environ)
 
 
-def test_on_runs_the_pos_sales_re_project() -> None:
+def test_on_runs_the_pos_sales_re_project_and_the_pin_token_cleanup() -> None:
     jobs = hourly.from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
     assert jobs is not None
-    assert list(jobs.jobs) == ["pos sales re-project"]
+    assert list(jobs.jobs) == ["pos sales re-project", "pin token cleanup"]
 
 
 def test_the_re_project_keeps_one_memory_of_its_runs_from_hour_to_hour(

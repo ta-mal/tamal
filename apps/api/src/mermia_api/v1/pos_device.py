@@ -160,8 +160,10 @@ _TRANSIENT_WORDS = (
     "is in recovery mode",
     "not yet accepting connections",
     "is not accepting connections",
-    # libpq: the server or a proxy dropped the connection while it opened
+    # libpq: the server or a proxy dropped the connection while it opened, or mid-request
     "server closed the connection unexpectedly",
+    # psycopg: a statement on a connection already dropped mid-request (#593)
+    "the connection is lost",
     # Supavisor full (supabase/supavisor lib/supavisor/errors/max_connections_error.ex):
     # "max clients reached in session mode ...", "max client connections reached, limit: N"
     # TODO: #309 confirm the wording a full pooler gives on staging.
@@ -238,10 +240,19 @@ def pos_connection() -> Iterator[Conn]:
                 _cause(e),
             )
             raise _not_configured() from None
-        with conn:
-            conn.execute(f"set role {BACKEND_ROLE}")
-            conn.commit()
-            yield conn
+        try:
+            with conn:
+                conn.execute(f"set role {BACKEND_ROLE}")
+                conn.commit()
+                yield conn
+        except psycopg.OperationalError as e:
+            # #593: the connection dropped or the server went away mid-request (a restart, a
+            # failover, a cut): whatever was open rolled back, and the device retries. A push
+            # whose commit was cut retries harmlessly (push keys, facts merged by id).
+            if not transient(e):
+                raise
+            log.warning("pos: the database went away mid-request, answered 503: %s", _cause(e))
+            raise unavailable(RETRY_AFTER) from None
 
 
 PosConnection = Annotated[Conn, Depends(pos_connection, scope="function")]

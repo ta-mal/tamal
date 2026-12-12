@@ -13,7 +13,8 @@ gets the thread's stop event and checks it between its steps, so a shutdown wait
 not a whole run (#355); the lifespan waits for it off the event loop.
 
 Jobs today: the POS sales-fact re-project (`mermia_api.pos.reproject_job.run_job`, on
-`MERMIA_DB_URL`, which must be a direct or session-mode URL).
+`MERMIA_DB_URL`, which must be a direct or session-mode URL), then the cleanup of PIN session
+token rows that expired long ago (`mermia_api.pin_token_cleanup.run_job`, #593).
 
 TM-182: the same switch also starts a second runner, `depletion_from_env`, whose one job takes the
 sales sent to the kitchen from the inventory (`mermia_api.depletion.run_job`) every 30 s, the
@@ -28,7 +29,7 @@ import threading
 from collections.abc import Callable, Mapping
 from functools import partial
 
-from mermia_api import depletion
+from mermia_api import depletion, pin_token_cleanup
 from mermia_api.pos import reproject_job
 
 ENV = "TAMAL_HOURLY_JOBS"
@@ -43,7 +44,7 @@ log = logging.getLogger(__name__)
 Job = Callable[[threading.Event], object]
 """Takes the stop event: set when the service shuts down, so the job ends after its step."""
 
-JOB_LOGGERS = (__name__, reproject_job.__name__, depletion.__name__)
+JOB_LOGGERS = (__name__, reproject_job.__name__, depletion.__name__, pin_token_cleanup.__name__)
 
 
 class _StderrHandler(logging.StreamHandler):  # type: ignore[type-arg]
@@ -152,7 +153,12 @@ def from_env(environ: Mapping[str, str]) -> HourlyJobs | None:
     if db_url is None:
         return None
     tried = reproject_job.Tried()  # the re-project's memory between runs (#351)
-    return HourlyJobs({"pos sales re-project": partial(reproject_job.run_job, db_url, tried=tried)})
+    return HourlyJobs(
+        {
+            "pos sales re-project": partial(reproject_job.run_job, db_url, tried=tried),
+            "pin token cleanup": partial(pin_token_cleanup.run_job, db_url),
+        }
+    )
 
 
 def depletion_from_env(environ: Mapping[str, str]) -> HourlyJobs | None:
