@@ -77,6 +77,13 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'create_stock_adjustment', 'ingredient_cost'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
+-- TM-182: the sale depletion is the service connection's alone; its helpers nobody's
+select ok(has_function_privilege('service_role', 'app.deplete_sales(int, uuid, timestamptz)', 'execute')
+          and not has_function_privilege('authenticated', 'app.deplete_sales(int, uuid, timestamptz)', 'execute')
+          and not has_function_privilege('anon', 'app.deplete_sales(int, uuid, timestamptz)', 'execute')
+          and not has_function_privilege('service_role', 'app.deplete_sale_line(uuid, uuid, date)', 'execute')
+          and not has_function_privilege('service_role', 'app.void_sale_line(uuid)', 'execute'),
+          'only service_role runs app.deplete_sales; its helpers are not executable by any role');
 select ok(has_schema_privilege('authenticated', 'app', 'usage'), 'authenticated has usage on app');
 select ok(has_schema_privilege('service_role', 'app', 'usage'), 'service_role has usage on app');
 select ok(not has_schema_privilege('anon', 'app', 'usage'), 'anon has no usage on app');
