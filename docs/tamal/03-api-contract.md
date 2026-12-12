@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.28)
 
-Date: 2026-12-02. Status: **proposed, v0.28.3** (`API_VERSION` 0.28.3; v0.28.3, 2026-12-12, #612, proposed: a table
+Date: 2026-12-02. Status: **proposed, v0.28.4** (`API_VERSION` 0.28.4; v0.28.4, 2026-12-12, #620, proposed: a void
+the server holds changes only with a new PIN proof, else it is kept and the order flagged
+`identity_unverified`, section 5.1 rule 2c; v0.28.3, 2026-12-12, #612, proposed: a table
 merge's void is stored with `was_prepared: false`, so inventory takes the dish once, section 5.1
 rule 2b and section 5.3 rule 17; v0.28.2, 2026-12-11, #590, text only: a PIN
 session token reads (any write outside `/v1/pos/*` is `403`), and what its `401`s are, section 5.7;
@@ -758,8 +760,23 @@ The details:
    what was sent: one dated before the event (a dish thrown away and then the table merged is
    still waste), one dated after it (another tablet, offline, voided a line the merge never
    saw, so never copied), and every void of an order with no `merged_out` event. The rule
-   reads only the merged order, so it holds whatever the order of arrival (the server-held
-   `void` may change from `true` to `false` when the merge arrives after it).
+   reads only the merged order, so it holds whatever the order of arrival, with one exception
+   since v0.28.4: a void the server already holds is not changed by a merge that arrives after
+   it (rule 2c), so a merge's voids must arrive with the merge (rule 17).
+2c. **A held void changes only with a new proof** (v0.28.4, proposed, #620). A void that
+   would replace the one the server holds for a line (one dated earlier, or one at the same
+   instant whose JSON sorts first, rule 2) is a new act and is asked the same proof as a first
+   void (section 5.7): a PIN session of its `by` on the pushing device, and the authorization
+   proof of its `authorized_by` for that line at its own `at`. The held void's own proof does
+   not count for it: a proof names the person, the device, the line and the instant, not the
+   reason or `was_prepared`. Without that proof, and whenever the server's own rules would
+   change a held void with no pushed void behind it (a merge dated at its instant, rule 2b),
+   the server keeps the void it holds and flags the order `identity_unverified`. It refuses
+   nothing: the rest of the push is merged. A proven replacement stands, and like a first void
+   raises `permission_missing` when neither its `by` nor its `authorized_by` may void a sent
+   line. A pushed void dated after the held one never stood, so it is asked nothing. Proofs
+   that do not hold make this depend on the order of arrival (an unproven void that arrived
+   first stays, flagged); proven ones do not.
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
@@ -1540,6 +1557,7 @@ pushing device then:
 | An order | `opened_by` | `opened_at` |
 | A line | `created_by` | `created_at` |
 | A void of a line, a discount (of a line or of the order), a reversal of a payment | its `by` | its `at` |
+| A void that would replace the one the server holds (section 5.1 rule 2c, v0.28.4) | its `by` | its `at` |
 | A payment | `created_by` | `created_at` |
 | An event | `by` | `at` |
 | A shift; its close | `opened_by`; `close.by` | `opened_at`; `close.at` |

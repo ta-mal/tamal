@@ -22,6 +22,7 @@ from pos_documents import (
     at,
     authorization,
     edit,
+    event,
     line,
     order,
     pin_session,
@@ -163,6 +164,37 @@ def test_a_whole_push_keeps_the_held_void_and_answers_with_the_flag() -> None:
     merged = merge_push(request, StoredDocuments(orders={held.id: held}), ctx)
     assert [r.flags for r in merged.results] == [[], [SyncFlag.identity_unverified]]
     assert merged.orders[0].lines[0].void == WASTE
+
+
+def _merged_at(document: p.Order, t: float) -> p.Order:
+    """The order merged into another at second `t`, its `merged_out` event by the waiter, who
+    is in at device 0 (the event itself is proven)."""
+    out = event(50, "merged_out", t=t, by=WAITER)
+    return edit(document, t, merged_into_order_id=uid(9, 2), events=[*document.events, out])
+
+
+def test_a_merge_dated_at_the_held_void_does_not_turn_it_not_prepared() -> None:
+    """#612 stores a merge's void not prepared. A merge pushed after the server holds a waste
+    void, dated at its instant, would turn that waste into a dish back in stock with no proof
+    behind the void: the held void stays as it was, and the order is flagged."""
+    held = _held()
+    for pushed in (_merged_at(_voided(SENT, WASTE, 10), 10), _merged_at(SENT, 10)):
+        merged = merge_order(held, pushed, CHECKED)
+        assert merged.document is not None
+        assert merged.document.merged_into_order_id == uid(9, 2)  # the merge itself is kept
+        assert merged.document.lines[0].void == WASTE
+        assert merged.result.flags == [SyncFlag.identity_unverified]
+
+
+def test_a_merge_and_its_voids_in_one_push_are_no_waste_as_before() -> None:
+    """Rule 17: the app voids and merges in one action and one push; nothing was held."""
+    held = merge_order(None, SENT, CHECKED).document
+    assert held is not None
+    as_waste = _void(3600, proof_t=3600, was_prepared=True)
+    merged = merge_order(held, _merged_at(_voided(SENT, as_waste, 3600), 3600), CHECKED)
+    assert merged.document is not None and merged.result.flags == []
+    stored_void = merged.document.lines[0].void
+    assert stored_void == as_waste.model_copy(update={"was_prepared": False})
 
 
 def test_with_no_proof_checks_the_earliest_stands_as_before() -> None:

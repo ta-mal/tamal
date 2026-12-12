@@ -50,6 +50,7 @@ def _proven_change(
     # reason or `was_prepared`: the held void's own proof is no new one for other words.
     if mine.authorized_by is not None and mine.authorization_proof == held.authorization_proof:
         return False
+    # TODO: #626 a proven replacement stands with no record of the void it replaced.
     return proven(void_act(line_id, mine))
 
 
