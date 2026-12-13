@@ -57,3 +57,13 @@ Already done:
   - The one edit outside the build config, in `apps/app/src/manager/account.ts` and `env.d.ts`: the sign-in's address and key come from build constants (empty in development). Needed because the page, not the API, makes the call.
   - The app answers only where the router found nothing (a `404`) for GET and HEAD outside `/v1` and `/health`, so the API's 405s, trailing-slash redirects and contract error bodies stay as they were.
 - Links: issue #618, PR #617, #140, #151, #448, #640 (build without secrets), #641 (sign-ups off)
+
+### 2026-12-13 · The manager's sign-in says "not set up" when the hosted build has no key (#642, proposed)
+
+- Status: proposed
+- Recorded by: PR for TM-642, author campolloram (ERMO's agent); the wording is a recommended default for ERMO's review; not decided by ERMO or Arturo
+- Why: a hosted build made without `TAMAL_AUTH_ANON_KEY` showed the offline text ("No hay internet..."), which sends the manager to check the wifi when the fix is on the host.
+- What it means:
+  - DECISION: the text is "La entrada con cuenta aún no está configurada. Avisa a quien instaló Tamal." (`S.manager.notSetUp`), shown in the same place as the wrong-login message. A wrong login and a real network failure keep their own texts.
+  - CI now runs `pnpm --filter @tamal/app build` (the hosted build, without the key), and a pytest reloads the real API with `TAMAL_APP_DIR` set and checks it serves the build.
+- Links: issue #642, PR #634, #618
