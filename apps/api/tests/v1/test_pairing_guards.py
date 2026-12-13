@@ -69,7 +69,12 @@ def pair_body(code: str = GOOD, **extra: Any) -> dict[str, Any]:
 def test_a_pairing_token_has_the_contract_shape_and_is_new_each_time() -> None:
     assert GOOD.startswith(PAIRING_CODE_PREFIX) and len(GOOD) == len(PAIRING_CODE_PREFIX) + 43
     assert new_pairing_token() != new_pairing_token()
-    made = {"code": GOOD, "qr_text": PAIRING_QR_PREFIX + GOOD, "location_id": str(uuid4())}
+    made = {
+        "id": str(uuid4()),
+        "code": GOOD,
+        "qr_text": PAIRING_QR_PREFIX + GOOD,
+        "location_id": str(uuid4()),
+    }
     PairingCode.model_validate({**made, "expires_at": "2026-12-08T12:00:00Z"})
 
 

@@ -67,11 +67,10 @@ export function PairTablet({
   }, [code]);
 
   // The form is hidden while a QR is up, so the typed name is the one the QR was made with.
-  const pendingName = code !== null && left > 0 ? name.trim() : null;
-  const pendingPlace = code?.location_id ?? locationId;
+  const pendingCodeId = code !== null && left > 0 ? code.id : null;
   useEffect(() => {
-    onShowing?.(pendingName === null ? null : { name: pendingName, locationId: pendingPlace });
-  }, [pendingName, pendingPlace, onShowing]);
+    onShowing?.(pendingCodeId === null ? null : { codeId: pendingCodeId });
+  }, [pendingCodeId, onShowing]);
   // Leaving the screen leaves no QR behind for the list to watch.
   useEffect(
     () => () => {

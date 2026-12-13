@@ -31,7 +31,7 @@ import hashlib
 import hmac
 import secrets
 from dataclasses import dataclass, field
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from tamal_contracts import identity as i
 from tamal_contracts import pin
@@ -146,6 +146,9 @@ class _Code:
     location_id: UUID
     expires_at: dt.datetime
     device_name: str
+    id: UUID | None = None
+    """#653: the QR's id, `Device.pairing_code_id` of what it pairs (a fresh one for each pairing
+    with a fixed demo code)."""
     answer: i.PairResponse | None = None
     retry_secret: str = ""
     """The retry secret of the request that spent the code (contract 5.8, #321)."""
@@ -179,8 +182,10 @@ class DeviceState:
             ):
                 earlier.expires_at = now
         expires = now + dt.timedelta(minutes=CODE_MINUTES)
-        self.codes[code] = _Code(body.location_id, expires, body.device_name)
+        code_id = uuid4()
+        self.codes[code] = _Code(body.location_id, expires, body.device_name, id=code_id)
         return i.PairingCode(
+            id=code_id,
             code=code,
             qr_text=i.PAIRING_QR_PREFIX + code,
             location_id=body.location_id,
@@ -210,7 +215,12 @@ class DeviceState:
         unknown token counts towards the caller's limit: an expired or used one was real."""
         self._limited(caller)
         if code in (ALWAYS_PAIRS, ALWAYS_TAKEN):
-            return _Code(demo.LOC, _now() + dt.timedelta(minutes=CODE_MINUTES), DEMO_DEVICE_NAME)
+            return _Code(
+                demo.LOC,
+                _now() + dt.timedelta(minutes=CODE_MINUTES),
+                DEMO_DEVICE_NAME,
+                id=uuid4(),
+            )
         entry = self.codes.get(code)
         if code == ALWAYS_EXPIRED or (entry is not None and entry.expires_at <= _now()):
             raise self._refused(
@@ -274,7 +284,8 @@ class DeviceState:
             return entry.answer
         self._device_id_free(body.code, body.device_id, entry.location_id)
         taken = {d.folio_prefix for d in [*demo.DEVICES, *self.paired.values()]}
-        prefix = next(p for p in (*"CDEFGHJKLMNPQRSTUVWXYZ", f"X{len(taken)}") if p not in taken)
+        spare = (f"X{n}" for n in range(len(taken), len(taken) + len(taken) + 1))
+        prefix = next(p for p in (*"CDEFGHJKLMNPQRSTUVWXYZ", *spare) if p not in taken)
         device = i.Device(
             id=body.device_id,
             name=entry.device_name,  # named on the manager's phone; `body.name` is ignored
@@ -284,6 +295,7 @@ class DeviceState:
             folio_prefix=prefix,
             paired_at=_now(),
             paired_by=demo.MARISOL,
+            pairing_code_id=entry.id,
         )
         self.paired[device.id] = device
         self.revoked.discard(device.id)

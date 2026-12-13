@@ -3,6 +3,7 @@ import { type ApiClient, type Device, isApiError, type LocationRef } from '@tama
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
 import {
+  ACTIVE_TABLETS,
   activeTablets,
   newlyPaired,
   notedTablet,
@@ -94,7 +95,7 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
       const mine = latest.current;
       const current = () => alive() && mine === latest.current;
       try {
-        const now = activeTablets(await api.listAll('listDevices'));
+        const now = activeTablets(await api.listAll('listDevices', ACTIVE_TABLETS));
         if (!current()) return;
         const added = newlyPaired(last.current, now);
         last.current = now;

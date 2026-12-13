@@ -1,6 +1,7 @@
 # 03 - Tamal API contract (v0.30)
 
-Date: 2026-12-02. Status: **proposed, v0.30.4** (`API_VERSION` 0.30.4; v0.30.4, 2026-12-13, #627, text only,
+Date: 2026-12-02. Status: **proposed, v0.31.0** (`API_VERSION` 0.31.0; v0.31.0, 2026-12-13, #653, proposed: `PairingCode.id`,
+`Device.pairing_code_id` and `GET /v1/devices?active=true`, section 5.8; v0.30.4, 2026-12-13, #627, text only,
 proposed: the web build's browser profile holds the vault key too, so the threat table's
 "Nothing" for a copy of the device's database does not hold for it, section 5.7; v0.30.3, 2026-12-13, #624,
 proposed: a new pairing QR ends the earlier unused one of the same account, location and
@@ -1852,6 +1853,14 @@ answers, and so do the PIN session tokens that were given through it. The device
 syncing and keeps what it has not sent. Paired again with a new code under the same device
 id, it pushes it (the real server flags that work `identity_unverified`, section 5.7). The
 device stays in `GET /v1/devices` with `revoked_at` until then.
+
+**Which QR made which tablet** (v0.31.0, #653, proposed). `PairingCode.id` names the QR, and
+`Device.pairing_code_id` is the id of the QR the device was last paired with (a new pairing of an
+un-paired device replaces it; null for a device paired before v0.31.0). The manager's phone
+matches its QR on screen to the tablet that appeared by this id, never by name and place. The id
+is not the token: it pairs no one, and only people with `devices.manage` read it. **Active only:**
+`GET /v1/devices?active=true` leaves out un-paired devices (`revoked_at` set); the default
+(`false`) is as before. Paging is over the devices it returns.
 
 **Renaming** (v0.25.0, #325, proposed). `PATCH /v1/devices/{id}` with `{"name": ...}` (with
 `devices.manage`) changes the name `GET /v1/devices` shows, and answers the `Device`. A blank

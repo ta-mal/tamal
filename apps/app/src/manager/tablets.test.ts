@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Device } from '@tamal/api-client';
 import {
+  ACTIVE_TABLETS,
   activeTablets,
   nameTaken,
   newlyPaired,
@@ -65,25 +66,36 @@ describe('the list of paired tablets', () => {
     expect(nameTaken(list, 'Caja 2', 'centro')).toBeUndefined();
   });
 
-  it('a tablet that appears is the QR’s own only with its name and location', () => {
-    const added = [device({ id: '9', name: 'Caja 3', location_id: 'norte' })];
-    expect(pairedFor(added, { name: 'Caja 3', locationId: 'norte' })).toBe(true);
-    expect(pairedFor(added, { name: 'Caja 3', locationId: 'centro' })).toBe(false);
-    expect(pairedFor(added, { name: 'Caja 4', locationId: 'norte' })).toBe(false);
+  it('a tablet that appears is the QR’s own only when it was paired with that QR (#653)', () => {
+    const added = [device({ id: '9', name: 'Caja 3', pairing_code_id: 'qr-1' })];
+    expect(pairedFor(added, { codeId: 'qr-1' })).toBe(true);
+    expect(pairedFor(added, { codeId: 'qr-2' })).toBe(false);
     expect(pairedFor(added, null)).toBe(false);
+  });
+
+  it('the same name and place from another QR is not the QR on screen (#653)', () => {
+    // Another manager's QR for "Caja 3" in the same place: it must not close this QR.
+    const added = [device({ id: '9', name: 'Caja 3', location_id: 'norte', pairing_code_id: 'x' })];
+    expect(pairedFor(added, { codeId: 'mine' })).toBe(false);
+    // A tablet paired before the server said which QR (no id) is nobody's own.
+    expect(pairedFor([device({ id: '8', name: 'Caja 3' })], { codeId: 'mine' })).toBe(false);
   });
 
   it('the note names the QR’s own tablet when several appeared in one look', () => {
     const added = [
-      device({ id: '1', name: 'Barra 1' }),
-      device({ id: '2', name: 'Barra 2' }),
-      device({ id: '3', name: 'Caja 9', location_id: 'norte' }),
+      device({ id: '1', name: 'Barra 1', pairing_code_id: 'a' }),
+      device({ id: '2', name: 'Barra 2', pairing_code_id: 'b' }),
+      device({ id: '3', name: 'Caja 9', pairing_code_id: 'mine' }),
     ];
-    expect(notedTablet(added, { name: 'Caja 9', locationId: 'norte' })?.id).toBe('3');
+    expect(notedTablet(added, { codeId: 'mine' })?.id).toBe('3');
     // No QR on screen, or none of them its own: the first, as before.
     expect(notedTablet(added, null)?.id).toBe('1');
-    expect(notedTablet(added, { name: 'Caja 9', locationId: 'centro' })?.id).toBe('1');
+    expect(notedTablet(added, { codeId: 'other' })?.id).toBe('1');
     expect(notedTablet([], null)).toBeUndefined();
+  });
+
+  it('asks the server for active tablets only (#653)', () => {
+    expect(ACTIVE_TABLETS).toEqual({ query: { active: true } });
   });
 
   it('a look-alike spelling of a name counts as the same name', () => {

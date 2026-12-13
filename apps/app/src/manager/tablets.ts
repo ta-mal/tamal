@@ -1,11 +1,14 @@
 import type { Device } from '@tamal/api-client';
 
+/** What the list asks of `GET /v1/devices`: active tablets only (contract 5.8, v0.31.0, #653). */
+export const ACTIVE_TABLETS = { query: { active: true } } as const;
+
 /**
- * The manager's list of tablets (contract 5.8): what `GET /v1/devices` answers, shown as people
- * read it. An un-paired tablet stays in that answer with `revoked_at` until it is paired again;
- * the list leaves it out, since there is nothing left to do with it.
+ * The manager's list of tablets (contract 5.8): what `GET /v1/devices?active=true` answers, shown
+ * as people read it. An un-paired tablet stays in the unfiltered answer with `revoked_at` until it
+ * is paired again; the list never asks for it, and drops one that still comes (a server that
+ * ignores the filter), since there is nothing left to do with it.
  */
-// TODO: #653 ask the server for active devices only, once lists grow.
 export function activeTablets(devices: readonly Device[]): Device[] {
   const byName = new Intl.Collator('es-MX', { numeric: true, sensitivity: 'base' });
   return devices
@@ -53,16 +56,15 @@ export function nameTaken(
   return tablets.find((t) => t.location_id === locationId && sameName(t.name, name));
 }
 
-/** The QR on screen: the name and place it pairs a tablet to. */
+/** The QR on screen: its id (`PairingCode.id`), which the tablet it paired carries (#653). */
 export interface PendingQr {
-  name: string;
-  locationId: string;
+  codeId: string;
 }
 
 /** Whether one of the tablets that just appeared is the one the QR on screen was made for. */
 export function pairedFor(added: readonly Device[], pending: PendingQr | null): boolean {
   if (pending === null) return false;
-  return added.some((t) => t.location_id === pending.locationId && sameName(t.name, pending.name));
+  return added.some((t) => t.pairing_code_id === pending.codeId);
 }
 
 /**

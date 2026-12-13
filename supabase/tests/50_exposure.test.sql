@@ -97,7 +97,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- #593: a PIN set again or cleared ends that person's back-office tokens
                               'pin_change_ends_tokens',
                               -- TM-193: a cash out of a drawer becomes an expense; a correction adjusts it
-                              'cash_movement_to_expense')), 0::bigint,
+                              'cash_movement_to_expense',
+                              -- #653: a spent pairing code names its device the QR it was paired with
+                              'device_gets_its_pairing_code')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -109,6 +111,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
                  group by c.relname) x),
           concat_ws(E'\n',
             'alert:severity_follows_urgent',
+            'device_pairing_code:device_gets_its_pairing_code',
             'dining_area:sync_catalog',
             'dining_table:sync_catalog',
             'import_batch:pos_batch_stays_applied,pos_sales_sr_guard',
