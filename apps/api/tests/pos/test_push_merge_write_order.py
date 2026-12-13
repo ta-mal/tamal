@@ -295,6 +295,8 @@ def test_the_passes_are_capped_and_the_rest_of_the_targets_refused_before_writin
     written = {doc.id for call in store.calls for doc in call if isinstance(doc, p.Order)}
     assert not written & set(targets), "no target is written in the last pass"
     assert all(by_id[doc.id].outcome is PushOutcome.applied for doc in docs[1::2]), answers
+
+
 def test_only_a_merge_that_moved_a_line_is_written_again(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
