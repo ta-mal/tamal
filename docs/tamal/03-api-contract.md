@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.30)
 
-Date: 2026-12-02. Status: **proposed, v0.31.0** (`API_VERSION` 0.31.0; v0.31.0, 2026-12-13, #653, proposed: `PairingCode.id`,
+Date: 2026-12-02. Status: **proposed, v0.31.1** (`API_VERSION` 0.31.1; v0.31.1, 2026-12-13, #678,
+text only, proposed: a repeat of a pairing with a code the device is no longer paired with (it
+was paired again with another code since) is `409 pairing_code_used`, section 5.8; v0.31.0, 2026-12-13, #653, proposed: `PairingCode.id`,
 `Device.pairing_code_id` and `GET /v1/devices?active=true`, section 5.8; v0.30.5, 2026-12-13, #655,
 text only, proposed: a table merge's void is no move when the server refuses the other order only
 as it writes it (the push is written again without it), nor when the same push voids the copy,
@@ -1819,6 +1821,13 @@ mock now does too. The device shows "ya se usó" and the manager makes a new QR.
 when the code expires after the device paired but before it got the answer: the lookup says
 `410`, the device stays in `GET /v1/devices` (un-pair it there), and a new QR adds a second
 device, as a QR always adds one.
+
+**A repeat with an older code** (v0.31.1, #678, proposed). A code repeats only for the device it
+is still the code of. Once the device is un-paired and paired again with a second code, a repeat
+of the first pairing (its code and its retry secret, within its 5 minutes) is `409
+pairing_code_used` and leaves the second pairing's token alone; a repeat of the second pairing
+still pairs. The real server compares the code with the one the device was last paired with
+(`Device.pairing_code_id`), and the mock does the same.
 
 **The retry secret** (since v0.7, #321). Device ids are not secret: every order and shift
 names one. So the code and the id alone would let someone who photographed the QR take the

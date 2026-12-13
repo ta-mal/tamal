@@ -20,7 +20,7 @@ interface Props {
   watching: boolean;
   /** The tablet the QR on screen is for: the note names it first when several pair at once. */
   pending: PendingQr | null;
-  // (The QR's own tablet is matched by name in ManagerApp, which closes the spent QR.)
+  // (ManagerApp closes the spent QR when its tablet, matched by the QR's id, is in the list.)
   /** The manager's sign-in ended (`401`). */
   onExpired: () => void;
   /** Each fresh list, with the tablets that paired since the last look. */
@@ -38,7 +38,6 @@ type Note = { text: string; tone: 'ok' | 'error' } | null;
 export function TabletList({ api, locations, watching, pending, onExpired, onList }: Props) {
   const onListRef = useRef(onList);
   onListRef.current = onList;
-  // TODO: #678 close the QR by the whole current list too, not only by tablets new since the last look.
   // TODO: #665 keep the last non-null pending for the look that closes the QR; three minor leftovers.
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
