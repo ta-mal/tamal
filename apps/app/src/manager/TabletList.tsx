@@ -21,7 +21,7 @@ interface Props {
   watching: boolean;
   /** The tablet the QR on screen is for: the note names it first when several pair at once. */
   pending: PendingQr | null;
-  // (The QR's own tablet is matched by name in ManagerApp, which closes the spent QR.)
+  // (ManagerApp closes the spent QR when its tablet, matched by the QR's id, is in the list.)
   /** The manager's sign-in ended (`401`). */
   onExpired: () => void;
   /** Each fresh list, with the tablets that paired since the last look. */
@@ -41,7 +41,6 @@ type Note = { text: string; tone: 'ok' | 'error' } | null;
 export function TabletList({ api, locations, watching, pending, onExpired, onList }: Props) {
   const onListRef = useRef(onList);
   onListRef.current = onList;
-  // TODO: #678 close the QR by the whole current list too, not only by tablets new since the last look.
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
   /**
@@ -112,24 +111,27 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
         const qr = qrRef.current;
         // No QR on screen: this look is the one that follows its closing.
         const closing = pendingRef.current === null;
-        let added = newlyPaired(last.current, now);
-        const own = qr === null ? [] : added.filter((t) => pairedFor([t], qr.qr));
-        if (!announce && !closing && own.length > 0) {
-          // The reload after un-pairing says "quedó desvinculada" and must not close the QR
-          // without a word: the QR's tablet is left for the next poll, which announces it.
-          added = added.filter((t) => !own.includes(t));
-          last.current = now.filter((t) => !own.includes(t));
-        } else {
-          last.current = now;
-        }
+        const qrNow = qr?.qr ?? null;
+        const ownIn = (list: readonly Device[]) =>
+          qrNow === null ? [] : list.filter((t) => pairedFor([t], qrNow));
+        // The reload after un-pairing says "quedó desvinculada" and must not close the QR
+        // without a word: the QR's tablet is left out of this look (and of the last look), so
+        // the next poll announces it and closes the QR.
+        const held = !announce && !closing ? ownIn(now) : [];
+        const seen = held.length > 0 ? now.filter((t) => !held.includes(t)) : now;
+        const added = newlyPaired(last.current, seen);
+        last.current = seen;
         setTablets(now);
         setFailed(null);
-        onListRef.current?.(now, added);
-        if (added.length > 0) setFresh((was) => new Set([...was, ...added.map((d) => d.id)]));
+        // Nothing new, yet the QR's own tablet is listed (a first look that failed, or paired
+        // again between two looks): ManagerApp closes the QR, so it is the news here (#678).
+        const news = added.length > 0 ? added : pendingRef.current === null ? [] : ownIn(seen);
+        onListRef.current?.(seen, added);
+        if (news.length > 0) setFresh((was) => new Set([...was, ...news.map((d) => d.id)]));
         // The QR's own tablet already has its note: another tablet's news does not replace it
         // (its row is marked "Nueva" anyway), nor does the reload after un-pairing.
-        const keep = closing && qr?.noted === true && own.length === 0;
-        const first = keep ? undefined : notedTablet(added, qr?.qr ?? null);
+        const keep = closing && qr?.noted === true && ownIn(news).length === 0;
+        const first = keep ? undefined : notedTablet(news, qrNow);
         if (first !== undefined && announce) {
           setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
           if (qr !== null && pairedFor([first], qr.qr)) qr.noted = true;
