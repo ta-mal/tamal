@@ -1,7 +1,7 @@
 import { type SyntheticEvent, useState } from 'react';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
-import { type Account, BadLogin, demoAccount, signInWithPassword } from './account';
+import { type Account, demoAccount, signInErrorText, signInWithPassword } from './account';
 
 /** The manager's sign-in: a real account, or the mock's demo accounts. */
 export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => void }) {
@@ -17,7 +17,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => void }) {
     try {
       onSignedIn(await signInWithPassword(email.trim(), password));
     } catch (err) {
-      setError(err instanceof BadLogin ? S.manager.badLogin : S.pairing.offline);
+      setError(signInErrorText(err));
     } finally {
       setBusy(false);
     }
