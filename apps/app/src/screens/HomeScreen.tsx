@@ -75,8 +75,9 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
         if (error instanceof PinAgain) onLock(error.messageEs);
         else if (isApiError(error) && error.code === 'session_expired') onLock(error.messageEs);
         else if (!onDeviceError(error)) {
-          // The server answered, but not with the places (403, 500): not a connection matter.
-          setFailed(isApiError(error) && !error.unreachable);
+          // No places came back (403, 500, a timeout). With no connection the text is still the
+          // waiting one; once online, this one says the ask failed and is repeated.
+          setFailed(true);
         }
       }
     }

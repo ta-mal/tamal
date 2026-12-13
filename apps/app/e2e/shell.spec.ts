@@ -154,18 +154,25 @@ test.describe('moving around (#139)', () => {
     const { qr_text: qrText } = (await (await made).json()) as { qr_text: string };
     await navigation(page).getByRole('button', { name: 'Inventario' }).click();
     await expect(page.getByRole('heading', { name: 'Inventario', level: 1 })).toBeVisible();
+    const listed = page.waitForResponse(
+      async (r) =>
+        r.request().method() === 'GET' &&
+        new URL(r.url()).pathname === '/v1/devices' &&
+        (await r.text()).includes(name),
+      { timeout: 15_000 },
+    );
     const tablet = await page.context().newPage();
     await tablet.goto(new URL(qrText).pathname + new URL(qrText).hash);
     await tablet.getByRole('button', { name: 'Vincular', exact: true }).click();
     await expect(tablet.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
     await page.bringToFront();
-    // The poll finds it while the manager is elsewhere; give it time, then come back.
-    await page.waitForTimeout(7000);
+    // The poll finds it while the manager is elsewhere: wait for the list that holds it.
+    await listed;
     await navigation(page).getByRole('button', { name: 'Dispositivos' }).click();
     await expect(page.getByText(`“${name}” quedó vinculada.`)).toBeVisible();
     const row = page.getByRole('listitem').filter({ hasText: name });
     await expect(row.getByText('Nueva', { exact: true })).toBeVisible();
-    // Seen once: leaving and coming back shows the form, with no leftover QR.
+    // The QR is spent: the form is back, with no leftover QR.
     await expect(page.getByRole('button', { name: 'Crear QR' })).toBeVisible();
   });
 
