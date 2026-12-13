@@ -17,6 +17,7 @@
 
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -38,6 +39,29 @@ from tamal_contracts.identity import PinVerifier
 pytestmark = pytest.mark.db
 
 STAFF = "/v1/staff"
+
+
+def shows(form: str, text: str) -> bool:
+    """Is `form` in `text`? Plain digits count only as a whole number: the digits of an id or
+    the fraction of a timestamp are not the PIN (TM-623). The other forms are long enough to
+    stay substring checks."""
+    if not form.isdigit():
+        return form in text
+    return re.search(rf"(?<![0-9A-Za-z])(?<!\d\.){form}(?![0-9A-Za-z]|\.\d)", text) is not None
+
+
+def test_plain_digits_of_a_pin_are_a_leak_only_as_a_whole_number() -> None:
+    for leak in ('{"pin":"698727"}', "pin 698727.", "pin=698727 ok", "698727", "(698727)"):
+        assert shows("698727", leak), leak
+    for chance in (
+        '{"id":"01a2698727088864"}',
+        "10:11:12.698727",
+        "x698727",
+        "6987271",
+        "1.698727",
+    ):
+        assert not shows("698727", chance), chance
+    assert shows("abc", "xabcx") and not shows("abc", "xabx")
 
 
 class Team:
@@ -550,12 +574,17 @@ def test_no_form_of_a_pin_is_in_an_answer_an_audit_row_a_key_or_a_log(
         (t.users,),
     ).fetchone()
     assert audit_rows is not None and keys is not None
-    searched = [*answers, audit_rows[0], keys[0], caplog.text]
-    assert len(searched[-3]) > 0 and "staff.pin_set" in searched[-3]
+    # TM-623: texts that spell each PIN inside an id or a number must not count as a leak.
+    collisions = "".join(
+        f'{{"id":"01a2{d}0888640079","at":"2026-12-12T10:11:12.{d}"}}' for d in pins
+    )
+    searched = [*answers, audit_rows[0], keys[0], caplog.text, collisions]
+    assert len(searched[-4]) > 0 and "staff.pin_set" in searched[-4]
 
+    pins = (first, second, refused, *extra)
     salt, _, iterations, _ = t.row(ana["id"])[4:]
     stored_key = pin.pin_key(first, bytes(salt), iterations)
-    for digits in (first, second, refused, *extra):
+    for digits in pins:
         raw, lookup = digits.encode(), SECRETS.pin_lookup(CENTRO, digits)
         forms = {digits, raw.hex(), pin.b64(raw), lookup.hex(), pin.b64(lookup)}
         forms |= {"\\x" + lookup.hex(), "\\x" + raw.hex()}
