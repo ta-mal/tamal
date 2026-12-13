@@ -16,9 +16,12 @@ prepared, it was thrown away), one dated before the event (a dish thrown away an
 merged is still waste), and one dated after it, which another tablet that did not know of the
 merge wrote for a line the merge never copied. An order with no `merged_out` event has no instant
 for its merge, so its voids keep what was sent too. A merge's void of a sent line still needs
-`pos.void` like any void (#626, proposed): the server cannot yet tie a copy to its void across
-pushes or a copy it fails to store, so a waiter's merge is held `permission_missing` for a
-manager to look at.
+`pos.void` like any void (#626, proposed): the server cannot tie a copy to its void across
+pushes, so a waiter's merge is held `permission_missing` for a manager to look at.
+
+#655: a copy the same push voids moves nothing (`_is_copy`), and an order the database refuses
+only when the server writes it shows no copies: `mermia_api.pos.push_apply` undoes the push's
+writes and merges it again with that order in `StoredDocuments.refused_orders`.
 """
 
 import datetime as dt
@@ -44,13 +47,15 @@ class MergeSight:
 def _is_copy(copy: OrderLine, line: OrderLine, tolerance: dt.timedelta) -> bool:
     """`copy` can be the copy the merge made of `line`: the same item, quantity, price, tax rate
     and options, created within `tolerance` of the merge's instant (`line.void.at`), not
-    superseded, and sent when `line` was (rule 17: a copy keeps its source's `sent_at`, so
-    voiding it later needs `pos.void` on its own order)."""
+    superseded, live (#655: a copy the push also voids is on no order, so the dish would leave
+    both), and sent when `line` was (rule 17: a copy keeps its source's `sent_at`, so voiding it
+    later needs `pos.void` on its own order)."""
     assert line.void is not None
     return (
         copy_key(copy) == copy_key(line)
         and abs(copy.created_at - line.void.at) <= tolerance
         and copy.superseded_by is None
+        and copy.void is None
         and (line.sent_at is None or copy.sent_at is not None)
     )
 

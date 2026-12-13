@@ -123,8 +123,8 @@ def test_any_history_with_a_merge_ends_the_same_and_with_no_copy_keeps_voids_as_
     """Other tablets void lines (some as prepared, some at the merge's instant) while one
     merges the order; whatever order the pushes arrive in, the server holds the same order.
     Since #626 a merge's void is no waste only with a copy on the other order in sight, and
-    here none is, so every void stays as a device sent it (the merge's too)."""
-    # TODO: #655 the same property with the copy in sight, arriving in any order.
+    here none is, so every void stays as a device sent it (the merge's too). With the copy in
+    sight: `test_merge_void_copies_in_any_order`."""
     base = act(order(), 0, base_ops, start=0)
     other = act(base, 1, ops_a, start=100)
     merged = _broken_merge(act(base, 2, ops_b, start=100), t + 10)

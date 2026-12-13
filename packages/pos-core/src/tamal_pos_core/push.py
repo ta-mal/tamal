@@ -40,7 +40,8 @@ class StoredDocuments:
     orders: Mapping[UUID, Order] = field(default_factory=dict)
     refused_orders: frozenset[UUID] = frozenset()
     """Pushed order ids the caller will refuse whatever the merge says (another location's, a
-    stored document it cannot read): their lines are no merge's copies (#626)."""
+    stored document it cannot read, or since #655 one the database refused when the caller
+    first wrote this push): their lines are no merge's copies (#626)."""
     shifts: Mapping[UUID, Shift] = field(default_factory=dict)
     cash_movements: Mapping[UUID, CashMovement] = field(default_factory=dict)
     pin_sessions: Mapping[UUID, PinSession] = field(default_factory=dict)
@@ -209,18 +210,18 @@ def _in_sight(
     held for them before: where a table merge's copies are looked for (`merge_voids`). A pushed
     order the merge rejects (another location, amounts beyond the contract) or the caller
     refuses (`refused_orders`) is out of sight."""
-    held: dict[UUID, Order] = {}
+    after: dict[UUID, Order] = {}
     for order in pushed:
         if isinstance(order, PushResult) or order.id in stored.refused_orders:
             continue
-        if order.id in held:  # named twice: the second copy merges into the first
-            merged = merge_order(held[order.id], order, ctx)
+        if order.id in after:  # named twice: the second copy merges into the first
+            merged = merge_order(after[order.id], order, ctx)
         else:
             merged = merge_order(stored.orders.get(order.id), order, ctx)
         if merged.document is not None:
-            held[order.id] = merged.document
-    before = {id: stored.orders[id] for id in held if id in stored.orders}
-    return MergeSight(orders=held, held=before)
+            after[order.id] = merged.document
+    before = {id: stored.orders[id] for id in after if id in stored.orders}
+    return MergeSight(orders=after, held=before)
 
 
 def _merging(

@@ -129,6 +129,15 @@ def test_an_unsent_copy_moves_no_sent_line() -> None:
     assert _prepared(_push([_b(line(10, t=MERGE_T)), _a()])[0]) == [True]
 
 
+def test_a_copy_the_same_push_voids_moves_nothing() -> None:
+    """#655: a copy voided in the push that brings it is no dish on the other order. Counting
+    it would take the taco off both orders, with only `permission_missing` to show it."""
+    for prepared in (False, True):
+        gone = void(MERGE_T + 30, by=WAITER, was_prepared=prepared)
+        voided = COPY.model_copy(update={"void": gone})
+        assert _prepared(_push([_b(voided), _a()])[0]) == [True], prepared
+
+
 def test_the_other_order_needs_its_merged_in_event_at_the_merge() -> None:
     for target in (_b(COPY, merged_in_t=None), _b(COPY, merged_in_t=MERGE_T + 1)):
         assert _prepared(_push([target, _a()])[0]) == [True]
@@ -158,3 +167,18 @@ def test_a_waiters_merge_of_sent_lines_still_needs_the_void_permission() -> None
         assert SyncFlag.permission_missing in flags, target
     _, flags = _push([_b(COPY), _a(prepared=False)], ctx=replace(STAFFED, staff=None))
     assert flags == []
+
+
+def test_a_re_push_that_points_the_merge_elsewhere_keeps_the_flag() -> None:
+    """#655 (security 4 of PR #652): `permission_missing` is worked out again on every push.
+    Sending A again merged into another order C, which has a matching taco, changes neither
+    A's target (set once) nor its void, so the waiter's merge stays flagged."""
+    c_id = uid(9, 4)
+    other = _taco(11, t=MERGE_T)
+    c = order([other], id=c_id, folio="A-0004", events=[event(4, "merged_in", t=MERGE_T)])
+    first, flags = _push([_b(COPY), _a(prepared=False)])
+    assert SyncFlag.permission_missing in flags
+    elsewhere = _a(prepared=False).model_copy(update={"merged_into_order_id": c_id})
+    again, flags = _push([_b(COPY), _a(prepared=False)], [c, elsewhere])
+    assert SyncFlag.permission_missing in flags
+    assert again.merged_into_order_id == B_ID and again.lines == first.lines
