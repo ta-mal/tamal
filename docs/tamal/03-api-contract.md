@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.30)
 
-Date: 2026-12-02. Status: **proposed, v0.30.0** (`API_VERSION` 0.30.0; v0.30.0, 2026-12-13, #643,
+Date: 2026-12-02. Status: **proposed, v0.30.1** (`API_VERSION` 0.30.1; v0.30.1, 2026-12-13, #624,
+proposed: a new pairing QR ends the earlier unused one of the same account, location and
+device name (`410 pairing_code_expired` for the old one), section 5.8; v0.30.0, 2026-12-13, #643,
 proposed: `costing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no dish
 cost, margin, recipe, price or stock ledger (`403` on the routes that need it, cost fields null
 elsewhere) and the mock answers the same, section 5.7, and `GET /v1/alerts` leaves out the cost
@@ -1728,7 +1730,14 @@ bytes), the same shape as a device token. The answer's `qr_text` is the exact te
 fake QR cannot send a tablet to another server) and no location (the server knows it from the
 token). The token sits after `#`, which a phone's camera never sends to a server. The app's
 scanner accepts only this prefix and this shape, and anything else gets "Ese código no es de
-Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does not cancel an older one; each expires on its own.
+Tamal. Escanea el QR del teléfono del gerente." with no request.
+
+**A new QR ends the one before it** (v0.30.1, #624). When the manager taps "Nuevo QR", a QR
+made by the same account for the same location and device name that no device has used yet
+stops working at once: the tablet gets `410 pairing_code_expired` ("Ese código ya venció. Pide
+otro."), never counted as a wrong code. A QR a device already used, and QRs of another device
+name, location or account, are not touched. There is no endpoint to cancel a code: making the
+next one is the cancel.
 
 **Settings first** (v0.28, #305). A sold line's `tax_rate` never changes, and a cashier cannot void or
 discount without reasons, so a device must not pair before the restaurant's settings are saved

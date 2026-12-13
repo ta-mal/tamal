@@ -51,6 +51,19 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 
 ## Decisions
 
+### 2026-12-13 · "Nuevo QR" ends the manager's previous pairing QR (#624, proposed)
+
+- Status: proposed, recommended default (not decided by ERMO or Arturo)
+- Recorded by: the TM-624 PR (issue #624), author campolloram (ERMO's agent). The issue offered (a) or (b); this is (a).
+- Why: a manager who makes a new QR because the first was shown to the wrong person or photographed believes the first is dead, but it still paired a tablet for its 5 minutes.
+- What it means:
+  - Making a QR ends the same account's earlier QRs for the same location and device name that no device has used yet: they are set to expire at once (migration `20261214200000_new_qr_cancels_old.sql`, the mock does the same). No new endpoint, so the app needs no change; contract v0.30.1, text only.
+  - The old QR answers `410 pairing_code_expired`, "Ese código ya venció. Pide otro." (existing text) and is never counted as a wrong code. The issue said `used` or `invalid`: `invalid` would count against the tablet's address and lock it out after five scans, so expired is the recommended default.
+  - Not touched: a QR a device used, QRs of another device name, location or account (two managers can each have one open), one that already expired.
+  - Not chosen: (b) `DELETE /v1/devices/pairing-codes/{id}`, which needs the app to call it first and leaves the old code live if that call fails.
+- DECISION: no new Spanish text.
+- Links: #624, #141, #603, #159, `docs/tamal/03-api-contract.md` section 5.8.
+
 ### 2026-12-13 · A PIN session reads no dish cost or margin (#643, proposed)
 
 - Status: proposed

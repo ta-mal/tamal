@@ -203,7 +203,8 @@ def create_pairing_code(
     body: i.PairingCodeCreate, s: UserSession, response: Response
 ) -> i.PairingCode:
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
-    minutes and for one device, which gets the name chosen here. Nobody types it."""
+    minutes and for one device, which gets the name chosen here. Nobody types it. It ends the
+    caller's earlier unused code for the same location and device name (#624)."""
     s.require(P.devices_manage)
     for _ in range(CREATE_TRIES):
         code = new_pairing_token()

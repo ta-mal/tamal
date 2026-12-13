@@ -169,7 +169,16 @@ class DeviceState:
         code = ALWAYS_PAIRS
         while code in self.codes or code in _FIXED:
             code = i.PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
-        expires = _now() + dt.timedelta(minutes=CODE_MINUTES)
+        now = _now()
+        for earlier in self.codes.values():  # #624: "Nuevo QR" ends the unused QR before it
+            if (
+                earlier.answer is None
+                and earlier.location_id == body.location_id
+                and earlier.device_name == body.device_name
+                and earlier.expires_at > now
+            ):
+                earlier.expires_at = now
+        expires = now + dt.timedelta(minutes=CODE_MINUTES)
         self.codes[code] = _Code(body.location_id, expires, body.device_name)
         return i.PairingCode(
             code=code,
