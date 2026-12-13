@@ -660,6 +660,38 @@ describe('what the contract says a ticket prints (#673)', () => {
         expect(out).not.toContain('Faltó un billete de cambio.');
       });
 
+      it("prints the recount's when a manager resolved to the recount's amount", () => {
+        const out = print({
+          counted_cash: centavos(70000),
+          shift: shiftWith({
+            resolution: { ...resolution, counted_cash: centavos(70000) },
+            recount: {
+              ...recount,
+              close: { ...recountClose, counted_cash: centavos(70000) },
+            },
+          }),
+        });
+        expect(out).toContain('Nota del recuento.');
+        expect(out).not.toContain('Faltó un billete de cambio.');
+      });
+
+      it("prints another tablet's close when a manager resolved to its amount", () => {
+        const other = {
+          ...recountClose,
+          counted_cash: centavos(655500),
+          note: 'Cierre de la otra tablet.',
+        };
+        const out = print({
+          counted_cash: centavos(655500),
+          shift: shiftWith({
+            resolution: { ...resolution, counted_cash: centavos(655500) },
+            received: [{ close: other, device_id: 'other-device', received_at: at('17:11') }],
+          }),
+        });
+        expect(out).toContain('Cierre de la otra tablet.');
+        expect(out).not.toContain('Faltó un billete de cambio.');
+      });
+
       it('prints no list when the resolution set an amount no close has', () => {
         const out = print({
           counted_cash: centavos(123400),
