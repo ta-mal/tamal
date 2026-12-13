@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { connectivity } from './connectivity/store';
 import { DeviceApp } from './DeviceApp';
 import { ManagerApp } from './manager/ManagerApp';
 
@@ -17,6 +18,9 @@ export function App() {
       window.removeEventListener('popstate', onPop);
     };
   }, []);
+  // One connectivity store for the whole app: it listens to the device's network and to the
+  // app coming back to the front.
+  useEffect(() => connectivity.start(), []);
   const go = useCallback((to: string) => {
     window.history.pushState(null, '', to);
     setPath(to);

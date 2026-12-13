@@ -27,6 +27,15 @@
   --warning-line: #eed98a;
   --warning-foreground: #5c4500;
 
+  /* Module colours: small squares on the cobalt rail, never fills (DESIGN.md). */
+  --mod-ventas: #f2b705;
+  --mod-inventario: #5fd39a;
+  --mod-recetas: #9db4ff;
+  --mod-compras: #c9d4ff;
+  --mod-gastos: #f28b4b;
+  --mod-alertas: #ffc9b8;
+  --mod-admin: rgba(255, 255, 255, 0.55);
+
   --radius-xs: 8px;
   --radius-sm: 10px;
   --radius-md: 12px;
