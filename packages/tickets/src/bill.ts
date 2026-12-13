@@ -62,8 +62,14 @@ function splitChecks(order: Order): Check[] {
 function header(input: BillInput, title: string, when: string): TicketBlock[] {
   const { order, context } = input;
   const receipt = context.location.receipt;
-  // TODO: #673 print `receipt.trade_name` (else the location's name) instead of the tenant name.
-  const blocks: TicketBlock[] = [center(context.businessName, { bold: true, size: 'tall' })];
+  // The contract (03 section 5.6): the trade name, else the location's name. Never the tenant's.
+  const tradeName = receipt?.trade_name?.trim();
+  const blocks: TicketBlock[] = [
+    center(tradeName === undefined || tradeName === '' ? context.location.name : tradeName, {
+      bold: true,
+      size: 'tall',
+    }),
+  ];
   for (const line of [
     receipt?.legal_name,
     receipt?.rfc ? paper.bill.rfc(receipt.rfc) : null,
