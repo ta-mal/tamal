@@ -47,6 +47,7 @@ function isAddition(input: KitchenTicketInput): boolean {
 
 function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean): TicketBlock[] {
   // The short name sold with the line (contract 03 section 5.6), else the menu's map, else the name.
+  // TODO: #682 drop the `shortNames` fallback once no caller passes it (5.6 does not use it).
   const sold = line.short_name?.trim();
   const name =
     sold !== undefined && sold !== '' ? sold : (input.shortNames?.[line.menu_item_id] ?? line.name);
