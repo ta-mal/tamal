@@ -150,6 +150,14 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "amount": 100,
         "payment_method": "cash",
     },
+    # A location that does not exist: a holder gets 404 and writes nothing.
+    ("POST", "/v1/finance/recurring-expenses"): {
+        "location_id": str(uuid4()),
+        "category_id": str(uuid4()),
+        "name": "Renta",
+        "amount": 100,
+        "starts_on": "2026-12-01",
+    },
     # A blank name (the contract only asks for one character): a holder gets 422 and writes nothing.
     ("POST", "/v1/finance/expense-categories"): {"name": " "},
     ("POST", "/v1/storage-areas"): {"location_id": str(uuid4()), "name": "Bodega"},
