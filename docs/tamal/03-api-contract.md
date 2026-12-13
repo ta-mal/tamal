@@ -1,7 +1,11 @@
 # 03 - Tamal API contract (v0.30)
 
 Date: 2026-12-02. Status: **proposed, v0.31.0** (`API_VERSION` 0.31.0; v0.31.0, 2026-12-13, #653, proposed: `PairingCode.id`,
-`Device.pairing_code_id` and `GET /v1/devices?active=true`, section 5.8; v0.30.4, 2026-12-13, #627, text only,
+`Device.pairing_code_id` and `GET /v1/devices?active=true`, section 5.8; v0.30.5, 2026-12-13, #655,
+text only, proposed: a table merge's void is no move when the server refuses the other order only
+as it writes it (the push is written again without it), nor when the same push voids the copy,
+section 5.1 rule 2b; the database's proof columns take the one spelling of section 5.7 too;
+v0.30.4, 2026-12-13, #627, text only,
 proposed: the web build's browser profile holds the vault key too, so the threat table's
 "Nothing" for a copy of the device's database does not hold for it, section 5.7; v0.30.3, 2026-12-13, #624,
 proposed: a new pairing QR ends the earlier unused one of the same account, location and
@@ -790,10 +794,13 @@ The details:
    `merged_in` event at that instant and a new copy of the line: a line the server did not hold,
    with the same `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded,
    sent if the line was (rule 17), created no more than 5 minutes before or after the merge's
-   instant. One copy moves one line: the copies are shared out among every order of the push
-   merged into that one, by order id and then line order. A pushed order the server refuses
-   before it writes (another location's, unreadable, amounts beyond the contract) shows no
-   copies. The server stores a moved line's void with `was_prepared: false`, whatever the
+   instant, and not voided by the same push (v0.30.5, #655). One copy moves one line: the
+   copies are shared out among every order of the push merged into that one, by order id and
+   then line order. A pushed order the server refuses before it writes (another location's,
+   unreadable, amounts beyond the contract) shows no copies; since v0.30.5 (#655) neither does
+   one it refuses only as it writes it (the database refuses it, or it grows past the document
+   limit): the server undoes the push's writes and writes it again with that order refused, so
+   the merge's voids are stored as sent. The server stores a moved line's void with `was_prepared: false`, whatever the
    device sent, and refuses nothing; the devices see it so on their next pull. Any other void
    keeps what was sent: a merge's void with no copy in its push (the dish is on no order: if the
    device says prepared, it was thrown away), one dated before the event (a dish thrown away and

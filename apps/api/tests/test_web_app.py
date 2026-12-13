@@ -167,3 +167,25 @@ def test_the_real_service_keeps_its_routes_whether_or_not_a_build_sits_beside_it
     assert client.get("/v1/health").status_code == 200
     assert client.get("/v1/not-a-route").status_code == 404
     assert "<html" not in client.get("/v1/not-a-route").text
+
+
+def test_the_real_app_serves_a_build_found_through_tamal_app_dir(
+    dist: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TM-642: the service as it starts (main.py reads `TAMAL_APP_DIR` at import) serves the
+    build, so CI proves it and not only the Deploy workflow's check on staging."""
+    import importlib
+
+    from mermia_api import main
+
+    monkeypatch.setenv(web_app.DIST_ENV, str(dist))
+    try:
+        client = TestClient(importlib.reload(main).app)
+        page = client.get("/gerente")
+        assert (page.status_code, page.text) == (200, INDEX)
+        assert client.get("/assets/index-abc123.js").text == "console.log(1)"
+        assert client.get("/health").json()["status"] == "ok"
+        assert client.get("/v1/not-a-route").status_code == 404
+    finally:
+        monkeypatch.delenv(web_app.DIST_ENV)
+        importlib.reload(main)

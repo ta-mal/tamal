@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BadLogin, signInWithPassword } from './account';
+import { S } from '../strings';
+import { BadLogin, NotSetUp, signInErrorText, signInWithPassword } from './account';
 
 const session = { access_token: 't', expires_in: 3600 };
 
@@ -48,7 +49,14 @@ describe('the manager password sign-in', () => {
     const fetchMock = answer(200);
 
     await expect(signInWithPassword('a@b.mx', 'pw')).rejects.toThrow('not set up');
+    await expect(signInWithPassword('a@b.mx', 'pw')).rejects.toBeInstanceOf(NotSetUp);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('shows each failure its own text: not set up, wrong login, no internet', () => {
+    expect(signInErrorText(new NotSetUp('x'))).toBe(S.manager.notSetUp);
+    expect(signInErrorText(new BadLogin('x'))).toBe(S.manager.badLogin);
+    expect(signInErrorText(new Error('Auth server unreachable'))).toBe(S.pairing.offline);
   });
 
   it('tells a wrong login from other failures', async () => {
