@@ -295,7 +295,7 @@ def _mark_seen(conn: Conn, device_id: UUID) -> None:
     conn.execute(
         f"""with due as (
               select id from public.pos_device
-              where id = %s and (last_seen_at is null
+              where id = %s and revoked_at is null and (last_seen_at is null
                                  or last_seen_at < now() - interval '{SEEN_EVERY}')
               for no key update skip locked)
             update public.pos_device d set last_seen_at = now()

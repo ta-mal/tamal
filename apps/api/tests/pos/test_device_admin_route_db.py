@@ -178,6 +178,7 @@ def test_a_push_in_flight_never_makes_a_read_wait_to_mark_the_device(qr: Pairing
         "update public.pos_device set last_seen_at = now() - interval '2 minutes' where id = %s",
         (device.device.id,),
     )
+    stale = _seen(qr, device.device.id)
     with psycopg.connect(qr.admin.info.dsn, password=qr.admin.info.password) as other:
         other.execute(
             "select 1 from public.pos_device where id = %s for share", (device.device.id,)
@@ -185,7 +186,11 @@ def test_a_push_in_flight_never_makes_a_read_wait_to_mark_the_device(qr: Pairing
         where = {"location_id": str(CENTRO), "cursor": "c1.0.0"}
         answer = qr.api.get("/v1/pos/sync/pull", params=where, headers=auth(device.device_token))
         assert answer.status_code == 200, answer.text
+        assert _seen(qr, device.device.id) == stale  # skipped, not waited for
         other.rollback()
+    answer = qr.api.get("/v1/pos/sync/pull", params=where, headers=auth(device.device_token))
+    assert answer.status_code == 200, answer.text
+    assert _seen(qr, device.device.id) > stale  # the next call marks it
 
 
 # Un-pairing -------------------------------------------------------------------------------------
