@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { S } from '../strings';
 import type { ModuleScreenProps } from './types';
 
@@ -6,8 +6,17 @@ import type { ModuleScreenProps } from './types';
  * What a module shows until its screens are built: its name, that it is being built, and what
  * each section the person may open will do. A module entry lists its sections beside the one
  * chosen (one pane on a phone, two from a tablet up); a POS entry is one section.
+ *
+ * `built` holds the screens that exist, by section id: the pane shows that screen instead of
+ * "not built yet".
  */
-export function ModulePlaceholder({ moduleId, sections, headingLevel, focus }: ModuleScreenProps) {
+export function ModulePlaceholder({
+  moduleId,
+  sections,
+  headingLevel,
+  focus,
+  built = {},
+}: ModuleScreenProps & { built?: Readonly<Record<string, ReactNode>> }) {
   const text = S.modules[moduleId];
   const single = sections.length === 1 && moduleId === 'pos';
   const title = single ? (text.sections[sections[0]?.id ?? '']?.label ?? text.label) : text.label;
@@ -30,7 +39,9 @@ export function ModulePlaceholder({ moduleId, sections, headingLevel, focus }: M
         <Title id={`${id}-title`} className="title" tabIndex={-1} ref={heading}>
           {title}
         </Title>
-        <span className="chip chip-neutral">{S.shell.building}</span>
+        {(section === undefined || built[section.id] === undefined) && (
+          <span className="chip chip-neutral">{S.shell.building}</span>
+        )}
         <p className="module-lead">{single ? text.label : text.description}</p>
       </header>
       <div className={single ? 'panes' : 'panes has-list'}>
@@ -55,8 +66,14 @@ export function ModulePlaceholder({ moduleId, sections, headingLevel, focus }: M
         {sectionText !== undefined && (
           <div className="pane pane-main card">
             {!single && <Sub className="pane-title">{sectionText.label}</Sub>}
-            <p className="hint">{S.shell.notYet}</p>
-            <p>{sectionText.description}</p>
+            {section !== undefined && built[section.id] !== undefined ? (
+              built[section.id]
+            ) : (
+              <>
+                <p className="hint">{S.shell.notYet}</p>
+                <p>{sectionText.description}</p>
+              </>
+            )}
           </div>
         )}
       </div>
