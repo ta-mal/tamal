@@ -91,6 +91,7 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
       </header>
       {current === null ? (
         // Nothing of the POS for this person: the rest needs the server's answer first.
+        // TODO: #668 pick the text by connection status, and show the title with the body.
         <p className="home-next">{held === null ? S.shell.waiting : S.shell.noModulesBody}</p>
       ) : (
         <ModuleView destination={current} headingLevel={2} focus={moved} />

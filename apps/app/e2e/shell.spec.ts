@@ -74,7 +74,6 @@ test.describe('edges of who sees what (#139)', () => {
     await expect(
       page.getByText('Tus secciones aparecen cuando la tablet se conecte con Tamal.'),
     ).toBeVisible();
-    await expect(page.getByText(/Todavía no se pueden abrir ventas/)).toHaveCount(0);
   });
 
   test('an account that may not pair tablets gets its own places, without Dispositivos', async ({

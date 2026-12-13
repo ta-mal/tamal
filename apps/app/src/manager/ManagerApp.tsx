@@ -120,6 +120,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const onDevices = current?.key === 'devices';
   // A QR on screen stays alive (hidden) while the manager looks at another place, so the
   // tablet it is for can still pair; going to the settings ends it, as before.
+  // TODO: #668 keep the "quedó vinculada" notice when the QR's tablet pairs off-screen.
   const keepDevices =
     onDevices ||
     (pending !== null &&
