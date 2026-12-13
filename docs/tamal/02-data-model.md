@@ -412,7 +412,7 @@ a person who came in by PIN call the back office. When the backend reads for the
 does not say, and any other value do not hold them, whatever the role. So no PIN session reads
 `pos_device`, nor will one read the finance tables that use `require_permission`, nor any
 `costing.read` table (prices, recipes, dish costs, the stock ledger, waste and batch costs: their
-cost columns come back null), migration `20261214180000_pin_session_no_costing.sql`. A test holds
+cost columns come back null), migration `20261214190000_pin_session_no_costing.sql`. A test holds
 the list equal to the contract's. The back-office writes the API leaves out of a PIN session's
 list (`PIN_SESSION_HELD_WRITES`, #593) are not held back here: every database writer already
 refuses a session without an account (`app.api_caller`).
