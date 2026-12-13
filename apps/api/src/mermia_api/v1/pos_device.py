@@ -283,6 +283,27 @@ def _all_token_hashes() -> list[str] | None:
         slots.release()
 
 
+SEEN_EVERY = "1 minute"
+"""TM-635: `pos_device.last_seen_at` is written at most this often per device."""
+
+
+def _mark_seen(conn: Conn, device_id: UUID) -> None:
+    """The device just used its token: `last_seen_at = now()` when the stored one is older than
+    `SEEN_EVERY` (a busy tablet costs one write a minute, not one per request). A row another
+    transaction holds (a push keeps it `for share`; a rename or un-pairing `for no key update`)
+    is skipped, never waited for: the next call marks it, and a read never waits on a push."""
+    conn.execute(
+        f"""with due as (
+              select id from public.pos_device
+              where id = %s and (last_seen_at is null
+                                 or last_seen_at < now() - interval '{SEEN_EVERY}')
+              for no key update skip locked)
+            update public.pos_device d set last_seen_at = now()
+            from due where d.id = due.id""",
+        (device_id,),
+    )
+
+
 def find_device(conn: Conn, token: str) -> PosDevice:
     """The device behind a token, in a short transaction of its own as `service_role`."""
     with conn.transaction():
@@ -293,6 +314,8 @@ def find_device(conn: Conn, token: str) -> PosDevice:
                from public.pos_device where token_hash = %s""",
             (token_hash(token),),
         ).fetchone()
+        if row is not None and row[3] is None:
+            _mark_seen(conn, row[0])
     if row is None:
         raise unauthenticated()
     if row[3] is not None:
