@@ -20,8 +20,10 @@ from tamal_contracts.money import line_gross
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import (
     CashMovement,
+    LineVoid,
     Order,
     OrderEventKind,
+    OrderLine,
     OrderStatus,
     Shift,
     SyncFlag,
@@ -62,6 +64,15 @@ def _allowed(staff: Staff, permission: Permission, by: UUID, authorized_by: UUID
     return any(who is not None and permission in staff.get(who, ()) for who in (by, authorized_by))
 
 
+def may_void(staff: Staff | None, line: OrderLine, void: LineVoid) -> bool:
+    """`void` of `line` needs no permission that its `by` and `authorized_by` both lack: a sent
+    line's void needs `pos.void` (`permission_missing`). True when nobody's permissions are
+    known (`staff` None), as `permission_missing` is not raised then either."""
+    if staff is None or line.sent_at is None:
+        return True
+    return _allowed(staff, Permission.pos_void, void.by, void.authorized_by)
+
+
 def order_staff(order: Order) -> list[UUID | None]:
     """Every person the order names: who opened, served, sold, discounted, voided, took or
     reversed a payment, or did an event, and who authorized any of it. `unknown_staff` and
@@ -84,9 +95,10 @@ def order_staff(order: Order) -> list[UUID | None]:
     return ids
 
 
-def _order_has_permissions(order: Order, staff: Staff) -> bool:
+def _order_has_permissions(order: Order, staff: Staff, moved: Collection[UUID]) -> bool:
     """What `pos.void`, `pos.discount`, `pos.reopen` and `pos.pay` cover in the permission
-    table. A payment has no authorizer: the person who took it needs `pos.pay`."""
+    table. A payment has no authorizer: the person who took it needs `pos.pay`. A line a table
+    merge moved (`merge_voids.moved_lines`) was not taken back: its void needs nothing (#626)."""
     needs: list[tuple[Permission, UUID, UUID | None]] = []
     needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
     if order.discount is not None:
@@ -95,7 +107,7 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
         if line.discount is not None:
             needs.append((Permission.pos_discount, line.discount.by, line.discount.authorized_by))
         # Taking back a line the kitchen never received is not a void that needs a manager.
-        if line.void is not None and line.sent_at is not None:
+        if line.void is not None and line.sent_at is not None and line.id not in moved:
             needs.append((Permission.pos_void, line.void.by, line.void.authorized_by))
     for payment in order.payments:
         if payment.reversal is not None:
@@ -131,8 +143,11 @@ def needs_a_person(order: Order) -> bool:
     )
 
 
-def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
-    """Flags that depend only on the document as stored and on the catalog."""
+def state_flags_of_order(
+    order: Order, ctx: PushContext, moved: Collection[UUID] = frozenset()
+) -> set[SyncFlag]:
+    """Flags that depend only on the document as stored and on the catalog, and on `moved`: its
+    lines a table merge moved to an order in sight (`merge_voids.moved_lines`)."""
     flags: set[SyncFlag] = set()
     if needs_a_person(order):
         flags.add(SyncFlag.sync_conflict)
@@ -143,7 +158,7 @@ def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
     if ctx.staff is not None:
         if not _known(order_staff(order), ctx.staff):
             flags.add(SyncFlag.unknown_staff)
-        if not _order_has_permissions(order, ctx.staff):
+        if not _order_has_permissions(order, ctx.staff, moved):
             flags.add(SyncFlag.permission_missing)
     return flags
 

@@ -4,7 +4,8 @@ A merge voids the emptied order's live lines and copies them onto the other orde
 moved; nothing was thrown away. Inventory reads a void marked `was_prepared` as waste (#182), so
 such a void would take the dish from stock twice: as waste here and as a sale through the copy.
 The server stores a void a merge made (dated exactly at the order's `merged_out` event) with
-`was_prepared` false, whatever the device sent, and never refuses it.
+`was_prepared` false, whatever the device sent, and never refuses it; since #626 only for a line
+the other order holds a copy of (`test_merge_moved_lines`).
 
 Table 1's order A has a taco; at MERGE_T one push merges A into table 2's order B (times in
 seconds).
@@ -113,12 +114,13 @@ def _broken_merge(document: p.Order, t: float) -> p.Order:
 
 @settings(deadline=None, database=None, max_examples=150, derandomize=True)
 @given(OPS_LIST, OPS_LIST, OPS_LIST, st.sampled_from([100, 102, 104, 131]))
-def test_any_history_with_a_merge_ends_the_same_and_its_voids_are_no_waste(
+def test_any_history_with_a_merge_ends_the_same_and_with_no_copy_keeps_voids_as_sent(
     base_ops: list[Op], ops_a: list[Op], ops_b: list[Op], t: int
 ) -> None:
     """Other tablets void lines (some as prepared, some at the merge's instant) while one
-    merges the order; whatever order the pushes arrive in, the server holds the same order,
-    and exactly the voids dated at the merge are not prepared."""
+    merges the order; whatever order the pushes arrive in, the server holds the same order.
+    Since #626 a merge's void is no waste only with a copy on the other order in sight, and
+    here none is, so every void stays as a device sent it (the merge's too)."""
     base = act(order(), 0, base_ops, start=0)
     other = act(base, 1, ops_a, start=100)
     merged = _broken_merge(act(base, 2, ops_b, start=100), t + 10)
@@ -131,16 +133,11 @@ def test_any_history_with_a_merge_ends_the_same_and_its_voids_are_no_waste(
             stored = done.document
         assert stored is not None
         ends.add(stored.model_copy(update={"flags": []}).model_dump_json())
-        merge_times = {e.at for e in stored.events if e.kind is p.OrderEventKind.merged_out}
         sent = {
             (x.id, x.void.model_dump_json())
             for doc in (base, other, merged) for x in doc.lines if x.void is not None
         }  # fmt: skip
         for x in stored.lines:
-            if x.void is None:
-                continue
-            if x.void.at in merge_times:  # the merge's: never waste
-                assert not x.void.was_prepared
-            else:  # any other void is one a device sent, as it sent it
+            if x.void is not None:
                 assert (x.id, x.void.model_dump_json()) in sent
     assert len(ends) == 1

@@ -267,10 +267,14 @@ def _merge_and_write(
     orders, shifts = list(docs.orders.values()), list(docs.shifts.values())
     cash, sessions = list(docs.cash_movements.values()), list(docs.pin_sessions.values())
     paid_into = {payment.shift_id for order in orders for payment in order.payments}
+    # #626: the orders the pushed ones say they were merged into, so a merge's copies stored by
+    # an earlier push are seen (`tamal_pos_core.merge_voids`). Only read: nothing writes them.
+    # TODO: #651 a pushed order that leaves out the merge the server holds names no target here.
+    targets = {o.merged_into_order_id for o in orders if o.merged_into_order_id is not None}
     stored = push_store.load_documents(
         conn,
         device.device_id,
-        orders=[order.id for order in orders],
+        orders=list({order.id for order in orders} | targets),
         shifts={shift.id for shift in shifts} | paid_into | {m.shift_id for m in cash},
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],

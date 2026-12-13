@@ -123,16 +123,20 @@ def test_nothing_at_the_held_voids_millisecond_replaces_it() -> None:
     assert WASTE.authorization_proof is not None
     respelled = _respelled(WASTE.authorization_proof)
     assert pin.unb64(respelled) == pin.unb64(WASTE.authorization_proof)
-    far_west = WASTE.at.astimezone(dt.timezone(dt.timedelta(hours=-12)))  # sorts first as text
+    far_west = WASTE.at.astimezone(dt.timezone(dt.timedelta(hours=-12)))
     cases = [
         WASTE.model_copy(update={"was_prepared": False}),
         WASTE.model_copy(update={"was_prepared": False, "at": far_west}),
-        WASTE.model_copy(
-            update={"was_prepared": False, "at": far_west, "authorization_proof": respelled}
-        ),
     ]
     for rewrite in cases:
         assert (_push(_held(), rewrite)) == (WASTE, [SyncFlag.identity_unverified]), rewrite
+    # Since #626 the offset of `at` orders nothing (rule 2), and the respelled proof sorts after
+    # the held one, so this void never stood: nothing is asked (the contract now refuses that
+    # spelling anyway).
+    respelled_void = WASTE.model_copy(
+        update={"was_prepared": False, "at": far_west, "authorization_proof": respelled}
+    )
+    assert _push(_held(), respelled_void) == (WASTE, [])
     # earlier, but within the same millisecond: the proof message counts whole milliseconds
     late_in_ms = _void(10, was_prepared=True).model_copy(update={"at": at(10) + SUB_MS})
     proof = pin.prove(
@@ -191,23 +195,28 @@ def test_the_held_void_sent_back_cut_to_the_millisecond_is_no_change() -> None:
     )
     held = merge_order(None, _voided(SENT, exact, 10), CHECKED).document
     assert held is not None and exact.authorization_proof is not None
+    far_west = dt.timezone(dt.timedelta(hours=-12))
     for proof in (exact.authorization_proof, _respelled(exact.authorization_proof)):
-        cut = exact.model_copy(update={"at": at(10), "authorization_proof": proof})
-        merged = merge_order(held, _voided(SENT, cut, 10), CHECKED)
-        assert merged.document is not None and merged.document.lines[0].void == exact
-        assert merged.result.flags == [], proof
+        # #626 item 9: cut, and cut and written in another offset
+        for cut_at in (at(10), at(10).astimezone(far_west)):
+            cut = exact.model_copy(update={"at": cut_at, "authorization_proof": proof})
+            merged = merge_order(held, _voided(SENT, cut, 10), CHECKED)
+            assert merged.document is not None and merged.document.lines[0].void == exact
+            assert merged.result.flags == [], (proof, cut_at)
 
 
-def test_a_session_already_open_proves_an_earlier_void_with_no_authorizer() -> None:
-    """Rule 2c as it stands (#626): the manager's open session covers an earlier void of hers."""
+def test_a_session_already_open_does_not_prove_an_earlier_void_with_no_authorizer() -> None:
+    """Rule 2c since #626: the manager's open session vouches for any void of hers, so an
+    earlier one that turns her waste into a dish back in stock needs a PIN typed for it
+    (`test_void_replacement_rules`)."""
     ctx = replace(CHECKED, pin_sessions=[ANA, pin_session(2, MANAGER, t=0)])
     own = void(10, by=MANAGER, was_prepared=True)
     held = merge_order(None, _voided(SENT, own, 10), ctx).document
     assert held is not None
     earlier = void(9, by=MANAGER, was_prepared=False)
     merged = merge_order(held, _voided(SENT, earlier, 20), ctx)
-    assert merged.document is not None and merged.document.lines[0].void == earlier
-    assert merged.result.flags == []
+    assert merged.document is not None and merged.document.lines[0].void == own
+    assert merged.result.flags == [SyncFlag.identity_unverified]
 
 
 def test_two_voids_in_one_millisecond_by_different_people_keep_the_first_to_arrive() -> None:
@@ -215,9 +224,13 @@ def test_two_voids_in_one_millisecond_by_different_people_keep_the_first_to_arri
     hers, his = void(10, by=WAITER, authorized_by=None), void(10, by=MANAGER, was_prepared=True)
     for first, second in ((hers, his), (his, hers)):
         held = merge_order(None, _voided(SENT, first, 10), ctx).document
-        assert held is not None
+        assert held is not None and SyncFlag.identity_unverified not in held.flags
         merged = merge_order(held, _voided(SENT, second, 20), ctx).document
         assert merged is not None and merged.lines[0].void == first
+        # #626 item 9: the second is held back, flagged, when it would have stood (it sorts
+        # first); one that sorts after the held void never stood, so it is asked nothing
+        would_stand = min(first, second, key=lambda v: v.model_dump_json()) == second
+        assert (SyncFlag.identity_unverified in merged.flags) == would_stand, second
 
 
 def test_an_earlier_void_with_its_own_proof_stands() -> None:
@@ -290,8 +303,9 @@ def test_a_merge_dated_at_the_held_void_does_not_turn_it_not_prepared() -> None:
     void, dated at its instant, would turn that waste into a dish back in stock with no proof
     behind the void: the held void stays as it was, and the order is flagged."""
     held = _held()
+    copied = {uid(9, 2): [line(10, t=10)]}  # the taco is on the other order (#626)
     for pushed in (_merged_at(_voided(SENT, WASTE, 10), 10), _merged_at(SENT, 10)):
-        merged = merge_order(held, pushed, CHECKED)
+        merged = merge_order(held, pushed, CHECKED, lines_of=copied)
         assert merged.document is not None
         assert merged.document.merged_into_order_id == uid(9, 2)  # the merge itself is kept
         assert merged.document.lines[0].void == WASTE
@@ -303,10 +317,15 @@ def test_a_merge_and_its_voids_in_one_push_are_no_waste_as_before() -> None:
     held = merge_order(None, SENT, CHECKED).document
     assert held is not None
     as_waste = _void(3600, proof_t=3600, was_prepared=True)
-    merged = merge_order(held, _merged_at(_voided(SENT, as_waste, 3600), 3600), CHECKED)
+    pushed = _merged_at(_voided(SENT, as_waste, 3600), 3600)
+    copied = {uid(9, 2): [line(10, t=3600)]}  # the taco is on the other order (#626)
+    merged = merge_order(held, pushed, CHECKED, lines_of=copied)
     assert merged.document is not None and merged.result.flags == []
     stored_void = merged.document.lines[0].void
     assert stored_void == as_waste.model_copy(update={"was_prepared": False})
+    # #626: with no copy in sight the dish is on no order, so the void stays as sent
+    alone = merge_order(held, pushed, CHECKED).document
+    assert alone is not None and alone.lines[0].void == as_waste
 
 
 def test_with_no_proof_checks_the_earliest_stands_as_before() -> None:

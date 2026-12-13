@@ -622,7 +622,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -1877,7 +1877,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -3552,7 +3552,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -5574,7 +5574,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -7255,7 +7255,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -7627,7 +7627,7 @@
             "description": "Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.",
             "maxLength": 44,
             "minLength": 44,
-            "pattern": "^[A-Za-z0-9+/]{43}=$",
+            "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
             "title": "Proof",
             "type": "string"
           },
@@ -13782,7 +13782,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.29.0"
+    "version": "0.29.1"
   },
   "openapi": "3.1.0",
   "paths": {

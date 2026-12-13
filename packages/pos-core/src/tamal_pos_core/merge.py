@@ -76,7 +76,7 @@ from tamal_pos_core.identity import (
     session_is_proven,
 )
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
-from tamal_pos_core.merge_voids import moved_not_wasted
+from tamal_pos_core.merge_voids import moved_lines, moved_not_wasted
 from tamal_pos_core.prices import days_checked, rung_off_menu
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
@@ -123,7 +123,7 @@ class _HasAt(Protocol):
     @property
     def at(self) -> dt.datetime: ...
 
-    def model_dump_json(self) -> str: ...
+    def model_dump_json(self, *, exclude: set[str] | None = None) -> str: ...
 
 
 # The pieces every rule is made of -------------------------------------------------------------
@@ -174,10 +174,17 @@ def _earliest(old: dt.datetime | None, new: dt.datetime | None) -> dt.datetime |
 
 def _earliest_fact[T: _HasAt](old: T | None, new: T | None) -> T | None:
     """A fact that is set once: the one that happened first stands. Same instant: the one that
-    sorts first as text."""
+    sorts first as text without its `at`, so the offset a device writes `at` in picks nothing
+    (#626); only two that differ in nothing else are ordered by that offset, so the answer is
+    the same whichever is `old`."""
     if old is None or new is None:
         return old if new is None else new
-    return min(old, new, key=lambda fact: (fact.at, fact.model_dump_json()))
+    # The instants are equal when the first key ties, so the second leaves `at` out.
+    return min(
+        old,
+        new,
+        key=lambda fact: (fact.at, fact.model_dump_json(exclude={"at"}), fact.model_dump_json()),
+    )
 
 
 def _before(fact_at: dt.datetime, subject_at: dt.datetime, ctx: PushContext) -> bool:
@@ -368,7 +375,6 @@ def _join(old: Order, new: Order) -> Order:
     events: list[OrderEvent] = _union(old.events, new.events, _keep_first)
     events.sort(key=lambda e: (e.at, e.id))
     merged_into = _merged_into(old, new)
-    lines = moved_not_wasted(lines, merged_into, events)  # a merge's voids are no waste (#612)
 
     values, clocks = _merge_facts(old, new, _ORDER_FACTS)
     split = _last_written(old, new, lambda order: order.changed_at.split, _split_of)
@@ -425,6 +431,18 @@ def _proven(act: Act, *, ctx: PushContext) -> bool:
     return not _unproven([act], ctx)
 
 
+def _moved(
+    order: Order,
+    *,
+    lines_of: Mapping[UUID, Sequence[OrderLine]] | None,
+    tolerance: dt.timedelta,
+) -> frozenset[UUID]:
+    target = order.merged_into_order_id
+    if lines_of is None or target is None:
+        return frozenset()
+    return moved_lines(order, lines_of.get(target, ()), tolerance)
+
+
 def _same_id(stored: _HasId | None, pushed: _HasId) -> None:
     """A mistake of the caller, not of a device: it loaded the wrong stored document."""
     if stored is not None and stored.id != pushed.id:
@@ -466,10 +484,13 @@ def merge_order(
     ctx: PushContext,
     *,
     merged_in: Sequence[MergedIn] = (),
+    lines_of: Mapping[UUID, Sequence[OrderLine]] | None = None,
 ) -> Merged[Order]:
     """Merge a pushed order into the stored one (None when the server never saw this id).
     `merged_in`: the orders merged into it, whose lines back the copies a table merge made
-    (#481, `merge_copies`)."""
+    (#481, `merge_copies`). `lines_of`: the lines of the other orders of the location in sight
+    (the push's and the stored ones), by order id: where a merge's copies are looked for
+    (#626, `merge_voids.moved_lines`); none in sight, none moved."""
     _same_id(stored, pushed)
     if pushed.location_id != ctx.location_id or (
         stored is not None and stored.location_id != ctx.location_id
@@ -487,6 +508,9 @@ def merge_order(
         code = PushRejection.out_of_range
         return Merged(None, _rejected(PushEntity.order, pushed.id, code, message))
 
+    # A merge's voids of lines it moved to the other order are no waste (#612, #626).
+    moved = partial(_moved, lines_of=lines_of, tolerance=ctx.clock_skew_tolerance)
+    merged = merged.model_copy(update={"lines": moved_not_wasted(merged.lines, moved(merged))})
     # `pushed.flags` is never read: flags are set by the server and ignored on push.
     flags: set[SyncFlag] = {SyncFlag.clock_skew} if reset_clock else set()
     if _amounts_differ(as_sent, sent_alone) or (
@@ -508,7 +532,9 @@ def merge_order(
     # A void the server holds changes only with a proven void of this push (#620). Not asked
     # when the server checks no PIN proofs, like every act.
     if ctx.proof_keys is not UNCHECKED:
-        merged, held_back = held_voids_kept(stored, pushed, merged, partial(_proven, ctx=ctx))
+        merged, held_back = held_voids_kept(
+            stored, pushed, merged, partial(_proven, ctx=ctx), ctx.staff
+        )
         if held_back:
             flags.add(SyncFlag.identity_unverified)
     # A table merge's copies are checked against the lines they came from, not the menu (#481).
@@ -522,7 +548,8 @@ def merge_order(
         flags.add(SyncFlag.price_changed)
     elif copies and rung_off_menu(stored, merged, ctx):
         backed_by = frozenset(source.id for source in merged_in)
-    flags |= state_flags_of_order(merged, ctx)
+    # Read again: a held void put back is not the merge's.
+    flags |= state_flags_of_order(merged, ctx, moved(merged))
     done = _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
     return replace(done, backed_by=backed_by) if backed_by and done.changed else done
 
