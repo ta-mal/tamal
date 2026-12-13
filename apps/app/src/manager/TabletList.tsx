@@ -7,6 +7,7 @@ import {
   activeTablets,
   newlyPaired,
   notedTablet,
+  pairedFor,
   pairedOn,
   type PendingQr,
   seenText,
@@ -101,13 +102,17 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
         last.current = now;
         setTablets(now);
         setFailed(null);
-        const first = notedTablet(added, pendingRef.current);
+        // Nothing new, yet the QR's own tablet is listed (a first look that failed, or paired
+        // again between two looks): ManagerApp closes the QR, so it is the news here (#678).
+        const news =
+          added.length > 0 ? added : now.filter((t) => pairedFor([t], pendingRef.current));
+        const first = notedTablet(news, pendingRef.current);
         onListRef.current?.(now, added);
         if (first !== undefined) {
           // The reload after un-pairing must not replace "quedó desvinculada" with another
           // tablet's news. The row is marked "Nueva" anyway.
           if (announce) setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
-          setFresh((was) => new Set([...was, ...added.map((d) => d.id)]));
+          setFresh((was) => new Set([...was, ...news.map((d) => d.id)]));
         }
       } catch (error) {
         if (!current()) return;

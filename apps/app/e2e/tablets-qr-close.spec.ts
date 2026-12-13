@@ -47,5 +47,8 @@ test.describe('the spent QR closes (#678)', () => {
     await expect(row).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('img', { name: /Escanea este QR/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Crear QR' })).toBeVisible();
+    // The QR does not just vanish: the list says why, and marks the tablet.
+    await expect(page.getByText(`“${name}” quedó vinculada.`)).toBeVisible();
+    await expect(row.getByText('Nueva', { exact: true })).toBeVisible();
   });
 });
