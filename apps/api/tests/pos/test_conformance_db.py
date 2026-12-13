@@ -226,6 +226,58 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         },
     )  # fmt: skip
     w.call("GET", "/v1/inventory/production", 200, who, params={"location_id": loc["id"]})
+    exp_cat = w.call(
+        "POST", "/v1/finance/expense-categories", 201, who, body={"name": "Renta TM-193"}
+    )
+    w.call("GET", "/v1/finance/expense-categories/{id}", 200, who, id=exp_cat["id"])
+    w.call("GET", "/v1/finance/expense-categories", 200, who)
+    w.call(
+        "PATCH", "/v1/finance/expense-categories/{id}", 200, who, id=exp_cat["id"],
+        body={"kind": "fixed", "version": exp_cat["version"]},
+    )  # fmt: skip
+    spent = w.call(
+        "POST", "/v1/finance/expenses", 201, who,
+        body={
+            "location_id": loc["id"], "category_id": exp_cat["id"], "amount": 150000,
+            "payment_method": "transfer",
+        },
+    )  # fmt: skip
+    w.call("GET", "/v1/finance/expenses/{id}", 200, who, id=spent["id"])
+    w.call("GET", "/v1/finance/expenses", 200, who)
+    w.call(
+        "PATCH", "/v1/finance/expenses/{id}", 200, who, id=spent["id"],
+        body={"amount": 160000, "version": spent["version"]},
+    )  # fmt: skip
+    w.call("DELETE", "/v1/finance/expenses/{id}", 204, who, id=spent["id"])
+    rent = w.call(
+        "POST", "/v1/finance/recurring-expenses", 201, who,
+        body={
+            "location_id": loc["id"], "category_id": exp_cat["id"], "name": "Renta mensual",
+            "amount": 3000000, "starts_on": "2099-01-01",
+        },
+    )  # fmt: skip
+    w.call("GET", "/v1/finance/recurring-expenses/{id}", 200, who, id=rent["id"])
+    w.call("GET", "/v1/finance/recurring-expenses", 200, who)
+    w.call(
+        "PATCH", "/v1/finance/recurring-expenses/{id}", 200, who, id=rent["id"],
+        body={"amount": 3100000, "version": rent["version"]},
+    )  # fmt: skip
+    w.call("DELETE", "/v1/finance/recurring-expenses/{id}", 204, who, id=rent["id"])
+    pay = w.call(
+        "POST", "/v1/finance/payroll", 201, who,
+        body={
+            "location_id": loc["id"], "period_start": "2026-12-01", "period_end": "2026-12-07",
+            "amount": 5000000,
+        },
+    )  # fmt: skip
+    w.call("GET", "/v1/finance/payroll/{id}", 200, who, id=pay["id"])
+    w.call("GET", "/v1/finance/payroll", 200, who)
+    w.call(
+        "PATCH", "/v1/finance/payroll/{id}", 200, who, id=pay["id"],
+        body={"amount": 5100000, "area": "kitchen", "version": pay["version"]},
+    )  # fmt: skip
+    w.call("DELETE", "/v1/finance/payroll/{id}", 204, who, id=pay["id"])
+    w.call("DELETE", "/v1/finance/expense-categories/{id}", 204, who, id=exp_cat["id"])
     # archive what the walk made, the item first (a category with an active item is refused)
     for template, row in (
         ("/v1/menu/items/{id}", item),

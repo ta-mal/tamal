@@ -20,6 +20,8 @@ Before deploy (cloud):
 
 Before the first tablet pairs:
 
+- [ ] #618: the API serves the tablet's web build on its own origin (on main with the PR for TM-618; see Decisions). Done when a tablet pairs and opens with a PIN against staging from the hosted build; the staging deploy's "Check staging serves the tablet's web app" step is the first proof. Production repeats it (#448).
+
 - [x] 2026-12-09: #312: the back office can show and clear held sales and set each location's Tamal start date. It blocked a pilot. Done in PR #349 (issue closed 2026-12-09): the real routes (contract section 5.9) are live with ERMO's two answers of 2026-12-08 (`ownerdate`, `warn`, switchable in `mermia_api.pos.sales_rules`). Under `ownerdate`, only an owner or admin clears a held sale until #157 links manager accounts to staff rows. Source: TM-291 (#332).
 - [x] 2026-12-11: #305: the tenant's POS settings (IVA 16 % or 8 % border zone, void and discount reasons, tips) are read and saved through `GET`/`PATCH /v1/settings`, and no pairing QR is made before they are saved once. Done in PR #588 (contract v0.28.0). Source: #305; `pos-sync.md`.
 - [ ] Each pilot location has its cut-over date set. Source: TM-291 (#291).
@@ -37,8 +39,21 @@ Already done:
 
 - #448 says the production Supabase project is "Free", while the first item under "Before deploy (cloud)" requires Pro. Waiting on Arturo.
 - Pilot tax and reasons (proposed, recommended default, 2026-12-10): until the POS settings screen (#305) lands, the pilot runs with IVA 16 % on every sale and empty void/discount reason lists. That is acceptable for a pilot restaurant in a 16 % zone, not a border (8 %) zone. ERMO has not answered yet; he can change this.
+- Staging needs `TAMAL_AUTH_ANON_KEY` set in the Render dashboard (the Supabase project's public anon key, kept out of git), then one redeploy, before the manager can sign in on the hosted build (#618): it is read when the app is built. Waiting on ERMO.
 - Tablet app restart (proposed, recommended default, 2026-12-10): the tablet pairing (#141) and un-pairing (#159) screens restart once Arturo's staff PIN API (#157) merges. ERMO has not answered yet; he can change this.
 
 ## Decisions
 
-none yet
+### 2026-12-13 · The API serves the tablet's web build on its own origin (#618, proposed)
+
+- Status: proposed
+- Recorded by: PR for TM-618, author campolloram (ERMO's agent); the choice is the supervisor's pick as ERMO's agent, a recommended default for ERMO's review; not decided by ERMO or Arturo
+- Why: the app calls `/v1` on its own origin and the real API has no CORS, so a build hosted elsewhere cannot call it nor read `Retry-After`. Same origin needs no CORS, no second Render service and no extra proxy hop (so the caller-address rule of #508 and #583 keeps seeing the tablet), and keeps contract 5.8's rule that a QR never carries a server address.
+- What it means:
+  - FastAPI serves `apps/app/dist` (`mermia_api.web_app`): `/v1/*`, `/health` and the API's other routes keep priority (`/docs` and `/openapi.json` are the router's own) and a miss under `/v1` or `/health` stays `404`; the app's routes fall back to `index.html`; `/assets/*` (hashed) is cached for a year, everything else `no-cache`; a missing file with an extension is `404`, never HTML. Pages carry a CSP (own origin only; the camera is allowed for the QR scanner), `nosniff`, no framing.
+  - The build runs in Render's build command (`scripts/build_app.sh`, Node 24 and the pnpm that `package.json` pins, or from a pinned PyPI Node when the host has none). A failed app build fails the deploy and the live version stays; the Deploy workflow then checks `/gerente` and its script on staging. Production repeats this when it is built (#448).
+  - The manager's sign-in is called from the page straight to Supabase Auth with the project's public (anon) key; the API passes nothing through. Why: Supabase limits password sign-ins per address (30 per 5 minutes, `supabase/config.toml`); through a pass-through every manager shares the API's one address, so one anonymous caller sending a few attempts a minute (inside any cap we could set per caller) would use up everyone's sign-ins (security review of the first version of this PR, finding F1). Called directly, an attacker uses up only their own address's budget. The anon key is public by design (row-level security guards the data) and the project's CORS is open (checked 2026-12-13 against the staging project: `access-control-allow-origin: *` for `apikey,content-type`). The page's CSP allows `connect-src` to its own origin and to `TAMAL_SUPABASE_URL`'s origin only. The service-role key is never in the build or the page.
+  - `scripts/build_app.sh` bakes two public values into the bundle: `TAMAL_SUPABASE_URL` (already on the host) and `TAMAL_AUTH_ANON_KEY` (new, set by hand in the host's dashboard, never in git). The build runs in a bare environment (`env -i`, PATH, HOME and those two), so the host's secrets (database URL, server secret) cannot leak into the bundle or a build tool's environment; a malicious build dependency could still read them from the parent process (#640: build in a job without secrets). The build fails when the key is a secret or service-role key (only a legacy `anon` JWT or a `sb_publishable_` key passes) or the address is not https. Without the key the build still succeeds and the manager's sign-in says it is not set up; pairing and PINs are unaffected. The dev server still passes `/auth/v1` on and adds the key.
+  - The one edit outside the build config, in `apps/app/src/manager/account.ts` and `env.d.ts`: the sign-in's address and key come from build constants (empty in development). Needed because the page, not the API, makes the call.
+  - The app answers only where the router found nothing (a `404`) for GET and HEAD outside `/v1` and `/health`, so the API's 405s, trailing-slash redirects and contract error bodies stay as they were.
+- Links: issue #618, PR #617, #140, #151, #448, #640 (build without secrets), #641 (sign-ups off)

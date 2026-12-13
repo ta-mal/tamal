@@ -493,6 +493,7 @@ CASH_MOVEMENTS = [
         reason_code=m.reason,
         note=m.note,
         corrects_id=uid(f"cash:{m.corrects}") if m.corrects else None,
+        expense_category_id=uid(f"expcat:{m.expense_category}") if m.expense_category else None,
         created_at=m.when,
         created_by=BETO,
         authorized_by=STAFF_KEYS[m.authorized_by] if m.authorized_by else None,
@@ -1032,7 +1033,11 @@ def dish_cost(item: c.MenuItem) -> f.DishCost:
         )
     cost = _cost_on(_CODE[item.id])
     pct = (D(cost) / D(net) * 100).quantize(D("0.1"))
-    fee = int((D(item.price) * SETTINGS.card_fee_pct / 100).quantize(D(1)))
+    fee = int(
+        (D(item.price) * SETTINGS.card_fee_pct / 100 * D("1.16")).quantize(
+            D(1), rounding=ROUND_HALF_UP
+        )
+    )
     suggested = (
         int((D(cost) / (target / 100) * (1 + t.TAX_RATE) / 100).quantize(D(1), rounding=ROUND_UP))
         * 100

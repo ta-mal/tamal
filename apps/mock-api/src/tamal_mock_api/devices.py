@@ -90,6 +90,11 @@ def _now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
+def is_pin_token(token: str) -> bool:
+    """A token `POST /v1/pos/sessions` gives (or one shaped like it)."""
+    return token.startswith(_STAFF_TOKEN)
+
+
 def _unauthenticated(message: str) -> ApiError:
     return ApiError(401, ErrorCode.unauthenticated, message, "Hay que entrar de nuevo.")
 
@@ -243,6 +248,7 @@ class DeviceState:
         )
 
     def pair(self, body: i.PairRequest, caller: str) -> i.PairResponse:
+        # TODO: #627 a repeat after the device was un-paired still gets the stored answer.
         entry = self._code(body.code, caller, body.device_id)
         if entry.answer is not None:  # the same device asks again: the same answer
             if not hmac.compare_digest(entry.retry_secret, body.retry_secret):
