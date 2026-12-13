@@ -249,6 +249,20 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await expect(page.locator('.shell-context')).toHaveCount(0);
   });
 
+  test('the list asks the server for active tablets only (#653)', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      const url = new URL(r.url());
+      if (r.method() === 'GET' && url.pathname === '/v1/devices') asked.push(url.search);
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    await expect(page.getByText('Cargando las tablets…')).toHaveCount(0);
+    expect(asked.length).toBeGreaterThan(0);
+    for (const search of asked) expect(new URLSearchParams(search).get('active')).toBe('true');
+  });
+
   test('a list that cannot load says so and can try again', async ({ page }) => {
     // Every list request fails (the client may retry a GET) until the manager taps the button.
     let offline = true;
