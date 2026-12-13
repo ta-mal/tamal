@@ -8,9 +8,12 @@ so T3 in `01-architecture.md` stays as that file states it until they do.
 `apps/app` on `main` is the tablet's web client, rebuilt later on the current contract (#141,
 PR #617 and after; `docs/decisions/pos-auth-pairing.md`, 2026-12-12): no Capacitor or Tauri
 shell, no SQLite, no printing yet; those come back with their own tickets (the shells under
-#137, printing in #167 under #160). Every path below that `main` does not have
+#137, printing in #167 under #160). Since #671 (#142, 2026-12-13) `main` has
+`apps/app/src/db` again with the browser driver only (WebAssembly on OPFS); the native drivers
+below return with the shells. Every path below that `main` does not have
 (`packages/escpos`, `packages/capacitor-printer`, `apps/app/ios`, `apps/app/android`,
-`apps/app/src-tauri`, `apps/app/src/db`, `apps/app/scripts/desktop-smoke.mjs`,
+`apps/app/src-tauri`, the proof's native drivers in `apps/app/src/db/drivers`,
+`apps/app/scripts/desktop-smoke.mjs`,
 `apps/app/.env.example`, `.github/workflows/app-builds.yml`) and the proof's screens ("Ajustes
 de la prueba", "Menú grande") are in commit `54c7724e258d306ecd019870f1bdf3ce09f548f7` of PR
 #245 (`git fetch origin pull/245/head`, then check out that commit). The hardware checks of
