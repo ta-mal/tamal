@@ -1,4 +1,4 @@
-import { ApiError, clientError, readErrorBody } from './errors';
+import { ApiError, clientError, readErrorBody, readRetryAfter } from './errors';
 import { type AuthScheme, OPERATION_ACCESS, type OperationAccess } from './generated/contract';
 import { type OperationName, operations, type OperationTypes } from './generated/operations';
 
@@ -211,6 +211,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     let status: number;
     let ok: boolean;
     let text: string;
+    let retryAfter: string | null;
     try {
       const doFetch = config.fetch ?? fetch;
       const response = await doFetch(url, {
@@ -220,6 +221,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         ...(body === undefined ? {} : { body }),
       });
       ({ status, ok } = response);
+      retryAfter = response.headers.get('Retry-After');
       text = await response.text();
     } catch (cause) {
       const code = stopped.byTimeout
@@ -253,6 +255,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       messageEs: error.message_es,
       details: error.details ?? [],
       requestId: error.request_id ?? null,
+      retryAfterSeconds: readRetryAfter(retryAfter),
     });
   }
 

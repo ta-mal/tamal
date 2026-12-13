@@ -252,6 +252,30 @@ describe('errors', () => {
     expect(error).toMatchObject({ status: 404, code: 'not_found', details: [], requestId: null });
   });
 
+  it('says how long to wait when the API asks for it (Retry-After)', async () => {
+    const body = { error: { code: 'rate_limited', message: 'slow', message_es: 'Espera.' } };
+    const answer = (status: number, retryAfter: string) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': retryAfter },
+      });
+    const { api } = setup([
+      answer(429, '7'),
+      answer(503, '2'),
+      answer(429, 'soon'),
+      json(body, 429),
+      answer(429, '0'),
+    ]);
+    const lookup = () =>
+      failure(api.call('lookUpPairingCode', { body: { code: `tamal_pair_${'a'.repeat(43)}` } }));
+    expect((await lookup()).retryAfterSeconds).toBe(7);
+    expect((await lookup()).retryAfterSeconds).toBe(2);
+    // An unreadable or missing header gives null: the caller picks its own wait.
+    expect((await lookup()).retryAfterSeconds).toBeNull();
+    expect((await lookup()).retryAfterSeconds).toBeNull();
+    expect((await lookup()).retryAfterSeconds).toBe(0);
+  });
+
   it('reports an answer that is not the contract’s', async () => {
     const { api } = setup([
       new Response('<html>Bad Gateway</html>', { status: 502 }),
