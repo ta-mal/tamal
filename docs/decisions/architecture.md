@@ -12,6 +12,7 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 - 2026-12-08: TM-313 (branch `TM-313-reproject-job`): scheduled jobs run in a background thread of the API service, off unless the host sets `TAMAL_HOURLY_JOBS=on`; Procrastinate (`docs/kickoff/09-architecture.md` section 7) is still not wired in. Proposed: entry "Hourly jobs run in the API service" below.
 - 2026-12-13: PR #245 merged as documentation only: `docs/tamal/04-client-stack.md` is on main with status "proposed". The proof code (shells, printer plugin, ESC/POS encoder, SQLite drivers) stays in PR #245's commit `54c7724e258d306ecd019870f1bdf3ce09f548f7`, because main's `apps/app` is the later web client (#141) and the shells, SQLite and printing return with their own tickets (shells under #137, printing in #167 under #160). Recorded by ERMO's agent; T3 is unchanged and H2 has not run.
 - 2026-12-13: on main: the app shell (#139, PR #666), proposed. `apps/app` has a navigation built from `GET /v1/me` (modules by permission, loaded per family), four layouts by container width and a connectivity store, on main's sign-in, PIN session and routing. PR #252 is closed in its favour. Five product questions are open in `docs/tamal/05-app-shell.md` section 7. No native shell yet (#137).
+- 2026-12-13: in this PR (#159, second slice, no contract change, no migration), proposed: the manager's side has the floor screens, "Menú > Salón y mesas" (areas and tables: add, rename, reorder, archive) and "Menú > Estaciones" (add, rename, change kind, archive), on the existing `/v1/floor/*` and `/v1/stations` routes. Staff, PINs and the menu editor (#158) are not built yet. Entry "The manager sets up the floor and the stations" below.
 - Waiting on: hardware checks (H2 and others) before T3 is final.
 
 ## Open questions
@@ -25,6 +26,15 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 - T1 says "decide on purpose whether it stays public". PR #269 (2026-12-02) records the repo as private, but `CLAUDE.md` (line 11), `docs/tamal/00-roadmap.md` (line 7), `docs/tamal/01-architecture.md` (T1) and `docs/process/ticket-guide.md` (banner) still say public. Decides: both. Found while seeding this log.
 
 ## Decisions
+
+### 2026-12-13 · The manager sets up the floor and the stations
+
+- Status: proposed (recommended default; neither founder has reviewed it)
+- Recorded by: this PR (issue #159, second slice), author campolloram (Guillermo's agent); the brief chose areas, tables and stations before staff because a restaurant cannot open without them and they need no PIN or permission change. Not decided by ERMO or Arturo.
+- Why: #159 asks that a new restaurant can be set up from the app. The routes exist (#156) and the devices part is done (#631).
+- What it means: "Menú" has two built sections for an account with `catalog.write`. Order is a row's own number, moved with up and down buttons (no dragging, so keyboards and touch work the same); a move sends only the rows whose number changes. Archiving asks first and the server's refusal (an area with tables, a table with an open order, a station in use) is shown in its own Spanish words. Every answer of the server replaces its row on screen, so the list is what the server last said. A table label already used in the location is refused on screen before asking the server.
+- DECISION (copy, proposed): the Spanish texts are in `apps/app/src/modules/admin/strings.ts`. The main ones: "Salón y mesas" (section), "Agregar área", "Agregar mesa", "Número o nombre de la mesa", "Lugares (opcional)", "Estaciones", "Agregar estación", "Subir / Bajar / Editar / Archivar", "¿Archivar el área “Terraza”?" with "Deja de aparecer en las tablets. Las ventas que ya se hicieron en ella se conservan. Si tiene mesas, archívalas primero.", "Ya hay una mesa “1” en esta sucursal. Usa otro número.", "Área “Patio” agregada.", "Mesa “9” agregada.", "Estación “Parrilla” agregada.".
+- Links: issue #159, #156, PR #631, `docs/tamal/05-app-shell.md`.
 
 ### 2026-12-13 · App shell on main's client (proposed)
 
