@@ -83,7 +83,9 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'card_fee_pct', 'card_fee_iva_factor',
                     -- TM-193: an account with finance.read reads, and with finance.write writes, expense categories and expenses
                     'read_expense_categories', 'read_expenses', 'create_expense_category', 'update_expense_category',
-                    'delete_expense_category', 'create_expense', 'update_expense', 'delete_expense'],
+                    'delete_expense_category', 'create_expense', 'update_expense', 'delete_expense',
+                    -- TM-194: the same for fixed monthly costs (spread_over_days and daily_fixed_cost are internal: no client)
+                    'read_recurring_expenses', 'create_recurring_expense', 'update_recurring_expense', 'delete_recurring_expense'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 -- TM-182: the sale depletion is the service connection's alone; its helpers nobody's
