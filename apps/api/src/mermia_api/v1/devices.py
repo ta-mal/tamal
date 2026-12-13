@@ -340,9 +340,11 @@ def pair_device(
         ).fetchone()
         assert row is not None
         if row["outcome"] == "paired":
-            # #653: the QR this device was paired with (set when the code was spent)
+            # #653: the QR this device was paired with (set when the code was spent); #678: in
+            # the tenant the pairing answered, as the rename route reads it
             qr_row = cur.execute(
-                "select pairing_code_id from public.pos_device where id = %s", (body.device_id,)
+                "select pairing_code_id from public.pos_device where tenant_id = %s and id = %s",
+                (row["tenant_id"], body.device_id),
             ).fetchone()
             pairing_code_id = None if qr_row is None else qr_row["pairing_code_id"]
             device = PosDevice(
