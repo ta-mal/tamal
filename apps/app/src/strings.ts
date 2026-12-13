@@ -313,6 +313,7 @@ export const S = {
     password: 'Contraseña',
     signIn: 'Entrar',
     badLogin: 'Correo o contraseña incorrectos.',
+    notSetUp: 'La entrada con cuenta aún no está configurada. Avisa a quien instaló Tamal.',
     demoTitle: 'Entrar en modo de prueba',
     demoManager: 'Probar como gerente',
     demoOwner: 'Probar como dueño',

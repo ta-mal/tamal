@@ -1,0 +1,63 @@
+                 CORTE DE CAJA
+               Taquería El Güero
+                     Centro
+------------------------------------------------
+Cajero                                      Beto
+Día de venta                          01/12/2026
+Apertura                        01/12/2026 08:02
+Cierre                          01/12/2026 17:10
+------------------------------------------------
+VENTAS
+Venta neta (con IVA)                  $12,845.00
+IVA incluido                           $1,771.72
+Descuentos                               $236.00
+Cortesías                                 $45.00
+Cancelaciones (1)                         $70.00
+Propinas                                 $983.00
+Cuentas cerradas                              31
+Cuentas canceladas                             1
+Cuentas reabiertas                             0
+------------------------------------------------
+POR FORMA DE PAGO
+Efectivo (19)                          $4,850.00
+   Propinas                              $300.00
+Tarjeta (14)                           $7,120.00
+   Propinas                              $683.00
+Transferencia (2)                        $875.00
+------------------------------------------------
+MOVIMIENTOS DE EFECTIVO
+10:15 Salida Pago a proveedor          $4,500.00
+   Nota: Tortillería, nota 118
+   Registró Beto
+10:17 Corrección Error de captura      $4,050.00
+   Nota: Se capturó un cero de más
+   Registró Beto
+12:30 Entrada Cambio                     $500.00
+   Registró Beto
+------------------------------------------------
+EFECTIVO EN CAJA
+Fondo inicial                          $1,500.00
+Efectivo esperado                      $6,700.00
+Efectivo contado                       $6,685.00
+Faltante                                 -$15.00
+------------------------------------------------
+CONTEO
+10 x $500.00
+7 x $200.00
+2 x $100.00
+1 x $50.00
+3 x $10.00
+1 x $5.00
+Nota: Faltó un billete de cambio.
+------------------------------------------------
+
+
+------------------------------------------------
+             Firma de quien entrega
+
+
+------------------------------------------------
+             Firma de quien recibe
+
+            Impreso 01/12/2026 17:12
+
