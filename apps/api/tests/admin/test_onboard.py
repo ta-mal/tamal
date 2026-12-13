@@ -155,6 +155,23 @@ def test_onboard_creates_the_tenant_locations_users_and_sources(
     assert actions(s) == {"created": 1 + 2 + 4 + 3 * 3}  # tenant, locations, sources, 3 per user
 
 
+def test_a_new_tenant_gets_the_nine_default_expense_categories_and_a_rerun_adds_none(
+    conn: psycopg.Connection[Any],
+) -> None:
+    """TM-193: renta, luz, agua, gas (fixed); mantenimiento, insumos, limpieza, otros and
+    "Sin categoría" (variable)."""
+    first = apply(conn, make())
+    sql = "select name, kind::text from public.expense_category where tenant_id = %s order by name"
+    got = conn.execute(sql, (first.tenant_id,)).fetchall()
+    assert got == [
+        ("Agua", "fixed"), ("Gas", "fixed"), ("Insumos", "variable"), ("Limpieza", "variable"),
+        ("Luz", "fixed"), ("Mantenimiento", "variable"), ("Otros", "variable"),
+        ("Renta", "fixed"), ("Sin categoría", "variable"),
+    ]  # fmt: skip
+    apply(conn, again(first))
+    assert conn.execute(sql, (first.tenant_id,)).fetchall() == got
+
+
 def test_the_whatsapp_identity_is_verified_and_keyed_by_wa_id(
     conn: psycopg.Connection[Any],
 ) -> None:

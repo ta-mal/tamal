@@ -16,6 +16,7 @@ from tamal_contracts.identity import Device, PairResponse, PinVerifier, ReceiptH
 from tamal_contracts.inventory import CountLineInput, QtyInUnit
 from tamal_contracts.permissions import (
     PIN_SESSION_EXCLUDED_PERMISSIONS,
+    PIN_SESSION_HELD_WRITES,
     ROLE_PERMISSIONS,
     Permission,
     Role,
@@ -416,13 +417,13 @@ def test_a_folio_prefix_is_capitals_and_digits() -> None:
 
 def test_a_pin_session_may_not_change_who_can_do_what_or_see_the_money() -> None:
     manager = set(pin_session_permissions(Role.manager))
-    assert manager == set(permissions_of(Role.manager)) - {
+    assert manager == set(permissions_of(Role.manager)) - PIN_SESSION_HELD_WRITES - {
         Permission.staff_manage,
         Permission.devices_manage,
         Permission.sales_review,
     }
     owner = set(pin_session_permissions(Role.owner))
-    assert owner == set(Permission) - PIN_SESSION_EXCLUDED_PERMISSIONS
+    assert owner == set(Permission) - PIN_SESSION_EXCLUDED_PERMISSIONS - PIN_SESSION_HELD_WRITES
     assert Permission.finance_read not in owner and Permission.settings_manage not in owner
     assert pin_session_permissions(Role.waiter) == permissions_of(Role.waiter)
 

@@ -123,7 +123,8 @@ select is(pg_temp.seen(pg_temp.claims('manager', 'account'), 'stock_count_expect
 
 -- Expenses and payroll are for finance.read, by account -----------------------------------------
 delete from public.expense;  -- the seeded ones, as above
-insert into public.expense_category (tenant_id, name, kind) select t, 'Gas', 'variable' from g;
+insert into public.expense_category (tenant_id, name, kind) select t, 'Gas', 'variable' from g
+on conflict (tenant_id, name) do nothing;  -- TM-193: the default categories may be there
 insert into public.expense (tenant_id, location_id, category_id, amount, business_date)
 select g.t, g.loc, c.id, 85000, current_date from g join public.expense_category c on c.tenant_id = g.t and c.name = 'Gas';
 

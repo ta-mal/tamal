@@ -90,6 +90,11 @@ def _now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
+def is_pin_token(token: str) -> bool:
+    """A token `POST /v1/pos/sessions` gives (or one shaped like it)."""
+    return token.startswith(_STAFF_TOKEN)
+
+
 def _unauthenticated(message: str) -> ApiError:
     return ApiError(401, ErrorCode.unauthenticated, message, "Hay que entrar de nuevo.")
 

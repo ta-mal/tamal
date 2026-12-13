@@ -333,7 +333,9 @@ def pos_documents() -> list[tuple[str, Any, dict[str, Any]]]:
 
 
 def _document_calls() -> list[str]:
-    calls = []
+    # TM-193: a reset runs the migrations before this seed, so the tenant gets its default
+    # expense categories here (the migration's backfill only reaches tenants that already exist).
+    calls = [f"select app.seed_expense_categories('{t.tenant_id()}');"]
     for function, device, doc in pos_documents():
         text = json.dumps(doc, ensure_ascii=False, sort_keys=True).replace("'", "''")
         calls.append(f"select {function}('{device}', '{text}'::jsonb);")
@@ -360,6 +362,8 @@ def _after() -> Tables:
             "created_by": str(e.created_by) if e.created_by else None,
         }
         for e in d.EXPENSES
+        # a cash out's expense is made by the trigger when the movement is pushed (TM-193)
+        if e.cash_movement_id is None
     ]
     out["recurring_expense"] = [
         {
