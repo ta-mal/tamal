@@ -1785,6 +1785,19 @@
             "title": "Paired By",
             "type": "string"
           },
+          "pairing_code_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`PairingCode.id` of the QR this device was last paired with, so the manager's phone knows which tablet its QR made. Null for a device paired before v0.31.0.",
+            "title": "Pairing Code Id"
+          },
           "platform": {
             "$ref": "#/components/schemas/DevicePlatform"
           },
@@ -7017,6 +7030,12 @@
             "title": "Expires At",
             "type": "string"
           },
+          "id": {
+            "description": "Names this QR (not the token: it pairs no one). The device paired with it has it as `Device.pairing_code_id`.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
           "location_id": {
             "format": "uuid",
             "title": "Location Id",
@@ -7032,6 +7051,7 @@
           }
         },
         "required": [
+          "id",
           "code",
           "qr_text",
           "location_id",
@@ -7954,7 +7974,7 @@
             "type": "boolean"
           },
           "permissions": {
-            "description": "What this person may do on the device, where they are in by PIN: since v0.31 (#648) the same list a PIN session of their role holds (`pin_session_permissions`), never the account's, so an offline tablet holds no `costing.read`, `purchasing.read` or finance permission either. The POS permissions are all there.",
+            "description": "What this person may do on the device, where they are in by PIN: since v0.32 (#648) the same list a PIN session of their role holds (`pin_session_permissions`), never the account's, so an offline tablet holds no `costing.read`, `purchasing.read` or finance permission either. The POS permissions are all there.",
             "items": {
               "$ref": "#/components/schemas/Permission"
             },
@@ -13783,7 +13803,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.31.0"
+    "version": "0.32.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -14566,6 +14586,18 @@
                 }
               ],
               "title": "Location Id"
+            }
+          },
+          {
+            "description": "`true`: leave out un-paired devices (`revoked_at` set) (#653).",
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "`true`: leave out un-paired devices (`revoked_at` set) (#653).",
+              "title": "Active",
+              "type": "boolean"
             }
           },
           {

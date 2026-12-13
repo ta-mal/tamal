@@ -1,10 +1,11 @@
-# 03 - Tamal API contract (v0.31)
+# 03 - Tamal API contract (v0.32)
 
-Date: 2026-12-02. Status: **proposed, v0.31.0** (`API_VERSION` 0.31.0; v0.31.0, 2026-12-13, #648,
+Date: 2026-12-02. Status: **proposed, v0.32.0** (`API_VERSION` 0.32.0; v0.32.0, 2026-12-13, #648,
 proposed: `purchasing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no
 purchase, supplier or purchase price (`403`, the mock too), and a snapshot's
 `PosStaff.permissions` is what a PIN session of the person's role holds
-(`pin_session_permissions`), not the account's list, section 5.7; v0.30.5, 2026-12-13, #655,
+(`pin_session_permissions`), not the account's list, section 5.7; v0.31.0, 2026-12-13, #653, proposed: `PairingCode.id`,
+`Device.pairing_code_id` and `GET /v1/devices?active=true`, section 5.8; v0.30.5, 2026-12-13, #655,
 text only, proposed: a table merge's void is no move when the server refuses the other order only
 as it writes it (the push is written again without it), nor when the same push voids the copy,
 section 5.1 rule 2b; the database's proof columns take the one spelling of section 5.7 too;
@@ -1675,7 +1676,7 @@ is no token and nothing to call: everything the POS does works without one.
 What a PIN session may call is its role's permissions **minus**
 `PIN_SESSION_EXCLUDED_PERMISSIONS`: `staff.manage`, `devices.manage`, `settings.manage`,
 `finance.read`, `finance.write`, since v0.15 `sales.review`, since v0.30 (#643, proposed)
-`costing.read` and, since v0.31 (#648, proposed), `purchasing.read`. A PIN is typed where others
+`costing.read` and, since v0.32 (#648, proposed), `purchasing.read`. A PIN is typed where others
 can watch, so it does not open what changes who can do what (people, PINs, devices, settings)
 nor the money of the business, what each dish costs and earns and what each ingredient was
 bought for included: a PIN session's token lasts minutes on a shared tablet.
@@ -1684,7 +1685,7 @@ mock too); a read that only blanks its cost fields without `costing.read` (an in
 `current_cost`, stock `unit_cost` and `value`, a modifier option's `ingredient_effects`) answers
 it with them null or empty.
 Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
-"pin"`, the device, the device's location alone, and that shorter list. Since v0.31 (#648,
+"pin"`, the device, the device's location alone, and that shorter list. Since v0.32 (#648,
 proposed) a snapshot's `PosStaff.permissions` is that same list for the person's role
 (`pin_session_permissions`): on the tablet everyone is in by PIN, so an offline tablet holds no
 `costing.read`, `purchasing.read` or finance permission for a manager either. Every POS
@@ -1868,6 +1869,14 @@ answers, and so do the PIN session tokens that were given through it. The device
 syncing and keeps what it has not sent. Paired again with a new code under the same device
 id, it pushes it (the real server flags that work `identity_unverified`, section 5.7). The
 device stays in `GET /v1/devices` with `revoked_at` until then.
+
+**Which QR made which tablet** (v0.31.0, #653, proposed). `PairingCode.id` names the QR, and
+`Device.pairing_code_id` is the id of the QR the device was last paired with (a new pairing of an
+un-paired device replaces it; null for a device paired before v0.31.0). The manager's phone
+matches its QR on screen to the tablet that appeared by this id, never by name and place. The id
+is not the token: it pairs no one, and only people with `devices.manage` read it. **Active only:**
+`GET /v1/devices?active=true` leaves out un-paired devices (`revoked_at` set); the default
+(`false`) is as before. Paging is over the devices it returns.
 
 **Renaming** (v0.25.0, #325, proposed). `PATCH /v1/devices/{id}` with `{"name": ...}` (with
 `devices.manage`) changes the name `GET /v1/devices` shows, and answers the `Device`. A blank

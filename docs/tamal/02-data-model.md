@@ -408,13 +408,13 @@ a person who came in by PIN call the back office. When the backend reads for the
 "account"`. `app.has_permission` gives the eight permissions of
 `PIN_SESSION_EXCLUDED_PERMISSIONS` (`staff.manage`, `devices.manage`, `settings.manage`,
 `finance.read`, `finance.write`, since contract v0.15 `sales.review`, since v0.30 `costing.read`,
-#643, and since v0.31 `purchasing.read`, #648, both proposed) only when the claim says `account`:
+#643, and since v0.32 `purchasing.read`, #648, both proposed) only when the claim says `account`:
 a PIN session, a claim that does not say, and any other value do not hold them, whatever the
 role. So no PIN session reads `pos_device`, nor will one read the finance tables that use
 `require_permission`, nor any `costing.read` table (prices, recipes, dish costs, the stock ledger,
 waste and batch costs: their cost columns come back null), migration
 `20261214190000_pin_session_no_costing.sql`, nor any `purchasing.read` table (suppliers, aliases,
-purchases and their lines with unit prices), migration `20261214220000_pin_session_no_purchasing.sql`.
+purchases and their lines with unit prices), migration `20261214230000_pin_session_no_purchasing.sql`.
 A read RPC that refuses it says `a PIN session may not read this (needs …, which takes an
 account)` when the role holds what is missing, not `role owner may not read this` (#648). A test
 holds the list equal to the contract's. Still behind permissions a PIN session keeps, with no real

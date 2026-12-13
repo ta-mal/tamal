@@ -33,7 +33,7 @@ shows. The API checks every call again: the shell only hides what a person canno
 |---|---|
 | Account: owner, admin | Mesas, Caja, Reportes, Inventario, Compras, Costos, Finanzas, Alertas, Menú, Personal, Dispositivos, Ajustes |
 | Account: manager | the same without Finanzas and Ajustes |
-| PIN: manager | Mesas, Caja, Reportes, Inventario, Alertas (a PIN session holds no admin, finance, cost or purchasing permission; purchases since contract v0.31, #648) |
+| PIN: manager | Mesas, Caja, Reportes, Inventario, Alertas (a PIN session holds no admin, finance, cost or purchasing permission; purchases since contract v0.32, #648) |
 | PIN: cashier | Mesas, Caja |
 | PIN: waiter | Mesas |
 | PIN: kitchen | Inventario |

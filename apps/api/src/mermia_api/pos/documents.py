@@ -281,7 +281,7 @@ class Reader:
                     display_name=r[1],
                     role=role,
                     # #648 (proposed): a person on the tablet is in by PIN, so the tablet gets
-                    # what a PIN session holds (contract v0.31), never the account's list
+                    # what a PIN session holds (contract v0.32), never the account's list
                     permissions=pin_session_permissions(role),
                     is_active=r[3],
                     pin=self._verifier(r[0], r[4], r[5], r[6], r[7]),

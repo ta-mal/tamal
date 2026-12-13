@@ -1,4 +1,4 @@
--- TM-648 (#648, proposed): a PIN session never reads purchase prices either (contract v0.31).
+-- TM-648 (#648, proposed): a PIN session never reads purchase prices either (contract v0.32).
 --
 -- Purchase lines carry what each ingredient was bought for and its price change in percent. A
 -- PIN session's token lasts 10 minutes on a shared tablet, as with dish costs (#643), so
