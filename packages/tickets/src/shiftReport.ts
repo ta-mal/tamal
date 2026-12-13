@@ -1,6 +1,6 @@
-import type { CashMovement, ShiftReport } from '@tamal/api-client';
+import type { AfterClose, CashMovement, ShiftClose, ShiftReport } from '@tamal/api-client';
 import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
-import { reasonLabel, staffName, type TicketContext } from './context';
+import { reasonLabel, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
 import { paper } from './strings';
 
@@ -18,7 +18,11 @@ export interface ShiftReportInput {
   context: TicketContext;
 }
 
-function movementBlocks(movement: CashMovement, context: TicketContext): TicketBlock[] {
+function movementBlocks(
+  movement: CashMovement,
+  context: TicketContext,
+  staffNames: ShiftReport['staff_names'],
+): TicketBlock[] {
   const zone = context.location.timezone;
   const label = [
     formatClock(movement.created_at, zone),
@@ -30,14 +34,81 @@ function movementBlocks(movement: CashMovement, context: TicketContext): TicketB
   const blocks: TicketBlock[] = [row(label, formatCentavos(movement.amount))];
   const note = movement.note?.trim();
   if (note !== undefined && note !== '') blocks.push(text(`   ${paper.shift.note(note)}`));
-  const by = staffName(context, movement.created_by);
-  if (by !== null) blocks.push(text(`   ${paper.shift.by(by)}`));
+  // The report names its own people: a device's list may lack someone who left.
+  const by = staffNames[movement.created_by];
+  if (by !== undefined) blocks.push(text(`   ${paper.shift.by(by)}`));
+  return blocks;
+}
+
+/**
+ * The close whose count and note are printed: the one the "counted cash" stands on, chosen
+ * by the shift's state and not by amount alone (a recount can have the same amount as the
+ * kept close). A manager's resolution: the close with the resolved amount, the kept one
+ * first. Held (`sync_conflict`): the kept close. Otherwise the standing recount, else the
+ * close. None when no close has the amount (a manager entered it): no stale list.
+ */
+function standingClose(report: ShiftReport): ShiftClose | undefined {
+  const { shift } = report;
+  const has = (close: ShiftClose | null | undefined): close is ShiftClose =>
+    close !== undefined && close !== null && close.counted_cash === report.counted_cash;
+  let candidates: (ShiftClose | null | undefined)[];
+  if (shift.resolution !== undefined && shift.resolution !== null) {
+    candidates = [shift.close, shift.recount?.close, ...(shift.received ?? []).map((r) => r.close)];
+  } else if (shift.flags?.includes('sync_conflict')) {
+    candidates = [shift.close];
+  } else {
+    candidates = [shift.recount?.close, shift.close];
+  }
+  return candidates.find(has);
+}
+
+function afterCloseRow(entry: AfterClose, shiftId: string, context: TicketContext): TicketBlock[] {
+  const label = [
+    formatClock(entry.at, context.location.timezone),
+    paper.shift.afterCloseKind[entry.kind],
+    entry.folio,
+  ].join(' ');
+  const blocks: TicketBlock[] = [
+    row(label, entry.amount === undefined ? '' : formatCentavos(entry.amount)),
+  ];
+  if (entry.kind === 'paid' && entry.drawer_shift_id !== undefined) {
+    const words =
+      entry.drawer_shift_id === null
+        ? paper.shift.drawerNone
+        : entry.drawer_shift_id === shiftId
+          ? paper.shift.drawerHere
+          : paper.shift.drawerElsewhere;
+    blocks.push(text(`   ${words}`));
+  }
+  return blocks;
+}
+
+function afterCloseBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
+  const listed = report.after_close ?? [];
+  const omitted = report.after_close_omitted ?? 0;
+  if (listed.length === 0 && omitted === 0) return [];
+  const blocks: TicketBlock[] = [rule(), text(paper.shift.afterClose, { bold: true })];
+  for (const entry of listed) blocks.push(...afterCloseRow(entry, report.shift.id, context));
+  if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
+  return blocks;
+}
+
+function strayBlocks(report: ShiftReport): TicketBlock[] {
+  const listed = report.stray_payments ?? [];
+  const omitted = report.stray_payments_omitted ?? 0;
+  if (listed.length === 0 && omitted === 0) return [];
+  const blocks: TicketBlock[] = [rule(), text(paper.shift.strays, { bold: true })];
+  for (const stray of listed) {
+    blocks.push(
+      row(`${stray.folio} ${paper.bill.method[stray.method]}`, formatCentavos(stray.amount)),
+    );
+    if (stray.tip > 0) blocks.push(row(`   ${paper.shift.strayTip}`, formatCentavos(stray.tip)));
+  }
+  if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
   return blocks;
 }
 
 export function shiftReportTicket(input: ShiftReportInput): Ticket {
-  // TODO: #673 print paid_not_in_sales, sales_paid_elsewhere, after_close, stray_payments and
-  // `staff_names` so the report ties to the expected cash.
   const { report, context } = input;
   const { shift } = report;
   const zone = context.location.timezone;
@@ -84,9 +155,17 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
       blocks.push(row(`   ${paper.shift.methodTips}`, formatCentavos(method.tips)));
   }
 
+  // What ties net sales to the money above (contract 03 section 5.5 rule 4): printed as the
+  // report carries them, only when there is something to tie.
+  if (report.paid_not_in_sales !== undefined && report.paid_not_in_sales > 0)
+    blocks.push(row(paper.shift.paidNotInSales, formatCentavos(report.paid_not_in_sales)));
+  if (report.sales_paid_elsewhere !== undefined && report.sales_paid_elsewhere > 0)
+    blocks.push(row(paper.shift.salesPaidElsewhere, formatCentavos(report.sales_paid_elsewhere)));
+
   blocks.push(rule(), text(paper.shift.movements, { bold: true }));
   if (report.cash_movements.length === 0) blocks.push(text(paper.shift.noMovements));
-  for (const movement of report.cash_movements) blocks.push(...movementBlocks(movement, context));
+  for (const movement of report.cash_movements)
+    blocks.push(...movementBlocks(movement, context, report.staff_names));
 
   blocks.push(
     rule(),
@@ -104,15 +183,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     blocks.push(row(label, formatCentavos(difference), { bold: true, size: 'tall' }));
   }
 
-  // The count printed is the one the "counted cash" above stands on: the standing recount's
-  // close or the first close, whichever has that amount. When a manager's resolution set the
-  // amount, no close has it, and no stale list is printed under it.
-  const standing = [shift.recount?.close, shift.close].find(
-    (candidate) =>
-      candidate !== undefined &&
-      candidate !== null &&
-      candidate.counted_cash === report.counted_cash,
-  );
+  const standing = standingClose(report);
   const counted = standing?.counted ?? [];
   if (counted.length > 0) {
     blocks.push(rule(), text(paper.shift.count, { bold: true }));
@@ -122,6 +193,9 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   }
   const note = standing?.note?.trim();
   if (note !== undefined && note !== '') blocks.push(text(paper.shift.note(note)));
+
+  blocks.push(...afterCloseBlocks(report, context));
+  blocks.push(...strayBlocks(report));
 
   blocks.push(
     rule(),

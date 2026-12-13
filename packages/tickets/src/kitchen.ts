@@ -46,8 +46,10 @@ function isAddition(input: KitchenTicketInput): boolean {
 }
 
 function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean): TicketBlock[] {
-  // TODO: #673 print `line.short_name` (the contract's short name, sold with the line).
-  const name = input.shortNames?.[line.menu_item_id] ?? line.name;
+  // The short name sold with the line (contract 03 section 5.6), else the menu's map, else the name.
+  const sold = line.short_name?.trim();
+  const name =
+    sold !== undefined && sold !== '' ? sold : (input.shortNames?.[line.menu_item_id] ?? line.name);
   // A hanging indent: a long name wraps under the name, not under the quantity.
   const qty = `${formatQty(line.qty)} x `;
   const blocks: TicketBlock[] = [
