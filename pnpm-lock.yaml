@@ -85,6 +85,8 @@ importers:
         specifier: 8.50.0
         version: 8.50.0(@tanstack/react-query@5.108.4(@types/react@19.3.3)(react@19.3.1))(prettier@3.10.1)(zod@4.6.7)
 
+  packages/escpos: {}
+
   packages/money:
     dependencies:
       '@tamal/api-client':
@@ -94,6 +96,18 @@ importers:
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
+
+  packages/tickets:
+    dependencies:
+      '@tamal/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@tamal/escpos':
+        specifier: workspace:*
+        version: link:../escpos
+      '@tamal/money':
+        specifier: workspace:*
+        version: link:../money
 
 packages:
 
