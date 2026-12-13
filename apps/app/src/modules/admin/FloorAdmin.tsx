@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { type Area, isApiError, type Table } from '@tamal/api-client';
+import { useEffect, useId, useRef, useState } from 'react';
+import { type Area, newIdempotencyKey, type Table } from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
 import type { AdminContextValue } from './AdminContext';
@@ -24,6 +24,7 @@ import {
   RowActions,
   useFocusReturn,
   useRunner,
+  useServerData,
 } from './kit';
 
 const F = S.admin.floor;
@@ -47,12 +48,14 @@ function AreaForm({
   initial: string;
   button: string;
   focus?: boolean;
-  onSubmit: (name: string) => Promise<string | null>;
+  /** `key` is for a create: the same until the text changes, so a retry is the same request. */
+  onSubmit: (name: string, key: string) => Promise<string | null>;
   onCancel?: () => void;
   busy: boolean;
 }) {
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  const key = useRef(newIdempotencyKey());
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -65,14 +68,18 @@ function AreaForm({
       return;
     }
     setError(null);
-    const problem = await onSubmit(checked.value);
+    const problem = await onSubmit(checked.value, key.current);
     if (problem !== null) setError(problem);
-    else if (initial === '') setText('');
+    else if (initial === '') {
+      setText('');
+      key.current = newIdempotencyKey();
+    }
   }
   return (
     <EscForm
       label={formLabel}
       className="admin-form"
+      busy={busy}
       onSubmit={() => void submit()}
       {...(onCancel === undefined ? {} : { onCancel })}
     >
@@ -88,6 +95,7 @@ function AreaForm({
           onChange={(e) => {
             setText(e.target.value);
             setError(null);
+            key.current = newIdempotencyKey();
           }}
         />
         {error !== null && (
@@ -127,13 +135,15 @@ function TableForm({
   focus?: boolean;
   /** Is this label already a table of the place? */
   taken: (label: string) => boolean;
-  onSubmit: (label: string, seats: number | null) => Promise<string | null>;
+  /** `key` is for a create: the same until a field changes, so a retry is the same request. */
+  onSubmit: (label: string, seats: number | null, key: string) => Promise<string | null>;
   onCancel?: () => void;
   busy: boolean;
 }) {
   const [label, setLabel] = useState(initial.label);
   const [seats, setSeats] = useState(initial.seats);
   const [error, setError] = useState<{ field: 'label' | 'seats'; text: string } | null>(null);
+  const key = useRef(newIdempotencyKey());
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -155,11 +165,12 @@ function TableForm({
       return;
     }
     setError(null);
-    const problem = await onSubmit(checked.value, count.value);
+    const problem = await onSubmit(checked.value, count.value, key.current);
     if (problem !== null) setError({ field: 'label', text: problem });
     else if (initial.label === '') {
       setLabel('');
       setSeats('');
+      key.current = newIdempotencyKey();
     }
   }
   const bad = (field: 'label' | 'seats') => error?.field === field;
@@ -167,6 +178,7 @@ function TableForm({
     <EscForm
       label={formLabel}
       className="admin-form"
+      busy={busy}
       onSubmit={() => void submit()}
       {...(onCancel === undefined ? {} : { onCancel })}
     >
@@ -181,6 +193,7 @@ function TableForm({
           onChange={(e) => {
             setLabel(e.target.value);
             setError(null);
+            key.current = newIdempotencyKey();
           }}
         />
       </div>
@@ -195,6 +208,7 @@ function TableForm({
           onChange={(e) => {
             setSeats(e.target.value);
             setError(null);
+            key.current = newIdempotencyKey();
           }}
         />
       </div>
@@ -225,40 +239,30 @@ function TableForm({
 export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   const { api, locations, onExpired } = admin;
   const [place, setPlace] = useState(locations[0]?.id ?? '');
-  const [data, setData] = useState<Data | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const [note, setNote] = useState<Note | null>(null);
   /** What is open: a rename or edit form (`a:<id>`, `t:<id>`), and a question (same keys). */
   const [editing, setEditing] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const reload = useCallback(() => {
-    setAttempt((n) => n + 1);
-  }, []);
+  const {
+    data,
+    failed,
+    reload,
+    change: changeData,
+  } = useServerData<Data>(
+    async () => {
+      const [areas, tables] = await Promise.all([
+        api.listAll('listAreas'),
+        api.listAll('listTables'),
+      ]);
+      return { areas, tables };
+    },
+    api,
+    onExpired,
+    F.loadError,
+  );
   const { busy, run } = useRunner(onExpired, reload);
   const focusBack = useFocusReturn(editing ?? asking, root);
-
-  useEffect(() => {
-    const live = { on: true };
-    setFailed(null);
-    void (async () => {
-      try {
-        const [areas, tables] = await Promise.all([
-          api.listAll('listAreas'),
-          api.listAll('listTables'),
-        ]);
-        if (live.on) setData({ areas, tables });
-      } catch (error) {
-        if (!live.on) return;
-        if (isApiError(error) && error.status === 401) onExpired();
-        else setFailed(isApiError(error) && !error.unreachable ? error.messageEs : F.loadError);
-      }
-    })();
-    return () => {
-      live.on = false;
-    };
-  }, [api, attempt, onExpired]);
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 
@@ -271,9 +275,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   );
   const tablesOf = (areaId: string) => orderedTables(tables.filter((t) => t.area_id === areaId));
 
-  const change = (f: (d: Data) => Data) => {
-    setData((d) => (d === null ? d : f(d)));
-  };
+  const change = changeData;
   const say = (text: string) => {
     setNote({ text, tone: 'ok' });
   };
@@ -293,10 +295,11 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
     setAsking(null);
   };
 
-  const addArea = (name: string) =>
+  const addArea = (name: string, key: string) =>
     submit(async () => {
       const made = await api.call('createArea', {
         body: { location_id: place, name, sort_order: nextSortOrder(areas) },
+        idempotencyKey: key,
       });
       change((d) => ({ ...d, areas: replaceRow(d.areas, made) }));
       say(F.areaAdded(made.name));
@@ -346,7 +349,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
       close();
     });
 
-  const addTable = (area: Area, label: string, seats: number | null) =>
+  const addTable = (area: Area, label: string, seats: number | null, key: string) =>
     submit(async () => {
       const made = await api.call('createTable', {
         body: {
@@ -355,6 +358,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
           sort_order: nextSortOrder(tablesOf(area.id)),
           ...(seats === null ? {} : { seats }),
         },
+        idempotencyKey: key,
       });
       change((d) => ({ ...d, tables: replaceRow(d.tables, made) }));
       say(F.tableAdded(made.label));
@@ -411,6 +415,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
       <LocationPicker
         locations={locations}
         value={place}
+        disabled={busy}
         onChange={(id) => {
           setPlace(id);
           setNote(null);
@@ -423,7 +428,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
           <p className="notice notice-error" role="alert">
             {failed}
           </p>
-          <button type="button" className="btn btn-outline" onClick={reload}>
+          <button type="button" className="btn btn-outline" disabled={busy} onClick={reload}>
             {S.admin.common.retry}
           </button>
         </div>
@@ -570,7 +575,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                   button={F.addTable}
                   busy={busy}
                   taken={(label) => labelTaken(tables, label)}
-                  onSubmit={(label, seats) => addTable(area, label, seats)}
+                  onSubmit={(label, seats, key) => addTable(area, label, seats, key)}
                 />
               </section>
             );

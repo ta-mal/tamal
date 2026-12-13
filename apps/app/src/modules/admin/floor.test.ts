@@ -1,5 +1,6 @@
 import type { Area, Station, Table } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
+import { S } from '../../strings';
 import {
   checkLabel,
   checkName,
@@ -104,6 +105,50 @@ describe('moving a row up or down', () => {
     const moves = moveInOrder(gaps, 'c', -1);
     const after = gaps.map((r) => ({ ...r, ...moves.find((m) => m.id === r.id) }));
     expect(orderedAreas(after).map((r) => r.id)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('the demo restaurant numbers its tables from 1: a swap writes two rows, not six', () => {
+    const six = ['1', '2', '3', '4', '5', '6'].map((l, i) => table(l, l, i + 1));
+    const moves = moveInOrder(six, '3', 1);
+    expect(moves).toEqual([
+      { id: '3', sort_order: 4 },
+      { id: '4', sort_order: 3 },
+    ]);
+  });
+
+  it('never leaves the screen order wrong, whatever numbers the rows share', () => {
+    // Rows that share a number are told apart by label, so a plain swap of two numbers could
+    // put the moved row on the wrong side of a third row. Every move is applied and read back.
+    const cases: Table[][] = [
+      [table('x', 'X', 0), table('y', 'Y', 0), table('z', 'A', 1)],
+      [table('x', 'B', 0), table('y', 'C', 1), table('z', 'A', 1)],
+      [table('x', 'A', 2), table('y', 'B', 2), table('z', 'C', 2)],
+      [table('x', 'A', 5), table('y', 'B', 7), table('z', 'C', 9), table('w', 'D', 9)],
+    ];
+    for (const rows of cases) {
+      const shown = orderedTables(rows);
+      for (const row of shown) {
+        for (const by of [-1, 1] as const) {
+          const from = shown.findIndex((r) => r.id === row.id);
+          if (from + by < 0 || from + by >= shown.length) continue;
+          const moves = moveInOrder(shown, row.id, by);
+          const after = shown.map((r) => ({ ...r, ...moves.find((m) => m.id === r.id) }));
+          const want = shown.map((r) => r.id);
+          const [moved] = want.splice(from, 1);
+          want.splice(from + by, 0, moved ?? '');
+          expect(orderedTables(after).map((r) => r.id)).toEqual(want);
+        }
+      }
+    }
+  });
+});
+
+describe('words for a table', () => {
+  it('does not say "Mesa" twice when the label already does', () => {
+    expect(S.admin.floor.tableName('5')).toBe('Mesa 5');
+    expect(S.admin.floor.tableName('Mesa 5')).toBe('Mesa 5');
+    expect(S.admin.floor.tableWhat('mesa 5')).toBe('mesa 5');
+    expect(S.admin.floor.tableWhat('T1')).toBe('mesa T1');
   });
 });
 

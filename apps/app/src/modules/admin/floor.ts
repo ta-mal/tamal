@@ -45,9 +45,10 @@ export interface Move {
 
 /**
  * What to send to move `id` one place up (-1) or down (+1) in `shown` (rows already in the
- * order on screen). Every row ends with its own number, its place in the list, so rows that
- * all share the default 0 can be moved too. Only rows whose number changes are listed, the
- * moved one first. Nothing to send at either end of the list or for an unknown row.
+ * order on screen). Neighbours with their own numbers trade them. Otherwise (rows that share
+ * the default 0) every row gets its place in the list as its number, so they can be moved too.
+ * Only rows whose number changes are listed, the moved one first. Nothing to send at either end
+ * of the list or for an unknown row.
  */
 export function moveInOrder(
   shown: readonly { id: string; sort_order?: number | undefined }[],
@@ -57,6 +58,20 @@ export function moveInOrder(
   const from = shown.findIndex((r) => r.id === id);
   const to = from + by;
   if (from < 0 || to < 0 || to >= shown.length) return [];
+  const mine = shown[from];
+  const other = shown[to];
+  if (mine === undefined || other === undefined) return [];
+  const a = mine.sort_order ?? 0;
+  const b = other.sort_order ?? 0;
+  // Two neighbours with their own numbers just trade them: two writes, whatever the list holds.
+  // Not when a third row shares either number: labels tell those apart, so a trade could put
+  // the moved row on the wrong side of it.
+  if (a !== b && shown.filter((r) => [a, b].includes(r.sort_order ?? 0)).length === 2) {
+    return [
+      { id: mine.id, sort_order: b },
+      { id: other.id, sort_order: a },
+    ];
+  }
   const next = [...shown];
   const [moved] = next.splice(from, 1);
   if (moved === undefined) return [];

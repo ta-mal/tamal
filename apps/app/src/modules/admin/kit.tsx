@@ -52,8 +52,9 @@ export function useRunner(onExpired: () => void, reload: () => void) {
           onExpired();
           return null;
         }
-        const stale =
-          isApiError(error) && (error.status === 404 || error.code === 'version_conflict');
+        // 404: gone. 409: changed meanwhile, in use, or a label taken by a table this screen
+        // does not show. Either way the list on screen is out of date.
+        const stale = isApiError(error) && (error.status === 404 || error.status === 409);
         if (options.reload === true || stale) reload();
         return failureText(error);
       } finally {
@@ -63,6 +64,54 @@ export function useRunner(onExpired: () => void, reload: () => void) {
     [onExpired, reload],
   );
   return { busy, run };
+}
+
+/**
+ * What a screen shows, read from the server: `fetchAll` runs at the start and again on
+ * `reload`. A write calls `change` with its answer, so the screen shows what the server last
+ * said without asking again. A list that was on its way while a write finished is older than
+ * that write: it is dropped and asked for again. `key` restarts the read (a new sign-in).
+ */
+export function useServerData<T>(
+  fetchAll: () => Promise<T>,
+  key: unknown,
+  onExpired: () => void,
+  loadError: string,
+) {
+  const [data, setData] = useState<T | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const writes = useRef(0);
+  const fetchRef = useRef(fetchAll);
+  fetchRef.current = fetchAll;
+  useEffect(() => {
+    const live = { on: true };
+    const started = writes.current;
+    setFailed(null);
+    void (async () => {
+      try {
+        const next = await fetchRef.current();
+        if (!live.on) return;
+        if (writes.current !== started) setAttempt((n) => n + 1);
+        else setData(next);
+      } catch (error) {
+        if (!live.on) return;
+        if (isApiError(error) && error.status === 401) onExpired();
+        else setFailed(isApiError(error) && !error.unreachable ? error.messageEs : loadError);
+      }
+    })();
+    return () => {
+      live.on = false;
+    };
+  }, [attempt, key, onExpired, loadError]);
+  const reload = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
+  const change = useCallback((f: (d: T) => T) => {
+    writes.current += 1;
+    setData((d) => (d === null ? d : f(d)));
+  }, []);
+  return { data, failed, reload, change };
 }
 
 /**
@@ -101,13 +150,16 @@ export function Notes({ note }: { note: Note | null }) {
   );
 }
 
+/** Which location the screen is for. Fixed while a write is on its way. */
 export function LocationPicker({
   locations,
   value,
+  disabled,
   onChange,
 }: {
   locations: readonly LocationRef[];
   value: string;
+  disabled: boolean;
   onChange: (id: string) => void;
 }) {
   const id = useId();
@@ -118,6 +170,7 @@ export function LocationPicker({
       <select
         id={id}
         value={value}
+        disabled={disabled}
         onChange={(e) => {
           onChange(e.target.value);
         }}
@@ -211,25 +264,52 @@ export function RowActions({
   onArchive: () => void;
 }) {
   const c = S.admin.common;
+  const up = useRef<HTMLButtonElement>(null);
+  const down = useRef<HTMLButtonElement>(null);
+  const pressed = useRef<'up' | 'down' | null>(null);
+  // The arrows stay in the page while a move runs (aria-disabled, not disabled), so a keyboard
+  // user can press one again. When the row reaches an end, the arrow just pressed goes dead:
+  // focus moves to the other one instead of falling out of the row.
+  useEffect(() => {
+    const now = document.activeElement;
+    const lost = now === null || now === document.body || (now as HTMLButtonElement).disabled;
+    if (lost) {
+      if (pressed.current === 'up' && canUp === false) down.current?.focus();
+      if (pressed.current === 'down' && canDown === false) up.current?.focus();
+    }
+    pressed.current = null;
+  }, [canUp, canDown]);
   return (
     <div className="admin-actions">
       {onUp !== undefined && onDown !== undefined && (
         <>
           <button
             type="button"
+            ref={up}
             className="btn btn-outline btn-icon"
             aria-label={c.up(what)}
-            disabled={disabled || canUp === false}
-            onClick={onUp}
+            aria-disabled={disabled}
+            disabled={canUp === false}
+            onClick={() => {
+              if (disabled) return;
+              pressed.current = 'up';
+              onUp();
+            }}
           >
             <span aria-hidden="true">↑</span>
           </button>
           <button
             type="button"
+            ref={down}
             className="btn btn-outline btn-icon"
             aria-label={c.down(what)}
-            disabled={disabled || canDown === false}
-            onClick={onDown}
+            aria-disabled={disabled}
+            disabled={canDown === false}
+            onClick={() => {
+              if (disabled) return;
+              pressed.current = 'down';
+              onDown();
+            }}
           >
             <span aria-hidden="true">↓</span>
           </button>
@@ -259,16 +339,18 @@ export function RowActions({
   );
 }
 
-/** A form that closes with Escape. */
+/** A form that closes with Escape, except while its save is on its way. */
 export function EscForm({
   onSubmit,
   onCancel,
+  busy,
   className,
   label,
   children,
 }: {
   onSubmit: () => void;
   onCancel?: () => void;
+  busy: boolean;
   className?: string;
   label: string;
   children: ReactNode;
@@ -283,7 +365,7 @@ export function EscForm({
         onSubmit();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && onCancel !== undefined) onCancel();
+        if (e.key === 'Escape' && onCancel !== undefined && !busy) onCancel();
       }}
     >
       {children}

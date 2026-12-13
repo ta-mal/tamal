@@ -41,7 +41,7 @@ test.describe('areas and tables (#159)', () => {
     await expect(name).toHaveValue('Salón');
     await name.fill('   ');
     await salon.getByRole('button', { name: 'Guardar' }).click();
-    await expect(salon.getByText('Escribe un nombre de hasta 120 letras.')).toBeVisible();
+    await expect(salon.getByText('Escribe un nombre de hasta 120 caracteres.')).toBeVisible();
 
     const sent = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/areas/'));
     await name.fill('Salón principal');
@@ -106,7 +106,10 @@ test.describe('areas and tables (#159)', () => {
     const form = terraza.getByRole('form', { name: 'Editar mesa T2' });
     await form.getByLabel('Número o nombre de la mesa').fill('T2 bis');
     await form.getByLabel('Lugares (opcional)').fill('');
+    const sent = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/tables/'));
     await form.getByRole('button', { name: 'Guardar' }).click();
+    // Emptying the seats sends a null, which clears them on the server.
+    expect((await sent).postDataJSON()).toMatchObject({ label: 'T2 bis', seats: null });
     await expect(page.getByText('Mesa “T2 bis” guardada.')).toBeVisible();
     await expect(terraza.getByRole('listitem').nth(1)).toContainText('Mesa T2 bis');
     await expect(terraza.getByRole('listitem').nth(1)).not.toContainText('lugares');
@@ -142,8 +145,8 @@ test.describe('areas and tables (#159)', () => {
     await page.getByRole('button', { name: 'Bajar Salón' }).click();
     await expect(page.getByText('Área “Salón” movida.')).toBeVisible();
     expect(await areaNames(page)).toEqual(['Terraza', 'Salón']);
-    // Salón keeps its number (1); only Terraza (2) needs a new one, so one write.
-    expect(sent.map((s) => s.body.sort_order)).toEqual([0]);
+    // The two neighbours trade their numbers (1 and 2): two writes, nothing else touched.
+    expect(sent.map((s) => s.body.sort_order).sort()).toEqual([1, 2]);
     // The ends have nothing further to move to.
     await expect(page.getByRole('button', { name: 'Subir Terraza' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Bajar Salón' })).toBeDisabled();
@@ -173,6 +176,179 @@ test.describe('areas and tables (#159)', () => {
         .filter({ hasText: 'Esta área tiene mesas activas. Archiva primero sus mesas.' }),
     ).toBeVisible();
     expect(await areaNames(page)).toEqual(['Salón', 'Terraza']);
+  });
+
+  test('a create that never got an answer is retried as the same request', async ({ page }) => {
+    const keys: (string | undefined)[] = [];
+    let first = true;
+    await page.route('**/v1/floor/areas', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      keys.push(route.request().headers()['idempotency-key']);
+      if (first) {
+        first = false;
+        return route.abort('connectionreset');
+      }
+      return route.fallback();
+    });
+    await page.getByLabel('Nombre del área').fill('Patio');
+    await page.getByRole('button', { name: 'Agregar área' }).click();
+    await expect(
+      page.getByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Agregar área' }).click();
+    await expect(page.getByText('Área “Patio” agregada.')).toBeVisible();
+    // The server stores one area for one key, so a retry never makes a second "Patio".
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  test('a refusal because the list was out of date shows the list again', async ({ page }) => {
+    let reads = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'GET' && r.url().includes('/v1/floor/tables')) reads += 1;
+    });
+    await page.route('**/v1/floor/tables/*', async (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      await route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'conflict',
+            message: 'The table is in use.',
+            message_es: 'Esta mesa tiene una cuenta abierta. Ciérrala o cancélala primero.',
+            details: [],
+          },
+        }),
+      });
+    });
+    const before = reads;
+    await area(page, 'Terraza').getByRole('button', { name: 'Archivar mesa T3' }).click();
+    await area(page, 'Terraza').getByRole('button', { name: 'Sí, archivar' }).click();
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Esta mesa tiene una cuenta abierta.' }),
+    ).toBeVisible();
+    await expect.poll(() => reads).toBeGreaterThan(before);
+  });
+
+  test('renaming an area someone else changed says so and shows the list again', async ({
+    page,
+  }) => {
+    let reads = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'GET' && r.url().includes('/v1/floor/areas')) reads += 1;
+    });
+    await page.route('**/v1/floor/areas/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'version_conflict',
+            message: 'The area is at version 4.',
+            message_es: 'Esta área cambió desde que la viste. Revísala otra vez.',
+            details: [],
+          },
+        }),
+      });
+    });
+    const before = reads;
+    const salon = area(page, 'Salón');
+    await salon.getByRole('button', { name: 'Editar Salón' }).click();
+    await salon.getByLabel('Nombre del área').fill('Salón nuevo');
+    await salon.getByRole('button', { name: 'Guardar' }).click();
+    await expect(
+      salon.getByText('Esta área cambió desde que la viste. Revísala otra vez.'),
+    ).toBeVisible();
+    await expect.poll(() => reads).toBeGreaterThan(before);
+  });
+
+  test('a move that fails halfway shows the problem and reads the list again', async ({ page }) => {
+    let reads = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'GET' && r.url().includes('/v1/floor/tables')) reads += 1;
+    });
+    let writes = 0;
+    await page.route('**/v1/floor/tables/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      writes += 1;
+      if (writes === 1) return route.fallback();
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'internal_error',
+            message: 'boom',
+            message_es: 'No pudimos guardar el cambio. Intenta de nuevo.',
+            details: [],
+          },
+        }),
+      });
+    });
+    const before = reads;
+    await area(page, 'Salón').getByRole('button', { name: 'Bajar mesa 3' }).click();
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'No pudimos guardar el cambio.' }),
+    ).toBeVisible();
+    expect(writes).toBe(2);
+    await expect.poll(() => reads).toBeGreaterThan(before);
+  });
+
+  test('an ended sign-in in the middle of a write goes back to the sign-in', async ({ page }) => {
+    await page.route('**/v1/floor/areas/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'unauthenticated',
+            message: 'expired',
+            message_es: 'Tu sesión terminó.',
+            details: [],
+          },
+        }),
+      });
+    });
+    const salon = area(page, 'Salón');
+    await salon.getByRole('button', { name: 'Editar Salón' }).click();
+    await salon.getByLabel('Nombre del área').fill('Otro nombre');
+    await salon.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible();
+    await expect(page.getByText('Salón', { exact: true })).toHaveCount(0);
+  });
+
+  test('Escape does not close a form while it is saving', async ({ page }) => {
+    await page.route('**/v1/floor/areas/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await new Promise((done) => setTimeout(done, 700));
+      return route.fallback();
+    });
+    const salon = area(page, 'Salón');
+    await salon.getByRole('button', { name: 'Editar Salón' }).click();
+    await salon.getByLabel('Nombre del área').fill('Salón dos');
+    await salon.getByRole('button', { name: 'Guardar' }).click();
+    await page.keyboard.press('Escape');
+    await expect(salon.getByLabel('Nombre del área')).toBeVisible();
+    await expect(page.getByText('Área “Salón dos” guardada.')).toBeVisible();
+  });
+
+  test('a keyboard user can keep moving a row: focus follows it, also to the other arrow', async ({
+    page,
+  }) => {
+    const down = page.getByRole('button', { name: 'Bajar Salón' });
+    await down.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Área “Salón” movida.')).toBeVisible();
+    expect(await areaNames(page)).toEqual(['Terraza', 'Salón']);
+    // Salón is last now: the arrow just pressed has nowhere to go, so focus moves to the other.
+    await expect(page.getByRole('button', { name: 'Subir Salón' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => areaNames(page)).toEqual(['Salón', 'Terraza']);
+    await expect(page.getByRole('button', { name: 'Bajar Salón' })).toBeFocused();
   });
 
   test('has no accessibility violations', async ({ page }) => {

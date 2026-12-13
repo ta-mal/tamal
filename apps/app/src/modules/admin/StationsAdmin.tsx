@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { isApiError, type Station, type StationKind } from '@tamal/api-client';
+import { useEffect, useId, useRef, useState } from 'react';
+import { newIdempotencyKey, type Station, type StationKind } from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
 import type { AdminContextValue } from './AdminContext';
@@ -13,6 +13,7 @@ import {
   RowActions,
   useFocusReturn,
   useRunner,
+  useServerData,
 } from './kit';
 
 const T = S.admin.stations;
@@ -32,13 +33,15 @@ function StationForm({
   initial: { name: string; kind: StationKind };
   button: string;
   focus?: boolean;
-  onSubmit: (name: string, kind: StationKind) => Promise<string | null>;
+  /** `key` is for a create: the same until a field changes, so a retry is the same request. */
+  onSubmit: (name: string, kind: StationKind, key: string) => Promise<string | null>;
   onCancel?: () => void;
   busy: boolean;
 }) {
   const [name, setName] = useState(initial.name);
   const [kind, setKind] = useState<StationKind>(initial.kind);
   const [error, setError] = useState<string | null>(null);
+  const key = useRef(newIdempotencyKey());
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -51,14 +54,18 @@ function StationForm({
       return;
     }
     setError(null);
-    const problem = await onSubmit(checked.value, kind);
+    const problem = await onSubmit(checked.value, kind, key.current);
     if (problem !== null) setError(problem);
-    else if (initial.name === '') setName('');
+    else if (initial.name === '') {
+      setName('');
+      key.current = newIdempotencyKey();
+    }
   }
   return (
     <EscForm
       label={formLabel}
       className="admin-form"
+      busy={busy}
       onSubmit={() => void submit()}
       {...(onCancel === undefined ? {} : { onCancel })}
     >
@@ -74,6 +81,7 @@ function StationForm({
           onChange={(e) => {
             setName(e.target.value);
             setError(null);
+            key.current = newIdempotencyKey();
           }}
         />
         {error !== null && (
@@ -89,6 +97,7 @@ function StationForm({
           value={kind}
           onChange={(e) => {
             setKind(e.target.value as StationKind);
+            key.current = newIdempotencyKey();
           }}
         >
           {KINDS.map((k) => (
@@ -116,36 +125,18 @@ function StationForm({
 export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
   const { api, locations, onExpired } = admin;
   const [place, setPlace] = useState(locations[0]?.id ?? '');
-  const [stations, setStations] = useState<Station[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const [note, setNote] = useState<Note | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const reload = useCallback(() => {
-    setAttempt((n) => n + 1);
-  }, []);
+  const {
+    data: stations,
+    failed,
+    reload,
+    change,
+  } = useServerData<Station[]>(() => api.listAll('listStations'), api, onExpired, T.loadError);
   const { busy, run } = useRunner(onExpired, reload);
   const focusBack = useFocusReturn(editing ?? asking, root);
-
-  useEffect(() => {
-    const live = { on: true };
-    setFailed(null);
-    void (async () => {
-      try {
-        const rows = await api.listAll('listStations');
-        if (live.on) setStations(rows);
-      } catch (error) {
-        if (!live.on) return;
-        if (isApiError(error) && error.status === 401) onExpired();
-        else setFailed(isApiError(error) && !error.unreachable ? error.messageEs : T.loadError);
-      }
-    })();
-    return () => {
-      live.on = false;
-    };
-  }, [api, attempt, onExpired]);
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 
@@ -159,14 +150,14 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
     setEditing(null);
     setAsking(null);
   };
-  const change = (f: (rows: Station[]) => Station[]) => {
-    setStations((rows) => (rows === null ? rows : f(rows)));
-  };
 
-  const add = async (name: string, kind: StationKind) => {
+  const add = async (name: string, kind: StationKind, key: string) => {
     setNote(null);
     return run(async () => {
-      const made = await api.call('createStation', { body: { location_id: place, name, kind } });
+      const made = await api.call('createStation', {
+        body: { location_id: place, name, kind },
+        idempotencyKey: key,
+      });
       change((rows) => replaceRow(rows, made));
       say(T.added(made.name));
     });
@@ -209,6 +200,7 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
       <LocationPicker
         locations={locations}
         value={place}
+        disabled={busy}
         onChange={(id) => {
           setPlace(id);
           setNote(null);
@@ -221,7 +213,7 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
           <p className="notice notice-error" role="alert">
             {failed}
           </p>
-          <button type="button" className="btn btn-outline" onClick={reload}>
+          <button type="button" className="btn btn-outline" disabled={busy} onClick={reload}>
             {S.admin.common.retry}
           </button>
         </div>
