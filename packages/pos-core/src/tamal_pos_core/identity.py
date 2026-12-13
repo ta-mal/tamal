@@ -25,7 +25,15 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from tamal_contracts import pin
-from tamal_contracts.pos import CashMovement, Discount, Order, PinSession, Shift, SyncFlag
+from tamal_contracts.pos import (
+    CashMovement,
+    Discount,
+    LineVoid,
+    Order,
+    PinSession,
+    Shift,
+    SyncFlag,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +61,11 @@ def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iter
         )
 
 
+def void_act(line_id: UUID, void: LineVoid) -> Act:
+    """Voiding a line: its `by`, and the proof of its `authorized_by` for that line then."""
+    return Act(void.by, void.at, void.authorized_by, void.authorization_proof, "void", line_id)
+
+
 def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
     """What the pushed order says people did that the server did not have."""
     acts: list[Act] = []
@@ -66,11 +79,9 @@ def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
         had = had_lines.get(line.id)
         if had is None:
             acts.append(Act(line.created_by, line.created_at))
+        # A void that would replace a held one is asked for in `held_voids` (#620).
         if line.void is not None and (had is None or had.void is None):
-            void = line.void
-            acts.append(
-                Act(void.by, void.at, void.authorized_by, void.authorization_proof, "void", line.id)
-            )
+            acts.append(void_act(line.id, line.void))
         if line.discount is not None and (had is None or had.discount != line.discount):
             acts += _discount(line.discount, "line_discount", line.id)
 

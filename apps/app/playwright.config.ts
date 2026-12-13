@@ -1,0 +1,70 @@
+import path from 'node:path';
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * Browser tests of the tablet and the manager's side, against the mock API.
+ *
+ * - `TAMAL_E2E_BASE_URL` set: test the app already running there (its dev server passes /v1 to
+ *   a mock or a real API). Unset: start the mock on 8600 and the app on 5173 (CI).
+ * - Chromium and Firefox only, muted. WebKit grabs the keyboard focus on macOS even headless.
+ */
+const external = process.env.TAMAL_E2E_BASE_URL;
+const baseURL = external ?? 'http://127.0.0.1:5173';
+export const FAKE_CAMERA = path.resolve(import.meta.dirname, 'e2e/.results/qr.y4m');
+
+export default defineConfig({
+  testDir: 'e2e',
+  outputDir: 'e2e/.results/output',
+  globalSetup: './e2e/global-setup.ts',
+  fullyParallel: true,
+  workers: 4,
+  retries: 0,
+  reporter: process.env.CI ? 'github' : 'line',
+  use: { baseURL, locale: 'es-MX', trace: 'retain-on-failure' },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1180, height: 820 },
+        launchOptions: {
+          args: [
+            '--mute-audio',
+            '--use-fake-ui-for-media-stream',
+            '--use-fake-device-for-media-stream',
+            `--use-file-for-fake-video-capture=${FAKE_CAMERA}`,
+          ],
+        },
+      },
+    },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        viewport: { width: 1180, height: 820 },
+        launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } },
+      },
+    },
+  ],
+  // exactOptionalPropertyTypes: leave the key out, not undefined, when testing a running app.
+  ...(external !== undefined
+    ? {}
+    : {
+        webServer: [
+          {
+            command: 'uv run uvicorn tamal_mock_api.app:app --port 8600',
+            env: { TAMAL_ENV: 'development' },
+            url: 'http://127.0.0.1:8600/v1/health',
+            reuseExistingServer: false,
+            timeout: 120_000,
+          },
+          {
+            command: 'pnpm exec vite --port 5173 --host 127.0.0.1',
+            env: { TAMAL_API_TARGET: 'http://127.0.0.1:8600' },
+            url: 'http://127.0.0.1:5173',
+            reuseExistingServer: false,
+            timeout: 120_000,
+          },
+        ],
+      }),
+});
