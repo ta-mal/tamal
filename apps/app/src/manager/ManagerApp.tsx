@@ -41,9 +41,14 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const [tablets, setTablets] = useState<readonly Device[]>([]);
   /** Goes up when the QR's own tablet has paired: the pairing card closes that spent QR. */
   const [spent, setSpent] = useState(0);
+  /** The QR's tablet paired while another place was open: the pairing block stays mounted until it is seen. */
+  const [unseen, setUnseen] = useState(false);
   const onList = useCallback((now: readonly Device[], added: readonly Device[]) => {
     setTablets(now);
-    if (pairedFor(added, pendingRef.current)) setSpent((n) => n + 1);
+    if (pairedFor(added, pendingRef.current)) {
+      setSpent((n) => n + 1);
+      setUnseen(true);
+    }
   }, []);
   const api = useMemo(() => makeApi({ user: () => account?.token ?? null }), [account]);
 
@@ -57,6 +62,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     setTablets([]);
     setPending(null);
     setSpent(0);
+    setUnseen(false);
     reset();
     setSaved(false);
   }, [reset]);
@@ -130,12 +136,16 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   }
 
   const onDevices = current?.key === 'devices';
+  // Seen once the manager is on Dispositivos (the settings end the block, as before).
+  const seen = onDevices || current?.key === 'settings';
+  if (seen && unseen) setUnseen(false);
   // A QR on screen stays alive (hidden) while the manager looks at another place, so the
   // tablet it is for can still pair; going to the settings ends it, as before.
-  // TODO: #668 keep the "quedó vinculada" notice when the QR's tablet pairs off-screen.
+  // The same when its tablet paired meanwhile: the "quedó vinculada" note and the "Nueva" mark
+  // wait there until the manager is back on Dispositivos (`unseen`).
   const keepDevices =
     onDevices ||
-    (pending !== null &&
+    ((pending !== null || unseen) &&
       current?.key !== 'settings' &&
       destinations.some((d) => d.key === 'devices'));
   const devices = (
