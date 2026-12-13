@@ -250,3 +250,106 @@ def create_stock_adjustment(
         return inv.AdjustmentResult(movements=[_movement(r) for r in made])
 
     return idempotent(s, idempotency_key, "POST /v1/inventory/adjustments", body, create)
+
+
+# Production batches (TM-183) -------------------------------------------------------------------
+# `consumed` is the batch's 'production_out' movements and `unit_cost` its production_batch_cost:
+# row-level security empties both for a caller without `costing.read` (the left join, the
+# subquery), so the kitchen reads the batch with `consumed = []` and a null cost.
+_BATCH = """
+select b.id, b.location_id, b.recipe_id, b.ingredient_id, trim_scale(b.produced_qty)::text,
+  trim_scale(b.expected_qty)::text, trim_scale(c.unit_cost)::text, b.produced_at, b.created_by,
+  b.note,
+  coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'location_id', m.location_id,
+      'ingredient_id', m.ingredient_id, 'kind', m.kind::text,
+      'qty_delta', trim_scale(m.qty_delta)::text,
+      'unit_cost', trim_scale(m.unit_cost)::text, 'value', m.value, 'occurred_at', m.occurred_at,
+      'business_date', m.business_date, 'source', 'production', 'source_id', m.source_id,
+      'created_by', m.created_by, 'note', m.note) order by m.id)
+    from public.stock_movement m
+    where m.tenant_id = b.tenant_id and m.source_type = 'production' and m.source_id = b.id
+      and m.kind = 'production_out'), '[]')
+from public.production_batch b
+left join public.production_batch_cost c
+  on c.tenant_id = b.tenant_id and c.production_batch_id = b.id
+where b.tenant_id = %(tenant)s
+"""
+
+
+def _batch(r: tuple[Any, ...]) -> inv.ProductionBatch:
+    return inv.ProductionBatch(
+        id=r[0],
+        location_id=r[1],
+        recipe_id=r[2],
+        ingredient_id=r[3],
+        produced_qty=r[4],
+        expected_qty=r[5],
+        unit_cost=r[6],
+        produced_at=r[7],
+        created_by=r[8],
+        note=r[9],
+        consumed=r[10],
+    )
+
+
+@router.get(
+    "/inventory/production",
+    tags=[TAG],
+    summary="List production batches",
+    description="For a caller without `costing.read`, `unit_cost` is null and `consumed` "
+    "(rows of the stock ledger) is empty.",
+    responses={404: _RESPONSES[404]},
+    dependencies=[_needs(P.inventory_read)],
+    **perm(P.inventory_read),
+)
+def list_production_batches(
+    location_id: LocationId, s: UserSession, limit: Limit = 50, cursor: CursorParam = None
+) -> Page[inv.ProductionBatch]:
+    s.require(P.inventory_read)
+    _see_location(s, location_id)
+    rows = s.conn.execute(
+        _BATCH + " and b.location_id = %(loc)s and b.id > %(after)s order by b.id limit %(limit)s",
+        {
+            "tenant": s.caller.tenant_id,
+            "loc": location_id,
+            "after": after(cursor),
+            "limit": limit + 1,
+        },
+    ).fetchall()
+    return page([_batch(r) for r in rows], limit, lambda b: b.id)
+
+
+@router.post(
+    "/inventory/production",
+    tags=[TAG],
+    status_code=201,
+    summary="Record a production batch",
+    description="Consumes the sub-recipe's ingredients and adds the prepared ingredient to stock.",
+    response_model=inv.ProductionBatch,
+    responses=_RESPONSES,
+    **perm(P.inventory_write),
+)
+def create_production_batch(
+    body: inv.ProductionCreate, s: UserSession, idempotency_key: IdempotencyKey = None
+) -> JSONResponse:
+    if P.inventory_write not in s.caller.permissions:
+        raise _refused(s, "production batch", None)
+
+    def create() -> inv.ProductionBatch:
+        row = _run(
+            s,
+            "production batch",
+            None,
+            "",
+            lambda: s.conn.execute(
+                "select batch_id from app.create_production_batch(%s, %s)",
+                (Jsonb(body.model_dump(mode="json", exclude_none=True)), s.request_id),
+            ).fetchone(),
+        )
+        made = s.conn.execute(
+            _BATCH + " and b.id = %(id)s", {"tenant": s.caller.tenant_id, "id": row[0]}
+        ).fetchone()
+        assert made is not None
+        return _batch(made)
+
+    return idempotent(s, idempotency_key, "POST /v1/inventory/production", body, create)
