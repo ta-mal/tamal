@@ -32,7 +32,8 @@ describe('the list of paired tablets', () => {
   });
 
   it('says when each tablet was last heard from, in words', () => {
-    expect(seenText(null, NOW)).toBe('Todavía no se conecta');
+    // Not known is not "never": the real API does not record it yet, so nothing is claimed.
+    expect(seenText(null, NOW)).toBeNull();
     expect(seenText('2026-12-12T17:59:30Z', NOW)).toBe('Se conectó hace un momento');
     expect(seenText('2026-12-12T17:57:00Z', NOW)).toBe('Se conectó hace 3 minutos');
     expect(seenText('2026-12-12T15:00:00Z', NOW)).toBe('Se conectó hace 3 horas');

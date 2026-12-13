@@ -27,9 +27,12 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await pairNamed(page, name);
     // The list looks again while the QR is on screen.
     await expect(page.getByText(`“${name}” quedó vinculada.`)).toBeVisible({ timeout: 10_000 });
-    const list = page.getByRole('list');
-    await expect(list.getByText(name, { exact: true })).toBeVisible();
-    await expect(list.getByText(/^Vinculada el \d{1,2} [a-z]{3} \d{4}\./).first()).toBeVisible();
+    // A QR pairs one tablet: it closes once its tablet shows up.
+    await expect(page.getByRole('button', { name: 'Crear QR' })).toBeVisible();
+    await expect(page.getByRole('img', { name: /Escanea este QR/ })).toHaveCount(0);
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await expect(row.getByText('Nueva', { exact: true })).toBeVisible();
+    await expect(row.getByText(/^Vinculada el \d{1,2} [a-z]{3} \d{4}$/)).toBeVisible();
   });
 
   test('un-pairing asks first; the tablet says so at its next sync', async ({ page }) => {
@@ -54,6 +57,24 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await expect(
       tablet.getByRole('heading', { name: 'Un gerente desvinculó esta tablet' }),
     ).toBeVisible();
+  });
+
+  test('a name already in the list is refused before a QR is made', async ({ page }) => {
+    const name = unique('Mostrador');
+    await pairNamed(page, name);
+    await expect(page.getByRole('listitem').filter({ hasText: name })).toBeVisible({
+      timeout: 10_000,
+    });
+    let asked = false;
+    page.on('request', (r) => {
+      if (r.url().endsWith('/v1/devices/pairing-codes')) asked = true;
+    });
+    await page.getByLabel('Nombre de la tablet').fill(` ${name.toUpperCase()} `);
+    await page.getByRole('button', { name: 'Crear QR' }).click();
+    await expect(
+      page.getByText(`Ya hay una tablet llamada “${name}”. Usa otro nombre.`),
+    ).toBeVisible();
+    expect(asked).toBe(false);
   });
 
   test('a list that cannot load says so and can try again', async ({ page }) => {

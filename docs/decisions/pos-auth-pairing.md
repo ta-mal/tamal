@@ -54,13 +54,15 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - Recorded by: the TM-159 tablets-screen PR, author campolloram (ERMO's agent). Every choice below is ERMO's agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
 - Why: the device half of #159 ("show a pairing code, list paired devices, un-pair") had its API since #326 but no screen. A lost or stolen tablet had to be un-paired by hand against the API.
 - What it means:
-  - On `/gerente`, beside "Vincular una tablet", the card "Tablets vinculadas" lists the tablets the manager's account may see (`GET /v1/devices`), by name. Each row gives when it was paired and when it last connected; a location name is added only when the account has more than one.
+  - On `/gerente`, beside "Vincular una tablet", the card "Tablets vinculadas" lists the tablets the manager's account may see (`GET /v1/devices`), by name. Each row gives when it was paired and, when the server says, when it last connected; a location name is added only when the account has more than one. The real API does not record the last connection yet (#635), so that line is left out rather than claiming "never".
+  - A tablet that paired while the QR was on screen is marked "Nueva", and that spent QR closes (a QR pairs one tablet).
+  - A name already in the list is refused before a QR is made ("Ya hay una tablet llamada “<nombre>”. Usa otro nombre."), so un-pairing never has to guess between two "Caja 1". The server still allows it; this is a client rule.
   - An un-paired tablet stays in the server's answer until it is paired again (contract 5.8), but the list leaves it out, since nothing is left to do with it.
   - While a QR is on screen, the list looks again every 5 seconds and says "“<nombre>” quedó vinculada." when the new tablet appears. Once the QR is closed or expired, it stops looking.
   - "Desvincular" asks inside the row first, in wine, saying what happens: the tablet stops at its next connection, keeps what it has not sent, and needs a new QR. An un-pairing that finds the tablet already gone (`404`) just refreshes the list.
   - No rename here: that is the open question above (#325; the real route exists since #513), for its own ticket.
-  - New words on screen (Mexican Spanish): "Tablets vinculadas", "Cargando las tablets…", "Todavía no hay tablets vinculadas. Crea un QR para vincular la primera.", "No se pudo cargar la lista de tablets.", "Vinculada el <día mes año>", "Todavía no se conecta", "Se conectó hace un momento", "Se conectó hace N minutos / horas / días", "Desvincular", "¿Desvincular “<nombre>”?", "Deja de funcionar en cuanto se conecte. Lo que no haya enviado se queda guardado en la tablet. Para usarla otra vez, vincúlala con un QR nuevo.", "Sí, desvincular", "Cancelar", "“<nombre>” quedó desvinculada.", "“<nombre>” quedó vinculada.".
-- Links: #159, #326, #617, #325
+  - New words on screen (Mexican Spanish): "Tablets vinculadas", "Cargando las tablets…", "Todavía no hay tablets vinculadas. Crea un QR para vincular la primera.", "No se pudo cargar la lista de tablets.", "Vinculada el <día mes año>", "Se conectó hace un momento", "Se conectó hace N minutos / horas / días", "Nueva", "Ya hay una tablet llamada “<nombre>”. Usa otro nombre.", "Desvincular", "¿Desvincular “<nombre>”?", "La tablet deja de funcionar la próxima vez que se conecte. Lo que no haya enviado se queda guardado en ella y llega cuando la vincules de nuevo con un QR nuevo.", "Sí, desvincular", "Cancelar", "“<nombre>” quedó desvinculada.", "“<nombre>” quedó vinculada.".
+- Links: #159, #326, #617, #325, #635
 
 ### 2026-12-12 · The tablet's first web client (#141, proposed)
 

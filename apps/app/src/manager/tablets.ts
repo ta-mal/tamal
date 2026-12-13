@@ -12,9 +12,13 @@ export function activeTablets(devices: readonly Device[]): Device[] {
     .sort((a, b) => byName.compare(a.name, b.name));
 }
 
-/** "Se conectó hace 3 minutos": when the server last heard from this tablet. */
-export function seenText(lastSeenAt: string | null | undefined, now: number): string {
-  if (lastSeenAt === null || lastSeenAt === undefined) return 'Todavía no se conecta';
+/**
+ * "Se conectó hace 3 minutos": when the server last heard from this tablet; null when it does
+ * not say (the real API does not record it yet), so the list makes no claim.
+ */
+// TODO: #635 the real API never sets `last_seen_at`.
+export function seenText(lastSeenAt: string | null | undefined, now: number): string | null {
+  if (lastSeenAt === null || lastSeenAt === undefined) return null;
   const minutes = Math.floor((now - Date.parse(lastSeenAt)) / 60_000);
   const ago = (n: number, one: string, many: string) =>
     `Se conectó hace ${n} ${n === 1 ? one : many}`;

@@ -121,6 +121,7 @@ export const S = {
     namePlaceholder: 'Caja 1',
     nameHint: 'Así la verás en la lista de tablets.',
     nameMissing: 'Escribe un nombre para la tablet.',
+    nameTaken: (name: string) => `Ya hay una tablet llamada “${name}”. Usa otro nombre.`,
     create: 'Crear QR',
     scanThis: (name: string) => `Escanea este QR con la tablet “${name}”.`,
     expiresIn: 'Vence en',
@@ -141,10 +142,11 @@ export const S = {
     unpair: 'Desvincular',
     confirmTitle: (name: string) => `¿Desvincular “${name}”?`,
     confirmBody:
-      'Deja de funcionar en cuanto se conecte. Lo que no haya enviado se queda guardado en la tablet. Para usarla otra vez, vincúlala con un QR nuevo.',
+      'La tablet deja de funcionar la próxima vez que se conecte. Lo que no haya enviado se queda guardado en ella y llega cuando la vincules de nuevo con un QR nuevo.',
     confirmYes: 'Sí, desvincular',
     cancel: 'Cancelar',
     unpaired: (name: string) => `“${name}” quedó desvinculada.`,
     paired: (name: string) => `“${name}” quedó vinculada.`,
+    isNew: 'Nueva',
   },
 } as const;

@@ -19,6 +19,7 @@
   --focus-on-dark: #ffe07a;
   --destructive: #9f1f3a;
   --destructive-soft: #fbe9ed;
+  --destructive-line: rgba(159, 31, 58, 0.25);
   --success: #17784a;
   --success-soft: #e2f4ea;
   --warning: #f2b705;

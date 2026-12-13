@@ -9,8 +9,11 @@ interface Props {
   locations: LocationRef[];
   /** A pairing QR is on screen: look again every few seconds to show the tablet that pairs. */
   watching: boolean;
+  // (The QR's own tablet is matched by name in ManagerApp, which closes the spent QR.)
   /** The manager's sign-in ended (`401`). */
   onExpired: () => void;
+  /** Each fresh list, with the tablets that paired since the last look. */
+  onList?: (tablets: readonly Device[], added: readonly Device[]) => void;
 }
 
 const WATCH_MS = 5000;
@@ -21,13 +24,23 @@ type Note = { text: string; tone: 'ok' | 'error' } | null;
  * The location's paired tablets (`GET /v1/devices`) and un-pairing one (`DELETE
  * /v1/devices/{id}`, contract 5.8), after the manager confirms in the row itself.
  */
-export function TabletList({ api, locations, watching, onExpired }: Props) {
+export function TabletList({ api, locations, watching, onExpired, onList }: Props) {
+  const onListRef = useRef(onList);
+  onListRef.current = onList;
   const [tablets, setTablets] = useState<Device[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [note, setNote] = useState<Note>(null);
+  /** Tablets that paired while the manager watched: marked in the list, which sorts by name. */
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const last = useRef<Device[] | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+
+  // The confirmation opens on "Cancelar", so Enter or Space never un-pairs by reflex.
+  useEffect(() => {
+    if (asking !== null) cancel.current?.focus();
+  }, [asking]);
   const placeOf = new Map(locations.map((l) => [l.id, l.name]));
 
   const problem = useCallback(
@@ -46,12 +59,16 @@ export function TabletList({ api, locations, watching, onExpired }: Props) {
       try {
         const now = activeTablets(await api.listAll('listDevices'));
         if (!alive()) return;
-        const fresh = newlyPaired(last.current, now);
+        const added = newlyPaired(last.current, now);
         last.current = now;
         setTablets(now);
         setFailed(null);
-        const first = fresh[0];
-        if (first !== undefined) setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
+        const first = added[0];
+        onListRef.current?.(now, added);
+        if (first !== undefined) {
+          setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
+          setFresh((was) => new Set([...was, ...added.map((d) => d.id)]));
+        }
       } catch (error) {
         if (!alive()) return;
         const text = problem(error, S.tablets.loadError);
@@ -93,7 +110,7 @@ export function TabletList({ api, locations, watching, onExpired }: Props) {
 
   return (
     <section className="card stack tablets" aria-labelledby="tablets-title">
-      <h2 id="tablets-title" className="subtitle">
+      <h2 id="tablets-title" className="title">
         {S.tablets.title}
       </h2>
       <div aria-live="polite">
@@ -131,15 +148,22 @@ export function TabletList({ api, locations, watching, onExpired }: Props) {
           {tablets.map((t) => {
             const confirming = asking === t.id;
             const place = locations.length > 1 ? placeOf.get(t.location_id) : undefined;
+            const seen = seenText(t.last_seen_at, Date.now());
             return (
-              <li key={t.id} className="tablet-row" data-confirming={confirming}>
+              <li
+                key={t.id}
+                className="tablet-row"
+                data-confirming={confirming}
+                data-new={fresh.has(t.id)}
+              >
                 <div className="tablet-what">
-                  <p className="tablet-name">{t.name}</p>
-                  <p className="tablet-meta">
-                    {place !== undefined && <span>{place}. </span>}
-                    <span>{pairedOn(t.paired_at)}. </span>
-                    <span>{seenText(t.last_seen_at, Date.now())}.</span>
+                  <p className="tablet-name">
+                    {t.name}
+                    {fresh.has(t.id) && <span className="tablet-new">{S.tablets.isNew}</span>}
                   </p>
+                  {place !== undefined && <p className="tablet-meta">{place}</p>}
+                  <p className="tablet-meta">{pairedOn(t.paired_at)}</p>
+                  {seen !== null && <p className="tablet-meta">{seen}</p>}
                 </div>
                 {confirming ? (
                   <div
@@ -165,6 +189,7 @@ export function TabletList({ api, locations, watching, onExpired }: Props) {
                       <button
                         type="button"
                         className="btn btn-ghost"
+                        ref={cancel}
                         disabled={removing !== null}
                         onClick={() => {
                           setAsking(null);
