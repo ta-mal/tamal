@@ -89,7 +89,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - 2026-12-11: on main with the TM-600 PR (issue #600, contract v0.28.1, text only, no migration), proposed: a caller who may create a pairing QR but not save settings (a manager) hears who can, when the settings are not saved.
 - 2026-12-12: on main with the TM-612 PR (issue #612, contract v0.28.3, no migration), proposed: a table merge's void is stored with `was_prepared` false whatever the tablet sent, so the depletion job (#182) takes a merged dish from stock once. Entry "A table merge's voids are no waste" below.
 - 2026-12-12: on main with the TM-620 PR (issue #620, contract v0.28.4, no migration), proposed: a void the server holds changes only with a new PIN proof (an earlier void, a same-instant one, or a merge dated at its instant); otherwise the held void is kept and the order flagged `identity_unverified`. Entry "A held void changes only with a new PIN proof" below.
-- 2026-12-13: on main with the TM-626 PR (issue #626, contract v0.29.1, no migration), proposed: a void replacing a held one needs `pos.void` on a sent line and, to change `was_prepared`, a PIN typed for it; a merge's void is stored not prepared only when its push brings a new copy on the other order, and still needs `pos.void`; a prepared void backs no merge copy; a proof has one base64 spelling; same-instant ties leave the offset out. Entry "What may replace a held void, and when a merge's void is a move" below.
+- 2026-12-13: on main with the TM-626 PR (issue #626, contract v0.30.1, no migration), proposed: a void replacing a held one needs `pos.void` on a sent line and, to change `was_prepared`, a PIN typed for it; a merge's void is stored not prepared only when its push brings a new copy on the other order, and still needs `pos.void`; a prepared void backs no merge copy; a proof has one base64 spelling; same-instant ties leave the offset out. Entry "What may replace a held void, and when a merge's void is a move" below.
 - Next: `POST /v1/pos/sessions`.
 - Open: sealing PINs through the staff API (#157 Arturo), pairing on real devices (client half of #141), the service's connection pool (#151 Arturo), inventory events of pushed lines (#182 Arturo; the hook is a `# TODO: #182` in `push_apply.py`), the conformance test (#150 Arturo). Client side: outbox (PR #264) and local database (PR #256), open.
 - Real devices still cannot sync: no PIN is sealed until #157 and no device is paired until #141. Until then only the seeded demo devices and test rows reach the routes.
@@ -140,7 +140,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ## Decisions
 
-### 2026-12-13 · What may replace a held void, and when a merge's void is a move (#626, proposed, contract v0.29.1)
+### 2026-12-13 · What may replace a held void, and when a merge's void is a move (#626, proposed, contract v0.30.1)
 
 - Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for every item of #626 to be built, with product choices recorded as proposed.
 - Recorded by: the TM-626 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.

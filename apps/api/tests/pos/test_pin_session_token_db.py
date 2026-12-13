@@ -15,21 +15,28 @@ import datetime as dt
 import re
 import secrets
 from collections.abc import Iterator
-from uuid import uuid4
+from contextlib import contextmanager
+from uuid import UUID, uuid4
 
 import pytest
-from pin_session_rig import ME, Pins, error, owner, pin_rig
+from pin_session_rig import ME, Pins, error, manager_account, owner, pin_rig
 from push_rig import Rig
 from route_rig import auth
 
 from mermia_api.main import app
 from mermia_api.v1 import pin_tokens, pos_strangers
 from tamal_contracts.identity import Me, SessionKind
-from tamal_contracts.permissions import Role, pin_session_permissions
+from tamal_contracts.permissions import (
+    PIN_SESSION_EXCLUDED_PERMISSIONS,
+    Permission,
+    Role,
+    pin_session_permissions,
+)
 
 pytestmark = pytest.mark.db
 
 MINUTE = dt.timedelta(minutes=1)
+EXCLUDED = {p.value for p in PIN_SESSION_EXCLUDED_PERMISSIONS}
 
 
 @pytest.fixture
@@ -83,7 +90,64 @@ def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: 
         params = {"location_id": str(pins.rig.here)} if path in needs_place else {}
         answer = pins.api.get(url, params=params, headers=auth(token))
         assert answer.status_code in (200, 403, 404), (path, answer.status_code, answer.text)
+        if paths[path]["get"].get("x-permission") in EXCLUDED:  # needs an account: never read
+            assert error(answer) == (403, "forbidden"), (path, answer.status_code, answer.text)
     assert pins.api.get("/v1/settings", headers=auth(token)).status_code == 200
+
+
+def test_a_pin_session_reads_no_dish_cost_or_margin(pins: Pins) -> None:
+    """#643 (proposed): every read that needs `costing.read` answers `403` to a manager's PIN
+    session (dish costs and margins, recipes, prices, the stock ledger); the manager's own account
+    still reads them. The walk above holds the same for every excluded permission."""
+    token = pins.staff_token(pins.session())
+    me = Me.model_validate(pins.api.get(ME, headers=auth(token)).json())
+    assert Permission.costing_read not in me.permissions
+    paths = app.openapi()["paths"]
+    costing = sorted(
+        p for p, ops in paths.items() if ops.get("get", {}).get("x-permission") == "costing.read"
+    )
+    assert {"/v1/costing/dishes", "/v1/costing/dishes/{menu_item_id}", "/v1/recipes"} <= set(
+        costing
+    ), costing
+    assert {"/v1/inventory/movements", "/v1/ingredients/{id}/price-history"} <= set(costing)
+    here = {"location_id": str(pins.rig.here)}
+    with manager_account(pins) as bearer, priced_ingredient(pins) as ingredient:
+        for path in costing:
+            url = re.sub(r"\{[^}]+\}", str(uuid4()), path)
+            refused = pins.api.get(url, params=here, headers=auth(token))
+            assert error(refused) == (403, "forbidden"), (path, refused.text)
+            if "{" not in path:  # the same manager with their account reads it
+                read = pins.api.get(url, params=here, headers=bearer)
+                assert read.status_code == 200, (path, read.text)
+        # a read that only blanks its cost (the database's row-level security): null by PIN
+        url = f"/v1/ingredients/{ingredient}"
+        by_pin = pins.api.get(url, headers=auth(token))
+        assert by_pin.status_code == 200, by_pin.text
+        assert by_pin.json()["current_cost"] is None
+        assert pins.api.get(url, headers=bearer).json()["current_cost"] == "0.02"
+
+
+@contextmanager
+def priced_ingredient(pins: Pins) -> Iterator[UUID]:
+    """An ingredient of the rig's restaurant priced at $0.02 a gram, removed after."""
+    ingredient, conn = uuid4(), pins.rig.conn
+    conn.execute(
+        "insert into public.ingredient (id, tenant_id, name, base_unit) values (%s, %s, %s, 'g')",
+        (ingredient, pins.rig.tenant, f"Harina {ingredient}"),
+    )
+    conn.execute(
+        """insert into public.ingredient_price (tenant_id, ingredient_id, unit_price_net,
+                                                effective_from, source)
+           values (%s, %s, '0.02', current_date - 1, 'manual')""",
+        (pins.rig.tenant, ingredient),
+    )
+    conn.commit()
+    try:
+        yield ingredient
+    finally:
+        conn.execute("delete from public.ingredient_price where ingredient_id = %s", (ingredient,))
+        conn.execute("delete from public.ingredient where id = %s", (ingredient,))
+        conn.commit()
 
 
 def test_a_pin_session_reads_the_back_office(pins: Pins) -> None:

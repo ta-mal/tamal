@@ -53,9 +53,9 @@ begin
   limit 1;
 end $$;
 
-\set OWNER '''{"app_role":"owner","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
-\set POLANCO_MGR '''{"app_role":"manager","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
-\set OTHER_TENANT '''{"app_role":"owner","tenant_id":"5d0c1f4e-0000-4000-8000-000000000001","location_ids":null}'''
+\set OWNER '''{"app_role":"owner","session":"account","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
+\set POLANCO_MGR '''{"app_role":"manager","session":"account","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
+\set OTHER_TENANT '''{"app_role":"owner","session":"account","tenant_id":"5d0c1f4e-0000-4000-8000-000000000001","location_ids":null}'''
 \set CASHIER '''{"app_role":"cashier","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
 \set DAYS '''{"from":"2026-10-09","to":"2026-10-10"}'''
 

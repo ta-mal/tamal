@@ -1,12 +1,16 @@
-# 03 - Tamal API contract (v0.29)
+# 03 - Tamal API contract (v0.30)
 
-Date: 2026-12-02. Status: **proposed, v0.29.1** (`API_VERSION` 0.29.1; v0.29.1, 2026-12-13, #626,
+Date: 2026-12-02. Status: **proposed, v0.30.1** (`API_VERSION` 0.30.1; v0.30.1, 2026-12-13, #626,
 proposed: a proof has one base64 spelling (section 5.7); a void that replaces the one the server
 holds needs, to change `was_prepared`, a PIN typed for it and, on a sent line, `pos.void`
-(section 5.1 rule 2c); a table
-merge's void is stored not prepared only when its own push brings a new copy of the line to the
-other order, and needs `pos.void` either way (rule 2b); a prepared void backs no merge copy (section 5.2
-`price_changed`); same-instant ties leave the offset out (rule 2); v0.29.0, 2026-12-12, #593,
+(section 5.1 rule 2c); a table merge's void is stored not prepared only when its own push brings
+a new copy of the line to the other order, and needs `pos.void` either way (rule 2b); a prepared
+void backs no merge copy (section 5.2 `price_changed`); same-instant ties leave the offset out
+(rule 2); v0.30.0, 2026-12-13, #643,
+proposed: `costing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no dish
+cost, margin, recipe, price or stock ledger (`403` on the routes that need it, cost fields null
+elsewhere) and the mock answers the same, section 5.7, and `GET /v1/alerts` leaves out the cost
+alerts for it, section 6; v0.29.0, 2026-12-12, #593,
 proposed: a PIN session's permission list leaves out the back-office writes it cannot make
 (`PIN_SESSION_HELD_WRITES`, `x-pin-session-held-writes`), a write with a PIN-shaped token is `403`
 before the token is looked up, and the mock refuses those writes too, section 5.7; v0.28.4,
@@ -752,7 +756,7 @@ The details:
    discount is a change: it moves the clock. `updated_at` decides nothing in a merge.
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
    wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
-   its instant left out (since v0.29.1, #626: the offset `at` is written in picks nothing; two
+   its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
    that differ only in that offset are ordered by their whole JSON). Two
    different `merged_into_order_id` (it has no instant): the lower id. These choices mean
    nothing; they exist so that every server and every order of arrival picks the same one.
@@ -774,7 +778,7 @@ The details:
    such a void would take the dish from stock twice, as waste and again through the copy. A
    merge's void is one of a line of an order with `merged_into_order_id`, dated (`void.at`)
    exactly at one of the order's `merged_out` events (the app writes both in one action,
-   section 5.3 rule 17). Since v0.29.1 (#626, proposed) it counts as a move only when the same
+   section 5.3 rule 17). Since v0.30.1 (#626, proposed) it counts as a move only when the same
    push brings the void (the server did not hold it) and the order it was merged into, with a
    `merged_in` event at that instant and a new copy of the line: a line the server did not hold,
    with the same `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded,
@@ -801,7 +805,7 @@ The details:
    line and the instant in whole milliseconds, not the reason or `was_prepared`, so whatever
    proved the held void would prove it too. The held void sent back with any `at` in its
    millisecond (cut to the millisecond, say) and in any offset is no change and raises nothing.
-   Since v0.29.1 (#626, proposed) a replacement that changes `was_prepared` (waste into a dish
+   Since v0.30.1 (#626, proposed) a replacement that changes `was_prepared` (waste into a dish
    back in stock, or the reverse) needs a PIN typed for exactly that void: an `authorized_by`
    (it may be the same person as `by`) with its authorization proof. A PIN session alone does
    not prove it: a session covers any act of its person on the device for up to 12 hours. One
@@ -1050,7 +1054,7 @@ does not make the other one go away. Exactly when each one is raised:
   one, with its `merged_out` event) had, before this push, a live line with the same
   `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded, that this push
   voids (at most 5 minutes before that `merged_out` event, or after it) with a void that stands
-  not prepared (since v0.29.1, #626, proposed: a dish thrown away was not moved, so a line like
+  not prepared (since v0.30.1, #626, proposed: a dish thrown away was not moved, so a line like
   it is a new sale). That order must have
   been held by the server unmerged, with no `merged_out` event, no `closed_at` or
   `cancelled_at` and without `price_changed`, and be of the one business date this order's new
@@ -1601,7 +1605,7 @@ pushing device then:
 | An order | `opened_by` | `opened_at` |
 | A line | `created_by` | `created_at` |
 | A void of a line, a discount (of a line or of the order), a reversal of a payment | its `by` | its `at` |
-| A void that would replace the one the server holds (section 5.1 rule 2c, v0.28.4; since v0.29.1 one that changes `was_prepared` also needs its `authorized_by` and proof) | its `by` | its `at` |
+| A void that would replace the one the server holds (section 5.1 rule 2c, v0.28.4; since v0.30.1 one that changes `was_prepared` also needs its `authorized_by` and proof) | its `by` | its `at` |
 | A payment | `created_by` | `created_at` |
 | An event | `by` | `at` |
 | A shift; its close | `opened_by`; `close.by` | `opened_at`; `close.at` |
@@ -1629,7 +1633,7 @@ thing, the id of the thing, and the instant in milliseconds, joined by new lines
 
 A proof made for one line does not allow another, and one made at one instant does not
 allow a later change. Ids in a message are lower case with hyphens; a proof is standard
-base64 with padding (44 characters), spelled as an encoder writes it: since v0.29.1 (#626) the
+base64 with padding (44 characters), spelled as an encoder writes it: since v0.30.1 (#626) the
 43rd character's 2 spare bits must be zero (one of `AEIMQUYcgkosw048`), so no two strings are
 the same proof. Another spelling fails the models, like a proof of the wrong length.
 
@@ -1653,8 +1657,14 @@ is no token and nothing to call: everything the POS does works without one.
 
 What a PIN session may call is its role's permissions **minus**
 `PIN_SESSION_EXCLUDED_PERMISSIONS`: `staff.manage`, `devices.manage`, `settings.manage`,
-`finance.read`, `finance.write` and, since v0.15, `sales.review`. A PIN is typed where others can watch, so it does not open
-what changes who can do what (people, PINs, devices, settings) nor the money of the business.
+`finance.read`, `finance.write`, since v0.15 `sales.review` and, since v0.30 (#643, proposed),
+`costing.read`. A PIN is typed where others can watch, so it does not open
+what changes who can do what (people, PINs, devices, settings) nor the money of the business,
+what each dish costs and earns included: a PIN session's token lasts minutes on a shared tablet.
+Every `GET` whose `x-permission` is one of these answers a PIN session `403 forbidden` (the
+mock too); a read that only blanks its cost fields without `costing.read` (an ingredient's
+`current_cost`, stock `unit_cost` and `value`, a modifier option's `ingredient_effects`) answers
+it with them null or empty.
 Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
 "pin"`, the device, the device's location alone, and that shorter list.
 
@@ -1726,7 +1736,7 @@ default:
 
 | Setting | Default | Trade |
 |---|---|---|
-| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The six above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
+| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The seven above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
 | `DEFAULT_PIN_SESSION_MAX` (`tamal_pos_core.context`) | 12 hours | Shorter: work done long after a PIN is flagged sooner, and people type it more often. |
 | How long a PIN session token lasts (the mock: `STAFF_TOKEN_MINUTES`) | 10 minutes | Shorter: an un-paired device or an archived person loses the back office sooner. |
 | How fresh a PIN must be for a first token (the mock: `PIN_FRESH`) | 5 minutes | Longer: a PIN typed offline still opens reports when the network returns. |
@@ -1985,7 +1995,10 @@ way.
 
 ## 6. Alert data
 
-`Alert.data` carries the figures behind the Spanish text, by kind:
+`Alert.data` carries the figures behind the Spanish text, by kind. Since v0.30 (#643,
+proposed), a caller without `costing.read` (a PIN session) gets no `price_increase`,
+`inventory_variance` or `margin_breach` alert from `GET /v1/alerts`: their data and text are
+costing data. `low_stock` carries none.
 
 | `kind` | Keys |
 |---|---|

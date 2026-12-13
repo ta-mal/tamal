@@ -1,4 +1,4 @@
-"""#626 item 6 (contract v0.29.1): a proof has one spelling.
+"""#626 item 6 (contract v0.30.1): a proof has one spelling.
 
 A proof is 32 bytes in base64: 43 letters and `=`. The 43rd letter carries 2 bits of the last
 byte and 4 spare bits, which an encoder writes as zeros; a decoder ignores them, so four letters
