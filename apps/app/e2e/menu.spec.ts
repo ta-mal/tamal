@@ -1,0 +1,143 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import { navigation, signInDemo, SIZES } from './shell-helpers';
+
+/** The menu editor (#158) on the manager's side, against the mock. Names are unique per run:
+ * the mock is shared by every browser's tests. */
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+async function openMenu(page: Page): Promise<void> {
+  await signInDemo(page, 'gerente');
+  const direct = navigation(page).getByRole('button', { name: 'Menú' });
+  if ((await direct.count()) > 0) {
+    await direct.click();
+  } else {
+    // A phone keeps it under "Más".
+    await navigation(page).getByRole('button', { name: 'Más' }).click();
+    await page
+      .getByRole('dialog', { name: 'Más secciones' })
+      .getByRole('button', { name: /^Menú/ })
+      .click();
+  }
+  await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
+}
+
+async function create(page: Page, name: string, price: string): Promise<void> {
+  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Precio con IVA').fill(price);
+  await page.getByRole('button', { name: 'Crear platillo' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
+}
+
+function row(page: Page, name: string) {
+  return page.getByRole('button', { name: new RegExp(name) });
+}
+
+test.describe('the menu editor', () => {
+  test('a dish with a name, a category and a price is in the menu in seconds', async ({ page }) => {
+    await openMenu(page);
+    const name = unique('Torta de prueba');
+    const started = Date.now();
+    const sent = page.waitForRequest(
+      (r) => r.url().endsWith('/v1/menu/items') && r.method() === 'POST',
+    );
+    await create(page, name, '85.50');
+    expect(Date.now() - started).toBeLessThan(30_000);
+    // Integer centavos on the wire, never pesos or a float.
+    expect((await sent).postDataJSON()).toMatchObject({ name, price: 8550 });
+    await expect(row(page, name)).toContainText('$85.50');
+  });
+
+  test('says what is missing before it asks the server', async ({ page }) => {
+    await openMenu(page);
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await page.getByLabel('Precio con IVA').fill('12.345');
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.getByText('Escribe un nombre de hasta 120 letras.')).toBeVisible();
+    await expect(page.getByText('Elige una categoría.')).toBeVisible();
+    await expect(
+      page.getByText('Escribe un precio en pesos, con hasta dos decimales.'),
+    ).toBeVisible();
+  });
+
+  test('edits a price, then finds the dish by search and by category', async ({ page }) => {
+    await openMenu(page);
+    const name = unique('Gordita');
+    await create(page, name, '40');
+    await page.getByLabel('Buscar platillo').fill(name);
+    await expect(
+      page.getByRole('list', { name: 'Platillos del menú' }).getByRole('listitem'),
+    ).toHaveCount(1);
+    await row(page, name).click();
+    await page.getByLabel('Precio con IVA').fill('45');
+    const sent = page.waitForRequest(
+      (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
+    );
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    expect((await sent).postDataJSON()).toMatchObject({ price: 4500, version: 1 });
+    await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
+    await expect(row(page, name)).toContainText('$45.00');
+    await page.getByLabel('Buscar platillo').fill('zzzz-no-existe');
+    await expect(page.getByText('Ningún platillo coincide con lo que buscas.')).toBeVisible();
+  });
+
+  test('duplicates a dish and opens the copy to edit', async ({ page }) => {
+    await openMenu(page);
+    const name = unique('Sope');
+    await create(page, name, '30');
+    await row(page, name).click();
+    await page.getByRole('button', { name: 'Duplicar' }).click();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${name} (copia)”`);
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(`${name} (copia)`);
+    await expect(row(page, `${name} \\(copia\\)`)).toContainText('$30.00');
+  });
+
+  test('archives a dish only after asking', async ({ page }) => {
+    await openMenu(page);
+    const name = unique('Quesadilla');
+    await create(page, name, '55');
+    await row(page, name).click();
+    await page.getByRole('button', { name: 'Archivar' }).click();
+    await expect(page.getByText(`¿Archivar “${name}”?`)).toBeVisible();
+    await page.getByRole('button', { name: 'Cancelar' }).last().click();
+    await expect(row(page, name)).toBeVisible();
+    await page.getByRole('button', { name: 'Archivar' }).click();
+    await page.getByRole('button', { name: 'Sí, archivar' }).click();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se archivó.`);
+    await expect(row(page, name)).toHaveCount(0);
+  });
+
+  test('makes a new category from the form', async ({ page }) => {
+    await openMenu(page);
+    const category = unique('Postres');
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill(unique('Flan'));
+    await page
+      .getByLabel('Categoría', { exact: true })
+      .selectOption({ label: '＋ Nueva categoría' });
+    await page.getByLabel('Nombre de la categoría nueva').fill(category);
+    await page.getByLabel('Precio con IVA').fill('60');
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    await expect(page.getByLabel('Filtrar por categoría')).toContainText(category);
+  });
+
+  for (const size of ['phone', 'desktop'] as const) {
+    test(`works and passes axe on a ${size}`, async ({ page }) => {
+      await page.setViewportSize(SIZES[size]);
+      await openMenu(page);
+      await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+      await expect(page.getByLabel('Nombre', { exact: true })).toBeFocused();
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'])
+        .analyze();
+      expect(violations.map((v) => v.id)).toEqual([]);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
+});

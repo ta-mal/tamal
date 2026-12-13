@@ -1,0 +1,105 @@
+import {
+  centavos,
+  type Centavos,
+  type MenuItem,
+  type MenuItemCreate,
+  type MenuItemUpdate,
+} from '@tamal/api-client';
+
+/**
+ * The menu editor's rules, with no screen in them: pesos to centavos (never through a float),
+ * what a form may send, and what "Duplicar" copies. The wire carries integer centavos
+ * (docs/tamal/03-api-contract.md, section 1).
+ */
+
+export const MAX_NAME = 120;
+export const COPY_SUFFIX = ' (copia)';
+
+const PESOS = /^(\d+|\d{1,3}(?:,\d{3})+)?(?:\.(\d{1,2}))?$/;
+
+/** "85", "85.5", "$1,250.05" into whole centavos; null for anything else. */
+export function pesosToCents(text: string): Centavos | null {
+  const clean = text.replace(/\s/g, '').replace(/^\$/, '');
+  const match = PESOS.exec(clean);
+  if (match === null || clean === '') return null;
+  const whole = (match[1] ?? '0').replace(/,/g, '');
+  const cents = Number(whole) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  return Number.isSafeInteger(cents) && Number.isSafeInteger(Number(whole))
+    ? centavos(cents)
+    : null;
+}
+
+/** Centavos as pesos for the screen: "$1,250.05". Integer arithmetic only. */
+export function formatCents(value: number): string {
+  const whole = Math.floor(value / 100);
+  const rest = String(value - whole * 100).padStart(2, '0');
+  return `$${whole.toLocaleString('en-US')}.${rest}`;
+}
+
+/** The price as a person types it: "28.00" (an input's value). */
+export function centsToPesos(value: number): string {
+  const whole = Math.floor(value / 100);
+  return `${String(whole)}.${String(value - whole * 100).padStart(2, '0')}`;
+}
+
+export interface ItemForm {
+  name: string;
+  categoryId: string;
+  /** Pesos, as typed. */
+  price: string;
+}
+
+export interface ItemErrors {
+  name?: true;
+  category?: true;
+  price?: true;
+}
+
+export function validateItem(form: ItemForm): ItemErrors {
+  const name = form.name.trim();
+  const errors: ItemErrors = {};
+  if (name === '' || name.length > MAX_NAME) errors.name = true;
+  if (form.categoryId === '') errors.category = true;
+  if (pesosToCents(form.price) === null) errors.price = true;
+  return errors;
+}
+
+/** What `POST /v1/menu/items` needs: a name, a category and a price. Call after `validateItem`. */
+export function createBody(form: ItemForm): MenuItemCreate {
+  return {
+    name: form.name.trim(),
+    category_id: form.categoryId,
+    price: pesosToCents(form.price) ?? centavos(0),
+  };
+}
+
+/** What changed, with the version the item was read at; null when nothing did. */
+export function updateBody(item: MenuItem, form: ItemForm): MenuItemUpdate | null {
+  const name = form.name.trim();
+  const price = pesosToCents(form.price);
+  const body: MenuItemUpdate = {};
+  if (name !== item.name) body.name = name;
+  if (form.categoryId !== item.category_id) body.category_id = form.categoryId;
+  if (price !== null && price !== item.price) body.price = price;
+  return Object.keys(body).length === 0 ? null : { ...body, version: item.version };
+}
+
+/** A new dish like this one: same category, price, tax, station, groups and weight rules. The
+ * SKU stays behind (it is unique to one dish). */
+export function duplicateBody(item: MenuItem): MenuItemCreate & { name: string } {
+  const room = MAX_NAME - COPY_SUFFIX.length;
+  return {
+    name: `${item.name.slice(0, room)}${COPY_SUFFIX}`,
+    ...(item.short_name != null ? { short_name: item.short_name } : {}),
+    category_id: item.category_id,
+    kind: item.kind,
+    price: item.price,
+    tax_rate: item.tax_rate,
+    ...(item.station_id != null ? { station_id: item.station_id } : {}),
+    modifier_group_ids: item.modifier_group_ids ?? [],
+    sort_order: item.sort_order ?? 0,
+    open_price: item.open_price ?? false,
+    sold_by_weight: item.sold_by_weight ?? false,
+    ...(item.min_weight_kg != null ? { min_weight_kg: item.min_weight_kg } : {}),
+  };
+}

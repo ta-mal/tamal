@@ -805,9 +805,15 @@ def test_an_idempotency_key_is_one_to_255_characters() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _nobody_is_waiting() -> None:
-    """Each test starts with no wrong pairing codes counted against it."""
+def _nobody_is_waiting() -> Iterator[None]:
+    """Each test starts with no wrong pairing codes counted against it, and leaves the menu as
+    it found it (the mock remembers items and categories made through the API, TM-158)."""
     DEVICES.failures.clear()
+    menu, categories = dict(STATE.menu), list(STATE.new_categories)
+    yield
+    STATE.menu.clear()
+    STATE.menu.update(menu)
+    STATE.new_categories[:] = categories
 
 
 def _error(response: Any) -> tuple[int, str]:

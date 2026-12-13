@@ -347,6 +347,150 @@
   margin: 0;
 }
 
+/* ---- the menu editor ----------------------------------------------------------------------- */
+
+.pane-main.pane-wide {
+  max-width: none;
+}
+.menu-editor {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.menu-list-side,
+.menu-form-side {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.menu-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+.menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  overflow: hidden;
+}
+.menu-list li + li {
+  border-top: 1px solid var(--border);
+}
+.menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-row:hover {
+  background: var(--muted);
+}
+.menu-row[aria-pressed='true'] {
+  background: var(--accent);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.menu-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.menu-row-what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.menu-row-name {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.menu-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.menu-row-price {
+  flex: none;
+  font: 600 16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.menu-toolbar .btn {
+  white-space: nowrap;
+}
+/* Inside the section's own card the form needs no second box; beside the list it lifts. */
+.menu-form {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.menu-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.money-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.money-input span {
+  color: var(--muted-foreground);
+  font: 600 16px var(--font-mono);
+}
+.money-input input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.menu-form-actions .menu-archive {
+  margin-left: auto;
+  color: var(--destructive);
+}
+/* A phone shows the list or the form, never both; from a tablet up they sit side by side. */
+.menu-editor[data-editing='true'] .menu-list-side {
+  display: none;
+}
+@container shell (min-width: 600px) {
+  .menu-toolbar {
+    grid-template-columns: minmax(140px, 1fr) minmax(140px, 220px) auto;
+  }
+  .menu-form-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@container shell (min-width: 1100px) {
+  .menu-editor[data-editing='true'] {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  }
+  .menu-editor[data-editing='true'] .menu-list-side {
+    display: grid;
+  }
+  .menu-form {
+    padding: 20px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    box-shadow: var(--shadow-lift);
+  }
+}
+
 /* ---- the restaurant's settings ------------------------------------------------------------- */
 
 .settings-form {

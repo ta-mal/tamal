@@ -183,7 +183,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       );
     }
     if (current.key !== 'devices') {
-      return <ModuleView destination={current} headingLevel={1} focus={moved} />;
+      return <ModuleView destination={current} headingLevel={1} focus={moved} api={api} />;
     }
     return null;
   })();
