@@ -43,13 +43,15 @@ from tamal_contracts.common import NoteText as Note
 # What shows that the person in `authorized_by` typed their PIN for this one thing, on the
 # device that wrote it (`tamal_contracts.pin.authorization_message`): an HMAC-SHA-256, in
 # base64. The server checks it when the document arrives. Never blank; null when there is no
-# authorizer.
+# authorizer. One spelling only (v0.30.1, #626): the 43rd letter's 2 spare bits are zero, as an
+# encoder writes them, so no two strings are the same proof.
+# TODO: #655 the database's check on stored proofs still takes any base64 spelling.
 Proof = Annotated[
     str,
     Field(
         min_length=44,
         max_length=44,
-        pattern=r"^[A-Za-z0-9+/]{43}=$",
+        pattern=r"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
         description="HMAC-SHA-256 in base64: proof that a PIN was typed.",
     ),
 ]
