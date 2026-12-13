@@ -19,9 +19,15 @@ from fastapi.routing import APIRoute
 
 from tamal_contracts import API_VERSION
 from tamal_contracts.common import ErrorBody, ErrorCode, ErrorDetail, ErrorResponse
-from tamal_contracts.permissions import PIN_SESSION_EXCLUDED_PERMISSIONS, Role, permissions_of
+from tamal_contracts.permissions import (
+    PIN_SESSION_EXCLUDED_PERMISSIONS,
+    PIN_SESSION_HELD_WRITES,
+    Role,
+    permissions_of,
+)
 from tamal_mock_api import routes_core, routes_erp, routes_pos, sales_review
-from tamal_mock_api.kit import ApiError
+from tamal_mock_api.devices import is_pin_token
+from tamal_mock_api.kit import ApiError, forbidden
 
 DESCRIPTION = """
 One API for the Tamal app: the POS and the ERP are two modules over the same data.
@@ -155,6 +161,12 @@ class _TamalApi(FastAPI):
             "x-pin-session-excluded-permissions",
             sorted(p.value for p in PIN_SESSION_EXCLUDED_PERMISSIONS),
         )
+        # #593: the back-office writes a PIN session does not make (it reads), so it does not
+        # list them either.
+        schema.setdefault(
+            "x-pin-session-held-writes",
+            sorted(p.value for p in PIN_SESSION_HELD_WRITES),
+        )
         return schema
 
 
@@ -171,7 +183,27 @@ app = _TamalApi(
     # the tests and the OpenAPI export read it without the flag.
     lifespan=_only_in_development,
 )
-# A browser hides a response header from the app unless the server names it here.
+
+
+@app.middleware("http")
+async def _pin_sessions_read(request: Request, call_next: Any) -> Any:
+    """#593, as the real API (contract 5.7): a PIN session token is taken on `GET` only outside
+    `/v1/pos/*`; any other method answers `403` before the route, whatever the token's state.
+    Added before CORS, so CORS wraps it and a browser can read the `403`."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if (
+        scheme.lower() == "bearer"
+        and is_pin_token(token.strip())
+        and request.method != "GET"
+        and not request.url.path.startswith("/v1/pos/")
+    ):
+        refused = forbidden()
+        return JSONResponse(refused.body.model_dump(mode="json"), status_code=refused.status)
+    return await call_next(request)
+
+
+# A browser hides a response header from the app unless the server names it here. Added last, so
+# it is the outermost layer: every answer, a middleware's refusal included, carries its headers.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

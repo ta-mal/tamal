@@ -15,7 +15,8 @@ database says of it now: the staff member, their POS role, and the location of t
 token was given through, alone. The claims say `session: "pin"` and carry no `app_user_id`, so
 `app.has_permission` withholds `PIN_SESSION_EXCLUDED_PERMISSIONS` and every database writer
 (`app.api_caller`) refuses it. A PIN session reads: any other method answers `403 forbidden`
-before the database is touched (every write outside `/v1/pos/*` needs a person's own account).
+before the database is touched (every write outside `/v1/pos/*` needs a person's own account),
+and its permission list leaves out those writes too (`PIN_SESSION_HELD_WRITES`, #593).
 """
 
 import json
@@ -205,8 +206,9 @@ def open_session(
     if pin_tokens.is_pin_token(token):
         host = caller_address(request)  # as `pos_device.client_address` (#583)
         if request.method not in READ_METHODS:
-            # TODO: #593 decide which writes (the kitchen's counts and waste?) a PIN session makes
-            raise forbidden()  # a PIN session reads; a write needs the person's own account
+            # A PIN session reads; a write needs the person's own account (#593, proposed). From
+            # the token's shape alone, before any lookup: an expired or unknown one is `403` too.
+            raise forbidden()
         holder: pin_tokens.PinHolder | None = pin_tokens.holder_of(db_url(), token, host)
         auth_user_id = None
     else:

@@ -9,7 +9,8 @@ query, that:
 - the token is known and not past `expires_at`, and its PIN session is not over
   (`started_at + pin_session_max`): else `401 session_expired`;
 - the device it was given through is still paired: else `401 device_revoked` (un-pairing also
-  deletes the device's tokens, which then answer `401 unauthenticated`);
+  deletes the device's tokens, which then answer `401 unauthenticated`; so does setting the
+  person's PIN again or clearing it, #593, `app.pin_change_ends_tokens`);
 - the person is still active, has a POS role and works at the device's location: else
   `401 session_expired` (asking again with the same PIN session is then refused too, and the
   app asks for the PIN).
@@ -230,7 +231,8 @@ def _find(conn: Conn, token: str) -> PinHolder:
     row = conn.execute(
         """select t.expires_at > now() and ps.started_at + %s >= now(),
                   d.revoked_at is null,
-                  s.is_active and s.pos_role is not null and exists (
+                  s.is_active and s.pos_role is not null and s.pin_key_sealed is not null
+                  and exists (
                     select 1 from public.staff_location sl
                     where sl.tenant_id = t.tenant_id and sl.staff_id = s.id
                       and sl.location_id = d.location_id),

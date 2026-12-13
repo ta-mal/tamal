@@ -200,6 +200,36 @@ def test_a_pin_session_follows_its_role() -> None:
     assert stock["items"][0]["value"] == demo.STOCK[0].value
 
 
+def test_a_pin_session_reads_and_its_writes_are_refused_as_on_the_real_api() -> None:
+    """#593: as the real API (contract 5.7), a PIN session token is taken on `GET` only outside
+    `/v1/pos/*`; any write answers `403 forbidden`, and its list names no back-office write."""
+    chuy = {"Authorization": f"Bearer {_pin_token(demo.CHUY, '4444')}"}
+    me = client.get("/v1/me", headers=chuy).json()
+    assert set(me["permissions"]) == {"catalog.read", "inventory.read", "inventory.count"}
+    counts = client.get("/v1/inventory/counts", params=AT_LOC, headers=chuy)
+    assert counts.status_code == 200  # `inventory.count` stays for the counts' reads
+    waste = {
+        "location_id": LOC,
+        "subject_kind": "ingredient",
+        "subject_id": str(demo.INGREDIENTS[0].id),
+        "qty": "1",
+        "unit": "kg",
+        "reason_code": "spoiled",
+    }
+    in_a_browser = chuy | {"Origin": "http://localhost:5173"}
+    refused = client.post("/v1/inventory/waste", json=waste, headers=in_a_browser)
+    assert (refused.status_code, refused.json()["error"]["code"]) == (403, "forbidden")
+    assert refused.headers["access-control-allow-origin"] == "*"  # a browser app can read it
+    assert client.get("/v1/inventory/stock", params=AT_LOC, headers=chuy).status_code == 200
+    marisol = {"Authorization": f"Bearer {_pin_token(demo.MARISOL, '1111')}"}
+    item = f"/v1/menu/items/{demo.MENU_ITEMS[0].id}"
+    edit = client.patch(item, json={"name": "Taco"}, headers=marisol)
+    assert (edit.status_code, edit.json()["error"]["code"]) == (403, "forbidden")
+    assert client.post(
+        "/v1/inventory/waste", json=waste, headers=_as(Role.kitchen)
+    ).status_code == (201)
+
+
 def test_waste_recorded_at_the_register_comes_back_without_its_cost() -> None:
     body = {
         "location_id": LOC,

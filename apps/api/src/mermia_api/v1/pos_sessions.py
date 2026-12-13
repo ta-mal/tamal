@@ -24,8 +24,9 @@ A session the server does not hold yet is stored as a push stores it (`app.pos_p
 session`, its audit row included), unflagged since its proof checked, under the location's sync
 lock so a push carrying the same session at the same moment never collides with it. The token is
 kept only as its SHA-256, with `expires_at` = `TOKEN_LIFETIME` from now, never past the session's
-end. The answer's `permissions` are the role's less `PIN_SESSION_EXCLUDED_PERMISSIONS`. Like the
-shift report, it never answers `426`.
+end. The answer's `permissions` are the role's less `PIN_SESSION_EXCLUDED_PERMISSIONS` and the
+back-office writes a PIN session does not make (`PIN_SESSION_HELD_WRITES`, #593). Like the shift
+report, it never answers `426`.
 """
 
 import base64
@@ -38,6 +39,7 @@ import psycopg
 from fastapi import APIRouter, Depends
 from psycopg.types.json import Jsonb
 
+from mermia_api import pin_token_cleanup
 from mermia_api.server_secret import ServerSecrets, UnknownSecretVersion
 from tamal_contracts import pin
 from tamal_contracts.common import ErrorResponse
@@ -66,8 +68,9 @@ Conn = psycopg.Connection[Any]
 
 FIRST_TOKEN_WITHIN = dt.timedelta(minutes=5)
 """A session's first token comes this close to the PIN (the mock's `PIN_FRESH`)."""
-_FORGET_AFTER = pin_tokens.SESSION_MAX + dt.timedelta(hours=1)
-"""A token row is deleted once it expired this long ago: its session is over by then."""
+_FORGET_AFTER = pin_token_cleanup.FORGET_AFTER
+"""A token row is deleted once it expired this long ago: its session is over by then. Here for
+this device's rows; the hourly job (`pin_token_cleanup`) deletes those of every device."""
 STATEMENT_TIMEOUT = "5s"
 RETRY_AFTER = 2
 
@@ -121,7 +124,14 @@ def _proof_key(
 
 
 def _person(conn: Conn, device: PosDevice, staff_id: UUID) -> tuple[Role, bytes] | None:
-    """The person's POS role and sealed pin key, if they may enter on this device now."""
+    """The person's POS role and sealed pin key, if they may enter on this device now. Their row
+    is held (`for share`) until the token is written: a PIN being set again or cleared commits
+    first and this reads the new one, or it waits for this token and its trigger deletes it
+    (`app.pin_change_ends_tokens`, #593)."""
+    conn.execute(
+        "select 1 from public.staff where tenant_id = %s and id = %s for share",
+        (device.tenant_id, staff_id),
+    )
     try:
         rows = conn.execute(
             """select kind, value from app.pos_push_context(%s, '{}'::uuid[], null, null)
@@ -192,7 +202,6 @@ def _issue(conn: Conn, device: PosDevice, body: PinSession, token: str) -> dt.da
     ).fetchone()
     if row is None:
         raise pin_tokens.session_expired()
-    # TODO: #593 an hourly cleanup for the rows of devices that stopped asking
     conn.execute(
         """delete from public.pos_session_token
            where tenant_id = %s and device_id = %s and expires_at < now() - %s""",
@@ -252,8 +261,17 @@ def start_pin_session(
             expires_at = _issue(conn, device, body, token)
     except UnknownSecretVersion:  # its verifier key cannot be made: nothing was stored
         raise secret_version_missing(found) from None
-    except (psycopg.errors.QueryCanceled, psycopg.errors.LockNotAvailable):
-        log.warning("pos: PIN session %s waited past %s, answered 503", body.id, STATEMENT_TIMEOUT)
+    except (
+        psycopg.errors.QueryCanceled,
+        psycopg.errors.LockNotAvailable,
+        psycopg.errors.DeadlockDetected,  # with a staff write on the same person: nothing kept
+    ) as e:
+        log.warning(
+            "pos: PIN session %s could not finish (%s, timeout %s), answered 503",
+            body.id,
+            type(e).__name__,
+            STATEMENT_TIMEOUT,
+        )
         raise unavailable(RETRY_AFTER) from None
     return StaffSession(
         session_id=body.id,
