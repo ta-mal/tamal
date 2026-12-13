@@ -1,10 +1,12 @@
 # 03 - Tamal API contract (v0.30)
 
-Date: 2026-12-02. Status: **proposed, v0.30.4** (`API_VERSION` 0.30.4; v0.30.4, 2026-12-13, #655,
+Date: 2026-12-02. Status: **proposed, v0.30.5** (`API_VERSION` 0.30.5; v0.30.5, 2026-12-13, #655,
 text only, proposed: a table merge's void is no move when the server refuses the other order only
 as it writes it (the push is written again without it), nor when the same push voids the copy,
 section 5.1 rule 2b; the database's proof columns take the one spelling of section 5.7 too;
-v0.30.3, 2026-12-13, #624,
+v0.30.4, 2026-12-13, #627, text only,
+proposed: the web build's browser profile holds the vault key too, so the threat table's
+"Nothing" for a copy of the device's database does not hold for it, section 5.7; v0.30.3, 2026-12-13, #624,
 proposed: a new pairing QR ends the earlier unused one of the same account, location and
 device name (`410 pairing_code_expired` for the old one), section 5.8; v0.30.2, 2026-12-13, #627,
 text only, proposed: a repeat of a pairing after the device was un-paired is `409
@@ -791,10 +793,10 @@ The details:
    `merged_in` event at that instant and a new copy of the line: a line the server did not hold,
    with the same `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded,
    sent if the line was (rule 17), created no more than 5 minutes before or after the merge's
-   instant, and not voided by the same push (v0.30.4, #655). One copy moves one line: the
+   instant, and not voided by the same push (v0.30.5, #655). One copy moves one line: the
    copies are shared out among every order of the push merged into that one, by order id and
    then line order. A pushed order the server refuses before it writes (another location's,
-   unreadable, amounts beyond the contract) shows no copies; since v0.30.4 (#655) neither does
+   unreadable, amounts beyond the contract) shows no copies; since v0.30.5 (#655) neither does
    one it refuses only as it writes it (the database refuses it, or it grows past the document
    limit): the server undoes the push's writes and writes it again with that order refused, so
    the merge's voids are stored as sent. The server stores a moved line's void with `was_prepared: false`, whatever the
@@ -1706,7 +1708,7 @@ never brings one back. Setting a person's PIN again or clearing it deletes their
 
 | Someone has | Without the proofs and the verifier key | With them |
 |---|---|---|
-| A copy of the device's database (a backup, a file taken off a lost tablet, a browser profile) but not its protected store | Every PIN in seconds. | Nothing. A verifier cannot be tested without the verifier key, and the key is not in the database. |
+| A copy of the device's database (a backup, a file taken off a lost tablet) but not its protected store | Every PIN in seconds. | Nothing. A verifier cannot be tested without the verifier key, and the key is not in the database. On the web build a browser profile is not this row: it holds the vault key beside the database (see "A weak protected store"), so a copy of the profile is a copy of the key and every PIN falls offline. |
 | The device in their hands, locked, with the app as we ship it | Could write any name in `by` by editing the database. | The same edit arrives with no proof and is flagged. Guessing PINs on the pad is slowed down by the app's waits. |
 | A waiter's own PIN | Could put a manager's name in `authorized_by`. | Cannot make the manager's proof; the void arrives flagged. |
 | An un-paired device | Its token would still work. | `401 device_revoked`; its PIN session tokens stop too. |
@@ -1723,7 +1725,8 @@ never brings one back. Setting a person's PIN again or clearing it deletes their
 - **A weak protected store.** The Keychain and the Keystore are strong. A desktop credential
   store opens for any program of the same user, and a browser has no such store at all (at
   best the web build holds the key as one the page can use and cannot read back). On those,
-  a copy of the whole user profile is a copy of the key. The POS in a browser on a shared
+  a copy of the whole user profile is a copy of the key (this is why the table's first row
+  does not cover a browser profile on the web build). The POS in a browser on a shared
   computer is the weakest place to type a PIN.
 - **A leak of the server's database together with the server secret.** The database alone
   gives nothing to guess against: pin keys are sealed and verifier keys are derived, both with

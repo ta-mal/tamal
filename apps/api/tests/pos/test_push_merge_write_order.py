@@ -228,6 +228,7 @@ def test_a_target_refused_when_written_moves_nothing(monkeypatch: pytest.MonkeyP
     assert b.outcome is PushOutcome.rejected and a.outcome is PushOutcome.applied, (b, a)
 
 
+# TODO: #670 a case where A is pushed twice and only the second copy's void is prepared.
 def test_only_a_merge_that_moved_a_line_is_written_again(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

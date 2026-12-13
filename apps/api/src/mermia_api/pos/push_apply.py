@@ -350,6 +350,7 @@ def _merge_and_write(
         x.id for doc in orders for x in doc.lines if x.void is not None and x.void.was_prepared
     }
     late: Refused = {}
+    # TODO: #670 a cap of its own on the passes (today only PUSH_TIMEOUT bounds them).
     while True:
         merged = merge_push(
             to_merge,
@@ -501,6 +502,7 @@ def _write_waiting(
     for (entity, doc_id, item), written in zip(waiting, done, strict=True):
         if written.refused is not None:
             refused[(entity, doc_id)] = _why_not_stored(written.refused)
+            # TODO: #670 an undone pass may leave this line stale; send it through `logs` too.
             log.warning(
                 "pos push: %s %s of device %s not stored: %s %s",
                 entity.value,
