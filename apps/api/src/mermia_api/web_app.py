@@ -17,6 +17,7 @@ address (contract 5.8).
 
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
@@ -27,20 +28,35 @@ DEFAULT_DIST = Path(__file__).resolve().parents[4] / "apps" / "app" / "dist"
 API_PREFIXES = ("v1", "auth/v1", "health")
 LONG_CACHE = "public, max-age=31536000, immutable"
 REVALIDATE = "no-cache"
-SECURITY_HEADERS = {
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
-    # The page loads only its own files and calls only its own origin; the tablet's camera reads
-    # the pairing QR. Fonts and small images may be inlined by the build (data:).
-    "Content-Security-Policy": (
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; "
-        "worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; "
-        "form-action 'self'; frame-ancestors 'none'"
-    ),
-    "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
-}
+SUPABASE_URL_ENV = "TAMAL_SUPABASE_URL"
+
+
+def auth_origin() -> str | None:
+    """The origin of the Supabase project the page signs managers in with (it calls Supabase Auth
+    itself, with the project's public key; the API passes nothing through). None when unset or
+    not an http(s) origin."""
+    parts = urlsplit(os.environ.get(SUPABASE_URL_ENV, ""))
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+def security_headers() -> dict[str, str]:
+    # The page loads only its own files and calls its own origin plus the sign-in's; the tablet's
+    # camera reads the pairing QR. Fonts and small images may be inlined by the build (data:).
+    connect = " ".join(["'self'", *filter(None, [auth_origin()])])
+    return {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; "
+            f"worker-src 'self' blob:; connect-src {connect}; object-src 'none'; "
+            "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        ),
+        "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
+    }
 
 
 def dist_dir() -> Path:
@@ -58,17 +74,23 @@ def install(app: FastAPI, dist: Path | None = None) -> bool:
     if not index.is_file():
         return False
 
+    headers_of_the_page = security_headers()  # the host's env is fixed while the service runs
+
     def send(file: Path) -> FileResponse:
         long = file.parent.name == "assets" and file.parent.parent == root
-        headers = {**SECURITY_HEADERS, "Cache-Control": LONG_CACHE if long else REVALIDATE}
+        headers = {**headers_of_the_page, "Cache-Control": LONG_CACHE if long else REVALIDATE}
         return FileResponse(file, headers=headers)
 
     def web_app(path: str) -> Response:
         if _is_api_path(path):
             raise HTTPException(404)
         if path:
-            candidate = (root / path).resolve()
-            if candidate.is_relative_to(root) and candidate.is_file():
+            try:
+                candidate = (root / path).resolve()
+                found = candidate.is_relative_to(root) and candidate.is_file()
+            except (ValueError, OSError):  # a NUL byte or a name too long: no such file
+                raise HTTPException(404) from None
+            if found:
                 return send(candidate)
             if "." in path.rsplit("/", 1)[-1]:
                 raise HTTPException(404)

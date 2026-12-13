@@ -142,8 +142,13 @@ def test_each_service_builds_the_tablet_app_it_serves(service: dict[str, Any]) -
     assert (ROOT / "scripts/build_app.sh").is_file()
     keys = {v["key"]: v for v in service["envVars"]}
     # The public key only: the service-role key is never on the host's API service.
-    assert keys["TAMAL_SUPABASE_ANON_KEY"].get("sync") is False
+    assert keys["TAMAL_AUTH_ANON_KEY"].get("sync") is False  # set by hand, never in git
     assert "TAMAL_SUPABASE_SERVICE_ROLE_KEY" not in keys
+    # The build sees only PATH, HOME and the two public values (the host's env holds secrets).
+    script = (ROOT / "scripts/build_app.sh").read_text()
+    assert script.count("env -i") >= 3
+    for secret in ("MERMIA_DB_URL", "TAMAL_SERVER_SECRET", "SENTRY_DSN", "SERVICE_ROLE"):
+        assert secret not in script, secret
 
 
 def test_the_deploy_checks_that_staging_serves_the_app_after_the_commit_answers() -> None:

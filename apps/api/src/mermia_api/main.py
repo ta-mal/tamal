@@ -9,7 +9,7 @@ import sentry_sdk
 from fastapi import FastAPI
 from sentry_sdk.integrations.logging import LoggingIntegration
 
-from mermia_api import auth_proxy, hourly, v1, web_app
+from mermia_api import hourly, v1, web_app
 from mermia_api.v1 import errors
 
 if TYPE_CHECKING:
@@ -70,5 +70,4 @@ def health() -> dict[str, str | None]:
 
 
 # TM-618: the tablet's web app on the API's own origin. Last, so every route above keeps priority.
-app.include_router(auth_proxy.router)
 web_app.install(app)

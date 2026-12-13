@@ -32,7 +32,9 @@ services:
         sync: false
       - key: TAMAL_SERVER_SECRET_V1
         sync: false
-      - key: TAMAL_SUPABASE_ANON_KEY  # the project's public (anon) key, for the manager's sign-in (TM-618)
+      # The Supabase project's public (anon) key, read at BUILD time by scripts/build_app.sh: the
+      # app calls Supabase Auth itself with it (TM-618). Public by design; never the service-role key.
+      - key: TAMAL_AUTH_ANON_KEY
         sync: false
       - key: TAMAL_MIN_APP_VERSION
         value: 0.1.0

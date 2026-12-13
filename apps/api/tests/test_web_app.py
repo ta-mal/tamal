@@ -94,6 +94,29 @@ def test_the_page_carries_its_security_headers(client: TestClient) -> None:
     assert "camera=(self)" in headers["permissions-policy"]
 
 
+def test_the_page_may_call_the_sign_in_project_and_nobody_else(
+    dist: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def csp(url: str | None) -> str:
+        if url is None:
+            monkeypatch.delenv("TAMAL_SUPABASE_URL", raising=False)
+        else:
+            monkeypatch.setenv("TAMAL_SUPABASE_URL", url)
+        app = FastAPI()
+        web_app.install(app, dist)
+        return TestClient(app).get("/").headers["content-security-policy"]
+
+    assert "connect-src 'self' https://proj.supabase.co;" in csp("https://proj.supabase.co/path")
+    assert "connect-src 'self';" in csp(None)
+    assert "connect-src 'self';" in csp("javascript:alert(1)")
+    assert "connect-src 'self';" in csp("https://")
+
+
+def test_a_path_that_cannot_name_a_file_is_404_not_a_server_error(client: TestClient) -> None:
+    for path in ("/a%00b", "/" + "x" * 5000):
+        assert client.get(path).status_code == 404, path[:20]
+
+
 def test_only_get_and_head_reach_the_app(client: TestClient) -> None:
     assert client.post("/manager").status_code in (404, 405)
     assert client.head("/").status_code == 200
