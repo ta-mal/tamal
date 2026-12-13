@@ -9,23 +9,31 @@
 --   open_days: the days of the period whose ISO weekday (1 = Monday) is not in location.closed_weekdays (a holiday is an open
 --   day); calendar_days: every day. A period with no open day (cannot happen: a location never closes all seven) falls back
 --   to every day.
---   Covered in full: each covered open day gets floor(amount / n); the leftover centavos go to the LAST open day. The period adds
---   up exactly to its amount.
---   Covered in part (starts_on / ends_on cut the period): the covered total is round(amount x covered open days / open days of
---   the period), HALF UP (a half centavo goes up), spread the same way over the covered open days, the leftover on the last of
---   them. A closed day has no row (it is 0). A period that is cut to no open day charges nothing.
+--   Every covered day but the last gets the amount it has when the period is not cut: floor(amount / open days of the WHOLE
+--   period). The last covered day gets the rest of the covered total, so the covered days add up to it.
+--   Covered in full the covered total is the amount (the leftover centavos land on the period's last open day).
+--   Covered in part (starts_on / ends_on cut the period) the covered total is round(amount x covered open days / open days of
+--   the period), HALF UP (a half centavo goes up). So ending a cost mid-period changes only the last covered day (by the
+--   rounding) and the days before it stay as they were. A closed day has no row (it is 0). A period cut to no open day
+--   charges nothing.
 -- app.daily_fixed_cost(tenant, location, start, end): one row per (day, category) of every recurring expense active in the range.
 --   monthly = the calendar month; weekly = Monday to Sunday; biweekly = 14-day blocks counted from starts_on.
 --   Internal: not executable by any client role.
 --
--- PATCH. A change of amount takes effect from `applies_from` (the location's business day today when it is not sent):
---   from the row's starts_on or before (a row that has not started yet): the amount changes in place;
---   later: the row ends the day before and a NEW row (same name, category, period, proration; version 1) starts that day with
---   the amount, so the month splits in two, each part prorated, and closed days are not rewritten. The answer is the new row.
+-- PATCH. Closed months are never rewritten: a closed month is any month before the location's current business month (today =
+--   app.menu_business_day).
+--   A change of amount takes effect from `applies_from` (the business day today when it is not sent; no new amount, no
+--   `applies_from`: 22023):
+--   a row that has not started (starts_on is today or later) changes in place (an applies_from after its start splits it);
+--   a started row ends the day before and a NEW row (same name, category, period, proration; version 1) starts that day with
+--   the amount, so the month splits in two, each part prorated. The answer is the new row. For a started row applies_from must
+--   be after starts_on and not before the first day of the current month ("No se pueden cambiar meses cerrados"), else 22023.
+--   A biweekly row splits only at a block start of the old one (starts_on + 14k; 22023 names the next one), so the cadence holds.
 --   A name or category sent with it is the new row's; ends_on (null clears it) is the new row's end. `applies_from` outside the
---   row's range is 22023. Name, category and ends_on without an amount change are edited in place.
+--   row's range is 22023. Name, category and ends_on without an amount change are edited in place (a reclassification changes
+--   no total); an ends_on that would add or remove a day before the current month's first day - 1 is 22023.
 -- DELETE: a row that has not started (starts_on is today or later) is deleted; one that has started ends the day before today,
---   so it stops charging from today and the days already charged are not rewritten.
+--   so it stops charging from today (the days before yesterday keep their amount; yesterday's may move by the rounding).
 -- List: by default the rows with no end or an end of today or later (at the location's business day); include_inactive also gives
 --   the ended ones.
 
@@ -62,8 +70,8 @@ as $$
     -- half up: floor((2 x amount x covered + open) / (2 x open))
     select (2 * p_amount * (select max(c) from covered) + (select n from whole)) / (2 * (select n from whole)) as t
   )
-  select c.d, (t.t / c.c) + case when c.rn = c.c then t.t - c.c * (t.t / c.c) else 0 end
-  from covered c, total t
+  select c.d, case when c.rn < c.c then (p_amount / w.n) else t.t - (c.c - 1) * (p_amount / w.n) end
+  from covered c, total t, whole w
   order by c.d
 $$;
 
@@ -218,11 +226,15 @@ declare
   keys constant text[] := array['name', 'category_id', 'amount', 'applies_from', 'ends_on'];
   key text;
   today date;
+  month_start date;
+  started boolean;
+  explicit boolean := p_changes ? 'applies_from';
   from_day date;
   new_amount bigint;
   new_name text;
   new_cat uuid;
   new_ends date;
+  next_block date;
   cur jsonb;
   nw jsonb;
   d record;
@@ -253,6 +265,9 @@ begin
   perform app.recurring_check(w.tenant_id, p_changes,
     array(select k from jsonb_object_keys(p_changes) k
           where not (k = 'category_id' and (p_changes ->> k)::uuid is not distinct from r.category_id)));
+  today := app.menu_business_day(w.tenant_id, r.location_id);
+  month_start := date_trunc('month', today)::date;
+  started := r.starts_on < today;
   new_name := case when p_changes ? 'name' then app.floor_name(p_changes, 'name', 120) else r.name end;
   new_cat := coalesce((p_changes ->> 'category_id')::uuid, r.category_id);
   new_amount := coalesce((p_changes ->> 'amount')::bigint, r.amount);
@@ -260,17 +275,42 @@ begin
   if new_ends < r.starts_on then
     raise exception 'ends_on is not before starts_on' using errcode = '22023', detail = 'ends_on';
   end if;
+  -- an end date moves the days between the old end and the new one: none of them may be in a closed month
+  if started and new_ends is distinct from r.ends_on
+     and least(coalesce(r.ends_on, 'infinity'), coalesce(new_ends, 'infinity')) < month_start - 1 then
+    raise exception 'ends_on would change a closed month' using errcode = '22023', detail = 'ends_on',
+      hint = 'No se pueden cambiar meses cerrados.';
+  end if;
+  if explicit and new_amount = r.amount then
+    raise exception 'applies_from goes with a new amount' using errcode = '22023', detail = 'applies_from',
+      hint = 'La fecha de inicio del cambio solo se usa junto con un monto nuevo.';
+  end if;
 
   if new_amount <> r.amount then
-    today := app.menu_business_day(w.tenant_id, r.location_id);
     from_day := coalesce((p_changes ->> 'applies_from')::date, today);
-    if p_changes ? 'applies_from' and (from_day < r.starts_on or from_day > coalesce(r.ends_on, 'infinity')) then
-      raise exception 'applies_from is outside the days of this cost' using errcode = '22023', detail = 'applies_from';
+    if explicit and (from_day < r.starts_on or from_day > coalesce(r.ends_on, 'infinity')) then
+      raise exception 'applies_from is outside the days of this cost' using errcode = '22023', detail = 'applies_from',
+        hint = 'La fecha debe estar dentro de los días de este costo.';
     end if;
     if from_day > coalesce(r.ends_on, 'infinity') then
-      raise exception 'this cost has ended' using errcode = '22023', detail = 'applies_from';
+      raise exception 'this cost has ended' using errcode = '22023', detail = 'applies_from',
+        hint = 'Este costo ya terminó.';
+    end if;
+    if started and from_day < month_start then
+      raise exception 'applies_from is in a closed month' using errcode = '22023', detail = 'applies_from',
+        hint = 'No se pueden cambiar meses cerrados.';
+    end if;
+    if started and from_day <= r.starts_on then
+      raise exception 'applies_from must be after the start of a started cost' using errcode = '22023', detail = 'applies_from',
+        hint = 'El cambio debe empezar después del inicio del costo.';
     end if;
     if from_day > r.starts_on then
+      if r.period = 'biweekly' and (from_day - r.starts_on) % 14 <> 0 then
+        next_block := r.starts_on + 14 * (((from_day - r.starts_on) + 13) / 14);
+        raise exception 'a biweekly cost changes at the start of a 14-day block: %', next_block
+          using errcode = '22023', detail = 'applies_from',
+                hint = format('En un costo quincenal el cambio empieza al inicio de un bloque de 14 días: usa %s.', next_block);
+      end if;
       if new_ends < from_day then
         raise exception 'ends_on is before applies_from' using errcode = '22023', detail = 'ends_on';
       end if;
@@ -290,7 +330,7 @@ begin
     end if;
   end if;
 
-  -- in place
+  -- in place: a row that has not started, or a name, category or end date
   cur := jsonb_build_object('name', r.name, 'category_id', r.category_id, 'amount', r.amount, 'ends_on', r.ends_on);
   nw := jsonb_build_object('name', new_name, 'category_id', new_cat, 'amount', new_amount, 'ends_on', new_ends);
   d := app.floor_diff(cur, nw);

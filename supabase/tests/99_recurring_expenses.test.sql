@@ -17,7 +17,8 @@ returns uuid language sql as $$
   values ('aaaaaaaa-0000-7000-8000-000000000194', 'a1a1a1a1-0000-7000-8000-000000000194', current_setting('t.cat')::uuid, 'x',
           p_amount, p_period::app.recurring_period, p_proration, p_start, p_end) returning id
 $$;
-create function pg_temp.clear() returns void language sql as $$ delete from public.recurring_expense $$;
+create function pg_temp.clear() returns void language sql as $$
+  delete from public.recurring_expense where tenant_id = 'aaaaaaaa-0000-7000-8000-000000000194' $$;
 -- sum, number of days, smallest and largest day amount, amount of the last day, in a range
 create function pg_temp.fx(p_from date, p_to date) returns text language sql as $$
   select coalesce(sum(amount), 0) || '/' || count(*) || '/' || coalesce(min(amount), 0) || '/' || coalesce(max(amount), 0) || '/'
@@ -98,6 +99,30 @@ select :TA, :LOC, id, 'Luz', 620000, 'monthly', '2026-12-01' from public.expense
 select is((select count(*) from app.daily_fixed_cost(:TA, :LOC, '2026-12-01', '2026-12-01')), 2::bigint, 'two categories the same day are two rows');
 select is((select string_agg(amount::text, ',' order by amount) from app.daily_fixed_cost(:TA, :LOC, '2026-12-01', '2026-12-01')), '20000,100000', 'each with its own amount');
 select pg_temp.clear();
+
+-- ending mid-period moves only the last covered day: February 2027 (28 days), 3,000,000, ends on the 3rd
+select pg_temp.rec(3000000, 'monthly', '2027-02-01', '2027-02-03');
+select is(pg_temp.fx('2027-02-01', '2027-02-28'), '321429/3/107142/107145/107145', 'ending on the 3rd: Feb 1 and 2 keep 107142, the 3rd takes the rest');
+select is((select string_agg(amount::text, ',' order by day) from app.daily_fixed_cost(:TA, :LOC, '2027-02-01', '2027-02-02')), '107142,107142',
+          'the days before the last covered day are the uncut amount');
+select pg_temp.clear();
+
+-- the same over many amounts and cuts, with and without a closed Monday: every covered day but the last is what it is uncut
+update public.location set closed_weekdays = '{1}' where tenant_id = :TA and id = :LOC;
+select is((select count(*) from (values (3000000::bigint), (1000003), (777), (123456789), (28), (1)) a (amt),
+                generate_series(1, 30) c,
+                lateral app.spread_over_days(:TA, :LOC, a.amt, '2026-12-01', '2026-12-31', '2026-12-01', '2026-12-01'::date + c - 1, 'open_days') cut
+                join app.spread_over_days(:TA, :LOC, a.amt, '2026-12-01', '2026-12-31', '2026-12-01', '2026-12-31', 'open_days') uncut using (day)
+           where cut.day < (select max(x.day) from app.spread_over_days(:TA, :LOC, a.amt, '2026-12-01', '2026-12-31', '2026-12-01', '2026-12-01'::date + c - 1, 'open_days') x)
+             and cut.amount <> uncut.amount),
+          0::bigint, 'with Monday closed, a cut leaves every covered day before the last at its uncut amount (6 amounts x 30 cuts)');
+update public.location set closed_weekdays = '{}' where tenant_id = :TA and id = :LOC;
+select is((select count(*) from (values (3000000::bigint), (1000003), (777), (123456789), (28), (1)) a (amt),
+                generate_series(1, 27) c,
+                lateral app.spread_over_days(:TA, :LOC, a.amt, '2027-02-01', '2027-02-28', '2027-02-01', '2027-02-01'::date + c - 1, 'open_days') cut
+                join app.spread_over_days(:TA, :LOC, a.amt, '2027-02-01', '2027-02-28', '2027-02-01', '2027-02-28', 'open_days') uncut using (day)
+           where cut.day < '2027-02-01'::date + c - 1 and cut.amount <> uncut.amount),
+          0::bigint, 'nothing closed: the same over February (6 amounts x 27 cuts)');
 
 -- nobody outside the database's own functions calls the spreading
 select ok(not has_function_privilege('authenticated', 'app.daily_fixed_cost(uuid, uuid, date, date)', 'execute')

@@ -4,22 +4,27 @@
 Everything runs in tenants of the tests' own (the fixtures of TM-193), never the seed's.
 
 - A change of amount from a later day splits the cost in two rows; the month is the sum of both.
-- Without `applies_from` the change starts today; at or before the start it is made in place.
-- DELETE of a started cost ends it yesterday (past days stay); one not started is removed.
+- Closed months (before the location's current business month) are never rewritten: a change
+  that reaches one is 422 and the cost of those months stays as it was.
+- Without `applies_from` the change starts today; a cost that has not started changes in place.
+- DELETE of a started cost ends it yesterday (days before yesterday stay); one not started is removed.
+- A biweekly cost splits only at a block start of the old one.
+- The dates that depend on today are built from the location's business month, so no test
+  depends on the day it runs.
 - A waiter, a manager and a PIN session get 403; another tenant 404; an old version 409; the
   Idempotency-Key replays.
 """
 
-# ruff: noqa: E501, F811
+# ruff: noqa: E501
 
 import datetime as dt
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from expenses_rig import World, pins_fixture, world_fixture  # noqa: F401  (the fixtures `w` and `pins`)
 from pin_session_rig import Pins
 from route_rig import auth
-from test_expenses_route_db import World, pins, w  # noqa: F401  (fixtures)
 
 pytestmark = pytest.mark.db
 
@@ -45,6 +50,31 @@ def today(w: World) -> dt.date:
     return got
 
 
+def months_from(day: dt.date, k: int) -> dt.date:
+    """The first day of the month `k` months from `day`'s."""
+    n = day.year * 12 + day.month - 1 + k
+    return dt.date(n // 12, n % 12 + 1, 1)
+
+
+def month_days(first: dt.date) -> int:
+    return (months_from(first, 1) - first).days
+
+
+def half_up(amount: int, covered: int, whole: int) -> int:
+    return (2 * amount * covered + whole) // (2 * whole)
+
+
+def refused(w: World, id: str, body: dict[str, Any], field: str | None = None) -> Any:
+    """A PATCH that is 422 (and says which field), and changes nothing."""
+    before = w.one("select version from public.recurring_expense where id = %s", id)
+    r = w.api.patch(f"{REC}/{id}", json=body, headers=w.as_(w.mine))
+    assert r.status_code == 422, (body, r.text)
+    if field:
+        assert r.json()["error"]["details"][0]["field"] == field, r.text
+    assert w.one("select version from public.recurring_expense where id = %s", id) == before
+    return r
+
+
 def test_a_cost_is_created_read_listed_and_audited(w: World) -> None:
     h = w.as_(w.mine)
     r = make(w)
@@ -60,33 +90,49 @@ def test_a_cost_is_created_read_listed_and_audited(w: World) -> None:
     assert month(w, "2026-12-01", "2026-12-31") == 3000000
 
 
-def test_a_change_on_the_15th_splits_the_month_in_two_and_the_total_is_the_sum_of_both(
+def test_ending_mid_month_charges_only_the_covered_days_and_keeps_the_days_before_the_last(
+    w: World,
+) -> None:
+    make(w, starts_on="2027-02-01", ends_on="2027-02-03")
+    assert month(w, "2027-02-01", "2027-02-02") == 2 * 107142  # the uncut day: floor(3000000 / 28)
+    assert month(w, "2027-02-01", "2027-02-28") == half_up(3000000, 3, 28) == 321429
+
+
+def test_a_change_on_the_15th_of_the_current_month_splits_it_in_two_and_the_total_is_the_sum(
     w: World,
 ) -> None:
     h = w.as_(w.mine)
-    old = make(w, starts_on="2026-12-01").json()
+    cur = months_from(today(w), 0)
+    prev = months_from(cur, -1)
+    old = make(w, starts_on=str(prev)).json()
+    before = month(w, str(prev), str(cur - dt.timedelta(days=1)))
+    split = cur + dt.timedelta(days=14)
     r = w.api.patch(
         f"{REC}/{old['id']}",
-        json={"amount": 6200000, "applies_from": "2026-12-15", "version": 1}, headers=h,
+        json={"amount": 6200000, "applies_from": str(split), "version": 1}, headers=h,
     )  # fmt: skip
     assert r.status_code == 200, r.text
     new = r.json()
     assert new["id"] != old["id"]
     assert (new["amount"], new["starts_on"], new["ends_on"], new["name"], new["version"]) == (
-        6200000, "2026-12-15", None, "Renta", 1
+        6200000, str(split), None, "Renta", 1
     )  # fmt: skip
     ended = w.api.get(f"{REC}/{old['id']}", headers=h).json()
-    assert (ended["amount"], ended["ends_on"]) == (3000000, "2026-12-14")
-    assert month(w, "2026-12-01", "2026-12-14") == 1354839  # 14/31 of 3,000,000, half up
-    assert month(w, "2026-12-15", "2026-12-31") == 3400000  # 17/31 of 6,200,000
-    assert month(w, "2026-12-01", "2026-12-31") == 1354839 + 3400000
+    assert (ended["amount"], ended["ends_on"], ended["version"]) == (
+        3000000, str(split - dt.timedelta(days=1)), 2
+    )  # fmt: skip
+    n = month_days(cur)
+    last = months_from(cur, 1) - dt.timedelta(days=1)
+    part1, part2 = half_up(3000000, 14, n), half_up(6200000, n - 14, n)
+    assert month(w, str(cur), str(split - dt.timedelta(days=1))) == part1
+    assert month(w, str(split), str(last)) == part2
+    assert month(w, str(cur), str(last)) == part1 + part2
+    assert month(w, str(prev), str(cur - dt.timedelta(days=1))) == before == 3000000
     assert w.audits(UUID(old["id"])) == ["recurring_expense.created", "recurring_expense.updated"]
     assert w.audits(UUID(new["id"])) == ["recurring_expense.created"]
-    # the old row is not the live one any more at the same version: it moved to 2
-    assert ended["version"] == 2
 
 
-def test_a_change_without_a_date_starts_today_and_one_before_the_start_is_in_place(
+def test_a_change_without_a_date_starts_today_and_a_cost_not_started_changes_in_place(
     w: World,
 ) -> None:
     h = w.as_(w.mine)
@@ -102,33 +148,111 @@ def test_a_change_without_a_date_starts_today_and_one_before_the_start_is_in_pla
     assert (same["id"], same["amount"], same["starts_on"], same["version"]) == (
         future["id"], 4000000, future["starts_on"], 2
     )  # fmt: skip
-    # applies_from on the very start day is in place too
+    # applies_from on the very start day of a cost that has not started is in place too
     r = w.api.patch(
         f"{REC}/{future['id']}", json={"amount": 4100000, "applies_from": future["starts_on"]}, headers=h
     )  # fmt: skip
     assert (r.json()["id"], r.json()["amount"]) == (future["id"], 4100000)
+    # a cost starting today has not started either: in place
+    t = make(w, starts_on=str(day)).json()
+    r = w.api.patch(f"{REC}/{t['id']}", json={"amount": 1234}, headers=h)
+    assert (r.json()["id"], r.json()["amount"]) == (t["id"], 1234)
+
+
+def test_a_closed_month_is_never_rewritten(w: World) -> None:
+    h = w.as_(w.mine)
+    cur = months_from(today(w), 0)
+    q = months_from(cur, -2)
+    one = make(w, starts_on=str(q)).json()
+    ended = make(w, starts_on=str(q), ends_on=str(q + dt.timedelta(days=9))).json()
+    closed = (str(q), str(cur - dt.timedelta(days=1)))
+    snapshot = month(w, *closed)
+    mid = q + dt.timedelta(days=14)
+    # an amount from the middle of a closed month, or from the start of the cost, or the last closed day
+    refused(w, one["id"], {"amount": 6000000, "applies_from": str(mid)}, "applies_from")
+    refused(w, one["id"], {"amount": 6000000, "applies_from": str(q)}, "applies_from")
+    r = refused(
+        w,
+        one["id"],
+        {"amount": 6000000, "applies_from": str(cur - dt.timedelta(days=1))},
+        "applies_from",
+    )
+    assert "No se pueden cambiar meses cerrados" in r.text
+    # an end date inside a closed month, and one that would reopen it
+    refused(w, one["id"], {"ends_on": str(q + dt.timedelta(days=9))}, "ends_on")
+    refused(w, ended["id"], {"ends_on": None}, "ends_on")
+    refused(w, ended["id"], {"ends_on": str(cur + dt.timedelta(days=5))}, "ends_on")
+    assert month(w, *closed) == snapshot
+    # ending it before the current month moves nothing that is closed; so does a split from its first day
+    r = w.api.patch(
+        f"{REC}/{one['id']}", json={"ends_on": str(cur - dt.timedelta(days=1))}, headers=h
+    )
+    assert r.status_code == 200, r.text
+    assert month(w, *closed) == snapshot
+    two = make(w, starts_on=str(months_from(cur, -1))).json()
+    last_month = (str(months_from(cur, -1)), str(cur - dt.timedelta(days=1)))
+    last_month_before = month(w, *last_month)
+    r = w.api.patch(
+        f"{REC}/{two['id']}", json={"amount": 6000000, "applies_from": str(cur)}, headers=h
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["starts_on"] == str(cur)
+    assert month(w, *last_month) == last_month_before
+
+
+def test_applies_from_needs_a_new_amount_and_a_biweekly_cost_splits_on_its_blocks(w: World) -> None:
+    h = w.as_(w.mine)
+    cur = months_from(today(w), 0)
+    q = months_from(cur, -1)
+    e = make(w, starts_on=str(q)).json()
+    refused(w, e["id"], {"applies_from": str(cur)}, "applies_from")
+    refused(w, e["id"], {"amount": 3000000, "applies_from": str(cur)}, "applies_from")
+    w.admin.execute("delete from public.recurring_expense where id = %s", (e["id"],))
+    b = make(w, starts_on=str(q), period="biweekly", amount=1000001).json()
+    block = q + dt.timedelta(
+        days=14 * (-(-(cur - q).days // 14))
+    )  # the first block start in the current month or later
+    r = refused(
+        w,
+        b["id"],
+        {"amount": 2000000, "applies_from": str(block + dt.timedelta(days=1))},
+        "applies_from",
+    )
+    assert str(block + dt.timedelta(days=14)) in r.text
+    ok = w.api.patch(
+        f"{REC}/{b['id']}", json={"amount": 2000000, "applies_from": str(block)}, headers=h
+    )
+    assert ok.status_code == 200, ok.text
+    assert (ok.json()["starts_on"], ok.json()["period"]) == (str(block), "biweekly")
+    # the old row's last block is whole: the days it charges add up to its amount
+    assert (
+        month(w, str(block - dt.timedelta(days=14)), str(block - dt.timedelta(days=1))) == 1000001
+    )
 
 
 def test_name_category_and_end_are_edited_in_place_and_the_dates_are_checked(w: World) -> None:
     h = w.as_(w.mine)
-    e = make(w).json()
+    cur = months_from(today(w), 0)
+    start = months_from(cur, -1)
+    e = make(w, starts_on=str(start)).json()
+    end = cur + dt.timedelta(days=9)
     r = w.api.patch(
         f"{REC}/{e['id']}",
-        json={"name": "Renta local", "category_id": str(w.cat("Luz")), "ends_on": "2026-12-20"},
+        json={"name": "Renta local", "category_id": str(w.cat("Luz")), "ends_on": str(end)},
         headers=h,
     )  # fmt: skip
     assert r.status_code == 200, r.text
     assert (r.json()["id"], r.json()["name"], r.json()["ends_on"], r.json()["version"]) == (
-        e["id"], "Renta local", "2026-12-20", 2
+        e["id"], "Renta local", str(end), 2
     )  # fmt: skip
-    assert month(w, "2026-12-01", "2026-12-31") == 3000000 * 20 // 31 + (
-        1 if 3000000 * 20 % 31 * 2 >= 31 else 0
-    )
     # ends_on before starts_on, and applies_from outside the row, are 422 and change nothing
-    for body in ({"ends_on": "2026-11-30"}, {"amount": 1, "applies_from": "2026-11-30"},
-                 {"amount": 1, "applies_from": "2026-12-21"}):  # fmt: skip
-        r = w.api.patch(f"{REC}/{e['id']}", json=body, headers=h)
-        assert r.status_code == 422, (body, r.text)
+    refused(w, e["id"], {"ends_on": str(start - dt.timedelta(days=1))}, "ends_on")
+    refused(
+        w, e["id"], {"amount": 1, "applies_from": str(start - dt.timedelta(days=1))}, "applies_from"
+    )
+    refused(
+        w, e["id"], {"amount": 1, "applies_from": str(end + dt.timedelta(days=1))}, "applies_from"
+    )
     assert make(w, ends_on="2026-11-30").status_code == 422
     assert make(w, amount=0).status_code == 422
     assert make(w, category_id=str(uuid4())).status_code == 422
@@ -137,12 +261,11 @@ def test_name_category_and_end_are_edited_in_place_and_the_dates_are_checked(w: 
     assert make(w, name="x" * 120).status_code == 201
 
 
-def test_deleting_a_started_cost_ends_it_yesterday_and_keeps_the_past(w: World) -> None:
+def test_deleting_a_started_cost_ends_it_yesterday_and_keeps_the_days_before(w: World) -> None:
     h = w.as_(w.mine)
     day = today(w)
     started = make(w, starts_on=str(day - dt.timedelta(days=40))).json()
-    # every past day but the last one stays as it was (the month that is cut puts its leftover
-    # centavos on its last covered day: spec, "leftover on the last open day")
+    # every past day but yesterday (the last one covered) stays as it was
     first, last = str(day - dt.timedelta(days=40)), str(day - dt.timedelta(days=2))
     before = month(w, first, last)
     assert w.api.delete(f"{REC}/{started['id']}", headers=h).status_code == 204

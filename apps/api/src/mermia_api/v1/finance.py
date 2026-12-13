@@ -131,7 +131,7 @@ def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[
             422,
             ErrorCode.validation_error,
             f"The catalog refuses this {noun}.",
-            CHECK_ES,
+            exc.diag.message_hint or CHECK_ES,  # a rule that has its own Spanish sentence says it
             details=[ErrorDetail(field=field, message="refused")] if field else [],
         ) from None
 
@@ -459,7 +459,8 @@ def create_recurring_expense(
     tags=[TAG],
     summary="Update a recurring expense",
     description="A new `amount` from `applies_from` (the business day today when it is not sent)"
-    " ends this one the day before and starts a new one: the answer is the new one.",
+    " ends this one the day before and starts a new one: the answer is the new one."
+    " A closed month (before the current business month) is never changed: `422`.",
     responses=_RESPONSES,
     **perm(P.finance_write),
 )
@@ -490,7 +491,8 @@ def update_recurring_expense(
     status_code=204,
     summary="End a recurring expense",
     description="One that has not started is removed; one that has started stops charging"
-    " from today and the days already charged are kept.",
+    " from today: the days before yesterday keep their amount, and yesterday's may move by a"
+    " few centavos of rounding.",
     responses=_RESPONSES,
     **perm(P.finance_write),
 )
