@@ -260,10 +260,12 @@ class DeviceState:
         )
 
     def pair(self, body: i.PairRequest, caller: str) -> i.PairResponse:
-        # TODO: #627 a repeat after the device was un-paired still gets the stored answer.
         entry = self._code(body.code, caller, body.device_id)
         if entry.answer is not None:  # the same device asks again: the same answer
-            if not hmac.compare_digest(entry.retry_secret, body.retry_secret):
+            # Un-paired meanwhile: the stored token is dead, so the code is spent (as the real
+            # `app.pair_device` answers `used` for a revoked device).
+            dead = entry.answer.device.id in self.revoked
+            if dead or not hmac.compare_digest(entry.retry_secret, body.retry_secret):
                 # the device id is not secret: without the first request's secret, this is
                 # someone else (#321)
                 raise self._refused(
