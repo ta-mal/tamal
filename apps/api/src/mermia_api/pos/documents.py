@@ -280,6 +280,7 @@ class Reader:
                     id=r[0],
                     display_name=r[1],
                     role=role,
+                    # TODO: #648 an offline tablet sees the account's list (costing.read too)
                     permissions=permissions_of(role),
                     is_active=r[3],
                     pin=self._verifier(r[0], r[4], r[5], r[6], r[7]),

@@ -63,8 +63,11 @@ create temp table outcome as
 select s.tbl, s.perm, m.app_role, m.session, s.n as seed, pg_temp.seen(pg_temp.claims(m.app_role, m.session), s.tbl) as seen
 from seed_rows s cross join member m;
 
-select is((select count(*) from outcome where app_role in ('owner', 'manager', 'admin') and seen <> seed), 0::bigint,
-          'owner, manager and admin with all locations read every seed row of these tables, by account and by PIN');
+select is((select count(*) from outcome where app_role in ('owner', 'manager', 'admin')
+             and (session = 'account' or perm <> 'costing.read') and seen <> seed), 0::bigint,
+          'owner, manager and admin with all locations read every seed row of these tables, by account and by PIN, costs by account only');
+select is((select count(*) from outcome where session = 'pin' and perm = 'costing.read' and seen <> 0), 0::bigint,
+          'no PIN session reads a price, a recipe, a dish cost or a price suggestion, whatever its role (#643)');
 select is((select count(*) from outcome where app_role in ('cashier', 'waiter') and seen <> 0), 0::bigint,
           'a cashier or a waiter reads none of them, by account or by PIN');
 select is((select count(*) from outcome where app_role = 'kitchen' and perm <> 'inventory.read' and seen <> 0), 0::bigint,
@@ -112,8 +115,21 @@ from rpc_call c cross join member m;
 select is((select count(*) from rpc_outcome where app_role = 'owner' and session = 'account' and answer ->> 'ok' = 'true'), 6::bigint,
           'the owner gets an answer with data from each of the 6 read RPCs');
 select is((select count(*) from rpc_outcome o join rpc_outcome b on b.expr = o.expr and b.app_role = 'owner' and b.session = 'account'
-           where o.app_role in ('manager', 'admin') and o.answer is distinct from b.answer), 0::bigint,
-          'a manager and an admin with all locations get the owner''s answer, by account and by PIN');
+           where o.app_role in ('manager', 'admin', 'owner') and o.answer is distinct from b.answer
+             and (o.session = 'account' or o.expr like 'api.get_sales_%')), 0::bigint,
+          'a manager and an admin with all locations get the owner''s answer, by account and, for sales, by PIN');
+-- #643: what needs costing.read is forbidden by PIN, naming it, whatever the role
+select is((select count(*) from rpc_outcome o
+           where o.app_role in ('owner', 'manager') and o.session = 'pin' and o.expr not like 'api.get_sales_%'), 8::bigint,
+          'the 4 cost readers ran for an owner and a manager by PIN');
+select is((select count(*) from rpc_outcome o
+           where o.app_role in ('owner', 'manager') and o.session = 'pin' and o.expr not like 'api.get_sales_%'
+             and o.answer #- '{meta,as_of}' is distinct from jsonb_build_object(
+               'ok', false, 'flags', '[]'::jsonb, 'meta', '{}'::jsonb,
+               'error', jsonb_build_object('code', 'forbidden',
+                 'message', format('role %s may not read this (needs costing.read)', o.app_role)))),
+          0::bigint,
+          'an owner or a manager by PIN gets forbidden from food cost, menu engineering, alerts and data status (#643)');
 
 -- what a cashier, a waiter or a kitchen login gets, exactly (only meta.as_of, the clock, is left out):
 -- forbidden, naming the role and what it lacks (TM-277: 73_rpc_forbidden), never an empty answer or
