@@ -3,6 +3,7 @@ import { type ApiClient, type Device, isApiError, type LocationRef } from '@tama
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
 import {
+  ACTIVE_TABLETS,
   activeTablets,
   newlyPaired,
   notedTablet,
@@ -37,6 +38,7 @@ type Note = { text: string; tone: 'ok' | 'error' } | null;
 export function TabletList({ api, locations, watching, pending, onExpired, onList }: Props) {
   const onListRef = useRef(onList);
   onListRef.current = onList;
+  // TODO: #678 close the QR by the whole current list too, not only by tablets new since the last look.
   // TODO: #665 keep the last non-null pending for the look that closes the QR; three minor leftovers.
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
@@ -94,7 +96,7 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
       const mine = latest.current;
       const current = () => alive() && mine === latest.current;
       try {
-        const now = activeTablets(await api.listAll('listDevices'));
+        const now = activeTablets(await api.listAll('listDevices', ACTIVE_TABLETS));
         if (!current()) return;
         const added = newlyPaired(last.current, now);
         last.current = now;

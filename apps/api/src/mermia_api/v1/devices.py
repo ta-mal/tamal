@@ -233,6 +233,7 @@ def create_pairing_code(
     audit(s, "device.pairing_code_created", "device_pairing_code", row[0], after=body)
     _never_cached(response)
     return i.PairingCode(
+        id=row[0],
         code=code,
         qr_text=i.PAIRING_QR_PREFIX + code,
         location_id=body.location_id,
@@ -339,6 +340,11 @@ def pair_device(
         ).fetchone()
         assert row is not None
         if row["outcome"] == "paired":
+            # #653: the QR this device was paired with (set when the code was spent)
+            qr_row = cur.execute(
+                "select pairing_code_id from public.pos_device where id = %s", (body.device_id,)
+            ).fetchone()
+            pairing_code_id = None if qr_row is None else qr_row["pairing_code_id"]
             device = PosDevice(
                 id=body.device_id,
                 tenant_id=row["tenant_id"],
@@ -378,6 +384,7 @@ def pair_device(
             folio_prefix=row["folio_prefix"],
             paired_at=row["paired_at"],
             paired_by=row["paired_by"],
+            pairing_code_id=pairing_code_id,
         ),
         tenant=i.TenantRef(id=row["tenant_id"], name=row["tenant_name"]),
         location=i.LocationRef(id=row["location_id"], name=row["location_name"]),

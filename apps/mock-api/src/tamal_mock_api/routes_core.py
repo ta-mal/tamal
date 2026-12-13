@@ -184,10 +184,17 @@ def set_staff_pin(id: UUID, body: i.PinSet) -> Response:
 )
 def list_devices(
     location_id: Annotated[UUID | None, Query()] = None,
+    active: Annotated[
+        bool,
+        Query(description="`true`: leave out un-paired devices (`revoked_at` set) (#653)."),
+    ] = False,
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[i.Device]:
-    return page(DEVICES.devices(), limit, cursor)
+    devices = DEVICES.devices()
+    if active:
+        devices = [d for d in devices if d.revoked_at is None]
+    return page(devices, limit, cursor)
 
 
 @router.post(
