@@ -1,0 +1,29 @@
+/**
+ * What Tamal prints. Each template is a pure function from documents of the contract
+ * (`@tamal/api-client`) to a `Ticket` layout (`@tamal/escpos`), which is then rendered twice
+ * from the same value: to the bytes of a printer and to the preview on the screen.
+ *
+ * - `kitchenTicket`: the ticket of one station for one "enviar" (#166).
+ * - `billTicket`, `receiptTicket`: the bill before paying and the receipt after (#174).
+ * - `shiftReportTicket`: the cash shift report (#175).
+ * - `testTicket`: the test print of the printer setup screen (#167).
+ *
+ * No template does arithmetic on money: it prints the amounts the document carries.
+ * See docs/tamal/07-printing.md.
+ */
+export { type BillInput, billTicket, receiptTicket } from './bill';
+export { destinationOf, type TicketContext } from './context';
+export {
+  formatCentavos,
+  formatClock,
+  formatDate,
+  formatDateTime,
+  formatDeduction,
+  formatPercent,
+  formatQty,
+  formatRate,
+} from './format';
+export { type KitchenTicketInput, kitchenTicket } from './kitchen';
+export { type ShiftReportInput, shiftReportTicket } from './shiftReport';
+export { paper } from './strings';
+export { type TestTicketInput, testTicket } from './testPage';
