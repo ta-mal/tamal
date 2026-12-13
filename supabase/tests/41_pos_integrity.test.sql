@@ -618,13 +618,13 @@ set constraints public.pos_order_line_superseded_by_fkey deferred;
 select lives_ok($$update public.pos_order_line set void_authorized_by = gen_random_uuid(), void_authorization_proof = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' where id = '11ae0000-0000-7000-8000-000000000001'$$, 'a void carries the proof that its authorizer typed their PIN');
 select throws_ok($$update public.pos_order_line set void_authorization_proof = 'not-a-proof' where id = '11ae0000-0000-7000-8000-000000000001'$$, '23514', null, 'a proof is 32 bytes in base64');
 select throws_ok($$update public.pos_order_line set void_authorization_proof = repeat('A', 44) where id = '11ae0000-0000-7000-8000-000000000001'$$, '23514', null, 'with its padding');
-select throws_ok($$update public.pos_order_line set void_at = '2026-12-01T19:30:00Z', void_authorization_proof = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=' where id = '11ae0000-0000-7000-8000-000000000001'$$,
+select throws_ok($$update public.pos_order_line set void_at = '2026-12-01T19:30:00Z', void_authorization_proof = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=' where id = '11ae0000-0000-7000-8000-000000000001'$$,
   '42501', 'pos_order_line.void_at is kept: only an earlier one replaces it, and it is never cleared', 'the proof is part of the void: a later void does not bring its own');
 select is(pg_temp.line('{"void_at": null, "void_by": null, "void_authorized_by": null, "void_reason_code": null, "void_note": null, "void_was_prepared": null, "void_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'),
           'ERR 23514', 'a proof with no void is refused');
 select lives_ok($$update public.pos_payment set reversal_authorized_by = gen_random_uuid(), reversal_authorization_proof = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' where id = '9a1d0000-0000-7000-8000-000000000001'$$, 'a reversal carries its proof');
 select throws_ok($$update public.pos_payment set reversal_authorization_proof = 'not-a-proof' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '23514', null, 'in the same form');
-select throws_ok($$update public.pos_payment set reversal_at = '2026-12-01T20:40:00Z', reversal_authorization_proof = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=' where id = '9a1d0000-0000-7000-8000-000000000001'$$,
+select throws_ok($$update public.pos_payment set reversal_at = '2026-12-01T20:40:00Z', reversal_authorization_proof = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=' where id = '9a1d0000-0000-7000-8000-000000000001'$$,
   '42501', 'pos_payment.reversal_at is kept: only an earlier one replaces it, and it is never cleared', 'the proof is part of the reversal');
 select is(pg_temp.pay('{"reversal_at": null, "reversal_by": null, "reversal_authorized_by": null, "reversal_reason_code": null, "reversal_note": null, "reversal_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'),
           'ERR 23514', 'a proof with no reversal is refused');
@@ -636,19 +636,31 @@ select lives_ok($$insert into public.pos_cash_movement (tenant_id, location_id, 
   values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'withdrawal', 100000, 'bank', now(), gen_random_uuid(), gen_random_uuid(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', gen_random_uuid())$$, 'a cash movement carries the proof of who allowed it');
 select throws_ok($$insert into public.pos_cash_movement (tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, authorization_proof, device_id)
   values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'withdrawal', 100000, 'bank', now(), gen_random_uuid(), ' ', gen_random_uuid())$$, '23514', null, 'and never a blank one');
+-- #655: one spelling per proof, as the contract's `Proof` (v0.30.1): the 43rd letter's 2 spare bits are zero
+select is(pg_temp.line('{"void_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAw="}'), 'OK', 'a proof as an encoder spells it');
+select is(encode(decode('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/=', 'base64'), 'base64'), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8=' /* '/' is 63; 60 is '8' */,
+          'decode and encode give another spelling''s encoder spelling (the migration that tightened the checks relies on it)');
+select is(pg_temp.line('{"void_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="}'), 'ERR 23514', 'the same 32 bytes spelled another way are refused on a void');
+select is(pg_temp.pay('{"reversal_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="}'), 'ERR 23514', 'on a reversal');
+select throws_ok($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, authorized_by, authorization_proof, device_id)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 'cancelled', now(), gen_random_uuid(), gen_random_uuid(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/=', gen_random_uuid())$$, '23514', null, 'on an event');
+select throws_ok($$insert into public.pos_cash_movement (tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, authorized_by, authorization_proof, device_id)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'withdrawal', 100000, 'bank', now(), gen_random_uuid(), gen_random_uuid(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAx=', gen_random_uuid())$$, '23514', null, 'on a cash movement');
 
 -- PIN sessions: documents a device pushes, kept as they came
 select lives_ok($$insert into public.pos_pin_session (id, tenant_id, location_id, staff_id, device_id, started_at, proof)
   values ('51e55000-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', '2026-12-01T18:00:00Z', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')$$, 'a PIN session is stored with the id the device gave it');
 select is((select flags from public.pos_pin_session where id = '51e55000-0000-7000-8000-000000000001'), '{}'::text[], 'a session whose proof checks has no flag');
 select lives_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof, flags)
-  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', gen_random_uuid(), 'de71ce00-0000-7000-8000-0000000000a1', '2026-12-01T18:05:00Z', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=', array['identity_unverified'])$$,
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', gen_random_uuid(), 'de71ce00-0000-7000-8000-0000000000a1', '2026-12-01T18:05:00Z', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=', array['identity_unverified'])$$,
   'a session whose proof fails, or of a person the server does not know, is stored too, flagged');
 select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof, flags)
   values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', array['made_up'])$$,
   '23514', 'new row for relation "pos_pin_session" violates check constraint "pos_pin_session_flags_known"', 'it takes only the contract''s flags');
 select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
   values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAA')$$, '23514', null, 'its proof has the form of a proof');
+select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9=')$$, '23514', null, 'in its one spelling (#655)');
 select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
   values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', gen_random_uuid(), now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')$$, '23503', null, 'it is of a device that was paired');
 select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)

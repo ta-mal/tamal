@@ -19,19 +19,29 @@ from tamal_contracts.sync import PushResponse
 pytestmark = [pytest.mark.db]
 
 
-def _merge(rig: Rig, *, together: bool) -> tuple[p.Order | None, PushResponse]:
-    """A as the server holds it after the merge, and the answer to the push that brought A."""
+def _merge(
+    rig: Rig, *, together: bool, refuse_b: bool = False
+) -> tuple[p.Order | None, PushResponse]:
+    """A as the server holds it after the merge, and the answer to the push that brought A.
+    `refuse_b`: B also brings a line with the id of a line another order holds, so the
+    database refuses B when it is written (`pos_push_id_taken`)."""
     tablet, pedro = rig.device(), rig.person("waiter")
     check, b_check, merge = uuid4(), uuid4(), at(10)
     taco = rig.line(tablet, check, pedro, t=1).model_copy(update={"sent_at": at(1)})
     a = rig.order(tablet, pedro, [taco], check=check, t=1)
     rig.push(tablet, orders=[a])
+    taken: list[p.OrderLine] = []
+    if refuse_b:
+        c_check = uuid4()
+        theirs = rig.line(tablet, c_check, pedro, t=2)
+        rig.push(tablet, orders=[rig.order(tablet, pedro, [theirs], check=c_check, t=2)])
+        taken = [theirs.model_copy(update={"check_id": b_check, "created_at": merge})]
 
     def event(kind: p.OrderEventKind) -> p.OrderEvent:
         return p.OrderEvent(id=uuid4(), kind=kind, at=merge, by=pedro, device_id=tablet)
 
     copy = taco.model_copy(update={"id": uuid4(), "check_id": b_check, "created_at": merge})
-    b = rig.order(tablet, pedro, [copy], check=b_check, t=10,
+    b = rig.order(tablet, pedro, [copy, *taken], check=b_check, t=10,
                   events=[event(p.OrderEventKind.merged_in)])  # fmt: skip
     gone = p.LineVoid(at=merge, by=pedro, reason_code="union_de_mesas", was_prepared=True)
     a_merged = rig.order(
@@ -59,3 +69,13 @@ def test_a_copy_stored_by_an_earlier_push_moves_nothing(rig: Rig) -> None:
     assert stored is not None and stored.lines[0].void is not None
     assert stored.lines[0].void.was_prepared is True
     assert p.SyncFlag.permission_missing in answer.results[0].flags
+
+
+def test_a_target_the_database_refuses_when_written_moves_nothing(rig: Rig) -> None:
+    """#655: B passes every check before writing, and the database refuses it. Its copy was
+    never stored, so the taco is on no order: A's void stays as sent (waste)."""
+    stored, answer = _merge(rig, together=True, refuse_b=True)
+    assert stored is not None and stored.lines[0].void is not None
+    assert stored.lines[0].void.was_prepared is True
+    assert stored.merged_into_order_id is not None  # the merge itself is kept
+    assert answer.results[0].code is None, answer

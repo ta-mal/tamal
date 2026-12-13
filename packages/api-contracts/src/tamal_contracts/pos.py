@@ -44,8 +44,8 @@ from tamal_contracts.common import NoteText as Note
 # device that wrote it (`tamal_contracts.pin.authorization_message`): an HMAC-SHA-256, in
 # base64. The server checks it when the document arrives. Never blank; null when there is no
 # authorizer. One spelling only (v0.30.1, #626): the 43rd letter's 2 spare bits are zero, as an
-# encoder writes them, so no two strings are the same proof.
-# TODO: #655 the database's check on stored proofs still takes any base64 spelling.
+# encoder writes them, so no two strings are the same proof. The database's checks take the same
+# one spelling since #655 (migration 20261214210000_pos_proof_one_spelling.sql).
 Proof = Annotated[
     str,
     Field(
