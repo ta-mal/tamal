@@ -20,6 +20,7 @@
 --   monthly = the calendar month; weekly = Monday to Sunday; biweekly = 14-day blocks counted from starts_on.
 --   Internal: not executable by any client role.
 --
+-- POST: a starts_on before the first day of the current business month is 22023 (field starts_on, "No se pueden cambiar meses cerrados").
 -- PATCH. Closed months are never rewritten: a closed month is any month before the location's current business month (today =
 --   app.menu_business_day).
 --   A change of amount takes effect from `applies_from` (the business day today when it is not sent; no new amount, no
@@ -200,6 +201,10 @@ begin
   perform app.recurring_check(w.tenant_id, kept, array(select jsonb_object_keys(kept)));
   if (kept ->> 'ends_on')::date < (kept ->> 'starts_on')::date then
     raise exception 'ends_on is not before starts_on' using errcode = '22023', detail = 'ends_on';
+  end if;
+  if (kept ->> 'starts_on')::date < date_trunc('month', app.menu_business_day(w.tenant_id, loc))::date then
+    raise exception 'starts_on is in a closed month' using errcode = '22023', detail = 'starts_on',
+      hint = 'No se pueden cambiar meses cerrados.';
   end if;
   insert into public.recurring_expense (tenant_id, location_id, category_id, name, amount, period, proration, starts_on, ends_on)
   values (w.tenant_id, loc, (kept ->> 'category_id')::uuid, app.floor_name(kept, 'name', 120), (kept ->> 'amount')::bigint,
