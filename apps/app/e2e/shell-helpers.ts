@@ -1,0 +1,56 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import { enter, pairByLink } from './helpers';
+
+/** The four layouts of the frame, at the sizes the design was drawn for. */
+export const SIZES = {
+  phone: { width: 390, height: 844 },
+  tabletPortrait: { width: 820, height: 1180 },
+  tabletLandscape: { width: 1180, height: 820 },
+  desktop: { width: 1440, height: 900 },
+} as const;
+
+export type SizeName = keyof typeof SIZES;
+export const SIZE_NAMES = Object.keys(SIZES) as SizeName[];
+
+/** Every place of the navigation, in order, as a person reads it. */
+export const ALL_PLACES = [
+  'Mesas',
+  'Caja',
+  'Reportes',
+  'Inventario',
+  'Compras',
+  'Costos',
+  'Finanzas',
+  'Alertas',
+  'Menú',
+  'Personal',
+  'Dispositivos',
+  'Ajustes',
+];
+
+/** The navigation on screen: the bar at the bottom of a phone, the rail from a tablet up. */
+export function navigation(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Secciones' });
+}
+
+/** The names of the places in the navigation on screen, in order ("Más" left out). */
+export async function places(page: Page): Promise<string[]> {
+  const nav = navigation(page);
+  await expect(nav).toBeVisible();
+  const names = await nav.getByRole('button').allInnerTexts();
+  return names.map((name) => name.trim()).filter((name) => name !== 'Más');
+}
+
+/** Signs in on the manager's side with one of the mock's demo accounts. */
+export async function signInDemo(page: Page, who: 'gerente' | 'dueño'): Promise<void> {
+  await page.goto('/gerente');
+  await page.getByRole('button', { name: `Probar como ${who}` }).click();
+  await expect(navigation(page)).toBeVisible();
+}
+
+/** Pairs a tablet and opens it with a demo person's PIN. */
+export async function openTabletAs(page: Page, name: string, pin: string): Promise<void> {
+  await pairByLink(page);
+  await enter(page, name, pin);
+  await expect(page.getByRole('heading', { name: `Hola, ${name}` })).toBeVisible();
+}
