@@ -17,6 +17,7 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - 2026-12-08: on main with the TM-159 device admin PR (branch `TM-159-device-admin`, migration `20261208160000_device_admin.sql`, pgTAP `51_device_admin.test.sql`): `GET /v1/devices` and `DELETE /v1/devices/{id}` in `apps/api/src/mermia_api/v1/device_admin.py`, the API half of #159 (the manager's phone screens are parked with the client work). A lost or stolen tablet is now un-paired from the API: its token answers `401 device_revoked` on every `/v1/pos` route from the next request. See the 2026-12-08 entry "Un-pairing a device: who, what it ends, and a push in flight" below.
 - 2026-12-07: on main with the push resilience PR (branch `TM-294-push-resilience`, #327): a tablet runs one push at a time, so an un-pairing waits for one push at most. See "A tablet runs one push at a time" below.
 - 2026-12-10: on main with the TM-513 PR (issue #513, migration `20261211230000_rename_device.sql`, pgTAP `60_rename_device.test.sql`): the real `PATCH /v1/devices/{id}` (see the entry "The real rename route" below).
+- 2026-12-13: on main with the TM-635 PR (issue #635, no migration, no contract change): a device's token on `/v1/pos/*` sets `pos_device.last_seen_at` at most once a minute, so `GET /v1/devices` and the manager's "Se conectó hace …" line work against the real API. See "A tablet's last connection is recorded once a minute" below.
 - Before go-live (Guillermo): the web build hosted where it reaches the API (#618); the review leftovers of #627.
 - Deploy blocked on #151: the pairing endpoints must not be deployed until uvicorn runs with proxy headers and `--forwarded-allow-ips` limited to Render's proxy (never `*`). Until then every tablet shares the proxy's address, so five wrong codes from anyone hold back every restaurant's pairing for up to 10 minutes.
 - 2026-12-08: on main with the TM-321 contract PR (branch `TM-321-pairing-contract-cleanup`, migration `20261208233000_pairing_retry_proof.sql`): contract v0.7. #321 (`PairRequest.retry_secret`; a repeat with another secret is `409 pairing_code_used`; `device_id_taken` wording), #322 (section 8 says pairing is built, only `POST /v1/pos/sessions` is not), #323 (`app_version` not blank and at most 64, `device_name` not blank, in the models). See "A repeated pairing proves it is the first device: contract v0.7" below. Arturo (p0sin) requested as reviewer.
@@ -76,6 +77,18 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
   - Saving goes back to the pairing screen with "Ajustes guardados. Ya puedes crear el QR."; "Volver sin guardar" leaves without saving. A typed tablet name is not kept across the trip.
   - New Spanish copy (proposed): "Ir a ajustes", "Ajustes del restaurante", "Guárdalos una vez para que las tablets puedan vincularse. Los puedes cambiar cuando quieras.", "IVA", "16 % (general)", "8 % (zona fronteriza)", "Se aplica a los platillos nuevos. Lo ya vendido conserva su IVA.", "Propinas sugeridas (%)", "Separa con comas. Por ejemplo: 10, 15, 20.", "Escribe de 1 a 10 porcentajes entre 0 y 100, separados por comas.", "Motivos para cancelar", "Motivos de descuento", "Agregar motivo", "Deja al menos un motivo en esta lista.", "Guardar ajustes", "Volver sin guardar", "Ajustes guardados. Ya puedes crear el QR.".
 - Links: #621, #600, #305, #141 (PR #617), #159
+
+### 2026-12-13 · A tablet's last connection is recorded once a minute (#635, proposed)
+
+- Status: proposed
+- Recorded by: the TM-635 PR, author campolloram (ERMO's agent). The choices below are the agent's recommended defaults, for ERMO's review; not decided by ERMO or Arturo. No Spanish text is new: the manager's "Se conectó hace …" line already exists (#159).
+- Why: the real API never wrote `pos_device.last_seen_at`, so `GET /v1/devices` always said `null` and a dead tablet looked like a live one.
+- What it means:
+  - Any call that finds its device by token on `/v1/pos/*` (snapshot, pull, push, shift reads, PIN sessions) sets `last_seen_at = now()` when the stored value is empty or older than one minute. A busy tablet costs one write a minute.
+  - A call from an un-paired device (`401 device_revoked`) or an unknown token never marks anything.
+  - A device row another transaction holds (a push in flight, a rename, an un-pairing) is skipped, not waited for: a read never waits behind a push to say "seen", and the next call marks it. So the time can be up to about a minute (and, under a long push, a little more) behind the truth.
+  - The write bumps the row's `updated_at` and `version` like any update. No migration, no contract change. The mock marks a device seen on every call.
+- Links: #635, #159, #326, #631
 
 ### 2026-12-13 · The manager's list of tablets and un-pairing (#159, proposed)
 

@@ -121,6 +121,78 @@ def test_a_cashier_may_neither_list_nor_un_pair(qr: Pairing) -> None:
                   (device.device.id,)) is None  # fmt: skip
 
 
+# Last seen (TM-635) -----------------------------------------------------------------------------
+
+
+def _seen(qr: Pairing, device: UUID) -> Any:
+    return qr.one("select last_seen_at from public.pos_device where id = %s", (device,))
+
+
+def test_a_snapshot_moves_last_seen_and_the_list_answers_it(qr: Pairing) -> None:
+    """TM-635: failed before (the real API never wrote it, the list always said null)."""
+    device = paired(qr)
+    assert listed(qr, OWNER)[device.device.id].last_seen_at is None
+    where = {"location_id": str(CENTRO)}
+    snap = qr.api.get("/v1/pos/snapshot", params=where, headers=auth(device.device_token))
+    assert snap.status_code == 200, snap.text
+    seen = listed(qr, OWNER)[device.device.id].last_seen_at
+    assert seen is not None
+    assert seen == _seen(qr, device.device.id)
+
+
+def test_last_seen_is_written_at_most_once_a_minute_per_device(qr: Pairing) -> None:
+    device = paired(qr)
+    token, id_ = device.device_token, device.device.id
+    where = {"location_id": str(CENTRO), "cursor": "c1.0.0"}
+
+    def touch() -> None:
+        assert qr.api.get("/v1/pos/sync/pull", params=where, headers=auth(token)).status_code == 200
+
+    qr.admin.execute(
+        "update public.pos_device set last_seen_at = now() - interval '30 seconds' where id = %s",
+        (id_,),
+    )
+    before = _seen(qr, id_)
+    touch()
+    assert _seen(qr, id_) == before  # seen 30 s ago: no write
+    qr.admin.execute(
+        "update public.pos_device set last_seen_at = now() - interval '2 minutes' where id = %s",
+        (id_,),
+    )
+    stale = _seen(qr, id_)
+    touch()
+    assert _seen(qr, id_) > stale  # seen 2 minutes ago: written
+
+
+def test_an_unpaired_device_is_not_marked_seen(qr: Pairing) -> None:
+    device = paired(qr)
+    assert revoke(qr, MANAGER, device.device.id).status_code == 204
+    pos_calls(qr, device.device_token, device.device.id)
+    assert _seen(qr, device.device.id) is None
+
+
+def test_a_push_in_flight_never_makes_a_read_wait_to_mark_the_device(qr: Pairing) -> None:
+    """The push holds the device's row `for share`; marking it seen skips a locked row."""
+    device = paired(qr)
+    qr.admin.execute(
+        "update public.pos_device set last_seen_at = now() - interval '2 minutes' where id = %s",
+        (device.device.id,),
+    )
+    stale = _seen(qr, device.device.id)
+    with psycopg.connect(qr.admin.info.dsn, password=qr.admin.info.password) as other:
+        other.execute(
+            "select 1 from public.pos_device where id = %s for share", (device.device.id,)
+        )
+        where = {"location_id": str(CENTRO), "cursor": "c1.0.0"}
+        answer = qr.api.get("/v1/pos/sync/pull", params=where, headers=auth(device.device_token))
+        assert answer.status_code == 200, answer.text
+        assert _seen(qr, device.device.id) == stale  # skipped, not waited for
+        other.rollback()
+    answer = qr.api.get("/v1/pos/sync/pull", params=where, headers=auth(device.device_token))
+    assert answer.status_code == 200, answer.text
+    assert _seen(qr, device.device.id) > stale  # the next call marks it
+
+
 # Un-pairing -------------------------------------------------------------------------------------
 
 
