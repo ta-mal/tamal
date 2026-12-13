@@ -9,6 +9,8 @@
  */
 // TODO: #140 keep the session in the platform's protected store with a short idle timeout.
 
+import { S } from '../strings';
+
 export interface Account {
   token: string;
   /** Milliseconds since 1970. */
@@ -19,11 +21,23 @@ export class BadLogin extends Error {
   override name = 'BadLogin';
 }
 
+/** The hosted build was made without the sign-in project's address or public key (#642). */
+export class NotSetUp extends Error {
+  override name = 'NotSetUp';
+}
+
+/** What the sign-in form tells the manager for a failed attempt. */
+export function signInErrorText(err: unknown): string {
+  if (err instanceof BadLogin) return S.manager.badLogin;
+  if (err instanceof NotSetUp) return S.manager.notSetUp;
+  return S.pairing.offline;
+}
+
 export async function signInWithPassword(email: string, password: string): Promise<Account> {
   // The hosted build calls Supabase Auth itself with the project's public key (#618); in
   // development both constants are empty and the dev server passes `/auth/v1` on.
   if (__TAMAL_HOSTED__ && (__TAMAL_AUTH_URL__ === '' || __TAMAL_AUTH_KEY__ === '')) {
-    throw new Error('Sign-in is not set up');
+    throw new NotSetUp('Sign-in is not set up');
   }
   let response: Response;
   try {

@@ -157,3 +157,10 @@ def test_the_deploy_checks_that_staging_serves_the_app_after_the_commit_answers(
         smoke = next(i for i, r in enumerate(runs) if "smoke_health.py" in r)
         app = next((i for i, r in enumerate(runs) if '"${URL%/}/gerente"' in r), None)
         assert app is not None and app > smoke, f"{name}: check the app page after the health check"
+
+
+def test_ci_builds_the_tablet_app_for_production() -> None:
+    """TM-642: a broken vite build shows in CI, not as a failed Render deploy."""
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    runs = [step.get("run", "") for job in ci.values() for step in job["steps"]]
+    assert any("pnpm --filter @tamal/app build" in r for r in runs)
