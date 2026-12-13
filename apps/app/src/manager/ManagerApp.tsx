@@ -38,6 +38,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     setState({ k: 'loading' });
     setTablets([]);
     setPending(null);
+    setSpent(0);
   }, []);
 
   useEffect(() => {

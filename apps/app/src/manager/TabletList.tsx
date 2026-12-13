@@ -44,6 +44,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
 
   // The confirmation opens on "Cancelar", so Enter or Space never un-pairs by reflex; once it
   // closes, focus goes back to the row (or to the heading when the row is gone).
+  // Only when `asking` changes: a poll landing while it is open never moves focus.
   useEffect(() => {
     if (asking !== null) {
       cancel.current?.focus();
@@ -55,7 +56,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
     const button = document.getElementById(`unpair-${to}`);
     if (button !== null) button.focus();
     else heading.current?.focus();
-  }, [asking, tablets]);
+  }, [asking]);
 
   function closeConfirm(id: string) {
     focusAfter.current = id;
@@ -101,6 +102,15 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
     [api, problem],
   );
 
+  // Signed out mid-request: a late answer must not land in the next account's screen.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   // At the start, again when a QR closes, and every few seconds while one is on screen.
   useEffect(() => {
     const run = { alive: true };
@@ -125,9 +135,12 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
         if (text !== null) setNote({ text, tone: 'error' });
       }
     } finally {
-      setRemoving(null);
-      closeConfirm(tablet.id);
-      await load(() => true);
+      // Reload first: focus then goes to the row if it is still there, or to the heading.
+      await load(() => mounted.current);
+      if (mounted.current) {
+        setRemoving(null);
+        closeConfirm(tablet.id);
+      }
     }
   }
 
@@ -143,7 +156,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
           </p>
         )}
       </div>
-      {failed !== null && tablets === null ? (
+      {failed !== null && (
         <div className="stack">
           <p className="notice notice-error" role="alert">
             {failed}
@@ -159,11 +172,14 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
             {S.tablets.retry}
           </button>
         </div>
-      ) : tablets === null ? (
-        <p className="progress">
-          <Spinner />
-          {S.tablets.loading}
-        </p>
+      )}
+      {tablets === null ? (
+        failed === null && (
+          <p className="progress">
+            <Spinner />
+            {S.tablets.loading}
+          </p>
+        )
       ) : tablets.length === 0 ? (
         <p className="lead">{S.tablets.empty}</p>
       ) : (
