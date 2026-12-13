@@ -37,6 +37,7 @@ type Note = { text: string; tone: 'ok' | 'error' } | null;
 export function TabletList({ api, locations, watching, pending, onExpired, onList }: Props) {
   const onListRef = useRef(onList);
   onListRef.current = onList;
+  // TODO: #665 keep the last non-null pending for the look that closes the QR; three minor leftovers.
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
   const [tablets, setTablets] = useState<Device[] | null>(null);
