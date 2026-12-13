@@ -22,6 +22,7 @@ NODE_WHEEL=nodejs-wheel-binaries==24.19.0
 
 # What the build may see (public values only; empty when the host sets none).
 PUBLIC=(
+  "CI=true"  # pnpm must never wait for a confirmation it cannot show
   "TAMAL_SUPABASE_URL=${TAMAL_SUPABASE_URL:-}"
   "TAMAL_AUTH_ANON_KEY=${TAMAL_AUTH_ANON_KEY:-}"
 )

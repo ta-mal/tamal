@@ -21,11 +21,13 @@ function roleOf(key: string): string | undefined {
 }
 
 /** The key as it is when it is public (or empty: the sign-in then says it is not set up). */
-export function publicKey(key: string): string {
-  if (key === '' || key.startsWith('sb_publishable_')) return key;
-  if (key.startsWith('sb_secret_') || key.split('.').length !== 3 || roleOf(key) !== 'anon') {
-    throw new Error(PUBLIC);
-  }
+export function publicKey(pasted: string): string {
+  const key = pasted.trim();
+  if (key === '') return '';
+  // Only the two shapes of a public key, whole: a paste of two keys in one value never passes.
+  if (/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return key;
+  const jwt = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(key);
+  if (!jwt || roleOf(key) !== 'anon') throw new Error(PUBLIC);
   return key;
 }
 

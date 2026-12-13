@@ -109,6 +109,7 @@ def install(app: FastAPI, dist: Path | None = None) -> bool:
         if (
             isinstance(exc, HTTPException)
             and exc.status_code == 404
+            and "endpoint" not in request.scope  # no route answered: it is not a route's own 404
             and request.method in ("GET", "HEAD")
             and not _is_api_path(request.scope["path"].lstrip("/"))
             and (page := page_for(request.scope["path"].lstrip("/"))) is not None

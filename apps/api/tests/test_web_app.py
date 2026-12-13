@@ -128,6 +128,23 @@ def test_the_page_may_call_the_sign_in_project_and_nobody_else(
     assert "connect-src 'self';" in csp("https://")
 
 
+def test_a_404_a_route_raises_itself_is_not_swallowed_by_the_app(dist: Path) -> None:
+    from starlette.exceptions import HTTPException
+
+    app = FastAPI()
+    errors.install(app)
+
+    @app.get("/thing/{name}")
+    def thing(name: str) -> None:
+        raise HTTPException(404)
+
+    web_app.install(app, dist)
+    client = TestClient(app)
+
+    assert client.get("/thing/x").json()["error"]["code"] == "not_found"
+    assert client.get("/nothing-here").text == INDEX  # an unanswered path is still the app's
+
+
 def test_a_path_that_cannot_name_a_file_is_404_not_a_server_error(client: TestClient) -> None:
     for path in ("/a%00b", "/" + "x" * 5000):
         assert client.get(path).status_code == 404, path[:20]

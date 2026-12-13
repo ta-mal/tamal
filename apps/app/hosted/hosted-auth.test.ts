@@ -20,6 +20,19 @@ describe('the key a hosted build may carry', () => {
     expect(() => publicKey('a.b.c')).toThrow('public');
     expect(() => publicKey(jwt({}))).toThrow('public');
   });
+
+  it('refuses a secret hidden in a careless paste of two keys', () => {
+    expect(() => publicKey('sb_publishable_abc sb_secret_def')).toThrow('public');
+    expect(() => publicKey('sb_publishable_abc\nsb_secret_def')).toThrow('public');
+    expect(() => publicKey(`${jwt({ role: 'anon' })} ${jwt({ role: 'service_role' })}`)).toThrow(
+      'public',
+    );
+    expect(() => publicKey('SB_SECRET_abc')).toThrow('public');
+  });
+
+  it('ignores the whitespace around a pasted key', () => {
+    expect(publicKey('  sb_publishable_abc\n')).toBe('sb_publishable_abc');
+  });
 });
 
 describe('the sign-in project a hosted build may call', () => {
