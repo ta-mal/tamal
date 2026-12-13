@@ -9,7 +9,8 @@
   and says `missing` (cost null, never 0) for a dish without a recipe or with an unpriced line.
   The target is the restaurant's `target_food_cost_pct`; the suggested price (only when over target)
   is rounded up to the step of `app.price_step_cents()`.
-- `margin_after_card_fee` is null until TM-190.
+- `margin_after_card_fee` = net price - cost - the card fee (menu price x `card_fee_pct` x
+  `app.card_fee_iva_factor()`, the IVA the bank charges on its fee), as if every sale were card.
 """
 
 import datetime as dt
@@ -34,7 +35,8 @@ TAG = "Costing"
 
 _DISH = """
 select d.menu_item_id, d.name, d.category_id, d.price, d.price_net, d.cost, d.food_cost_pct,
-  d.margin, d.target, d.over_target, d.suggested_price, d.confidence, d.recipe_id
+  d.margin, d.target, d.over_target, d.suggested_price, d.confidence, d.recipe_id,
+  d.margin_after_card_fee
 from app.dish_costs(%(loc)s, coalesce(%(as_of)s::date, app.business_today(%(loc)s)), %(item)s) d
 where d.menu_item_id > %(after)s and (%(category)s::uuid is null or d.category_id = %(category)s)
   and (%(over)s::boolean is null or d.over_target = %(over)s)
@@ -52,6 +54,7 @@ def _dish(r: tuple[Any, ...]) -> f.DishCost:
         cost=r[5],
         food_cost_pct=r[6],
         margin=r[7],
+        margin_after_card_fee=r[13],
         target_food_cost_pct=r[8],
         over_target=r[9],
         suggested_price=r[10],
