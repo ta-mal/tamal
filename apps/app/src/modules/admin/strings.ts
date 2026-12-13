@@ -1,3 +1,8 @@
+/** A table's label that already says "Mesa" ("Mesa 5") needs no second one in front. */
+const isMesa = (label: string) => /^mesa\b/i.test(label);
+/** "Mesa “9”", or "“Mesa 5”" when the label says it already. */
+const quotedTable = (label: string) => (isMesa(label) ? `“${label}”` : `Mesa “${label}”`);
+
 /** The words of the floor and station screens (Mexican Spanish, tú). Part of `S.admin`. */
 export const ADMIN_ES = {
   common: {
@@ -8,7 +13,7 @@ export const ADMIN_ES = {
     cancel: 'Cancelar',
     confirmYes: 'Sí, archivar',
     saveError: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
-    gone: 'Eso ya no existe o cambió. Mostramos la lista al día.',
+    gone: 'Eso ya no existe o cambió. Ya actualizamos la lista.',
     editWord: 'Editar',
     archiveWord: 'Archivar',
     up: (what: string) => `Subir ${what}`,
@@ -38,17 +43,19 @@ export const ADMIN_ES = {
     tableSeats: 'Lugares (opcional)',
     addTable: 'Agregar mesa',
     // A label is a number or a name ("5", "T1", "Barra 1"); one that already says "Mesa" stays.
-    tableName: (label: string) => (/^mesa\b/i.test(label) ? label : `Mesa ${label}`),
-    tableWhat: (label: string) => (/^mesa\b/i.test(label) ? label : `mesa ${label}`),
+    tableName: (label: string) => (isMesa(label) ? label : `Mesa ${label}`),
+    tableWhat: (label: string) => (isMesa(label) ? label : `mesa ${label}`),
     seats: (n: number) => (n === 1 ? '1 lugar' : `${n} lugares`),
     labelError: 'Escribe el número o nombre de la mesa, de hasta 20 caracteres.',
     seatsError: 'Los lugares son un número entero de 1 a 999, o déjalo vacío.',
-    labelTaken: (label: string) => `Ya hay una mesa “${label}” en esta sucursal. Usa otro número.`,
-    tableAdded: (label: string) => `Mesa “${label}” agregada.`,
-    tableSaved: (label: string) => `Mesa “${label}” guardada.`,
-    tableMoved: (label: string) => `Mesa “${label}” movida.`,
-    tableArchived: (label: string) => `Mesa “${label}” archivada.`,
-    archiveTableTitle: (label: string) => `¿Archivar la mesa “${label}”?`,
+    labelTaken: (label: string) =>
+      `Ya hay una mesa “${label}” en esta sucursal. Usa otro número o nombre.`,
+    tableAdded: (label: string) => `${quotedTable(label)} agregada.`,
+    tableSaved: (label: string) => `${quotedTable(label)} guardada.`,
+    tableMoved: (label: string) => `${quotedTable(label)} movida.`,
+    tableArchived: (label: string) => `${quotedTable(label)} archivada.`,
+    archiveTableTitle: (label: string) =>
+      isMesa(label) ? `¿Archivar “${label}”?` : `¿Archivar la mesa “${label}”?`,
     archiveTableBody:
       'Deja de aparecer en las tablets. Las ventas que ya se hicieron en ella se conservan. Si tiene una cuenta abierta, ciérrala primero.',
   },

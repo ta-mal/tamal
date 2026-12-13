@@ -268,17 +268,22 @@ export function RowActions({
   const down = useRef<HTMLButtonElement>(null);
   const pressed = useRef<'up' | 'down' | null>(null);
   // The arrows stay in the page while a move runs (aria-disabled, not disabled), so a keyboard
-  // user can press one again. When the row reaches an end, the arrow just pressed goes dead:
-  // focus moves to the other one instead of falling out of the row.
+  // user can press one again. Moving a row in the page can drop the focus (browsers differ),
+  // and at either end the arrow just pressed goes dead: until the move is over, focus goes
+  // back to that arrow, or to the other one when this one has nowhere left to go.
   useEffect(() => {
+    const side = pressed.current;
+    if (side === null) return;
     const now = document.activeElement;
     const lost = now === null || now === document.body || (now as HTMLButtonElement).disabled;
     if (lost) {
-      if (pressed.current === 'up' && canUp === false) down.current?.focus();
-      if (pressed.current === 'down' && canDown === false) up.current?.focus();
+      const dead = side === 'up' ? canUp === false : canDown === false;
+      const same = side === 'up' ? up : down;
+      const other = side === 'up' ? down : up;
+      (dead ? other : same).current?.focus();
     }
-    pressed.current = null;
-  }, [canUp, canDown]);
+    if (!disabled) pressed.current = null;
+  });
   return (
     <div className="admin-actions">
       {onUp !== undefined && onDown !== undefined && (

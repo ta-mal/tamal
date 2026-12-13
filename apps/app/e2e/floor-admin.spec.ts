@@ -79,7 +79,7 @@ test.describe('areas and tables (#159)', () => {
     await salon.getByLabel('Número o nombre de la mesa').fill('1');
     await salon.getByRole('button', { name: 'Agregar mesa' }).click();
     await expect(
-      salon.getByText('Ya hay una mesa “1” en esta sucursal. Usa otro número.'),
+      salon.getByText('Ya hay una mesa “1” en esta sucursal. Usa otro número o nombre.'),
     ).toBeVisible();
     // Seats that are not a whole number.
     await salon.getByLabel('Número o nombre de la mesa').fill('9');
@@ -180,10 +180,12 @@ test.describe('areas and tables (#159)', () => {
 
   test('a create that never got an answer is retried as the same request', async ({ page }) => {
     const keys: (string | undefined)[] = [];
+    const bodies: (string | null)[] = [];
     let first = true;
     await page.route('**/v1/floor/areas', async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
       keys.push(route.request().headers()['idempotency-key']);
+      bodies.push(route.request().postData());
       if (first) {
         first = false;
         return route.abort('connectionreset');
@@ -195,12 +197,18 @@ test.describe('areas and tables (#159)', () => {
     await expect(
       page.getByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
     ).toBeVisible();
+    // The list changes before the retry (the last area goes): the number the new area asks for
+    // would now be lower, but a retry must send the very same request.
+    await area(page, 'Terraza').getByRole('button', { name: 'Archivar Terraza' }).click();
+    await area(page, 'Terraza').getByRole('button', { name: 'Sí, archivar' }).click();
+    await expect(page.getByText('Área “Terraza” archivada.')).toBeVisible();
     await page.getByRole('button', { name: 'Agregar área' }).click();
     await expect(page.getByText('Área “Patio” agregada.')).toBeVisible();
     // The server stores one area for one key, so a retry never makes a second "Patio".
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBeTruthy();
     expect(keys[1]).toBe(keys[0]);
+    expect(bodies[1]).toBe(bodies[0]);
   });
 
   test('a refusal because the list was out of date shows the list again', async ({ page }) => {
@@ -349,6 +357,19 @@ test.describe('areas and tables (#159)', () => {
     await page.keyboard.press('Enter');
     await expect.poll(() => areaNames(page)).toEqual(['Salón', 'Terraza']);
     await expect(page.getByRole('button', { name: 'Bajar Salón' })).toBeFocused();
+  });
+
+  test('moving a row in the middle of a list keeps the keyboard on its arrow', async ({ page }) => {
+    const salon = area(page, 'Salón');
+    const labels = () => salon.locator('.tablet-name').allInnerTexts();
+    await salon.getByRole('button', { name: 'Bajar mesa 2' }).focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(labels).toEqual(['Mesa 1', 'Mesa 3', 'Mesa 2', 'Mesa 4', 'Mesa 5', 'Mesa 6']);
+    // The row moved in the page; the arrow just pressed still has the focus, ready for the next.
+    await expect(salon.getByRole('button', { name: 'Bajar mesa 2' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(labels).toEqual(['Mesa 1', 'Mesa 3', 'Mesa 4', 'Mesa 2', 'Mesa 5', 'Mesa 6']);
+    await expect(salon.getByRole('button', { name: 'Bajar mesa 2' })).toBeFocused();
   });
 
   test('has no accessibility violations', async ({ page }) => {

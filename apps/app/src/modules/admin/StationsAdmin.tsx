@@ -285,6 +285,7 @@ export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
             </ul>
           )}
           <StationForm
+            key={place}
             formLabel={T.add}
             initial={{ name: '', kind: 'kitchen' }}
             button={T.add}

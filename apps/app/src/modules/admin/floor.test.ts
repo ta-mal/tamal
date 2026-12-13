@@ -150,6 +150,18 @@ describe('words for a table', () => {
     expect(S.admin.floor.tableWhat('mesa 5')).toBe('mesa 5');
     expect(S.admin.floor.tableWhat('T1')).toBe('mesa T1');
   });
+
+  it('notes and questions about a table read well for a number and for a name', () => {
+    const f = S.admin.floor;
+    expect(f.tableAdded('9')).toBe('Mesa “9” agregada.');
+    expect(f.tableAdded('Mesa 5')).toBe('“Mesa 5” agregada.');
+    expect(f.tableMoved('Mesa 5')).toBe('“Mesa 5” movida.');
+    expect(f.archiveTableTitle('T3')).toBe('¿Archivar la mesa “T3”?');
+    expect(f.archiveTableTitle('Mesa 5')).toBe('¿Archivar “Mesa 5”?');
+    expect(f.labelTaken('Barra 1')).toBe(
+      'Ya hay una mesa “Barra 1” en esta sucursal. Usa otro número o nombre.',
+    );
+  });
 });
 
 describe('what the manager types', () => {

@@ -263,6 +263,16 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   );
   const { busy, run } = useRunner(onExpired, reload);
   const focusBack = useFocusReturn(editing ?? asking, root);
+  /** A create's number stays with its key, so a retry sends the same body (else: 409). */
+  const pinned = useRef(new Map<string, number>());
+  const numberFor = (key: string, next: () => number) => {
+    let n = pinned.current.get(key);
+    if (n === undefined) {
+      n = next();
+      pinned.current.set(key, n);
+    }
+    return n;
+  };
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 
@@ -298,7 +308,11 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   const addArea = (name: string, key: string) =>
     submit(async () => {
       const made = await api.call('createArea', {
-        body: { location_id: place, name, sort_order: nextSortOrder(areas) },
+        body: {
+          location_id: place,
+          name,
+          sort_order: numberFor(key, () => nextSortOrder(areas)),
+        },
         idempotencyKey: key,
       });
       change((d) => ({ ...d, areas: replaceRow(d.areas, made) }));
@@ -355,7 +369,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
         body: {
           area_id: area.id,
           label,
-          sort_order: nextSortOrder(tablesOf(area.id)),
+          sort_order: numberFor(key, () => nextSortOrder(tablesOf(area.id))),
           ...(seats === null ? {} : { seats }),
         },
         idempotencyKey: key,
@@ -581,6 +595,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
             );
           })}
           <AreaForm
+            key={place}
             formLabel={F.addAreaTitle}
             initial=""
             button={F.addArea}
