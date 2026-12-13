@@ -88,6 +88,24 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
     expect(new Uint8Array(bits).every((b) => b === 0)).toBe(true);
   });
 
+  it('zeroes the messages that held a copy of the derived key', async () => {
+    const c = first;
+    const messages: Uint8Array[] = [];
+    const real = crypto.subtle.sign.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, 'sign').mockImplementation(async (alg, key, data) => {
+      messages.push(data as Uint8Array);
+      return real(alg, key, data);
+    });
+    try {
+      const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+      expect(keys).not.toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(messages).toHaveLength(2);
+    expect(messages.every((m) => m.every((b) => b === 0))).toBe(true);
+  });
+
   it('zeroes the proof key when the session proof fails', async () => {
     const c = first;
     const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));

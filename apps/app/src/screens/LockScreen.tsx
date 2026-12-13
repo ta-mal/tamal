@@ -4,7 +4,7 @@ import type { Paired, Tablet } from '../device/tablet';
 import { fromBase64 } from '../lib/bytes';
 import { checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
 import { newPinSession } from '../pin/pinSession';
-import { anchored, NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
+import { NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
 import { clock, ROLE_ES, S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import { PinPad } from './PinPad';
@@ -63,7 +63,7 @@ export function LockScreen({
     setTyped(0);
     setMessage(null);
     const at = readClock();
-    const t = anchored(await tablet.tries(person.id), at);
+    const t = await tablet.readTries(person.id, at);
     setTries(t);
     setNow(at);
     setWho(person);
@@ -75,27 +75,30 @@ export function LockScreen({
       if (verifier === null) return;
       setChecking(true);
       try {
-        // Another tab may have counted wrong PINs since this screen read them: look again, and
-        // do not even test a PIN while the stored count says to wait.
-        const seen = readClock();
-        const stored = anchored(await tablet.tries(person.id), seen);
-        if (waitLeft(stored, seen) > 0) {
-          setTries(stored);
-          setNow(seen);
+        // The try is counted as wrong before the PIN is tested, under a lock every tab shares,
+        // so tabs typing together cannot test more PINs than the count allows; a right PIN
+        // clears the count. While the stored count says to wait, no PIN is tested at all.
+        const at = readClock();
+        const turn = await tablet.startTry(person.id, at);
+        setTries(turn.tries);
+        setNow(at);
+        if (turn.blocked) {
           setMessage(null);
           return;
         }
         const keys = await checkPin(entered, verifier, fromBase64(verifierKeyB64));
-        const at = readClock();
         if (keys === null) {
-          const { tries: next } = await tablet.recordWrong(person.id, at);
-          setTries(next);
-          setNow(at);
           setShake(true);
-          setMessage(waitLeft(next, at) > 0 ? null : S.lock.wrong(triesLeft(next)));
+          setMessage(waitLeft(turn.tries, at) > 0 ? null : S.lock.wrong(triesLeft(turn.tries)));
           return;
         }
-        await tablet.saveTries(person.id, NO_TRIES);
+        try {
+          await tablet.clearTries(person.id);
+          setTries(NO_TRIES);
+        } catch (error) {
+          keys.proofKey.fill(0);
+          throw error;
+        }
         onEnter(person, await newPinSession(keys, person.id, paired.deviceId, at.wall));
       } catch (error) {
         if (error instanceof UnsupportedVerifierError) setMessage(S.lock.cantCheck);

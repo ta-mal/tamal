@@ -53,14 +53,16 @@ export function afterWrong(tries: Tries, clock: Clock): Tries {
 /** Milliseconds this person still waits (0: they may type). */
 export function waitLeft(tries: Tries, clock: Clock): number {
   if (tries.waitMs === 0) return 0;
-  // A date moved backwards: count the whole wait again.
-  const byDate =
-    clock.wall < tries.lastAt
-      ? tries.waitMs
-      : Math.max(0, tries.lastAt + tries.waitMs - clock.wall);
-  const sameLoad = tries.origin === clock.origin && clock.mono >= tries.mono;
-  const byCounter = sameLoad ? Math.max(0, tries.mono + tries.waitMs - clock.mono) : 0;
-  return Math.max(byDate, byCounter);
+  // The same page load that saved the wait: only the steady counter counts, so the date moved
+  // either way changes nothing.
+  if (tries.origin === clock.origin && clock.mono >= tries.mono) {
+    return Math.max(0, tries.mono + tries.waitMs - clock.mono);
+  }
+  // Another page load (or an older state): the date, and a date moved backwards counts the
+  // whole wait again (`Tablet.reanchor` then saves it on this page's counter).
+  return clock.wall < tries.lastAt
+    ? tries.waitMs
+    : Math.max(0, tries.lastAt + tries.waitMs - clock.wall);
 }
 
 /** Re-anchors a wait this page did not start on its own counter, from what the date says is left. */

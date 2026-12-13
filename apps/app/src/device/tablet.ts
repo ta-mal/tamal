@@ -1,6 +1,14 @@
 import type { LocationRef, PairResponse, PosStaff, TenantRef } from '@tamal/api-client';
 import { exclusive } from '../lib/lock';
-import { afterWrong, parseTries, type Clock, type Tries } from '../pin/throttle';
+import {
+  afterWrong,
+  anchored,
+  NO_TRIES,
+  parseTries,
+  waitLeft,
+  type Clock,
+  type Tries,
+} from '../pin/throttle';
 import type { PairingAttempt } from './pairing';
 import { type KeyValue, Vault } from './store';
 
@@ -139,23 +147,56 @@ export class Tablet {
   }
 
   /**
-   * One more wrong PIN, counted on top of what every tab has stored (read and written under one
-   * lock) and saved again when the store fails. When it still fails, the count stays in memory
-   * for this page (`saved: false`), so the waits keep working.
+   * Gets a try at this person's PIN, counted as wrong BEFORE the PIN is tested (a right PIN then
+   * clears the count with `clearTries`). Read, check and write happen under one lock shared by
+   * every tab, so tabs typing at the same moment cannot test more PINs than the count allows.
+   * `blocked`: the person is waiting, nothing was counted and no PIN may be tested. The save is
+   * tried 3 times; when it still fails the count stays in memory for this page (`saved: false`).
    */
-  async recordWrong(staffId: string, clock: Clock): Promise<{ tries: Tries; saved: boolean }> {
+  async startTry(
+    staffId: string,
+    clock: Clock,
+  ): Promise<{ blocked: boolean; tries: Tries; saved: boolean }> {
     return exclusive(`tries:${staffId}`, async () => {
-      const next = afterWrong(await this.tries(staffId), clock);
-      for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt += 1) {
-        try {
-          await this.saveTries(staffId, next);
-          return { tries: next, saved: true };
-        } catch {
-          // Try again: a busy store often answers the second time.
-        }
-      }
-      this.unsaved.set(staffId, next);
-      return { tries: next, saved: false };
+      const current = await this.reanchor(staffId, clock);
+      if (waitLeft(current, clock) > 0) return { blocked: true, tries: current, saved: true };
+      const next = afterWrong(current, clock);
+      const saved = await this.saveWithRetries(staffId, next);
+      return { blocked: false, tries: next, saved };
     });
+  }
+
+  /** A right PIN: the count starts again, under the same lock as `startTry`. */
+  async clearTries(staffId: string): Promise<void> {
+    await exclusive(`tries:${staffId}`, () => this.saveTries(staffId, NO_TRIES));
+  }
+
+  /** The count for showing the lock screen, re-anchored as `reanchor` does, under the lock. */
+  async readTries(staffId: string, clock: Clock): Promise<Tries> {
+    return exclusive(`tries:${staffId}`, () => this.reanchor(staffId, clock));
+  }
+
+  /**
+   * The stored count with a wait another page load saved measured from this one's own counter,
+   * saved that way so the wait runs out once (a date moved back cannot hold it for ever).
+   */
+  async reanchor(staffId: string, clock: Clock): Promise<Tries> {
+    const stored = await this.tries(staffId);
+    const here = anchored(stored, clock);
+    if (here !== stored) await this.saveWithRetries(staffId, here);
+    return here;
+  }
+
+  private async saveWithRetries(staffId: string, tries: Tries): Promise<boolean> {
+    for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt += 1) {
+      try {
+        await this.saveTries(staffId, tries);
+        return true;
+      } catch {
+        // Try again: a busy store often answers the second time.
+      }
+    }
+    this.unsaved.set(staffId, tries);
+    return false;
   }
 }

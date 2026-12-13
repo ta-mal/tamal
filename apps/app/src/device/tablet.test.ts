@@ -35,15 +35,42 @@ describe('counting wrong PINs on the tablet', () => {
     const kv = new SlowKeyValue();
     const a = new Tablet(kv);
     const b = new Tablet(kv);
-    await Promise.all([a.recordWrong('p1', CLOCK), b.recordWrong('p1', CLOCK)]);
+    await Promise.all([a.startTry('p1', CLOCK), b.startTry('p1', CLOCK)]);
     expect((await a.tries('p1')).wrong).toBe(2);
+  });
+
+  it('lets only five PINs be tested when eight tabs type at the same moment', async () => {
+    const kv = new SlowKeyValue();
+    const tabs = Array.from({ length: 8 }, () => new Tablet(kv));
+    const answers = await Promise.all(tabs.map((t) => t.startTry('p1', CLOCK)));
+    expect(answers.filter((a) => !a.blocked)).toHaveLength(5);
+  });
+
+  it('starts the count again after a right PIN', async () => {
+    const tablet = new Tablet(new SlowKeyValue());
+    for (let i = 0; i < 3; i += 1) await tablet.startTry('p1', CLOCK);
+    await tablet.clearTries('p1');
+    expect((await tablet.startTry('p1', CLOCK)).tries.wrong).toBe(1);
+  });
+
+  it('lets a wait run out once when the date was moved back after it was saved', async () => {
+    const kv = new SlowKeyValue();
+    const saver = new Tablet(kv);
+    for (let i = 0; i < 5; i += 1) await saver.startTry('p1', CLOCK); // a wait of a minute
+    // Another page load, whose date is a day earlier: the whole wait counts again from here...
+    const back = { wall: CLOCK.wall - 86_400_000, mono: 100, origin: 2 };
+    const reload = new Tablet(kv);
+    expect((await reload.startTry('p1', back)).blocked).toBe(true);
+    // ...and then runs out, instead of being counted from the start at every try.
+    const minuteLater = { ...back, wall: back.wall + 61_000, mono: back.mono + 61_000 };
+    expect((await new Tablet(kv).startTry('p1', minuteLater)).blocked).toBe(false);
   });
 
   it('tries the save again when the store fails once', async () => {
     const kv = new SlowKeyValue();
     const tablet = new Tablet(kv);
     kv.failWrites = 1;
-    const { tries } = await tablet.recordWrong('p1', CLOCK);
+    const { tries } = await tablet.startTry('p1', CLOCK);
     expect(tries.wrong).toBe(1);
     expect((await new Tablet(kv).tries('p1')).wrong).toBe(1);
   });
@@ -52,9 +79,9 @@ describe('counting wrong PINs on the tablet', () => {
     const kv = new SlowKeyValue();
     const tablet = new Tablet(kv);
     kv.failWrites = 99;
-    const first = await tablet.recordWrong('p1', CLOCK);
+    const first = await tablet.startTry('p1', CLOCK);
     expect(first.saved).toBe(false);
-    const second = await tablet.recordWrong('p1', CLOCK);
+    const second = await tablet.startTry('p1', CLOCK);
     expect(second.tries.wrong).toBe(2);
   });
 });

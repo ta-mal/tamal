@@ -55,6 +55,12 @@ describe('wrong PINs', () => {
     expect(waitLeft(t, { ...jumped, mono: T0.mono + 60_000 })).toBe(0);
   });
 
+  it('does not hold a finished wait when the date is moved back on the same page', () => {
+    const t = wrongTimes(5);
+    const done = later(T0, 2 * 3_600_000);
+    expect(waitLeft(t, { ...done, wall: T0.wall - 86_400_000 })).toBe(0);
+  });
+
   it('keeps counting steadily when another tab saved the wait', () => {
     const saved = wrongTimes(5); // by the page with origin 111
     const mine: Clock = { wall: T0.wall + 10_000, mono: 800, origin: 222 };

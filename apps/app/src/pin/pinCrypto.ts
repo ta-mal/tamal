@@ -75,6 +75,7 @@ export async function checkPin(
   const pin = new Uint8Array(valid ? digits.length : verifier.digits);
   if (valid) digits.forEach((d, i) => (pin[i] = 0x30 + d));
   let pinKey: Uint8Array | null = null;
+  const copies: Uint8Array[] = [];
   try {
     const base = await crypto.subtle.importKey('raw', pin, 'PBKDF2', false, ['deriveBits']);
     pinKey = new Uint8Array(
@@ -84,13 +85,17 @@ export async function checkPin(
         256,
       ),
     );
-    const mine = await hmac(verifierKey, concat(utf8('tamal/pin-verifier/v1'), pinKey));
+    // Each message holds a copy of the pin key: they are zeroed too.
+    const forVerifier = concat(utf8('tamal/pin-verifier/v1'), pinKey);
+    copies.push(forVerifier);
+    const mine = await hmac(verifierKey, forVerifier);
     const same = constantTimeEqual(mine, hash) && valid;
-    const proofKey = same
-      ? await hmac(verifierKey, concat(utf8('tamal/pin-proof/v1'), pinKey))
-      : null;
-    return proofKey === null ? null : { proofKey };
+    if (!same) return null;
+    const forProof = concat(utf8('tamal/pin-proof/v1'), pinKey);
+    copies.push(forProof);
+    return { proofKey: await hmac(verifierKey, forProof) };
   } finally {
+    copies.forEach((c) => c.fill(0));
     pinKey?.fill(0);
     pin.fill(0);
   }
