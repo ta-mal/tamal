@@ -101,13 +101,13 @@ test.describe("the manager's tablets (contract 5.8)", () => {
         if (route.request().method() !== 'GET') return route.fallback();
         const answer = await route.fetch();
         const body = (await answer.json()) as {
-          items: { id: string; name: string }[];
+          items: { id: string; name: string; pairing_code_id?: string | null }[];
           next_cursor?: string | null;
         };
         if (body.items.some((d) => d.name === name)) ours = true;
         if ((body.next_cursor ?? null) === null) {
           if (after && body.items[0] !== undefined) {
-            body.items.push({ ...body.items[0], id: otherId, name: other });
+            body.items.push({ ...body.items[0], id: otherId, name: other, pairing_code_id: null });
           }
           if (ours) after = true;
         }
@@ -361,6 +361,20 @@ test.describe("the manager's tablets (contract 5.8)", () => {
       timeout: 15_000,
     });
     await expect(page.locator('.shell-context')).toHaveCount(0);
+  });
+
+  test('the list asks the server for active tablets only (#653)', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      const url = new URL(r.url());
+      if (r.method() === 'GET' && url.pathname === '/v1/devices') asked.push(url.search);
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    await expect(page.getByText('Cargando las tablets…')).toHaveCount(0);
+    expect(asked.length).toBeGreaterThan(0);
+    for (const search of asked) expect(new URLSearchParams(search).get('active')).toBe('true');
   });
 
   test('a list that cannot load says so and can try again', async ({ page }) => {

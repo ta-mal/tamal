@@ -63,15 +63,16 @@ _BUSY = (
 )
 
 _DEVICES = """select id, name, location_id, platform::text, app_version, folio_prefix, paired_at,
-                     paired_by, last_seen_at, revoked_at
+                     paired_by, last_seen_at, revoked_at, pairing_code_id
               from public.pos_device
               where tenant_id = %(tenant)s and id > %(after)s
                 and (%(location)s::uuid is null or location_id = %(location)s::uuid)
+                and (not %(active)s or revoked_at is null)
               order by id
               limit %(limit)s"""
 
 
-def _device(row: tuple[Any, ...]) -> i.Device:
+def _device(row: tuple[Any, ...], pairing_code_id: UUID | None) -> i.Device:
     return i.Device(
         id=row[0],
         name=row[1],
@@ -83,6 +84,7 @@ def _device(row: tuple[Any, ...]) -> i.Device:
         paired_by=row[7],
         last_seen_at=row[8],
         revoked_at=row[9],
+        pairing_code_id=pairing_code_id,
     )
 
 
@@ -90,10 +92,15 @@ def _device(row: tuple[Any, ...]) -> i.Device:
 def list_devices(
     s: UserSession,
     location_id: Annotated[UUID | None, Query()] = None,
+    active: Annotated[
+        bool,
+        Query(description="`true`: leave out un-paired devices (`revoked_at` set) (#653)."),
+    ] = False,
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[i.Device]:
-    """The devices of the locations you manage, un-paired ones too (with `revoked_at`)."""
+    """The devices of the locations you manage, un-paired ones too (with `revoked_at`) unless
+    `active=true`."""
     s.require(P.devices_manage)
     rows = s.conn.execute(
         _DEVICES,
@@ -101,10 +108,11 @@ def list_devices(
             "tenant": s.caller.tenant_id,
             "after": after(cursor),
             "location": location_id,
+            "active": active,
             "limit": limit + 1,
         },
     ).fetchall()
-    return page([_device(r) for r in rows], limit, lambda d: d.id)
+    return page([_device(r, r[10]) for r in rows], limit, lambda d: d.id)
 
 
 _RENAME_ERRORS: dict[int | str, dict[str, Any]] = {
@@ -140,7 +148,11 @@ def rename_device(id: UUID, body: i.DeviceUpdate, s: UserSession) -> i.Device:
         log.warning("device %s: renaming, answered 503 (%s)", id, exc.sqlstate)
         raise unavailable(RETRY_AFTER) from None
     assert row is not None
-    device = _device(row[1:])
+    # #653: the device's QR (rename_device answers the other columns; the device is in scope)
+    qr_row = s.conn.execute(
+        "select pairing_code_id from public.pos_device where id = %s", (id,)
+    ).fetchone()
+    device = _device(row[1:], None if qr_row is None else qr_row[0])
     audit(
         s,
         "device.renamed",

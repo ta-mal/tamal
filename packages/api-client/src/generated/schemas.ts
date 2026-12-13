@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.30.5).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.31.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -744,6 +744,8 @@ export interface Device {
   name: string;
   paired_at: string;
   paired_by: string;
+  /** `PairingCode.id` of the QR this device was last paired with, so the manager's phone knows which tablet its QR made. Null for a device paired before v0.31.0. */
+  pairing_code_id?: string | null;
   platform: DevicePlatform;
   revoked_at?: string | null;
 }
@@ -2264,6 +2266,8 @@ export interface PairingCode {
    */
   code: string;
   expires_at: string;
+  /** Names this QR (not the token: it pairs no one). The device paired with it has it as `Device.pairing_code_id`. */
+  id: string;
   location_id: string;
   /** The exact text to draw as the QR: `https://tamal.app/p#` + `code`. The server makes it, so a client never builds it. */
   qr_text: string;
@@ -3112,6 +3116,8 @@ export type GetDishCostParams = {
 
 export type ListDevicesParams = {
   location_id?: string | null;
+  /** `true`: leave out un-paired devices (`revoked_at` set) (#653). */
+  active?: boolean;
   /**
    * @minimum 1
    * @maximum 200

@@ -18,6 +18,7 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - 2026-12-07: on main with the push resilience PR (branch `TM-294-push-resilience`, #327): a tablet runs one push at a time, so an un-pairing waits for one push at most. See "A tablet runs one push at a time" below.
 - 2026-12-10: on main with the TM-513 PR (issue #513, migration `20261211230000_rename_device.sql`, pgTAP `60_rename_device.test.sql`): the real `PATCH /v1/devices/{id}` (see the entry "The real rename route" below).
 - 2026-12-13: on main with the TM-635 PR (issue #635, no migration, no contract change): a device's token on `/v1/pos/*` sets `pos_device.last_seen_at` at most once a minute, so `GET /v1/devices` and the manager's "Se conectó hace …" line work against the real API. See "A tablet's last connection is recorded once a minute" below.
+- 2026-12-13: on main with the TM-653 PR (issue #653, contract v0.31.0, migration `20261214220000_device_pairing_code_id.sql`, pgTAP `99_device_pairing_code_id.test.sql`): the manager's QR closes only for the tablet paired with that QR's own id, and the tablet list asks for active tablets only.
 - Before go-live (Guillermo): the web build hosted where it reaches the API (#618); the review leftovers of #627 are done (items 8 to 11 in PR #661, items 1 to 7 in the second TM-627 PR; contract v0.30.4 text only).
 - Deploy blocked on #151: the pairing endpoints must not be deployed until uvicorn runs with proxy headers and `--forwarded-allow-ips` limited to Render's proxy (never `*`). Until then every tablet shares the proxy's address, so five wrong codes from anyone hold back every restaurant's pairing for up to 10 minutes.
 - 2026-12-08: on main with the TM-321 contract PR (branch `TM-321-pairing-contract-cleanup`, migration `20261208233000_pairing_retry_proof.sql`): contract v0.7. #321 (`PairRequest.retry_secret`; a repeat with another secret is `409 pairing_code_used`; `device_id_taken` wording), #322 (section 8 says pairing is built, only `POST /v1/pos/sessions` is not), #323 (`app_version` not blank and at most 64, `device_name` not blank, in the models). See "A repeated pairing proves it is the first device: contract v0.7" below. Arturo (p0sin) requested as reviewer.
@@ -50,6 +51,14 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-13 · A tablet with no place to show says why, by what is true (#668, proposed)
+
+- Status: proposed, recommended default (not decided by ERMO or Arturo)
+- Recorded by: the TM-668 PR (issue #668), author campolloram (ERMO's agent).
+- Why: a kitchen PIN whose `GET /v1/me` failed with 403 or 500 read "Tus secciones aparecen cuando la tablet se conecte con Tamal." next to "Con internet", and a role with no places showed the body without its title.
+- What it means: no answer and no connection: the waiting text. The server answered with no places: title and body together ("Tu rol no tiene secciones en la app" / "Pídele a quien administra el restaurante que revise tu rol."). No answer although online because the server refused: new copy, title "No pudimos cargar tus secciones", body "Lo intentamos de nuevo cada minuto. Si sigue igual, avisa a quien administra el restaurante." (the tablet asks again every minute). No answer yet while online: nothing is shown. On the manager's side, a tablet that pairs while the manager looks at another place keeps its "quedó vinculada" note and "Nueva" mark until the manager is back on Dispositivos.
+- Links: issue #668, PR #666, `apps/app/src/shell/emptyState.ts`.
 
 ### 2026-12-13 · "Nuevo QR" ends the manager's previous pairing QR (#624, proposed)
 
@@ -87,6 +96,16 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
   - (7) Keep: the QR text is trimmed of spaces and line ends around it (some readers add one); inside it the check stays exact.
 - DECISION: no new Spanish text.
 - Links: issue #627, PR #617, #618, `docs/tamal/03-api-contract.md` section 5.7.
+
+### 2026-12-13 · A QR has an id, a tablet names its QR, the list can ask for active tablets only (#653, proposed)
+
+- Status: proposed
+- Recorded by: the TM-653 PR, author campolloram (ERMO's agent). Every choice below is the agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
+- Why: leftovers 4 and 5 of #639. The app matched "the tablet its QR made" by name and place, so a tablet of the same name and place paired from another QR closed this QR too; and every poll fetched every page, un-paired tablets included.
+- What it means: contract v0.31.0. `PairingCode.id` names the QR; `Device.pairing_code_id` is the QR a device was last paired with (null only for a tablet whose code row was already gone when this shipped; the id stays on the device after the spent code row is cleaned). The app closes its QR only when a tablet that appeared carries the QR's own id. `GET /v1/devices?active=true` leaves out un-paired tablets (default `false`, as before); the app asks with it and still drops a revoked row it may receive. Migration `20261214220000_device_pairing_code_id.sql`: a column, a backfill from spent codes, and a trigger that copies the id when a code is spent for a device, so `app.pair_device` is untouched. The id is not the token and pairs no one; only `devices.manage` reads it.
+- Not chosen: returning the id from `app.pair_device` (rewrites the security-critical function); a foreign key to the code row (spent codes are deleted after a day).
+- DECISION: no new Spanish text.
+- Links: issue #653, #639, #624, #664, `docs/tamal/03-api-contract.md` section 5.8.
 
 ### 2026-12-13 · Un-pairing drops the row at once; two list leftovers wait for the server (#639, proposed)
 

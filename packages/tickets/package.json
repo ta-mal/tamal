@@ -1,0 +1,20 @@
+{
+  "name": "@tamal/tickets",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What Tamal prints: the kitchen ticket, the bill, the receipt and the cash shift report, as pure functions from the contract's documents to a layout.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./samples": "./src/samples.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tamal/api-client": "workspace:*",
+    "@tamal/escpos": "workspace:*",
+    "@tamal/money": "workspace:*"
+  }
+}
