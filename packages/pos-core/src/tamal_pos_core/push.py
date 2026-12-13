@@ -26,6 +26,7 @@ from tamal_pos_core.merge import (
     merge_shift,
 )
 from tamal_pos_core.merge_copies import sources_of
+from tamal_pos_core.merge_voids import MergeSight
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,8 +38,6 @@ class StoredDocuments:
     """
 
     orders: Mapping[UUID, Order] = field(default_factory=dict)
-    """Also the orders the pushed ones were merged into, where a merge's copies are looked for
-    (#626, `merge_voids`)."""
     refused_orders: frozenset[UUID] = frozenset()
     """Pushed order ids the caller will refuse whatever the merge says (another location's, a
     stored document it cannot read): their lines are no merge's copies (#626)."""
@@ -175,7 +174,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         # #481: the orders this push merges into this one, as held before this push
         merged_in = sources_of(order.id, stored.orders.values(), merging)
         merged_order = merge_order(
-            orders.get(order.id), order, ctx, merged_in=merged_in, others=in_sight
+            orders.get(order.id), order, ctx, merged_in=merged_in, sight=in_sight
         )
         results.append(merged_order.result)
         if merged_order.changed and merged_order.document is not None:
@@ -205,33 +204,30 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
 
 def _in_sight(
     pushed: list[Order | PushResult], stored: StoredDocuments, ctx: PushContext
-) -> dict[UUID, Order]:
-    """#626: the location's orders the server holds or this push brings, as the server would
-    hold them after this push, by id: where a table merge's copies are looked for
-    (`merge_voids`). A pushed order the merge rejects (another location, amounts beyond the
-    contract) or the caller refuses (`refused_orders`) stays as held, or out of sight."""
-    sight = {
-        id: order
-        for id, order in stored.orders.items()
-        if order.location_id == ctx.location_id and id not in stored.refused_orders
-    }
+) -> MergeSight:
+    """#626: the orders this push brings, as the server would hold them after it, and what it
+    held for them before: where a table merge's copies are looked for (`merge_voids`). A pushed
+    order the merge rejects (another location, amounts beyond the contract) or the caller
+    refuses (`refused_orders`) is out of sight."""
+    held: dict[UUID, Order] = {}
     for order in pushed:
         if isinstance(order, PushResult) or order.id in stored.refused_orders:
             continue
-        held = stored.orders.get(order.id)
-        if held is not None and held.location_id != ctx.location_id:
-            continue  # another location's: the merge rejects it
-        merged = merge_order(sight.get(order.id), order, ctx)
+        if order.id in held:  # named twice: the second copy merges into the first
+            merged = merge_order(held[order.id], order, ctx)
+        else:
+            merged = merge_order(stored.orders.get(order.id), order, ctx)
         if merged.document is not None:
-            sight[order.id] = merged.document
-    return sight
+            held[order.id] = merged.document
+    before = {id: stored.orders[id] for id in held if id in stored.orders}
+    return MergeSight(orders=held, held=before)
 
 
 def _merging(
     pushed: list[Order | PushResult],
     stored: Mapping[UUID, Order],
     ctx: PushContext,
-    others: Mapping[UUID, Order],
+    sight: MergeSight,
 ) -> dict[UUID, Order]:
     """#481: the orders the server held unmerged that this push sends merged into another, as
     the server will hold them after this push, by id. One the merge rejects (another location,
@@ -250,7 +246,7 @@ def _merging(
     for order in pushed:
         if isinstance(order, PushResult) or order.id not in ids:
             continue
-        merged = merge_order(held[order.id], order, ctx, others=others)
+        merged = merge_order(held[order.id], order, ctx, sight=sight)
         if merged.changed and merged.document is not None:
             held[order.id] = changed[order.id] = merged.document
     return changed

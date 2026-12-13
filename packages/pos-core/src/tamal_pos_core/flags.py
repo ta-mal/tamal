@@ -95,10 +95,10 @@ def order_staff(order: Order) -> list[UUID | None]:
     return ids
 
 
-def _order_has_permissions(order: Order, staff: Staff, moved: Collection[UUID]) -> bool:
+def _order_has_permissions(order: Order, staff: Staff) -> bool:
     """What `pos.void`, `pos.discount`, `pos.reopen` and `pos.pay` cover in the permission
-    table. A payment has no authorizer: the person who took it needs `pos.pay`. A line a table
-    merge moved (`merge_voids.moved_lines`) was not taken back: its void needs nothing (#626)."""
+    table. A payment has no authorizer: the person who took it needs `pos.pay`. A table merge's
+    voids need `pos.void` too (#626, proposed: `merge_voids`)."""
     needs: list[tuple[Permission, UUID, UUID | None]] = []
     needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
     if order.discount is not None:
@@ -107,7 +107,7 @@ def _order_has_permissions(order: Order, staff: Staff, moved: Collection[UUID]) 
         if line.discount is not None:
             needs.append((Permission.pos_discount, line.discount.by, line.discount.authorized_by))
         # Taking back a line the kitchen never received is not a void that needs a manager.
-        if line.void is not None and line.sent_at is not None and line.id not in moved:
+        if line.void is not None and line.sent_at is not None:
             needs.append((Permission.pos_void, line.void.by, line.void.authorized_by))
     for payment in order.payments:
         if payment.reversal is not None:
@@ -143,11 +143,8 @@ def needs_a_person(order: Order) -> bool:
     )
 
 
-def state_flags_of_order(
-    order: Order, ctx: PushContext, moved: Collection[UUID] = frozenset()
-) -> set[SyncFlag]:
-    """Flags that depend only on the document as stored and on the catalog, and on `moved`: its
-    lines a table merge moved to an order in sight (`merge_voids.moved_lines`)."""
+def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
+    """Flags that depend only on the document as stored and on the catalog."""
     flags: set[SyncFlag] = set()
     if needs_a_person(order):
         flags.add(SyncFlag.sync_conflict)
@@ -158,7 +155,7 @@ def state_flags_of_order(
     if ctx.staff is not None:
         if not _known(order_staff(order), ctx.staff):
             flags.add(SyncFlag.unknown_staff)
-        if not _order_has_permissions(order, ctx.staff, moved):
+        if not _order_has_permissions(order, ctx.staff):
             flags.add(SyncFlag.permission_missing)
     return flags
 

@@ -267,14 +267,10 @@ def _merge_and_write(
     orders, shifts = list(docs.orders.values()), list(docs.shifts.values())
     cash, sessions = list(docs.cash_movements.values()), list(docs.pin_sessions.values())
     paid_into = {payment.shift_id for order in orders for payment in order.payments}
-    # #626: the orders the pushed ones say they were merged into, so a merge's copies stored by
-    # an earlier push are seen (`tamal_pos_core.merge_voids`). Only read: nothing writes them.
-    # TODO: #651 a pushed order that leaves out the merge the server holds names no target here.
-    targets = {o.merged_into_order_id for o in orders if o.merged_into_order_id is not None}
     stored = push_store.load_documents(
         conn,
         device.device_id,
-        orders=list({order.id for order in orders} | targets),
+        orders=[order.id for order in orders],
         shifts={shift.id for shift in shifts} | paid_into | {m.shift_id for m in cash},
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],
@@ -326,7 +322,9 @@ def _merge_and_write(
         push_prepare.for_the_merge(request, docs.refused, owned),
         StoredDocuments(
             orders=stored.orders,
-            refused_orders=stored.elsewhere | stored.broken,  # refused below, after the merge
+            # refused below, after the merge: their lines are no merge's copies (#626)
+            # TODO: #655 a target refused only when written still counted its copies.
+            refused_orders=stored.elsewhere | stored.broken,
             shifts=stored.shifts,
             cash_movements=stored.cash_movements,
             pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},

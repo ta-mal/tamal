@@ -76,7 +76,7 @@ from tamal_pos_core.identity import (
     session_is_proven,
 )
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
-from tamal_pos_core.merge_voids import moved_lines, moved_not_wasted
+from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.prices import days_checked, rung_off_menu
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
@@ -431,12 +431,6 @@ def _proven(act: Act, *, ctx: PushContext) -> bool:
     return not _unproven([act], ctx)
 
 
-def _moved(
-    order: Order, *, others: Mapping[UUID, Order] | None, tolerance: dt.timedelta
-) -> frozenset[UUID]:
-    return frozenset() if others is None else moved_lines(order, others, tolerance)
-
-
 def _same_id(stored: _HasId | None, pushed: _HasId) -> None:
     """A mistake of the caller, not of a device: it loaded the wrong stored document."""
     if stored is not None and stored.id != pushed.id:
@@ -478,13 +472,13 @@ def merge_order(
     ctx: PushContext,
     *,
     merged_in: Sequence[MergedIn] = (),
-    others: Mapping[UUID, Order] | None = None,
+    sight: MergeSight | None = None,
 ) -> Merged[Order]:
     """Merge a pushed order into the stored one (None when the server never saw this id).
     `merged_in`: the orders merged into it, whose lines back the copies a table merge made
-    (#481, `merge_copies`). `others`: the other orders of the location in sight, by id, as the
-    server will hold them (`push.merge_push` works them out): where a merge's copies are looked
-    for (#626, `merge_voids.moved_lines`); none in sight, none moved."""
+    (#481, `merge_copies`). `sight`: what the whole push brings (`push.merge_push` works it
+    out), where a merge's copies are looked for (#626, `merge_voids.moved_lines`); None: no
+    copy in sight, nothing moved."""
     _same_id(stored, pushed)
     if pushed.location_id != ctx.location_id or (
         stored is not None and stored.location_id != ctx.location_id
@@ -502,9 +496,11 @@ def merge_order(
         code = PushRejection.out_of_range
         return Merged(None, _rejected(PushEntity.order, pushed.id, code, message))
 
-    # A merge's voids of lines it moved to the other order are no waste (#612, #626).
-    moved = partial(_moved, others=others, tolerance=ctx.clock_skew_tolerance)
-    merged = merged.model_copy(update={"lines": moved_not_wasted(merged.lines, moved(merged))})
+    # A merge's voids of lines it moved to the other order in this push are no waste (#612,
+    # #626).
+    if sight is not None:
+        moved = moved_lines(merged, sight, ctx.clock_skew_tolerance)
+        merged = merged.model_copy(update={"lines": moved_not_wasted(merged.lines, moved)})
     # `pushed.flags` is never read: flags are set by the server and ignored on push.
     flags: set[SyncFlag] = {SyncFlag.clock_skew} if reset_clock else set()
     if _amounts_differ(as_sent, sent_alone) or (
@@ -542,8 +538,7 @@ def merge_order(
         flags.add(SyncFlag.price_changed)
     elif copies and rung_off_menu(stored, merged, ctx):
         backed_by = frozenset(source.id for source in merged_in)
-    # Read again: a held void put back is not the merge's.
-    flags |= state_flags_of_order(merged, ctx, moved(merged))
+    flags |= state_flags_of_order(merged, ctx)
     done = _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
     return replace(done, backed_by=backed_by) if backed_by and done.changed else done
 

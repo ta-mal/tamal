@@ -11,7 +11,6 @@ flags the order `identity_unverified`. It refuses nothing.
 import datetime as dt
 from dataclasses import replace
 from itertools import permutations
-from uuid import UUID
 
 from pos_documents import (
     CTX,
@@ -38,6 +37,7 @@ from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome, PushRequest, as_json
 from tamal_pos_core import PushContext, StoredDocuments, merge_order, merge_push
+from tamal_pos_core.merge_voids import MergeSight
 
 L1 = uid(2, 1)
 SUB_MS = dt.timedelta(microseconds=500)
@@ -299,25 +299,31 @@ def _merged_at(document: p.Order, t: float) -> p.Order:
     return edit(document, t, merged_into_order_id=uid(9, 2), events=[*document.events, out])
 
 
-def _with_copy(t: float) -> dict[UUID, p.Order]:
-    """The other order in sight, with its `merged_in` event and the sent copy of the taco at
-    second `t` (#626: else the merge moved nothing)."""
+def _with_copy(t: float, held: p.Order | None = None) -> MergeSight:
+    """The push also brings the other order, with its `merged_in` event and a new, sent copy of
+    the taco at second `t` (#626: else the merge moved nothing); `held`: what the server held
+    for the merged order."""
     copy = line(10, t=t).model_copy(update={"sent_at": at(t)})
     merged_in = event(51, "merged_in", t=t, by=WAITER)
-    return {uid(9, 2): order([copy], id=uid(9, 2), folio="A-0002", events=[merged_in])}
+    target = order([copy], id=uid(9, 2), folio="A-0002", events=[merged_in])
+    return MergeSight(orders={target.id: target}, held={} if held is None else {held.id: held})
 
 
 def test_a_merge_dated_at_the_held_void_does_not_turn_it_not_prepared() -> None:
     """#612 stores a merge's void not prepared. A merge pushed after the server holds a waste
     void, dated at its instant, would turn that waste into a dish back in stock with no proof
-    behind the void: the held void stays as it was, and the order is flagged."""
+    behind the void. Since #626 a merge moves only what its own push voids, so the held void
+    stays as it was; were it moved anyway, `held_voids` would put it back and flag the order."""
     held = _held()
     for pushed in (_merged_at(_voided(SENT, WASTE, 10), 10), _merged_at(SENT, 10)):
-        merged = merge_order(held, pushed, CHECKED, others=_with_copy(10))
+        merged = merge_order(held, pushed, CHECKED, sight=_with_copy(10, held))
         assert merged.document is not None
         assert merged.document.merged_into_order_id == uid(9, 2)  # the merge itself is kept
         assert merged.document.lines[0].void == WASTE
-        assert merged.result.flags == [SyncFlag.identity_unverified]
+        assert merged.result.flags == []
+        unaware = merge_order(held, pushed, CHECKED, sight=_with_copy(10))
+        assert unaware.document is not None and unaware.document.lines[0].void == WASTE
+        assert unaware.result.flags == [SyncFlag.identity_unverified]
 
 
 def test_a_merge_and_its_voids_in_one_push_are_no_waste_as_before() -> None:
@@ -326,7 +332,7 @@ def test_a_merge_and_its_voids_in_one_push_are_no_waste_as_before() -> None:
     assert held is not None
     as_waste = _void(3600, proof_t=3600, was_prepared=True)
     pushed = _merged_at(_voided(SENT, as_waste, 3600), 3600)
-    merged = merge_order(held, pushed, CHECKED, others=_with_copy(3600))
+    merged = merge_order(held, pushed, CHECKED, sight=_with_copy(3600, held))
     assert merged.document is not None and merged.result.flags == []
     stored_void = merged.document.lines[0].void
     assert stored_void == as_waste.model_copy(update={"was_prepared": False})

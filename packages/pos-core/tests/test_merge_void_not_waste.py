@@ -92,12 +92,15 @@ def test_a_void_not_at_the_merge_or_without_one_keeps_what_was_sent() -> None:
     assert _prepared(_after([_b(), _a(out=False)])) == [True]
 
 
-def test_whatever_arrives_first_the_server_holds_the_same_order() -> None:
+def test_only_the_push_rule_17_asks_for_moves_the_dish() -> None:
+    """Since #626 a merge's void is a move only when its own push brings the copy (rule 17):
+    any other order of arrival keeps the void as the device sent it."""
     together = _after([_b(), _a()])[A_ID]
-    # a prepared void reached the server before the merge did
-    assert _after([_a(merged=False)], [_b(), _a()])[A_ID] == together
-    # the merge reached it before the void: the line was live, then voided as prepared
-    assert _after([_b(), _a(None)], [_a()])[A_ID] == together
+    assert _prepared({A_ID: together}) == [False]
+    # a prepared void reached the server before the merge did: it was no part of the merge
+    assert _prepared(_after([_a(merged=False)], [_b(), _a()])) == [True]
+    # the copy reached it in an earlier push than the void
+    assert _prepared(_after([_b(), _a(None)], [_a()])) == [True]
     # the same merge pushed again as prepared changes nothing
     again = _after([_b(), _a(prepared=False)], [_a()])
     assert again[A_ID] == together and _prepared(again) == [False]

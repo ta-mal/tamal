@@ -4,8 +4,8 @@ Date: 2026-12-02. Status: **proposed, v0.29.1** (`API_VERSION` 0.29.1; v0.29.1, 
 proposed: a proof has one base64 spelling (section 5.7); a void that replaces the one the server
 holds needs, to change `was_prepared`, a PIN typed for it and, on a sent line, `pos.void`
 (section 5.1 rule 2c); a table
-merge's void is a move, stored not prepared and needing no `pos.void`, only when the other order
-holds a copy of the line (rule 2b); a prepared void backs no merge copy (section 5.2
+merge's void is stored not prepared only when its own push brings a new copy of the line to the
+other order, and needs `pos.void` either way (rule 2b); a prepared void backs no merge copy (section 5.2
 `price_changed`); same-instant ties leave the offset out (rule 2); v0.29.0, 2026-12-12, #593,
 proposed: a PIN session's permission list leaves out the back-office writes it cannot make
 (`PIN_SESSION_HELD_WRITES`, `x-pin-session-held-writes`), a write with a PIN-shaped token is `403`
@@ -774,26 +774,24 @@ The details:
    such a void would take the dish from stock twice, as waste and again through the copy. A
    merge's void is one of a line of an order with `merged_into_order_id`, dated (`void.at`)
    exactly at one of the order's `merged_out` events (the app writes both in one action,
-   section 5.3 rule 17). Since v0.29.1 (#626, proposed) it counts as a move only when the order
-   it was merged into has a `merged_in` event at that instant and holds a copy of the line, in
-   the same push or as the server already holds it: a line with the same `menu_item_id`, `qty`,
-   `price`, `tax_rate` and `modifiers`, not superseded, sent if the line was (rule 17), created
-   no more than 5 minutes before the order's earliest `merged_out` event or after it. One copy
-   moves one line: the copies are shared out among every order merged into that one, by order
-   id and then line order. A pushed order the server refuses shows no copies. The server stores a moved line's void with `was_prepared: false`, whatever the
-   device sent, and refuses nothing; the devices see it so on their next pull; and such a void
-   needs no `pos.void` (section 5.2 `permission_missing`): the dish was moved, not taken back.
-   Any other void keeps what was sent and needs what any void needs: a merge's void of a line
-   with no copy (the dish is on no order: a "merge" that drops sent dishes is a void like any
-   other), one dated before the event (a dish thrown away and then the table merged is still
-   waste), one dated after it (another tablet, offline, voided a line the merge never saw, so
-   never copied), and every void of an order with no `merged_out` event. Whether a line moved
-   depends on the copies the server sees when the order arrives, so a merge's voids and its
-   copies must arrive in one push (rule 17); a void the server already holds is not changed by a
-   merge that arrives after it (rule 2c). A tablet that breaks rule 17 (the emptied order first,
-   the other one later) leaves the void as sent, the copy then checked against the menu, and a
-   later push of the emptied order flagged `identity_unverified` (the move would change a held
-   void).
+   section 5.3 rule 17). Since v0.29.1 (#626, proposed) it counts as a move only when the same
+   push brings the void (the server did not hold it) and the order it was merged into, with a
+   `merged_in` event at that instant and a new copy of the line: a line the server did not hold,
+   with the same `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded,
+   sent if the line was (rule 17), created no more than 5 minutes before or after the merge's
+   instant. One copy moves one line: the copies are shared out among every order of the push
+   merged into that one, by order id and then line order. A pushed order the server refuses
+   before it writes (another location's, unreadable, amounts beyond the contract) shows no
+   copies. The server stores a moved line's void with `was_prepared: false`, whatever the
+   device sent, and refuses nothing; the devices see it so on their next pull. Any other void
+   keeps what was sent: a merge's void with no copy in its push (the dish is on no order: if the
+   device says prepared, it was thrown away), one dated before the event (a dish thrown away and
+   then the table merged is still waste), one dated after it (another tablet, offline, voided a
+   line the merge never saw, so never copied), and every void of an order with no `merged_out`
+   event. A tablet that breaks rule 17 (the emptied order and the other one in two pushes) gets
+   no move: the void stays as sent and the copy is checked against the menu. Whether moved or
+   not, a merge's void of a sent line needs `pos.void` like any void (section 5.2
+   `permission_missing`; #626, proposed): a waiter's merge is held for a manager to look at.
 2c. **A held void changes only with a new proof** (v0.28.4, proposed, #620). A void that
    would replace the one the server holds for a line (one dated earlier, or one at the same
    instant whose JSON sorts first, rule 2) is a new act and is asked the same proof as a first
@@ -1002,8 +1000,8 @@ does not make the other one go away. Exactly when each one is raised:
   sales fact, so the flag holds no sales.
 - `unknown_menu_item`, `unknown_staff`, `permission_missing` look at the merged document.
   `permission_missing` covers what the permission table gives to `pos.void` (the void of a
-  line that was sent, except a table merge's void of a line it moved, section 5.1 rule 2b since
-  v0.29.1; a payment reversal, a `cancelled` event), `pos.discount` (any discount)
+  line that was sent, a table merge's too, section 5.1 rule 2b; a payment reversal, a
+  `cancelled` event), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
