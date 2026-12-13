@@ -252,8 +252,10 @@ def test_an_order_pushed_twice_still_gets_its_second_pass(
     (_, a_prepared) = _table_merge()
     store = FakeStore(refuse=frozenset({B_ID}))
     conn = FakeConn(store)
-    _push(monkeypatch, store, [b, a_unprepared, a_prepared], conn)
+    answers = _push(monkeypatch, store, [b, a_unprepared, a_prepared], conn)
     assert conn.rollbacks == 1, conn.rollbacks
+    assert {r.id: r.outcome for r in answers}[B_ID] is PushOutcome.rejected, answers
+    assert PushOutcome.rejected not in {r.outcome for r in answers if r.id == A_ID}, answers
 
 
 def test_a_refusal_in_an_undone_pass_is_not_logged_as_not_stored(
@@ -278,23 +280,31 @@ def test_a_refusal_in_an_undone_pass_is_not_logged_as_not_stored(
     assert caplog.text.count("not stored") == 1, caplog.text
 
 
-def test_the_passes_are_capped_and_the_rest_of_the_targets_refused_before_writing(
+def test_the_passes_are_capped_and_the_last_pass_moves_no_line(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """#670: five merges, each target refused by the database only in a pass of its own, so
-    each pass shows one more. After 3 passes undone, every remaining target is refused before
-    writing: the next pass is the last, whatever the database would have said."""
+    each pass shows one more. After 3 passes undone, the next pass is the last: no merge moves a
+    line, and no order is refused for the cap (the fourth target is the database's refusal)."""
     docs = [doc for k in range(5) for doc in _table_merge(k=k)]
     targets = [doc.id for doc in docs[0::2]]
+    docs_a = {doc.id for doc in docs[1::2]}
     store = FakeStore(refuse_in_pass={k: frozenset({targets[k]}) for k in range(5)})
     conn = FakeConn(store)
     answers = _push(monkeypatch, store, docs, conn)
     assert conn.rollbacks == 3, conn.rollbacks
-    by_id = {r.id: r for r in answers}
-    assert all(by_id[t].outcome is PushOutcome.rejected for t in targets), answers
-    written = {doc.id for call in store.calls for doc in call if isinstance(doc, p.Order)}
-    assert not written & set(targets), "no target is written in the last pass"
-    assert all(by_id[doc.id].outcome is PushOutcome.applied for doc in docs[1::2]), answers
+    rejected = {r.id for r in answers if r.outcome is PushOutcome.rejected}
+    assert rejected == set(targets[:4]), answers  # the fourth is a refusal of the last pass
+    assert all(r.outcome is PushOutcome.applied for r in answers if r.id in docs_a), answers
+    voids = [
+        x.void.was_prepared
+        for call in store.calls
+        for doc in call
+        if isinstance(doc, p.Order) and doc.id in docs_a
+        for x in doc.lines
+        if x.void is not None
+    ]
+    assert voids == [True] * 5, voids  # stored as sent: nothing moved
 
 
 def test_only_a_merge_that_moved_a_line_is_written_again(

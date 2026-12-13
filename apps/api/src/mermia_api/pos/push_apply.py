@@ -122,9 +122,8 @@ _CLASH = "an id inside the document already belongs to another document"
 # it would move another sale's line. Confirm the reading (both devs approve contract text).
 _TOO_BIG = f"the merged document would be larger than {MAX_DOCUMENT_BYTES} bytes"
 _BROKEN = "the document the server holds is outside the contract's limits"
-_TOO_MANY_PASSES = "the merge could not be written together with the orders merged into it"
 MAX_UNDONE_PASSES = 3
-"""#670: after this many passes undone, every order merged into is refused before writing."""
+"""#670: after this many passes undone, no order merges into another any more (the last pass)."""
 
 type Refused = dict[tuple[PushEntity, UUID], tuple[PushRejection, str]]
 """The documents a push refuses, by kind and id, and why: the code and message of the answer."""
@@ -354,13 +353,14 @@ def _merge_and_write(
     }
     late: Refused = {}
     undone = 0
+    capped: set[UUID] = set()  # #670: orders no merge moves a line into, though written
     while True:
         merged = merge_push(
             to_merge,
             StoredDocuments(
                 orders=stored.orders,
                 # refused below, after the merge: their lines are no merge's copies (#626)
-                refused_orders=stored.elsewhere | stored.broken | {id for _, id in late},
+                refused_orders=stored.elsewhere | stored.broken | {id for _, id in late} | capped,
                 shifts=stored.shifts,
                 cash_movements=stored.cash_movements,
                 pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},
@@ -377,13 +377,18 @@ def _merge_and_write(
             if again:
                 undone += 1
                 if undone >= MAX_UNDONE_PASSES:  # #670: the next pass is the last
-                    again |= _every_target(merged, refused | again)
+                    capped = _every_target(merged)
                 late |= again
                 raise psycopg.Rollback()
         if not again:
             break
-        log.info("pos push: device %s merged again without %s, refused when written",
-                 device.device_id, sorted(str(id) for _, id in again))  # fmt: skip
+        why_again = sorted(f"{id} ({why[0].value})" for (_, id), why in again.items())
+        log.info(
+            "pos push: device %s merged again without %s, refused when written%s",
+            device.device_id,
+            why_again,
+            "; no merge moves a line in the last pass" if capped else "",
+        )
     for note in logs:  # the pass that stands
         note()
     for (entity, doc_id), (code, _) in refused.items():
@@ -402,15 +407,12 @@ def _merge_and_write(
     return push_prepare.in_push_order(request, docs.refused, answers)
 
 
-def _every_target(merged: PushMerge, refused: Refused) -> Refused:
-    """#670: every order of the push, not refused, that another order of the push is merged
-    into, refused as `_TOO_MANY_PASSES`."""
+def _every_target(merged: PushMerge) -> set[UUID]:
+    """#670: every order of the push that another order of the push is merged into. They are
+    still written; the merge only treats them as not stored, so its voids stand as sent and
+    no sale is refused for the cap."""
     into = {doc.merged_into_order_id for doc in merged.orders} - {None}
-    return {
-        (PushEntity.order, doc.id): (PushRejection.out_of_range, _TOO_MANY_PASSES)
-        for doc in merged.orders
-        if doc.id in into and (PushEntity.order, doc.id) not in refused
-    }
+    return {doc.id for doc in merged.orders if doc.id in into}
 
 
 def _targets_refused_when_written(
