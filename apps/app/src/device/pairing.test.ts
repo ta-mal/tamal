@@ -89,10 +89,26 @@ describe('pairing (contract 5.8)', () => {
           ...waits,
           sleep: () => Promise.reject(apiError('unavailable', 503, null)),
         },
-        (a) => told.push(`${a.deviceId}/${a.retrySecret}`),
+        (a) => {
+          told.push(`${a.deviceId}/${a.retrySecret}`);
+        },
       ),
     ).rejects.toMatchObject({ code: 'unavailable' });
     expect(told).toEqual([`${sent[1]?.device_id}/${sent[1]?.retry_secret}`]);
+  });
+
+  it('sends a new attempt only once the caller has kept it', async () => {
+    const { api, sent, waits } = setup([apiError('device_id_taken', 409), ANSWER]);
+    let kept = false;
+    let sentBeforeKept = false;
+    const pairing = pair(api, newAttempt(CODE, 'dev-1'), '0.1.0', waits, async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      sentBeforeKept = sent.length > 1;
+      kept = true;
+    });
+    await pairing;
+    expect(kept).toBe(true);
+    expect(sentBeforeKept).toBe(false);
   });
 
   it('does not wait on its own when the server asks for more than a minute', async () => {

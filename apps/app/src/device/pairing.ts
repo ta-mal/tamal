@@ -87,7 +87,7 @@ export async function pair(
   attempt: PairingAttempt,
   appVersion: string,
   waits: Waits,
-  onNewAttempt: (attempt: PairingAttempt) => void = () => undefined,
+  onNewAttempt: (attempt: PairingAttempt) => void | Promise<void> = () => undefined,
 ): Promise<{ answer: PairResponse; attempt: PairingAttempt }> {
   let current = attempt;
   for (let newIds = 0; ; newIds += 1) {
@@ -111,7 +111,7 @@ export async function pair(
       }
       // The code was not spent: same code, a new id and a new secret for it.
       current = newAttempt(sent.code, null);
-      onNewAttempt(current);
+      await onNewAttempt(current);
     }
   }
 }

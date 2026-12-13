@@ -74,6 +74,8 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
   const [busy, setBusy] = useState(0);
   const attempt = useRef<PairingAttempt | null>(null);
   const api = useRef(makeApi({}));
+  /** The latest `go`, for the lookup (it may repeat a kept attempt). */
+  const goRef = useRef<() => Promise<void>>(() => Promise.resolve());
   /** False once the screen is gone (Cancelar during a wait): a wait still running stops. */
   const here = useRef(true);
   useEffect(() => {
@@ -117,10 +119,21 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
         const info = await lookUp(pairingApi(api.current), code, waitsWhileAlive);
         if (alive()) setStep({ k: 'confirm', info });
       } catch (error) {
-        if (alive() && !(error instanceof Left)) setStep({ k: 'error', ...failureOf(error) });
+        if (!alive() || error instanceof Left) return;
+        // "Used" may mean used by this tablet, whose answer was lost: repeat that request.
+        if (isApiError(error) && error.code === 'pairing_code_used') {
+          const kept = await tablet.attemptFor(code);
+          if (!alive()) return;
+          if (kept !== null) {
+            attempt.current = kept;
+            void goRef.current();
+            return;
+          }
+        }
+        setStep({ k: 'error', ...failureOf(error) });
       }
     },
-    [code],
+    [code, tablet],
   );
 
   useEffect(() => {
@@ -143,9 +156,9 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
         attempt.current,
         APP_VERSION,
         waitsRef.current,
-        (next) => {
+        async (next) => {
           attempt.current = next;
-          void tablet.saveAttempt(next);
+          await tablet.saveAttempt(next);
         },
       );
       // Left during the last wait: nothing is saved; the kept attempt repeats on the next scan.
@@ -162,6 +175,7 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
       setStep({ k: 'error', ...failureOf(error) });
     }
   }
+  goRef.current = go;
 
   if (step.k === 'error') {
     return (

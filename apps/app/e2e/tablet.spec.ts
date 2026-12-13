@@ -88,6 +88,37 @@ test.describe('pairing a tablet (contract 5.8)', () => {
     await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
   });
 
+  test('an answer lost on the way: the same QR again, after a reload, pairs', async ({
+    page,
+    request,
+  }) => {
+    const made = await request.post('/v1/devices/pairing-codes', {
+      headers: { Authorization: 'Bearer mock-manager' },
+      data: { location_id: '705e8e51-376b-5785-adbb-405eff4e2a22', device_name: 'Caja perdida' },
+    });
+    expect(made.status()).toBe(201);
+    const code = new URL(((await made.json()) as { qr_text: string }).qr_text).hash.slice(1);
+
+    // The server pairs, but its answer never reaches the tablet.
+    let dropped = false;
+    await page.route('**/v1/devices/pair', async (route) => {
+      if (dropped) return route.continue();
+      dropped = true;
+      const reached = await request.post('/v1/devices/pair', {
+        data: route.request().postDataJSON() as object,
+      });
+      expect(reached.status()).toBe(201);
+      return route.abort('connectionreset');
+    });
+    await page.goto(`/p#${code}`);
+    await page.getByRole('button', { name: 'Vincular', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
+
+    await page.goto(`/p#${code}`);
+    await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+    await expect(page.getByText('Caja perdida')).toBeVisible();
+  });
+
   test('a device id taken elsewhere gets a new one, with the same code', async ({ page }) => {
     const sent: string[] = [];
     page.on('request', (r) => {
