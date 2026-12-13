@@ -6,7 +6,6 @@ import {
   type ReactNode,
   Suspense,
 } from 'react';
-import type { ApiClient } from '@tamal/api-client';
 import type { Destination } from '../modules/access';
 import type { ModuleDefinition, ModuleScreenProps } from '../modules/types';
 import { S } from '../strings';
@@ -73,11 +72,10 @@ interface ModuleViewProps {
   destination: Destination;
   headingLevel: 1 | 2;
   focus: boolean;
-  api?: ApiClient;
 }
 
 /** The screen of the place chosen in the navigation, downloaded the first time it opens. */
-export function ModuleView({ destination, headingLevel, focus, api }: ModuleViewProps) {
+export function ModuleView({ destination, headingLevel, focus }: ModuleViewProps) {
   const { module } = destination;
   const Screen = screenOf(module);
   return (
@@ -94,7 +92,6 @@ export function ModuleView({ destination, headingLevel, focus, api }: ModuleView
           sections={destination.sections}
           headingLevel={headingLevel}
           focus={focus}
-          {...(api === undefined ? {} : { api })}
         />
       </Suspense>
     </LoadBoundary>

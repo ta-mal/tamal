@@ -1,4 +1,4 @@
-import type { ApiClient, Permission } from '@tamal/api-client';
+import type { Permission } from '@tamal/api-client';
 import type { ComponentType } from 'react';
 import type { IconName } from '../ui/Icon';
 
@@ -44,8 +44,6 @@ export interface ModuleScreenProps {
   headingLevel: 1 | 2;
   /** True when the person just chose this place: the keyboard moves to its title. */
   focus: boolean;
-  /** The signed-in manager's API, on the manager's side; a tablet's screens read local data. */
-  api?: ApiClient;
 }
 
 export interface ModuleDefinition {

@@ -15,7 +15,7 @@ const SEARCH_WAIT_MS = 250;
  * with only a name, a category and a price, and the same form to edit, duplicate or archive.
  * On a phone the form takes the place of the list; from a tablet up they sit side by side.
  */
-export function MenuEditor({ api }: { api: ApiClient }) {
+export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () => void }) {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [load, setLoad] = useState<Load>({ k: 'loading' });
   const [typed, setTyped] = useState('');
@@ -52,6 +52,8 @@ export function MenuEditor({ api }: { api: ApiClient }) {
         setLoad({ k: 'ready', items });
       } catch (error) {
         if (run.stopped) return;
+        // The sign-in ended: back to the sign-in screen, as the other admin screens do.
+        if (isApiError(error) && error.status === 401) onExpired();
         setLoad({
           k: 'error',
           message: isApiError(error) && !error.unreachable ? error.messageEs : S.menu.loadError,
@@ -61,7 +63,7 @@ export function MenuEditor({ api }: { api: ApiClient }) {
     return () => {
       run.stopped = true;
     };
-  }, [api, q, categoryId, attempt]);
+  }, [api, onExpired, q, categoryId, attempt]);
 
   const reload = useCallback(() => {
     setAttempt((n) => n + 1);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Device, isApiError, type LocationRef, type Me } from '@tamal/api-client';
 import { makeApi } from '../api';
 import { destinationsFor } from '../modules/access';
+import { AdminContext } from '../modules/admin/AdminContext';
 import { ConnectionNote } from '../shell/ConnectionNote';
 import { ModuleView } from '../shell/ModuleView';
 import { Navigation } from '../shell/Navigation';
@@ -14,6 +15,8 @@ import { Settings } from './Settings';
 import { SignIn } from './SignIn';
 import { TabletList } from './TabletList';
 import { pairedFor, type PendingQr } from './tablets';
+
+const NO_PLACES: LocationRef[] = [];
 
 type State =
   | { k: 'loading' }
@@ -64,6 +67,13 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     setSaved(false);
   }, [reset]);
 
+  /** What the admin screens (the floor, the stations) need from this account. */
+  const places = state.k === 'ready' ? state.locations : NO_PLACES;
+  const adminContext = useMemo(
+    () => ({ api, locations: places, onExpired: signOut }),
+    [api, places, signOut],
+  );
+
   useEffect(() => {
     if (account === null) return;
     const run = { stopped: false };
@@ -71,8 +81,11 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     void (async () => {
       try {
         const answer = await api.call('getMe');
-        // The places to pick a tablet's location from, for an account that may pair one.
-        const locations = !answer.permissions.includes('devices.manage')
+        // The places to pick from, for an account that may pair a tablet or set up the floor.
+        const needsPlaces =
+          answer.permissions.includes('devices.manage') ||
+          answer.permissions.includes('catalog.write');
+        const locations = !needsPlaces
           ? []
           : answer.all_locations
             ? (await api.listAll('listLocations')).map((l) => ({ id: l.id, name: l.name }))
@@ -192,7 +205,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       );
     }
     if (current.key !== 'devices') {
-      return <ModuleView destination={current} headingLevel={1} focus={moved} api={api} />;
+      return <ModuleView destination={current} headingLevel={1} focus={moved} />;
     }
     return null;
   })();
@@ -213,7 +226,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       }
     >
       <ConnectionNote tablet={false} />
-      {screen}
+      <AdminContext.Provider value={adminContext}>{screen}</AdminContext.Provider>
       {keepDevices && devices}
     </Shell>
   );

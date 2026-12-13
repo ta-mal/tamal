@@ -349,7 +349,7 @@
 
 /* ---- the menu editor ----------------------------------------------------------------------- */
 
-.pane-main.pane-wide {
+.pane-main:has(.menu-editor) {
   max-width: none;
 }
 .menu-editor {
@@ -662,6 +662,76 @@
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.03em;
+}
+
+/* ---- the manager's floor and stations ------------------------------------------------------ */
+
+.admin-screen {
+  gap: 20px;
+}
+.admin-screen:focus {
+  outline: none;
+}
+.admin-area {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+.admin-area-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.admin-area-name {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-actions .btn {
+  min-height: 48px;
+}
+.btn-icon {
+  min-width: 48px;
+  padding: 0;
+  font-size: 18px;
+}
+.admin-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  flex: 1 1 100%;
+}
+.admin-form .btn {
+  min-height: 48px;
+}
+.admin-grow {
+  flex: 1 1 200px;
+}
+.admin-seats {
+  flex: 0 1 160px;
+}
+.admin-error {
+  flex: 1 1 100%;
+}
+.admin-area .tablet-row {
+  align-items: center;
+}
+.admin-place {
+  max-width: 320px;
 }
 
 /* ---- small screens ------------------------------------------------------------------------ */

@@ -6,6 +6,9 @@ import type { ModuleScreenProps } from './types';
  * What a module shows until its screens are built: its name, that it is being built, and what
  * each section the person may open will do. A module entry lists its sections beside the one
  * chosen (one pane on a phone, two from a tablet up); a POS entry is one section.
+ *
+ * `built` holds the screens that exist, by section id: the pane shows that screen instead of
+ * "not built yet".
  */
 export function ModulePlaceholder({
   moduleId,
@@ -13,10 +16,7 @@ export function ModulePlaceholder({
   headingLevel,
   focus,
   built = {},
-}: ModuleScreenProps & {
-  /** The sections that already have their screen, by section id: shown in place of "not yet". */
-  built?: Readonly<Record<string, ReactNode>>;
-}) {
+}: ModuleScreenProps & { built?: Readonly<Record<string, ReactNode>> }) {
   const text = S.modules[moduleId];
   const single = sections.length === 1 && moduleId === 'pos';
   const title = single ? (text.sections[sections[0]?.id ?? '']?.label ?? text.label) : text.label;
@@ -39,7 +39,7 @@ export function ModulePlaceholder({
         <Title id={`${id}-title`} className="title" tabIndex={-1} ref={heading}>
           {title}
         </Title>
-        {Object.keys(built).length < sections.length && (
+        {(section === undefined || built[section.id] === undefined) && (
           <span className="chip chip-neutral">{S.shell.building}</span>
         )}
         <p className="module-lead">{single ? text.label : text.description}</p>
@@ -64,15 +64,9 @@ export function ModulePlaceholder({
           </ul>
         )}
         {sectionText !== undefined && (
-          <div
-            className={
-              section !== undefined && section.id in built
-                ? 'pane pane-main pane-wide card'
-                : 'pane pane-main card'
-            }
-          >
+          <div className="pane pane-main card">
             {!single && <Sub className="pane-title">{sectionText.label}</Sub>}
-            {section !== undefined && section.id in built ? (
+            {section !== undefined && built[section.id] !== undefined ? (
               built[section.id]
             ) : (
               <>

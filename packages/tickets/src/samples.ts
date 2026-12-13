@@ -52,6 +52,7 @@ export const SAMPLE_CONTEXT: TicketContext = {
     name: 'Centro',
     timezone: 'America/Mexico_City',
     receipt: {
+      trade_name: 'Taquería El Güero',
       legal_name: 'Taquería El Güero S.A. de C.V.',
       rfc: 'TEG200101AAA',
       address: 'Av. Juárez 123, Centro, Guadalajara, Jal.',
