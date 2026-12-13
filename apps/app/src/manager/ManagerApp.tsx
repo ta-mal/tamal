@@ -43,9 +43,11 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const [spent, setSpent] = useState(0);
   /** The QR's tablet paired while another place was open: the pairing block stays mounted until it is seen. */
   const [unseen, setUnseen] = useState(false);
-  const onList = useCallback((now: readonly Device[], added: readonly Device[]) => {
+  // The whole list, not only the tablets new since the last look (#678): a first look that
+  // failed, or the tablet un-paired and paired again between two looks, still closes the QR.
+  const onList = useCallback((now: readonly Device[]) => {
     setTablets(now);
-    if (pairedFor(added, pendingRef.current)) {
+    if (pairedFor(now, pendingRef.current)) {
       setSpent((n) => n + 1);
       setUnseen(true);
     }
