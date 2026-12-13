@@ -96,9 +96,12 @@ PIN_SESSION_EXCLUDED_PERMISSIONS = frozenset(
         _P.sales_review,  # the database records an account user, and a PIN is typed in view
         # #643 (proposed): what each dish costs and earns. A PIN session's token lasts 10 minutes
         # on a shared tablet, so whoever stands there could read the margins.
-        # TODO: #648 purchase prices (purchasing.read), a count's expected cost (inventory.write)
-        # and food cost in metrics and alerts still sit behind permissions a PIN session keeps.
         _P.costing_read,
+        # #648 (proposed): purchases carry what each ingredient was bought for, and a price
+        # change in percent. The same tablet, the same 10 minutes.
+        # TODO: #659 a count's expected cost (inventory.write) and food cost in metrics and alerts
+        # still sit behind permissions a PIN session keeps; no real route reads them yet.
+        _P.purchasing_read,
     }
 )
 
