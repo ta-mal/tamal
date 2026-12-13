@@ -405,15 +405,21 @@ production, without money: the only money columns it can read are the menu's sal
 **A PIN session reads less** (`03-api-contract.md` section 5.7). A token of `pos_session_token` lets
 a person who came in by PIN call the back office. When the backend reads for them as
 `authenticated`, it adds the claim `session: "pin"`; a person's own login carries `session:
-"account"`. `app.has_permission` gives the seven permissions of
+"account"`. `app.has_permission` gives the eight permissions of
 `PIN_SESSION_EXCLUDED_PERMISSIONS` (`staff.manage`, `devices.manage`, `settings.manage`,
-`finance.read`, `finance.write`, since contract v0.15 `sales.review`, and since v0.30 `costing.read`,
-#643, proposed) only when the claim says `account`: a PIN session, a claim that
-does not say, and any other value do not hold them, whatever the role. So no PIN session reads
-`pos_device`, nor will one read the finance tables that use `require_permission`, nor any
-`costing.read` table (prices, recipes, dish costs, the stock ledger, waste and batch costs: their
-cost columns come back null), migration `20261214190000_pin_session_no_costing.sql`. A test holds
-the list equal to the contract's. The back-office writes the API leaves out of a PIN session's
+`finance.read`, `finance.write`, since contract v0.15 `sales.review`, since v0.30 `costing.read`,
+#643, and since v0.31 `purchasing.read`, #648, both proposed) only when the claim says `account`:
+a PIN session, a claim that does not say, and any other value do not hold them, whatever the
+role. So no PIN session reads `pos_device`, nor will one read the finance tables that use
+`require_permission`, nor any `costing.read` table (prices, recipes, dish costs, the stock ledger,
+waste and batch costs: their cost columns come back null), migration
+`20261214190000_pin_session_no_costing.sql`, nor any `purchasing.read` table (suppliers, aliases,
+purchases and their lines with unit prices), migration `20261214200000_pin_session_no_purchasing.sql`.
+A read RPC that refuses it says `a PIN session may not read this (needs …, which takes an
+account)` when the role holds what is missing, not `role owner may not read this` (#648). A test
+holds the list equal to the contract's. Still behind permissions a PIN session keeps, with no real
+route reading them yet (#659): a count's expected `unit_cost` (`inventory.write`), the food cost in
+`daily_location_metrics` (`reports.read`) and the cost alerts in `alert` (`alerts.read`). The back-office writes the API leaves out of a PIN session's
 list (`PIN_SESSION_HELD_WRITES`, #593) are not held back here: every database writer already
 refuses a session without an account (`app.api_caller`).
 

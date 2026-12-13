@@ -36,7 +36,7 @@ from mermia_api.server_secret import ServerSecrets
 from tamal_contracts import catalog as c
 from tamal_contracts import identity as i
 from tamal_contracts import pin
-from tamal_contracts.permissions import Role, permissions_of
+from tamal_contracts.permissions import Role, pin_session_permissions
 from tamal_contracts.pos import CashMovement, Order, Shift
 from tamal_contracts.sync import PosSettings
 
@@ -280,8 +280,9 @@ class Reader:
                     id=r[0],
                     display_name=r[1],
                     role=role,
-                    # TODO: #648 an offline tablet sees the account's list (costing.read too)
-                    permissions=permissions_of(role),
+                    # #648 (proposed): a person on the tablet is in by PIN, so the tablet gets
+                    # what a PIN session holds (contract v0.31), never the account's list
+                    permissions=pin_session_permissions(role),
                     is_active=r[3],
                     pin=self._verifier(r[0], r[4], r[5], r[6], r[7]),
                 )
