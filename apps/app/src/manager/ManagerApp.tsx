@@ -151,6 +151,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         api={api}
         locations={state.locations}
         watching={pending !== null}
+        pending={pending}
         onExpired={signOut}
         onList={onList}
       />
