@@ -15,13 +15,14 @@
 - Another tenant's id, or an expense at a location outside the caller's, is `404`.
 """
 
+import datetime as dt
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
@@ -609,3 +610,33 @@ def update_payroll_entry(id: UUID, body: f.PayrollEntryUpdate, s: UserSession) -
 )
 def archive_payroll_entry(id: UUID, s: UserSession) -> Response:
     return _delete(s, "payroll entry", "delete_payroll_entry", id, CHECK_ES)
+
+
+# Income statement (TM-196) --------------------------------------------------------------
+@router.get(
+    "/finance/income-statement",
+    tags=[TAG],
+    summary="Real profit for a period",
+    description="Sales - cost of goods - expenses - payroll - card fees. Every period says how "
+    "much to trust it (`quality`).",
+    responses={404: _RESPONSES[404], 422: _RESPONSES[422]},
+    **perm(P.finance_read),
+)
+def get_income_statement(
+    s: UserSession,
+    start: Annotated[dt.date, Query(description="First business date, inclusive.")],
+    end: Annotated[dt.date, Query(description="Last business date, inclusive.")],
+    location_id: Annotated[
+        UUID | None, Query(description="None = every location you can see.")
+    ] = None,
+    granularity: Annotated[f.Granularity, Query()] = f.Granularity.total,
+) -> f.IncomeStatement:
+    _need(s, P.finance_read, "income statement")
+    row = _run(
+        s, "location", location_id, CHECK_ES,
+        lambda: s.conn.execute(
+            "select app.read_income_statement(%s, %s, %s, %s)",
+            (start, end, location_id, granularity.value),
+        ).fetchone(),
+    )  # fmt: skip
+    return f.IncomeStatement.model_validate(row[0])
