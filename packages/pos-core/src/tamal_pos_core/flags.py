@@ -20,8 +20,10 @@ from tamal_contracts.money import line_gross
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import (
     CashMovement,
+    LineVoid,
     Order,
     OrderEventKind,
+    OrderLine,
     OrderStatus,
     Shift,
     SyncFlag,
@@ -62,6 +64,15 @@ def _allowed(staff: Staff, permission: Permission, by: UUID, authorized_by: UUID
     return any(who is not None and permission in staff.get(who, ()) for who in (by, authorized_by))
 
 
+def may_void(staff: Staff | None, line: OrderLine, void: LineVoid) -> bool:
+    """`void` of `line` needs no permission that its `by` and `authorized_by` both lack: a sent
+    line's void needs `pos.void` (`permission_missing`). True when nobody's permissions are
+    known (`staff` None), as `permission_missing` is not raised then either."""
+    if staff is None or line.sent_at is None:
+        return True
+    return _allowed(staff, Permission.pos_void, void.by, void.authorized_by)
+
+
 def order_staff(order: Order) -> list[UUID | None]:
     """Every person the order names: who opened, served, sold, discounted, voided, took or
     reversed a payment, or did an event, and who authorized any of it. `unknown_staff` and
@@ -86,7 +97,8 @@ def order_staff(order: Order) -> list[UUID | None]:
 
 def _order_has_permissions(order: Order, staff: Staff) -> bool:
     """What `pos.void`, `pos.discount`, `pos.reopen` and `pos.pay` cover in the permission
-    table. A payment has no authorizer: the person who took it needs `pos.pay`."""
+    table. A payment has no authorizer: the person who took it needs `pos.pay`. A table merge's
+    voids need `pos.void` too (#626, proposed: `merge_voids`)."""
     needs: list[tuple[Permission, UUID, UUID | None]] = []
     needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
     if order.discount is not None:

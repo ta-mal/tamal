@@ -322,6 +322,9 @@ def _merge_and_write(
         push_prepare.for_the_merge(request, docs.refused, owned),
         StoredDocuments(
             orders=stored.orders,
+            # refused below, after the merge: their lines are no merge's copies (#626)
+            # TODO: #655 a target refused only when written still counted its copies.
+            refused_orders=stored.elsewhere | stored.broken,
             shifts=stored.shifts,
             cash_movements=stored.cash_movements,
             pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},

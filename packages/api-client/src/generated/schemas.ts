@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.30.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.30.2).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2330,7 +2330,7 @@ export interface PinSession {
    * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
    * @minLength 44
    * @maxLength 44
-   * @pattern ^[A-Za-z0-9+/]{43}=$
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
    */
   proof: string;
   staff_id: string;
