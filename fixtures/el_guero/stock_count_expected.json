@@ -1,0 +1,50 @@
+[
+ {
+  "id": "4ed14cde-c5c2-56ed-8f03-1f2c3b6b93f2",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_line_id": "8b63e0d1-f30d-5497-ac28-9fd58424fb09",
+  "expected_qty": "6300.000000",
+  "unit_cost": "0.210000"
+ },
+ {
+  "id": "f61aedb0-4d7f-53b1-90b3-1351c09da313",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_line_id": "5fd88423-1604-5f4b-8360-9aac4eee72bf",
+  "expected_qty": "3100.000000",
+  "unit_cost": "0.140000"
+ },
+ {
+  "id": "08d7e11e-93df-5c1b-a479-7d25b0b17896",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_line_id": "9cc61e6d-5e23-53b6-b784-117e05a647b7",
+  "expected_qty": "5400.000000",
+  "unit_cost": "0.022000"
+ },
+ {
+  "id": "f4fb2e5c-1419-51e6-89c3-b626d0ec2df1",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_line_id": "b771daa3-09ef-50a8-b7b6-85d937f55b7d",
+  "expected_qty": "12400.000000",
+  "unit_cost": "0.195000"
+ },
+ {
+  "id": "456dd329-959b-5f79-b2d0-3f4497e63a03",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_line_id": "26e4e8fb-1209-5a73-a415-36217de97f07",
+  "expected_qty": "1500.000000",
+  "unit_cost": "0.060000"
+ },
+ {
+  "id": "5a5c8611-dc65-5609-ad4d-eae34cff3c3b",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_line_id": "b614e826-4aac-54e1-bfb8-64eca437a4a5",
+  "expected_qty": "1200.000000",
+  "unit_cost": "0.089000"
+ }
+]

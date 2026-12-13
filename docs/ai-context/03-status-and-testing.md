@@ -1,3 +1,5 @@
+> **Deprecated (2026-12-07):** a snapshot from 2026-10-18, out of date. Use `docs/decisions/README.md`.
+
 # 03 - Current status and testing
 
 Snapshot 2026-10-18. Sources: `git log`, `git branch -a`, `gh issue list --state all`, `gh pr list --state all`, file reads. Issue/PR state can change; re-query before relying on it: `gh issue list --state all --limit 100`.

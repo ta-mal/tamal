@@ -1,0 +1,65 @@
+name: Deploy
+
+# After CI passes on main: migrate the staging database, deploy that commit to the staging API,
+# and wait until that commit answers with its API_VERSION (TM-151, #453).
+# Secrets: STAGING_DB_URL (session pooler URL), RENDER_STAGING_DEPLOY_HOOK. Variable: STAGING_API_URL.
+# The seed (supabase/seed.sql) is never pushed: `db push` loads it only with --include-seed.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    name: Staging
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.121.0  # same pin as CI
+
+      # TM-451: the CLI refuses to load config.toml while its signing key file is missing. This
+      # throwaway key only lets `db push` start: the push sends migrations, never the key.
+      - name: Make the local signing key
+        run: scripts/setup_local_signing_key.sh
+
+      - name: Migrate the staging database
+        env:
+          DB_URL: ${{ secrets.STAGING_DB_URL }}
+        run: supabase db push --db-url "$DB_URL" --skip-vault
+
+      - name: Deploy this commit to the staging API
+        env:
+          HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
+        run: curl -fsS -X POST "$HOOK&ref=$SHA" -o /dev/null
+
+      - name: Wait until staging runs this commit
+        run: python3 scripts/smoke_health.py "${{ vars.STAGING_API_URL }}" --commit "$SHA" --timeout 480
+
+      # TM-618: the API serves the tablet's web app (built in Render's build command). Read-only.
+      - name: Check staging serves the tablet's web app
+        env:
+          URL: ${{ vars.STAGING_API_URL }}
+        run: |
+          page=$(curl -fsS --max-time 60 "${URL%/}/gerente")
+          echo "$page" | grep -q '<div id="root">' || { echo "no app page at /gerente"; exit 1; }
+          asset=$(echo "$page" | grep -oE '/assets/[^"]+\.js' | head -1)
+          test -n "$asset" || { echo "the page names no script"; exit 1; }
+          curl -fsS --max-time 60 -o /dev/null "${URL%/}$asset"

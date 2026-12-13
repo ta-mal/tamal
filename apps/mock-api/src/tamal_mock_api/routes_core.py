@@ -1,19 +1,29 @@
 """Session, settings, people, devices, menu and floor: what the back office sets up."""
 
 import datetime as dt
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
+from tamal_contracts import API_VERSION
 from tamal_contracts import catalog as c
 from tamal_contracts import identity as i
-from tamal_contracts.common import Page
+from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_contracts.permissions import Role
 from tamal_mock_api import demo
+from tamal_mock_api.devices import (
+    DEVICES,
+    SETTINGS_NOT_SAVED,
+    SETTINGS_NOT_SAVED_ASK,
+    UNSAVED_MANAGER_TOKEN,
+    UNSAVED_SETTINGS_TOKEN,
+)
 from tamal_mock_api.kit import (
+    ApiError,
     CursorParam,
+    IdempotencyKey,
     Limit,
     UserAuth,
     crud,
@@ -23,6 +33,8 @@ from tamal_mock_api.kit import (
     perm,
     user_bearer,
 )
+from tamal_mock_api.sales_review_rules import UNLINKED_TOKEN
+from tamal_mock_api.state import STATE
 
 
 def _now() -> dt.datetime:
@@ -32,6 +44,22 @@ def _now() -> dt.datetime:
 router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer)])
 public = APIRouter(prefix="/v1")
 
+
+@public.get(
+    "/health",
+    tags=["Session"],
+    summary="Is the server there",
+    description="Needs no token: for the app's own check that it reaches the server, also "
+    "before a device is paired and while it is locked.",
+)
+def get_health() -> i.Health:
+    return i.Health(
+        api_version=API_VERSION,
+        min_app_version=demo.POS_SETTINGS.min_app_version,
+        server_time=_now(),
+    )
+
+
 # Session -------------------------------------------------------------------------------------
 
 
@@ -39,9 +67,20 @@ public = APIRouter(prefix="/v1")
 def get_me(auth: UserAuth) -> i.Me:
     """The app builds its navigation from `permissions`. Mock: send `Authorization: Bearer
     mock-waiter` (or any other role) to see the app as that role; the default is the owner."""
-    token = auth.credentials if auth else ""
+    return me_of(auth.credentials if auth else "")
+
+
+def me_of(token: str) -> i.Me:
+    """The session behind a user token: a PIN session, a `mock-<role>` login, else the owner."""
+    pin_session = DEVICES.me(token)
+    if pin_session is not None:
+        return pin_session
+    if token == UNLINKED_TOKEN:  # a manager with no PIN linked to the account yet (#346)
+        return demo.me(Role.manager).model_copy(update={"staff_id": None})
     role = Role.owner
-    if token.startswith("mock-") and token[5:] in Role.__members__:
+    if token == UNSAVED_MANAGER_TOKEN:
+        role = Role.manager
+    elif token.startswith("mock-") and token[5:] in Role.__members__:
         role = Role(token[5:])
     return demo.me(role)
 
@@ -50,7 +89,7 @@ def get_me(auth: UserAuth) -> i.Me:
     "/settings", tags=["Settings"], summary="Read the restaurant's settings", **perm(P.catalog_read)
 )
 def get_settings() -> i.TenantSettings:
-    return demo.SETTINGS
+    return STATE.settings[1]
 
 
 @router.patch(
@@ -59,8 +98,26 @@ def get_settings() -> i.TenantSettings:
     summary="Change the restaurant's settings",
     **perm(P.settings_manage),
 )
-def update_settings(body: i.TenantSettingsUpdate) -> i.TenantSettings:
-    return patched(demo.SETTINGS, body)
+def update_settings(body: i.TenantSettingsUpdate, auth: UserAuth) -> i.TenantSettings:
+    """The mock remembers it: POS devices get the new settings in their next pull."""
+    sent = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
+    if not set(sent) - {"version"}:
+        raise ApiError(422, ErrorCode.validation_error, "send at least one setting to change",
+                       "No hay ajustes que guardar.")  # fmt: skip
+    current = STATE.settings[1]
+    if body.version is not None and body.version != current.version:
+        raise ApiError(
+            409,
+            ErrorCode.version_conflict,
+            f"The settings are at version {current.version}.",
+            "Los ajustes cambiaron desde que los viste. Revísalos otra vez.",
+        )
+    # A null leaves a field alone, as on the real API.
+    settings = patched(current, i.TenantSettingsUpdate.model_validate(sent))
+    STATE.change_settings(settings)
+    if auth is not None and auth.credentials == UNSAVED_SETTINGS_TOKEN:
+        STATE.unsaved_settings_saved = True
+    return settings
 
 
 crud(
@@ -72,7 +129,9 @@ crud(
     resource=i.Location,
     create=i.LocationCreate,
     update=i.LocationUpdate,
-    items=lambda: [demo.LOCATION],
+    # The mock remembers a changed location: POS devices get it in their next pull.
+    items=lambda: [STATE.location[1]],
+    changed=STATE.change_location,
     read=P.catalog_read,
     write=P.settings_manage,
     what_es="location",
@@ -128,20 +187,71 @@ def list_devices(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[i.Device]:
-    return page(demo.DEVICES, limit, cursor)
+    return page(DEVICES.devices(), limit, cursor)
 
 
 @router.post(
     "/devices/pairing-codes",
     tags=["Staff and devices"],
     status_code=201,
-    summary="Create a code to pair a new device",
+    summary="Create a pairing QR for a new device",
+    responses={
+        422: {
+            "model": ErrorResponse,
+            "description": "`settings_not_saved`: the restaurant's settings are not saved yet "
+            "(save them with `PATCH /v1/settings` first). `validation_error`: a bad body.",
+        }
+    },
     **perm(P.devices_manage),
 )
-def create_pairing_code(body: i.PairingCodeCreate) -> i.PairingCode:
-    return i.PairingCode(
-        code="482913", location_id=body.location_id, expires_at=_now() + dt.timedelta(minutes=10)
-    )
+def create_pairing_code(body: i.PairingCodeCreate, auth: UserAuth) -> i.PairingCode:
+    """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
+    minutes and for one device, which gets the name chosen here. Nobody types it. Mock: the
+    token `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,
+    until it changes them (#305)."""
+    if (
+        auth is not None
+        and auth.credentials in (UNSAVED_SETTINGS_TOKEN, UNSAVED_MANAGER_TOKEN)
+        and not STATE.unsaved_settings_saved
+    ):
+        can_save = P.settings_manage in me_of(auth.credentials).permissions
+        words = SETTINGS_NOT_SAVED if can_save else SETTINGS_NOT_SAVED_ASK
+        raise ApiError(422, ErrorCode.settings_not_saved, *words)
+    return DEVICES.new_code(body)
+
+
+def _caller_address(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+_PAIRING_ERRORS: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "`pairing_code_invalid`: no such code."},
+    409: {"model": ErrorResponse, "description": "`pairing_code_used`: another device used it."},
+    410: {"model": ErrorResponse, "description": "`pairing_code_expired`: ask for a new one."},
+}
+_PAIR_ERRORS: dict[int | str, dict[str, Any]] = {
+    **_PAIRING_ERRORS,
+    409: {
+        "model": ErrorResponse,
+        "description": "`pairing_code_used`: another device used it (or the same `device_id` "
+        "with another `retry_secret`). `device_id_taken`: this device id is already paired, "
+        "at another location or restaurant or still here; make a new id and try again with "
+        "the same code, which is not spent.",
+    },
+}
+
+
+@public.post(
+    "/devices/pairing-codes/lookup",
+    tags=["Staff and devices"],
+    summary="See what a pairing code is for, without spending it",
+    description="No login. Answers the restaurant and the location the code pairs a device "
+    "to, so the device can show them (and refuse the wrong location) before it pairs. Counts "
+    "towards the same limit of wrong codes as pairing.",
+    responses=_PAIRING_ERRORS,
+)
+def look_up_pairing_code(body: i.PairingCodeLookup, request: Request) -> i.PairingCodeInfo:
+    return DEVICES.look_up(body.code, _caller_address(request))
 
 
 @public.post(
@@ -149,20 +259,27 @@ def create_pairing_code(body: i.PairingCodeCreate) -> i.PairingCode:
     tags=["Staff and devices"],
     status_code=201,
     summary="Trade a pairing code for a device token",
-    description="No login: the code is the credential. It works once and expires in minutes.",
+    description="No login: the code, scanned from the manager's QR, is the credential. It "
+    "pairs one device, which gets the name chosen with the code, and expires in 5 minutes. "
+    "Safe to repeat: the same code from the same `device_id` with the same `retry_secret` "
+    "gets the same answer until the code expires, so a lost answer does not spend the code. "
+    "After 5 unknown codes in 10 minutes the caller gets `429` with `Retry-After`.",
+    responses=_PAIR_ERRORS,
 )
-def pair_device(body: i.PairRequest) -> i.PairResponse:
-    device = i.Device(
-        id=body.device_id,
-        name=body.name,
-        location_id=demo.LOC,
-        platform=body.platform,
-        app_version=body.app_version,
-        folio_prefix="C",
-        paired_at=_now(),
-        paired_by=demo.MARISOL,
-    )
-    return i.PairResponse(device=device, device_token="mock-device-token")
+def pair_device(body: i.PairRequest, request: Request) -> i.PairResponse:
+    return DEVICES.pair(body, _caller_address(request))
+
+
+@router.patch(
+    "/devices/{id}",
+    tags=["Staff and devices"],
+    summary="Rename a device",
+    description="Changes the name `GET /v1/devices` shows. A name is cosmetic: the last write "
+    "wins and `Device` has no version. An un-paired device can be renamed too.",
+    **perm(P.devices_manage),
+)
+def rename_device(id: UUID, body: i.DeviceUpdate) -> i.Device:
+    return DEVICES.rename(id, body.name)
 
 
 @router.delete(
@@ -170,11 +287,12 @@ def pair_device(body: i.PairRequest) -> i.PairResponse:
     tags=["Staff and devices"],
     status_code=204,
     summary="Un-pair a device",
-    description="Its token stops working on the next request.",
+    description="Its token answers `401 device_revoked` from the next request on. Nothing "
+    "on the device is deleted; what it had not sent arrives when it is paired again.",
     **perm(P.devices_manage),
 )
 def revoke_device(id: UUID) -> Response:
-    find(demo.DEVICES, id, "device")
+    DEVICES.revoke(id)
     return Response(status_code=204)
 
 
@@ -214,7 +332,7 @@ def list_menu_items(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[c.MenuItem]:
-    rows = [m for m in demo.MENU_ITEMS if category_id is None or m.category_id == category_id]
+    rows = [m for m in STATE.menu_items() if category_id is None or m.category_id == category_id]
     if q:
         rows = [m for m in rows if q.lower() in m.name.lower()]
     return page(rows, limit, cursor)
@@ -228,7 +346,7 @@ def list_menu_items(
     description="Only name, category and price are needed.",
     **perm(P.catalog_write),
 )
-def create_menu_item(body: c.MenuItemCreate) -> c.MenuItem:
+def create_menu_item(body: c.MenuItemCreate, idempotency_key: IdempotencyKey = None) -> c.MenuItem:
     data = body.model_dump(exclude={"location_id"})
     data["tax_rate"] = data["tax_rate"] or demo.SETTINGS.default_tax_rate
     return c.MenuItem(id=uuid4(), version=1, **data)
@@ -236,7 +354,7 @@ def create_menu_item(body: c.MenuItemCreate) -> c.MenuItem:
 
 @router.get("/menu/items/{id}", tags=[MENU], summary="Read a menu item", **perm(P.catalog_read))
 def get_menu_item(id: UUID, location_id: Annotated[UUID | None, Query()] = None) -> c.MenuItem:
-    return find(demo.MENU_ITEMS, id, "menu item")
+    return find(STATE.menu_items(), id, "menu item")
 
 
 @router.patch(
@@ -247,7 +365,10 @@ def get_menu_item(id: UUID, location_id: Annotated[UUID | None, Query()] = None)
     **perm(P.catalog_write),
 )
 def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
-    return patched(find(demo.MENU_ITEMS, id, "menu item"), body)
+    """The one update the mock remembers: POS devices get the new row in their next pull."""
+    item = patched(find(STATE.menu_items(), id, "menu item"), body)
+    STATE.change_menu_item(item)
+    return item
 
 
 @router.delete(
@@ -258,7 +379,7 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
     **perm(P.catalog_write),
 )
 def archive_menu_item(id: UUID) -> Response:
-    find(demo.MENU_ITEMS, id, "menu item")
+    find(STATE.menu_items(), id, "menu item")
     return Response(status_code=204)
 
 
@@ -266,13 +387,24 @@ def _options(inputs: list[c.ModifierOptionInput]) -> list[c.ModifierOption]:
     return [c.ModifierOption(**{**o.model_dump(), "id": o.id or uuid4()}) for o in inputs]
 
 
+def _shown_group(group: c.ModifierGroup, auth: UserAuth) -> c.ModifierGroup:
+    """Recipe quantities are costing data (#569, TM-555): `[]` without `costing.read`."""
+    if P.costing_read in me_of(auth.credentials if auth else "").permissions:
+        return group
+    options = [o.model_copy(update={"ingredient_effects": []}) for o in group.options]
+    return group.model_copy(update={"options": options})
+
+
 @router.get(
     "/menu/modifier-groups", tags=[MENU], summary="List modifier groups", **perm(P.catalog_read)
 )
 def list_modifier_groups(
-    include_inactive: bool = False, limit: Limit = 100, cursor: CursorParam = None
+    auth: UserAuth,
+    include_inactive: bool = False,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
 ) -> Page[c.ModifierGroup]:
-    return page(demo.MODIFIER_GROUPS, limit, cursor)
+    return page([_shown_group(g, auth) for g in demo.MODIFIER_GROUPS], limit, cursor)
 
 
 @router.post(
@@ -282,7 +414,9 @@ def list_modifier_groups(
     summary="Create a modifier group",
     **perm(P.catalog_write),
 )
-def create_modifier_group(body: c.ModifierGroupCreate) -> c.ModifierGroup:
+def create_modifier_group(
+    body: c.ModifierGroupCreate, idempotency_key: IdempotencyKey = None
+) -> c.ModifierGroup:
     return c.ModifierGroup(
         id=uuid4(),
         name=body.name,
@@ -299,8 +433,8 @@ def create_modifier_group(body: c.ModifierGroupCreate) -> c.ModifierGroup:
     summary="Read a modifier group",
     **perm(P.catalog_read),
 )
-def get_modifier_group(id: UUID) -> c.ModifierGroup:
-    return find(demo.MODIFIER_GROUPS, id, "modifier group")
+def get_modifier_group(id: UUID, auth: UserAuth) -> c.ModifierGroup:
+    return _shown_group(find(demo.MODIFIER_GROUPS, id, "modifier group"), auth)
 
 
 @router.patch(

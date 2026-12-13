@@ -1,0 +1,250 @@
+"""The flags a push can raise (docs/tamal/03-api-contract.md section 5).
+
+A flag never blocks anything: the document is stored either way and a manager looks at it.
+There are two kinds, and a flag is always of one kind:
+
+- A flag that records something that happened (`STICKY`): the device's amounts were wrong,
+  its clock was off, a payment arrived late. It stays on the document.
+- A flag that describes the document as the server stores it after the merge: an unknown
+  item, a missing permission, a conflict. It is worked out again on every push, so it goes
+  away when the document is right again, and it does not depend on who arrived first.
+  One exception: `sync_conflict` on a shift stays until a person clears it (`merge.merge_shift`,
+  `shift_values`, #293): sending the kept value again does not settle which one is right.
+"""
+
+import datetime as dt
+from collections.abc import Collection, Iterable, Mapping
+from uuid import UUID
+
+from tamal_contracts.money import line_gross
+from tamal_contracts.permissions import Permission
+from tamal_contracts.pos import (
+    CashMovement,
+    LineVoid,
+    Order,
+    OrderEventKind,
+    OrderLine,
+    OrderStatus,
+    Shift,
+    SyncFlag,
+)
+from tamal_pos_core.context import PushContext
+from tamal_pos_core.replaced import families_with_two_standing
+
+Staff = Mapping[UUID, Collection[Permission]]
+
+STICKY = frozenset(
+    {
+        SyncFlag.totals_mismatch,
+        SyncFlag.business_date_adjusted,
+        SyncFlag.shift_closed,
+        SyncFlag.clock_skew,
+        SyncFlag.identity_unverified,
+        # Raised by whoever stores the documents, which can see the other orders of the day.
+        SyncFlag.duplicate_folio,
+        # A line was rung off the menu price when it arrived (#310, `prices`). Kept, so a later
+        # change of the menu (a price, the open-price mark) never clears a hold nobody reviewed.
+        SyncFlag.price_changed,
+    }
+)
+
+
+def in_contract_order(flags: Iterable[SyncFlag]) -> list[SyncFlag]:
+    """No duplicates, in the order the contract declares them: stable for answers and tests."""
+    found = set(flags)
+    return [flag for flag in SyncFlag if flag in found]
+
+
+def _known(ids: Iterable[UUID | None], staff: Staff) -> bool:
+    return all(one is None or one in staff for one in ids)
+
+
+def _allowed(staff: Staff, permission: Permission, by: UUID, authorized_by: UUID | None) -> bool:
+    """The person who did it may do it, or the person who authorized it may."""
+    return any(who is not None and permission in staff.get(who, ()) for who in (by, authorized_by))
+
+
+def may_void(staff: Staff | None, line: OrderLine, void: LineVoid) -> bool:
+    """`void` of `line` needs no permission that its `by` and `authorized_by` both lack: a sent
+    line's void needs `pos.void` (`permission_missing`). True when nobody's permissions are
+    known (`staff` None), as `permission_missing` is not raised then either."""
+    if staff is None or line.sent_at is None:
+        return True
+    return _allowed(staff, Permission.pos_void, void.by, void.authorized_by)
+
+
+def order_staff(order: Order) -> list[UUID | None]:
+    """Every person the order names: who opened, served, sold, discounted, voided, took or
+    reversed a payment, or did an event, and who authorized any of it. `unknown_staff` and
+    `permission_missing` read this list, and every act the PIN check reads is in it
+    (tests/test_order_staff.py), so it is also who "took part" in a held order (#312)."""
+    ids: list[UUID | None] = [order.opened_by, order.assigned_to]
+    if order.discount is not None:
+        ids += [order.discount.by, order.discount.authorized_by]
+    for line in order.lines:
+        ids.append(line.created_by)
+        for fact in (line.void, line.discount):
+            if fact is not None:
+                ids += [fact.by, fact.authorized_by]
+    for payment in order.payments:
+        ids.append(payment.created_by)
+        if payment.reversal is not None:
+            ids += [payment.reversal.by, payment.reversal.authorized_by]
+    for event in order.events:
+        ids += [event.by, event.authorized_by]
+    return ids
+
+
+def _order_has_permissions(order: Order, staff: Staff) -> bool:
+    """What `pos.void`, `pos.discount`, `pos.reopen` and `pos.pay` cover in the permission
+    table. A payment has no authorizer: the person who took it needs `pos.pay`. A table merge's
+    voids need `pos.void` too (#626, proposed: `merge_voids`)."""
+    needs: list[tuple[Permission, UUID, UUID | None]] = []
+    needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
+    if order.discount is not None:
+        needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
+    for line in order.lines:
+        if line.discount is not None:
+            needs.append((Permission.pos_discount, line.discount.by, line.discount.authorized_by))
+        # Taking back a line the kitchen never received is not a void that needs a manager.
+        if line.void is not None and line.sent_at is not None:
+            needs.append((Permission.pos_void, line.void.by, line.void.authorized_by))
+    for payment in order.payments:
+        if payment.reversal is not None:
+            reversal = payment.reversal
+            needs.append((Permission.pos_void, reversal.by, reversal.authorized_by))
+    # Cancelling an order nothing came of takes nothing back: no station received a line of
+    # it and nobody paid. Like taking back an unsent line, it needs nobody's permission.
+    came_to_nothing = not order.payments and all(line.sent_at is None for line in order.lines)
+    for event in order.events:
+        if event.kind is OrderEventKind.cancelled:
+            if not came_to_nothing:
+                needs.append((Permission.pos_void, event.by, event.authorized_by))
+        elif event.kind is OrderEventKind.reopened:
+            needs.append((Permission.pos_reopen, event.by, event.authorized_by))
+    return all(_allowed(staff, permission, by, auth) for permission, by, auth in needs)
+
+
+def needs_a_person(order: Order) -> bool:
+    """The merge kept everything, and what it kept does not fit together. Each device may have
+    been right about what it knew."""
+    return (
+        # paid more than it owes: two devices charged the same check, or a line was voided
+        # after it was paid
+        any(check.totals.due < 0 for check in order.checks)
+        # "closed" means fully paid, but a line the closing device never saw is still owed
+        or (order.status is OrderStatus.closed and order.totals.due != 0)
+        # one device cancelled what another one charged
+        or (order.status is OrderStatus.cancelled and order.totals.paid > 0)
+        # a line or a payment sits on a check that the split no longer has
+        or any(not check.in_split for check in order.checks)
+        # two devices each replaced the same line and each sent theirs: the kitchen has both
+        or families_with_two_standing(order.lines)
+    )
+
+
+def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
+    """Flags that depend only on the document as stored and on the catalog."""
+    flags: set[SyncFlag] = set()
+    if needs_a_person(order):
+        flags.add(SyncFlag.sync_conflict)
+    if ctx.menu_item_ids is not None and any(
+        line.menu_item_id not in ctx.menu_item_ids for line in order.lines
+    ):
+        flags.add(SyncFlag.unknown_menu_item)
+    if ctx.staff is not None:
+        if not _known(order_staff(order), ctx.staff):
+            flags.add(SyncFlag.unknown_staff)
+        if not _order_has_permissions(order, ctx.staff):
+            flags.add(SyncFlag.permission_missing)
+    return flags
+
+
+def changes_money_facts(stored: Order, pushed: Order) -> bool:
+    """True when the device sends different money facts for a line or a payment the server
+    already has. Those never change, so the server keeps its own and the device's amounts are
+    no longer the server's. Only a client that breaks the contract does this."""
+    lines = {line.id: line for line in stored.lines}
+    for line in pushed.lines:
+        mine = lines.get(line.id)
+        if mine is not None and (line_gross(mine), mine.tax_rate) != (
+            line_gross(line),
+            line.tax_rate,
+        ):
+            return True
+    payments = {payment.id: payment for payment in stored.payments}
+    for payment in pushed.payments:
+        kept = payments.get(payment.id)
+        if kept is not None and (kept.amount, kept.tip, kept.method) != (
+            payment.amount,
+            payment.tip,
+            payment.method,
+        ):
+            return True
+    return False
+
+
+def late_for_its_shift(
+    shift_id: UUID, device_id: UUID, created_at: dt.datetime, ctx: PushContext
+) -> bool:
+    """Cash the count of a closed shift could not have had: it comes from another device than
+    the shift's own, or it was taken after the shift was closed. What the shift's own device
+    took before it closed was in the drawer it counted, whenever it reaches the server: a
+    device that was offline may push the closed shift first and its payments after."""
+    shift = ctx.closed_shifts.get(shift_id)
+    if shift is None or shift.close is None:
+        return False
+    return device_id != shift.device_id or created_at > shift.close.at
+
+
+def paid_into_closed_shift(stored: Order | None, pushed: Order, ctx: PushContext) -> bool:
+    """A payment the server had not seen that is late for its shift."""
+    seen = {payment.id for payment in stored.payments} if stored is not None else set()
+    return any(
+        payment.id not in seen
+        and late_for_its_shift(payment.shift_id, payment.device_id, payment.created_at, ctx)
+        for payment in pushed.payments
+    )
+
+
+def clock_is_off(ctx: PushContext, stamped: dt.datetime) -> bool:
+    """The device's clock at the push is further than the tolerance from the server's, in
+    either direction; or the instant it stamped on the document is that far in the future."""
+    if ctx.received_at is None:
+        return False
+    limit = ctx.clock_skew_tolerance
+    if ctx.sent_at is not None and abs(ctx.sent_at - ctx.received_at) > limit:
+        return True
+    return stamped - ctx.received_at > limit
+
+
+def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
+    """Who opened and who closed it: known, and holding `pos.shift`. Worked out again on every
+    push, like an order's."""
+    if ctx.staff is None:
+        return set()
+    people = [shift.opened_by, shift.close.by if shift.close is not None else None]
+    flags: set[SyncFlag] = set()
+    if not _known(people, ctx.staff):
+        flags.add(SyncFlag.unknown_staff)
+    if not all(_allowed(ctx.staff, Permission.pos_shift, who, None) for who in people if who):
+        flags.add(SyncFlag.permission_missing)
+    return flags
+
+
+def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
+    """Raised once, when the movement arrives (it is append-only). Its maker or its authorizer
+    needs `pos.cash_movement`."""
+    flags: set[SyncFlag] = set()
+    if ctx.staff is not None:
+        if not _known([movement.created_by, movement.authorized_by], ctx.staff):
+            flags.add(SyncFlag.unknown_staff)
+        if not _allowed(
+            ctx.staff, Permission.pos_cash_movement, movement.created_by, movement.authorized_by
+        ):
+            flags.add(SyncFlag.permission_missing)
+    if late_for_its_shift(movement.shift_id, movement.device_id, movement.created_at, ctx):
+        flags.add(SyncFlag.shift_closed)
+    if clock_is_off(ctx, movement.created_at):
+        flags.add(SyncFlag.clock_skew)
+    return flags

@@ -1,0 +1,23 @@
+[
+ {
+  "id": "e8cf3610-a738-5b1b-a39b-23755f3d20a6",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "name": "Tortilla",
+  "min_select": 1,
+  "max_select": 1
+ },
+ {
+  "id": "60d95e75-9b0a-5de5-bd59-612e5313bcef",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "name": "Extras",
+  "min_select": 0,
+  "max_select": 3
+ },
+ {
+  "id": "e1e03eb6-94e2-56e5-a883-9e1a7ebc2613",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "name": "Tamaño",
+  "min_select": 1,
+  "max_select": 1
+ }
+]

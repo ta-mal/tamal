@@ -1,0 +1,104 @@
+{
+ "about": "PINs on a shared device (docs/tamal/03-api-contract.md section 5.7). pin_key = PBKDF2-HMAC-SHA-256(pin, salt, iterations, 32 bytes). verifier.hash = HMAC-SHA-256(verifier_key, 'tamal/pin-verifier/v1' + pin_key). proof_key = HMAC-SHA-256(verifier_key, 'tamal/pin-proof/v1' + pin_key). proof = HMAC-SHA-256(proof_key, message). A message is its parts joined by a line feed; an instant is whole milliseconds since 1970, rounded down. Bytes are base64.",
+ "cases": [
+  {
+   "pin": "4821",
+   "salt_b64": "AQIDBAUGBwgJCgsMDQ4PEA==",
+   "iterations": 100000,
+   "verifier_key_b64": "BwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSY=",
+   "pin_key_b64": "aHPVEyTL0kiBAt2+mKp2SFUtXMMt8aim4rOWex+4SRk=",
+   "verifier": {
+    "algo": "pbkdf2-sha256+device-key",
+    "digits": 4,
+    "iterations": 100000,
+    "salt_b64": "AQIDBAUGBwgJCgsMDQ4PEA==",
+    "hash_b64": "sC/nalDGqfcfHBKbUkOhtjN/mnjwa1p+TmGdftIDj+s="
+   },
+   "proof_key_b64": "zVYq34YQWCpTo82It4iC4qHOwr9aBAETZtU4TcApAuc=",
+   "session": {
+    "id": "00000000-0000-0000-0000-000000000fa1",
+    "staff_id": "00000000-0000-0000-0000-000000001b59",
+    "device_id": "00000000-0000-0000-0000-000000001f41",
+    "started_at": "2026-12-01T14:01:00.123000-06:00",
+    "started_at_ms": 1796155260123,
+    "message": "tamal/pin-session/v1\n00000000-0000-0000-0000-000000000fa1\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\n1796155260123",
+    "proof": "8TjvBeDLXkvvmqVvPjSURiUmJf58yGLjxbuqeCuV32c="
+   },
+   "authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b59",
+    "device_id": "00000000-0000-0000-0000-000000001f41",
+    "subject": "void",
+    "subject_id": "00000000-0000-0000-0000-0000000007d1",
+    "at": "2026-12-01T14:01:00.123000-06:00",
+    "message": "tamal/pin-authorization/v1\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nvoid\n00000000-0000-0000-0000-0000000007d1\n1796155260123",
+    "proof": "wXI8ZoK7JfwaeFwI6QiluHLVjt2yWmCg7plN7hHS0jw="
+   }
+  },
+  {
+   "pin": "90210",
+   "salt_b64": "AgMEBQYHCAkKCwwNDg8QEQ==",
+   "iterations": 150000,
+   "verifier_key_b64": "Dg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0=",
+   "pin_key_b64": "Lj/a8mjQKeKPnMN7mFabmX6YM4dcDw+oCtAcXZk+IGg=",
+   "verifier": {
+    "algo": "pbkdf2-sha256+device-key",
+    "digits": 5,
+    "iterations": 150000,
+    "salt_b64": "AgMEBQYHCAkKCwwNDg8QEQ==",
+    "hash_b64": "85N6MP515a36HcEIaWvH+Wa+M1p/gmFR2fB7Trb+1BQ="
+   },
+   "proof_key_b64": "stlYhjxPvIuOZ1YjF8jmW09WG4u7GhDIqENH6EG2Zus=",
+   "session": {
+    "id": "00000000-0000-0000-0000-000000000fa2",
+    "staff_id": "00000000-0000-0000-0000-000000001b5a",
+    "device_id": "00000000-0000-0000-0000-000000001f42",
+    "started_at": "2026-12-01T14:02:00.246000-06:00",
+    "started_at_ms": 1796155320246,
+    "message": "tamal/pin-session/v1\n00000000-0000-0000-0000-000000000fa2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\n1796155320246",
+    "proof": "7fpEDbO2xXEsEOcJnH+DdDfzd/7aMhm4PUuU34By3hs="
+   },
+   "authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b5a",
+    "device_id": "00000000-0000-0000-0000-000000001f42",
+    "subject": "void",
+    "subject_id": "00000000-0000-0000-0000-0000000007d2",
+    "at": "2026-12-01T14:02:00.246000-06:00",
+    "message": "tamal/pin-authorization/v1\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nvoid\n00000000-0000-0000-0000-0000000007d2\n1796155320246",
+    "proof": "RCHp71lJ2o7VAtgWuCr0TwqS1bVsedl95oBHOY7L0zM="
+   }
+  },
+  {
+   "pin": "000000",
+   "salt_b64": "AwQFBgcICQoLDA0ODxAREg==",
+   "iterations": 100000,
+   "verifier_key_b64": "FRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ=",
+   "pin_key_b64": "7SaP/F6ptGccRbWrO53JssLCtSRcDKlD/lGtmbbQkOk=",
+   "verifier": {
+    "algo": "pbkdf2-sha256+device-key",
+    "digits": 6,
+    "iterations": 100000,
+    "salt_b64": "AwQFBgcICQoLDA0ODxAREg==",
+    "hash_b64": "VraDbsi7VAAMszlrrHEiOrEtYg26yBfdAhUZpBu1brY="
+   },
+   "proof_key_b64": "V//gTnACawx8ejAPgKHsZwMrwLSLKfZD5blxHuZfB6I=",
+   "session": {
+    "id": "00000000-0000-0000-0000-000000000fa3",
+    "staff_id": "00000000-0000-0000-0000-000000001b5b",
+    "device_id": "00000000-0000-0000-0000-000000001f43",
+    "started_at": "2026-12-01T14:03:00.369000-06:00",
+    "started_at_ms": 1796155380369,
+    "message": "tamal/pin-session/v1\n00000000-0000-0000-0000-000000000fa3\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\n1796155380369",
+    "proof": "SEr3PuwoF5HZHZpscpLI0BliEWouu4kq41zWGjTQTno="
+   },
+   "authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b5b",
+    "device_id": "00000000-0000-0000-0000-000000001f43",
+    "subject": "void",
+    "subject_id": "00000000-0000-0000-0000-0000000007d3",
+    "at": "2026-12-01T14:03:00.369000-06:00",
+    "message": "tamal/pin-authorization/v1\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nvoid\n00000000-0000-0000-0000-0000000007d3\n1796155380369",
+    "proof": "4N86hNoHUVX54xHUpBpwQ/Va10KvualEdRqgYoKmxbI="
+   }
+  }
+ ]
+}

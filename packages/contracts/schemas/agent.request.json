@@ -111,6 +111,7 @@
         "format": "uuid",
         "type": "string"
       },
+      "minItems": 1,
       "title": "Location Ids",
       "type": "array"
     },

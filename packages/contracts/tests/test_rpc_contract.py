@@ -187,3 +187,36 @@ def test_python_and_json_paths_agree(path: Path) -> None:
     response = json.loads(path.read_text())["response"]
     adapter = _envelope(name)
     assert adapter.validate_python(response) == adapter.validate_json(json.dumps(response))
+
+
+def _example(name: str) -> dict[str, Any]:
+    return dict(json.loads((EXAMPLES / f"{name}.json").read_text())["response"])
+
+
+@pytest.mark.parametrize(
+    ("name", "path", "bad"),
+    [
+        ("get_cost_alerts", ("suggestions", 0, "suggested_price", "raw"), -500),
+        ("get_sales_breakdown", ("rows", 0, "share", "raw"), 185.0),
+        ("get_food_cost_pct", ("coverage", "raw"), -3),
+        ("get_data_status", ("coverage", "raw"), 140),
+    ],
+)
+def test_impossible_money_and_percentages_are_refused(
+    name: str, path: tuple[str | int, ...], bad: float
+) -> None:
+    envelope = _example(name)
+    node: Any = envelope["data"]
+    for key in path[:-1]:
+        node = node[key]
+    node[path[-1]] = bad
+    with pytest.raises(ValidationError):
+        _envelope(name).validate_python(envelope)
+
+
+def test_pct_change_must_follow_a_and_b() -> None:
+    envelope = _example("compare_periods")
+    data = envelope["data"]
+    data["pct_change"]["raw"] = -data["pct_change"]["raw"]  # sales went up, the reply says down
+    with pytest.raises(ValidationError, match="pct_change"):
+        _envelope("compare_periods").validate_python(envelope)

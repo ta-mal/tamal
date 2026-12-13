@@ -15,11 +15,13 @@ build/
 !.env.example
 
 # Eval run dumps (replies to mock data; python -m mermia_eval.gate reads them)
-apps/eval/out/
+legacy/eval/out/
 
 # Supabase local state
 **/supabase/.branches/
 **/supabase/.temp/
+# Local ES256 signing key (scripts/setup_local_signing_key.sh) and its temp files: never commit
+/supabase/signing_keys.json*
 
 # OS / editors
 .DS_Store
@@ -32,9 +34,17 @@ graphify-out/
 # Claude Code agent worktrees
 .claude/worktrees/
 
+# Per-checkout state and personal settings of the agent comms (CRONJOBS.md, TM-541)
+/.claude/agent-comms.state.json*
+.claude/settings.local.json
+
 # JS workspace (pnpm)
 node_modules/
 *.tsbuildinfo
+
+# Browser tests of the app (Playwright): traces of failed runs, and the screenshots they take
+apps/app/e2e/.results/
+apps/app/e2e/.screenshots/
 
 # Swift packages opened or tested with Xcode
 .swiftpm/

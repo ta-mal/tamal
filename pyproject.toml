@@ -5,12 +5,11 @@
 [tool.uv.workspace]
 members = [
     "apps/api",
-    "apps/eval",
     "apps/mock-api",
-    "apps/mock-rpc",
     "packages/api-contracts",
     "packages/contracts",
     "packages/fixtures",
+    "packages/pos-core",
 ]
 
 [dependency-groups]
@@ -25,6 +24,8 @@ line-length = 100
 target-version = "py312"
 # Lets isort treat workspace packages as first-party.
 src = ["apps/*/src", "packages/*/src"]
+# Parked code (see legacy/README.md) is not part of the checks.
+extend-exclude = ["legacy"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
@@ -37,7 +38,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["apps", "packages"]
+files = ["apps", "packages", "scripts"]
 # node_modules: the JS packages that share apps/ and packages/ bring Python files of their own.
 exclude = ['/\.venv/', '/node_modules/']
 # Name modules by path so same-named test files in different members do not clash.
@@ -46,23 +47,38 @@ explicit_package_bases = true
 mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/apps/api/src",
     "$MYPY_CONFIG_FILE_DIR/apps/api/tests/ingestion",
-    "$MYPY_CONFIG_FILE_DIR/apps/eval/src",
+    "$MYPY_CONFIG_FILE_DIR/apps/api/tests/pos",
+    "$MYPY_CONFIG_FILE_DIR/apps/api/tests/v1",
     "$MYPY_CONFIG_FILE_DIR/apps/mock-api/src",
-    "$MYPY_CONFIG_FILE_DIR/apps/mock-rpc/src",
     "$MYPY_CONFIG_FILE_DIR/packages/api-contracts/src",
     "$MYPY_CONFIG_FILE_DIR/packages/api-contracts/tests",
     "$MYPY_CONFIG_FILE_DIR/packages/contracts/src",
+    "$MYPY_CONFIG_FILE_DIR/packages/pos-core/src",
+    "$MYPY_CONFIG_FILE_DIR/packages/pos-core/tests",
     "$MYPY_CONFIG_FILE_DIR/packages/fixtures/src",
+    "$MYPY_CONFIG_FILE_DIR/scripts",
+    "$MYPY_CONFIG_FILE_DIR/scripts/tests",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["apps", "packages"]
+testpaths = ["apps", "packages", "scripts"]
 addopts = ["--import-mode=importlib"]
 # Lets the CFDI tests share apps/api/tests/ingestion/_cfdi_builder.py, and the Tamal contract tests
-# share packages/api-contracts/tests/build_vectors.py (importlib mode adds no paths).
-pythonpath = ["apps/api/tests/ingestion", "packages/api-contracts/tests"]
+# share packages/api-contracts/tests/build_vectors.py, and the merge tests share
+# packages/pos-core/tests/pos_documents.py, and the POS database tests share
+# apps/api/tests/pos/push_rig.py, and the /v1 tests share apps/api/tests/v1/v1_rig.py
+# (importlib mode adds no paths).
+pythonpath = [
+  "apps/api/tests/ingestion",
+  "apps/api/tests/pos",
+  "apps/api/tests/v1",
+  "packages/api-contracts/tests",
+  "packages/pos-core/tests",
+  "scripts",
+  "scripts/tests",
+]
 markers = [
   "db: needs the local Supabase database (MERMIA_DB_URL)",
-  "rest: needs the local Supabase API (MERMIA_API_URL, MERMIA_JWT_SECRET, MERMIA_API_KEY)",
+  "rest: needs the local Supabase API (MERMIA_API_URL, MERMIA_API_KEY, MERMIA_SIGNING_KEYS_FILE)",
   "tokens: calls the Anthropic count_tokens API (ANTHROPIC_API_KEY); part of the deferred token evaluation",
 ]

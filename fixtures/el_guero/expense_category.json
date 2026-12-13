@@ -1,0 +1,26 @@
+[
+ {
+  "id": "e74ff595-08d2-500b-b671-bdf509ea412f",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "name": "Renta",
+  "kind": "fixed"
+ },
+ {
+  "id": "ac19c6d1-06ba-53f1-bec7-5ca9083a1d65",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "name": "Luz, agua y gas",
+  "kind": "fixed"
+ },
+ {
+  "id": "a76de9e1-26d0-5ade-93a0-37312d0dc591",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "name": "Mantenimiento",
+  "kind": "variable"
+ },
+ {
+  "id": "051c2291-34b4-503c-bd18-64eeedec0145",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "name": "Insumos varios",
+  "kind": "variable"
+ }
+]

@@ -133,15 +133,11 @@ MAP: dict[type[BaseModel], tuple[type[BaseModel], dict[str, str]]] = {
 
 # fields that name something the loader resolves to an id, or that live in another table
 LOADER_ONLY = {
-    batch.MenuItemIn: {
-        "category",
-        "price_gross",
-        "tax_rate",
-    },  # menu_category / menu_item_price
+    batch.MenuItemIn: {"category"},  # menu_category
     batch.ItemSalesIn: {"item_external_id", "item_name"},  # resolved to menu_item_id
     batch.TicketIn: {"staff", "lines", "payments"},
     batch.TicketLineIn: {"item_external_id", "item_name", "parent_line_index"},
-    batch.PurchaseIn: {"supplier", "lines"},
+    batch.PurchaseIn: {"supplier", "buyer_rfc", "lines"},  # buyer_rfc: checked, never stored
     batch.PurchaseLineIn: {"ingredient_name"},
     batch.RecipeIn: {"menu_item_external_id", "menu_item_name", "lines"},
     batch.RecipeLineIn: {"ingredient_name", "ingredient_external_id", "unit"},

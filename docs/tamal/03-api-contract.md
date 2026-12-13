@@ -1,49 +1,231 @@
-# 03 - Tamal API contract (v0)
+# 03 - Tamal API contract (v0.30)
 
-Date: 2026-11-30. Status: **proposed, v0**. The POS half was drafted for Guillermo to build
-against now; the ERP half is a first draft that Arturo owns and will reshape as he implements it.
+Date: 2026-12-02. Status: **proposed, v0.30.1** (`API_VERSION` 0.30.1; v0.30.1, 2026-12-13, #626,
+proposed: a proof has one base64 spelling (section 5.7); a void that replaces the one the server
+holds needs, to change `was_prepared`, a PIN typed for it and, on a sent line, `pos.void`
+(section 5.1 rule 2c); a table merge's void is stored not prepared only when its own push brings
+a new copy of the line to the other order, and needs `pos.void` either way (rule 2b); a prepared
+void backs no merge copy (section 5.2 `price_changed`); same-instant ties leave the offset out
+(rule 2); v0.30.0, 2026-12-13, #643,
+proposed: `costing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no dish
+cost, margin, recipe, price or stock ledger (`403` on the routes that need it, cost fields null
+elsewhere) and the mock answers the same, section 5.7, and `GET /v1/alerts` leaves out the cost
+alerts for it, section 6; v0.29.0, 2026-12-12, #593,
+proposed: a PIN session's permission list leaves out the back-office writes it cannot make
+(`PIN_SESSION_HELD_WRITES`, `x-pin-session-held-writes`), a write with a PIN-shaped token is `403`
+before the token is looked up, and the mock refuses those writes too, section 5.7; v0.28.4,
+2026-12-12, #620, proposed: a void
+the server holds changes only with a new PIN proof, else it is kept and the order flagged
+`identity_unverified`, section 5.1 rule 2c; v0.28.3, 2026-12-12, #612, proposed: a table
+merge's void is stored with `was_prepared: false`, so inventory takes the dish once, section 5.1
+rule 2b and section 5.3 rule 17; v0.28.2, 2026-12-11, #590, text only: a PIN
+session token reads (any write outside `/v1/pos/*` is `403`), and what its `401`s are, section 5.7;
+v0.28.1, 2026-12-11, #600,
+text only: the `settings_not_saved` message for a caller who cannot save settings names who can,
+section 5.8; v0.28.0, 2026-12-11, #305,
+proposed: `POST /v1/devices/pairing-codes` is refused with `422 settings_not_saved` until the
+restaurant's settings are saved, `GET` and `PATCH /v1/settings` are on the real API, and
+`default_tax_rate` may only be saved as `0.16` or `0.08`, section 3 "Settings" and section 5.8;
+v0.27.3, 2026-12-11, #150: the `Idempotency-Key`
+of a create is 1 to 255 characters, as the real API already answers, section 3; v0.27.2, 2026-12-11, #570, text only: turning a
+menu item back on is refused while its category, a group or its station is archived, section 3;
+v0.27.1, 2026-12-11, #569, text only:
+`ModifierOption.ingredient_effects` (recipe quantities) is `[]` for a caller without
+`costing.read` on user-token reads, as the real API since TM-555; v0.27.0, 2026-12-11, #564,
+proposed: the storeroom's money, the stock ledger and recipes are costing data, as the database
+has them since TM-562: `GET /v1/inventory/movements`, `GET /v1/recipes`, `GET /v1/recipes/{id}`
+and `GET /v1/inventory/counts/{id}/variance` need `costing.read`, and the kitchen's reads answer
+every cost as null and a production batch's `consumed` as `[]` for a caller without it,
+section 3 "Inventory"; v0.26.0, 2026-12-10, #416,
+proposed: `GET /v1/shifts/{id}/stray-payments` lists every stray payment of a shift, a page at a
+time, in the order the report keeps its 50, for `sales.review` (section 3; section 5.5 rule 7);
+v0.25.1, 2026-12-10, #481,
+proposed, no new field: a new line that is the same as a line of an order merged into this one
+(a table merge's copy) is checked against that line, not the menu, so an honest merge after a
+price rise is not held `price_changed`, section 5.1; v0.25.0, 2026-12-10, #325, proposed: a manager
+renames a device, `PATCH /v1/devices/{id}` with `{"name": ...}`, section 5.8; v0.24.1, 2026-12-10, #476,
+no new field: a closed shift's moved sales rebuild an order ended only by `closed_at` or
+`cancelled_at` with those columns and its status as the server last stored them by the count
+(`pos_order.end_history`), not as they are now, so a later push of an earlier instant that
+moves the sale is listed, section 5.5 rule 8 and section 8 (b); v0.24.0, 2026-12-10, #477, proposed: an item
+sold by weight can have a minimum weight, `MenuItem.min_weight_kg` (kilos, from 0.001 to 1000, set on `POST` and
+`PATCH /v1/menu/items`, a null clears it): a new line under it raises `price_changed`, and with none set
+the 1 g floor stays, sections 3 and 5.1; v0.23.0, 2026-12-10, #410
+as ERMO answered it: cash taken into a closed shift while no shift of its register is open goes
+to the first shift opened on the register after it (within two open days), not to the closed
+shift: on a closed Sunday it is Wednesday's (his example; the same on an open day with no
+shift open is proposed), no new field, section 5.5 rule 3 and section 8;
+v0.22.4, 2026-12-10, #473, text
+only: the tax rate a new line is checked against is the tenant's default in effect on its order's
+business date (a change of the default starts with the business date it is made in), and a line
+received on another business date may be at the rate of the day received, or at its order's day's
+when that is not lower, `price_changed`, section 5.1; v0.22.3, 2026-12-10, #296, proposed: a void,
+a reversal or a shift close dated before the thing it acts on is a reset device clock, never
+replaces a fact the server holds and raises `clock_skew`, section 5.1 rule 2a; v0.22.2, 2026-12-10, #466:
+no new field; a closed shift's moved sales (section 5.5 rule 8) know when the server first stored
+an order's `closed_at` or `cancelled_at`, so an order ended only by them is listed truly
+(section 8); v0.22.1, 2026-12-10, #485, text only: the
+`why_es` of a held merge says the products move to the order the merge ends in only when this
+order is paid and that one is at this location and counts in full, and stay otherwise; v0.22.0, 2026-12-10, #463: a
+new line received on another business date than its order's is also checked against the menu of
+the server's business date at the push (`price_changed`, section 5.1), and the real API serves the
+five menu item routes (section 3); v0.21.2, 2026-12-10, #456, text only: the
+`why_es` of a held merge says that clearing moves its products to the other order (when both
+are paid) and the payment stays, and the one of a `merged_away` row says the order keeps its
+payment if it has one, section 5.9;
+v0.21.1, 2026-12-10, #472:
+a clear with no `lines_go_to_order_id` of a held merge whose lines would go down a chain is
+answered `426 upgrade_required`, not `409`, section 5.9; the server's shift report counts a
+cleared merge with no line of its own left as no ticket and no sale, like the day's sales,
+section 5.5; v0.21.0, 2026-12-10, #470: a
+new line of an item sold by weight under 1 g (`qty` below 0.001) raises `price_changed`, and a
+refused mark (`403`) or an unknown `location_id` is answered after the permission check, section 3
+and 5.1; v0.20.0, 2026-12-10, #457:
+a held merge's review row names where a clearance moves its lines
+(`SalesReviewItem.lines_go_to_order_id`), and a clear may send it back to be checked
+(`SalesReviewDecision.lines_go_to_order_id`), section 5.9; v0.19.0, 2026-12-10, #410:
+a payment taken into a closed shift goes to the register's next shift up to two open days of
+business date later, not two calendar days: a day counts unless it is one of the location's
+`closed_weekdays`, and the next shift's own day always counts (ERMO's "Count open days"),
+section 5.5 rule 3 and section 8; the two-day bound itself came with #385, 2026-12-08, as text
+with no version line; v0.18.0, 2026-12-10, #462: a
+menu item can be marked `sold_by_weight` (any quantity, its price per kilo still checked), a new line
+with an archived option or another tax rate than the menu's raises `price_changed`, and the real
+API's `PATCH /v1/menu/items/{id}` sets `open_price` and `sold_by_weight`, sections 3 and 5.1;
+v0.17.0, 2026-12-10, #383: a closed shift's report lists the sales that moved to another shift, or
+came in, after its count (`ShiftReport.moved_sales`, `moved_sales_omitted`, `MovedSale`), section
+5.5 rule 8 and section 8; v0.16.0, 2026-12-10, #310:
+a live order line, or one of its options, at another price than the menu's on the order's business
+date raises the flag `price_changed`, which holds the sale (`HoldCause.price_changed`), and a menu
+item can be marked `open_price`, sections 5.1 and 5.9; v0.15.0, 2026-12-09: the
+permission `sales.review`, in `PIN_SESSION_EXCLUDED_PERMISSIONS`, is what clearing, acknowledging
+and setting the start date need, section 5.9; v0.14.0, #408: `payment_shifts` text, section 5.1; v0.13.1, 2026-12-08 (text
+only): the days a start-date move names as being re-counted (`recounting_from`, `recounting_to`)
+and the sales readers' `recounting` flag are only those with POS orders, section 5.9; v0.5, 2026-12-08: a device
+pairs by scanning a QR, section 5.8; v0.6, 2026-12-08: the back office sees and clears held
+POS sales and sets each location's Tamal start date, section 5.9; v0.7, 2026-12-08: a repeated
+pairing proves it is the first device with a retry secret, and the pairing models refuse a
+blank or over-long app version and a blank device name, section 5.8; v0.8, 2026-12-08: a shift
+keeps each tablet's first and latest opening and close (`Shift.received`), one never seen before that
+differs holds the shift (`sync_conflict`) until a person clears it from the held list, and the
+cashier who closed it or a manager can recount, sections 5.1 rule 6, 5.2 and 5.9; v0.8.1,
+2026-12-08: the standing recount is kept apart (`Shift.recount`), so a tablet's next value
+never pushes it out, and a recount by another person than the one who made it holds the
+shift instead of replacing it, section 5.1 rule 6; v0.9, 2026-12-08: an order's sale counts
+in one shift report, the shift of its closing payment (an order with no payment, the shift open
+on the device that ended it), each shift keeps its own payments' money, the report lists the
+location's payments that name no shift of it (`stray_payments`), and `GET /v1/orders` filters
+by `table_id`, section 5.5; v0.10, 2026-12-08: a sale is decided when its order first ends and
+never moves, a closed shift keeps the money it counted and lists what changed after its close
+(`after_close`), an order with no payment of a shift of its location goes to a shift of a
+business date at most a day from its own, a payment taken after its shift's close is money of
+the register's next drawer (`paid_into_closed`), and a snapshot carries the closed shifts its
+orders' payments name (`payment_shifts`), section 5.5; v0.10.1, 2026-12-08: text only, a payment taken after a
+close into the register's next drawer and reversed after that drawer's count stays in that
+drawer's money, section 5.5 rule 3; v0.10.2, 2026-12-08: text only, `cannot_clear_own_hold`
+also covers a hold the caller can't be shown not to have taken part in, with its three Spanish
+lines, and the mock answers the real API's shipped rule, sections 2 and 5.9; v0.11, 2026-12-08:
+a location's start date says which days are still being re-counted after a move
+(`recounting_from`, `recounting_to`, `recounting_es`), and `too_many_orders` is deprecated,
+section 5.9; v0.12, 2026-12-08: a shift report's `stray_payments`, `after_close` and
+`paid_into_closed` list at most 50 rows each and count the rest (`*_omitted`), section 5.5
+rule 7; keeping the values that stand on a held shift needs no new reason, and section 5.9
+records ERMO's two decided rules, `ownerdate` and `warn`; v0.13, 2026-12-08: a shift's
+`resolution.reason_by` names who wrote the kept reason, section 5.9, and one order's many rows
+of a kind no longer all take its counted cash in `after_close`, section 5.5 rule 7; v0.14,
+2026-12-09: a snapshot's `payment_shifts` also holds the closed shift that is the drawer of a
+late payment, and the server report loads the next shifts of another register's closed shift
+that a payment names, section 5.5 rule 3 and section 8, no field changed).
+The POS half was drafted
+for Guillermo to build against now; the ERP half is a first draft that Arturo owns and will
+reshape as he implements it.
+
+What the POS half settles: an order merges fact by fact, so any number of devices in any order
+of arrival end the same (section 5.1); a push is checked one document at a time, and a document
+that does not pass the models comes back `rejected` with code `invalid` while the rest is
+merged (section 5.2); sync cursors, a snapshot for a device that starts in the middle of a
+shift, and a pull that carries a changed location (section 5.5); what printing needs (section
+5.6); who did it on a shared device, proven by the PIN typed (section 5.7); pairing (section
+5.8); held sales and the Tamal start date (section 5.9). Every whole number of a POS document
+that is not money stops at 9,999 (section 4).
 
 | What | Where |
 |---|---|
 | The models | `packages/api-contracts/src/tamal_contracts/` |
 | The contract of record (OpenAPI 3.1) | `packages/api-contracts/openapi/tamal.v1.json` |
 | A server that answers every endpoint | `apps/mock-api` |
+| The TypeScript types and client, generated from the OpenAPI file | `packages/api-client` (`@tamal/api-client`) |
 | The money rules as code, and their test cases | `tamal_contracts/money.py`, `packages/api-contracts/vectors/totals.json` |
+| The same money rules for the client, compared with the server's on random orders | `packages/money` (`@tamal/money`) |
+| The sync merge rules as code (no database, no HTTP) | `packages/pos-core` (`tamal_pos_core`) |
 | Roles and permissions | `tamal_contracts/permissions.py` |
+| The PIN sums as code, and their test cases | `tamal_contracts/pin.py`, `packages/api-contracts/vectors/pin.json` |
 
 ```bash
-uv run uvicorn tamal_mock_api.app:app --port 8600     # then open http://127.0.0.1:8600/docs
+TAMAL_ENV=development uv run uvicorn tamal_mock_api.app:app --port 8600     # then open http://127.0.0.1:8600/docs
 uv run python -m tamal_mock_api.export_openapi         # rewrite the OpenAPI file
 uv run python -m tamal_mock_api.export_openapi --check # fail if it is stale (CI runs this as a test)
+pnpm generate:api                                      # then rewrite the TypeScript types (a test fails if they are stale)
 ```
 
 ## 1. Wire rules
 
 1. JSON, `snake_case`. The base path is `/v1`.
 2. **Money is an integer number of centavos.** `2800` is $28.00. Never a float, never a string.
+   An amount is within ±(2^53 - 1), the integers a JSON number carries exactly in every client.
 3. **Quantities, unit prices, percentages and rates are decimal strings**: `"1.5"`, `"0.168"`,
-   `"34.1"` (percent points), `"0.16"` (a rate). A JSON number is refused, so no client ever
-   rounds them through a float. Unit prices are pesos per unit, without IVA.
+   `"34.1"` (percent points), `"0.16"` (a rate). A JSON number is refused, also a whole one
+   (`2`), so no client ever rounds them through a float. Unit prices are pesos per unit,
+   without IVA. Each kind has its digits: a quantity up to 12 before the point and 6 decimals,
+   a percentage 3 and 4, a tax rate 1 and 4 and never negative (from `"0"` to `"9.9999"`).
+   Zeros that change nothing (`"01.50"`) are not counted.
 4. Instants are RFC 3339 with an offset. A `business_date` is a plain date in the location's
    time zone: a sale at 01:30 belongs to the day before when the cutoff is 05:00.
 5. Ids are UUIDs. **Whatever a POS device creates gets its id on the device** (UUIDv7).
-6. A request with an unknown field is refused (422). A client must ignore unknown fields in a
-   response, so the server can add fields without breaking old apps.
+6. A request with an unknown field is refused (422); inside a pushed POS document it makes only
+   that document `rejected` (section 5.2). A client must ignore unknown fields in a response, so
+   the server can add fields without breaking old apps.
 7. People read Spanish, developers read English: every error carries `message` and `message_es`.
+8. Text in a POS document is never blank: `null`, or at least one character that is not a
+   space. The database refuses blank text, so the contract refuses it first.
+9. The counts the money rules read (how many times a modifier is taken, the number `seq` of a
+   check) are integers from 1 to 9,999: a JSON integer and nothing else, like money.
 
 ## 2. Cross-cutting behaviour
 
-**Authentication.** Two bearer tokens:
+**Authentication.** Two bearer tokens, and three ways to hold one:
 
-- `userAuth`: a person's session (Supabase Auth). Used by everything except `/v1/pos/*`.
 - `deviceAuth`: the token a device received when a manager paired it. Used by `/v1/pos/*`. It
-  only works for the device's location. Each fact inside a pushed document says which staff
-  member did it (`by`) and who authorized it (`authorized_by`), because an offline action
-  cannot be authenticated when it happens.
+  only works for the device's location. **It does not expire**: a tablet that was offline for
+  a week must still be able to send what it sold, and there is nothing to renew it with.
+  Un-pairing the device is what ends it (section 5.8).
+- `userAuth`, as an **account session**: a person who signed in with their own account
+  (Supabase Auth). Used by everything except `/v1/pos/*`.
+- `userAuth`, as a **PIN session token**: a person who typed their PIN on a paired device.
+  The device trades the proof of that PIN for a short-lived token (`POST /v1/pos/sessions`,
+  section 5.7) and sends it where `userAuth` is asked. It carries the person's role without
+  the permissions that need an account. `GET /v1/me` says which kind the caller is
+  (`session`: `account` or `pin`).
+
+Each fact inside a pushed document says which staff member did it (`by`) and who authorized
+it (`authorized_by`), because an offline action cannot be authenticated when it happens. The
+server checks both when the push arrives (section 5.7).
+
+`401` has three codes, and the app does something different for each:
+
+| `code` | What happened | What the app does |
+|---|---|---|
+| `device_revoked` | The device was un-paired. | Stops syncing, keeps what it has not sent, and offers to pair again. |
+| `session_expired` | A PIN session token ran out, or its PIN session is over. | Asks for a new token with the same session; if that fails, asks for the PIN. |
+| `unauthenticated` | Anything else: no token, a token the server does not know, a PIN proof that does not check. | An account session signs in again. |
 
 **Permissions.** Each operation names the permission it needs in `x-permission`. The role to
-permission table is `tamal_contracts.permissions`; `GET /v1/me` returns the caller's list and
-the app shows or hides modules from it. Without the permission: `403`.
+permission table is `tamal_contracts.permissions`, and the OpenAPI file carries it as
+`x-role-permissions`; `GET /v1/me` returns the caller's list and the app shows or hides modules
+from it. Without the permission: `403`. A PIN session has its role's permissions minus
+`PIN_SESSION_EXCLUDED_PERMISSIONS` and minus `PIN_SESSION_HELD_WRITES` (section 5.7);
+`x-pin-session-excluded-permissions` and `x-pin-session-held-writes` in the OpenAPI file carry
+those lists.
 
 **Tenancy.** The tenant comes from the token, never from the request. Asking for another
 tenant's row answers `404`, not `403`.
@@ -57,15 +239,36 @@ tenant's row answers `404`, not `403`.
 
 | Status | `code` | When |
 |---|---|---|
-| 401 | `unauthenticated` | No token, expired token, un-paired device |
+| 401 | `unauthenticated` | No token, or one the server does not know |
+| 401 | `device_revoked` | The device was un-paired |
+| 401 | `session_expired` | The PIN session token ran out, or the PIN session is over |
 | 403 | `forbidden` | Missing permission |
+| 403 | `role_not_allowed` | The role may not do this at this location (section 5.9) |
+| 403 | `cannot_clear_own_hold` | The caller took part in the held order or cash shift, or that can't be ruled out (section 5.9) |
 | 404 | `not_found` | Not there, or not yours |
+| 404 | `pairing_code_invalid` | No such pairing code |
 | 409 | `version_conflict` | You sent a `version` that is no longer current |
 | 409 | `conflict` | A rule was broken (confirming a purchase with unmatched lines) |
-| 409 | `idempotency_conflict` | Same `Idempotency-Key`, different body |
+| 409 | `idempotency_conflict` | Same `Idempotency-Key`, different body (for a push: different documents) |
+| 409 | `pairing_code_used` | Another device already paired with this code |
+| 409 | `device_id_taken` | This device id is already paired: to another location or restaurant, or still here |
+| 409 | `not_held`, `not_informational` | Nothing to clear or acknowledge on that row now (section 5.9) |
+| 409 | `sr_sales_on_or_after`, `held_sales_in_range` | The Tamal start date cannot move there (section 5.9). `too_many_orders` is deprecated since v0.11: no server answers it, and it is removed in the next breaking change |
+| 410 | `pairing_code_expired` | The pairing code is too old |
 | 402 | `plan_limit_reached` | The plan's photo captures for the month are used up |
+| 413 | `payload_too_large` | A push over 1 MiB (section 5.2) |
 | 422 | `validation_error` | The body does not match the contract |
-| 426 | `upgrade_required` | The app version is below `min_app_version` |
+| 422 | `settings_not_saved` | A pairing QR was asked for while the restaurant's settings are not saved (section 5.8) |
+| 426 | `upgrade_required` | The app version is below `min_app_version`, or (since v0.21.1) a sales review clear that only an updated app can make (section 5.9). Never the answer to a push |
+| 429 | `rate_limited` | Too many requests. Wait as long as `Retry-After` says |
+| 503 | `unavailable` | The server cannot answer now. Wait as long as `Retry-After` says |
+
+**`429`, `503` and `Retry-After`.** Any operation may answer them. `Retry-After` is a whole
+number of seconds. A client waits that long and then sends the same request again; without
+the header it backs off by itself. Nothing was stored. For the web build the API lists
+`Retry-After` in `Access-Control-Expose-Headers`, or a browser hides it from the app; the mock
+does. The error body is the usual one when the API itself answers; what stands in front of
+the API may answer `503` or `413` with a body of its own, so a client reads the status first.
 
 **Lists.** `{"items": [...], "next_cursor": "..."}`. Send `next_cursor` back as `cursor`.
 `limit` defaults to 50 or 100 and is at most 200.
@@ -75,26 +278,46 @@ send it back to get a `409` instead of overwriting someone else's change.
 
 **Deletes.** `DELETE` archives. History that points at the row is kept, and reports still show it.
 
-**Retries.** Creates accept an `Idempotency-Key` header: the same key replays the first answer.
-The POS push needs none, because it is idempotent by design (section 5).
+**Retries.** Creates accept an `Idempotency-Key` header of 1 to 255 characters (an empty or longer
+one is `422`): the same key replays the first answer.
+Every `create...` operation takes it, a menu item and a modifier group included.
+
+- **The POS push takes one too**, and for a push the key stands for the **documents**,
+  not the bytes: `sent_at` is new on every attempt and is left out of the comparison. The
+  same key with the same documents replays the first answer; with other documents it answers
+  `409 idempotency_conflict`. The key is optional: a push with no key, or one whose key the
+  server has forgotten, is merged again, and merging the same documents twice changes nothing
+  (section 5). What the key adds is the very same answer, without the work.
+- **Pairing needs none.** Creating a pairing code takes no key (a second code does no harm,
+  and each lasts minutes). `POST /v1/devices/pair` is repeatable by itself: the same code from
+  the same `device_id` pairs again until the code expires (section 5.8).
+- **Not settled:** `import_purchase_cfdi`, `import_purchase_photo` and `upload_file` create
+  something and take no key. They belong to the ERP half and are left as they are; see
+  section 8.
 
 **App version.** The app sends `X-Tamal-App-Version` on every request. Below the minimum, the
-API answers `426` and the app must update, after pushing its outbox.
+API answers `426` and the app must update. **A push is never answered `426`**: a device that
+was offline over a forced update must still deliver what it sold, so the app pushes its
+outbox first and updates after. The snapshot and the pull do answer it. `GET /v1/health`
+needs no token and says the minimum, so an app can know before it tries.
 
 ## 3. Endpoint map
 
-Generated from the OpenAPI file on 2026-11-30. If this table and the file disagree, the file wins.
+Generated from the OpenAPI file on 2026-12-02. If this table and the file disagree, the file wins.
 
 **Session**
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
+| GET | `/v1/health` | Is the server there | `nothing` |
 | GET | `/v1/me` | Who am I and what may I see | `any login` |
 
 **POS sync**
 
 | Method | Path | What it does | Needs |
 |---|---|---|---|
+| POST | `/v1/pos/sessions` | Get a token for a PIN session | `device token` |
+| GET | `/v1/pos/shifts/{id}/report` | Read a shift report from a device | `device token` |
 | GET | `/v1/pos/snapshot` | Everything a device needs to sell at one location | `device token` |
 | GET | `/v1/pos/sync/pull` | What changed after a cursor | `device token` |
 | POST | `/v1/pos/sync/push` | Send what the device created or changed | `device token` |
@@ -107,6 +330,18 @@ Generated from the OpenAPI file on 2026-11-30. If this table and the file disagr
 | GET | `/v1/orders/{id}` | Read an order with its full trail | `reports.read` |
 | GET | `/v1/shifts` | List cash shifts | `reports.read` |
 | GET | `/v1/shifts/{id}` | Read a shift report | `reports.read` |
+| GET | `/v1/shifts/{id}/stray-payments` | List every stray payment of a shift (v0.26) | `sales.review` |
+
+**Sales review** (section 5.9; the writes also follow the approval rule there)
+
+| Method | Path | What it does | Needs |
+|---|---|---|---|
+| GET | `/v1/sales/review` | POS sales held or not whole, to review | `reports.read` |
+| POST | `/v1/sales/review/{order_id}/clear` | Clear a held sale | `sales.review` + rule |
+| POST | `/v1/sales/review/{order_id}/acknowledge` | Mark a merged-away order as seen | `sales.review` + rule |
+| GET | `/v1/sales/cutovers` | Every location's Tamal start date | `reports.read` |
+| GET | `/v1/sales/cutovers/{location_id}` | Read a location's Tamal start date | `reports.read` |
+| PUT | `/v1/sales/cutovers/{location_id}` | Set, move or remove a location's Tamal start date | `sales.review` + rule |
 
 **Menu**
 
@@ -120,13 +355,65 @@ Generated from the OpenAPI file on 2026-11-30. If this table and the file disagr
 | GET | `/v1/menu/items` | List menu items | `catalog.read` |
 | POST | `/v1/menu/items` | Create a menu item | `catalog.write` |
 | GET | `/v1/menu/items/{id}` | Read a menu item | `catalog.read` |
-| PATCH | `/v1/menu/items/{id}` | Update a menu item | `catalog.write` |
+| PATCH | `/v1/menu/items/{id}` | Update a menu item (real API: the marks since v0.18, every field since v0.22, see below) | `catalog.write` |
 | DELETE | `/v1/menu/items/{id}` | Archive a menu item | `catalog.write` |
 | GET | `/v1/menu/modifier-groups` | List modifier groups | `catalog.read` |
 | POST | `/v1/menu/modifier-groups` | Create a modifier group | `catalog.write` |
 | GET | `/v1/menu/modifier-groups/{id}` | Read a modifier group | `catalog.read` |
 | PATCH | `/v1/menu/modifier-groups/{id}` | Update a modifier group | `catalog.write` |
 | DELETE | `/v1/menu/modifier-groups/{id}` | Archive a modifier group | `catalog.write` |
+
+The real API's `PATCH /v1/menu/items/{id}` (since v0.18, #462; the rest of the menu routes: #463)
+takes `MenuItemUpdate` and answers `MenuItem`, as the mock, on an account session (never a PIN
+session). It changes only `open_price` and `sold_by_weight`; a body that sets any other field (but
+`version` and `location_id`) answers `422 validation_error` and changes nothing. An item every
+location sells needs a scope over every location, so a manager of one location marks only that
+location's own items (`403` otherwise); another tenant's or an out-of-scope item is `404`; an old
+`version` is `409 version_conflict`. Each change writes one audit row (`menu_item.marked`, the marks
+before and after; since v0.21 the database writes it with the change); the same values again write
+none. The answer is the item as a device at `location_id` sees it (the body's; else the item's own
+location; else the caller's first location with a price today), with `price` 0 when it has none
+there today. Since v0.21 the permissions are checked first: a `location_id` the caller cannot see
+is `404 not_found` ("menu item", as any out-of-scope row) only after them, and changes nothing.
+
+Since v0.22 (#463) the real API serves the five menu item routes (the categories and modifier
+groups are still the mock's), on an account session only (never a PIN session; never the WhatsApp
+agent's tools, which go through `propose_change`). The two reads need `catalog.read`; they show an
+item as a device at a location sees it (the `location_id` asked, else the item's own, else the
+caller's first location with a price today), and a location's list holds its own items and those
+every location sells. The writes need `catalog.write` and follow the marks' rules above:
+
+- `PATCH` changes any field of `MenuItemUpdate`. A field of the item itself (name, short name,
+  category, kind, SKU, order, `is_active`, the marks, `min_weight_kg` since v0.24.0,
+  `modifier_group_ids`) of an item every location
+  sells needs a scope over every location (`403` otherwise). A location's `price`, `tax_rate`,
+  `station_id` and `is_available` are for the body's `location_id`, else the item's own location,
+  else every location (a scope over all of them); one location in scope is enough for its own
+  values, so a manager sets her location's price of a dish every location sells. Another location
+  than an item's own is `422`. A new price or tax rate starts today (the location's business date)
+  and never changes past sales: the price row in effect ends yesterday, or one that starts today is
+  changed. A null clears `short_name`, `sku`, `station_id` and (since v0.24.0, #477)
+  `min_weight_kg`, and puts `tax_rate` back to the tenant's default; on any other field it is
+  `422`. A `min_weight_kg` under 0.001 or over 1000 is `422 validation_error`. A body of the marks
+  alone with a `location_id` of another location than the item's own is `422` too (since v0.24.0,
+  #488). A station needs one location. A category, group
+  or station the catalog does not have (or has archived), a group listed twice, or a station of
+  another location is `422 validation_error` with the field in `details`, and changes nothing.
+  Since v0.27.2 (#559, #570) turning an item back on (`is_active` true on an archived item) is also
+  `422 validation_error` while its category, one of its modifier groups or its station (at a
+  location) is archived, even when the body names none of them: `category_id`, `modifier_group_ids`
+  or `station_id` is in `details`, and the item stays archived. The same request can fix it: send
+  another `category_id`, the item's full `modifier_group_ids` list (it replaces every link, so links
+  to groups not in it go, archived ones included), or another `station_id` (or null) for that
+  location. One
+  audit row per change, `menu_item.updated`, with only the fields that changed (a location's under
+  `at`); a body of the marks alone is still `menu_item.marked`. Every change moves `version`.
+- `POST` with no `location_id` makes an item every location sells, priced the same at each (a scope
+  over every location); with one, that location's own item priced there (`404` for a location out
+  of scope). Audit row `menu_item.created`. An `Idempotency-Key` replays the first answer.
+- `DELETE` archives the item (`is_active` false, hidden from the devices' next pull, kept for
+  reports), with the scope of a field of the item; again is `204` and changes nothing. Audit row
+  `menu_item.archived`.
 
 **Floor and stations**
 
@@ -154,7 +441,9 @@ Generated from the OpenAPI file on 2026-11-30. If this table and the file disagr
 |---|---|---|---|
 | GET | `/v1/devices` | List paired devices | `devices.manage` |
 | POST | `/v1/devices/pair` | Trade a pairing code for a device token | `pairing code` |
-| POST | `/v1/devices/pairing-codes` | Create a code to pair a new device | `devices.manage` |
+| POST | `/v1/devices/pairing-codes` | Create a pairing QR for a new device | `devices.manage` |
+| POST | `/v1/devices/pairing-codes/lookup` | See what a pairing code is for, without spending it | `pairing code` |
+| PATCH | `/v1/devices/{id}` | Rename a device | `devices.manage` |
 | DELETE | `/v1/devices/{id}` | Un-pair a device | `devices.manage` |
 | GET | `/v1/staff` | List staff | `staff.manage` |
 | POST | `/v1/staff` | Create a staff member | `staff.manage` |
@@ -174,6 +463,21 @@ Generated from the OpenAPI file on 2026-11-30. If this table and the file disagr
 | GET | `/v1/settings` | Read the restaurant's settings | `catalog.read` |
 | PATCH | `/v1/settings` | Change the restaurant's settings | `settings.manage` |
 
+**The restaurant's settings** (v0.28, #305, proposed). The real API serves `GET` and `PATCH
+/v1/settings` for the caller's restaurant (account session; the database checks `settings.manage`
+again). A restaurant that never saved them is read as the starter settings: IVA 16 %, tips 10, 15
+and 20 %, and short Mexican-Spanish lists of void, discount, cash movement and waste reasons, all
+editable. The first `PATCH` of such a restaurant saves the whole document, even when the values it
+sends equal the starters, so a settings screen confirms them by sending its form. A body with no
+field to change is `422 validation_error`. After the first save, a `PATCH` changes only the fields
+it sends (a null leaves a field alone), the same values again write nothing, and a `version` that is
+no longer current is `409 version_conflict`. `default_tax_rate` is `0.16` or `0.08` and nothing
+else (`422 validation_error` otherwise): a sold line keeps the rate it was sold at. Percentages are
+0 to 100, at most 10 tips and 50 reasons per list, each reason with its own `code` and a label of
+1 to 120 characters. Every change
+is audited and reaches the devices in their next pull. Settings are saved when the restaurant's
+document holds the rate, the tips and the four reason lists (`app.tenant_settings_saved`).
+
 **Inventory**
 
 | Method | Path | What it does | Needs |
@@ -189,21 +493,41 @@ Generated from the OpenAPI file on 2026-11-30. If this table and the file disagr
 | GET | `/v1/inventory/counts/{id}` | Read a count | `inventory.count` |
 | POST | `/v1/inventory/counts/{id}/close` | Close a count | `inventory.write` |
 | PUT | `/v1/inventory/counts/{id}/lines` | Save counted quantities | `inventory.count` |
-| GET | `/v1/inventory/counts/{id}/variance` | Theoretical versus real | `inventory.read` |
-| GET | `/v1/inventory/movements` | The stock ledger | `inventory.read` |
+| GET | `/v1/inventory/counts/{id}/variance` | Theoretical versus real | `costing.read` |
+| GET | `/v1/inventory/movements` | The stock ledger | `costing.read` |
 | GET | `/v1/inventory/production` | List production batches | `inventory.read` |
 | POST | `/v1/inventory/production` | Record a production batch | `inventory.write` |
 | GET | `/v1/inventory/stock` | What should be on the shelf | `inventory.read` |
 | GET | `/v1/inventory/waste` | List waste | `inventory.read` |
 | POST | `/v1/inventory/waste` | Record waste | `inventory.waste` |
-| GET | `/v1/recipes` | List recipes | `inventory.read` |
+| GET | `/v1/recipes` | List recipes | `costing.read` |
 | POST | `/v1/recipes` | Create a recipe or a new version of one | `inventory.write` |
-| GET | `/v1/recipes/{id}` | Read a recipe | `inventory.read` |
+| GET | `/v1/recipes/{id}` | Read a recipe | `costing.read` |
 | GET | `/v1/storage-areas` | List storage areas | `inventory.read` |
 | POST | `/v1/storage-areas` | Create a storage area | `inventory.write` |
 | GET | `/v1/storage-areas/{id}` | Read a storage area | `inventory.read` |
 | PATCH | `/v1/storage-areas/{id}` | Update a storage area | `inventory.write` |
 | DELETE | `/v1/storage-areas/{id}` | Archive a storage area | `inventory.write` |
+
+**The storeroom's money is costing data** (v0.27, #564, proposed; the database since TM-562,
+`02-data-model.md` section 3.4). The stock ledger, recipes and a count's variance need
+`costing.read`: a sale's or a dish's waste movements add up to the recipe, and the variance
+shows what the count expected. The kitchen (`inventory.read`, `inventory.count`,
+`inventory.waste`) keeps stock on hand, counts, waste and production quantities, and a cashier
+records waste; for a caller without `costing.read` every cost in those answers is null
+(`Ingredient.current_cost`, `StockItem.unit_cost` and `value`, `WasteEntry.value`,
+`ProductionBatch.unit_cost`, `CountSummary.difference_value`), and a production batch's
+`consumed` (ledger rows) is `[]`. Every role that holds `inventory.write` holds `costing.read`
+today, so the writes (`POST /v1/recipes`, adjustments, production, closing a count) answer
+their costs as before. The real routes read the costs through the `costing.read` tables
+(`waste_entry_cost`, `production_batch_cost`, `ingredient_price`, the ledger) with a left join,
+so RLS gives the null; none is built yet (#178, #205). A count's expected quantities are
+`inventory.write` in the database (`stock_count_expected`), which `support` lacks, so the
+variance and `CountSummary.difference_value` are read through `count_variance(count)`
+(`02-data-model.md` section 4), which answers only a caller with `costing.read`, for a count in
+their tenant at a location they can see, and is not callable over REST: the count list answers
+`difference_value` null to the kitchen, and the variance route answers `403` without
+`costing.read`.
 
 **Purchasing**
 
@@ -259,6 +583,12 @@ Generated from the OpenAPI file on 2026-11-30. If this table and the file disagr
 | PATCH | `/v1/finance/recurring-expenses/{id}` | Update a recurring expense | `finance.write` |
 | DELETE | `/v1/finance/recurring-expenses/{id}` | Archive a recurring expense | `finance.write` |
 
+`Expense.created_by` is the staff member (the movement's `created_by`) when `cash_movement_id` is
+set, and the account that wrote it otherwise. A cash out of a POS drawer makes its expense by
+itself; a correction of that cash out (or of a correction of it) sets the expense to the cash
+out's amount minus every correction that points at it, and an amount of 0 or less removes the
+expense (a later correction can bring it back).
+
 **Reports**
 
 | Method | Path | What it does | Needs |
@@ -290,94 +620,1385 @@ same centavos. The rules, implemented in `tamal_contracts.money`:
 
 1. **Integer centavos.** No float appears in any implementation.
 2. **Prices include IVA.**
-3. **Line gross** = `qty x (unit_price + sum(modifier.price_delta x modifier.qty))`, rounded
-   half up, once. `qty` can be a decimal (items sold by weight).
+3. **Line gross** = `qty x (price + sum(modifier.price_delta x modifier.qty))`, rounded
+   half up, once, and never below 0 (modifiers can take off more than the price). `qty` can be
+   a decimal (items sold by weight). The price with its modifiers is itself an amount:
+   within ±(2^53 - 1) centavos.
 4. **Line discount** comes off the gross: a percent (rounded half up), an amount (capped at
    the gross), or a courtesy (all of it).
 5. **Order discount** comes off the sum of what is left of the lines, and is then shared out to
    the lines in proportion with the largest-remainder method (ties go to the earlier line), so
    the lines still add up to the order. A discount for one check of a split is simply a line
-   discount on its lines.
-6. **Line net** = gross - discounts. A voided line has net 0 and keeps its gross for the trail.
+   discount on its lines. "Earlier" is the order every merged document has: by `created_at`,
+   then by `id` (section 5). A device must keep its lines in that order before it computes.
+6. **Line net** = gross - discounts. A line that does not count has net 0, no discount and
+   no tax, and keeps its gross for the trail. A line counts unless it was voided (`void`) or
+   another line replaced it (`superseded_by`, section 5.1 rule 10). Wherever these rules say
+   "the lines", they mean the lines that count.
 7. **IVA of a line** = `net - round_half_up(net / (1 + tax_rate))`. Tax is computed per line
-   and summed, never recomputed on a total.
-8. **Totals**: `total` = sum of nets; `tax` = sum of line taxes; `subtotal` = `total - tax`.
+   and summed, never recomputed on a total. A tax rate is never negative, so the tax is
+   between 0 and the net.
+8. **Totals**: `total` = sum of nets; `tax` = sum of line taxes; `subtotal` = `total - tax`;
+   `gross` = `total + discount`, what it would cost with no discount (the sum of the gross of
+   the lines that count). It holds for the order and for every check, also in an equal split.
 9. **Split by item**: each check sums its own lines.
-10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N; the
-    leftover centavos go to the first checks. $1,000.00 in 3 is $333.34, $333.33, $333.33.
+10. **Split in N equal parts**: `total`, `tax` and `discount` are each divided by N, the
+    number of checks; the leftover centavos go to the first checks in `seq` order. $1,000.00
+    in 3 is $333.34, $333.33, $333.33. Every check carries `equal_part` with `parts` = N, and
+    the `part` values in `seq` order are exactly 1..N (what the receipt prints: "1 de 3");
+    any other numbering does not pass the models.
 11. **Tips are not sales.** `tip` is the sum of the tips of the live payments; never taxed.
 12. **Paid and due**: `paid` = sum of live payment amounts (a payment's `amount` is what was
     applied to the check, without tip and without change); `due` = `total - paid`.
 13. **Cash**: `tendered = amount + tip + change`.
 14. **Expected cash of a shift** = opening float + cash payments (amount + tip) + cash in
     - cash out - withdrawals + corrections.
+15. **A check is paid** when it has a live payment and nothing is due (`paid > 0` and
+    `due <= 0`); otherwise it is open. The status is computed with the amounts, never typed.
+16. **A suggested tip** = `round_half_up(total x percent / 100)`, for each percent of
+    `PosSettings.tip_presets_pct`, on the `total` of the check or order being paid: with IVA,
+    after discounts. `tip_suggestions` in `tamal_contracts.money`, `tipSuggestions` in
+    `@tamal/money`. A suggestion is printed or shown; it becomes a tip only when a payment
+    carries it.
 
-`vectors/totals.json` has 17 cases with hand-computed results. Any implementation passes when,
-for each case, recomputing the order's amounts from its facts gives back the document exactly.
+`vectors/totals.json` has 18 cases with hand-computed results. Any implementation passes when,
+for each case, recomputing the order's amounts and check statuses from its facts gives back the
+document exactly.
 A property test checks 1,000 random orders: the checks always add up to the order.
+The client's implementation is `@tamal/money` (`packages/money`, TypeScript). It reads the same
+file, and CI computes thousands of random orders with both and compares every amount.
+
+**Limits.** Both implementations refuse exactly the same facts, and neither rounds one to fit:
+
+| Fact | Allowed |
+|---|---|
+| Any amount, given or computed (a gross, a total, a tip, what is due) | Integer centavos within ±(2^53 - 1); most cannot be negative |
+| A line's `price` plus its modifiers | Within ±(2^53 - 1) centavos |
+| `qty` of a line | Above 0, up to `999999999999.999999` |
+| `percent` of a discount | Above 0, up to `100`, 4 decimals |
+| `tax_rate` | From `0` to `9.9999`, 4 decimals |
+| `qty` of a modifier, `seq` of a check, `seat` of a line, `guests` of an order, `part` and `parts` of an equal split (`parts` from 2, and equal to the number of checks: money rule 10) | 1 to 9,999, an integer and nothing else |
+| `reopen_count` of an order, `count` of a denomination in a shift's close | 0 to 9,999, an integer and nothing else |
+| A tip percent (`tip_presets_pct`) | From `0` to `999.9999`, 4 decimals |
+
+9,999 is the one limit of every whole number in a POS document that is not money: no
+restaurant comes near it for any of them, and one limit is one rule to remember. `gross` is an
+amount like the others: an order whose lines do not fit together before the discount is
+`rejected`, whatever the discount leaves of them.
+
+A fact outside its limit does not pass the models: in a pushed document that document comes
+back `rejected` with code `invalid` (section 5.2), elsewhere the request answers `422`; the
+device gets a `MoneyError` before it ever sends it. Facts inside their limits can still add up to an
+amount beyond 2^53 - 1; that order is `rejected` (section 5.2). CI checks both sides of every
+limit with both implementations.
 
 ## 5. POS sync
 
-A device makes three calls.
+A device syncs with three calls. Pairing comes before them (section 5.8), and who did what
+travels inside the push (section 5.7).
 
 ```
 pair once ──► GET /v1/pos/snapshot ──► loop:  POST /v1/pos/sync/push   (when the outbox has something)
                                               GET  /v1/pos/sync/pull   (every few seconds, and after a push)
 ```
 
-**Snapshot.** Everything for one location: settings, menu, modifier groups, areas, tables,
-stations, staff with PIN verifiers, open orders, open shifts, and a `cursor`.
+**Snapshot.** Everything for one location: the restaurant (`tenant`), settings, menu,
+modifier groups, areas, tables, stations, staff with the PIN verifiers made for the device
+that asks (section 5.7), open orders, open shifts, what those shifts are made of
+(section 5.5), and a `cursor`.
 
 **Pull.** Everything that changed after a cursor: catalog rows as `upserts` and `deleted_ids`;
-orders, shifts and cash movements as whole merged documents. It includes what the same device
-pushed, so the device converges on exactly what the server has. `has_more` means call again
-now. `reset_required` means the cursor is too old: push the outbox, then take a snapshot.
+the `location` and the `settings`, whole, when they changed; orders, shifts and cash movements
+as whole merged documents. It includes what the same device pushed, so the device converges on
+exactly what the server has. `has_more` means call again now. `reset_required` means the
+cursor cannot be trusted (too old, or not one this server gave out): push the outbox, then
+take a snapshot.
 
-**Push.** Up to 200 orders, 50 shifts and 200 cash movements, as whole documents. The answer
-has one result per document (`applied`, `merged`, `unchanged`, `rejected`) and a cursor.
+**Push.** Up to 200 PIN sessions, 50 shifts, 200 orders and 200 cash movements, as whole
+documents, in a body of at most 1 MiB (`MAX_PUSH_BYTES`, 1,048,576 bytes; beyond it the whole
+push answers `413` and nothing is stored). The answer has one result per document (`applied`,
+`merged`, `unchanged`, `rejected`). It has no cursor (section 5.5). The counts are the most
+the models take; the size is what a device plans for. Two hundred orders of a long service
+can pass a megabyte, so a device fills a push by size, keeps well under the limit, and sends
+the rest in the next one. One document is at most 256 KiB as JSON (`MAX_DOCUMENT_BYTES`,
+262,144 bytes): a bigger one comes back `rejected` with code `invalid`, unread, and the rest of
+the push is merged. The server counts the bytes it reads, not only the `Content-Length` header.
 
-### Merge rules (the server's side; the mock only replaces by id)
+### 5.1 How documents merge
+
+The rules are code in `packages/pos-core` (`tamal_pos_core.merge_push`): pure functions that
+take the stored document and the pushed one, with no database. The mock calls it today and
+the real API will, so the mock already shows the same conflicts and flags.
 
 A document a device sends means "this is what I know", never "this is all there is". Something
 missing from a push is unknown to that device, not deleted.
 
-| Part | Rule |
-|---|---|
-| Lines, payments, events of an order | Union by id. Never removed. |
-| A line's facts (`menu_item_id`, `qty`, `unit_price`, `modifiers`, ...) | Fixed at creation. A later push cannot change them. |
-| `sent_at`, `void`, a payment's `reversal` | Set once. The first one the server sees wins. |
-| A line's `check_id`, a line's `discount`, the order's `discount`, `split_mode`, the checks | Last writer wins, by the order's `updated_at`. |
-| `table_id`, `guests`, `assigned_to`, `note` | Last writer wins, by `updated_at`. |
-| `status` | Only moves forward within a `reopen_count`: open, then closed or cancelled. A reopening adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins. |
-| Cash movements | Append-only: the first version of an id wins. A mistake is a new `correction` that points at it. |
-| Shifts | `close` is set once. |
-| Amounts | Recomputed by the server with the money rules after merging. |
+**The promise.** Any number of devices can work on one order offline. Whatever order their
+pushes arrive in, however many times each is repeated, and whether a device pushes its own
+copy or one it already merged with what it pulled, the server ends with the same order. This
+holds because every part of an order has a rule that does not look at who arrived first:
+
+| Kind of fact | Which | When two versions meet |
+|---|---|---|
+| **Added, and never changed** | Lines, payments and events of an order. What a line is: `menu_item_id`, `name`, `qty`, `price`, `tax_rate`, `modifiers`, `note`, `seat`, `station_id`, `replaces_line_id`, who and when. A whole payment except `reversal`. A whole event. The order's `location_id`, `business_date`, `folio`, `opened_at`, `opened_by`, `device_id`. A check's `label`. | Union by id. Nothing is ever removed. |
+| **Set once** | A line's `sent_at` and `void`. A payment's `reversal`. The order's `merged_into_order_id`. `closed_at` and `cancelled_at` within one `reopen_count`. A shift's `close`. | The earliest one stands (by its own instant: `sent_at`, `void.at`, `reversal.at`, `close.at`). A device that does not have it cannot clear it. |
+| **Has its own clock** | In `Order.changed_at`: `table` (`table_id` and `table_label`), `guests`, `assigned_to`, `note`, `channel`, `discount`, `split` (`split_mode`, which checks are `in_split`, and their `seq`). In `OrderLine.changed_at`: `check` (`check_id`) and `discount`. | The value with the later clock wins, fact by fact. A fact with no clock is as it was created: older than any change. |
+| **Only moves forward** | `status` with `reopen_count`. A check's `fiscal_status`. | The step that is further on wins (below). |
+| **Computed by the server** | Every amount, a check's `status`, `equal_part`, `in_split`, the `seq` of a check outside the split, a line's `superseded_by`, `flags`, the merged `updated_at` (the later one). | Worked out again after each merge. What a device sent is replaced. |
+
+The details:
+
+1. **One clock per fact.** With one clock for the whole order, the device that wrote last
+   would put back every value it held, also the ones it never touched. So the table,
+   the guests, the waiter, the note, the channel, the order's discount and the split each
+   carry the instant of their own last change, and so do the check and the discount of every
+   line. A device that changes the note cannot undo a change of table it never saw. Removing a
+   discount is a change: it moves the clock. `updated_at` decides nothing in a merge.
+2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
+   wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
+   its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
+   that differ only in that offset are ordered by their whole JSON). Two
+   different `merged_into_order_id` (it has no instant): the lower id. These choices mean
+   nothing; they exist so that every server and every order of arrival picks the same one.
+2a. **A fact cannot be older than what it acts on** (v0.22.3, proposed, #296). A void dated
+   before its line's `created_at`, a reversal before its payment's `created_at`, a close
+   before the shift's `opened_at`: the device's clock was reset, and "the earliest stands"
+   would let it replace every real fact. "Before" allows the 5 minutes of the `clock_skew`
+   flag (section 5.2), and the subject's date is the one the server stored. When the server already
+   holds a void, reversal or close for that line, payment or shift, the pushed one never
+   stands (a close is still recorded in `Shift.received` and holds the shift for a person to
+   pick); when it holds none, it is kept, so nothing is lost. Either way the server raises
+   `clock_skew` on the document, which holds the sale for a person like any flag. Exception:
+   a subject dated in the future (past the server's clock by more than those 5 minutes) is
+   itself a wrong clock, so the rule does not apply to its facts and the earliest stands as
+   before.
+2b. **A table merge's voids are no waste** (v0.28.3, proposed, #612). A merge voids the live
+   lines of the order it empties and copies them onto the other order: the dish moved, nothing
+   was thrown away. Inventory reads `void.was_prepared: true` as waste (the depletion job), so
+   such a void would take the dish from stock twice, as waste and again through the copy. A
+   merge's void is one of a line of an order with `merged_into_order_id`, dated (`void.at`)
+   exactly at one of the order's `merged_out` events (the app writes both in one action,
+   section 5.3 rule 17). Since v0.30.1 (#626, proposed) it counts as a move only when the same
+   push brings the void (the server did not hold it) and the order it was merged into, with a
+   `merged_in` event at that instant and a new copy of the line: a line the server did not hold,
+   with the same `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded,
+   sent if the line was (rule 17), created no more than 5 minutes before or after the merge's
+   instant. One copy moves one line: the copies are shared out among every order of the push
+   merged into that one, by order id and then line order. A pushed order the server refuses
+   before it writes (another location's, unreadable, amounts beyond the contract) shows no
+   copies. The server stores a moved line's void with `was_prepared: false`, whatever the
+   device sent, and refuses nothing; the devices see it so on their next pull. Any other void
+   keeps what was sent: a merge's void with no copy in its push (the dish is on no order: if the
+   device says prepared, it was thrown away), one dated before the event (a dish thrown away and
+   then the table merged is still waste), one dated after it (another tablet, offline, voided a
+   line the merge never saw, so never copied), and every void of an order with no `merged_out`
+   event. A tablet that breaks rule 17 (the emptied order and the other one in two pushes) gets
+   no move: the void stays as sent and the copy is checked against the menu. Whether moved or
+   not, a merge's void of a sent line needs `pos.void` like any void (section 5.2
+   `permission_missing`; #626, proposed): a waiter's merge is held for a manager to look at.
+2c. **A held void changes only with a new proof** (v0.28.4, proposed, #620). A void that
+   would replace the one the server holds for a line (one dated earlier, or one at the same
+   instant whose JSON sorts first, rule 2) is a new act and is asked the same proof as a first
+   void (section 5.7): a PIN session of its `by` on the pushing device, and the authorization
+   proof of its `authorized_by` for that line at its own `at`. A different void at the held
+   void's own millisecond never counts as proven: a proof names the person, the device, the
+   line and the instant in whole milliseconds, not the reason or `was_prepared`, so whatever
+   proved the held void would prove it too. The held void sent back with any `at` in its
+   millisecond (cut to the millisecond, say) and in any offset is no change and raises nothing.
+   Since v0.30.1 (#626, proposed) a replacement that changes `was_prepared` (waste into a dish
+   back in stock, or the reverse) needs a PIN typed for exactly that void: an `authorized_by`
+   (it may be the same person as `by`) with its authorization proof. A PIN session alone does
+   not prove it: a session covers any act of its person on the device for up to 12 hours. One
+   that keeps `was_prepared` (two tablets voided the line offline) is proven by a session as
+   before. And when the line was sent, its `by` or its `authorized_by` must hold
+   `pos.void`, as any void of a sent line needs: a waiter's own proven void does not replace a
+   manager's waste. Without all that, and whenever the server's own rules would
+   change a held void with no pushed void behind it (a merge dated at its instant, rule 2b),
+   the server keeps the void it holds and flags the order `identity_unverified`. It refuses
+   nothing: the rest of the push is merged. A proven replacement by someone who may void the
+   line stands; the void it replaced is not kept. A pushed void dated after the held one never
+   stood, so it is asked nothing. Proofs
+   that do not hold make this depend on the order of arrival (an unproven void that arrived
+   first stays, flagged), and so do two different voids of a line in the same millisecond, even
+   by different people (the first to arrive stays; the other is flagged). Proven voids at
+   different milliseconds do not.
+3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
+   closed beats cancelled, because one device was paid and the sale happened. A reopening
+   adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
+   brings its own `closed_at` and `cancelled_at`. At the same step, the earliest `closed_at`
+   (or `cancelled_at`) stands. A check's `fiscal_status` moves forward the same way: none,
+   requested, in_global, stamped.
+4. **The split and the checks.** The checks of an order are one fact, the split. The split
+   that was written last gives `split_mode`, the checks that are `in_split` and their `seq`.
+   Nothing is ever moved to make a split fit: a line keeps the check its own clock says, and
+   a payment keeps the check it was taken for. So a check that the last split does not
+   include **stays in the order while a line, a payment or an invoice (`fiscal_status` not
+   `none`) points at it**, with `in_split: false` and the next free `seq`. When nothing
+   points at it any more it leaves the document. In an equal split every check of the
+   document shares the total, and `equal_part` is its position by `seq` over the number of
+   checks. A check `in_split: false` raises `sync_conflict`: a person moves the line or
+   settles the payment.
+5. **Order inside a document.** Lines and payments are listed by `created_at`, then `id`;
+   events by `at`, then `id`; checks by `seq`. This is the line order the money rules use for
+   ties. An id that appears twice in one document counts once (the first).
+6. **Shifts.** The opening (`device_id`, `opened_at`, `opened_by`, `opening_float`) is fixed
+   at creation: the first one is kept. Of two closes the earliest is kept; `status` follows
+   `close`. Since v0.8 no device can make another device's value disappear: `received`
+   (`ShiftReceived`, set by the server, ignored on push) lists the openings and closes the
+   server received for the shift, each with the device whose push brought it (`device_id`; null
+   for one received before v0.8) and the server's clock (`received_at`); the amount is the
+   opening's `opening_float` or the close's `counted_cash`, in centavos. From each device it
+   keeps its first opening and its latest, and its first close and its latest
+   (`SHIFT_RECEIVED_PER_DEVICE`, latest by the server's clock): a newer value replaces only
+   that device's latest, never its first nor another device's. The number of devices is
+   bounded by the devices paired at the location. A replaced value held the shift when it
+   arrived; sent again, it is new again.
+   - A pushed opening or close that equals one already received is not new: a push that
+     still holds the shift open, or repeats what it had, raises nothing and is `unchanged`,
+     also after a person cleared the shift. Equal means the same facts: instants as instants,
+     `counted` in any order; `business_date` is not compared (the server may adjust it).
+   - A new one that differs from the kept one raises `sync_conflict` on the shift (section
+     5.2), whichever is kept, except a qualifying recount.
+   - **A recount**: after the close, the person who closed the shift (`close.by`, with
+     `pos.shift`) or a person who may reopen (`pos.reopen`: a manager, owner or admin) counts
+     the drawer again. The device pushes the shift with a new close: an `at` later than the
+     kept close and than every close that device sent before, that person in `by`, the new
+     count, and `recount_reason` (why; required). It stands, with no flag, only if that
+     person typed their PIN on the pushing device (section 5.7), the shift is neither held
+     nor resolved with a count, and no recount stands yet or the standing one is that same
+     person's (since v0.8.1); another cashier's recount does not stand. A recount by another
+     person than the one who made the standing recount (the closer after a manager, or a
+     manager after the closer) changes money someone already saw, so it never replaces it:
+     it holds the shift. Otherwise it is another close: it holds
+     the shift, and a person picks in the clearance (an unproven one also raises
+     `identity_unverified`). The kept close never changes: the recount is in `received`, and
+     the push's audit row shows it.
+   - **The standing recount** (since v0.8.1, `recount`, a `ShiftReceived` set by the server
+     and ignored on push): the last recount that stood, in the order the server applied
+     them (the pushes of a location wait for its sync lock), not the order of the requests'
+     clocks. It is kept apart from `received`, so the next value from the same tablet (a
+     tablet several people share) never pushes it out; storage grows by one value per
+     shift at most. A later recount by the same person replaces it. A device that sends it
+     again sends nothing new. While the shift is held, a person can pick its count in the
+     clearance as one a device sent.
+   - **What stands** (the shift report, the held list): a person's `resolution` (section
+     5.9); else, while the shift is held, the kept opening and close; else the kept opening
+     and the standing recount (`recount`), or the close. The cashier's count (`close`, with the expected cash
+     the device computed) is stored as sent; the server's own expected cash is in the shift
+     report.
+7. **Cash movements** are append-only: the first version of an id is the one, with the flags
+   it got when it arrived. A mistake is a new `correction` that points at it.
+8. **Things that are not here yet.** A payment or a cash movement may point at a shift the
+   server has not received. It is stored anyway.
+9. **A push is processed** PIN sessions first, then shifts, then orders, then cash
+   movements, and the results come in that order. The same id twice in one push merges in
+   turn. A PIN session is append-only, like a cash movement: the first version of an id is
+   the one.
+10. **A line that replaces another.** A line never changes (rule 2 of section 5.3), so a
+    waiter who changes the quantity of a line nobody sent yet makes a new line. If the app
+    voided the old one, two devices that changed the same line would each add their own: the
+    table would end with two lines where everyone meant one. So the new line names the
+    one it replaces (`replaces_line_id`, fixed like the rest of what a line is) and the old
+    line is **not** voided. Lines joined by `replaces_line_id` are one **family**: the same
+    dish on the same order, as it was changed. In a family:
+
+    - a voided line never counts;
+    - a line a station received (`sent_at`) counts: the kitchen made it, so it is charged;
+    - when no line of the family was sent, the one created last counts (by `created_at`,
+      then `id`);
+    - every other line is **superseded**: `superseded_by` names the line that counts in its
+      place (the last one, when several do), and the line counts for nothing in the money
+      rules.
+
+    `superseded_by` is worked out again on every merge from what the lines are, like an
+    amount. It is never written by a device and never sticks, so the answer cannot depend on
+    who arrived first. Two devices that changed the same unsent line end with one line: the
+    later change. When the order is sent, that line goes to the kitchen and the others stay
+    superseded for good. A superseded line is no void: nothing was taken back, no permission
+    is needed, and it is not counted as one. If two lines of one family were both sent (two
+    devices each changed the line and sent it before they heard of each other), both count,
+    because both were made, and the order gets `sync_conflict`: a person voids one. If one
+    device sent the line while another replaced it, the line that was sent counts and the
+    replacement is superseded: the kitchen has the first version, and after the next pull
+    the waiter sees that and adds what is missing. A replacement of a line the order does
+    not have is an ordinary line.
+
+**What "never changed" means for a broken client.** The contract forbids sending a second,
+different version of a line, a payment, an event, an order header or a check label. If a
+client does it anyway, the server keeps the version it stored first (the tables are
+append-only for these) and, when the money differs, raises `totals_mismatch`. This is the one
+place where the order of arrival decides, and only a bug reaches it.
+
+### 5.2 Results, rejections and flags
+
+**Results.** `applied`: the id was new. `merged`: the stored document changed. `unchanged`:
+it did not (a repeat, or an old copy). A result's `flags` are the flags of the stored document
+after the merge, so a repeat gets the same answer. The `flags` a device sends are ignored.
+
+A `rejected` result says why twice: `code` for the app, `message` for a developer.
+
+| `code` | Why | What the app does |
+|---|---|---|
+| `wrong_location` | The document, the push itself, or the shift a cash movement points at belongs to another location; or the id is already another location's document. | Nothing to retry. The device is paired to another place than its data says: report it. |
+| `wrong_device` | The push names another device than the one whose token sent it, or a PIN session says it is another device's. | Nothing to retry: a bug, or a copied database. Report it. |
+| `out_of_range` | An amount, or a number the merge would give a check, is beyond what the contract can carry (section 4). | Nothing to retry: show the document to a person. |
+| `invalid` | The document does not pass the contract's models (a closed order without `closed_at`, blank text, two checks with one `seq`, an unknown field, a fact outside its limit). `message` lists the failing fields and the rule each broke; it may name ids and field names the device sent, never free-text values such as names or notes. | Nothing to retry: show the document to a person, and report it (a bug in the client). |
+
+`code` is `null` on every result that is not `rejected`.
 
 **The server never refuses a sale that already happened.** `rejected` is only for a document
-that is malformed or belongs to another location. Everything else is stored and flagged:
+that does not pass the models (`invalid`, below) or belongs to another location: its `location_id` is not the device's, its id
+already belongs to another location's document, the push itself names another location or
+another device than the token's (then every document in it is rejected), a cash movement's
+shift is another location's, or its
+amounts (or the number the merge would give one of its checks) are beyond what the contract
+can carry. The same answer is given when the stored document is outside the limits of
+section 4, which only a document stored before those limits can be.
 
-| Flag | Meaning |
-|---|---|
-| `totals_mismatch` | The device's amounts differ from the server's. The server's are stored. |
-| `unknown_menu_item` / `unknown_staff` | The id is not in the catalog (archived, or never synced). |
-| `permission_missing` | A void, discount or reopening without the permission or an authorizer. |
-| `business_date_adjusted` | The device's business date did not match the location's cutoff. |
-| `shift_closed` | A payment arrived for a shift that was already closed. |
-| `clock_skew` | The device clock is far from the server's. |
+Each document of a push is checked on its own. One that does not pass the models comes back
+`rejected` with code `invalid`, in its place among the results, and every other document of the
+push is merged as usual: one bad order never drops the good sales sent with it. A PIN session
+that is `invalid` stands behind nothing, so the work done in it is flagged
+`identity_unverified`. The whole push answers `422` only when the envelope is wrong
+(`device_id`, `location_id`, `sent_at`, an unknown field, a list over its limit) or a document
+has no readable `id` (a UUID), because no result could name it: both are bugs in the client.
+Everything else is stored and flagged:
+
+| Flag | Kind | Meaning |
+|---|---|---|
+| `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
+| `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
+| `permission_missing` | describes | A void, discount, reopening, payment, shift opening or closing, or a cash movement without the permission or an authorizer. |
+| `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it, or an authorization has no valid proof (section 5.7). |
+| `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
+| `shift_closed` | happened | Cash arrived that the count of an already closed shift could not have had. |
+| `clock_skew` | happened | The device clock is far from the server's. |
+| `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
+| `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
+| `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.25.1 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
+
+A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
+**describes** the document is worked out again on every push: it goes away when the document
+is right again, and it never depends on who arrived first. One exception: `sync_conflict` on a
+shift stays until a person clears it (section 5.9): a device that sends the kept value again
+does not make the other one go away. Exactly when each one is raised:
+
+- `totals_mismatch`: (a) the amounts on the pushed document are not what the money rules give
+  for that same document. They are not compared with the merged document: a device that has
+  not seen another device's line is not wrong. (b) For a line the server already has, the
+  device sends facts that give another gross or another `tax_rate`; or for a payment, another
+  `amount`, `tip` or `method`. The server keeps its own.
+- `sync_conflict`, when the merged order has any of: a check that was paid more than it owes
+  (two devices charged it, or a line was voided or discounted after it was paid); status
+  closed with something still due; status cancelled with a live payment; a check with
+  `in_split: false`; two lines of one family that were both sent (section 5.1, rule 10).
+  Each device may have been right about what it knew, and the money rules have nothing to
+  report: this flag is for that.
+- `sync_conflict` on a shift: a push brought an opening or a close the server had not
+  received, and it differs from the kept one (section 5.1, rule 6), in either order of
+  arrival; or a recount that does not qualify (since v0.8.1 also a recount by another person
+  than the one who made the standing recount). The shift is held: it stays until a person
+  clears it from the held list (section 5.9), and the next new value holds it again. While
+  held, the report is summed from the last resolution, else from the kept opening and close,
+  and carries the flag in `shift.flags` and the values in `shift.received`. A shift is no
+  sales fact, so the flag holds no sales.
+- `unknown_menu_item`, `unknown_staff`, `permission_missing` look at the merged document.
+  `permission_missing` covers what the permission table gives to `pos.void` (the void of a
+  line that was sent, a table merge's too, section 5.1 rule 2b; a payment reversal, a
+  `cancelled` event), `pos.discount` (any discount)
+  and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
+  It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
+  authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
+  shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
+  `authorized_by`, either one). A person the server does not know gets both `unknown_staff`
+  and `permission_missing`, as with a void.
+  **Cancelling an order nothing came of needs no permission**: when no line of the order was
+  ever sent to a station and it has no payment at all (live or reversed), its `cancelled`
+  event asks for nothing, like taking back a line nobody sent. An order opened by mistake is
+  closed by the waiter who opened it. The rule looks at the merged order, so if another
+  device sent a line meanwhile, the flag appears.
+- `identity_unverified`: section 5.7. Raised once, when the unproven thing arrives; it stays.
+- `price_changed` (since v0.16, #310; ERMO's decision of 2026-12-10, "Flag any change",
+  `docs/decisions/pos-sync.md`): the push brings a line the server did not have (voided or
+  superseded ones too) whose `price` is not the menu price in effect at the location on the
+  order's `business_date` (the `menu_item_price` row the snapshot would read that day; for a new
+  order, the date the server works out), or there is no such price; or whose `qty` has a
+  fraction, unless the item is marked `MenuItem.sold_by_weight` (since v0.18: its `price` is per
+  kilo and any quantity is fine, the price per kilo is still checked, and a weight that charges 0
+  centavos at a price above 0 is held; since v0.21, #470, so is a weight under 1 g, `qty` below
+  0.001, a typo such as 0.0001 for 1 kg; since v0.24.0, #477, proposed, so is one under the item's
+  own `MenuItem.min_weight_kg` when set, such as a whole plate of 0.1 kg rung as 0.001); or whose `tax_rate` is not the menu's that date (since
+  v0.18: the price row's rate, else the tenant's `default_tax_rate`, as the snapshot gives it; a
+  new default puts every menu item in the devices' next pull; since v0.22.4, #473, proposed, the
+  default in effect that date: a change of the default starts with the business date it is made
+  in, so an order of an earlier day sent after it is checked at its own day's rate); or one of whose `modifiers` is off the catalog:
+  another `price_delta` or `group_id` than the option's, an option the catalog does not have or
+  has archived (since v0.18), a group the item does not offer, an option with a negative
+  `price_delta` taken more than once (in one entry or several), or more such options of a group
+  than its `max_select`. Higher or lower, any difference. A line of an item marked
+  `MenuItem.open_price` ("precio abierto": market fish, the daily special) never raises it; a
+  line of an item the catalog does not know is
+  `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
+  `permission_missing`'s business (`pos.discount`). Since v0.22 (#463, proposed), when the server
+  receives the line on another business date than the order's (a tablet that backdates an order,
+  or a new line on an order of an earlier day), its `price` must also be the menu's on the server's
+  business date at the push: a tablet cannot sell at yesterday's lower price by sending
+  yesterday's `opened_at`, and an order rung before midnight and sent after it is held only when
+  the price changed between the two days. Its `tax_rate` must be the menu's on the server's
+  business date, or on the order's when that rate is not lower (since v0.22.4, #473, proposed;
+  v0.22.0 asked for both): a tablet that was offline sold at its day's rate, and one that
+  backdates an order to book less IVA is held. Since v0.25.1 (#481, proposed), a line a table
+  merge copied is checked against the line it came from instead of the menu, when the merge and
+  the copies come in one push. A new line created no more than 5 minutes before the merge is a
+  copy when an order the same push merges into this one (sets its `merged_into_order_id` to this
+  one, with its `merged_out` event) had, before this push, a live line with the same
+  `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded, that this push
+  voids (at most 5 minutes before that `merged_out` event, or after it) with a void that stands
+  not prepared (since v0.30.1, #626, proposed: a dish thrown away was not moved, so a line like
+  it is a new sale). That order must have
+  been held by the server unmerged, with no `merged_out` event, no `closed_at` or
+  `cancelled_at` and without `price_changed`, and be of the one business date this order's new
+  lines are checked on (a backdated order or one of another day is checked against the menu as
+  before), and the server must store it merged into this one: when it refuses that order (for
+  example `wrong_location`, `out_of_range`, or the database refuses it), it stays live and
+  unmerged and the copies are checked against the menu. Each such line backs one copy: lines this order already holds that match and were
+  created since 5 minutes before the merge use theirs first. So an honest merge after a price
+  rise is not held; copies sent in another push than the merge, and a line the merged order
+  gains in the same push, are checked against the menu. Each line is checked once, when it first
+  arrives, so a later change of the menu neither clears the flag nor raises it for lines already
+  stored; the flag stays and the order's sale is held until a person clears it (section 5.9). The
+  app should sell at the snapshot's price, take a discount for anything cheaper and offer a price
+  only for open-price items. Proposed by the agent, not decided by ERMO: options and fractional
+  quantities count, discounts are not price changes, a day with no menu price is held, the
+  sold-by-weight mark, archived options and the tax rate (#462), the 1 g minimum weight (#470),
+  and `catalog.write` (owner,
+  admin, manager) sets the marks (on the real API since v0.18, section 3).
+- `business_date_adjusted`: decided once, on the first push, from `opened_at`, the location's
+  time zone and its cutoff. The server's date is stored.
+- `shift_closed`: a payment or a cash movement the server did not have, for a shift that
+  was closed before this push arrived, **and** that the cashier's count could not have
+  included: it was created after the close (`created_at` later than `close.at`), or on
+  another device than the shift's own (`Shift.device_id`). What the shift's own device took
+  before it closed the shift was in the drawer when it was counted, so it raises nothing,
+  whenever it arrives. This is what lets a drawer be opened and closed with no network: the
+  device may push the closed shift in one push and its payments in the pushes that follow,
+  in either order. A payment or a cash movement may also point at a shift the server has not
+  received yet: it is stored, and nothing is raised. A shift closed by the same push does
+  not count as closed before it.
+- `clock_skew`: the push's `sent_at` is more than 5 minutes from the server's clock, either
+  way, or a document's `updated_at` (a cash movement's `created_at`) is more than 5 minutes
+  ahead of it. Only documents the push changed are marked.
+- `duplicate_folio`: the merge engine cannot raise it, because it only sees one order. The
+  endpoint that stores the merged order looks for another order of the location with that
+  `folio` and `business_date`, and adds the flag to both. The engine keeps it from then on.
 
 Flags show up for managers (`GET /v1/orders?flagged=true`), never for the waiter.
+
+**What counts as a void.** A void is something taken back after a station received it. The
+numbers a manager reads say exactly that: `OrderSummary.voided_lines` and a shift report's
+`voids_count` count the voided lines that have `sent_at`, and `voids_amount` is their gross. A line
+voided before anyone sent it (a waiter's correction) and a superseded line are in the order's
+trail and in no count. `tamal_pos_core.kitchen_voids` is the sum.
+
+### 5.3 What the client must do
+
+For the outbox (#143) and the local database (#142). Each line is a rule the merge relies on.
+
+1. **Ids come from the device** (UUIDv7) for every order, line, check, payment, event, shift,
+   cash movement and PIN session. An id is never reused.
+2. **Never rewrite a fact.** Once created, a line, a payment and an event do not change, and
+   neither do the order's folio and opening or a check's label. To change a quantity, the
+   options, a note on a line or a seat:
+   - **of a line nobody sent yet**: add a new line with `replaces_line_id` set to the old
+     one, and leave the old one alone. Do not void it. Work `superseded_by` out locally with
+     rule 10 of section 5.1, so the amounts are right before the push (the client's
+     `addLine` with `replacesLineId` does both). Replace the line the person is
+     looking at, which is the one of its family that counts. A superseded line is shown as
+     gone, is never sent to a station and is never printed on a bill.
+   - **of a line a station received**: void it, which needs the permission, and add another
+     without `replaces_line_id`.
+   - To take back a line nobody sent, with nothing in its place: void it. That needs no
+     permission and is not counted as a void.
+3. **Move the clock of what you change.** When the app changes the table, the guests, the
+   waiter, the note, the channel, the order's discount or the split, it sets that fact's
+   entry in `changed_at`; when it moves a line to another check or changes its discount, the
+   line's. The new clock is the device's time, or one millisecond after the clock the fact
+   already had if the device's time is behind it. Removing a discount moves its clock too.
+   Also set `updated_at` on every change.
+4. **Set-once facts are set once.** `sent_at`, a void, a reversal, a close: write them and
+   never clear them. If a pull brings a different one (another device was earlier), keep the
+   server's.
+5. **Changing the split** is one action: set `split_mode`, decide `in_split` for every check
+   in the document, give a new check the highest `seq` in the order plus one, set
+   `changed_at.split`, and for every line you move set its `check_id` and its
+   `changed_at.check`. Never drop a check that a line or a payment points at. When no other
+   action changes the split, send `in_split` back as it came.
+6. **Compute before you push**, with the money rules of section 4: first drop any check with
+   `in_split: false` that no line and no payment points at any more (the server does), then
+   lines in order (`created_at`, then `id`), `equal_part` as position by `seq` over the
+   number of checks, every amount, every check's `status`. Otherwise the server answers
+   `totals_mismatch`.
+7. **A closed order has `closed_at`, a cancelled one `cancelled_at`.** A reopening raises
+   `reopen_count` and adds a `reopened` event.
+8. **No blank text.** Send `null`, not `""` or spaces, in a name, a label, a reference or a
+   note. A document with a blank comes back `rejected` (`invalid`); the rest of the push is
+   merged.
+9. **Push whole documents, and repeat freely.** A push is safe to send twice. A `422` (the
+   envelope, or a document with no readable `id`) or a `rejected` is a bug to report, not
+   something to retry; a `rejected` result's `code` says
+   which. Send an `Idempotency-Key` that is the same for every attempt at the same documents
+   and new when the documents change. Keep each push under the size limit (section 5). Obey
+   `Retry-After`. An app below the minimum version still pushes; a `426` only ever comes from
+   the snapshot and the pull.
+10. **After a push, pull from the cursor you hold**, and replace the local copy of each order
+    with the server's. If the order changed locally in the meantime, push again first: the
+    server merges. Move the cursor only with a pull or a snapshot, in the same local
+    transaction as what came with it. A push answers no cursor (section 5.5).
+11. **Push a shift as early as you can, and its cash whenever you can.** A shift, its
+    payments and its cash movements may arrive in any order and over any number of pushes
+    (section 5.2, `shift_closed`). Pushing the shift first is still the better order: until
+    the server has the shift, the back office shows cash that belongs to nothing.
+12. **Keep the device clock right.** Clocks decide who changed a fact last. The server flags
+    a device that is more than 5 minutes off.
+13. **Flags are for managers.** Show `sync_conflict`, `totals_mismatch` and the rest in the
+    back office or to a manager, never to the waiter in the middle of a service.
+14. **Copy the short name when you sell.** A new line takes `name` and `short_name` from the
+    menu item as it is at that moment; like the rest of what a line is, they never change.
+15. **Write what happens to a ticket.** A ticket that did not print, went to another printer
+    or was printed again is an event of its order (section 5.6), pushed like any other.
+16. **Write a PIN session when a PIN is typed, and push it before or with the work done under
+    it.** Give every authorization its proof (`authorization_proof`). Keep the verifier key in
+    the device's protected store, never in the local database, and forget a person's proof
+    key as soon as the proof is made. Section 5.7 has each step.
+17. **Merge a table in one action** (v0.28.3, #612). Set the emptied order's
+    `merged_into_order_id`, add its `merged_out` event, void each of its live lines with
+    `was_prepared: false` dated exactly at that event's `at`, and add the copies to the
+    other order (with its `merged_in` event), each with its source line's `sent_at` (the
+    kitchen already has it: a copy is not sent again, and inventory takes only a sent line, so
+    an unsent copy would leave the dish out of stock counts), in one local transaction, and
+    push both orders in one push (the copies are checked against the lines they came from only
+    then, section 5.2 `price_changed`). The server stores a merge's void as not prepared anyway
+    (section 5.1, rule 2b).
+
+### 5.4 After a push
 
 **What follows a push.** The server writes the audit log from the difference, projects closed
 orders into the sales fact tables, and emits the events that discount inventory: a sent line
 consumes its recipe; a void of something not yet prepared gives it back; a void of something
-prepared becomes waste. Each is idempotent per line.
+prepared becomes waste. Each is idempotent per line. Because the earliest void stands, a later
+push can replace a void the server already had with an earlier one: the inventory event for
+that line follows the void that stands.
 
 **Folios.** A device issues human numbers by itself: its `folio_prefix` plus a counter
-(`B-0017`). Fiscal folios are assigned by the server when invoicing exists.
+(`B-0017`). A device that lost its counter can repeat one: both orders are stored and flagged
+`duplicate_folio`. Fiscal folios are assigned by the server when invoicing exists.
+
+**What the merge does not solve.**
+
+- Clocks are the devices' own. A device whose clock is wrong can win or lose a change it
+  should not; `clock_skew` tells a manager which documents it touched.
+- A second version of something that never changes (a broken client) is settled by arrival,
+  as said above.
+- A check's label cannot be changed after the check is created.
+- Cash movements are not merged at all: the first version of an id is the only one.
+
+### 5.5 Cursors, and a device that starts in the middle of a shift
+
+**One sequence per location.** Every change the server stores for a location gets the next
+number of one sequence: a pushed order, shift or cash movement after it is merged; a catalog
+row, the location or the settings when the back office changes them. Numbers are handed out
+one at a time and a change is visible with its number or not at all, so no change can appear
+later with a number lower than one already read. A **cursor** is a place in that sequence. It
+is opaque: a device only ever sends back one the server gave it.
+
+**Only a snapshot and a pull give a cursor.**
+
+- A snapshot's cursor is where the location stood when the snapshot was read: the first pull
+  from it misses nothing and repeats nothing of the snapshot.
+- A pull answers what has a number after the cursor, oldest change first, at most `limit`
+  things, and the cursor of the last thing it sent, never "now". A document that changed
+  several times since the cursor arrives once, as it is now, where its last change stands.
+- A device keeps the cursor of a page in the same local transaction as the changes of that
+  page. If it dies in between, it asks again from the old cursor and gets the same changes:
+  applying a document twice changes nothing.
+
+**A push gives none, on purpose.** Say a push answered "pull from here", with the place after
+its own changes: a device that took it would skip whatever other devices had changed since its
+last pull, for good, and never receive its own documents merged. No cursor a push
+could answer is safe: the place before its changes still skips the others'. So a push never
+moves a device. After a push the device pulls from the cursor it already holds. That pull
+brings what it pushed, merged, exactly once (this is how it learns the flags and what other
+devices added to the same order), together with everything else, and its cursor moves past
+all of it.
+
+**A device that starts in the middle of a shift.** A shift does not hold its payments: they
+are on the orders. So besides `open_orders` and `open_shifts` a snapshot carries:
+
+| Field | What |
+|---|---|
+| `shift_orders` | Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`; since v0.10 (review R2-M1 of #377), also one with a payment into a closed shift of an open shift's register taken after that one's close while the open one was, or since v0.23 (#410) before it opened (its cash may be in the open shift's drawer, section 5.5 rule 3). |
+| `cash_movements` | Every cash movement of `open_shifts`. |
+| `payment_shifts` | Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names; since v0.14 (#408), also the closed shift that is the drawer of such a payment taken after its shift's close (section 5.5 rule 3: the latest opened on the register, or since v0.23, #410, with none open then, the first opened after), which no payment names. |
+
+With these the device holds every payment and every cash movement of each open shift, so the
+expected cash it works out (rule 14) is the server's, and it can reprint the receipt of an
+order paid before it arrived. `tamal_pos_core.expected_cash_of` is that sum on the server's
+side. With `payment_shifts` it also knows every shift its orders were paid into, so its own
+report lists no payment into a closed shift as a stray, and decides each sale as the server
+does (`tamal_pos_core.payment_shifts` is the same list). What a snapshot does not carry: an
+order with no payment into a shift of the location (a courtesy, a cancelled order, an order
+paid only into another location's shift), and anything else of a shift that is already closed;
+the back office has those. From the snapshot's cursor on, pulls keep all of it up to date.
+
+**A device reads the server's shift report** with `GET /v1/pos/shifts/{id}/report` and its
+device token: the same `ShiftReport` as `GET /v1/shifts/{id}`, for a shift of its own
+location. It is what a cashier prints at the end of a shift when there is a network; without
+one the device prints its own sum (`tamal_pos_core.shift_report`, with `open_shifts` and
+`payment_shifts` as its `shifts`), which the fields above make the same for every order with a
+payment into a shift of the location. An order with none, closed or cancelled on another device
+before this one's snapshot, is not in it (see below), so the device's own sum can lack it and
+its stray payment; the server's report has them.
+
+**Which shift a sale counts in** (since v0.9, #358; v0.10, #377 to #380). An order can be paid in two shifts: half
+in the afternoon drawer, the rest in the night drawer. Its sale counts in one shift report
+only, so the day's shift reports add up to the day's sales, and its money stays in each drawer
+that took it:
+
+0. **When it is decided** (since v0.10, #377). An order's sale is decided at its **first end**:
+   its earliest `closed` or `cancelled` event (then the lowest id), at that event's `at` and
+   on its device; with no such event, `closed_at` or `cancelled_at` and the order's
+   `device_id`. An order that never ended (open, never closed) is in no shift's sale yet,
+   whatever it was paid: its payments are money of their shifts (`paid_not_in_sales`). A
+   reopen, a refund or a payment after the first end never moves the sale to another shift.
+1. **The sale** of an order (it is a ticket of `orders_closed`, `orders_cancelled` or
+   `orders_reopened`; its `net_sales`, `tax`, `discounts` and `courtesies`; its voids) counts
+   in the shift of its **closing payment**: of its payments into a shift of its location taken
+   by its first end, the latest (`created_at`, then the highest id) that was not reversed by
+   then, else the latest of them. If none was taken by then, a payment stamped later is taken
+   to be a device clock behind only when no `reopened` event came between: of those stamped
+   before the first reopen after the first end (all of them with no reopen). With none, the
+   order first ended unpaid and rule 2 applies: a cancelled order or a whole courtesy that is
+   reopened and paid in another shift stays where it first ended, and the payment is listed
+   there (rule 6). A payment that names no shift of the location (rule 5) is never the closing
+   payment (#379). An order merged into another with no live line and no live payment is no
+   ticket (#337); since v0.21.1 (#472) the server's report also counts as no ticket and no sale
+   a merged-away order a manager cleared with no line of its own left (they count in the other
+   order, section 5.9), as the day's sales do: its payments stay in the money (rule 3) and in
+   `paid_not_in_sales`. A tablet's own sum knows no clearance and counts it.
+2. **An order with no payment into a shift of its location** (a whole courtesy; a cancelled
+   order, with or without voids; an order paid only into another location's shift or an
+   unknown one, #379) counts in the shift of its location that was open at its first end: the
+   one opened on the device that ended it, else one of the order's own business date (#378),
+   else the one opened first, then the lowest id; only a shift whose business date is at most
+   one day from the order's, before or after it (#378: a shift left open for days takes no
+   order of today). With no such shift it is in no shift report, and the order list has it.
+3. **The money** stays per payment: `tips`, `by_method` and `expected_cash` are the payments
+   that name the shift, whatever shift their order's sale is in: the live ones, and (since
+   v0.10) the ones reversed after the shift's close, because they were in the drawer the
+   cashier counted. **A drawer stays its shift's until the next shift opens on that
+   register** (since v0.10, review R2-M1 of #377). A payment that names a shift and was taken
+   after its `close.at` (the `shift_closed` case of section 5.2: a waiter tablet that has not
+   pulled the close yet, or the register itself after another tablet's earlier close) went
+   into the register's drawer, so it is money of the shift of the location opened on the
+   named shift's register (`Shift.device_id`), of a business date from the named shift's to
+   two open days after it (#385: the reads look no further, so no two reports count it;
+   open days since v0.19, #410: the days strictly between count unless their ISO weekday is in
+   the location's `closed_weekdays`, and the next shift's own day always counts, so with no
+   closed days it is two calendar days, and at most 14 calendar days whatever the closed days;
+   `tamal_pos_core.shifts.in_drawer_reach`. A tablet uses its snapshot's or last pulled
+   `location.closed_weekdays`. Example: Saturday's shift closes, the location is closed Sunday
+   to Tuesday, and on Wednesday a waiter tablet takes 200.00 cash into Saturday's shift while
+   Wednesday's shift is open: the cash is Wednesday's), and
+   open then (`opened_at <= created_at`, and no close or `close.at >= created_at`); of
+   those, the latest opened, then the lowest id. With none open then, since v0.23 (ERMO's
+   answer to #410, 2026-12-10, for a closed day; on an open day with no shift open, as after
+   a count on the same night, proposed) it is money of the first such shift opened after it was taken
+   (`opened_at > created_at`; the earliest opened, then the lowest id): the cash waits with
+   the waiter and is handed in to that drawer. Example: Saturday's shift closes, the location
+   is closed Sunday to Tuesday, and on Sunday a waiter takes 200.00 cash into Saturday's
+   shift; until Wednesday's shift opens it is Saturday's (a drawer stays its shift's until the
+   next shift opens), and from then on it is Wednesday's, so Saturday's cashier is not 200.00
+   short. With neither, it stays money of the closed shift. Either way it is listed: the
+   closed shift's
+   `after_close` has it (`paid`, with `drawer_shift_id` saying whose money it is), and the
+   next shift's `paid_into_closed` has it. When it stays in the closed shift, that shift's
+   difference changes by exactly that listed row, and a recount after it has it too. One taken
+   after the close and reversed is in no money, except one that went into the drawer of the
+   register's next shift (open when the payment was taken, or since v0.23 opened after it)
+   and was reversed after that shift's close: it stays in that drawer's money, because its
+   cashier counted that cash, as
+   rule 3 keeps any refund after a close. With no next shift, the drawer is the closed
+   shift, which cannot have counted a payment taken after its close: in no money.
+   `tamal_pos_core.drawer_of` is the rule, and both the server and a tablet sum with it. So
+   every peso of live cash taken into a shift of the location is in exactly one drawer's
+   expected cash: the day's expected cash over its shifts is their floats, that cash (amount
+   and tip) and their cash movements.
+4. **What reconciles them.** `paid_not_in_sales` is what the shift took for sales that are not
+   in its `net_sales` (closed in another shift, still open, or cancelled); `sales_paid_elsewhere`
+   is what other shifts, or payments into no shift of the location, or (since v0.10) its own
+   payments taken after its close that the register's next shift holds (rule 3), took for the
+   sales in its `net_sales`. When every order is paid exactly, `net_sales - sales_paid_elsewhere +
+   paid_not_in_sales` is the sum of `by_method.amount`.
+5. **A payment that names no shift of the location** (another location's shift, or an id no
+   shift has, #292) is in no number of any report. Its live payments are listed, by
+   `created_at`, in `stray_payments` of every report of the order's location's shifts of the
+   order's business date.
+6. **After the close** (since v0.10, #377). A closed shift's report lists, by `at`, in
+   `after_close`, what changed after its `close.at`: of an order whose sale is its own, a
+   first end by `closed` after the close (`closed`: a sale paid by the count and closed after
+   it), a reopen, cancel or kitchen void (`reopened`, `cancelled`, `voided`), and a payment
+   into any shift taken after the close (`paid`); a payment of its own taken after the close
+   (`paid`, the `shift_closed` case of section 5.2; `drawer_shift_id` is the shift whose money
+   holds it by rule 3); a payment in its drawer reversed after the close (`refunded`: kept in
+   its money by rule 3 when it was taken by the close), and since v0.23 (#410) a payment of
+   its own taken after the close and reversed before its drawer, a shift opened after it,
+   opened (`refunded`: the cash never reached that drawer, in no money). A shift's
+   `paid_into_closed` lists,
+   by `at`, the payments in its money that name an earlier shift of its register (rule 3),
+   open or closed.
+7. **Long lists** (since v0.12, #384). `stray_payments`, `after_close` and `paid_into_closed`
+   each list at most 50 rows (`SHIFT_REPORT_LIST_MAX`), still in the list's own order, so a
+   tablet that keeps pushing payments into a closed shift or into no shift of the location
+   grows neither the answer nor the printed receipt. A device sets every row's time, so the
+   rows kept are not the earliest. In `after_close` the rows that touch the cash the drawer
+   counted come first: a refund of a cash payment in its money, and a cancel, reopen or kitchen
+   void of an order with such cash. A device can fake those only by adding that cash to the
+   expected cash, which the difference then shows; free floods (late payments, each refunded
+   or not, card payments, or orders with no payment) never push them out. Within those and
+   within the rest, the kinds take turns: the biggest `cancelled`, `reopened`, `voided`,
+   `refunded`, `paid` and `closed` row (by the counted cash it touches, else its `amount`),
+   then the second biggest of each, and so on; so hiding a row about counted cash costs at
+   least as much cash as that row touches. One order gives its counted cash to its latest
+   `cancelled`, latest `reopened` and latest `voided` row only (since v0.13, #418); its older
+   rows rank with the rest, so cancelling and reopening one order many times costs that cash
+   once. A cash movement pushed into a closed shift after its count raises `shift_closed`
+   (section 5.2) and stays a line of its own in `cash_movements`. In the
+   other two lists, the biggest amounts (`amount`, plus `tip` for a stray). Ties go to the
+   earliest. `stray_payments_omitted`,
+   `after_close_omitted` and `paid_into_closed_omitted` count the rows left out (0 when none
+   are). Every number of the report still counts every payment, listed or not. A tablet that
+   prints its own report applies the same cap and says how many rows it left out.
+   A stray costs a device nothing, so 50 fake big ones can push a real one out of the list.
+   Since v0.26 (#416, proposed) `GET /v1/shifts/{id}/stray-payments` lists every one, a page
+   at a time (`limit` up to 200, default 50; pass `next_cursor` back as `cursor`), in the order
+   the report keeps them: the biggest `amount` + `tip` first, then the earliest `created_at`,
+   then the payment id. Its first page of 50 is the report's list; the next pages hold the
+   ones it left out. The cursor is the last row's place in that order, so a stray that arrives
+   between two reads never repeats a row (one that ranks before the cursor is on a fresh first
+   page). It needs `sales.review` (an owner, admin or manager, with their own account: never a
+   PIN session) and the shift's location among the caller's (`404` else); a malformed cursor
+   is `422` (the cursor is not signed: a well-formed one only moves where the page starts). The
+   receipt and the report stay capped. The real server reads the stored payments directly; a
+   stored document the report skips because it no longer fits the contract (logged) still has
+   its strays here, so only then can page 1 differ from the report's list.
+8. **A sale that moved after the count** (since v0.17, #383 cases 2 and 3; ERMO's decision of
+   2026-12-10, "Show a moved line"). Documents reach the server in any order, so a fact it
+   stores after a shift's close can move a sale the shift counted: a payment from a tablet that
+   was offline (the order had none, so rule 2 sent it to the shift open where it ended; now
+   rule 1 decides), a shift the server did not have (a payment into it read as a stray, rule 5,
+   and decides once the shift arrives), or an end from a tablet whose clock is behind (it
+   becomes the first end, rule 0, so another shift may be open then). The sale moves to the
+   shift the rules give, and the counted shift's report lists it in `moved_sales`: what the
+   server had when it first stored the shift's close, against what it has now. A row is a sale
+   that counted in this shift then and in another shift, or none, now (`to_shift_id`), or one
+   that counted in another shift, or none, then and here now (`from_shift_id`; none: it ended
+   where no shift was open and a payment into this shift came later, or the server had no end
+   of it at the count); `other_cashier_id` is who opened the other shift, named in
+   `staff_names`. A sale the server had no end of at the count was in no report then: it is
+   listed only when it counts here now and first ended by the close (an offline tablet's sale
+   pushed after the count); one that first ended after the close is `after_close`'s `closed`
+   or `cancelled` instead, and one that counts elsewhere never left this shift. `amount` is
+   the order's `totals.total` when
+   it is closed, else 0. The numbers above count the sale where it is now; no money moves (its
+   payments stay in the drawers that took them, rule 3), so the counted cash and the
+   difference never change. A printed or shown report says each row in Spanish, with its
+   folio (wording proposed, not yet approved): "Venta de $50 movida al turno de Beto" (it
+   left), "Venta de $50 movida desde el turno de Beto" (it came in), "Venta de $50 movida:
+   ya no cuenta en ningún turno" (no shift now), "Venta de $50 movida a este turno" (came in
+   from no shift). An end that is only `closed_at` or `cancelled_at` (no `closed` or
+   `cancelled` event) counts as known at the count when the server had first stored either of
+   them by then (since v0.22.2, #466: `pos_order.end_received_at`), taken as the server had
+   them then: the order's status, `closed_at` and `cancelled_at` as last stored by the count
+   (since v0.24.1, #476: `pos_order.end_history`; before it, as they are now). The list is
+   empty while the shift is open, and in a tablet's own sum, which has nothing the server
+   received after the count. At most 50 rows (rule 7), the biggest `amount` first, then the
+   earliest, listed by when each order first ended; `moved_sales_omitted` counts the rest.
+   The server takes "when it first stored" from its database clock: `pos_shift.close_received_at`
+   for the close, and `created_at` of each payment, order event and shift.
+
+**A closed shift's report is what its cashier counted.** It does not change when another
+shift closes, reopens or refunds an order it took a partial payment for: that sale was never
+its own (rule 0), and its money stays as counted (rule 3). An order whose sale is its own may
+still be reopened and changed later: the sale stays in it and follows the order, as the sales
+facts do (`docs/decisions/pos-sync.md`, open question "A late void or reversal changes a past
+day's sales"), and `after_close` says so. A sale that moves to another shift after the count
+(a payment, a shift or an end the server got later) is listed in `moved_sales` (rule 8, since
+v0.17), so it never changes silently, but for the limits of section 8 ("A sale that moves
+after the count"). An order that first
+ended unpaid (cancelled, or a whole courtesy) and is reopened and paid in another shift keeps
+its sale here and its cash in the drawer that took it (rules 1 and 3). Where a refund's cash
+left is not known: a reversal names no shift (section 8). A payment that names it and was
+taken after its close is in the register's next drawer, or, with none, in its own money and
+listed (rule 3). The proven models: Soft Restaurant counts
+a check in the turn of the station where it is charged, counts reopens in the cut ("la cantidad
+de reaperturas son archivadas y reflejadas en el corte") and can refuse to cancel a check of a
+closed turn; Toast counts a check's sales once on its own day, shows a payment taken another
+day as "paid in" money, not sales (rule 4), and a refund only "on the day of the refund"
+(`docs/decisions/pos-sync.md`, "A closed shift's report is what its cashier counted").
+
+**The day reconciles.** Every closed order of the location counts in exactly one report, or
+in none when no shift of the location was open within a day of it (rule 2). So the location's
+shift reports plus the sales rule 2 leaves out are its sales facts, but for the two documented
+differences of section 5.9: a held order (its facts stay at their last clean version, the
+report reads it as it is now) and an order before the Tamal start date (no facts). A shift of
+one business date may hold a sale of the day before or after it (rule 2), so the sum is over
+the orders' business dates, not the shifts'.
+
+**What the endpoints do with the database.** The tables and their functions are in
+`02-data-model.md` section 3; this is the part a contract reader needs, and the two documents
+say the same thing.
+
+- **Push: lock first.** One transaction per push. Its first statement is `select
+  app.lock_sync(tenant, location)`, so two pushes of one location run one after the other,
+  with their read, merge and write of the same order. Then PIN sessions, shifts, orders and
+  cash movements are read, merged with `tamal_pos_core` and written.
+- **The database assigns the sequence.** The endpoint sends nothing for `change_seq`: a
+  trigger takes the next number of the location in the statement that writes the row, and
+  ignores a number a writer brings. The endpoint does not write a document the merge left
+  `unchanged`: every write takes a number, and every device would pull the document again.
+- **Pull and snapshot: read the head first.** `app.sync_head(tenant, location)` is the last
+  committed number. A pull answers only what has a number above the cursor and up to that
+  head, oldest first, and its cursor is the number of the last thing it sent. A snapshot
+  reads the head, then the data, and answers the head as its cursor; or it does both in one
+  read-only `repeatable read` transaction. Either way a change that commits in the middle
+  waits for the next pull instead of being skipped. Before reading, both record the day
+  (`app.record_sync_day`): a menu item whose price or recipe starts or ends with no write is
+  pulled again from the day it changes, so a device keeps no old price past midnight.
+- **Catalog changes** (menu, modifiers, floor, stations, staff), the location and the settings
+  are recorded by triggers, whoever writes them. Something archived, deleted or moved away
+  from the location arrives in `deleted_ids`.
+- **Blank text.** The POS documents and the pairing models (since v0.7) refuse it in the
+  models. The other models (staff, floor, menu, modifiers) still accept a name of spaces,
+  which the database refuses: an endpoint answers that as `422`, never `500`.
+- **A PIN session** is stored once, with the flags it got when it arrived, and takes no
+  sequence number: no device ever pulls one.
+
+### 5.6 What a printed ticket needs
+
+Everything a ticket prints is on the document, or in the snapshot: no template looks
+something up or works something out.
+
+| Ticket | Where it comes from |
+|---|---|
+| The first line of a bill or a receipt | `Location.receipt.trade_name`; the location's name when there is none |
+| Legal name, RFC, tax regime, address, phone, footer | `Location.receipt` (`tax_regime` is the SAT code, see below) |
+| The amount before discounts | `Totals.gross`, of the order or of the check |
+| The dish on a kitchen ticket | `OrderLine.short_name`, copied from `MenuItem.short_name` (up to 24 characters) when the line was sold; `name` when there is none |
+| Suggested tips on a bill | Money rule 16, with `PosSettings.tip_presets_pct` |
+| The place and the people on a shift report | `ShiftReport.location_name` and `ShiftReport.staff_names` (staff id to name, for who opened and closed the shift and who recorded and authorized each cash movement) |
+
+**What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
+`sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
+on an order in any status, and need no permission:
+
+| `kind` | When |
+|---|---|
+| `print_failed` | A ticket did not come out, or may have come out half. |
+| `print_rerouted` | It was printed on another printer than its own. |
+| `reprinted` | A copy was printed on request. |
+
+Their `data` says which ticket:
+
+| Key | Value |
+|---|---|
+| `ticket` | `kitchen`, `precheck` or `receipt`. Always there. |
+| `station_id` | The station of a kitchen ticket. |
+| `line_ids` | The lines on a kitchen ticket. |
+| `check_id` | The check of a bill or a receipt, when it was for one check of a split. |
+| `printer` | The name of the printer it was sent to: the one that failed, or the one it went to instead. |
+| `from_printer` | For `print_rerouted`: the printer it should have gone to. |
+| `reason` | For `print_failed`: why, in a word (`paper_out`, `offline`, `cover_open`, `timeout`). |
+
+A printer's name is the device's own (printers are configured on each device), so it is text,
+not an id. `data` is a free dictionary in the models; these keys are the convention.
+
+**The tax regime is a code, and the place of issue is a postal code.**
+
+| `ReceiptHeader` field | Form | Example |
+|---|---|---|
+| `tax_regime` | The three digits of the SAT catalogue `c_RegimenFiscal` | `"601"` |
+| `place_of_issue` | The five digits of the postal code the business invoices from | `"44100"` |
+
+The regime is not free text ("601 General de Ley Personas Morales"): an invoice needs
+the code exactly, and a code cannot be recovered reliably from text someone typed; the name
+can always be had from the code, because the catalogue is public and has about twenty
+entries. So the contract carries the code and nothing else. A ticket prints the code
+(`Régimen fiscal: 601`); printing the name beside it is a table in the template, not a field
+of the contract. `place_of_issue` is what a CFDI calls `LugarExpedicion`; it is stored now so
+that invoicing finds it there, and no ticket prints it. Both are optional.
+
+### 5.7 Identity on a shared device
+
+**The problem.** One tablet, several people. The tablet has a token of its own; each person
+has a PIN of 4 to 6 digits. The POS must keep selling with no network, so the server is not
+there when a PIN is typed. Done plainly, that leaves two holes:
+
+- The server would believe whatever a device wrote in `by` and `authorized_by`. Nothing would
+  show that a PIN had been typed.
+- A verifier a device keeps to check PINs offline, made from the PIN alone, lets anyone with
+  a copy of the device's database try all 10,000 four-digit PINs in seconds.
+
+**The idea.** A PIN is too short to be a secret: whoever can test guesses finds it. So every
+sum mixes the PIN with a second secret that is long and random, the **verifier key**: 32
+bytes the server makes for a device when it is paired (`PairResponse.verifier_key_b64`). The
+device keeps it in the protected store of its system (the Keychain, the Android Keystore, the
+desktop credential store), never in its database. With the key and a typed PIN, the device
+can do two things with no network: check the PIN, and make a short **proof** that the PIN was
+typed. The server knows the same two ingredients, so it can check the proof whenever the work
+arrives, also days later.
+
+```
+pin key        = PBKDF2-HMAC-SHA-256(the PIN's digits, salt, iterations)      32 bytes, slow
+verifier hash  = HMAC-SHA-256(verifier key, "tamal/pin-verifier/v1" + pin key)
+proof key      = HMAC-SHA-256(verifier key, "tamal/pin-proof/v1"    + pin key)
+proof          = HMAC-SHA-256(proof key, message)                               32 bytes, base64
+```
+
+`tamal_contracts.pin` is these sums as code, and `vectors/pin.json` has worked cases for the
+client's implementation (the PIN, the keys, the messages as text, the proofs).
+
+| Who | Keeps | Never has |
+|---|---|---|
+| The server | Per person: the salt, the iterations and the **pin key**, sealed. Per device: what its **verifier key** is derived from. Both need a server secret that is not in the database (`02-data-model.md` section 3.6). | The PIN itself, after it was set. |
+| The device, in its protected store | Its verifier key, its token. | |
+| The device, in its database | Per person, a `PinVerifier`: `digits`, `iterations`, `salt_b64`, `hash_b64` (the verifier hash). It comes in the snapshot, made for the device that asks. | The PIN, the pin key, the proof key: each lives for the moment a PIN is checked and is then forgotten. |
+
+**Checking a PIN with no network.** The device computes the pin key from what was typed,
+then the verifier hash, and compares it with `hash_b64`. `digits` lets the pad enter at the
+last digit. `iterations` is from 100,000 to 5,000,000 (`DEFAULT_ITERATIONS` is 200,000; the
+mock uses the least, to stay fast); a device refuses a verifier outside those bounds instead
+of freezing on it.
+
+**What a PIN session is.** To the server, a PIN session is a small document a device wrote
+that says "this person typed their PIN on me at this instant", with a proof only that
+person's PIN on that device could have made:
+
+| Field | What |
+|---|---|
+| `id` | A UUIDv7 from the device. |
+| `staff_id`, `device_id` | Who, and where. |
+| `started_at` | When the PIN was typed, by the device's clock. |
+| `proof` | The proof of the message `tamal/pin-session/v1`, `id`, `staff_id`, `device_id` and `started_at` as whole milliseconds since 1970, joined by new lines. |
+
+The device writes one **every time a PIN is accepted**, also with no network, makes the proof
+at that moment, and forgets the proof key. The session lasts until the app locks or another
+person enters, and never longer than `pin_session_max` (12 hours): after that the app asks
+for the PIN again. A PIN session is pushed like any document (`PushRequest.pin_sessions`),
+before or together with the work done under it. It never changes.
+
+**How the server checks `by`.** When a push arrives the server looks at what is **new to
+it** in each document, and for each such thing asks whether the person named was in at the
+pushing device then:
+
+| New to the server | Person checked | Instant |
+|---|---|---|
+| An order | `opened_by` | `opened_at` |
+| A line | `created_by` | `created_at` |
+| A void of a line, a discount (of a line or of the order), a reversal of a payment | its `by` | its `at` |
+| A void that would replace the one the server holds (section 5.1 rule 2c, v0.28.4; since v0.30.1 one that changes `was_prepared` also needs its `authorized_by` and proof) | its `by` | its `at` |
+| A payment | `created_by` | `created_at` |
+| An event | `by` | `at` |
+| A shift; its close | `opened_by`; `close.by` | `opened_at`; `close.at` |
+| A cash movement | `created_by` | `created_at` |
+
+The answer is yes when the server holds a PIN session of that person, on the device whose
+token pushed, whose proof checks, with `started_at <= instant <= started_at + pin_session_max`.
+Sessions of other devices do not count: what a device learned from a pull was answered for
+by the device that pushed it first, and is not new to the server.
+
+**How the server checks `authorized_by`.** A waiter voids a sent line and a manager types
+their PIN to allow it. The manager does not start a session: the device makes one proof for
+that one thing and stores it beside the name, in `authorization_proof`. The message is
+`tamal/pin-authorization/v1`, the manager's staff id, the device id, a word for the kind of
+thing, the id of the thing, and the instant in milliseconds, joined by new lines:
+
+| What was authorized | Word | Id | Instant |
+|---|---|---|---|
+| A line's void | `void` | The line's | `void.at` |
+| A line's discount | `line_discount` | The line's | `discount.at` |
+| The order's discount | `order_discount` | The order's | `discount.at` |
+| A payment's reversal | `reversal` | The payment's | `reversal.at` |
+| An event (a cancellation, a reopening) | `event` | The event's | `at` |
+| A cash movement | `cash_movement` | The movement's | `created_at` |
+
+A proof made for one line does not allow another, and one made at one instant does not
+allow a later change. Ids in a message are lower case with hyphens; a proof is standard
+base64 with padding (44 characters), spelled as an encoder writes it: since v0.30.1 (#626) the
+43rd character's 2 spare bits must be zero (one of `AEIMQUYcgkosw048`), so no two strings are
+the same proof. Another spelling fails the models, like a proof of the wrong length.
+
+**What happens when a check fails.** The document is stored, like every sale that already
+happened, and gets the flag `identity_unverified`. A manager sees it in the back office with
+the other flags. The server never refuses the work: a refused sale would be lost on a device
+that may be honest and only out of date. The flag says "this is what the device claims, and
+nothing proves it"; `permission_missing` still says separately whether the person named was
+allowed to do it. A PIN session whose own proof fails is stored and flagged too, and covers
+nothing.
+
+**A PIN session that calls the back office.** A manager who entered with a PIN sees
+"Reportes" by their permissions, and those calls take a person's token, not the device's.
+With the network, the device sends the PIN session to `POST /v1/pos/sessions` (with its
+device token) and gets a `StaffSession`: a token that lasts minutes and the permissions it
+carries. The token goes where `userAuth` is asked. When it runs out (`401 session_expired`)
+the device asks again with the same PIN session, without the person noticing, until the
+session itself is over. A first token is only given close to the instant the PIN was typed
+(5 minutes); for an older session the app asks for the PIN again. Without the network there
+is no token and nothing to call: everything the POS does works without one.
+
+What a PIN session may call is its role's permissions **minus**
+`PIN_SESSION_EXCLUDED_PERMISSIONS`: `staff.manage`, `devices.manage`, `settings.manage`,
+`finance.read`, `finance.write`, since v0.15 `sales.review` and, since v0.30 (#643, proposed),
+`costing.read`. A PIN is typed where others can watch, so it does not open
+what changes who can do what (people, PINs, devices, settings) nor the money of the business,
+what each dish costs and earns included: a PIN session's token lasts minutes on a shared tablet.
+Every `GET` whose `x-permission` is one of these answers a PIN session `403 forbidden` (the
+mock too); a read that only blanks its cost fields without `costing.read` (an ingredient's
+`current_cost`, stock `unit_cost` and `value`, a modifier option's `ingredient_effects`) answers
+it with them null or empty.
+Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
+"pin"`, the device, the device's location alone, and that shorter list.
+
+Since v0.28.2 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
+on `GET` only; any other method answers `403 forbidden` (editing the menu from a tablet needs
+the manager's own account). Every write the server has today records an account. Since v0.29.0
+(#593, proposed) the list says so: it also leaves out `PIN_SESSION_HELD_WRITES`
+(`catalog.write`, `inventory.write`, `inventory.waste`, `purchasing.write`), whose only use
+outside `/v1/pos/*` is a write, so an app that shows buttons by permission shows no edit button
+that answers `403`. No `GET` needs one of them. The POS permissions stay: the person sells, takes
+payments and runs the shift through the device's own calls. Three writes need a permission the
+list keeps for its reads: acknowledging an alert (`alerts.read`), entering a count
+(`inventory.count`, which also reads the counts) and uploading a file (no permission); the app
+hides those for a PIN session. The kitchen's counts and waste from a PIN on a tablet (#207)
+would each need a writer that records a staff member instead of an account; until then they
+need an account. A write is refused from the token's shape alone, before it is looked up, so an
+expired or unknown PIN token on a write is also `403`, not `401`: the app treats `403` on a
+write as "needs the person's account" either way. The token is good for 10
+minutes and never past the session's 12 hours; each call checks again that the person is still
+active at the device's location (else `401 session_expired`, and asking again with the same
+session gets `401 unauthenticated`). Un-pairing deletes the device's tokens, so after it they
+answer `401 unauthenticated` (the mock answers `device_revoked`), and pairing the device again
+never brings one back. Setting a person's PIN again or clearing it deletes their tokens too
+(`401 unauthenticated` after it, #593). The mock refuses these writes as the real API does
+(since v0.29.0).
+
+**What this defends, and what it does not.**
+
+| Someone has | Without the proofs and the verifier key | With them |
+|---|---|---|
+| A copy of the device's database (a backup, a file taken off a lost tablet, a browser profile) but not its protected store | Every PIN in seconds. | Nothing. A verifier cannot be tested without the verifier key, and the key is not in the database. |
+| The device in their hands, locked, with the app as we ship it | Could write any name in `by` by editing the database. | The same edit arrives with no proof and is flagged. Guessing PINs on the pad is slowed down by the app's waits. |
+| A waiter's own PIN | Could put a manager's name in `authorized_by`. | Cannot make the manager's proof; the void arrives flagged. |
+| An un-paired device | Its token would still work. | `401 device_revoked`; its PIN session tokens stop too. |
+
+**Not defended, and said plainly:**
+
+- **A device whose software was replaced or taken over.** Whatever runs as the app sees every
+  PIN that is typed on it, can use the verifier key, and can then try every PIN against a
+  verifier: a four-digit PIN falls in minutes, a six-digit one in hours. It can also keep a
+  proof key instead of forgetting it and sign whatever it likes in that person's name until
+  the PIN is changed or the device is un-paired. No sum fixes this; a device with a hardware
+  key that never leaves it (and a server that checks the app is ours) would, and neither is
+  in this contract.
+- **A weak protected store.** The Keychain and the Keystore are strong. A desktop credential
+  store opens for any program of the same user, and a browser has no such store at all (at
+  best the web build holds the key as one the page can use and cannot read back). On those,
+  a copy of the whole user profile is a copy of the key. The POS in a browser on a shared
+  computer is the weakest place to type a PIN.
+- **A leak of the server's database together with the server secret.** The database alone
+  gives nothing to guess against: pin keys are sealed and verifier keys are derived, both with
+  a secret kept outside it (`02-data-model.md` section 3.6). With the secret too, PINs can be
+  guessed at the speed of PBKDF2. They are PINs for one restaurant's tablets, not passwords,
+  and are changed in a minute; an account password is never derived from one.
+- **A PIN someone watched, and a session someone left open.** The proof shows the PIN was
+  typed, not who typed it. The app's lock after a time without use is the defence.
+- **Clocks.** `started_at` and every `at` are the device's. A device with a wrong clock can
+  date work inside a session it was not done in; `clock_skew` marks the documents of a device
+  that is far off.
+- **A PIN changed while work is on its way.** The server checks a proof with the PIN the
+  person has now. Work done under the old PIN and pushed after the change arrives flagged.
+  The same holds for work a device did before it was un-paired and pushes after it is paired
+  again: on the real server a new pairing has a new verifier key (the mock makes the key
+  from the device id, so there it stays). Both err towards showing a manager too much.
+- **How many digits a PIN has.** `digits` tells whoever reads the device's database.
+
+**The settings that are a founder's choice.** Each is one named value, with the safer
+default:
+
+| Setting | Default | Trade |
+|---|---|---|
+| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The seven above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
+| `DEFAULT_PIN_SESSION_MAX` (`tamal_pos_core.context`) | 12 hours | Shorter: work done long after a PIN is flagged sooner, and people type it more often. |
+| How long a PIN session token lasts (the mock: `STAFF_TOKEN_MINUTES`) | 10 minutes | Shorter: an un-paired device or an archived person loses the back office sooner. |
+| How fresh a PIN must be for a first token (the mock: `PIN_FRESH`) | 5 minutes | Longer: a PIN typed offline still opens reports when the network returns. |
+| PIN length (`Pin`, `PinVerifier.digits`) | 4 to 6 digits, the restaurant chooses | Six digits make every attack above 100 times slower and every entry two taps longer. |
+| Verifier `iterations` | 200,000 (bounds 100,000 to 5,000,000) | More: slower guessing and a slower pad on a cheap tablet. |
+| A device token's life | Never expires; un-pairing ends it | A token that expired would strand the sales of a tablet that was offline. |
+
+### 5.8 Pairing a device
+
+A manager creates a pairing QR on their phone (`POST /v1/devices/pairing-codes`, with the
+location and the new device's name): a one-time token, good for 5 minutes and for one device,
+named on the phone. The new device scans it; nobody types it.
+
+**The token and the QR.** The code is `tamal_pair_` + 43 base64url characters (32 random
+bytes), the same shape as a device token. The answer's `qr_text` is the exact text to draw:
+`https://tamal.app/p#<code>`. It carries no server address (the app keeps its own, so a printed
+fake QR cannot send a tablet to another server) and no location (the server knows it from the
+token). The token sits after `#`, which a phone's camera never sends to a server. The app's
+scanner accepts only this prefix and this shape, and anything else gets "Ese código no es de
+Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does not cancel an older one; each expires on its own.
+
+**Settings first** (v0.28, #305). A sold line's `tax_rate` never changes, and a cashier cannot void or
+discount without reasons, so a device must not pair before the restaurant's settings are saved
+(section 3 "Settings"). While they are not, `POST /v1/devices/pairing-codes` is `422
+settings_not_saved` with `message_es` "Antes de vincular una tablet, guarda los ajustes del
+restaurante (IVA, motivos y propinas)." (v0.28.1, #600: a manager may create the QR but cannot
+save settings, so a caller without `settings.manage` gets "Antes de vincular una tablet, el dueño
+o un administrador debe guardar los ajustes del restaurante (IVA, motivos y propinas)."; the
+`message` and `code` are the same). Permissions and the location are checked first, so a
+caller who may not create a QR still gets `403` or `404`. Pairing with a code already made is not
+refused: the manager acts on the QR, the tablet has no login.
+
+1. **Look (optional).** `POST /v1/devices/pairing-codes/lookup` with the code answers the
+   restaurant (`tenant`), the `location` and when the code expires, and spends nothing. The
+   app may show "Taquería El Güero, Centro" and ask to confirm, or show the place and pair at
+   once.
+2. **Pair.** `POST /v1/devices/pair` with the code, the id the device made for itself, its
+   platform, its app version (not blank, at most 64 characters) and a retry secret (below).
+   The device's name now comes from the code; `name` in the request is optional and ignored.
+   The answer (`PairResponse`) has the `device` (with its
+   `folio_prefix`), the `tenant`, the `location`, the `device_token` and the
+   `verifier_key_b64`. The token and the key go into the protected store.
+3. **Snapshot.** `GET /v1/pos/snapshot`, which also names the `tenant`.
+
+Neither call takes a login: the code is the credential.
+
+**A lost answer.** If the device never receives the answer, it sends the same request again.
+The same code from the same `device_id` with the same `retry_secret` pairs again until the
+code expires, and the device keeps the last answer it received. The mock returns the very
+same token; a server that only keeps a hash of the token gives a new one and forgets the
+first, which nobody received. Another `device_id` with that code gets `409
+pairing_code_used`. This is why pairing takes no `Idempotency-Key`.
+
+**The retry secret** (since v0.7, #321). Device ids are not secret: every order and shift
+names one. So the code and the id alone would let someone who photographed the QR take the
+new tablet's place during those 5 minutes. Before its first pairing request with a code, the
+device makes 32 random bytes (`retry_secret`, 43 base64url characters) and keeps them until
+an answer arrives; every repeat of that request carries the same secret. The server keeps
+only the secret's SHA-256, stored when the code is spent. A repeat with the same `device_id`
+and another secret is `409 pairing_code_used`, as for another device: it spends and counts
+nothing, and the paired device keeps its token. The secret travels in the body, never in a
+log. A new code means a new secret.
+
+**The errors have names:**
+
+| Status | `code` | The app says |
+|---|---|---|
+| 404 | `pairing_code_invalid` | That code is not valid: ask the manager for another. |
+| 410 | `pairing_code_expired` | That code is too old: ask for another. |
+| 409 | `pairing_code_used` | That code was already used: ask for another. |
+| 409 | `device_id_taken` | Nothing: this `device_id` is already paired, to another location or restaurant or still here (a QR adds a device; it never takes over one that works), so the app makes a new `device_id` and tries again with the same code, which is not spent. No person is involved. Only `pair` answers it. |
+| 429 | `rate_limited` | Too many tries: wait (the answer's `Retry-After` says how long). |
+| 422 | `validation_error` | Not a Tamal pairing token, or the request is malformed: a bug in the app. |
+
+**A limit on wrong codes.** A token cannot be guessed (2^256 values). The limit bounds junk
+load and makes probing visible: after 5 unknown codes (`pairing_code_invalid`) in 10 minutes
+from one network address, both calls answer `429` with `Retry-After` until the oldest of those
+failures is 10 minutes old, also for a right code. Only unknown codes count: an expired or used
+one was a real token (a person scanning an old QR), and a malformed one is a `422` that is not
+counted. The real server adds a ceiling on wrong codes for all addresses together, which holds
+back only addresses that already have a wrong code. Five and ten minutes are the mock's
+`PAIRING_ATTEMPTS` and `PAIRING_WINDOW`.
+
+**The folio prefix** is 1 to 6 capital letters or digits (`^[A-Z0-9]{1,6}$`), unique in the
+location and never reused. The model enforces the form, so an app never has to refuse a
+pairing after the code is spent.
+
+**Un-pairing.** `DELETE /v1/devices/{id}` (with `devices.manage`) ends the device's token.
+From then on every call with it answers `401 device_revoked`, which no other situation
+answers, and so do the PIN session tokens that were given through it. The device stops
+syncing and keeps what it has not sent. Paired again with a new code under the same device
+id, it pushes it (the real server flags that work `identity_unverified`, section 5.7). The
+device stays in `GET /v1/devices` with `revoked_at` until then.
+
+**Renaming** (v0.25.0, #325, proposed). `PATCH /v1/devices/{id}` with `{"name": ...}` (with
+`devices.manage`) changes the name `GET /v1/devices` shows, and answers the `Device`. A blank
+name is `422`, a device out of scope `404`. An un-paired device can be renamed too. Last write
+wins: `Device` has no version, and a name is cosmetic. The device keeps its id, folio prefix and
+verifier key, so nothing it had not sent is flagged `identity_unverified`.
+
+**Is the server there.** `GET /v1/health` needs no token. It answers `status`,
+`api_version`, `min_app_version` and `server_time`: enough for "does the server answer", for
+"must I update", and to notice a clock that is far off before selling with it.
+
+### 5.9 Held sales and the Tamal start date
+
+Since v0.6 (#312). A closed POS order becomes sales facts, the rows every report reads
+(`docs/decisions/pos-sync.md`). Two things keep a sale out of them on purpose, and the back
+office handles both. Models: `tamal_contracts.sales_review`.
+
+**Held sales.** An order whose change was flagged `permission_missing`, `sync_conflict`,
+`identity_unverified` or (since v0.16) `price_changed`, or merged into another while it still had
+lines or payments, keeps its
+last clean facts (none for a new order) until a person clears it. `GET /v1/sales/review` lists
+those rows with the rest of the reconcile, by business date, filtered by `location_id`,
+`start` and `end`. Each row (`SalesReviewItem`) says:
+
+- why it is there: `reason` (`held`, `merged_away`, `payments_differ`, `unknown_item`,
+  `refused`, `out_of_window`, `out_of_bounds`, `missing`, `stale`, `before_cutover`),
+  `held_because` for a hold, and `why_es`, a plain Spanish line for the screen (since v0.21.2,
+  #456, a held merge's line says that approving moves the products to the other order when both
+  orders are paid, and the payment stays on this one; since v0.22.1, #485, the products go to the
+  last order of the merge chain, only when this order is paid and that one is at this location
+  and counts in the reports in full (no held row, no unknown item), and stay here otherwise; and a `merged_away` row's line says the
+  order keeps its cancellations and, if it has one, its payment; the wording is proposed, ERMO
+  decided the rule, not the text);
+- the money: `total` and `paid` now, and `counted_total`, what the reports count for it today
+  (null: nothing);
+- `change_seq`, the version of the order the person is looking at;
+- `action`: `clear` for `held`, `acknowledge` for `merged_away`, null for every other reason
+  (a re-project, a push or support fixes those, never a click);
+- `can_act` and, when false, `cannot_act_es`: whether this caller may take the action. The
+  server works it out per row, so the app never copies the approval rule.
+
+`before_cutover` rows are left out unless `include_before_cutover=true`: with no start date
+every POS sale of the location is one.
+
+`POST /v1/sales/review/{order_id}/clear` with `{"change_seq": n}` approves the order as the
+person saw it and counts its sales as the order is now. If the order changed since the list
+showed it, the answer is `409 version_conflict` and nothing is approved: show it again. The
+order's next flagged change is held again; since #317 and #465 (server only, no field changed),
+an order cleared only for `merged_into` and `price_changed` stays cleared while its money is as
+cleared (a table move or a note keeps it).
+
+A held merge (since v0.20, #457). A closed order held `merged_into` shows
+`lines_go_to_order_id`: the order a clearance moves its lines into now, the end of its merge
+chain (A merged into B and B into C gives C, while `merged_into_order_id` names B), when that
+order's sale counts; null means the lines stay in this order. Send it back with the clear
+(`{"change_seq": n, "lines_go_to_order_id": "<uuid or null>"}`): if the lines would now go
+elsewhere, the answer is `409 version_conflict` and nothing is approved. An app that does not
+send it showed only `merged_into_order_id`, so its clear is refused when the lines would go to
+another order than that one (down a chain): since v0.21.1 (#472) with `426 upgrade_required`
+("Para aprobar esta venta hay que actualizar la app.", proposed words), since reloading would
+show the same row and get the same answer. Nothing is approved. Once cleared, the order counts no ticket and
+no guests (its lines count in the other order), while its payments still count in the payment
+breakdown's money (not its ticket count); if any order of
+the chain changes so the lines would go elsewhere, it is held again.
+
+`POST .../acknowledge` does the same for a
+`merged_away` row: the list leaves it out until the order's money or the row changes again
+(#460), and no sale changes.
+Both answer `SalesReviewResult` (`outcome`, and `still_listed` when the order still has a row,
+for example `payments_differ` after a clearance). Both take an `Idempotency-Key`, so a retry
+after a lost answer gets the first answer instead of `409 not_held`. Both write an audit row,
+refusals too.
+
+**Held cash shifts** (since v0.8, #293). A shift held by `sync_conflict` (section 5.1 rule 6)
+is listed with the orders, by business date, as a `ShiftReviewItem`: `kind` `shift` (an
+order's row has `kind` `order`), `shift_id`, `status`, `reason` `held`, `held_because`
+`sync_conflict`, the `opening_float` and `counted_cash` that stand today, `received` (each
+tablet's first and latest opening and close, with the device and the time, and since v0.8.1
+the standing recount, `Shift.recount`, when `received` no longer has it), `change_seq`, `action`
+`clear`, `can_act` / `cannot_act_es` and `why_es`. It is cleared through the same
+`POST /v1/sales/review/{order_id}/clear`, with the shift's id in the path and
+`{"change_seq": n, "shift": {"opening_float": 150000, "counted_cash": 150500, "reason": null}}`:
+the float and the count that stand from now on (`counted_cash` null for an open shift). Pick
+one a device sent, the one that stands, or enter another one with a `reason`; otherwise
+`422 validation_error`, as for a count on an open shift or none on a closed one. Since v0.12
+(#368) the values that stand after an earlier clearance (the row's `opening_float` and
+`counted_cash`, the resolution's) count as picked: keeping them needs no new `reason`, and
+the earlier `resolution.reason` stays while a value it justified still stands, and since v0.13
+(#417) `resolution.reason_by` is the person who wrote it (`resolution.by` is only the latest
+person). A value that only the earlier resolution has, taken as picked, stands with no reason
+on record when that resolution had none (a device's pick pushed out of `received` since): the
+audit row says `stands_without_reason`. `shift` must be null for an order
+(`422`). The rest is as for an order: `409 version_conflict`, `409 not_held`, the same `403`s,
+the `Idempotency-Key`, and an audit row with both sides. The answer's `order_id` is the
+shift's id. The decision is stored in the shift's `resolution` and the flag goes; the next
+new value a device sends holds the shift again, and the resolution stands until the next
+clearance. No sales fact changes.
+
+**The Tamal start date** (cut-over date). Before it a location's Soft Restaurant data counts;
+from it on, its Tamal sales do. `GET /v1/sales/cutovers` lists every location's
+`LocationCutover`; `GET /v1/sales/cutovers/{location_id}` reads one. It says `status`,
+`cutover_date` (the date a person set), `pos_counts_from` (the first day whose POS sales
+count, or null), `first_paired_on`, `sr_sales_until` (the last day with Soft Restaurant sales
+loaded: a new date must come after it), `can_set` with `cannot_set_es`, and `warning_es`.
+`PUT /v1/sales/cutovers/{location_id}` with `{"cutover_date": "2026-12-01"}` sets or moves it,
+`{"cutover_date": null}` removes it; the same date again changes nothing. The date commits
+first; then the days it moves are counted again (seconds for a month of orders; a re-count cut
+short is finished by the hourly job). No move is refused for its size. Since v0.11, while some
+of those days are still being re-counted, every read says which, as the server finds them when
+it answers: `recounting_from` and `recounting_to` (the first and last day that has POS orders, both or neither,
+never after the location's business today; since v0.13.1 days with no order are not named) and `recounting_es`, the line the app shows
+("Estamos recalculando las ventas del 1 al 3 de diciembre por el cambio de fecha de inicio. Las
+cifras de esos días pueden cambiar mientras tanto."). The answer to a move names the days it
+hands over, since its re-count runs after the answer; a later read names whatever is left: the
+app shows whatever it gets. Until the re-count is done, sales totals leave those days out, detail that includes them (dishes, payments, cancellations) may still change, and the sales readers flag them
+(`recounting`). It answers `409`:
+
+| `code` | The app says |
+|---|---|
+| `sr_sales_on_or_after` | Ya hay ventas de Soft Restaurant cargadas hasta ese día: elige uno después. |
+| `held_sales_in_range` | Hay ventas en revisión en los días que volverían a Soft Restaurant: revísalas primero. |
+
+**Who may.** Reading needs `reports.read`. Clearing, acknowledging and setting the date need
+`sales.review` (since v0.15: owner, admin and manager hold it; support and the POS roles do not,
+so `x-permission` says so and an app hides the buttons from them; without it `403 forbidden`).
+Then, clearing and acknowledging: owner, admin, manager;
+setting, moving or removing the date: owner or admin only (ERMO's decision of 2026-12-08,
+`ownerdate`, docs/decisions/pos-sync.md; see "Decided by ERMO" below). A PIN session may
+read but never act (`403 forbidden`): `sales.review` is in `PIN_SESSION_EXCLUDED_PERMISSIONS`
+(an approval needs the person's own account). A caller the
+rule refuses gets `403 role_not_allowed` (the role may not do this at this location) or
+`403 cannot_clear_own_hold` (they took part in the held order or cash shift, or that can't be
+ruled out), and the read models already say so in `can_act` and `can_set`. The
+`cannot_clear_own_hold` answer and the row's `cannot_act_es` carry one of three lines
+(`tamal_contracts.sales_review`, since v0.10.2):
+
+| When | The app says |
+|---|---|
+| They took part (opened, sold, discounted, voided, took a payment, authorized, opened or closed the drawer) | No puedes liberar una cuenta o una caja en la que participaste. Pídeselo al dueño o a un administrador. |
+| No proven PIN says who made the change (`identity_unverified`), or the stored record can't be read | No podemos confirmar quién hizo este cambio, así que no puedes liberarlo. Pídeselo al dueño o a un administrador. |
+| Their account has no staff row (PIN) linked at the location, so taking part can't be ruled out | Tu usuario todavía no está vinculado a tu PIN en esta sucursal, así que no podemos confirmar si participaste. Pídeselo al dueño o a un administrador. | Every operation covers only the caller's own locations (as
+`GET /v1/me` lists them): the lists leave out the rest, and a `location_id` or an order of
+another location answers `404 not_found`, as another tenant's row does. The database functions
+behind these routes run as the backend and do not filter by location: the route does.
+
+**Decided by ERMO on 2026-12-08** (since v0.12 this section says so; until then it read
+"open"). The real API (`mermia_api.pos.sales_rules`) and the mock answer both rules the same
+way.
+
+1. *Who may clear a hold or set the date* (`pos-sync.md`, "Who may clear a held sale, and who
+   may set or move a location's Tamal start date?"): `ownerdate`. A manager clears other
+   people's holds but not one they took part in or can't be shown not to have
+   (`cannot_clear_own_hold`), and only an owner or admin sets, moves or removes the date
+   (`role_not_allowed`, `can_set` false for a manager). In the mock, `mock-manager` is the
+   demo manager with her PIN linked at the location, `mock-manager-unlinked` a manager with
+   no PIN linked yet (every manager on the real API until the staff API links them, #157).
+2. *What a location with no date counts* (`data-model.md`, "What does a location with no
+   Tamal start date count?"): `warn`. No POS sale counts until a date is set: `status`
+   `not_set`, `pos_counts_from` null and `warning_es` set, the notice the app shows. The
+   value `from_first_pairing` (the other option, `autostart`: POS sales counting from the
+   first pairing) stays in `CutoverStatus`, since removing it would be a breaking change,
+   but no server answers it.
 
 ## 6. Alert data
 
-`Alert.data` carries the figures behind the Spanish text, by kind:
+`Alert.data` carries the figures behind the Spanish text, by kind. Since v0.30 (#643,
+proposed), a caller without `costing.read` (a PIN session) gets no `price_increase`,
+`inventory_variance` or `margin_breach` alert from `GET /v1/alerts`: their data and text are
+costing data. `low_stock` carries none.
 
 | `kind` | Keys |
 |---|---|
@@ -389,8 +2010,10 @@ prepared becomes waste. Each is idempotent per line.
 ## 7. Changing the contract
 
 1. Change the models in `tamal_contracts` and the route or the demo data in `apps/mock-api`.
-2. Run `uv run python -m tamal_mock_api.export_openapi` and commit the file.
-3. If money rules changed: add a case to `tests/build_vectors.py`, run it, commit the JSON.
+2. Run `uv run python -m tamal_mock_api.export_openapi`, then `pnpm generate:api`, and commit
+   the OpenAPI file and `packages/api-client/src/generated/`.
+3. If the money rules or the PIN sums changed: add a case to `tests/build_vectors.py`, run
+   it, commit the JSON.
 4. Open a pull request. **Both devs approve** (CODEOWNERS).
 5. Adding an optional field or a new endpoint is safe. Renaming, removing or changing the
    meaning of a field is a breaking change: add the new one, migrate the app, then remove the
@@ -398,7 +2021,94 @@ prepared becomes waste. Each is idempotent per line.
 
 ## 8. Known gaps in v0
 
-- The mock stores only what POS devices push; ERP creates and updates echo and are forgotten.
+- The mock stores what POS devices push and a changed menu item, location or settings; other
+  ERP creates and updates echo and are forgotten.
+- The POS tables follow this contract (`02-data-model.md` section 3; the whole schema on one
+  page in 3.7, how secrets are kept in 3.6). They include the stores of pairing tries, PIN
+  session tokens and push keys. Pairing is built (`POST /v1/devices/pairing-codes`,
+  `.../lookup` and `POST /v1/devices/pair`, #324) and the push checks pushed PIN sessions
+  (#307); since #590 the real API also gives PIN-session tokens (`POST /v1/pos/sessions`)
+  and takes them where `userAuth` is asked (section 5.7).
+  Section 5.5 says what the sync endpoints do with the sync numbers.
+- **Held sales and the start date** (since v0.6) are in the contract, the mock and, since
+  #349, the real API (#312). The mock's held rows are examples, unknown to
+  `GET /v1/orders/{id}`; its answer to a move names the days it re-counts, and a later read
+  has none left (its re-count is instant, so a client never sees a later read with days left
+  there; the real API's reads name them while its re-count runs). Since v0.15 the writes need
+  `sales.review` plus the role rule of section 5.9 (migration
+  `20261210160000_sales_review_permission.sql`).
+- **A device that starts in the middle of a shift** (since v0.9): its snapshot carries the
+  orders with a payment for an open shift (`shift_orders`) and, since v0.10, the closed shifts
+  their payments name (`payment_shifts`), not the orders with no payment into a shift of the
+  location that other devices closed or cancelled before it arrived (a courtesy, a cancelled
+  order, an order paid only into another location's shift). Its own printed sum can lack their
+  sales, courtesies, voids and cancellations, and their stray payments; the server's report
+  (section 5.5) has them. Nor does it carry the shift open where an order first ended unpaid
+  and was later reopened and paid (rule 1 sends it there by rule 2) when no payment names that
+  shift: the device's own sum may count that sale in an open shift the server does not.
+  An order pulled later with a payment into a shift closed before the
+  snapshot names a shift the device does not hold, and reads as a stray in its own sum.
+- **A refund names no shift** (since v0.10): `PaymentReversal` has no `shift_id`, so the
+  report of the shift whose payment was reversed after its close keeps it in its money and
+  lists it in `after_close`, and no drawer's expected cash takes the refund out.
+- **A payment into a closed shift is placed by its register** (since v0.10, review R2-M1 of
+  #377): a payment that names a shift and was taken after its close is money of the shift
+  opened next on that shift's register and open then, or with none open then (since v0.23,
+  #410) the first opened after it, of a business date not before the closed shift's and at
+  most two open days after it (#385; open days since v0.19, #410), else of the closed shift
+  (section 5.5 rule 3). So a payment whose register's next shift is more than two open days
+  after the closed shift's business date stays in the closed shift's money, listed in its
+  `after_close`. Until the register's next shift opens, late cash taken while none is open is
+  the closed shift's, so that shift's difference shows it for those days and stops showing it
+  once the next shift opens. Where the waiter actually hands the cash in is not known: the
+  rule takes the register's next drawer, and that drawer's count shows any cash that went
+  elsewhere. Open days come from the location's normal `closed_weekdays` only: a one-off
+  closure (a holiday) still counts as an open day, and a change of `closed_weekdays` applies
+  to every week, past reports included (no history is kept, as for MR-98). A tablet that has
+  not pulled a change of `closed_weekdays` sums with the old days until it does. With
+  two shifts open at once on a register, the drawer is the latest opened, even if it has since
+  closed: a snapshot carries it in `payment_shifts`, so a tablet's own sum agrees (v0.14, #408),
+  and a shift report names that drawer on its `paid` row even when the payment is into another
+  register's closed shift. It is right when the cash went into that register's drawer, which is where the
+  payment's shift points. Cash a tablet carried to another register's drawer is not known,
+  and that drawer's count shows it. A cash movement into a shift after its close still counts
+  in its expected cash, and is not listed.
+- **A sale that moves after the count** (since v0.17, #383): the report lists it
+  (`moved_sales`, section 5.5 rule 8) by comparing what the server had when it first stored
+  the shift's close with what it has now. Not listed: (a) a move caused only by another
+  shift's close stored after the count (when that close changes which shift was open where an
+  order ended, rule 2), since the report takes every close as it is now; (b) an order whose
+  end is only `closed_at` or `cancelled_at` and that the server stored before #466's
+  migration with no end event: it has no receipt time and is never listed by those columns
+  alone, as before (since v0.22.2, #466, an order ended by those columns is listed by the time
+  the server first stored either, and since v0.24.1, #476, with its status, `closed_at` and
+  `cancelled_at` as the server last stored them by the count, so a later push of an earlier
+  instant moves the sale and is listed; before #476 they were read as they are now; one
+  ended before #466's migration that has an end event takes its earliest end event's receipt
+  time, and an order ended before #476's migration starts its history with its columns as
+  they were at that migration; an order whose end columns changed more than 32 times keeps
+  no history from then on and is read as it is now, as before #476); (c) a
+  fact whose push started its transaction before the close's push but wrote after it (the
+  database's `now()` is the transaction's start, so a fraction of a second around the count
+  can read as before it); (d) a shift closed before v0.17, whose close time is an estimate
+  (the API's clock when it arrived, else its last update); (e) a payment's reversal received
+  after the count but stamped before the order's first end, which can change the closing
+  payment (rule 1): the server keeps no time for when a reversal arrived, so the report reads
+  every reversal as known at the count. A tablet's own sum lists no move.
+  No cash or tips move, and the day still counts each sale once.
+- **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
+  USB webcam until #319 decides another way.
+- **`Idempotency-Key` on three ERP operations: a question for their owner.**
+  `import_purchase_cfdi`, `import_purchase_photo` and `upload_file` each create something and
+  take no key, so a retry after a lost answer makes a second draft purchase, spends a second
+  photo capture of the plan, or stores a file twice. They are left as they are.
+- The mock checks who did what only for a device it paired. The demo device (a call with no
+  token) is taken at its word, so an app without pairing can still be built against it.
+- What section 5.7 lists as not defended.
+- The server keeps one pin key per person: a proof made under a PIN that was changed since
+  cannot be checked (section 5.7).
+- No copy of a device's printers on the server: a replaced tablet is set up by hand again.
+- A ticket prints the tax regime's code, not its name (section 5.6).
 - `Alert.data` is a free dictionary; type it per kind when the alert rules are implemented.
 - `Recipe` shows a sub-recipe as its prepared ingredient; the database stores a `sub_recipe_id`.
 - No endpoint yet to mark an item sold out from a POS device (it is a `PATCH` on the menu item

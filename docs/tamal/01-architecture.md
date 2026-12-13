@@ -1,22 +1,23 @@
 # 01 - Tamal architecture decisions
 
-Date: 2026-11-30. Every decision below is **proposed** until both devs accept it (ticket
-"Approve the architecture decisions"). Change the status in this file when you do.
+Date: 2026-11-30. Both devs accepted every decision below on 2026-12-02 (#119, "Approve the
+architecture decisions"). T3 is accepted on one condition: the mid-range Android tablet check
+(H2) must pass; if it fails, T3 is reopened.
 `docs/kickoff/09-architecture.md` still describes the database conventions; where the two
 disagree about the product, this file wins.
 
 | # | Decision | Status |
 |---|---|---|
-| T1 | Keep this repo and its history; rename it to `tamal` | proposed |
-| T2 | One app with role-based modules, not a POS app and an ERP app | proposed |
-| T3 | Client: one React + TypeScript codebase, wrapped with Capacitor (phones, tablets) and Tauri (desktop) | spike done (#138): kept; hardware checks pending, then both devs accept |
-| T4 | Backend: keep FastAPI + Supabase Postgres with row-level security | proposed |
-| T5 | The contract is code: Pydantic models, exported as OpenAPI, served by a mock | proposed |
-| T6 | The POS is offline-first and syncs whole documents that merge by id | proposed |
-| T7 | Two ways to log in: an account, or a PIN on a paired device | proposed |
-| T8 | Money is integer centavos, prices include IVA, one totals engine | proposed |
-| T9 | Live orders have their own tables; closed sales feed the existing fact tables. Stock is a ledger | proposed |
-| T10 | AI helps capture and explains; it never produces a number | proposed |
+| T1 | Keep this repo and its history; rename it to `tamal` | accepted |
+| T2 | One app with role-based modules, not a POS app and an ERP app | accepted |
+| T3 | Client: one React + TypeScript codebase, wrapped with Capacitor (phones, tablets) and Tauri (desktop) | accepted if the Android tablet check (H2) passes; reopened if it fails |
+| T4 | Backend: keep FastAPI + Supabase Postgres with row-level security | accepted |
+| T5 | The contract is code: Pydantic models, exported as OpenAPI, served by a mock | accepted |
+| T6 | The POS is offline-first and syncs whole documents that merge by id | accepted |
+| T7 | Two ways to log in: an account, or a PIN on a paired device | accepted |
+| T8 | Money is integer centavos, prices include IVA, one totals engine | accepted |
+| T9 | Live orders have their own tables; closed sales feed the existing fact tables. Stock is a ledger | accepted |
+| T10 | AI helps capture and explains; it never produces a number | accepted |
 
 ## T1. Keep this repo and its history; rename it to `tamal`
 
@@ -54,6 +55,10 @@ How the POS stays fast: modules are loaded lazily, and a paired POS device start
 the POS module ("POS mode", T7). If the POS ever needs to ship separately, the modules are
 already separate.
 
+Name and identifiers: the product ships as **Tamal** on the domain `tamal.app`. The store
+bundle id, the same on iOS and Android, is **`app.tamal`**. It cannot change once the app is in
+the stores.
+
 ## T3. Client stack (decided by a spike)
 
 Requirement: installable on iOS, Android, macOS and Windows, usable in a browser, and "if the
@@ -62,7 +67,8 @@ main device fails, any phone continues and syncs later".
 **Decision:** one React + TypeScript web app (Vite), packaged with **Capacitor** for iOS and
 Android and with **Tauri** for macOS and Windows, and also deployed as a web app. The spike
 (#138) kept the proposal. The full reasoning, the evidence, the install plan and the JS
-conventions are in `04-client-stack.md`.
+conventions are in the client-stack doc (`04-client-stack.md`, proposed). The proof code is not
+on `main`; that doc says where it is.
 
 | Option | For | Against |
 |---|---|---|
@@ -71,7 +77,7 @@ conventions are in `04-client-stack.md`.
 | React Native with Expo | Native feel on phones. | No supported macOS or Windows target in the current Expo SDK; the browser needs a second renderer. |
 | Capacitor + Electron | Electron is better backed than Tauri and needs no Rust. | The Capacitor Electron platform is abandoned; Electron as a plain desktop shell is the fallback if Tauri disappoints. |
 
-What the spike proved (2026-12-01): the proof app in `apps/app` fetches the snapshot, stores
+What the spike proved (2026-12-01): the proof app (in PR #245, not on `main`) fetches the snapshot, stores
 it in SQLite, shows it again with the API off and sends ESC/POS bytes to TCP port 9100. This
 ran end to end on Windows and macOS (hosted CI runners) and in the iOS simulator; the web
 build was checked in a browser (it cannot print, by design of the web); Android builds and its
@@ -79,7 +85,7 @@ socket code is unit-tested, but the app was not run on Android.
 
 What it changed inside the proposal:
 
-- Printing is our own native code (`packages/capacitor-printer`, `src-tauri/native`), not a
+- Printing is our own native code (a Capacitor printer plugin and a Tauri native module, both in the proof), not a
   community plugin.
 - The local database is one interface (`LocalDb`) with a driver per shell: native SQLite on
   phones and desktop, SQLite WebAssembly in the browser.
@@ -87,7 +93,7 @@ What it changed inside the proposal:
 
 **Still open: real hardware.** No physical tablet or printer was used. The original bar of this
 decision (an iPad, an Android tablet and a Windows laptop printing on a real printer, and a
-menu that feels instant) is the checklist in `04-client-stack.md` section 9. If the mid-range
+menu that feels instant) is the checklist in section 9 of the client-stack doc. If the mid-range
 Android tablet check (H2) fails, this decision is reopened before the app shell grows.
 
 Nothing in the contract depends on this choice.
@@ -145,8 +151,8 @@ until one of them reaches the server. A local-network relay is a later decision.
 | Owner, admin, manager | Their own account (Supabase Auth) | They see money and change settings. |
 | Cashier, waiter, kitchen | A 4 to 6 digit PIN on a device a manager paired | They have no email and share a tablet. It is how restaurants already work. |
 
-A manager pairs a device once with a short code; the device gets a token that only works for
-its location. PIN login must work offline, so the snapshot carries a salted, slow hash of each
+A manager pairs a device once: it scans a QR on the manager's phone and gets a token that only
+works for its location. PIN login must work offline, so the snapshot carries a salted, slow hash of each
 PIN (PBKDF2-SHA256), never the PIN.
 
 Known weakness: a 4-digit PIN can be brute-forced by someone who extracts the snapshot from a

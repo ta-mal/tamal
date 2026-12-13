@@ -14,14 +14,27 @@ Rules:
 5. The IVA of a line is the tax inside its net: net - round(net / (1 + rate)).
 6. An order split in N equal checks gives the first checks the leftover centavos.
 7. Tips are not sales: they are summed apart and never taxed.
+8. A check is paid when it has a live payment and nothing is due. Its status is computed,
+   like its amounts.
+9. The gross of a check or an order is its total plus its discount: what it would cost with
+   no discount.
+10. A suggested tip is a percent of the total (with IVA, after discounts), rounded half up.
+11. A line counts unless it was voided or superseded (`superseded_by`). One that does not
+    count keeps its gross for the trail and adds nothing.
+
+The models refuse what these rules cannot compute: a negative tax rate, a unit price beyond
+the centavos the contract carries. A document that never went through the models gets the
+same `ValueError` here, not an arithmetic error.
 """
 
 from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
+from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.pos import (
     Check,
+    CheckStatus,
     Discount,
     DiscountKind,
     LineAmounts,
@@ -64,11 +77,15 @@ def allocate(total: int, weights: Sequence[int]) -> list[int]:
 
 def tax_included(net: int, rate: Decimal) -> int:
     """The IVA inside an amount that already includes it."""
+    if rate < 0:
+        raise ValueError("a tax rate cannot be negative")
     return net - round_half_up(Decimal(net) / (1 + rate))
 
 
 def line_gross(line: OrderLine) -> int:
-    unit = line.unit_price + sum(m.price_delta * m.qty for m in line.modifiers)
+    unit = line.price + sum(m.price_delta * m.qty for m in line.modifiers)
+    if abs(unit) > MAX_CENTS:
+        raise ValueError("price plus the modifiers must stay within 2^53 - 1 centavos")
     return max(0, round_half_up(line.qty * unit))
 
 
@@ -95,6 +112,7 @@ def _paid_and_tip(order: Order, check_id: UUID | None = None) -> tuple[int, int]
 
 def _totals(total: int, tax: int, discount: int, paid: int, tip: int) -> Totals:
     return Totals(
+        gross=total + discount,
         subtotal=total - tax,
         discount=discount,
         tax=tax,
@@ -105,9 +123,20 @@ def _totals(total: int, tax: int, discount: int, paid: int, tip: int) -> Totals:
     )
 
 
+def counts(line: OrderLine) -> bool:
+    """A line counts unless it was voided, or superseded by a line that replaced it."""
+    return line.void is None and line.superseded_by is None
+
+
+def check_status(totals: Totals) -> CheckStatus:
+    """Paid: it has a live payment and nothing is due. A reversal makes it open again."""
+    return CheckStatus.paid if totals.paid > 0 and totals.due <= 0 else CheckStatus.open
+
+
 def compute_order(order: Order) -> Order:
-    """Return a copy of the order with every amount recomputed from its facts."""
-    live = [line for line in order.lines if line.void is None]
+    """Return a copy of the order with every amount, and the status of each check, recomputed
+    from its facts."""
+    live = [line for line in order.lines if counts(line)]
     gross = {line.id: line_gross(line) for line in order.lines}
     own_discount = {line.id: discount_amount(gross[line.id], line.discount) for line in live}
     after_own = [gross[line.id] - own_discount[line.id] for line in live]
@@ -116,7 +145,7 @@ def compute_order(order: Order) -> Order:
 
     lines: list[OrderLine] = []
     for line in order.lines:
-        if line.void is not None:
+        if not counts(line):
             amounts = LineAmounts(gross=gross[line.id], discount=0, net=0, tax=0)
         else:
             discount = own_discount[line.id] + shared[line.id]
@@ -129,7 +158,7 @@ def compute_order(order: Order) -> Order:
             )
         lines.append(line.model_copy(update={"amounts": amounts}))
 
-    live_amounts = [line.amounts for line in lines if line.void is None]
+    live_amounts = [line.amounts for line in lines if counts(line)]
     total = sum(a.net for a in live_amounts)
     tax = sum(a.tax for a in live_amounts)
     discount_total = sum(a.discount for a in live_amounts)
@@ -150,9 +179,7 @@ def compute_order(order: Order) -> Order:
             by_check[check.id] = _totals(part_total, part_tax, part_discount, paid, tip)
     else:
         for check in ordered:
-            mine = [
-                line.amounts for line in lines if line.void is None and line.check_id == check.id
-            ]
+            mine = [line.amounts for line in lines if counts(line) and line.check_id == check.id]
             paid, tip = _paid_and_tip(order, check.id)
             by_check[check.id] = _totals(
                 sum(a.net for a in mine),
@@ -162,7 +189,10 @@ def compute_order(order: Order) -> Order:
                 tip,
             )
 
-    checks: list[Check] = [c.model_copy(update={"totals": by_check[c.id]}) for c in order.checks]
+    checks: list[Check] = [
+        c.model_copy(update={"totals": by_check[c.id], "status": check_status(by_check[c.id])})
+        for c in order.checks
+    ]
     paid, tip = _paid_and_tip(order)
     return order.model_copy(
         update={
@@ -174,13 +204,31 @@ def compute_order(order: Order) -> Order:
 
 
 def totals_match(order: Order) -> bool:
-    """True when the amounts on the document are the ones these rules give."""
+    """True when the amounts on the document are the ones these rules give. A check's status
+    is not an amount: a stale one is corrected, not reported."""
     fresh = compute_order(order)
     return (
         fresh.totals == order.totals
         and [c.totals for c in fresh.checks] == [c.totals for c in order.checks]
         and [line.amounts for line in fresh.lines] == [line.amounts for line in order.lines]
     )
+
+
+def tip_suggestions(total: int, percents: Sequence[Decimal]) -> list[int]:
+    """The tip each percent suggests for a check or an order: that percent of its `total`
+    (with IVA, after discounts), rounded half up. In the order of `percents`
+    (`PosSettings.tip_presets_pct`)."""
+    if not 0 <= total <= MAX_CENTS:
+        raise ValueError("the total must be from 0 to 2^53 - 1 centavos")
+    tips = []
+    for percent in percents:
+        if percent < 0:
+            raise ValueError("a tip percent cannot be negative")
+        tip = round_half_up(Decimal(total) * percent / 100)
+        if tip > MAX_CENTS:
+            raise ValueError("the tip must stay within 2^53 - 1 centavos")
+        tips.append(tip)
+    return tips
 
 
 def expected_cash(

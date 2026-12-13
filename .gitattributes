@@ -7,3 +7,5 @@ fixtures/sr/synthetic/*.xlsx linguist-generated=true binary
 # Tamal contract: exported from apps/mock-api and built by tests/build_vectors.py; compared byte by byte
 packages/api-contracts/openapi/*.json linguist-generated=true text eol=lf
 packages/api-contracts/vectors/*.json linguist-generated=true text eol=lf
+# TM-123: the TypeScript API types, written by `pnpm generate:api` and compared byte by byte
+packages/api-client/src/generated/*.ts linguist-generated=true text eol=lf

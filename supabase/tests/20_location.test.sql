@@ -112,10 +112,10 @@ begin
   return r;
 end $$;
 
-\set ALLA '''{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":null}'''
-\set CENTRO '''{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":["a1a1a1a1-0000-7000-8000-000000000001"]}'''
-\set ABSENT '''{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000001"}'''
-\set EMPTY_LIST '''{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":[]}'''
+\set ALLA '''{"app_role":"owner","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":null}'''
+\set CENTRO '''{"app_role":"manager","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":["a1a1a1a1-0000-7000-8000-000000000001"]}'''
+\set ABSENT '''{"app_role":"owner","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001"}'''
+\set EMPTY_LIST '''{"app_role":"owner","tenant_id":"aaaaaaaa-0000-7000-8000-000000000001","location_ids":[]}'''
 
 -- parent-inherited visibility (class LP)
 select is(pg_temp.rows(:ALLA, 'select code from public.import_issue'), 'centro_issue,polanco_issue,tenant_issue', 'LP: all-locations scope reads every issue');

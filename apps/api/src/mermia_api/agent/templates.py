@@ -13,15 +13,13 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import TypeAdapter
-
-from mermia_contracts.agent import TextMsg
+from mermia_contracts.agent import RPC_DATA, TextMsg
 from mermia_contracts.rpc import (
-    RPCS,
     CompareLocationsData,
     ComparePeriodsData,
     DataStatusData,
     FoodCostData,
+    HeldSales,
     RpcEnvelope,
     SalesBreakdownData,
     SalesSummaryData,
@@ -57,21 +55,46 @@ MONTHS = (
     "diciembre",
 )
 
-_DATA = {name: TypeAdapter(spec.data) for name, spec in RPCS.items()}
-
 
 def render(
     rpc: str, args: dict[str, Any], envelope: RpcEnvelope[Any], locations: Mapping[UUID, str]
 ) -> TextMsg:
     """The reply for a successful RPC call. Raises ValidationError when `data` does not fit the
     RPC's C3 model: a changed payload must not be rendered from a guess."""
-    data = _DATA[rpc].validate_python(envelope.data)
+    data = RPC_DATA[rpc].validate_python(envelope.data)
     lines = _RENDERERS[rpc](data, args, locations)
     lines += [flag.message for flag in envelope.flags if flag.message]
+    if envelope.meta.held_sales is not None:
+        lines.append(held_line(envelope.meta.held_sales))
     return TextMsg(kind="text", text="\n".join(lines))
 
 
-def no_data(rpc: str, args: dict[str, Any]) -> TextMsg:
+def held_line(held: HeldSales) -> str:
+    """#343: the POS sales held for review on the answer's days, as the meta counts them. Copies
+    the meta's count and money texts; never adds them to a figure (part may be in it already).
+    `counted` is what the sales were worth before the held change, so it may exceed `amount` (a
+    discount or void without permission); a reviewer may also reject the change."""
+    one = held.count == 1
+    sales = f"{held.count} venta{'' if one else 's'} en revisión"
+    them = "la" if one else "las"
+    if held.counted.raw == 0:
+        return f"Hay {sales} por {held.amount.text} que no cuento mientras alguien {them} revisa."
+    return (
+        f"Hay {sales} ({held.amount.text} según la tableta); mientras alguien {them} revisa, "
+        f"cuento {held.counted.text}, lo que valía{'' if one else 'n'} antes del cambio."
+    )
+
+
+def no_data(rpc: str, args: dict[str, Any], held: HeldSales | None = None) -> TextMsg:
+    """The reply to a no_data error; with the held POS sales of the period when the meta has
+    some (#343): they may be why the period looks empty."""
+    reply = _no_data(rpc, args)
+    if held is None:
+        return reply
+    return TextMsg(kind="text", text=f"{reply.text}\n{held_line(held)}")
+
+
+def _no_data(rpc: str, args: dict[str, Any]) -> TextMsg:
     if rpc == "compare_periods":
         return TextMsg(kind="text", text="No tengo datos completos para comparar esas semanas.")
     if "period" not in args:
@@ -87,6 +110,23 @@ def no_data(rpc: str, args: dict[str, Any]) -> TextMsg:
     if rpc == "get_sales_breakdown":
         return TextMsg(kind="text", text=f"No tengo el detalle por forma de pago {of_period}.")
     return TextMsg(kind="text", text=f"No tengo datos {of_period} todavía.")
+
+
+def recounting(rpc: str, args: dict[str, Any]) -> TextMsg:
+    """The reply to a no_data error whose message is RECOUNTING_RPC_MESSAGE: the period's sales
+    exist but are being re-counted after a move of a location's Tamal start date (TM-314), so
+    "no tengo datos" would be false."""
+    if rpc == "compare_periods":
+        which = "las ventas de esas semanas"
+    elif "period" in args:
+        which = f"las ventas {_of(args['period'])}"
+    else:
+        which = "tus ventas"
+    return TextMsg(
+        kind="text",
+        text=f"Estoy recalculando {which} por el cambio de fecha de inicio de Tamal. "
+        "Pregúntame de nuevo más tarde.",
+    )
 
 
 def _sales_summary(
@@ -227,7 +267,7 @@ def _where(args: dict[str, Any], locations: Mapping[UUID, str]) -> str:
         return f"en {locations[UUID(args['location_id'])]}"
     if len(locations) == 1:
         return f"en {next(iter(locations.values()))}"
-    return f"en tus {len(locations)} sucursales"
+    return "en todas tus sucursales"  # a count would be a figure no tool returned
 
 
 def _cap(text: str) -> str:

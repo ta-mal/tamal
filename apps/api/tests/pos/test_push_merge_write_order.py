@@ -1,0 +1,147 @@
+"""#533 (#481, #517): without a database, the order in which a push writes the orders of a table
+merge, and the hold of the order merged into.
+
+Order A is merged into order B. `merge_push` says B's copies of A's lines are backed by A
+(`PushMerge.backed_by`). `push_apply` then writes A before B (the push names B first), in a call
+of its own so that it knows whether A was stored; when it was not, B is stored with
+`price_changed`, in the document and in the answer. The store is a fake: `write_all` records
+what it is given and refuses the orders a test names.
+"""
+
+import datetime as dt
+from collections.abc import Callable
+from typing import Any
+from uuid import UUID
+
+import pytest
+from pos_documents import T0, line, order, uid
+from pydantic import BaseModel
+
+from mermia_api.pos import menu_prices, push_apply, push_store
+from tamal_contracts import pos as p
+from tamal_contracts.sync import PushEntity, PushOutcome, PushRequest, PushResult
+from tamal_pos_core import UNCHECKED, PushMerge
+
+DEVICE = UUID(int=20)
+A_ID, B_ID = uid(9, 1), uid(9, 2)
+PRICE = p.SyncFlag.price_changed
+
+
+def _order(order_id: UUID, n: int) -> p.Order:
+    return order([line(n)], id=order_id)
+
+
+class FakeStore:
+    """What `push_apply` reads and writes through `push_store`, in memory."""
+
+    def __init__(self, refuse: frozenset[UUID] = frozenset()) -> None:
+        self.refuse = refuse
+        self.calls: list[list[BaseModel]] = []
+        """One entry per `write_all` call: the documents of the call, in the order given."""
+
+    def write_all(
+        self, conn: object, device_id: UUID, tenant_id: UUID, items: list[push_store.ToWrite]
+    ) -> list[push_store.Written]:
+        self.calls.append([item.document for item in items])
+        refusal = push_store.Refusal("23505", "pos_push_id_taken", "")
+        return [
+            push_store.Written(
+                refused=refusal if getattr(item.document, "id", None) in self.refuse else None
+            )
+            for item in items
+        ]
+
+    def ids(self) -> list[list[UUID]]:
+        return [[doc.id for doc in call if isinstance(doc, p.Order)] for call in self.calls]
+
+
+def _run(
+    monkeypatch: pytest.MonkeyPatch,
+    store: FakeStore,
+    backed_by: dict[UUID, frozenset[UUID]],
+) -> list[PushResult]:
+    """Push B then A (as the device names them) and answer as the merge does."""
+    a, b = _order(A_ID, 1), _order(B_ID, 2)
+    merged = PushMerge(
+        results=[
+            PushResult(entity=PushEntity.order, id=doc.id, outcome=PushOutcome.applied)
+            for doc in (b, a)
+        ],
+        orders=[b, a],
+        shifts=[],
+        cash_movements=[],
+        backed_by=backed_by,
+    )
+    request = PushRequest(
+        device_id=DEVICE,
+        location_id=a.location_id,
+        sent_at=T0 + dt.timedelta(minutes=5),
+        orders=[b.model_dump(mode="json"), a.model_dump(mode="json")],
+    )
+    device = push_store.PushDevice(
+        device_id=DEVICE,
+        tenant_id=UUID(int=7),
+        location_id=a.location_id,
+        timezone="America/Mexico_City",
+        business_day_cutoff=dt.time(4, 0),
+        verifier_key_salt=b"",
+        verifier_key_version=1,
+    )
+    nothing: Callable[..., Any] = lambda *args, **kwargs: None  # noqa: E731
+    monkeypatch.setattr(
+        push_store,
+        "load_documents",
+        lambda *args, **kwargs: push_store.Stored({}, {}, {}, {}, frozenset()),
+    )
+    monkeypatch.setattr(
+        push_store,
+        "load_known",
+        lambda *args, **kwargs: push_store.Known(frozenset(), {}, {}, []),
+    )
+    monkeypatch.setattr(menu_prices, "load", nothing)
+    monkeypatch.setattr(push_apply, "merge_push", lambda *args, **kwargs: merged)
+    monkeypatch.setattr(push_store, "write_all", store.write_all)
+    monkeypatch.setattr(push_store, "flag_folio_twins", lambda *args, **kwargs: set())
+    early = push_apply._EarlyKeys(device, {}, {})
+    return push_apply._merge_and_write(
+        None,  # type: ignore[arg-type]  # every use of the connection is faked above
+        device,
+        request,
+        T0 + dt.timedelta(minutes=5),
+        lambda *args: UNCHECKED,  # type: ignore[arg-type]
+        early,
+    )
+
+
+def test_an_order_merged_into_another_is_written_first_in_a_call_of_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = FakeStore()
+    answer = _run(monkeypatch, store, {B_ID: frozenset({A_ID})})
+    assert store.ids() == [[A_ID], [B_ID]]
+    stored_b = store.calls[1][0]
+    assert isinstance(stored_b, p.Order) and PRICE not in stored_b.flags
+    assert [r.id for r in answer] == [B_ID, A_ID]  # the answer keeps the push's order
+    assert all(PRICE not in r.flags and r.code is None for r in answer), answer
+
+
+def test_the_target_is_held_when_the_order_merged_into_it_is_not_stored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = FakeStore(refuse=frozenset({A_ID}))
+    answer = _run(monkeypatch, store, {B_ID: frozenset({A_ID})})
+    assert store.ids() == [[A_ID], [B_ID]]  # B is still written, after A
+    stored_b = store.calls[1][0]
+    assert isinstance(stored_b, p.Order) and PRICE in stored_b.flags
+    held_b, refused_a = answer
+    assert PRICE in held_b.flags and held_b.outcome is PushOutcome.applied, answer
+    assert refused_a.outcome is PushOutcome.rejected, answer
+
+
+def test_with_nothing_merged_the_orders_go_in_one_call_unheld(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = FakeStore()
+    answer = _run(monkeypatch, store, {})
+    assert store.ids() == [[B_ID, A_ID]]
+    assert all(PRICE not in r.flags for r in answer), answer

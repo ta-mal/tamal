@@ -20,9 +20,9 @@ begin
   return r;
 end $$;
 
-\set OWNER '''{"tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
-\set POLANCO_MGR '''{"tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
-\set OTHER_TENANT '''{"tenant_id":"aaaaaaaa-0000-7000-8000-000000000009","location_ids":null}'''
+\set OWNER '''{"app_role":"owner","session":"account","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
+\set POLANCO_MGR '''{"app_role":"manager","session":"account","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
+\set OTHER_TENANT '''{"app_role":"owner","session":"account","tenant_id":"aaaaaaaa-0000-7000-8000-000000000009","location_ids":null}'''
 
 -- periods ---------------------------------------------------------------------------------
 select is(app.resolve_period('"last_week"', '2026-10-12'), array['2026-10-05', '2026-10-11']::date[], 'last_week of a Monday is the week before');
@@ -246,7 +246,7 @@ select is(pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => 
           (select to_jsonb((a.net - round(a.net * 16 / 116.0)) - a.units * 1840) from public.item_sales_agg a join public.menu_item m on m.id = a.menu_item_id
            where m.external_id = 'P001' and a.location_id = :'CENTRO' and a.period_from = '2026-10-11'),
           'margin = net without IVA - units x cost');
-select is(pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', '"yesterday"', 'margin', :'CENTRO')) #>> '{flags,0,code}', 'uncosted_sales',
+select ok(pg_temp.rpc(:OWNER, format('api.get_top_dishes(%L, %L, location_id => %L)', '"yesterday"', 'margin', :'CENTRO')) -> 'flags' @> '[{"code": "uncosted_sales"}]',
           'dishes without a cost are flagged, not ranked');
 
 -- get_data_status -------------------------------------------------------------------------
@@ -256,7 +256,8 @@ select is(pg_temp.rpc(:OWNER, 'api.get_data_status()', '2026-10-15') #> '{data,m
 select is(pg_temp.rpc(:OWNER, 'api.get_data_status()', '2026-10-15') #>> '{data,coverage,text}', '90.0%', 'coverage over the last 30 days (54 of 60 location-days)');
 select is(pg_temp.rpc(:OWNER, 'api.get_data_status()') #>> '{data,stale_costs}',
           (select count(*)::text from public.ingredient i where exists (select 1 from public.recipe_line rl where rl.ingredient_id = i.id)
-             and (select max(p.effective_from) from public.ingredient_price p where p.ingredient_id = i.id) < '2026-10-12'::date - 45),
+             and (select max(p.effective_from) from public.ingredient_price p
+                  where p.ingredient_id = i.id and p.effective_from <= '2026-10-12') < '2026-10-12'::date - 45),
           'stale costs: recipe ingredients whose newest price is over 45 days old');
 
 -- isolation -------------------------------------------------------------------------------
@@ -270,7 +271,8 @@ select is(pg_temp.rpc(:OTHER_TENANT, format('api.get_sales_summary(%L)', '"last_
 select is(pg_temp.rpc(:OTHER_TENANT, format('api.get_sales_summary(%L, %L)', '"last_week"', :'CENTRO')) #>> '{error,code}', 'not_found',
           'nor El Güero''s locations');
 select is(pg_temp.rpc(:OTHER_TENANT, 'api.get_data_status()') #> '{data,sources}', '[]', 'nor its sources');
-select is(pg_temp.rpc('{}', format('api.get_sales_summary(%L)', '"last_week"')) #>> '{error,code}', 'no_data', 'no claims, no data');
+select is(pg_temp.rpc('{}', format('api.get_sales_summary(%L)', '"last_week"')) #>> '{error,code}', 'forbidden',
+          'no claims: forbidden, not an empty answer (TM-277)');
 
 select * from finish();
 rollback;

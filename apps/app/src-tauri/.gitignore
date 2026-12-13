@@ -1,3 +1,0 @@
-# Rust build output and the schemas the Tauri CLI regenerates on every build.
-/target/
-/gen/schemas/

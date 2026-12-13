@@ -1,3 +1,5 @@
+> **Deprecated (2026-12-07):** a snapshot from 2026-10-18, out of date. Use `docs/decisions/README.md`.
+
 # 04 - Glossary and open questions
 
 See `00-overview-and-prompting.md` for pack tags and snapshot date.

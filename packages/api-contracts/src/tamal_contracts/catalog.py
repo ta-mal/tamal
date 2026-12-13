@@ -4,12 +4,41 @@ The back office writes these; a POS device reads them from the snapshot and the 
 Prices include IVA and are per location. A price change never rewrites past sales.
 """
 
+from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from pydantic import Field
 
 from tamal_contracts.common import Cents, Model, Name, NonNegativeCents, Qty, Rate
+
+_OPEN_PRICE = (
+    "Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily "
+    "special). A POS line of it at any price and quantity is fine; a line of any other item at "
+    "another price than the menu's that day raises `price_changed` and holds the sale for "
+    "review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 "
+    "(#462)."
+)
+_SOLD_BY_WEIGHT = (
+    "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its "
+    "quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g "
+    "(0.001) that charges something is fine; the line's `price` is still checked against the "
+    "menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, "
+    "raises `price_changed`). A fraction of an item without the mark (or open price) raises it. "
+    "Set by who may change the menu (`catalog.write`)."
+)
+_MIN_WEIGHT = (
+    "Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight "
+    "may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and "
+    "holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor "
+    "stays. It counts only while `sold_by_weight` is true. Set by who may change the menu "
+    "(`catalog.write`)."
+)
+
+
+def _min_kg() -> Any:
+    return Field(default=None, ge=Decimal("0.001"), le=Decimal("1000"), description=_MIN_WEIGHT)
 
 
 class MenuItemKind(StrEnum):
@@ -61,6 +90,9 @@ class MenuItem(Model):
     has_recipe: bool = Field(
         default=False, description="Without a recipe a sale cannot discount stock."
     )
+    open_price: bool = Field(default=False, description=_OPEN_PRICE)
+    sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
+    min_weight_kg: Qty | None = _min_kg()
     version: int
 
 
@@ -76,6 +108,9 @@ class MenuItemCreate(Model):
     modifier_group_ids: list[UUID] = []
     sku: str | None = None
     sort_order: int = 0
+    open_price: bool = Field(default=False, description=_OPEN_PRICE)
+    sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
+    min_weight_kg: Qty | None = _min_kg()
 
 
 class MenuItemUpdate(Model):
@@ -85,7 +120,9 @@ class MenuItemUpdate(Model):
     kind: MenuItemKind | None = None
     price: NonNegativeCents | None = None
     location_id: UUID | None = Field(
-        default=None, description="Which location the new price is for."
+        default=None,
+        description="Which location the new price, tax rate, station and is_available are for. "
+        "None: the item's own location, or every location for an item every location sells.",
     )
     tax_rate: Rate | None = None
     station_id: UUID | None = None
@@ -94,6 +131,9 @@ class MenuItemUpdate(Model):
     sort_order: int | None = None
     is_active: bool | None = None
     is_available: bool | None = None
+    open_price: bool | None = Field(default=None, description=_OPEN_PRICE)
+    sold_by_weight: bool | None = Field(default=None, description=_SOLD_BY_WEIGHT)
+    min_weight_kg: Qty | None = _min_kg()
     version: int | None = None
 
 
@@ -110,7 +150,13 @@ class ModifierOption(Model):
     price_delta: Cents = 0
     sort_order: int = 0
     is_active: bool = True
-    ingredient_effects: list[IngredientEffect] = []
+    ingredient_effects: list[IngredientEffect] = Field(
+        default=[],
+        description=(
+            "Recipe quantities are costing data: `[]` for a caller without `costing.read` "
+            "(user-token reads; the POS snapshot is a separate question)."
+        ),
+    )
 
 
 class ModifierOptionInput(Model):

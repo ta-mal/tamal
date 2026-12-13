@@ -2,32 +2,59 @@
 
 A device owns nothing exclusively: two devices can touch the same order, and a device can be
 offline for hours. So these documents are built to be merged (docs/tamal/03-api-contract.md
-section 5):
-- Lines, payments, events and cash movements are added by id and never removed.
+section 5), and the merge gives the same order whatever the order of arrival:
+- Lines, payments, events and cash movements are added by id and never removed. What they
+  are never changes.
 - A void, a reversal or a correction is a new fact attached to the old one, not a deletion.
+  When two devices attach one to the same thing, the earlier one stands.
+- Every fact that can change after creation (the table, a discount, the check of a line, the
+  split) has its own clock in `changed_at`: the last change of that fact wins, alone.
 - Every fact says who did it (`by`), who authorized it (`authorized_by`) and when.
-Amounts are computed by the rules in `tamal_contracts.money`, on the device and again on the
-server.
+Amounts and check statuses are computed by the rules in `tamal_contracts.money`, on the device
+and again on the server.
 """
 
 import datetime as dt
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field, JsonValue, model_validator
 
 from tamal_contracts.common import (
+    MAX_CENTS,
+    MAX_COUNT,
+    NOT_BLANK,
     Cents,
     Code,
+    Count,
+    CountOrZero,
     Model,
+    Name,
     NonNegativeCents,
-    Note,
     Pct,
     PositiveCents,
     Qty,
     Rate,
+    Text,
 )
+from tamal_contracts.common import NoteText as Note
+
+# What shows that the person in `authorized_by` typed their PIN for this one thing, on the
+# device that wrote it (`tamal_contracts.pin.authorization_message`): an HMAC-SHA-256, in
+# base64. The server checks it when the document arrives. Never blank; null when there is no
+# authorizer. One spelling only (v0.30.1, #626): the 43rd letter's 2 spare bits are zero, as an
+# encoder writes them, so no two strings are the same proof.
+# TODO: #655 the database's check on stored proofs still takes any base64 spelling.
+Proof = Annotated[
+    str,
+    Field(
+        min_length=44,
+        max_length=44,
+        pattern=r"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
+        description="HMAC-SHA-256 in base64: proof that a PIN was typed.",
+    ),
+]
 
 
 class OrderChannel(StrEnum):
@@ -88,6 +115,7 @@ class Discount(Model):
     at: AwareDatetime
     by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
 
     @model_validator(mode="after")
     def _value_matches_kind(self) -> Self:
@@ -109,19 +137,22 @@ class LineModifier(Model):
 
     group_id: UUID
     option_id: UUID
-    name: str
+    name: Text
     price_delta: Cents = 0
-    qty: int = Field(default=1, ge=1)
+    qty: Count = Field(default=1, description="How many times the option was taken.")
 
 
 class LineVoid(Model):
     at: AwareDatetime
     by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
     reason_code: Code
     note: Note | None = None
     was_prepared: bool = Field(
-        description="True: the kitchen already made it, so inventory counts it as waste."
+        description="True: the kitchen already made it, so inventory counts it as waste. "
+        "Since v0.28.3 (#612): always false for a void a table merge makes (dated exactly at "
+        "the order's `merged_out` event); the server stores it so whatever was sent."
     )
 
 
@@ -132,26 +163,59 @@ class LineAmounts(Model):
     tax: NonNegativeCents = Field(description="The IVA inside `net`.")
 
 
+class LineChangedAt(Model):
+    """The clocks of a line: when each fact that can change was last changed, by the clock of
+    the device that changed it. Empty means "as created". The later change wins, fact by fact."""
+
+    check: AwareDatetime | None = Field(default=None, description="Clock of `check_id`.")
+    discount: AwareDatetime | None = Field(
+        default=None, description="Clock of `discount`. Set it too when removing the discount."
+    )
+
+
 class OrderLine(Model):
+    """One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
+    after creation. To change a line nobody sent yet, add another that names it
+    (`replaces_line_id`); to change one a station received, void it and add another."""
+
     id: UUID
     menu_item_id: UUID
-    name: str = Field(description="The item's name when it was sold.")
+    name: Text = Field(description="The item's name when it was sold.")
+    short_name: str | None = Field(
+        default=None,
+        max_length=24,
+        pattern=NOT_BLANK,
+        description="The item's short name when it was sold (`MenuItem.short_name`): what a "
+        "kitchen ticket prints. None: the ticket prints `name`.",
+    )
     qty: Qty = Field(description="Above 0. Decimal for items sold by weight.")
-    unit_price: NonNegativeCents = Field(description="With IVA, without modifiers.")
+    price: NonNegativeCents = Field(description="With IVA, without modifiers.")
     tax_rate: Rate
     modifiers: list[LineModifier] = []
     note: Note | None = None
-    seat: int | None = Field(default=None, ge=1)
+    seat: Count | None = None
     check_id: UUID
     station_id: UUID | None = None
     created_at: AwareDatetime
     created_by: UUID
     device_id: UUID
     sent_at: AwareDatetime | None = Field(
-        default=None, description="When it was sent to its station."
+        default=None, description="When it was sent to its station. The earliest one stands."
     )
-    void: LineVoid | None = None
+    void: LineVoid | None = Field(default=None, description="The earliest one stands.")
+    replaces_line_id: UUID | None = Field(
+        default=None,
+        description="The line this one was made to replace (another quantity, other options): "
+        "how a line that was not sent yet is changed. Part of what the line is: fixed.",
+    )
+    superseded_by: UUID | None = Field(
+        default=None,
+        description="Computed, like the amounts: the line that counts in this one's place, "
+        "when lines replaced one another. A superseded line counts for nothing, like a "
+        "voided one, and is not sent to a station.",
+    )
     discount: Discount | None = None
+    changed_at: LineChangedAt = LineChangedAt()
     amounts: LineAmounts
 
     @model_validator(mode="after")
@@ -160,8 +224,21 @@ class OrderLine(Model):
             raise ValueError("qty must be above 0; to remove a line, void it")
         return self
 
+    @model_validator(mode="after")
+    def _unit_is_an_amount(self) -> Self:
+        # What one unit costs is centavos too. Bounded, qty x unit stays far inside the digits
+        # the money rules compute with, whatever the quantity.
+        unit = self.price + sum(m.price_delta * m.qty for m in self.modifiers)
+        if abs(unit) > MAX_CENTS:
+            raise ValueError("price plus the modifiers must stay within 2^53 - 1 centavos")
+        return self
+
 
 class Totals(Model):
+    gross: NonNegativeCents = Field(
+        description="total + discount: what it would cost with no discount, with IVA. The "
+        "sum of the gross of its lines that are not voided."
+    )
     subtotal: NonNegativeCents = Field(description="total - tax: the amount without IVA.")
     discount: NonNegativeCents
     tax: NonNegativeCents
@@ -172,8 +249,8 @@ class Totals(Model):
 
 
 class EqualPart(Model):
-    part: int = Field(ge=1)
-    parts: int = Field(ge=2)
+    part: Count
+    parts: int = Field(strict=True, ge=2, le=MAX_COUNT)
 
     @model_validator(mode="after")
     def _part_in_range(self) -> Self:
@@ -183,16 +260,30 @@ class EqualPart(Model):
 
 
 class Check(Model):
-    """One bill. Every order has at least one."""
+    """One bill. Every order has at least one. The checks of an order and their numbers are
+    one fact, the split: it changes whole, with the clock `Order.changed_at.split`."""
 
     id: UUID
-    seq: int = Field(ge=1, description="1, 2, 3... as printed: 'Cuenta 2'.")
-    label: str | None = None
+    seq: Count = Field(description="1, 2, 3... as printed: 'Cuenta 2'. Unique in the order.")
+    label: Text | None = Field(default=None, description="Fixed when the check is created.")
     equal_part: EqualPart | None = Field(
-        default=None, description="Only when the order is split equal."
+        default=None,
+        description="Only when the order is split equal: its position by `seq`, and how many "
+        "checks the order has.",
     )
-    status: CheckStatus
-    fiscal_status: FiscalStatus = FiscalStatus.none
+    in_split: bool = Field(
+        default=True,
+        description="False: the split of the order no longer includes this check, but a line, "
+        "a payment or an invoice still points at it, so it stays until nothing does. Set by "
+        "the server; send it back as it came.",
+    )
+    status: CheckStatus = Field(
+        description="Computed like the amounts: paid when it has a payment and nothing is due."
+    )
+    fiscal_status: FiscalStatus = Field(
+        default=FiscalStatus.none,
+        description="Only moves forward: none, requested, in_global, stamped.",
+    )
     totals: Totals
 
 
@@ -200,6 +291,7 @@ class PaymentReversal(Model):
     at: AwareDatetime
     by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
     reason_code: Code
     note: Note | None = None
 
@@ -218,12 +310,15 @@ class Payment(Model):
     )
     change: NonNegativeCents | None = None
     reference: str | None = Field(
-        default=None, max_length=40, description="Card last digits, transfer ref."
+        default=None,
+        max_length=40,
+        pattern=NOT_BLANK,
+        description="Card last digits, transfer ref.",
     )
     created_at: AwareDatetime
     created_by: UUID
     device_id: UUID
-    reversal: PaymentReversal | None = None
+    reversal: PaymentReversal | None = Field(default=None, description="The earliest one stands.")
 
     @model_validator(mode="after")
     def _cash_adds_up(self) -> Self:
@@ -245,6 +340,10 @@ class OrderEventKind(StrEnum):
     precheck_printed = "precheck_printed"
     closed = "closed"
     receipt_printed = "receipt_printed"
+    # What happened to a ticket on its way to paper. `data` says which one (section 5.6).
+    print_failed = "print_failed"  # a ticket did not come out
+    print_rerouted = "print_rerouted"  # it was printed on another printer than its own
+    reprinted = "reprinted"  # a copy was printed on request
     reopened = "reopened"
     cancelled = "cancelled"
 
@@ -257,6 +356,7 @@ class OrderEvent(Model):
     at: AwareDatetime
     by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
     device_id: UUID
     reason_code: Code | None = None
     note: Note | None = None
@@ -271,8 +371,37 @@ class SyncFlag(StrEnum):
     unknown_staff = "unknown_staff"
     permission_missing = "permission_missing"  # done without the permission or an authorizer
     business_date_adjusted = "business_date_adjusted"
-    shift_closed = "shift_closed"  # a payment arrived for a shift that was already closed
+    shift_closed = "shift_closed"  # cash a closed shift's count could not have had
     clock_skew = "clock_skew"  # the device clock is far from the server's
+    duplicate_folio = "duplicate_folio"  # another order of the location has this folio that day
+    sync_conflict = "sync_conflict"  # devices disagreed: the merged order or shift needs a person
+    identity_unverified = "identity_unverified"  # no proof that the person typed their PIN
+    # Since v0.16 (#310): a line arrived at another price than the menu's on the order's business
+    # date (or a fractional qty, or an option off the catalog), unless its item is `open_price`.
+    # It stays and holds the sale until a person clears it.
+    price_changed = "price_changed"
+
+
+class OrderChangedAt(Model):
+    """The clocks of an order: when each fact that can change was last changed, by the clock
+    of the device that changed it. Empty means "as created". The later change wins, fact by
+    fact, so a device that never saw a change of table cannot undo it by changing the note."""
+
+    table: AwareDatetime | None = Field(
+        default=None, description="Clock of `table_id` and `table_label`."
+    )
+    guests: AwareDatetime | None = Field(default=None, description="Clock of `guests`.")
+    assigned_to: AwareDatetime | None = Field(default=None, description="Clock of `assigned_to`.")
+    note: AwareDatetime | None = Field(default=None, description="Clock of `note`.")
+    channel: AwareDatetime | None = Field(default=None, description="Clock of `channel`.")
+    discount: AwareDatetime | None = Field(
+        default=None, description="Clock of `discount`. Set it too when removing the discount."
+    )
+    split: AwareDatetime | None = Field(
+        default=None,
+        description="Clock of the split: `split_mode`, which checks are `in_split` and their "
+        "`seq`.",
+    )
 
 
 class Order(Model):
@@ -282,37 +411,59 @@ class Order(Model):
     folio: str = Field(
         min_length=1,
         max_length=20,
+        pattern=NOT_BLANK,
         description="Human number, issued by the device: its prefix + a counter ('A-0042').",
     )
     channel: OrderChannel
     table_id: UUID | None = None
-    table_label: str | None = None
-    guests: int | None = Field(default=None, ge=1)
+    table_label: Text | None = None
+    guests: Count | None = None
     status: OrderStatus
     split_mode: SplitMode = SplitMode.none
-    reopen_count: int = Field(default=0, ge=0)
+    reopen_count: CountOrZero = 0
     opened_at: AwareDatetime
     opened_by: UUID
     assigned_to: UUID = Field(description="The waiter the order belongs to now.")
     device_id: UUID = Field(description="The device that opened it.")
-    closed_at: AwareDatetime | None = None
-    cancelled_at: AwareDatetime | None = None
+    closed_at: AwareDatetime | None = Field(
+        default=None, description="Required when closed. A reopened order may keep it."
+    )
+    cancelled_at: AwareDatetime | None = Field(default=None, description="Required when cancelled.")
     merged_into_order_id: UUID | None = None
     note: Note | None = None
     discount: Discount | None = None
+    changed_at: OrderChangedAt = OrderChangedAt()
     lines: list[OrderLine] = []
     checks: list[Check] = Field(min_length=1)
     payments: list[Payment] = []
     events: list[OrderEvent] = []
     totals: Totals
-    updated_at: AwareDatetime = Field(description="Device clock at the last local change.")
+    updated_at: AwareDatetime = Field(
+        description="Device clock at the last local change of anything in the order. It decides "
+        "nothing in a merge: the clocks in `changed_at` do."
+    )
     flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
+
+    @model_validator(mode="after")
+    def _status_has_its_instant(self) -> Self:
+        if self.status is OrderStatus.closed and self.closed_at is None:
+            raise ValueError("a closed order needs `closed_at`")
+        if self.status is OrderStatus.cancelled and self.cancelled_at is None:
+            raise ValueError("a cancelled order needs `cancelled_at`")
+        return self
 
     @model_validator(mode="after")
     def _references_are_local(self) -> Self:
         check_ids = {c.id for c in self.checks}
         if len(check_ids) != len(self.checks):
             raise ValueError("duplicate check id")
+        if len({c.seq for c in self.checks}) != len(self.checks):
+            raise ValueError("duplicate check seq")
+        in_split = sum(1 for c in self.checks if c.in_split)
+        if in_split == 0:
+            raise ValueError("at least one check must be `in_split`")
+        if self.split_mode is SplitMode.equal and in_split < 2:
+            raise ValueError("an equal split needs at least two checks")
         for line in self.lines:
             if line.check_id not in check_ids:
                 raise ValueError(f"line {line.id} points at a check that is not in the order")
@@ -322,6 +473,15 @@ class Order(Model):
         if self.split_mode is SplitMode.equal:
             if any(c.equal_part is None for c in self.checks):
                 raise ValueError("every check of an equal split needs `equal_part`")
+            # The money rules divide by the number of checks, in `seq` order (money rule 10),
+            # and the merge numbers them the same way.
+            n = len(self.checks)
+            ordered = sorted(self.checks, key=lambda c: c.seq)
+            numbering = [(c.equal_part.part, c.equal_part.parts) for c in ordered if c.equal_part]
+            if numbering != [(i, n) for i in range(1, n + 1)]:
+                raise ValueError(
+                    "an equal split in N parts has N checks numbered 1..N of N in `seq` order"
+                )
         elif any(c.equal_part is not None for c in self.checks):
             raise ValueError("`equal_part` is only for split_mode = equal")
         return self
@@ -356,9 +516,26 @@ class ShiftStatus(StrEnum):
     closed = "closed"
 
 
+class PinSession(Model):
+    """A person entered with their PIN on a device. The device writes one each time, also
+    with no network, and pushes it like any document: it is how the server can tell, when the
+    work arrives, that the person in `by` was really at that device. Append-only."""
+
+    id: UUID
+    staff_id: UUID
+    device_id: UUID
+    started_at: AwareDatetime = Field(description="When the PIN was typed, by the device's clock.")
+    proof: Proof = Field(
+        description="Made at the moment the PIN is typed "
+        "(`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor "
+        "anything it could make another proof with."
+    )
+    flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
+
+
 class DenominationCount(Model):
     denomination: PositiveCents = Field(description="50000 = a $500 bill.", examples=[50000])
-    count: int = Field(ge=0)
+    count: CountOrZero
 
 
 class ShiftClose(Model):
@@ -369,6 +546,75 @@ class ShiftClose(Model):
     expected_cash: Cents = Field(description="As the device computed it; the server recomputes.")
     difference: Cents = Field(description="counted_cash - expected_cash.")
     note: Note | None = None
+    recount_reason: Note | None = Field(
+        default=None,
+        description="Set on a recount: the person who closed the shift, or one who may "
+        "reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says "
+        "why. A recount is a later close of the same shift; when "
+        "it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by "
+        "another person than the one who made the standing recount holds the shift).",
+    )
+
+
+class ShiftOpening(Model):
+    """What opened a shift: the fields of `Shift` that are fixed at creation."""
+
+    device_id: UUID
+    opened_at: AwareDatetime
+    opened_by: UUID
+    opening_float: NonNegativeCents
+
+
+class ShiftReceived(Model):
+    """One opening or one close the server received for a shift (since v0.8, #293). Set by
+    the server: who pushed it and when, so a person can see both values when two devices
+    disagree. Exactly one of `opening` and `close`."""
+
+    device_id: UUID | None = Field(
+        description="The device whose push brought it. Null: received before v0.8, when the "
+        "server did not keep who pushed a close."
+    )
+    received_at: AwareDatetime = Field(description="The server's clock when it arrived.")
+    opening: ShiftOpening | None = None
+    close: ShiftClose | None = None
+
+    @model_validator(mode="after")
+    def _one_value(self) -> Self:
+        if (self.opening is None) == (self.close is None):
+            raise ValueError("a received value is an opening or a close, exactly one")
+        return self
+
+
+class ShiftResolution(Model):
+    """How a person cleared a shift's `sync_conflict` (contract 03 section 5.9, since v0.8):
+    the float and the count that stand. Set by the server."""
+
+    at: AwareDatetime = Field(description="The server's clock.")
+    by: UUID = Field(description="The person's account (user id), not a staff id.")
+    opening_float: NonNegativeCents
+    counted_cash: NonNegativeCents | None = Field(
+        description="Null: the shift was still open when it was cleared."
+    )
+    reason: Note | None = Field(
+        default=None,
+        description="Why, when the person entered an amount no device sent. Since v0.12 "
+        "(#368) a later clearance that keeps a value this reason justified, with no new "
+        "reason, keeps it.",
+    )
+    reason_by: UUID | None = Field(
+        default=None,
+        description="Since v0.13 (#417): the person's account (user id) who wrote `reason`, "
+        "kept with it when a later clearance keeps it; `by` is only the latest person. Null "
+        "exactly when `reason` is null.",
+    )
+
+
+SHIFT_RECEIVED_PER_DEVICE = 2
+"""`Shift.received` keeps at most this many openings, and this many closes, from one device: its
+first and its latest (the server's clock). A newer one replaces the latest, never the first nor
+another device's, so a device that sends many values cannot push out another's. The number of
+devices is bounded by the devices paired at the location. A replaced value still raised
+`sync_conflict` when it arrived; sent again, it is new again."""
 
 
 class Shift(Model):
@@ -385,6 +631,24 @@ class Shift(Model):
     close: ShiftClose | None = None
     updated_at: AwareDatetime
     flags: list[SyncFlag] = []
+    received: list[ShiftReceived] = Field(
+        default=[],
+        description="The openings and closes the server received for this shift: from each "
+        "device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings "
+        "first, then by instant. Set by the server; ignored on push.",
+    )
+    recount: ShiftReceived | None = Field(
+        default=None,
+        description="The standing recount (since v0.8.1): the last recount that stood without "
+        "a hold, in the order the server applied them, with the device that pushed it. It "
+        "counts while the shift is neither held nor resolved with a count; while held, a "
+        "person can pick it. Kept apart from `received`, so a later value from the same device "
+        "never pushes it out. Set by the server; ignored on push.",
+    )
+    resolution: ShiftResolution | None = Field(
+        default=None,
+        description="How a person cleared its `sync_conflict`. Set by the server; ignored on push.",
+    )
 
     @model_validator(mode="after")
     def _closed_has_close(self) -> Self:
@@ -418,7 +682,9 @@ class CashMovement(Model):
     created_at: AwareDatetime
     created_by: UUID
     authorized_by: UUID | None = None
+    authorization_proof: Proof | None = None
     device_id: UUID
+    flags: list[SyncFlag] = Field(default=[], description="Set by the server; ignored on push.")
 
     @model_validator(mode="after")
     def _shape_by_kind(self) -> Self:
@@ -437,11 +703,138 @@ class MethodTotal(Model):
     tips: NonNegativeCents
 
 
+class StrayPayment(Model):
+    """A live payment of one of the location's orders that names no shift of the location
+    (since v0.9, #292): another location's shift, or an id no shift has. Its money went into no
+    drawer of the location, so it is in no number of a shift report."""
+
+    order_id: UUID
+    folio: str
+    payment_id: UUID
+    method: PaymentMethod
+    amount: NonNegativeCents
+    tip: NonNegativeCents
+    shift_id: UUID = Field(description="The shift it names: another location's, or none.")
+
+
+class AfterCloseKind(StrEnum):
+    """What happened after a shift's close to what its report counts (since v0.10, #377)."""
+
+    closed = "closed"  # an order whose sale is the shift's first ended (closed) after the close
+    reopened = "reopened"  # an order whose sale is the shift's was reopened
+    cancelled = "cancelled"  # an order whose sale is the shift's was cancelled
+    voided = "voided"  # a line of such an order was voided after a station got it
+    refunded = "refunded"  # a payment in the shift's drawer was reversed: one taken by the close
+    # stays in its money; one taken after it is in none (neither it nor its refund was counted);
+    # since v0.23 (#410) also a payment into the shift taken after the close and reversed before
+    # its drawer, a shift opened after it, opened
+    paid = "paid"  # a payment into the shift, or for a sale of the shift, taken after the close;
+    # in the money of the shift whose drawer took it, `drawer_shift_id` (contract 03 section 5.5
+    # rule 3)
+
+
+class AfterClose(Model):
+    """One change after a shift's close (since v0.10, #377): the report says it instead of
+    changing silently. `amount` is the payment's (`refunded`, `paid`), the line's gross
+    (`voided`), else 0."""
+
+    kind: AfterCloseKind
+    at: AwareDatetime
+    order_id: UUID
+    folio: str
+    payment_id: UUID | None = None
+    line_id: UUID | None = None
+    amount: NonNegativeCents = 0
+    shift_id: UUID | None = Field(
+        default=None, description="`paid`: the shift the payment names. Else null."
+    )
+    drawer_shift_id: UUID | None = Field(
+        default=None,
+        description="`paid`: the shift whose money (`by_method`, tips, the expected cash) "
+        "holds the payment (contract 03 section 5.5 rule 3). For a payment that names a shift "
+        "and was taken after its close, the shift opened on that shift's register "
+        "(`Shift.device_id`) and open then; with none, the closed shift itself, whose "
+        "difference then changes by exactly this row. Null: in no shift's money (it names no "
+        "shift of the location). Else null.",
+    )
+
+
+class MovedSale(Model):
+    """A sale that changed shift after a shift's count (since v0.17, #383): something the server
+    received after it stored the shift's close (a payment from a tablet that was offline, a shift
+    it did not have yet, or an end from a tablet whose clock is behind) moved it, by the rules of
+    contract 03 section 5.5. A sale counts in one shift only; this row says where it went, or
+    where it came from. No money moves: its payments stay in the drawers that took them."""
+
+    order_id: UUID
+    folio: str
+    amount: NonNegativeCents = Field(
+        description="The sale: the order's `totals.total` when it is closed, else 0 (cancelled "
+        "or reopened)."
+    )
+    from_shift_id: UUID | None = Field(
+        description="The shift the sale counted in when the server stored this shift's close: "
+        "this shift, for a sale that left it. Null: it was in no shift's sale then (it ended "
+        "where no shift was open and a payment into this shift came later, or the server had "
+        "no end of it yet: an offline tablet's sale, ended by the close, pushed after it)."
+    )
+    to_shift_id: UUID | None = Field(
+        description="The shift it counts in now: this shift, for a sale that came in. Null: in "
+        "no shift's sale now."
+    )
+    other_cashier_id: UUID | None = Field(
+        default=None,
+        description="Who opened the other shift (`to_shift_id` for a sale that left, "
+        "`from_shift_id` for one that came in); `staff_names` has the name when the server "
+        "knows the person. Null: there is no other shift.",
+    )
+
+
+SHIFT_REPORT_LIST_MAX = 50
+"""Since v0.12 (#384): `ShiftReport.stray_payments`, `after_close` and `paid_into_closed` each
+list at most this many rows, still in the list's own order; the `*_omitted` count says how many
+more there are. Since v0.17 (#383) `moved_sales` too, the biggest `amount` first. A device
+sets every row's time and amount, so the rows kept are not the earliest. In `after_close` the
+rows that touch the cash the drawer counted come first (a refund of a cash payment in its
+money; a cancel, reopen or kitchen void of an order with such cash: a device can fake those
+only by adding that cash to the expected cash, which the difference shows); then the rest.
+Within each, the kinds take turns (the biggest `cancelled`, `reopened`, `voided`, `refunded`,
+`paid` and `closed` row, by the counted cash it touches, else its `amount`; then the second
+biggest of each, and so on); an order gives its counted cash only to its latest `cancelled`,
+`reopened` and `voided` row (v0.13, #418). In the other lists the biggest amounts (`amount`,
+plus `tip` for a stray). Ties go to the earliest. A tablet that keeps pushing payments into a
+closed shift, or into no shift of the location, grows the counts, not the answer nor the
+printed receipt. Every number of the report still counts every payment."""
+Omitted = Annotated[int, Field(strict=True, ge=0)]
+
+
 class ShiftReport(Model):
-    """What prints at the end of a shift, computed by the server from what was synced."""
+    """What prints at the end of a shift, computed by the server from what was synced.
+
+    Since v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)
+    counts in one shift only, the shift of its closing payment (contract 03 section 5.5, "Which
+    shift a sale counts in"), while the money (tips, `by_method`, the expected cash) is each
+    shift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference.
+    Since v0.10 (#377) the sale is decided when the order first ends and never moves; a
+    payment reversed after the shift's close stays in its money, and `after_close` lists every
+    change after the close. A payment taken after a shift's close is in the money of the
+    drawer that took it: the shift opened next on that register and open then, else the closed
+    shift itself (`AfterClose.drawer_shift_id`); the next shift lists it in
+    `paid_into_closed`. Since v0.21.1 (#472) the server's report counts an order merged into
+    another that a manager cleared with no line of its own left (they count in the other order,
+    or were voided) as no ticket and no sale, as the day's sales do; its payments stay in the
+    money (`by_method`, `tips`, the expected cash) and in `paid_not_in_sales`. A tablet's own
+    sum knows no clearance."""
 
     shift: Shift
+    location_name: Name = Field(description="The location of the shift, as printed.")
     cashier_name: str
+    staff_names: dict[UUID, Name] = Field(
+        description="The name of every staff id in this report: who opened and who closed "
+        "the shift, who recorded and who authorized each cash movement, and (since v0.17) "
+        "each `moved_sales` row's `other_cashier_id`. An id the server does not know is left "
+        "out."
+    )
     orders_closed: int
     orders_cancelled: int
     orders_reopened: int
@@ -454,9 +847,98 @@ class ShiftReport(Model):
     voids_amount: NonNegativeCents
     by_method: list[MethodTotal]
     cash_movements: list[CashMovement]
+    opening_float: NonNegativeCents = Field(
+        description="The float that stands (since v0.8): the resolution's, else the shift's. "
+        "While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has "
+        "every one a device sent."
+    )
     expected_cash: Cents = Field(
         description="opening float + cash payments (amount + tip) + cash in - cash out "
         "- withdrawals + corrections."
     )
-    counted_cash: NonNegativeCents | None = None
+    counted_cash: NonNegativeCents | None = Field(
+        default=None,
+        description="The count that stands (since v0.8): the resolution's; else, while held, "
+        "the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the "
+        "close's. Null: still open.",
+    )
     difference: Cents | None = None
+    paid_not_in_sales: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.9: live payments of this shift (`amount`, without tips) for "
+        "orders whose sale is not in `net_sales`: closed in another shift, still open, or "
+        "cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed "
+        "after the shift's close counts here and in the money as live, and so does one in "
+        "`paid_into_closed` (it is in this shift's drawer).",
+    )
+    sales_paid_elsewhere: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.9: live payments of other shifts (`amount`) for the orders in "
+        "`net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this "
+        "shift's own live payments taken after its close that the register's next shift "
+        "holds (`after_close`, `drawer_shift_id`).",
+    )
+    stray_payments: list[StrayPayment] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.9 (#292): live payments of this location's orders of the "
+        "shift's business date that name no shift of the location, by `created_at`. In no "
+        "number above; every report of the location's shifts of that date lists them. Since "
+        "v0.12 (#384) at most 50, the biggest (`amount` + `tip`), then the earliest; "
+        "`stray_payments_omitted` counts the rest.",
+    )
+    stray_payments_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.12 (#384): how many stray payments beyond the 50 listed are left "
+        "out of `stray_payments`. Like the listed ones, in no number. Since v0.26 (#416) "
+        "`GET /v1/shifts/{id}/stray-payments` lists every one, page by page, in the order "
+        "the 50 are kept, so its first page of 50 is this list.",
+    )
+    after_close: list[AfterClose] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.10 (#377): what changed after the shift's close, by `at`: the "
+        "first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; "
+        "a payment in the shift's drawer reversed (kept in the money above when it was taken "
+        "by the close, as counted); a payment taken after the close into the shift or for one "
+        "of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is "
+        "open. Since v0.12 (#384) at most 50: the rows that touch the counted cash first, "
+        "then the rest, the kinds taking turns in each (`SHIFT_REPORT_LIST_MAX`); "
+        "`after_close_omitted` counts the rest.",
+    )
+    after_close_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.12 (#384): how many changes beyond the 50 listed are left out of "
+        "`after_close`. Every number above still counts them.",
+    )
+    paid_into_closed: list[AfterClose] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.10 (review R2-M1 of #377): the payments in this shift's money "
+        "that name an earlier shift of its register and were taken after that shift's close, "
+        "while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their "
+        "cash went into this drawer, so they are in `by_method`, tips and the expected cash; "
+        "the closed shift's `after_close` lists each too. Since v0.12 (#384) at most 50, the "
+        "biggest `amount`, then the earliest; `paid_into_closed_omitted` counts the rest.",
+    )
+    paid_into_closed_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.12 (#384): how many such payments beyond the 50 listed are left "
+        "out of `paid_into_closed`. Every number above still counts them.",
+    )
+    moved_sales: list[MovedSale] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.17 (#383): of a closed shift, the sales that changed shift after "
+        "the server stored its close, by when the order first ended: one that counted here and "
+        "now counts in another shift (`to_shift_id`), and one that counted in another shift and "
+        "now counts here (`from_shift_id`). The numbers above count each sale where it is now; "
+        "no money moved. Empty while the shift is open, and in a tablet's own sum (it knows "
+        "nothing received after the count). At most 50, the biggest `amount`, then the "
+        "earliest; `moved_sales_omitted` counts the rest.",
+    )
+    moved_sales_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.17 (#383): how many moved sales beyond the 50 listed are left "
+        "out of `moved_sales`.",
+    )

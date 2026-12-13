@@ -3,7 +3,7 @@
 The point of all of it: real profit (sales - cost of goods - expenses - payroll), not gross
 margin. Every figure is computed in the database, in centavos; nothing here is typed by an LLM.
 
-v0 draft: Arturo owns this half of the contract.
+Draft: Arturo owns this half of the contract.
 """
 
 import datetime as dt

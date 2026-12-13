@@ -16,8 +16,8 @@ PR B turns the lines into price proposals).
 - IVA (002) is ignored. Itemized IEPS (003) is a warning: whether it is part of the cost is for the
   accountant to confirm.
 - Numbers must be written as the SAT writes them (digits and a decimal point): never guessed.
-- The buyer's RFC (Receptor) is required but not returned yet: checking it against the tenant
-  needs a contract field (PR B).
+- The buyer's RFC (Receptor) is required and returned as PurchaseIn.buyer_rfc: the loader checks
+  it against the tenant's and never stores or shows it.
 """
 
 from __future__ import annotations
@@ -30,8 +30,8 @@ from uuid import UUID
 from xml.etree.ElementTree import Element
 from zoneinfo import ZoneInfo
 
-from mermia_api.ingestion.errors import MalformedReport
-from mermia_api.ingestion.safe_text import clean, shown
+from mermia_api.ingestion.errors import MalformedReport, row_warning
+from mermia_api.ingestion.safe_text import MAX_TEXT, clean, shown
 from mermia_api.ingestion.xlsx import MAX_NUMBER
 from mermia_contracts.batch import (
     Grain,
@@ -58,7 +58,6 @@ SAT_UUID = re.compile(
 )
 PLAIN = re.compile(r"\d+(\.\d+)?")  # the SAT's own pattern: no sign, comma, exponent or space
 MAX_LINES = 500  # far above a real supplier invoice; bounds the work per file
-MAX_TEXT = 200  # supplier names and line descriptions; longer ones are cut
 # The SAT's RFC: 3 letters (company) or 4 (person), the date yymmdd, a 3-character homoclave.
 RFC = re.compile(r"[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}")
 PRICE = Decimal("0.000001")
@@ -227,16 +226,11 @@ def _supplier(root: Element) -> SupplierIn:
     )
 
 
-def _require_buyer(root: Element) -> None:
-    # PR B checks this RFC against the tenant's (needs PurchaseIn.buyer_rfc, a contract change).
-    _rfc(_child(root, "Receptor"), "Receptor")
+def _buyer_rfc(root: Element) -> str:
+    return _rfc(_child(root, "Receptor"), "Receptor")
 
 
 # --- the Conceptos -----------------------------------------------------------------------
-
-
-def _warning(code: str, message_es: str, n: int) -> IssueIn:
-    return IssueIn(severity=IssueSeverity.warning, code=code, message_es=message_es, row_ref=str(n))
 
 
 def _half_unit(amount: Decimal) -> Decimal:
@@ -257,7 +251,7 @@ def _line_issues(el: Element, which: str, n: int, is_outlier: bool) -> tuple[Iss
     issues: list[IssueIn] = []
     if is_outlier:
         issues.append(
-            _warning(
+            row_warning(
                 "cfdi.importe_mismatch",
                 f"En el {which}, Cantidad por ValorUnitario no coincide con Importe; tomo el "
                 "precio del Importe.",
@@ -267,7 +261,7 @@ def _line_issues(el: Element, which: str, n: int, is_outlier: bool) -> tuple[Iss
     traslados = el.iterfind(f"{CFDI}Impuestos/{CFDI}Traslados/{CFDI}Traslado")
     if any(t.get("Impuesto") == IEPS for t in traslados):
         issues.append(
-            _warning(
+            row_warning(
                 "cfdi.ieps_listed",
                 f"El {which} trae IEPS desglosado; por ahora no lo sumo al costo.",
                 n,
@@ -350,7 +344,7 @@ def parse(root: Element) -> NormalizedBatch:
     _check_kind(root)
     issued_at = _issued_at(root)
     supplier = _supplier(root)
-    _require_buyer(root)
+    buyer_rfc = _buyer_rfc(root)
     cfdi_uuid = _uuid(root)
     lines = _lines(root)
     subtotal = _decimal(root, "SubTotal", "del comprobante", 2)
@@ -363,6 +357,7 @@ def parse(root: Element) -> NormalizedBatch:
     total = _decimal(root, "Total", "del comprobante", 2)
     doc = PurchaseIn(
         supplier=supplier,
+        buyer_rfc=buyer_rfc,
         kind=PurchaseDocKind.cfdi,
         cfdi_uuid=cfdi_uuid,
         issued_at=issued_at,

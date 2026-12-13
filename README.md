@@ -9,10 +9,11 @@ stack and the conventions. `docs/kickoff/` is the research and plan of the earli
 
 ```
 apps/api/                 The one FastAPI service (uv workspace member)
-apps/mock-rpc/            Mock server for the 11 read RPCs, answered from the fixtures
+legacy/mock-rpc/           Mock server for the 11 read RPCs, answered from the fixtures
 supabase/                 Supabase CLI project: migrations (append-only), pgTAP tests
 packages/contracts/       Python package: generated DB row models and the NormalizedBatch contract
 packages/api-contracts/   Tamal API contract: models, OpenAPI file, money rules and their test cases
+packages/money/           The same money rules for the client (TypeScript), compared with the server's
 apps/mock-api/            Every endpoint of the Tamal contract, answered with the demo restaurant
 docs/tamal/               Tamal roadmap, architecture decisions, data model and API contract
 docs/kickoff/             Research, architecture (09) and the 4-week plan (08)
@@ -36,7 +37,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pytest
 uv run uvicorn mermia_api.main:app --reload   # local API at http://127.0.0.1:8000/health
-uv run uvicorn tamal_mock_api.app:app --port 8600   # Tamal mock API, docs at http://127.0.0.1:8600/docs
+TAMAL_ENV=development uv run uvicorn tamal_mock_api.app:app --port 8600   # Tamal mock API, docs at http://127.0.0.1:8600/docs
 ```
 
 Or run all checks at once: `.claude/skills/check/check.sh` (`/check` in Claude Code).
@@ -48,6 +49,11 @@ Layout (a `uv` workspace, see `docs/kickoff/09-architecture.md` §1):
 CI (`.github/workflows/ci.yml`) runs ruff, mypy and pytest on every PR, plus pgTAP once a `supabase/` project exists.
 
 ## Database
+
+Once per clone or worktree, run `scripts/setup_local_signing_key.sh`, then
+`supabase stop && supabase start`. It writes the ES256 key local Auth signs session tokens with,
+as hosted Supabase does (`supabase/signing_keys.json`, gitignored; `--force` replaces it), so a
+real login works against the local API. Without it `supabase start` fails.
 
 ```bash
 supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
@@ -96,8 +102,9 @@ uv run python -m mermia_contracts.tools.gen_db_models --check   # fail if it is 
 
 `mermia_contracts/db/models.py` is generated from the migrated database; never edit it. After
 any migration, run `supabase db reset` and regenerate. The exposure test through the Data API
-(`uv run pytest -m rest`) also needs `MERMIA_API_URL`, `MERMIA_JWT_SECRET` and `MERMIA_API_KEY`
-from `supabase status -o env`; they are local demo values.
+(`uv run pytest -m rest`) also needs `MERMIA_API_URL` and `MERMIA_API_KEY` from
+`supabase status -o env` (local demo values), and `MERMIA_SIGNING_KEYS_FILE`, the path of
+`supabase/signing_keys.json`: the tests sign their tokens with that local key.
 
 ## Units, conversion and rounding
 
@@ -121,3 +128,9 @@ membership with `all_locations = true`, means all. Ten tables are backend-only. 
 but does not make them trustworthy: see sections 7.5 and 7.6 of
 `docs/superpowers/specs/2026-10-18-mr-10-contracts-schema-design.md` for who may issue them and
 what production needs before real data is loaded.
+
+## Visibility
+
+This repository is **private** (decided 2026-12-02, TM-126). It holds customer interviews,
+pricing and business plans. It lives at `ta-mal/tamal` (moved there from `mermia-tech/tamal` in December 2026); the final
+name and domain are still to be chosen (TM-130).

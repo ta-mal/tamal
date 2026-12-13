@@ -7,7 +7,7 @@
   "grain": "item_daily",
   "totals": {"net_sales": 3188000, "units": "612.000000", "lines": 2},
   "menu_items": [
-    {"external_id": "P001", "name": "Taco al pastor", "category": "Tacos", "kind": "dish", "price_gross": 5000, "tax_rate": "0.1600"}
+    {"external_id": "P001", "name": "Taco al pastor", "category": "Tacos", "kind": "dish"}
   ],
   "item_sales": [
     {"item_external_id": "P001", "item_name": "Taco al pastor", "period_from": "2026-10-12", "period_to": "2026-10-12", "units": "500.000000", "gross": 2500000, "discount": 0, "net": 2500000},

@@ -11,6 +11,11 @@ Ticket: `$ARGUMENTS` (accept `MR-12`, `mr-12` or `12`; the number is the GitHub 
 
 Conventions live in `docs/process/ticket-guide.md`. Follow them.
 
+## 0. Claim, then catch up
+
+- Run `/pr claim` first: skip the ticket if another PR or assignee already has it.
+- Then run `/pr catch-up`: what the other founder's agents merged, the decision log's "Now" and "Open questions" for the topics this ticket touches, overlapping open PRs. Use anything that changes the plan in step 5.
+
 ## 1. Read the ticket
 
 - Fetch the issue and its comments. Use the GitHub MCP tools (`issue_read`) when available, otherwise `gh issue view <n> --comments`.

@@ -1,23 +1,25 @@
 """Exposure through PostgREST and GraphQL against the local Supabase stack (spec 7.2.5).
 
-Needs MERMIA_DB_URL (to insert and remove fixtures) and MERMIA_API_URL, MERMIA_JWT_SECRET and
-MERMIA_API_KEY (the local values printed by `supabase status -o env`). Local stack only: the
-JWT secret is a published demo value. Nothing here touches a remote database.
+Needs MERMIA_DB_URL (to insert and remove fixtures), MERMIA_API_URL and MERMIA_API_KEY (the local
+values printed by `supabase status -o env`) and MERMIA_SIGNING_KEYS_FILE (the local ES256 key file
+from scripts/setup_local_signing_key.sh, which the stack signs session tokens with; TM-451). Local
+stack only: the key is a throwaway test key. Nothing here touches a remote database.
 """
 
-import base64
-import hashlib
-import hmac
 import json
 import os
+import secrets
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
+from functools import cache
 from typing import Any
 
+import jwt
 import psycopg
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
 
 pytestmark = [pytest.mark.rest, pytest.mark.db]
 
@@ -32,7 +34,7 @@ SECRET_CONFIG = "secret-config-do-not-leak"
 X_TABLES = [
     "app_user", "channel_identity", "consent_log", "membership", "raw_file",
     "report_run", "external_ref", "conversation", "llm_usage", "message_log",
-    "dish_cost_backfill",
+    "dish_cost_backfill", "device_pairing_code", "sync_counter", "sync_change",
 ]  # fmt: skip
 
 
@@ -43,20 +45,31 @@ def env(name: str) -> str:
     return value
 
 
-def b64(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+@cache
+def local_key() -> tuple[Any, str]:
+    """The stack's ES256 private key and its `kid`, from the file `signing_keys_path` names."""
+    path = env("MERMIA_SIGNING_KEYS_FILE")
+    with open(path, encoding="utf-8") as file:
+        jwk = json.load(file)[0]
+    if jwk.get("alg") != "ES256":
+        pytest.fail(f"{path} does not hold an ES256 key first")
+    return jwt.PyJWK(jwk).key, jwk["kid"]
 
 
-def mint(claims: dict[str, Any], secret: str | None = None) -> str:
-    secret = secret or env("MERMIA_JWT_SECRET")
-    head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    body = b64(json.dumps({"exp": int(time.time()) + 300, **claims}).encode())
-    sig = hmac.new(secret.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest()
-    return f"{head}.{body}.{b64(sig)}"
+def mint(claims: dict[str, Any], key: Any = None, algorithm: str = "ES256") -> str:
+    """A token as Supabase Auth signs it; `key` or `algorithm` make a forgery (`none`: unsigned)."""
+    local, kid = local_key()
+    payload = {"exp": int(time.time()) + 300, **claims}
+    signing = local if key is None and algorithm == "ES256" else key
+    return jwt.encode(payload, signing, algorithm=algorithm, headers={"kid": kid})
 
 
-def token(tenant: str = TA, locations: list[str] | str | None = "all") -> str:
+def token(
+    tenant: str = TA, locations: list[str] | str | None = "all", app_role: str | None = "owner"
+) -> str:
     claims: dict[str, Any] = {"role": "authenticated", "tenant_id": tenant}
+    if app_role is not None:
+        claims["app_role"] = app_role
     if locations != "absent":
         claims["location_ids"] = None if locations == "all" else locations
     return mint(claims)
@@ -178,10 +191,32 @@ def fixtures() -> Iterator[None]:
 
 
 def test_forged_and_expired_tokens_are_rejected(fixtures: None) -> None:
-    forged = mint({"role": "authenticated", "tenant_id": TA, "location_ids": None}, "x" * 40)
-    assert call("location?select=name", forged)[0] == 401
-    expired = mint({"role": "authenticated", "tenant_id": TA, "location_ids": None, "exp": 1})
-    assert call("location?select=name", expired)[0] == 401
+    claims = {"role": "authenticated", "tenant_id": TA, "location_ids": None}
+    # positive control: the stack accepts a token signed with its own ES256 key
+    assert call("location?select=name", mint(claims))[0] == 200
+    other_key = ec.generate_private_key(ec.SECP256R1())  # same kid, another key
+    assert call("location?select=name", mint(claims, other_key))[0] == 401
+    assert call("location?select=name", mint(claims, "x" * 40, "HS256"))[0] == 401
+    assert call("location?select=name", mint(claims, None, "none"))[0] == 401
+    assert call("location?select=name", mint({**claims, "exp": 1}))[0] == 401
+
+
+def test_a_real_login_is_signed_with_the_local_es256_key(fixtures: None) -> None:
+    # TM-451: Auth itself signs with the key file, not only PostgREST trusting it.
+    email = f"tm451-{secrets.token_hex(6)}@example.com"
+    login = {"email": email, "password": secrets.token_urlsafe(24)}
+    anon = env("MERMIA_API_KEY")
+    try:
+        assert call("signup", anon, "POST", login, base="/auth/v1/")[0] == 200
+        status, body = call("token?grant_type=password", anon, "POST", login, base="/auth/v1/")
+        assert status == 200, body[:200]
+        session = json.loads(body)["access_token"]
+        header = jwt.get_unverified_header(session)
+        assert (header["alg"], header["kid"]) == ("ES256", local_key()[1])
+        assert call("location?select=name", session)[0] == 200
+    finally:
+        with psycopg.connect(env("MERMIA_DB_URL"), autocommit=True) as conn:
+            conn.execute("delete from auth.users where email = %s", (email,))
 
 
 @pytest.mark.parametrize("table", X_TABLES)
@@ -264,6 +299,17 @@ def test_import_issue_follows_its_batch_directly_and_embedded(fixtures: None) ->
         "centro_issue",
         "polanco_issue",
     ]
+
+
+def test_pos_roles_read_no_imports_over_rest(fixtures: None) -> None:
+    # TM-265 security review: main's tables check the role's permission (reports.read here), so a
+    # cashier, waiter or kitchen token reads none of the owner's import batches or their issues.
+    status, body = call("import_batch?select=slice_key", token())
+    assert status == 200 and len(json.loads(body)) == 2
+    for role in ("cashier", "waiter", "kitchen", None):
+        for path in ("import_batch?select=slice_key", "import_issue?select=code"):
+            status, body = call(path, token(app_role=role))
+            assert status == 200 and json.loads(body) == [], (role, path, body[:200])
 
 
 def test_other_tenants_see_nothing(fixtures: None) -> None:

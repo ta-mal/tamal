@@ -1,0 +1,122 @@
+"""PINs on a shared device: the sums of `tamal_contracts.pin`, and what they do and do not
+protect (docs/tamal/03-api-contract.md section 5.7)."""
+
+import datetime as dt
+import hashlib
+import hmac
+import json
+from typing import Any
+from uuid import UUID
+
+import pytest
+from build_vectors import PIN_TARGET, build_pin
+
+from tamal_contracts import pin
+from tamal_contracts.identity import PinVerifier
+
+SALT, KEY, OTHER_KEY = bytes(range(16)), bytes(range(32)), bytes(range(1, 33))
+STAFF, DEVICE, SESSION, LINE = (UUID(int=n) for n in (1, 2, 3, 4))
+T0 = dt.datetime(2026, 12, 1, 14, 0, tzinfo=dt.timezone(dt.timedelta(hours=-6)))
+VECTORS: list[dict[str, Any]] = json.loads(PIN_TARGET.read_text(encoding="utf-8"))["cases"]
+
+
+def test_the_pin_vectors_file_is_current() -> None:
+    assert PIN_TARGET.read_text(encoding="utf-8") == build_pin(), "run tests/build_vectors.py"
+
+
+@pytest.mark.parametrize("case", VECTORS, ids=[c["pin"] for c in VECTORS])
+def test_every_pin_vector_is_what_the_sums_give(case: dict[str, Any]) -> None:
+    """Written with hashlib and hmac alone, the way a client would write them."""
+    salt, device_key = pin.unb64(case["salt_b64"]), pin.unb64(case["verifier_key_b64"])
+    key = hashlib.pbkdf2_hmac("sha256", case["pin"].encode(), salt, case["iterations"], 32)
+    assert pin.b64(key) == case["pin_key_b64"]
+    verifier = hmac.new(device_key, b"tamal/pin-verifier/v1" + key, hashlib.sha256).digest()
+    assert pin.b64(verifier) == case["verifier"]["hash_b64"]
+    assert case["verifier"]["digits"] == len(case["pin"])
+    proofs = hmac.new(device_key, b"tamal/pin-proof/v1" + key, hashlib.sha256).digest()
+    assert pin.b64(proofs) == case["proof_key_b64"]
+    for what in ("session", "authorization"):
+        message = case[what]["message"].encode("ascii")
+        made = hmac.new(proofs, message, hashlib.sha256).digest()
+        assert pin.b64(made) == case[what]["proof"]
+    session = case["session"]
+    assert session["message"].split("\n") == [
+        "tamal/pin-session/v1",
+        session["id"],
+        session["staff_id"],
+        session["device_id"],
+        str(session["started_at_ms"]),
+    ]
+    # and the device's own check of the typed PIN agrees
+    checked = pin.check_pin(PinVerifier.model_validate(case["verifier"]), device_key, case["pin"])
+    assert checked == proofs
+
+
+def test_a_device_checks_a_pin_with_no_network() -> None:
+    verifier = pin.make_verifier("4821", SALT, 100_000, KEY)
+    assert pin.check_pin(verifier, KEY, "4821") is not None
+    assert pin.check_pin(verifier, KEY, "4822") is None
+    assert pin.check_pin(verifier, KEY, "48210") is None  # not even tried: another length
+    with pytest.raises(ValueError):
+        pin.pin_key("12a4", SALT, 100_000)
+    for rounds in (99_999, 5_000_001):
+        with pytest.raises(ValueError):
+            pin.pin_key("1234", SALT, rounds)
+
+
+def test_a_verifier_without_its_devices_key_tests_no_guess() -> None:
+    """What a copy of a device's database gives: the salt, the rounds and the hash. Without
+    the verifier key, which is not in the database, the right PIN looks like any wrong one."""
+    verifier = pin.make_verifier("4821", SALT, 100_000, KEY)
+    assert pin.check_pin(verifier, OTHER_KEY, "4821") is None
+    # every device gets its own verifier for the same person and the same PIN
+    assert pin.make_verifier("4821", SALT, 100_000, OTHER_KEY).hash_b64 != verifier.hash_b64
+    # and the hash on the disk is not the key that makes proofs
+    key = pin.pin_key("4821", SALT, 100_000)
+    assert pin.verifier_hash(KEY, key) != pin.proof_key(KEY, key)
+
+
+def test_a_proof_is_for_one_message() -> None:
+    proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))
+    message = pin.session_message(SESSION, STAFF, DEVICE, T0)
+    proof = pin.prove(proofs, message)
+    assert pin.verify(proofs, message, proof)
+    later = pin.session_message(SESSION, STAFF, DEVICE, T0 + dt.timedelta(milliseconds=1))
+    for other in (
+        later,
+        pin.session_message(SESSION, DEVICE, DEVICE, T0),
+        pin.session_message(SESSION, STAFF, STAFF, T0),
+        pin.authorization_message(STAFF, DEVICE, "void", LINE, T0),
+    ):
+        assert not pin.verify(proofs, other, proof)
+    wrong_pin = pin.proof_key(KEY, pin.pin_key("4822", SALT, 100_000))
+    other_device = pin.proof_key(OTHER_KEY, pin.pin_key("4821", SALT, 100_000))
+    assert not pin.verify(wrong_pin, message, proof)
+    assert not pin.verify(other_device, message, proof)
+    for junk in (None, "", "not base64", "AAAA"):
+        assert not pin.verify(proofs, message, junk)
+
+
+def test_an_instant_is_the_same_number_however_it_is_written() -> None:
+    utc = T0.astimezone(dt.UTC)
+    assert pin.instant_ms(T0) == pin.instant_ms(utc) == 1796155200000
+    # rounded down to the millisecond: a clock with microseconds signs the same message
+    assert pin.instant_ms(T0 + dt.timedelta(microseconds=999)) == pin.instant_ms(T0)
+    assert pin.instant_ms(T0 + dt.timedelta(microseconds=1000)) == pin.instant_ms(T0) + 1
+    assert pin.session_message(SESSION, STAFF, DEVICE, T0) == pin.session_message(
+        SESSION, STAFF, DEVICE, utc
+    )
+
+
+def test_an_authorization_names_what_it_allowed() -> None:
+    one = pin.authorization_message(STAFF, DEVICE, "void", LINE, T0)
+    assert one.decode("ascii").split("\n") == [
+        "tamal/pin-authorization/v1",
+        str(STAFF),
+        str(DEVICE),
+        "void",
+        str(LINE),
+        str(pin.instant_ms(T0)),
+    ]
+    assert one != pin.authorization_message(STAFF, DEVICE, "reversal", LINE, T0)
+    assert one != pin.authorization_message(STAFF, DEVICE, "void", SESSION, T0)

@@ -1,13 +1,14 @@
 """Who is using the app, where, and on which device."""
 
 import datetime as dt
+from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, field_validator, model_validator
 
-from tamal_contracts.common import Code, Model, Name, Pct, Rate
+from tamal_contracts.common import NOT_BLANK, Code, Model, Name, Pct, Rate
 from tamal_contracts.permissions import Permission, Role
 
 Pin = Annotated[str, Field(pattern=r"^[0-9]{4,6}$", description="4 to 6 digits. Write-only.")]
@@ -22,8 +23,28 @@ class LocationRef(Model):
 class ReceiptHeader(Model):
     """What is printed at the top and bottom of a receipt."""
 
+    trade_name: str | None = Field(
+        default=None,
+        max_length=120,
+        description="The name people know the place by ('nombre comercial'): the first line "
+        "of a receipt. None: the location's name is printed.",
+    )
     legal_name: str | None = None
     rfc: str | None = None
+    tax_regime: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{3}$",
+        description="The tax regime: its code in the SAT's catalog (c_RegimenFiscal), the "
+        "same one an invoice carries.",
+        examples=["601", "612", "626"],
+    )
+    place_of_issue: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{5}$",
+        description="The postal code the sale is issued from ('lugar de expedición'), as an "
+        "invoice needs it.",
+        examples=["44100"],
+    )
     address: str | None = None
     phone: str | None = None
     footer: str | None = None
@@ -68,7 +89,7 @@ class ReasonOption(Model):
     """One entry of a pick list (void reasons, waste reasons, ...)."""
 
     code: Code
-    label_es: str
+    label_es: Name
 
 
 class TenantSettings(Model):
@@ -86,8 +107,18 @@ class TenantSettings(Model):
     version: int
 
 
+IVA_RATES = (Decimal("0.16"), Decimal("0.08"))
+"""The only default rates a restaurant may save: IVA 16 %, or 8 % in the border zone (v0.28)."""
+
+
+MAX_TIPS = 10
+MAX_REASONS = 50
+
+
 class TenantSettingsUpdate(Model):
-    default_tax_rate: Rate | None = None
+    default_tax_rate: Rate | None = Field(
+        default=None, description="IVA 16 % ('0.16') or the border zone's 8 % ('0.08') only."
+    )
     target_food_cost_pct: Pct | None = None
     card_fee_pct: Pct | None = None
     tip_presets_pct: list[Pct] | None = None
@@ -96,7 +127,39 @@ class TenantSettingsUpdate(Model):
     discount_reasons: list[ReasonOption] | None = None
     cash_movement_reasons: list[ReasonOption] | None = None
     waste_reasons: list[ReasonOption] | None = None
-    version: int | None = None
+    version: int | None = Field(
+        default=None, description="Send it to get a 409 instead of overwriting."
+    )
+
+    @field_validator("tip_presets_pct")
+    @classmethod
+    def _tips(cls, tips: list[Decimal] | None) -> list[Decimal] | None:
+        if tips is not None and (len(tips) > MAX_TIPS or any(not 0 <= t <= 100 for t in tips)):
+            raise ValueError(f"at most {MAX_TIPS} tips, each from 0 to 100")
+        return tips
+
+    @field_validator("target_food_cost_pct", "card_fee_pct", "variance_tolerance_pct")
+    @classmethod
+    def _percent(cls, pct: Decimal | None) -> Decimal | None:
+        if pct is not None and not 0 <= pct <= 100:
+            raise ValueError("a percentage from 0 to 100")
+        return pct
+
+    @field_validator("void_reasons", "discount_reasons", "cash_movement_reasons", "waste_reasons")
+    @classmethod
+    def _reasons(cls, reasons: list[ReasonOption] | None) -> list[ReasonOption] | None:
+        if reasons is not None and (
+            len(reasons) > MAX_REASONS or len({r.code for r in reasons}) != len(reasons)
+        ):
+            raise ValueError(f"at most {MAX_REASONS} reasons, each with its own code")
+        return reasons
+
+    @field_validator("default_tax_rate")
+    @classmethod
+    def _iva_only(cls, rate: Decimal | None) -> Decimal | None:
+        if rate is not None and rate not in IVA_RATES:
+            raise ValueError("default_tax_rate must be 0.16 or 0.08")
+        return rate
 
 
 class UserRef(Model):
@@ -110,17 +173,33 @@ class TenantRef(Model):
     name: Name
 
 
+class SessionKind(StrEnum):
+    account = "account"  # a person's own login
+    pin = "pin"  # a PIN typed on a paired device
+
+
 class Me(Model):
     """The answer to 'who am I and what may I see'. The app builds its navigation from this."""
 
-    user: UserRef
+    session: SessionKind = SessionKind.account
+    user: UserRef = Field(
+        description="For a PIN session: the staff member (their staff id and first name)."
+    )
     tenant: TenantRef
     role: Role
-    permissions: list[Permission]
+    permissions: list[Permission] = Field(
+        description="What this session may call. A PIN session has its role's permissions "
+        "less the ones that need an account (`PIN_SESSION_EXCLUDED_PERMISSIONS`; since v0.30 "
+        "`costing.read` too, so no dish cost or margin) and, since v0.29, less the back-office "
+        "writes it does not make (`PIN_SESSION_HELD_WRITES`): it reads."
+    )
     all_locations: bool
     locations: list[LocationRef]
     staff_id: UUID | None = Field(
         default=None, description="Set when this login is also a POS person."
+    )
+    device_id: UUID | None = Field(
+        default=None, description="For a PIN session: the device it was opened on."
     )
 
 
@@ -156,13 +235,27 @@ class PinSet(Model):
     pin: Pin
 
 
-class PinVerifier(Model):
-    """Lets a paired device check a PIN with no network. The PIN itself never leaves the server."""
+_BASE64 = r"^[A-Za-z0-9+/]+={0,2}$"
 
-    algo: Literal["pbkdf2-sha256"] = "pbkdf2-sha256"
-    iterations: int = Field(ge=100_000)
-    salt_b64: str
-    hash_b64: str
+
+class PinVerifier(Model):
+    """Lets one paired device check a PIN with no network. Made for that device: it needs the
+    verifier key the device got when it was paired (`PairResponse.verifier_key_b64`), so a
+    copy of the device's database alone tests no guess. `tamal_contracts.pin` has the sums.
+    The PIN itself never leaves the server."""
+
+    algo: Literal["pbkdf2-sha256+device-key"] = "pbkdf2-sha256+device-key"
+    digits: int = Field(ge=4, le=6, description="How many digits the PIN has.")
+    iterations: int = Field(
+        ge=100_000, le=5_000_000, description="PBKDF2 rounds. Outside these bounds: refuse it."
+    )
+    salt_b64: str = Field(min_length=24, pattern=_BASE64, description="16 bytes or more.")
+    hash_b64: str = Field(
+        min_length=44,
+        max_length=44,
+        pattern=_BASE64,
+        description="HMAC-SHA-256(verifier key, 'tamal/pin-verifier/v1' + PBKDF2(PIN)): 32 bytes.",
+    )
 
 
 class PosStaff(Model):
@@ -191,7 +284,9 @@ class Device(Model):
     platform: DevicePlatform
     app_version: str
     folio_prefix: str = Field(
-        description="Short code unique in the location; starts every folio this device issues.",
+        pattern=r"^[A-Z0-9]{1,6}$",
+        description="1 to 6 capitals or digits, unique in the location and never reused; "
+        "starts every folio this device issues.",
         examples=["A"],
     )
     paired_at: AwareDatetime
@@ -200,26 +295,158 @@ class Device(Model):
     revoked_at: AwareDatetime | None = None
 
 
+PAIRING_CODE_PREFIX = "tamal_pair_"
+PAIRING_QR_PREFIX = "https://tamal.app/p#"
+"""The QR is this plus the token: no server address (the app keeps its own) and no location
+(the server knows it from the token). After `#`, a phone's camera never sends it anywhere."""
+
+# TODO: #319 a register with no camera cannot scan the QR (QR only for now).
+PairingToken = Annotated[
+    str,
+    Field(
+        pattern=rf"^{PAIRING_CODE_PREFIX}[A-Za-z0-9_-]{{43}}$",
+        description="One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url "
+        "characters. Drawn as a QR on the manager's phone and scanned by the new device; "
+        "nobody reads or types it.",
+        examples=[PAIRING_CODE_PREFIX + "Xq3J0vR8m2bYc7TzK1pWd9sLf4HgN6aEoUiVyB5rCkw"],
+    ),
+]
+
+
+RETRY_SECRET_PATTERN = r"^[A-Za-z0-9_-]{43}$"
+RetrySecret = Annotated[
+    str,
+    Field(
+        pattern=RETRY_SECRET_PATTERN,
+        description="32 random bytes as 43 base64url characters, made by the device for this "
+        "code and kept until an answer arrives. Every repeat of the request carries the same "
+        "one: the server keeps its SHA-256 when the code is spent, and pairs the same "
+        "`device_id` again only with the same secret. Never logged; never shown.",
+        examples=["Rk2vQ8xT1mWc9bYz3LpN7dHs5aJf0eUiKoG4tE6yX_w"],
+    ),
+]
+APP_VERSION_MAX = 64
+AppVersion = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=APP_VERSION_MAX,
+        pattern=NOT_BLANK,
+        description="The app's version: not blank, at most 64 characters.",
+        examples=["1.4.2"],
+    ),
+]
+DeviceName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=120,
+        pattern=NOT_BLANK,
+        description="Not blank, at most 120 characters.",
+    ),
+]
+
+
+class DeviceUpdate(Model):
+    """`PATCH /v1/devices/{id}` (v0.25.0, #325, proposed): the only thing a manager changes about
+    a device is its name; the name is cosmetic, so the last write wins."""
+
+    name: DeviceName = Field(description="The device's new name ('Barra').", examples=["Barra"])
+
+
 class PairingCodeCreate(Model):
     location_id: UUID
+    device_name: DeviceName = Field(
+        description="The new device's name, chosen on the manager's phone ('Caja 2').",
+        examples=["Caja 2"],
+    )
 
 
 class PairingCode(Model):
-    code: str = Field(pattern=r"^[0-9]{6}$")
+    """A pairing QR: good for 5 minutes and for one device."""
+
+    code: PairingToken
+    qr_text: str = Field(
+        description="The exact text to draw as the QR: `https://tamal.app/p#` + `code`. The "
+        "server makes it, so a client never builds it.",
+        examples=[
+            PAIRING_QR_PREFIX + PAIRING_CODE_PREFIX + "Xq3J0vR8m2bYc7TzK1pWd9sLf4HgN6aEoUiVyB5rCkw"
+        ],
+    )
     location_id: UUID
+    expires_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _qr_is_the_code(self) -> Self:
+        if self.qr_text != PAIRING_QR_PREFIX + self.code:
+            raise ValueError("qr_text must be https://tamal.app/p# followed by the code")
+        return self
+
+
+class PairingCodeLookup(Model):
+    code: PairingToken
+
+
+class PairingCodeInfo(Model):
+    """What a pairing code is for, so the device can show it before the code is spent."""
+
+    tenant: TenantRef
+    location: LocationRef
     expires_at: AwareDatetime
 
 
 class PairRequest(Model):
-    code: str = Field(pattern=r"^[0-9]{6}$")
-    device_id: UUID = Field(description="Generated once by the device and kept forever.")
-    name: Name
+    code: PairingToken
+    device_id: UUID = Field(
+        description="Generated once by the device and kept forever. The same code from the "
+        "same `device_id` with the same `retry_secret` pairs again until the code expires, "
+        "so a lost answer does not spend the code. A `device_id` already paired (to another "
+        "location or restaurant, or still paired here) gets `409 device_id_taken`: the "
+        "device makes a new id and tries again with the same code."
+    )
+    name: Name | None = Field(
+        default=None,
+        description="Ignored since v0.5: the device's name comes from the code "
+        "(`PairingCodeCreate.device_name`).",
+    )
     platform: DevicePlatform
-    app_version: str
+    app_version: AppVersion
+    retry_secret: RetrySecret
 
 
 class PairResponse(Model):
     device: Device
+    tenant: TenantRef
+    location: LocationRef
     device_token: str = Field(
-        description="Bearer token for /v1/pos/*. Shown once; store it safely."
+        description="Bearer token for /v1/pos/*. It does not expire: it stops working when "
+        "the device is un-paired or paired again. Keep it in the device's protected store."
     )
+    verifier_key_b64: str = Field(
+        min_length=44,
+        max_length=44,
+        pattern=_BASE64,
+        description="32 random bytes, for this device only. PIN verifiers and PIN proofs "
+        "need it. Keep it in the protected store beside the token: never in the database, a "
+        "preference, a log or a backup.",
+    )
+
+
+class Health(Model):
+    """The answer of the one operation that needs no token: the server is there."""
+
+    status: Literal["ok"] = "ok"
+    api_version: str
+    min_app_version: str
+    server_time: AwareDatetime
+
+
+class StaffSession(Model):
+    """What the server gives for a PIN session it verified: a short-lived token for the
+    operations outside `/v1/pos/*` that this person may call."""
+
+    session_id: UUID
+    staff_id: UUID
+    token: str = Field(description="Bearer token, used where `userAuth` is asked for.")
+    expires_at: AwareDatetime
+    permissions: list[Permission]

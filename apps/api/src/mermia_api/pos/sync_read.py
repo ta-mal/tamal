@@ -1,0 +1,387 @@
+"""TM-161: what `GET /v1/pos/snapshot` and `GET /v1/pos/sync/pull` read from the database.
+
+docs/tamal/03-api-contract.md section 5.5; the SQL side is
+`supabase/migrations/20261204090000_pos_sync_read.sql` and (TM-287)
+`supabase/migrations/20261204200000_pos_sync_converge.sql`.
+
+- `read_snapshot_scope`: which catalog rows and which documents a device at a location holds,
+  and the cursor where that stands.
+- `read_pull_page`: what changed after a cursor, each thing once at its last change, oldest
+  first, at most `limit` things; catalog rows that left the location come back as deleted ids
+  (tombstones). The cursor answered is the number of the last thing sent, never "now".
+
+Both read in one read-only `repeatable read` transaction, so the head, the rows and the cursor are
+one moment: a change that commits meanwhile waits for the next pull instead of being skipped.
+
+Before that, both record the day (TM-287): `app.record_sync_day` records, in a short transaction
+of its own, the menu items whose price or recipe a passed day changed at the location. Only the
+first read of a location's day writes and takes the location's lock (it may wait for a push that
+holds it); later ones read one row. The read then runs only if the day recorded is still the day
+it reads with (else, a day turned in between, it records again), so whatever a device reads on
+one day, every item the following days change is recorded above that read's head.
+
+Give them a connection with no transaction open, as a role that may run the `app.pos_sync_*`
+and `app.record_sync_day` functions (service_role). The device token decides `tenant_id` and
+`location_id`; never take them from the request.
+
+This module answers ids. `read_snapshot` and `read_pull` hand them to a `build` that turns them
+into documents (`documents.Reader`) inside the same transaction; the routes are in
+`mermia_api.v1.pos_sync`, which takes tenant and location only from the device token (the SQL
+runs as service_role, so that is the only isolation) and maps `SyncDayBusy` to 503 with
+Retry-After and P0002 (a location not in the tenant) to 404.
+"""
+
+import hashlib
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from typing import Any, Final, Literal
+from uuid import UUID
+
+import psycopg
+import psycopg.errors
+from psycopg.pq import TransactionStatus
+
+from mermia_api.pos.drawer_sql import REACH, in_reach, may_take
+
+CatalogEntity = Literal[
+    "menu_category", "menu_item", "modifier_group", "area", "table", "station", "staff"
+]
+SnapshotPart = Literal[
+    "open_orders", "open_shifts", "shift_orders", "cash_movements", "payment_shifts"
+]
+
+CATALOG_ENTITIES: Final[tuple[CatalogEntity, ...]] = (
+    "menu_category",
+    "menu_item",
+    "modifier_group",
+    "area",
+    "table",
+    "station",
+    "staff",
+)
+SNAPSHOT_PARTS: Final[tuple[SnapshotPart, ...]] = (
+    "open_orders",
+    "open_shifts",
+    "shift_orders",
+    "cash_movements",
+    "payment_shifts",
+)
+
+# `payment_shifts` (contract v0.10, #380): the location's shifts that are not open and that a
+# payment of the snapshot's orders names (`tamal_pos_core.payment_shifts`), and since v0.14
+# (#408) the closed shift that is the drawer of a payment taken after its shift's close: the
+# same register, a business date from the named shift's to `NEXT_DRAWER_DAYS` open days after
+# (the location's `closed_weekdays`, since v0.19, #410: `drawer_sql.in_reach`), open when
+# the payment was taken, the latest opened then the lowest id, else (since v0.23, ERMO's #410
+# answer) the first opened after it, then the lowest id (`tamal_pos_core.drawer_of`,
+# `drawer_sql.may_take`). A
+# later-opened shift that has since closed is in no other part of the snapshot, and without it a
+# tablet would pick an earlier-opened open shift. Read after `app.pos_snapshot_documents`, in the
+# same repeatable read transaction, so no migration replaces that function; `pos_payment
+# (tenant_id, order_id)` is indexed.
+_PAYMENT_SHIFTS = f"""
+select z.id from public.pos_shift z
+where z.tenant_id = %(tenant)s and z.location_id = %(location)s and z.status <> 'open'
+  and z.id in (
+    select y.shift_id from public.pos_payment y
+    where y.tenant_id = %(tenant)s and y.order_id = any(%(orders)s)
+    union
+    select (select d.id from public.pos_shift d
+            where d.tenant_id = n.tenant_id and d.location_id = n.location_id
+              and d.device_id = n.device_id
+              and d.business_date between n.business_date and n.business_date + {REACH}
+              and {in_reach("n.business_date", "d.business_date", "l.closed_weekdays")}
+              and {may_take("d", "y.created_at_device")}
+            order by d.opened_at <= y.created_at_device desc,
+                     case when d.opened_at <= y.created_at_device then d.opened_at end desc,
+                     d.opened_at, d.id
+            limit 1)
+    from public.pos_payment y
+    join public.pos_shift n on n.tenant_id = y.tenant_id and n.id = y.shift_id
+    join public.location l on l.tenant_id = n.tenant_id and l.id = n.location_id
+    where y.tenant_id = %(tenant)s and y.order_id = any(%(orders)s)
+      and n.location_id = %(location)s and n.closed_at is not null
+      and y.created_at_device > n.closed_at)
+order by z.id"""
+# Also in `shift_orders` (contract v0.10, review R2-M1 of #377): the location's orders that are
+# no longer open with a payment into a closed shift of an open shift's register (`device_id`),
+# taken after that one's close (while the open one was, or since v0.23 before it opened, #410):
+# its cash may be in the open shift's drawer (`tamal_pos_core.drawer_of` decides; a shift
+# between them may take it instead, and `_PAYMENT_SHIFTS` then names that one), so a tablet's
+# expected cash is the server's. The
+# closed shift's business date is at most two open days before the open one's, the bound
+# `drawer_of` keeps (`NEXT_DRAWER_DAYS`, #385; open days by the location's `closed_weekdays`
+# since v0.19, #410: `drawer_sql.in_reach`; `test_drawer_bound.py` pins it). Read before
+# `_PAYMENT_SHIFTS`, which then names the closed shift. Indexed: `pos_shift (tenant_id,
+# location_id) where open`, `pos_shift (tenant_id, location_id, business_date)`, `pos_payment
+# (tenant_id, shift_id)`.
+_DRAWER_ORDERS = f"""
+select distinct y.order_id
+from public.pos_shift s
+join public.location l on l.tenant_id = s.tenant_id and l.id = s.location_id
+join public.pos_shift z on z.tenant_id = s.tenant_id and z.location_id = s.location_id
+  and z.device_id = s.device_id and z.id <> s.id and z.closed_at is not null
+  and z.business_date between s.business_date - {REACH} and s.business_date
+  and {in_reach("z.business_date", "s.business_date", "l.closed_weekdays")}
+join public.pos_payment y on y.tenant_id = z.tenant_id and y.shift_id = z.id
+  and y.created_at_device > z.closed_at
+join public.pos_order o on o.tenant_id = y.tenant_id and o.id = y.order_id
+  and o.location_id = s.location_id and o.status <> 'open'
+where s.tenant_id = %(tenant)s and s.location_id = %(location)s and s.status = 'open'
+order by y.order_id"""
+MAX_PULL_LIMIT: Final = 500  # the contract's `limit` (le=500)
+_MAX_SEQ: Final = 9_223_372_036_854_775_807  # a bigint
+LOCK_TIMEOUT: Final = "5s"  # the record step waits this long for the lock
+STATEMENT_TIMEOUT: Final = "60s"  # and runs at most this long
+RECORD_ROLE: Final = "service_role"
+_DAY_TRIES: Final = 3  # a day turns between recording it and reading at most once in practice
+
+_CURSOR_VERSION: Final = "c1"
+_CURSOR = re.compile(r"c1\.(0|[1-9][0-9]{0,18})\.([0-9a-f]{8})", re.ASCII)
+
+Conn = psycopg.Connection[Any]
+
+
+class SyncDayBusy(Exception):
+    """Recording the location's day did not finish in time (another run holds its lock), or the
+    day kept turning. Retryable: the route answers 503 with Retry-After."""
+
+
+def _location_tag(location_id: UUID) -> str:
+    return hashlib.sha256(location_id.bytes).hexdigest()[:8]
+
+
+def encode_cursor(location_id: UUID, seq: int) -> str:
+    """The opaque cursor for place `seq` of a location's sequence."""
+    if not 0 <= seq <= _MAX_SEQ:
+        raise ValueError(f"{seq} is not a place in a sync sequence")
+    return f"{_CURSOR_VERSION}.{seq}.{_location_tag(location_id)}"
+
+
+def decode_cursor(location_id: UUID, cursor: str) -> int | None:
+    """The place a cursor holds, or None when this server did not give it for this location."""
+    match = _CURSOR.fullmatch(cursor)
+    if match is None or match.group(2) != _location_tag(location_id):
+        return None
+    seq = int(match.group(1))
+    return seq if seq <= _MAX_SEQ else None
+
+
+def cursor_position(seq: int | None, *, floor: int, head: int) -> int | None:
+    """Where a pull starts, or None for `reset_required`: an unreadable cursor, one above the
+    head (never given out here), or one below the floor (change rows it needs were dropped)."""
+    if seq is None or seq > head or seq < floor:
+        return None
+    return seq
+
+
+@dataclass(frozen=True)
+class SnapshotScope:
+    """What a snapshot carries, as ids. `catalog` and `documents` have every key, maybe empty."""
+
+    cursor: str
+    head: int
+    catalog: dict[CatalogEntity, list[UUID]]
+    documents: dict[SnapshotPart, list[UUID]]
+
+
+@dataclass(frozen=True)
+class PullScope:
+    """One page of a pull, as ids, in the order of their last change.
+
+    `reset_required`: the cursor cannot be trusted; the device pushes its outbox and takes a
+    snapshot. Then nothing else is set and `cursor` is the one it sent, so a device that ignores
+    the flag can never skip changes with it.
+    """
+
+    cursor: str
+    has_more: bool
+    reset_required: bool = False
+    upserts: dict[CatalogEntity, list[UUID]] = field(default_factory=dict)
+    deleted: dict[CatalogEntity, list[UUID]] = field(default_factory=dict)
+    location_changed: bool = False
+    settings_changed: bool = False
+    orders: list[UUID] = field(default_factory=list)
+    shifts: list[UUID] = field(default_factory=list)
+    cash_movements: list[UUID] = field(default_factory=list)
+
+
+def _require_idle(conn: Conn) -> None:
+    if conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
+        raise ValueError("needs a connection that is not autocommit and has no transaction open")
+
+
+def _one(conn: Conn, sql: str, args: tuple[object, ...]) -> Any:
+    row = conn.execute(sql, args).fetchone()
+    assert row is not None
+    return row[0]
+
+
+def _on_a_recorded_day[T](
+    conn: Conn, tenant_id: UUID, location_id: UUID, read: Callable[[], T]
+) -> T:
+    """Records the location's day, then runs `read` in a read-only `repeatable read` transaction
+    whose first statement checks that the day recorded is the day it reads with."""
+    _require_idle(conn)
+    # Each first read of a day may wait for the location's lock, up to LOCK_TIMEOUT, holding a
+    # connection: the route limits how often one tablet reads (`v1.pos_limits`, TM-330).
+    for _ in range(_DAY_TRIES):
+        _record_day(conn, tenant_id, location_id)
+        with conn.transaction():
+            conn.execute("set transaction isolation level repeatable read, read only")
+            conn.execute(f"set local role {RECORD_ROLE}")  # a read never runs as a superuser
+            if _one(
+                conn,
+                "select app.sync_dated_through(%s, %s) is not distinct from app.business_today(%s)",
+                (tenant_id, location_id, location_id),
+            ):
+                return read()
+    raise SyncDayBusy(f"the day of location {location_id} kept changing while it was read")
+
+
+def _record_day(conn: Conn, tenant_id: UUID, location_id: UUID) -> None:
+    """`app.record_sync_day` in a short transaction of its own: at read committed whatever the
+    connection's default (the lock's re-check under repeatable read would fail with 40001), as
+    service_role (a write on a GET path never runs as a superuser), with lock and statement
+    timeouts as `costing/nightly.py`. A timeout raises SyncDayBusy: answer "try again later"."""
+    try:
+        with conn.transaction():
+            conn.execute("set transaction isolation level read committed")
+            conn.execute(f"set local role {RECORD_ROLE}")
+            conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+            conn.execute(f"set local lock_timeout = '{LOCK_TIMEOUT}'")
+            conn.execute("select app.record_sync_day(%s, %s)", (tenant_id, location_id))
+    except (psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled) as error:
+        raise SyncDayBusy(f"the day of location {location_id} is being recorded: retry") from error
+
+
+def read_snapshot_scope(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
+    """Everything a device at the location holds, and the cursor of that moment."""
+    return read_snapshot(conn, tenant_id, location_id, lambda scope: scope)
+
+
+def read_snapshot[T](
+    conn: Conn, tenant_id: UUID, location_id: UUID, build: Callable[[SnapshotScope], T]
+) -> T:
+    """`build` turns the scope into the answer (`documents.Reader`) in the same transaction, so
+    the documents are those of the cursor's moment."""
+    return _on_a_recorded_day(
+        conn, tenant_id, location_id, lambda: build(_snapshot(conn, tenant_id, location_id))
+    )
+
+
+def _snapshot(conn: Conn, tenant_id: UUID, location_id: UUID) -> SnapshotScope:
+    """The snapshot's read, inside the transaction of `_on_a_recorded_day`."""
+    head: int = _one(conn, "select app.sync_head(%s, %s)", (tenant_id, location_id))
+    catalog: dict[CatalogEntity, list[UUID]] = {e: [] for e in CATALOG_ENTITIES}
+    for entity, entity_id in conn.execute(
+        "select entity_type, entity_id from app.pos_sync_members(%s, %s) "
+        "order by entity_type, entity_id",
+        (tenant_id, location_id),
+    ):
+        catalog[entity].append(entity_id)
+    documents: dict[SnapshotPart, list[UUID]] = {p: [] for p in SNAPSHOT_PARTS}
+    for part, entity_id in conn.execute(
+        "select part, entity_id from app.pos_snapshot_documents(%s, %s) order by part, entity_id",
+        (tenant_id, location_id),
+    ):
+        documents[part].append(entity_id)
+    params: dict[str, object] = {"tenant": tenant_id, "location": location_id}
+    drawer = [row[0] for row in conn.execute(_DRAWER_ORDERS, params)]
+    documents["shift_orders"] = sorted({*documents["shift_orders"], *drawer})
+    held = documents["open_orders"] + documents["shift_orders"]
+    params["orders"] = held
+    documents["payment_shifts"] = [row[0] for row in conn.execute(_PAYMENT_SHIFTS, params)]
+    # The documents of these ids: `documents.Reader`, through `read_snapshot`'s `build`.
+    return SnapshotScope(
+        cursor=encode_cursor(location_id, head), head=head, catalog=catalog, documents=documents
+    )
+
+
+def read_pull_page(
+    conn: Conn, tenant_id: UUID, location_id: UUID, cursor: str, limit: int
+) -> PullScope:
+    """What changed at the location after `cursor`, at most `limit` things."""
+    return read_pull(conn, tenant_id, location_id, cursor, limit, lambda scope: scope)
+
+
+def read_pull[T](
+    conn: Conn,
+    tenant_id: UUID,
+    location_id: UUID,
+    cursor: str,
+    limit: int,
+    build: Callable[[PullScope], T],
+) -> T:
+    """`build` turns the page into the answer in the same transaction, as `read_snapshot`."""
+    if not 1 <= limit <= MAX_PULL_LIMIT:
+        raise ValueError(f"limit is 1 to {MAX_PULL_LIMIT}, not {limit}")
+    return _on_a_recorded_day(
+        conn,
+        tenant_id,
+        location_id,
+        lambda: build(_pull(conn, tenant_id, location_id, cursor, limit)),
+    )
+
+
+def _pull(conn: Conn, tenant_id: UUID, location_id: UUID, cursor: str, limit: int) -> PullScope:
+    """The pull's read, inside the transaction of `_on_a_recorded_day`."""
+    head, floor = conn.execute(
+        "select app.sync_head(%s, %s), app.sync_floor(%s, %s)",
+        (tenant_id, location_id, tenant_id, location_id),
+    ).fetchone() or (0, 0)
+    after = cursor_position(decode_cursor(location_id, cursor), floor=floor, head=head)
+    if after is None:
+        return PullScope(cursor=cursor, has_more=False, reset_required=True)
+    rows = conn.execute(
+        "select seq, entity_type, entity_id, present from app.pos_sync_page(%s, %s, %s, %s, %s)",
+        (tenant_id, location_id, after, head, limit + 1),
+    ).fetchall()
+    page = rows[:limit]
+    return _scope(location_id, after, page, has_more=len(rows) > limit)
+
+
+def _scope(
+    location_id: UUID,
+    after: int,
+    page: Iterable[tuple[int, str, UUID, bool]],
+    *,
+    has_more: bool,
+) -> PullScope:
+    upserts: dict[CatalogEntity, list[UUID]] = {e: [] for e in CATALOG_ENTITIES}
+    deleted: dict[CatalogEntity, list[UUID]] = {e: [] for e in CATALOG_ENTITIES}
+    orders: list[UUID] = []
+    shifts: list[UUID] = []
+    cash_movements: list[UUID] = []
+    location_changed = settings_changed = False
+    last = after
+    for seq, entity, entity_id, present in page:
+        last = seq
+        if entity == "order":
+            orders.append(entity_id)
+        elif entity == "shift":
+            shifts.append(entity_id)
+        elif entity == "cash_movement":
+            cash_movements.append(entity_id)
+        elif entity == "location":
+            location_changed = True
+        elif entity == "settings":
+            settings_changed = True
+        elif entity in CATALOG_ENTITIES:
+            # Note: a menu item tied to one location is sent as deleted (id only) to the tenant's
+            # other locations; a harmless id-only leak within a tenant.
+            (upserts if present else deleted)[entity].append(entity_id)
+        else:  # the database refuses any other kind; a new one must be handled here first
+            raise ValueError(f"unknown sync entity {entity!r}")
+    return PullScope(
+        cursor=encode_cursor(location_id, last),
+        has_more=has_more,
+        upserts=upserts,
+        deleted=deleted,
+        location_changed=location_changed,
+        settings_changed=settings_changed,
+        orders=orders,
+        shifts=shifts,
+        cash_movements=cash_movements,
+    )

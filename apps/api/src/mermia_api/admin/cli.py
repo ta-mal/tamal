@@ -1,12 +1,19 @@
-"""CLI for concierge onboarding (MR-30):
+"""CLI for concierge onboarding (MR-30, TM-152):
 
     uv run python -m mermia_api.admin <spec.yaml> --operator <handle> [--dry-run]
 
+One command creates a restaurant: the tenant with its full settings (`tenant.tax_zone` sets the
+IVA), its locations, its users and their sources, and invites each owner and manager (they need an
+`email`; `phone` is optional) to Supabase Auth. Rerun with the same spec: nothing is created,
+changed or invited again.
+
 Connects with MERMIA_DB_URL (or --db-url): the postgres connection, never a client key. One
-transaction; --dry-run applies everything and rolls it back. --operator (who runs it) goes into
-every audit row's request_id. Prints the database as host:port/dbname (never the password) and
-phone numbers masked. Exit codes: 0 done, 1 refused (nothing saved), 2 bad arguments or an
-invalid spec. Supabase Auth users (Phase 2 dashboard) are not created here.
+transaction; --dry-run applies everything and rolls it back, and invites nobody. --operator (who
+runs it) goes into every audit row's request_id. Invitations need TAMAL_SUPABASE_URL and
+TAMAL_SUPABASE_SERVICE_ROLE_KEY (names only; the key is never printed). A failed invitation rolls
+everything back (exit 1). Prints the database as host:port/dbname (never the password) and phone
+numbers masked, never an email. Exit codes: 0 done, 1 refused (nothing saved), 2 bad arguments or
+an invalid spec.
 """
 
 from __future__ import annotations
@@ -21,6 +28,7 @@ import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from pydantic import ValidationError
 
+from mermia_api.admin.invite import InviteError, Inviter, SupabaseInviter
 from mermia_api.admin.onboard import OnboardingError, Summary, check_operator, onboard
 from mermia_api.admin.spec import OnboardingSpec, load_spec
 
@@ -81,12 +89,15 @@ def operator(value: str) -> str:
         raise argparse.ArgumentTypeError(str(e)) from None
 
 
-def run(args: argparse.Namespace, spec: OnboardingSpec) -> Summary:
+def run(args: argparse.Namespace, spec: OnboardingSpec, inviter: Inviter | None) -> Summary:
     with psycopg.connect(args.db_url) as conn, conn.transaction(force_rollback=args.dry_run):
-        return onboard(conn, spec, operator=args.operator)
+        return onboard(
+            conn, spec, operator=args.operator, inviter=None if args.dry_run else inviter
+        )
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, inviter: Inviter | None = None) -> int:
+    """`inviter` is for tests (a fake Auth); the real one is made from the environment."""
     args = parse_args(argv)
     try:
         spec = load_spec(args.spec)
@@ -100,9 +111,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("set MERMIA_DB_URL or pass --db-url", file=sys.stderr)
         return EXIT_USAGE
     try:
-        summary = run(args, spec)
+        summary = run(args, spec, inviter or SupabaseInviter())
     except OnboardingError as e:
         print(f"refused, nothing saved: {e}", file=sys.stderr)
+        return EXIT_REFUSED
+    except InviteError as e:  # the database is rolled back, but invitations already sent stay
+        print(f"invitation failed, database changes rolled back: {e}", file=sys.stderr)
         return EXIT_REFUSED
     except psycopg.Error as e:
         reason = e.diag.message_primary or (str(e).splitlines() or [type(e).__name__])[0]

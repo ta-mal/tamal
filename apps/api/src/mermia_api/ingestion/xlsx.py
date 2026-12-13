@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import re
 import unicodedata
+import zipfile
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -12,10 +13,17 @@ from openpyxl import load_workbook
 from openpyxl.workbook.workbook import Workbook
 
 from mermia_api.ingestion.errors import MalformedReport, UnreadableFile
+from mermia_api.ingestion.safe_text import MAX_TEXT, clean, shown
 
 Row = tuple[Any, ...]
 
 MAX_BYTES = 10 * 1024 * 1024  # an SR report for one location and period is far smaller
+# openpyxl loads sharedStrings.xml whole: a small zip can unpack to gigabytes. Bound the sum
+# its members declare (a member never yields more bytes than it declares).
+MAX_UNZIPPED_BYTES = 100 * 1024 * 1024
+# read_only mode pads every row to the width the sheet declares in <dimension>, which a file
+# can set to 16,384 columns. No report has more than a few dozen.
+MAX_COLS = 64
 MAX_NUMBER = Decimal(10) ** 12  # fits Quantity (12 integer digits) and Cents (bigint) alike
 # A comma in a text number is read only as a thousands separator in a full grouping (1,250.5).
 # Anything else ("0,075", "1,5") may be a decimal comma: refused, never guessed (x1000 off).
@@ -40,6 +48,20 @@ def open_workbook(data: bytes) -> Workbook:
             "OLE2 container (.xls or encrypted .xlsx)",
         )
     try:
+        unzipped = sum(i.file_size for i in zipfile.ZipFile(io.BytesIO(data)).infolist())
+    except zipfile.BadZipFile as e:
+        raise UnreadableFile(
+            "No pude abrir el archivo. Envíamelo en Excel (.xlsx): el reporte de Soft Restaurant "
+            "o la plantilla de recetas.",
+            f"BadZipFile: {e}",
+        ) from e
+    if unzipped > MAX_UNZIPPED_BYTES:
+        raise UnreadableFile(
+            "El archivo es demasiado grande para un reporte diario. Envíame el reporte de un "
+            "solo periodo.",
+            f"{unzipped} bytes unzipped > {MAX_UNZIPPED_BYTES}",
+        )
+    try:
         return load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as e:  # zip, XML or openpyxl errors: a file we cannot read
         raise UnreadableFile(
@@ -50,7 +72,9 @@ def open_workbook(data: bytes) -> Workbook:
 
 
 def rows(wb: Workbook, sheet: str, max_row: int | None = None) -> list[Row]:
-    return [tuple(r) for r in wb[sheet].iter_rows(max_row=max_row, values_only=True)]
+    return [
+        tuple(r) for r in wb[sheet].iter_rows(max_row=max_row, max_col=MAX_COLS, values_only=True)
+    ]
 
 
 def norm(value: Any) -> str:
@@ -63,11 +87,10 @@ def norm(value: Any) -> str:
 
 
 def text(value: Any) -> str | None:
-    """A text cell as given, trimmed; None when blank."""
+    """A text cell, cleaned (no control or bidi characters) and capped; None when blank."""
     if value is None:
         return None
-    s = str(value).strip()
-    return s or None
+    return clean(str(value), MAX_TEXT) or None
 
 
 def _without_thousands(s: str, where: str) -> str:
@@ -77,14 +100,14 @@ def _without_thousands(s: str, where: str) -> str:
         return s.replace(",", "")
     if any(c in s for c in "$()"):
         raise MalformedReport(
-            f"El valor «{s}» en {where} tiene signo de pesos o paréntesis. Envíame el archivo "
-            "con números sin formato (por ejemplo 1250.50 o -1250).",
-            f"currency sign or parentheses in a number at {where}: {s!r}",
+            f"El valor «{shown(s)}» en {where} tiene signo de pesos o paréntesis. Envíame el "
+            "archivo con números sin formato (por ejemplo 1250.50 o -1250).",
+            f"currency sign or parentheses in a number at {where}: {shown(s)!r}",
         )
     raise MalformedReport(
-        f"El valor «{s}» en {where} tiene una coma que no es separador de miles; no sé si es "
-        "decimal. Envíame el archivo con punto decimal (por ejemplo 0.075).",
-        f"ambiguous comma in a number at {where}: {s!r}",
+        f"El valor «{shown(s)}» en {where} tiene una coma que no es separador de miles; no sé si "
+        "es decimal. Envíame el archivo con punto decimal (por ejemplo 0.075).",
+        f"ambiguous comma in a number at {where}: {shown(s)!r}",
     )
 
 
@@ -104,13 +127,13 @@ def number(value: Any, where: str) -> Decimal:
             d = Decimal(_without_thousands(str(value).strip(), where))
     except InvalidOperation as e:
         raise MalformedReport(
-            f"El valor «{value}» en {where} no es un número.",
-            f"not a number at {where}: {value!r}",
+            f"El valor «{shown(str(value))}» en {where} no es un número.",
+            f"not a number at {where}: {shown(str(value))!r}",
         ) from e
     if not d.is_finite() or abs(d) >= MAX_NUMBER:
         raise MalformedReport(
-            f"El valor «{value}» en {where} no es un número válido.",
-            f"non-finite or out-of-range number at {where}: {value!r}",
+            f"El valor «{shown(str(value))}» en {where} no es un número válido.",
+            f"non-finite or out-of-range number at {where}: {shown(str(value))!r}",
         )
     return d
 
@@ -120,7 +143,7 @@ def centavos(value: Any, where: str) -> int:
     cents = number(value, where) * 100
     if cents != cents.to_integral_value():
         raise MalformedReport(
-            f"El importe {value} en {where} tiene más de dos decimales.",
-            f"amount with more than 2 decimals at {where}: {value!r}",
+            f"El importe {shown(str(value))} en {where} tiene más de dos decimales.",
+            f"amount with more than 2 decimals at {where}: {shown(str(value))!r}",
         )
     return int(cents)

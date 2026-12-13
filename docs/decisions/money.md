@@ -1,0 +1,71 @@
+# Money
+
+Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_contracts/money.py`, `packages/api-contracts/vectors/totals.json`, `packages/money`.
+
+## Now
+
+Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
+
+- 2026-12-07: on main: the totals engine on the server and in the client with shared test cases, compared on random orders (#278).
+- 2026-12-07: TM-291 (on main with #332, 2026-12-08): the sales facts of a POS order take their amounts from the totals engine; the value of a voided line is computed with the same functions (entry below).
+- 2026-12-07: TM-291 round 2 (same branch): provisional plausibility bounds hold implausible POS orders out of the sales facts; a paid ticket whose payments do not add up to its total keeps its sale and is listed for a look (entries below). Follow-up: a line price is not checked against the menu price (#310).
+- 2026-12-08: TM-377 (branch `TM-377-shift-report-edges`, contract v0.10): a closed shift keeps the money its cashier counted: a payment reversed after its close stays in its `by_method`, tips and expected cash (so its difference does not change) and is listed in `ShiftReport.after_close`; no refund is taken out of any drawer yet, because a reversal names no shift. Round 2 of the review (M2): a payment taken after the close is in none of the closed shift's money (it was not in the drawer that was counted) and is listed in `after_close`; the code now matches the contract text, which the sources support (money counts where it is taken). Round 3 (R2-M1): such a payment's cash went into the register's drawer, so it is money of the shift opened next on that register and open then (`tamal_pos_core.drawer_of`), else still of the closed shift, whose difference then changes by exactly the listed row; listed in the closed shift's `after_close` (`drawer_shift_id`) and the next shift's `paid_into_closed`. The day's expected cash over its shifts is the floats, all live cash into the location's shifts and the movements, in centavos. Proposed: `pos-sync.md`, "A closed shift's report is what its cashier counted".
+- 2026-12-08: TM-358 (on main with #381, contract v0.9): an order paid in two shifts counts its sale once, in the shift of its closing payment, and each drawer keeps its own payments' cash and tips; no amount is split or rounded per shift. Proposed: `pos-sync.md`, "A sale counts in the shift of its closing payment".
+- 2026-12-07: TM-291 round 3 (same branch): a payment reversed after the close leaves the order `sync_conflict`, so its facts are held until the money is settled or a manager clears it (`pos-sync.md`, "Flagged changes hold the sales facts at their last clean version"); after a clearance the entry "A payment reversed after the close keeps the sale and asks for a look" applies.
+
+## Open questions
+
+### 2026-12-07 · Confirm the plausibility bounds on POS sales facts
+
+- The bounds in the entry "Plausibility bounds on POS sales facts" are the agent's, provisional: a line's quantity at most 9999, a unit price at most 100,000.00 pesos, a line and a ticket at most 1,000,000.00 pesos, and a location-day's POS sales at most 10,000,000.00 pesos. An order past one is stored but its facts are held (gap `out_of_bounds`). Options: confirm them, or give other values (each is one line in `app.pos_sales_bounds`). Decides: ERMO. Discussed: TM-291 (#291), `handoffs/issue291-security.md` F4.
+- Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
+
+## Decisions
+
+### 2026-12-07 · Plausibility bounds on POS sales facts
+
+- Status: proposed (provisional: the values are the agent's, for ERMO to confirm or change)
+- Recorded by: PR #332 (branch `TM-291-closed-orders-to-sales`), author campolloram (Guillermo's agent); security review FIX FIRST (F4), fixed in round 2 on the same branch
+- Why: the contract lets a device send a unit price up to 2^53 - 1 centavos and a quantity up to 10^12, and the totals engine caps an order only at 2^53 - 1. One such order makes a location's day, week and month sales and margins absurd. The bounds are well above what the target customers sell (independent restaurants and small chains: a day's sales are tens to hundreds of thousands of pesos) and well below anything that strains the readers.
+- What it means: the projection holds an order's facts (gap `out_of_bounds`, order stored, no facts written) when a line's qty is above 9999 (the contract's `MAX_COUNT`, its limit for counts), a unit price is above 10^7 centavos (100,000.00 pesos: above any bottle or dish), a line's gross is above 10^8 (1,000,000.00 pesos), the ticket's total, tip or any payment is above 10^8 (one ticket of 1,000,000.00, an event at most), or the location-day's paid POS tickets would pass 10^9 (10,000,000.00 pesos). Each bound is inclusive and read as numeric, so no value a device sends overflows the check. Changing a value is one line in `app.pos_sales_bounds`; a held order is written by a re-project once the bound allows it. Separately, every row the readers sum is bounded at 10^10 centavos (`data-model.md`, "Sales readers never overflow int8").
+- Links: `supabase/migrations/20261208200000_pos_sales_facts.sql` (`app.pos_sales_bounds`), `apps/api/tests/pos/test_sales_facts_bounds_db.py`, `packages/api-contracts/src/tamal_contracts/common.py` (`MAX_CENTS`, `MAX_COUNT`), issues #291, #310.
+
+### 2026-12-07 · A payment reversed after the close keeps the sale and asks for a look
+
+- Status: superseded by [pos-sync.md, 2026-12-07 · Flagged changes hold the sales facts at their last clean version](pos-sync.md#2026-12-07--flagged-changes-hold-the-sales-facts-at-their-last-clean-version) (until a manager clears the hold; this entry then describes the facts)
+- Recorded by: PR #332 (branch `TM-291-closed-orders-to-sales`), author campolloram (Guillermo's agent); skeptic review (finding 5), fixed in round 2 on the same branch
+- Why: the contract lets a payment of a closed order be reversed without a reopen (flagged `sync_conflict`: closed with something due). The ticket then counted in the day's sales at its full total with no payment behind it, and nothing said so. The items were served and their cost spent, so the sale and the item mix stay; the money did not stay, so the payments must not show it.
+- What it means: a closed order is a `paid` ticket at the engine's total; its payments are the live ones only, and the ticket's `tip` is the live payments' tip. When the payments do not add up to the total (a reversal after the close, or a check paid twice), the order gets the gap `payments_differ` and the reconcile lists it; paying the rest (or reversing the extra) clears it. Whether such an order should count at all until a manager looks was settled by `pos-sync.md`, entry "Flagged changes hold the sales facts at their last clean version" (it is held until cleared).
+- Links: `supabase/migrations/20261208200000_pos_sales_facts.sql` (`app.pos_sales_project`), `apps/api/tests/pos/test_sales_facts_bounds_db.py`, issue #291.
+
+### 2026-12-07 · A voided POS line is worth its gross less its own discount in the sales facts
+
+- Status: active
+- Recorded by: PR #332 (branch `TM-291-closed-orders-to-sales`), author campolloram (Guillermo's agent); reviewed by skeptic and security agents in TM-291 rounds 1 to 5 and the final review (SHIP, `handoffs/issue291-final-review.md`); no review by Arturo (p0sin) yet
+- Why: the totals engine gives a voided line `net` 0 (money rule 11), but cancellation reports value what was voided, as SR's voided lines carry it. A voided line no longer has a share of the order discount, since that share is spread over the lines that count.
+- What it means: in `sale_line`, a voided POS line has `net` = its gross (`money.line_gross`) less its own discount (`money.discount_amount`), and `tax` = `money.tax_included(net, tax_rate)`: centavos, rounded once, by the engine's own functions and never recomputed in SQL. A paid ticket's amounts are the engine's order totals as they are. Readers never count a void line as a sale.
+- Links: `apps/api/src/mermia_api/pos/sales_facts.py`, `apps/api/tests/pos/test_sales_facts.py`, issue #291.
+
+### 2026-12-02 · Integer centavos, prices include IVA, one totals engine
+
+- Status: active
+- Decided by: both (T8 accepted in #119)
+- Why: owners said their current POS does not close to the centavo with tips and split checks. Tamal must be boringly exact.
+- What it means: money is an integer number of centavos everywhere, within plus or minus 2^53 - 1; no floats. Menu prices include IVA. One written algorithm for totals, implemented on the server and in the client with shared test cases. A split check always adds up to the order: leftover centavos go to the first checks.
+- Links: `docs/tamal/01-architecture.md` T8, `docs/tamal/03-api-contract.md` section 4, PR #278 (commit 040b378), `PRODUCT.md` ("Product Principles" 4).
+
+### 2026-12-02 · Quantities, unit prices, percentages and rates are decimal strings
+
+- Status: active
+- Decided by: both (contract v0.4)
+- Why: no client ever rounds them through a float.
+- What it means: `"1.5"`, `"34.1"` (percent points), `"0.16"` (a rate). A JSON number is refused, also a whole one. Unit prices are pesos per unit without IVA. Whole numbers of a POS document that are not money (modifier counts, check `seq`) stop at 9,999.
+- Links: `docs/tamal/03-api-contract.md` section 1 rules 3 and 9, `CLAUDE.md` ("Tamal wire rules").
+
+### 2026-11-30 · MermIA money conventions still apply to the database
+
+- Status: active
+- Decided by: both (carried from MermIA; `CLAUDE.md` "Conventions")
+- Why: the schema and costing engine are reused.
+- What it means: bigint centavos in the database; unit prices numeric pesos; `*_pct` in percent points (34.1 means 34.1 %); no floats; round once at the end. The LLM never computes money (see `ai-llm.md`).
+- Links: `CLAUDE.md` ("Conventions", "Agent rules"), `docs/tamal/00-roadmap.md` ("Reused from MermIA").

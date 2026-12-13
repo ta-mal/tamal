@@ -6,10 +6,13 @@ on:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A push to main has its own group (its sha), so a quick third push never replaces the waiting
+  # run of the second, whose commits would then never be clash-checked (#484).
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   # Cancel superseded PR runs only; every commit on main gets a full result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# TODO: #627 add `permissions: contents: read` (no job here writes to the repo).
 jobs:
   python:
     name: Python (ruff, mypy, pytest)
@@ -53,6 +56,20 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # For the Vitest step: packages/api-client tests its client against the mock API, and
+      # packages/money compares its amounts with the Python money rules (same environment).
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install the mock API
+        run: uv sync --locked --package tamal-mock-api
+
+      # TM-123: fails when packages/api-client/src/generated/ is out of date with the OpenAPI
+      # file. Fix: `pnpm generate:api`, then commit the result.
+      - name: Generated API client is current
+        run: pnpm generate:api --check && git diff --exit-code -- packages/api-client/src/generated
+
       - name: ESLint
         run: pnpm lint
 
@@ -65,50 +82,102 @@ jobs:
       - name: Vitest
         run: pnpm test
 
-      - name: Build the web app
-        run: pnpm --filter @tamal/app build
+  # TM-141: the tablet app in a browser against the mock API (pairing, PIN, un-pairing).
+  # Chromium and Firefox only; the config starts the mock and the app's dev server.
+  app-e2e:
+    name: App (Playwright, Chromium and Firefox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install the mock API
+        run: uv sync --locked --package tamal-mock-api
+
+      - name: Install the browsers
+        run: pnpm --filter @tamal/app exec playwright install --with-deps chromium firefox
+
+      - name: Browser tests
+        run: pnpm --filter @tamal/app test:e2e
+
+  # TM-agent-sync: a PR must not add a migration that sorts before main's newest, nor change the
+  # contract without raising API_VERSION above main's. Only reads git, no secrets. The script is
+  # the one on the PR's merge commit, so a PR that edits it is judged in review, not by the check.
+  # It compares with main as it is when CI runs: two PRs that clash with each other can both be
+  # green, so `/pr merge` re-runs it on current main, and a push to main is checked against the
+  # commit before it.
+  branch-clash:
+    name: Branch clash (migrations, contract version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: No migration or contract version clash with the base branch
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        # A push to main is judged as a whole against the tip before the push (`--before`, see
+        # push_base in the script): a migration added by any commit of a multi-commit push counts.
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            python3 scripts/check_branch_clash.py --base "origin/${BASE_REF}"
+          else
+            python3 scripts/check_branch_clash.py --before "$BEFORE"
+          fi
 
   db:
-    name: Database (pgTAP)
+    name: Database (pgTAP, db and REST contract tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Find Supabase project
-        id: find
-        run: |
-          # Same rule as .claude/skills/check/check.sh: run once pgTAP tests exist.
-          test_file=$(find . \( -path ./node_modules -o -path ./.venv \) -prune -o -path '*/supabase/tests/*.sql' -print -quit)
-          if [ -z "$test_file" ]; then
-            echo "No supabase/tests yet (added in MR-14); skipping pgTAP."
-            echo "workdir=" >> "$GITHUB_OUTPUT"
-          else
-            echo "workdir=${test_file%%/supabase/*}" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: supabase/setup-cli@v1
-        if: steps.find.outputs.workdir != ''
         with:
           version: 2.121.0  # pinned: "latest" needs a GitHub API call that can be rate-limited
 
-      - name: Start database
-        if: steps.find.outputs.workdir != ''
-        run: supabase db start --workdir "${{ steps.find.outputs.workdir }}"
+      # TM-451: a throwaway ES256 key for this run only, so Auth signs as hosted Supabase does.
+      - name: Make the local signing key
+        run: scripts/setup_local_signing_key.sh
+
+      # The API too (not only the database): the REST exposure tests call PostgREST and GraphQL.
+      - name: Start Supabase
+        run: supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: Run pgTAP tests
-        if: steps.find.outputs.workdir != ''
-        run: supabase test db --workdir "${{ steps.find.outputs.workdir }}"
+        run: supabase test db
 
-      # MR-17: the RPCs answer in the C3 shapes on the seeded database
       - uses: astral-sh/setup-uv@v6
-        if: steps.find.outputs.workdir != ''
         with:
           enable-cache: true
 
-      - name: Run database contract tests
-        if: steps.find.outputs.workdir != ''
-        env:
-          MERMIA_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      # MR-17: the RPCs answer in the C3 shapes on the seeded database; client roles cannot
+      # reach backend-only tables through REST or GraphQL.
+      - name: Run database and REST contract tests
         run: |
+          eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
+          export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          export MERMIA_API_URL="$API_URL" MERMIA_API_KEY="$ANON_KEY"
+          export MERMIA_SIGNING_KEYS_FILE="$GITHUB_WORKSPACE/supabase/signing_keys.json"
           uv sync --locked --all-packages --all-groups
-          uv run pytest -m "db and not rest"
+          uv run pytest -m db

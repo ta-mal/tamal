@@ -39,7 +39,7 @@ from typing import Any
 
 from openpyxl.workbook.workbook import Workbook
 
-from mermia_api.ingestion.errors import MalformedReport
+from mermia_api.ingestion.errors import MalformedReport, joined, row_warning
 from mermia_api.ingestion.parsers._recipe_units import (
     IMPLAUSIBLE_QTY,
     MAX_FRACTION_YIELD,
@@ -54,12 +54,12 @@ from mermia_api.ingestion.parsers._sr_common import (
     Columns,
     Line,
     columns,
-    has_title,
+    find_table,
     location_hint,
     read_table,
     sr_date,
 )
-from mermia_api.ingestion.xlsx import Row, norm, number, rows, text
+from mermia_api.ingestion.xlsx import Row, norm, number, text
 from mermia_contracts.batch import (
     Grain,
     IssueIn,
@@ -107,18 +107,12 @@ def _header_at(sheet_rows: list[Row]) -> int | None:
     return None
 
 
-def _sheet_name(wb: Workbook) -> str | None:
-    """The sheet with the title and header in its first rows (only those rows are read)."""
-    for name in wb.sheetnames:
-        top = rows(wb, name, max_row=SEARCH_ROWS)
-        h = _header_at(top)
-        if h is not None and has_title(top, h, *TITLES):
-            return name
-    return None
+def _table(wb: Workbook) -> tuple[str, int] | None:
+    return find_table(wb, _header_at, *TITLES)
 
 
 def matches(wb: Workbook) -> bool:
-    return _sheet_name(wb) is not None
+    return _table(wb) is not None
 
 
 def _cell_date(cell: Any) -> tuple[bool, dt.date] | None:
@@ -247,10 +241,6 @@ def _is_footer(line: Line) -> bool:
     return all(text(line.raw(c)) is None for c in (INGREDIENT, QTY, UNIT))
 
 
-def _warning(code: str, message_es: str, n: int) -> IssueIn:
-    return IssueIn(severity=IssueSeverity.warning, code=code, message_es=message_es, row_ref=str(n))
-
-
 def _empty_recipes(
     bare: list[tuple[int, str | None, str]], by_name: dict[str, list[str]], grouped: _Recipes
 ) -> list[IssueIn]:
@@ -267,7 +257,7 @@ def _empty_recipes(
             continue
         warned.add(keys[0])
         found.append(
-            _warning(
+            row_warning(
                 "sr.recipe_empty",
                 f"En la fila {n}, «{name}» no trae ningún insumo, así que no tiene receta. "
                 "Revisa si falta capturarla en Soft Restaurant.",
@@ -282,7 +272,7 @@ def _unknown_yield_columns(header: Row, cols: Columns, n: int) -> list[IssueIn]:
     would be dropped silently, and the lines costed at the ingredient's default yield."""
     used = {i for i, _ in cols.values()}
     return [
-        _warning(
+        row_warning(
             "sr.unknown_yield_column",
             f"No reconocí la columna «{text(cell)}»; si trae el rendimiento de los insumos, no "
             "lo usé y las recetas se costean con el rendimiento normal de cada insumo. "
@@ -292,10 +282,6 @@ def _unknown_yield_columns(header: Row, cols: Columns, n: int) -> list[IssueIn]:
         for i, cell in enumerate(header)
         if "rendimiento" in norm(cell) and i not in used
     ]
-
-
-def _listed(claves: list[str]) -> str:
-    return claves[0] if len(claves) == 1 else f"{', '.join(claves[:-1])} y {claves[-1]}"
 
 
 def _claves_by_name(read: list[tuple[int, _Row]]) -> dict[str, list[str]]:
@@ -329,7 +315,7 @@ def _clave(row: _Row, n: int, by_name: dict[str, list[str]]) -> str | None:
     if len(claves) > 1:
         raise MalformedReport(
             f"La fila {n} trae «{row.product}» sin clave, y ese producto aparece con las claves "
-            f"{_listed(claves)}; no sé a cuál receta pertenece. Envíame el reporte con la clave "
+            f"{joined(claves)}; no sé a cuál receta pertenece. Envíame el reporte con la clave "
             "en cada fila.",
             f"codeless row {n} for {row.product!r}, which has claves {claves}",
         )
@@ -386,10 +372,10 @@ class _Recipes:
         """One warning per held recipe, at its first row with an error."""
         found = []
         for key, rows_ in self.errors.items():
-            listed = _listed([str(n) for n in rows_])
+            listed = joined([str(n) for n in rows_])
             where = f"la fila {listed}" if len(rows_) == 1 else f"las filas {listed}"
             found.append(
-                _warning(
+                row_warning(
                     "sr.recipe_held",
                     f"No tomé la receta de «{self.names[key]}» porque tiene errores en {where}. "
                     "Corrígela en Soft Restaurant y vuelve a enviarme el reporte; las demás "
@@ -401,11 +387,10 @@ class _Recipes:
 
 
 def parse(wb: Workbook) -> NormalizedBatch:
-    sheet_name = _sheet_name(wb)
-    if sheet_name is None:  # the registry calls parse only after matches
+    found = _table(wb)
+    if found is None:  # the registry calls parse only after matches
         raise MalformedReport("El reporte no tiene el formato esperado.", "header not found")
-    h = _header_at(rows(wb, sheet_name, max_row=SEARCH_ROWS))
-    assert h is not None
+    sheet_name, h = found
     sheet_rows = read_table(wb, sheet_name, h, MAX_ROWS)
     title = sheet_rows[:h]
     as_of = _as_of(title)

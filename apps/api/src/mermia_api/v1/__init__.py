@@ -1,0 +1,54 @@
+"""The real Tamal API under `/v1` (docs/tamal/03-api-contract.md). One module per domain."""
+
+import os
+
+from fastapi import APIRouter
+
+from . import (
+    core,
+    costing,
+    device_admin,
+    devices,
+    finance,
+    floor,
+    inventory,
+    menu,
+    menu_categories,
+    menu_modifier_groups,
+    menu_reads,
+    orders_shifts,
+    pos_config,
+    pos_push,
+    pos_report,
+    pos_sessions,
+    pos_sync,
+    recipes,
+    sales_review,
+    staff,
+    stock,
+)
+
+# At startup: a malformed POS setting or an ambiguous secret version stops the service here.
+pos_config.check_environment(os.environ)
+
+router = APIRouter(prefix="/v1")
+router.include_router(core.router)
+router.include_router(devices.router)  # TM-141: pairing by QR (Guillermo's, mounted here)
+router.include_router(device_admin.router)  # TM-159: list and un-pair devices
+router.include_router(pos_sync.router)
+router.include_router(pos_push.router)  # its own router: a push is never answered 426
+router.include_router(pos_report.router)  # TM-176: a tablet's shift report (no 426 either)
+router.include_router(pos_sessions.router)  # #590: a PIN session's back-office token (no 426)
+router.include_router(orders_shifts.router)  # TM-176: the back office reads orders and shifts
+router.include_router(sales_review.router)  # #312: held sales and the Tamal start date
+router.include_router(menu.router)  # #462 the marks, #463 the menu item writes
+router.include_router(menu_reads.router)  # #463: the back office reads menu items
+router.include_router(menu_categories.router)  # TM-154: menu categories
+router.include_router(menu_modifier_groups.router)  # TM-155: modifier groups
+router.include_router(floor.router)  # TM-156: floor areas, tables and prep stations
+router.include_router(staff.router)  # TM-157: staff, roles and PINs
+router.include_router(inventory.router)  # TM-179: ingredients and storage areas
+router.include_router(recipes.router)  # TM-180: recipes and sub-recipes
+router.include_router(stock.router)  # TM-181: stock on hand, the ledger and adjustments
+router.include_router(costing.router)  # TM-188: what each dish costs
+router.include_router(finance.router)  # TM-193: expense categories and expenses

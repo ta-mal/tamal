@@ -115,6 +115,16 @@ class Pct(Model):
     text: Text
 
 
+class PartPct(Pct):
+    """A part of a whole in percent points, 0 to 100 (a share, coverage)."""
+
+    @model_validator(mode="after")
+    def _within_the_whole(self) -> PartPct:
+        if not 0 <= self.raw <= 100:
+            raise ValueError(f"a part of a whole is 0 to 100 percent points, got {self.raw}")
+        return self
+
+
 class Figure(Model):
     """A number whose unit depends on the metric asked for (compare_*, top dishes).
 
@@ -132,13 +142,43 @@ class Flag(Model):
     message: str | None = None
 
 
+class HeldSales(Model):
+    """POS sales held for review (#343; Tamal contract section 5.9): orders a flagged change holds
+    until an owner, admin or manager clears it. Their sales count at the order's last clean
+    version, or not at all for a new order, so the answer's figures may differ from them.
+    `amount` sums the held orders' totals as the tablet last sent them (IVA included);
+    `counted` sums what the figures already count of them (their last clean version's ticket, 0
+    for a new order). Never add `amount` to a figure: part of it may be in there already."""
+
+    count: Annotated[int, Field(strict=True, ge=1, le=2**31 - 1)]
+    amount: Money
+    counted: Money
+
+    @model_validator(mode="after")
+    def _amount_not_negative(self) -> HeldSales:
+        if self.amount.raw < 0:
+            raise ValueError(f"held sales sum order totals, never negative, got {self.amount.raw}")
+        return self
+
+
 class Meta(Model):
     """`period_resolved` is the one range a single-period RPC answered for (null for none, and
-    for compare_periods, which carries both ranges in its data)."""
+    for compare_periods, which carries both ranges in its data).
+
+    `held_sales` (#343) counts the POS sales held for review on the answer's days at the
+    locations it covers: `period_resolved`'s days on the sales readers, one count over both
+    periods of compare_periods, and the period of the no_data answers of get_sales_summary,
+    compare_periods, compare_locations, get_cancellations, get_top_dishes, get_sales_breakdown
+    (except by staff, hour or channel), get_food_cost_pct and get_menu_engineering. Absent when
+    there are none, and
+    on get_dish_margin, get_cost_alerts and get_data_status. The agent says them next to the
+    figures ("hay 3 ventas por $1,234.50 en revisión"); on a no_data answer they are why the
+    period looks empty."""
 
     as_of: AwareDatetime
     coverage_pct: ComputedPercent | None = None
     period_resolved: DateRange | None = None
+    held_sales: HeldSales | None = None
 
 
 class RpcErrorCode(StrEnum):
@@ -279,6 +319,16 @@ class ComparePeriodsData(Model):
         return self
 
     @model_validator(mode="after")
+    def _pct_change_follows_a_and_b(self) -> ComparePeriodsData:
+        if self.pct_change is None or self.b.raw == 0:
+            return self
+        expected = (self.a.raw - self.b.raw) / self.b.raw * 100
+        # a and b may themselves be rounded (percent metrics): allow 1 % of the change, min 0.01
+        if abs(self.pct_change.raw - expected) > max(Decimal("0.01"), abs(expected) / 100):
+            raise ValueError(f"pct_change must be (a - b) / b in percent points, about {expected}")
+        return self
+
+    @model_validator(mode="after")
     def _figures_follow_the_metric_unit(self) -> ComparePeriodsData:
         _check_scale(self.metric, a=self.a, b=self.b, abs_change=self.abs_change)
         # each figure is rounded once from unrounded values: a - b can be one unit off
@@ -331,7 +381,7 @@ class BreakdownRow(Model):
     key: Text
     net_sales: Money
     tickets: Count | None  # null when the source has no ticket count (item-level data has none)
-    share: Pct
+    share: PartPct  # rows need not add up to 100: partial payment detail covers fewer days
 
 
 class SalesBreakdownData(Model):
@@ -355,7 +405,7 @@ class CancellationsData(Model):
 
 class CostDriver(Model):
     ingredient: Text
-    share: Pct
+    share: PartPct
 
 
 class DishMarginResolved(Model):
@@ -440,7 +490,7 @@ class CategoryFoodCost(Model):
 class FoodCostData(Model):
     theoretical: Pct
     target: Pct | None = None
-    coverage: Pct
+    coverage: PartPct
     by_category: list[CategoryFoodCost] = Field(default_factory=list)
 
 
@@ -483,8 +533,8 @@ class PriceSuggestion(Model):
 
     menu_item_id: UUID | None = None
     name: Text
-    current_price: Money | None = None
-    suggested_price: Money
+    current_price: PositiveMoney | None = None
+    suggested_price: PositiveMoney
 
 
 class CostAlertsData(Model):
@@ -502,7 +552,7 @@ class DataStatusData(Model):
     sources: list[SourceStatus]
     missing_business_days: list[dt.date]
     stale_costs: Count
-    coverage: Pct
+    coverage: PartPct
 
 
 # --- registry --------------------------------------------------------------------------------
@@ -512,6 +562,26 @@ class RpcSpec(NamedTuple):
     args: type[Model]
     data: Any  # a model class, or the DishMarginData union
 
+
+NO_ROLE_RPC_MESSAGE: Final = "the token carries no app_role"
+"""The message app.read_forbidden (migration 20261203200000) puts on the forbidden error when the
+sign-in has no role at all. The agent matches on it; test_rpc_db_forbidden.py pins it to the SQL."""
+
+RECOUNTING_FLAG: Final = "recounting"
+"""The code of the flag a sales reader adds after `missing_days` when some of those days are being
+re-counted after a move of a location's Tamal start date (TM-394, migration 20261210090000). Its
+message is es-MX and names the days that have POS orders ("Estoy recalculando las ventas del 10 al
+12 de octubre por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar."), with the
+locations when the answer covers several; the agent shows it as it shows every flag. A second one
+follows `previous_partial` in get_sales_summary when days of the previous period are being
+re-counted ("En el periodo anterior estoy recalculando ...; la comparación puede cambiar.", TM-403);
+compare_periods gives one per period. The current period's own flag comes last."""
+
+RECOUNTING_RPC_MESSAGE: Final = "the period's sales are being re-counted"
+"""The message of a no_data error when the period's only days with sales are being re-counted after
+a move of a location's Tamal start date (TM-314, migration 20261209200000): the sales exist but are
+left out until the re-count is done, so the agent must not say there is no data.
+test_rpc_db_recounting.py pins it to the SQL."""
 
 RPCS: dict[str, RpcSpec] = {
     "get_sales_summary": RpcSpec(GetSalesSummaryArgs, SalesSummaryData),

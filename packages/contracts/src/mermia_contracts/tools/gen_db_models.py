@@ -40,8 +40,10 @@ SIMPLE_TYPES = {
     "int4": "int",
     "bool": "bool",
     "date": "dt.date",
+    "time": "dt.time",
     "timestamptz": "AwareDatetime",
     "bytea": "bytes",
+    "xid8": "int",  # a transaction id (sync_counter.xact_id, TM-535)
 }
 # (postgres type, type modifier text, unit tag) -> alias from db/types.py
 BIGINT_ALIASES = {"unit=centavos": "Cents", "unit=bytes": "Bytes"}
@@ -210,7 +212,7 @@ def render(schema: Schema, migrations_hash: str) -> str:
                 body.append(f"    {col.name}: {annotation} | None = None")
 
     overrides = sorted({v for v in OVERRIDES.values() if v in used})
-    stdlib = ["import datetime as dt"] if "dt.date" in used else []
+    stdlib = ["import datetime as dt"] if used & {"dt.date", "dt.time"} else []
     stdlib += ["from decimal import Decimal"] if "Decimal" in used else []
     stdlib += ["from enum import StrEnum"] if schema.enums else []
     stdlib += ["from uuid import UUID"] if "UUID" in used else []

@@ -30,13 +30,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "2",
-      "unit_price": 2800,
+      "price": 2800,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -48,7 +58,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 5600,
        "discount": 0,
@@ -63,9 +79,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5600,
        "subtotal": 4828,
        "discount": 0,
        "tax": 772,
@@ -79,6 +97,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 5600,
      "subtotal": 4828,
      "discount": 0,
      "tax": 772,
@@ -119,13 +138,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 3500,
+      "price": 3500,
       "tax_rate": "0.16",
       "modifiers": [
        {
@@ -152,7 +181,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 5500,
        "discount": 0,
@@ -167,9 +202,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5500,
        "subtotal": 4741,
        "discount": 0,
        "tax": 759,
@@ -183,6 +220,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 5500,
      "subtotal": 4741,
      "discount": 0,
      "tax": 759,
@@ -223,13 +261,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "0.35",
-      "unit_price": 42000,
+      "price": 42000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -241,7 +289,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 14700,
        "discount": 0,
@@ -256,9 +310,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 14700,
        "subtotal": 12672,
        "discount": 0,
        "tax": 2028,
@@ -272,6 +328,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 14700,
      "subtotal": 12672,
      "discount": 0,
      "tax": 2028,
@@ -312,13 +369,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "0.125",
-      "unit_price": 20,
+      "price": 20,
       "tax_rate": "0",
       "modifiers": [],
       "note": null,
@@ -330,7 +397,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 3,
        "discount": 0,
@@ -345,9 +418,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 3,
        "subtotal": 3,
        "discount": 0,
        "tax": 0,
@@ -361,6 +436,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 3,
      "subtotal": 3,
      "discount": 0,
      "tax": 0,
@@ -402,13 +478,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "2",
-      "unit_price": 2500,
+      "price": 2500,
       "tax_rate": "0",
       "modifiers": [],
       "note": null,
@@ -420,7 +506,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 5000,
        "discount": 0,
@@ -435,9 +527,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5000,
        "subtotal": 5000,
        "discount": 0,
        "tax": 0,
@@ -451,6 +545,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 5000,
      "subtotal": 5000,
      "discount": 0,
      "tax": 0,
@@ -469,6 +564,7 @@
    "expect": {
     "total": 3000,
     "discount": 333,
+    "gross": 3333,
     "tax": 414
    },
    "order": {
@@ -492,13 +588,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 3333,
+      "price": 3333,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -510,6 +616,8 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": {
        "kind": "percent",
        "percent": "10",
@@ -518,7 +626,12 @@
        "note": null,
        "at": "2026-12-01T14:00:00-06:00",
        "by": "00000000-0000-0000-0000-000000000001",
-       "authorized_by": null
+       "authorized_by": null,
+       "authorization_proof": null
+      },
+      "changed_at": {
+       "check": null,
+       "discount": null
       },
       "amounts": {
        "gross": 3333,
@@ -534,9 +647,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 3333,
        "subtotal": 2586,
        "discount": 333,
        "tax": 414,
@@ -550,6 +665,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 3333,
      "subtotal": 2586,
      "discount": 333,
      "tax": 414,
@@ -590,13 +706,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 3000,
+      "price": 3000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -608,6 +734,8 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": {
        "kind": "amount",
        "percent": null,
@@ -616,7 +744,12 @@
        "note": null,
        "at": "2026-12-01T14:00:00-06:00",
        "by": "00000000-0000-0000-0000-000000000001",
-       "authorized_by": null
+       "authorized_by": null,
+       "authorization_proof": null
+      },
+      "changed_at": {
+       "check": null,
+       "discount": null
       },
       "amounts": {
        "gross": 3000,
@@ -629,8 +762,9 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 1000,
+      "price": 1000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -642,7 +776,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 1000,
        "discount": 0,
@@ -657,9 +797,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 4000,
        "subtotal": 862,
        "discount": 3000,
        "tax": 138,
@@ -673,6 +815,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 4000,
      "subtotal": 862,
      "discount": 3000,
      "tax": 138,
@@ -713,13 +856,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 5500,
+      "price": 5500,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -731,6 +884,8 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": {
        "kind": "courtesy",
        "percent": null,
@@ -739,7 +894,12 @@
        "note": null,
        "at": "2026-12-01T14:00:00-06:00",
        "by": "00000000-0000-0000-0000-000000000001",
-       "authorized_by": null
+       "authorized_by": null,
+       "authorization_proof": null
+      },
+      "changed_at": {
+       "check": null,
+       "discount": null
       },
       "amounts": {
        "gross": 5500,
@@ -752,8 +912,9 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 2800,
+      "price": 2800,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -765,7 +926,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 2800,
        "discount": 0,
@@ -780,9 +947,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 8300,
        "subtotal": 2414,
        "discount": 5500,
        "tax": 386,
@@ -796,6 +965,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 8300,
      "subtotal": 2414,
      "discount": 5500,
      "tax": 386,
@@ -813,7 +983,8 @@
    "why": "A voided line keeps its gross for the trail and adds nothing to the total.",
    "expect": {
     "total": 5600,
-    "discount": 0
+    "discount": 0,
+    "gross": 5600
    },
    "order": {
     "id": "00000000-0000-0000-0000-000000002329",
@@ -836,13 +1007,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "2",
-      "unit_price": 2800,
+      "price": 2800,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -854,7 +1035,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 5600,
        "discount": 0,
@@ -866,8 +1053,9 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 5500,
+      "price": 5500,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -882,11 +1070,18 @@
        "at": "2026-12-01T14:00:00-06:00",
        "by": "00000000-0000-0000-0000-000000000001",
        "authorized_by": null,
+       "authorization_proof": null,
        "reason_code": "wrong_item",
        "note": null,
        "was_prepared": false
       },
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 5500,
        "discount": 0,
@@ -901,9 +1096,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5600,
        "subtotal": 4828,
        "discount": 0,
        "tax": 772,
@@ -917,6 +1114,152 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 5600,
+     "subtotal": 4828,
+     "discount": 0,
+     "tax": 772,
+     "total": 5600,
+     "tip": 0,
+     "paid": 0,
+     "due": 5600
+    },
+    "updated_at": "2026-12-01T14:00:00-06:00",
+    "flags": []
+   }
+  },
+  {
+   "name": "superseded_line",
+   "why": "Line 2 was made to replace line 1 (2 tacos instead of 1). Line 1 was not voided: it is superseded, keeps its gross for the trail and adds nothing. Total $56.00.",
+   "expect": {
+    "total": 5600,
+    "gross": 5600,
+    "discount": 0,
+    "line_nets": [
+     0,
+     5600
+    ]
+   },
+   "order": {
+    "id": "00000000-0000-0000-0000-000000002329",
+    "location_id": "00000000-0000-0000-0000-000000000003",
+    "business_date": "2026-12-01",
+    "folio": "A-0001",
+    "channel": "dine_in",
+    "table_id": null,
+    "table_label": null,
+    "guests": null,
+    "status": "open",
+    "split_mode": "none",
+    "reopen_count": 0,
+    "opened_at": "2026-12-01T14:00:00-06:00",
+    "opened_by": "00000000-0000-0000-0000-000000000001",
+    "assigned_to": "00000000-0000-0000-0000-000000000001",
+    "device_id": "00000000-0000-0000-0000-000000000002",
+    "closed_at": null,
+    "cancelled_at": null,
+    "merged_into_order_id": null,
+    "note": null,
+    "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
+    "lines": [
+     {
+      "id": "00000000-0000-0000-0000-0000000007d1",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
+      "name": "Item 1",
+      "short_name": null,
+      "qty": "1",
+      "price": 2800,
+      "tax_rate": "0.16",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": "00000000-0000-0000-0000-0000000007d2",
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 2800,
+       "discount": 0,
+       "net": 0,
+       "tax": 0
+      }
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000000007d2",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bba",
+      "name": "Item 2",
+      "short_name": null,
+      "qty": "2",
+      "price": 2800,
+      "tax_rate": "0.16",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": "00000000-0000-0000-0000-0000000007d1",
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 5600,
+       "discount": 0,
+       "net": 5600,
+       "tax": 772
+      }
+     }
+    ],
+    "checks": [
+     {
+      "id": "00000000-0000-0000-0000-0000000003e9",
+      "seq": 1,
+      "label": null,
+      "equal_part": null,
+      "in_split": true,
+      "status": "open",
+      "fiscal_status": "none",
+      "totals": {
+       "gross": 5600,
+       "subtotal": 4828,
+       "discount": 0,
+       "tax": 772,
+       "total": 5600,
+       "tip": 0,
+       "paid": 0,
+       "due": 5600
+      }
+     }
+    ],
+    "payments": [],
+    "events": [],
+    "totals": {
+     "gross": 5600,
      "subtotal": 4828,
      "discount": 0,
      "tax": 772,
@@ -935,6 +1278,7 @@
    "expect": {
     "total": 2900,
     "discount": 100,
+    "gross": 3000,
     "line_discounts": [
      34,
      33,
@@ -969,15 +1313,26 @@
      "note": null,
      "at": "2026-12-01T14:00:00-06:00",
      "by": "00000000-0000-0000-0000-000000000001",
-     "authorized_by": null
+     "authorized_by": null,
+     "authorization_proof": null
+    },
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
     },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 1000,
+      "price": 1000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -989,7 +1344,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 1000,
        "discount": 34,
@@ -1001,8 +1362,9 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 1000,
+      "price": 1000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1014,7 +1376,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 1000,
        "discount": 33,
@@ -1026,8 +1394,9 @@
       "id": "00000000-0000-0000-0000-0000000007d3",
       "menu_item_id": "00000000-0000-0000-0000-000000000bbb",
       "name": "Item 3",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 1000,
+      "price": 1000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1039,7 +1408,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 1000,
        "discount": 33,
@@ -1054,9 +1429,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 3000,
        "subtotal": 2501,
        "discount": 100,
        "tax": 399,
@@ -1070,6 +1447,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 3000,
      "subtotal": 2501,
      "discount": 100,
      "tax": 399,
@@ -1121,15 +1499,26 @@
      "note": null,
      "at": "2026-12-01T14:00:00-06:00",
      "by": "00000000-0000-0000-0000-000000000001",
-     "authorized_by": null
+     "authorized_by": null,
+     "authorization_proof": null
+    },
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
     },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 10000,
+      "price": 10000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1141,6 +1530,8 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": {
        "kind": "percent",
        "percent": "50",
@@ -1149,7 +1540,12 @@
        "note": null,
        "at": "2026-12-01T14:00:00-06:00",
        "by": "00000000-0000-0000-0000-000000000001",
-       "authorized_by": null
+       "authorized_by": null,
+       "authorization_proof": null
+      },
+      "changed_at": {
+       "check": null,
+       "discount": null
       },
       "amounts": {
        "gross": 10000,
@@ -1162,8 +1558,9 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 5000,
+      "price": 5000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1175,7 +1572,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 5000,
        "discount": 500,
@@ -1190,9 +1593,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 15000,
        "subtotal": 7758,
        "discount": 6000,
        "tax": 1242,
@@ -1206,6 +1611,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 15000,
      "subtotal": 7758,
      "discount": 6000,
      "tax": 1242,
@@ -1249,13 +1655,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "2",
-      "unit_price": 2800,
+      "price": 2800,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1267,7 +1683,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 5600,
        "discount": 0,
@@ -1279,8 +1701,9 @@
       "id": "00000000-0000-0000-0000-0000000007d2",
       "menu_item_id": "00000000-0000-0000-0000-000000000bba",
       "name": "Item 2",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 5500,
+      "price": 5500,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1292,7 +1715,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 5500,
        "discount": 0,
@@ -1307,9 +1736,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5600,
        "subtotal": 4828,
        "discount": 0,
        "tax": 772,
@@ -1324,9 +1755,11 @@
       "seq": 2,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 5500,
        "subtotal": 4741,
        "discount": 0,
        "tax": 759,
@@ -1340,6 +1773,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 11100,
      "subtotal": 9569,
      "discount": 0,
      "tax": 1531,
@@ -1390,13 +1824,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 100000,
+      "price": 100000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1408,7 +1852,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 100000,
        "discount": 0,
@@ -1426,9 +1876,11 @@
        "part": 1,
        "parts": 3
       },
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 33334,
        "subtotal": 28736,
        "discount": 0,
        "tax": 4598,
@@ -1446,9 +1898,11 @@
        "part": 2,
        "parts": 3
       },
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 33333,
        "subtotal": 28735,
        "discount": 0,
        "tax": 4598,
@@ -1466,9 +1920,11 @@
        "part": 3,
        "parts": 3
       },
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 33333,
        "subtotal": 28736,
        "discount": 0,
        "tax": 4597,
@@ -1482,6 +1938,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 100000,
      "subtotal": 86207,
      "discount": 0,
      "tax": 13793,
@@ -1526,13 +1983,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 2,
+      "price": 2,
       "tax_rate": "0",
       "modifiers": [],
       "note": null,
@@ -1544,7 +2011,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 2,
        "discount": 0,
@@ -1562,9 +2035,11 @@
        "part": 1,
        "parts": 3
       },
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 1,
        "subtotal": 1,
        "discount": 0,
        "tax": 0,
@@ -1582,9 +2057,11 @@
        "part": 2,
        "parts": 3
       },
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 1,
        "subtotal": 1,
        "discount": 0,
        "tax": 0,
@@ -1602,9 +2079,11 @@
        "part": 3,
        "parts": 3
       },
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 0,
        "subtotal": 0,
        "discount": 0,
        "tax": 0,
@@ -1618,6 +2097,7 @@
     "payments": [],
     "events": [],
     "totals": {
+     "gross": 2,
      "subtotal": 2,
      "discount": 0,
      "tax": 0,
@@ -1660,13 +2140,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 58000,
+      "price": 58000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1678,7 +2168,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 58000,
        "discount": 0,
@@ -1693,9 +2189,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
-      "status": "open",
+      "in_split": true,
+      "status": "paid",
       "fiscal_status": "none",
       "totals": {
+       "gross": 58000,
        "subtotal": 50000,
        "discount": 0,
        "tax": 8000,
@@ -1740,6 +2238,7 @@
     ],
     "events": [],
     "totals": {
+     "gross": 58000,
      "subtotal": 50000,
      "discount": 0,
      "tax": 8000,
@@ -1782,13 +2281,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 43000,
+      "price": 43000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1800,7 +2309,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 43000,
        "discount": 0,
@@ -1815,9 +2330,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
-      "status": "open",
+      "in_split": true,
+      "status": "paid",
       "fiscal_status": "none",
       "totals": {
+       "gross": 43000,
        "subtotal": 37069,
        "discount": 0,
        "tax": 5931,
@@ -1847,6 +2364,7 @@
     ],
     "events": [],
     "totals": {
+     "gross": 43000,
      "subtotal": 37069,
      "discount": 0,
      "tax": 5931,
@@ -1888,13 +2406,23 @@
     "merged_into_order_id": null,
     "note": null,
     "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
     "lines": [
      {
       "id": "00000000-0000-0000-0000-0000000007d1",
       "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
       "name": "Item 1",
+      "short_name": null,
       "qty": "1",
-      "unit_price": 58000,
+      "price": 58000,
       "tax_rate": "0.16",
       "modifiers": [],
       "note": null,
@@ -1906,7 +2434,13 @@
       "device_id": "00000000-0000-0000-0000-000000000002",
       "sent_at": null,
       "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
       "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
       "amounts": {
        "gross": 58000,
        "discount": 0,
@@ -1921,9 +2455,11 @@
       "seq": 1,
       "label": null,
       "equal_part": null,
+      "in_split": true,
       "status": "open",
       "fiscal_status": "none",
       "totals": {
+       "gross": 58000,
        "subtotal": 50000,
        "discount": 0,
        "tax": 8000,
@@ -1953,6 +2489,7 @@
     ],
     "events": [],
     "totals": {
+     "gross": 58000,
      "subtotal": 50000,
      "discount": 0,
      "tax": 8000,

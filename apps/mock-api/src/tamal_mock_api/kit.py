@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from tamal_contracts.common import ErrorBody, ErrorCode, ErrorResponse, Model, Page
+from tamal_contracts.common import ErrorBody, ErrorCode, ErrorDetail, ErrorResponse, Model, Page
 from tamal_contracts.permissions import Permission
 
 user_bearer = HTTPBearer(
@@ -27,20 +27,53 @@ device_bearer = HTTPBearer(
 UserAuth = Annotated[HTTPAuthorizationCredentials | None, Depends(user_bearer)]
 DeviceAuth = Annotated[HTTPAuthorizationCredentials | None, Depends(device_bearer)]
 
+PushKey = Annotated[
+    str | None,
+    Header(
+        description="One key for one set of documents: send the same key every time you try "
+        "to push the same documents. It stands for the documents, not for the bytes: "
+        "`sent_at` changes on every try and is not compared.",
+    ),
+]
 IdempotencyKey = Annotated[
     str | None,
-    Header(description="Send the same key when you retry a create; the first answer is replayed."),
+    Header(
+        min_length=1,
+        max_length=255,
+        description="Send the same key when you retry a create; the first answer is replayed.",
+    ),
 ]
 Limit = Annotated[int, Query(ge=1, le=200)]
 CursorParam = Annotated[str | None, Query(description="`next_cursor` of the previous page.")]
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: ErrorCode, message: str, message_es: str) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: ErrorCode,
+        message: str,
+        message_es: str,
+        headers: dict[str, str] | None = None,
+        details: list[ErrorDetail] | None = None,
+    ) -> None:
         self.status = status
+        self.headers = headers
         self.body = ErrorResponse(
-            error=ErrorBody(code=code, message=message, message_es=message_es)
+            error=ErrorBody(
+                code=code, message=message, message_es=message_es, details=details or []
+            )
         )
+
+
+def forbidden() -> ApiError:
+    """The real API's words (`mermia_api.v1.errors.forbidden`)."""
+    return ApiError(
+        403,
+        ErrorCode.forbidden,
+        "Missing the permission for this operation.",
+        "No tienes permiso para hacer esto.",
+    )
 
 
 def not_found(what: str) -> ApiError:
@@ -93,13 +126,20 @@ def crud(
     write: Permission,
     what_es: str,
     can_delete: bool = True,
+    changed: Callable[[Any], None] | None = None,
+    shown: Callable[[Any, HTTPAuthorizationCredentials | None], Model] | None = None,
 ) -> None:
     """Register list, create, read, update and archive for one resource.
 
     The mock answers from the demo restaurant and stores nothing: a create echoes what it
-    would have saved, an update returns the demo row with the change applied.
+    would have saved, an update returns the demo row with the change applied. `changed` is
+    for the few resources the mock does remember: it is given the updated row. `shown` is what
+    the caller may see of a row, given their token (an ingredient's cost needs `costing.read`).
     """
     label = noun.replace("_", " ")
+
+    def show(row: Model, auth: HTTPAuthorizationCredentials | None) -> Model:
+        return row if shown is None else shown(row, auth)
 
     @router.get(
         path,
@@ -109,11 +149,12 @@ def crud(
         **perm(read),
     )
     def list_(
+        auth: UserAuth,
         limit: Limit = 100,
         cursor: CursorParam = None,
         include_inactive: Annotated[bool, Query(description="Also return archived rows.")] = False,
     ) -> Page[resource]:  # type: ignore[valid-type]
-        return page(items(), limit, cursor)
+        return page([show(row, auth) for row in items()], limit, cursor)
 
     @router.post(
         path,
@@ -123,14 +164,14 @@ def crud(
         status_code=201,
         **perm(write),
     )
-    def create_(body: create, idempotency_key: IdempotencyKey = None) -> resource:  # type: ignore[valid-type]
-        return build(body)
+    def create_(body: create, auth: UserAuth, idempotency_key: IdempotencyKey = None) -> resource:  # type: ignore[valid-type]
+        return show(build(body), auth)
 
     @router.get(
         path + "/{id}", name=f"get_{noun}", tags=[tag], summary=f"Read a {label}", **perm(read)
     )
-    def get_(id: UUID) -> resource:  # type: ignore[valid-type]
-        return find(items(), id, what_es)
+    def get_(id: UUID, auth: UserAuth) -> resource:  # type: ignore[valid-type]
+        return show(find(items(), id, what_es), auth)
 
     @router.patch(
         path + "/{id}",
@@ -139,8 +180,11 @@ def crud(
         summary=f"Update a {label}",
         **perm(write),
     )
-    def update_(id: UUID, body: update) -> resource:  # type: ignore[valid-type]
-        return patched(find(items(), id, what_es), body)
+    def update_(id: UUID, body: update, auth: UserAuth) -> resource:  # type: ignore[valid-type]
+        row = patched(find(items(), id, what_es), body)
+        if changed is not None:
+            changed(row)
+        return show(row, auth)
 
     if can_delete:
 

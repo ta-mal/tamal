@@ -1,0 +1,16 @@
+[
+ {
+  "id": "e486a834-9221-5219-ace0-ef2a8053ae76",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "waste_entry_id": "bba5d615-af1a-5867-b630-6508176573e6",
+  "value": 1800
+ },
+ {
+  "id": "5dcc26b9-5de7-5eb8-a88a-0ad25a520f75",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "waste_entry_id": "238edbc8-f2b4-5998-8e4e-61e64d6319ac",
+  "value": 4450
+ }
+]

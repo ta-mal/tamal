@@ -3,3 +3,7 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+# Install scripts of dependencies do not run unless they are allowed here.
+# esbuild comes with orval (packages/api-client) and works without its script.
+allowBuilds:
+  esbuild: false

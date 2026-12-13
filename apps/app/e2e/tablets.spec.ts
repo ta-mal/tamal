@@ -1,0 +1,256 @@
+import { expect, type Page, test } from '@playwright/test';
+
+/** The manager signs in (demo), makes a QR for `name`, and a second page pairs with it. */
+async function pairNamed(page: Page, name: string): Promise<Page> {
+  await page.getByLabel('Nombre de la tablet').fill(name);
+  const made = page.waitForResponse((r) => r.url().endsWith('/v1/devices/pairing-codes'));
+  await page.getByRole('button', { name: 'Crear QR' }).click();
+  const { qr_text: qrText } = (await (await made).json()) as { qr_text: string };
+  const tablet = await page.context().newPage();
+  await tablet.goto(new URL(qrText).pathname + new URL(qrText).hash);
+  await tablet.getByRole('button', { name: 'Vincular', exact: true }).click();
+  await expect(tablet.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+  return tablet;
+}
+
+const unique = (what: string) => `${what} ${Math.random().toString(36).slice(2, 6)}`;
+
+test.describe("the manager's tablets (contract 5.8)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/gerente');
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    // The first look must land before a tablet pairs: a tablet the first look already holds is
+    // not "new", and on a loaded runner that look can come after the pairing.
+    await expect(page.getByText('Cargando las tablets…')).toHaveCount(0);
+  });
+
+  test('a tablet that pairs with the QR on screen shows up in the list', async ({ page }) => {
+    const name = unique('Barra');
+    await pairNamed(page, name);
+    // The list looks again while the QR is on screen.
+    await expect(page.getByText(`“${name}” quedó vinculada.`)).toBeVisible({ timeout: 10_000 });
+    // A QR pairs one tablet: it closes once its tablet shows up.
+    await expect(page.getByRole('button', { name: 'Crear QR' })).toBeVisible();
+    await expect(page.getByRole('img', { name: /Escanea este QR/ })).toHaveCount(0);
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await expect(row.getByText('Nueva', { exact: true })).toBeVisible();
+    await expect(row.getByText(/^Vinculada el \d{1,2} [a-z]{3} \d{4}$/)).toBeVisible();
+  });
+
+  test('un-pairing asks first; the tablet says so at its next sync', async ({ page }) => {
+    const name = unique('Caja');
+    const tablet = await pairNamed(page, name);
+    // The list notices the tablet on its own (and closes the spent QR): no click races it.
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    const unpair = row.getByRole('button', { name: `Desvincular ${name}` });
+
+    // "Cancelar" and Escape keep it, and focus goes back to the row's button.
+    await unpair.click();
+    await expect(row.getByText(`¿Desvincular “${name}”?`)).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+    await row.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(unpair).toBeFocused();
+    await unpair.click();
+    await page.keyboard.press('Escape');
+    await expect(unpair).toBeFocused();
+
+    await unpair.click();
+    await row.getByRole('button', { name: 'Sí, desvincular' }).click();
+    await expect(page.getByText(`“${name}” quedó desvinculada.`)).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: name })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeFocused();
+
+    await tablet.reload();
+    await expect(
+      tablet.getByRole('heading', { name: 'Un gerente desvinculó esta tablet' }),
+    ).toBeVisible();
+  });
+
+  test('an un-pair answer that comes after sign-out does not sign out the next account', async ({
+    page,
+  }) => {
+    const name = unique('Caja');
+    await pairNamed(page, name);
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    // The revoke is held: the manager signs out and in again before it answers `401`.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => /^\/v1\/devices\/[^/]+$/.test(url.pathname),
+      async (route) => {
+        if (route.request().method() !== 'DELETE') return route.fallback();
+        await held;
+        return route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'unauthenticated', message: 'expired', message_es: 'Entra de nuevo.' },
+          }),
+        });
+      },
+    );
+    await row.getByRole('button', { name: `Desvincular ${name}` }).click();
+    await row.getByRole('button', { name: 'Sí, desvincular' }).click();
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    const answered = page.waitForResponse((r) => r.request().method() === 'DELETE');
+    release();
+    await answered;
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Probar como gerente' })).toHaveCount(0);
+  });
+
+  test('a retry that answers after sign-out does not sign out the next account', async ({
+    page,
+  }) => {
+    let mode: 'offline' | 'held' | 'live' = 'offline';
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === '/v1/devices',
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        if (mode === 'offline') return route.abort('internetdisconnected');
+        if (mode === 'live') return route.fallback();
+        await held;
+        return route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'unauthenticated', message: 'expired', message_es: 'Entra de nuevo.' },
+          }),
+        });
+      },
+    );
+    await page.reload();
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByRole('alert')).toHaveText('No se pudo cargar la lista de tablets.', {
+      timeout: 15_000,
+    });
+    mode = 'held';
+    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await page.getByRole('button', { name: 'Salir' }).click();
+    mode = 'live';
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    const answered = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'GET' &&
+        new URL(r.url()).pathname === '/v1/devices' &&
+        r.status() === 401,
+    );
+    release();
+    await answered;
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Probar como gerente' })).toHaveCount(0);
+  });
+
+  test('a revoked tablet leaves the list at once, even when the reload is slow or fails', async ({
+    page,
+  }) => {
+    const name = unique('Barra');
+    await pairNamed(page, name);
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    // From now on the list never answers (the reload after un-pairing, and the polls).
+    await page.route(
+      (url) => url.pathname === '/v1/devices',
+      (route) =>
+        route.request().method() === 'GET' ? route.abort('internetdisconnected') : route.fallback(),
+    );
+    await row.getByRole('button', { name: `Desvincular ${name}` }).click();
+    await row.getByRole('button', { name: 'Sí, desvincular' }).click();
+    await expect(page.getByText(`“${name}” quedó desvinculada.`)).toBeVisible();
+    // The row is gone with the note, not left next to it, and focus is on the heading.
+    await expect(page.getByRole('listitem').filter({ hasText: name })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeFocused();
+  });
+
+  test('focus does not wait for a reload that crosses a poll', async ({ page }) => {
+    const name = unique('Mostrador');
+    await pairNamed(page, name);
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    // A QR on screen keeps the list polling; every list answer is now slow.
+    await page.getByLabel('Nombre de la tablet').fill(unique('Otra'));
+    await page.getByRole('button', { name: 'Crear QR' }).click();
+    await page.route(
+      (url) => url.pathname === '/v1/devices',
+      async (route) => {
+        if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 3000));
+        return route.fallback();
+      },
+    );
+    await row.getByRole('button', { name: `Desvincular ${name}` }).click();
+    await row.getByRole('button', { name: 'Sí, desvincular' }).click();
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeFocused({
+      timeout: 1500,
+    });
+  });
+
+  test('a name already in the list is refused before a QR is made', async ({ page }) => {
+    const name = unique('Mostrador');
+    await pairNamed(page, name);
+    await expect(page.getByRole('listitem').filter({ hasText: name })).toBeVisible({
+      timeout: 10_000,
+    });
+    let asked = false;
+    page.on('request', (r) => {
+      if (r.url().endsWith('/v1/devices/pairing-codes')) asked = true;
+    });
+    await page.getByLabel('Nombre de la tablet').fill(` ${name.toUpperCase()} `);
+    await page.getByRole('button', { name: 'Crear QR' }).click();
+    await expect(
+      page.getByText(`Ya hay una tablet llamada “${name}”. Usa otro nombre.`),
+    ).toBeVisible();
+    expect(asked).toBe(false);
+  });
+
+  test('a sign-in that ended sends the manager back to sign in', async ({ page }) => {
+    await page.route(
+      (url) => url.pathname === '/v1/devices',
+      (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'unauthenticated', message: 'expired', message_es: 'Entra de nuevo.' },
+          }),
+        }),
+    );
+    await page.reload();
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator('.shell-context')).toHaveCount(0);
+  });
+
+  test('a list that cannot load says so and can try again', async ({ page }) => {
+    // Every list request fails (the client may retry a GET) until the manager taps the button.
+    let offline = true;
+    await page.route(
+      (url) => url.pathname === '/v1/devices',
+      (route) => (offline ? route.abort('internetdisconnected') : route.continue()),
+    );
+    await page.reload();
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByRole('alert')).toHaveText('No se pudo cargar la lista de tablets.', {
+      timeout: 15_000,
+    });
+    offline = false;
+    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('list')).toBeVisible();
+  });
+});

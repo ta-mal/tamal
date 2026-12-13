@@ -1,0 +1,518 @@
+/**
+ * The money rules, as code. The device and the server must both get exactly these numbers.
+ *
+ * This is `tamal_contracts.money` (packages/api-contracts) ported function by function: the
+ * reference implementation of docs/tamal/03-api-contract.md section 4. Keep the two side by
+ * side when either changes. `packages/api-contracts/vectors/totals.json` holds the cases both
+ * must pass, and `differential.test.ts` compares them on random orders.
+ *
+ * Rules:
+ * 1. Integer centavos everywhere. No float is ever involved (see `exact.ts`).
+ * 2. Menu prices include IVA.
+ * 3. A line's gross is qty x (unit price + modifiers), rounded half up once.
+ * 4. A line discount comes off the gross. The order discount comes off what is left of all
+ *    lines, and is shared out to the lines in proportion (largest remainder), so the lines
+ *    still add up to the order.
+ * 5. The IVA of a line is the tax inside its net: net - round(net / (1 + rate)).
+ * 6. An order split in N equal checks gives the first checks the leftover centavos.
+ * 7. Tips are not sales: they are summed apart and never taxed.
+ * 8. A check is paid when it has a live payment and nothing is due. Its status is computed,
+ *    like its amounts.
+ * 9. The gross of a check or an order is its total plus its discount: what it would cost with
+ *    no discount.
+ * 10. A suggested tip is a percent of the total (with IVA, after discounts), rounded half up.
+ * 11. A line counts unless it was voided or superseded (`superseded_by`). One that does not
+ *     count keeps its gross for the trail and adds nothing.
+ *
+ * What Python gets from its models, this file checks by hand (the `read...` functions): a
+ * fact the server would refuse throws a `MoneyError` here, so a wrong amount is never computed
+ * quietly.
+ */
+import type {
+  Centavos,
+  Check,
+  CheckStatus,
+  DecimalString,
+  Discount,
+  LineAmounts,
+  Order,
+  OrderLine,
+  Payment,
+  Totals,
+} from '@tamal/api-client';
+import {
+  abs,
+  carried,
+  divideHalfUp,
+  fraction,
+  integer,
+  MAX_CENTAVOS,
+  min,
+  MONEY_LIMITS,
+  MoneyError,
+  scaled,
+  scaleOf,
+  sum,
+} from './exact';
+
+const QTY_ONE = scaleOf(MONEY_LIMITS.qty);
+const HUNDRED_PERCENT = 100n * scaleOf(MONEY_LIMITS.percent);
+const RATE_ONE = scaleOf(MONEY_LIMITS.rate);
+const MAX_COUNT = BigInt(MONEY_LIMITS.maxCount);
+
+// The facts, read and checked ------------------------------------------------------------------
+
+type DiscountFacts =
+  | { readonly kind: 'courtesy' }
+  | { readonly kind: 'percent'; readonly percent: bigint }
+  | { readonly kind: 'amount'; readonly amount: bigint };
+
+interface LineFacts {
+  /** Millionths. */
+  readonly qty: bigint;
+  /** Centavos: the unit price plus its modifiers. */
+  readonly unit: bigint;
+  /** Ten-thousandths. */
+  readonly rate: bigint;
+  readonly discount: DiscountFacts | null;
+}
+
+interface PaymentFacts {
+  readonly amount: bigint;
+  readonly tip: bigint;
+}
+
+/** Centavos before they are checked and turned into the numbers of the contract. */
+interface Amounts {
+  readonly gross: bigint;
+  readonly discount: bigint;
+  readonly net: bigint;
+  readonly tax: bigint;
+}
+
+function readDiscount(discount: Discount | null | undefined, where: string): DiscountFacts | null {
+  if (discount == null) return null;
+  const kind: string = discount.kind;
+  const hasPercent = discount.percent != null;
+  const hasAmount = discount.amount != null;
+  if (kind === 'courtesy') {
+    if (hasPercent || hasAmount) {
+      throw new MoneyError(`${where}: a courtesy carries neither percent nor amount`);
+    }
+    return { kind };
+  }
+  if (kind === 'percent') {
+    if (!hasPercent || hasAmount) {
+      throw new MoneyError(`${where}: a percent discount needs percent and no amount`);
+    }
+    const percent = scaled(discount.percent, MONEY_LIMITS.percent, `${where}: percent`);
+    if (percent <= 0n || percent > HUNDRED_PERCENT) {
+      throw new MoneyError(`${where}: percent must be above 0 and at most 100`);
+    }
+    return { kind, percent };
+  }
+  if (kind === 'amount') {
+    if (!hasAmount || hasPercent) {
+      throw new MoneyError(`${where}: an amount discount needs amount and no percent`);
+    }
+    return { kind, amount: integer(discount.amount, `${where}: amount`, 1n) };
+  }
+  throw new MoneyError(`${where}: unknown kind of discount ${JSON.stringify(kind)}`);
+}
+
+/** A field the contract lets a client leave out. `null` is not left out: it is refused. */
+function orDefault(value: unknown, whenLeftOut: number): unknown {
+  return value === undefined ? whenLeftOut : value;
+}
+
+/** A list the contract lets a client leave out, which then is empty. */
+function listOf<T>(value: readonly T[] | undefined, what: string): readonly T[] {
+  if (value === undefined) return [];
+  const given: unknown = value;
+  if (!Array.isArray(given)) throw new MoneyError(`${what} must be a list`);
+  return value;
+}
+
+/** A tax rate: never negative, or the tax inside a price would be negative too. */
+function readRate(rate: unknown, what: string): bigint {
+  const exact = scaled(rate, MONEY_LIMITS.rate, what);
+  if (exact < 0n) throw new MoneyError(`${what} cannot be negative`);
+  return exact;
+}
+
+function readLine(line: OrderLine): LineFacts {
+  const where = `line ${line.id}`;
+  const qty = scaled(line.qty, MONEY_LIMITS.qty, `${where}: qty`);
+  if (qty <= 0n) throw new MoneyError(`${where}: qty must be above 0; to remove a line, void it`);
+  let unit = integer(line.price, `${where}: price`, 0n);
+  for (const modifier of listOf(line.modifiers, `${where}: modifiers`)) {
+    const delta = integer(orDefault(modifier.price_delta, 0), `${where}: modifier price_delta`);
+    const times = integer(orDefault(modifier.qty, 1), `${where}: modifier qty`, 1n, MAX_COUNT);
+    unit += delta * times;
+  }
+  // What one unit costs is centavos too. Bounded, qty x unit stays far inside the 28 digits
+  // the server multiplies with (Python's Decimal), whatever the quantity.
+  if (abs(unit) > MAX_CENTAVOS) {
+    throw new MoneyError(`${where}: price plus the modifiers must stay within 2^53 - 1`);
+  }
+  return {
+    qty,
+    unit,
+    rate: readRate(line.tax_rate, `${where}: tax_rate`),
+    discount: readDiscount(line.discount, `${where}: discount`),
+  };
+}
+
+function readPayment(payment: Payment): PaymentFacts {
+  const where = `payment ${payment.id}`;
+  const amount = integer(payment.amount, `${where}: amount`, 1n);
+  const tip = integer(orDefault(payment.tip, 0), `${where}: tip`, 0n);
+  const change = payment.change == null ? 0n : integer(payment.change, `${where}: change`, 0n);
+  if (payment.tendered != null) {
+    const tendered = integer(payment.tendered, `${where}: tendered`, 1n);
+    if (tendered !== amount + tip + change) {
+      throw new MoneyError(`${where}: tendered must equal amount + tip + change`);
+    }
+  }
+  return { amount, tip };
+}
+
+function unique<T>(values: readonly T[], what: string): Set<T> {
+  const seen = new Set(values);
+  if (seen.size !== values.length) throw new MoneyError(`the order has the same ${what} twice`);
+  return seen;
+}
+
+// The rules, on exact integers -----------------------------------------------------------------
+
+function splitExact(total: bigint, parts: bigint): bigint[] {
+  if (parts < 1n || total < 0n) {
+    throw new MoneyError('parts must be at least 1 and total cannot be negative');
+  }
+  const base = total / parts;
+  const remainder = total % parts;
+  const shares: bigint[] = [];
+  for (let i = 0n; i < parts; i += 1n) shares.push(i < remainder ? base + 1n : base);
+  return shares;
+}
+
+function allocateExact(total: bigint, weights: readonly bigint[]): bigint[] {
+  if (total < 0n || weights.some((weight) => weight < 0n)) {
+    throw new MoneyError('total and weights cannot be negative');
+  }
+  const weightSum = sum(weights);
+  if (weightSum === 0n) {
+    if (total !== 0n) throw new MoneyError('nothing to allocate onto');
+    return weights.map(() => 0n);
+  }
+  const parts = weights.map((weight, index) => ({
+    index,
+    share: (total * weight) / weightSum,
+    remainder: (total * weight) % weightSum,
+  }));
+  const left = total - sum(parts.map((part) => part.share)); // fewer than there are weights
+  // Largest remainder first; ties go to the earlier line so the result is deterministic.
+  const byRemainder = [...parts].sort((a, b) =>
+    a.remainder > b.remainder ? -1 : a.remainder < b.remainder ? 1 : a.index < b.index ? -1 : 1,
+  );
+  const extra = new Set(byRemainder.slice(0, Number(left)).map((part) => part.index));
+  return parts.map((part) => (extra.has(part.index) ? part.share + 1n : part.share));
+}
+
+function taxExact(net: bigint, rate: bigint): bigint {
+  return net - divideHalfUp(net * RATE_ONE, RATE_ONE + rate);
+}
+
+function grossExact(line: LineFacts): bigint {
+  const gross = divideHalfUp(line.qty * line.unit, QTY_ONE);
+  return gross > 0n ? gross : 0n;
+}
+
+function discountExact(base: bigint, discount: DiscountFacts | null): bigint {
+  if (discount === null || base <= 0n) return 0n;
+  if (discount.kind === 'courtesy') return base;
+  if (discount.kind === 'percent') {
+    return min(base, divideHalfUp(base * discount.percent, HUNDRED_PERCENT));
+  }
+  return min(base, discount.amount);
+}
+
+function lineAmounts(amounts: Amounts): LineAmounts {
+  return {
+    gross: carried(amounts.gross, 'gross', 0n) as Centavos,
+    discount: carried(amounts.discount, 'discount', 0n) as Centavos,
+    net: carried(amounts.net, 'net', 0n) as Centavos,
+    tax: carried(amounts.tax, 'tax', 0n) as Centavos,
+  };
+}
+
+function totalsOf(total: bigint, tax: bigint, discount: bigint, paid: bigint, tip: bigint): Totals {
+  return {
+    gross: carried(total + discount, 'gross', 0n) as Centavos,
+    subtotal: carried(total - tax, 'subtotal', 0n) as Centavos,
+    discount: carried(discount, 'discount', 0n) as Centavos,
+    tax: carried(tax, 'tax', 0n) as Centavos,
+    total: carried(total, 'total', 0n) as Centavos,
+    tip: carried(tip, 'tip', 0n) as Centavos,
+    paid: carried(paid, 'paid', 0n) as Centavos,
+    due: carried(total - paid, 'due') as Centavos,
+  };
+}
+
+/** The sums of some lines: of a check, or of the whole order. */
+function sumOf(amounts: readonly Amounts[]): { total: bigint; tax: bigint; discount: bigint } {
+  return {
+    total: sum(amounts.map((a) => a.net)),
+    tax: sum(amounts.map((a) => a.tax)),
+    discount: sum(amounts.map((a) => a.discount)),
+  };
+}
+
+// The public functions, with the names of money.py ---------------------------------------------
+
+/** A decimal string to the nearest integer, a half away from zero: "2.5" is 3, "-2.5" is -3. */
+export function roundHalfUp(value: DecimalString): number {
+  return carried(divideHalfUp(...fraction(value, 'value')), 'the rounded value');
+}
+
+/** Divide centavos in equal parts; the first parts take the remainder. Always sums to total. */
+export function splitEvenly(total: Centavos, parts: number): Centavos[] {
+  const shares = splitExact(integer(total, 'total'), integer(parts, 'parts'));
+  return shares.map((share) => carried(share, 'part') as Centavos);
+}
+
+/** Share `total` in proportion to `weights` (largest remainder). Always sums to total. */
+export function allocate(total: Centavos, weights: readonly Centavos[]): Centavos[] {
+  const shares = allocateExact(
+    integer(total, 'total'),
+    weights.map((weight) => integer(weight, 'weight')),
+  );
+  return shares.map((share) => carried(share, 'share') as Centavos);
+}
+
+/** The IVA inside an amount that already includes it. */
+export function taxIncluded(net: Centavos, rate: DecimalString): Centavos {
+  const tax = taxExact(integer(net, 'net'), readRate(rate, 'rate'));
+  return carried(tax, 'tax') as Centavos;
+}
+
+/** qty x (unit price + modifiers), rounded half up once. Never below 0. */
+export function lineGross(line: OrderLine): Centavos {
+  return carried(grossExact(readLine(line)), 'gross', 0n) as Centavos;
+}
+
+/** What a discount takes off `base`: never more than `base`, and 0 when there is none. */
+export function discountAmount(base: Centavos, discount: Discount | null | undefined): Centavos {
+  const amount = discountExact(integer(base, 'base'), readDiscount(discount, 'discount'));
+  return carried(amount, 'discount') as Centavos;
+}
+
+/** A line counts unless it was voided, or superseded by a line that replaced it. */
+export function counts(line: OrderLine): boolean {
+  return line.void == null && line.superseded_by == null;
+}
+
+/** Paid: it has a live payment and nothing is due. A reversal makes it open again. */
+export function checkStatus(totals: Totals): CheckStatus {
+  return totals.paid > 0 && totals.due <= 0 ? 'paid' : 'open';
+}
+
+/**
+ * Return a copy of the order with every amount, and the status of each check, recomputed from
+ * its facts. The order given is not changed. Lines are taken in the order they come: keep them
+ * by `created_at`, then `id`, as every merged document has them (contract section 4, rule 5).
+ */
+export function computeOrder(order: Order): Order {
+  const orderLines = listOf(order.lines, 'lines');
+  const payments = listOf(order.payments, 'payments');
+  const splitMode: unknown = order.split_mode;
+  if (![undefined, 'none', 'by_item', 'equal'].includes(splitMode as string | undefined)) {
+    throw new MoneyError(`unknown split_mode ${JSON.stringify(splitMode)}`);
+  }
+  const checkIds = unique(
+    order.checks.map((check) => check.id),
+    'check id',
+  );
+  if (checkIds.size === 0) throw new MoneyError('an order has at least one check');
+  unique(
+    order.checks.map((check) => integer(check.seq, `check ${check.id}: seq`, 1n, MAX_COUNT)),
+    'check seq',
+  );
+  unique(
+    orderLines.map((line) => line.id),
+    'line id',
+  );
+  unique(
+    payments.map((payment) => payment.id),
+    'payment id',
+  );
+  for (const { id, check_id } of [...orderLines, ...payments]) {
+    if (!checkIds.has(check_id)) {
+      throw new MoneyError(`${id} points at check ${check_id}, which is not in the order`);
+    }
+  }
+
+  const rows = orderLines.map((line) => {
+    const facts = readLine(line);
+    return { line, facts, gross: grossExact(facts) };
+  });
+  const live = rows
+    .filter((row) => counts(row.line))
+    .map((row) => {
+      const ownDiscount = discountExact(row.gross, row.facts.discount);
+      return { row, ownDiscount, afterOwn: row.gross - ownDiscount };
+    });
+  const orderDiscount = discountExact(
+    sum(live.map((each) => each.afterOwn)),
+    readDiscount(order.discount, 'order discount'),
+  );
+  const shared = allocateExact(
+    orderDiscount,
+    live.map((each) => each.afterOwn),
+  );
+
+  const amountsOf = new Map<OrderLine, Amounts>();
+  const ofCheck = new Map<string, Amounts[]>();
+  live.forEach(({ row, ownDiscount }, position) => {
+    const discount = ownDiscount + (shared[position] ?? 0n);
+    const net = row.gross - discount;
+    const amounts = { gross: row.gross, discount, net, tax: taxExact(net, row.facts.rate) };
+    amountsOf.set(row.line, amounts);
+    const sameCheck = ofCheck.get(row.line.check_id);
+    if (sameCheck) sameCheck.push(amounts);
+    else ofCheck.set(row.line.check_id, [amounts]);
+  });
+  const lines: OrderLine[] = rows.map(({ line, gross }) => ({
+    ...line,
+    // A line that does not count (voided, or superseded) has no entry: it keeps its gross
+    // for the trail and adds nothing.
+    amounts: lineAmounts(amountsOf.get(line) ?? { gross, discount: 0n, net: 0n, tax: 0n }),
+  }));
+  const whole = sumOf([...amountsOf.values()]);
+
+  // Live payments are the ones with no reversal. Every payment is checked, also a reversed one.
+  const paidOf = new Map<string, PaymentFacts>();
+  let paid = 0n;
+  let tip = 0n;
+  for (const payment of payments) {
+    const money = readPayment(payment);
+    if (payment.reversal != null) continue;
+    const before = paidOf.get(payment.check_id) ?? { amount: 0n, tip: 0n };
+    paidOf.set(payment.check_id, {
+      amount: before.amount + money.amount,
+      tip: before.tip + money.tip,
+    });
+    paid += money.amount;
+    tip += money.tip;
+  }
+
+  const ordered = [...order.checks].sort((a, b) => (a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0));
+  const parts = BigInt(ordered.length);
+  const equal =
+    order.split_mode === 'equal'
+      ? {
+          total: splitExact(whole.total, parts),
+          tax: splitExact(whole.tax, parts),
+          discount: splitExact(whole.discount, parts),
+        }
+      : null;
+  const byCheck = new Map<string, Totals>();
+  ordered.forEach((check, position) => {
+    const mine = equal
+      ? {
+          total: equal.total[position] ?? 0n,
+          tax: equal.tax[position] ?? 0n,
+          discount: equal.discount[position] ?? 0n,
+        }
+      : sumOf(ofCheck.get(check.id) ?? []);
+    const money = paidOf.get(check.id) ?? { amount: 0n, tip: 0n };
+    byCheck.set(check.id, totalsOf(mine.total, mine.tax, mine.discount, money.amount, money.tip));
+  });
+
+  const checks: Check[] = order.checks.map((check) => {
+    const totals = byCheck.get(check.id) ?? totalsOf(0n, 0n, 0n, 0n, 0n);
+    return { ...check, totals, status: checkStatus(totals) };
+  });
+  return {
+    ...order,
+    ...(order.lines === undefined ? {} : { lines }),
+    checks,
+    totals: totalsOf(whole.total, whole.tax, whole.discount, paid, tip),
+  };
+}
+
+const AMOUNTS = ['gross', 'discount', 'net', 'tax'] as const;
+const TOTALS = ['gross', 'subtotal', 'discount', 'tax', 'total', 'tip', 'paid', 'due'] as const;
+
+function sameTotals(a: Totals, b: Totals | undefined): boolean {
+  return b !== undefined && TOTALS.every((key) => a[key] === b[key]);
+}
+
+function sameAmounts(a: LineAmounts, b: LineAmounts | undefined): boolean {
+  return b !== undefined && AMOUNTS.every((key) => a[key] === b[key]);
+}
+
+/**
+ * True when the amounts on the document are the ones these rules give. A check's status is not
+ * an amount: a stale one is corrected, not reported.
+ */
+export function totalsMatch(order: Order): boolean {
+  const fresh = computeOrder(order);
+  return (
+    sameTotals(fresh.totals, order.totals) &&
+    fresh.checks.every((check, i) => sameTotals(check.totals, order.checks[i]?.totals)) &&
+    (fresh.lines ?? []).every((line, i) => sameAmounts(line.amounts, order.lines?.[i]?.amounts))
+  );
+}
+
+/** One suggested tip: the percent it was asked for, and what it comes to. */
+export interface TipSuggestion {
+  percent: DecimalString;
+  amount: Centavos;
+}
+
+/**
+ * The tip each percent suggests for a check or an order: that percent of its `total` (with
+ * IVA, after discounts), rounded half up. In the order of `percents`
+ * (`PosSettings.tip_presets_pct`). A `MoneyError` for a negative percent, or a total or a tip
+ * the contract cannot carry.
+ */
+export function tipSuggestions(
+  total: Centavos,
+  percents: readonly DecimalString[],
+): TipSuggestion[] {
+  const base = integer(total, 'total', 0n);
+  return percents.map((percent) => {
+    const exact = scaled(percent, MONEY_LIMITS.percent, 'tip percent');
+    if (exact < 0n) throw new MoneyError('a tip percent cannot be negative');
+    const tip = divideHalfUp(base * exact, HUNDRED_PERCENT);
+    return { percent, amount: carried(tip, 'the tip', 0n) as Centavos };
+  });
+}
+
+/** The amounts of a cash shift, all in centavos. */
+export interface ExpectedCash {
+  openingFloat: Centavos;
+  /** amount + tip of every live cash payment. Change is already out of it. */
+  cashPayments: Centavos;
+  cashIn: Centavos;
+  cashOut: Centavos;
+  withdrawals: Centavos;
+  /** The signed effect of the corrections. 0 when left out. */
+  corrections?: Centavos;
+}
+
+/**
+ * What should be in the drawer. `cashPayments` is amount + tip of every live cash payment
+ * (change is already out of it, because `amount` is what was applied).
+ */
+export function expectedCash(cash: ExpectedCash): Centavos {
+  const expected =
+    integer(cash.openingFloat, 'openingFloat') +
+    integer(cash.cashPayments, 'cashPayments') +
+    integer(cash.cashIn, 'cashIn') -
+    integer(cash.cashOut, 'cashOut') -
+    integer(cash.withdrawals, 'withdrawals') +
+    integer(cash.corrections ?? 0, 'corrections');
+  return carried(expected, 'the expected cash') as Centavos;
+}

@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: a4dcced964248636d4b6fc3e100c3667d32c8c9fcb67b7fe7a9fec21fe62eb81
+migrations_sha256: b3c5d8cd4ab11f24feca2e3fbd69e9e17362bb35e2e760c2f49d73abc838533a
 """
 
 import datetime as dt
@@ -57,16 +57,46 @@ class BatchStatus(StrEnum):
     superseded = "superseded"
 
 
+class CashMovementKind(StrEnum):
+    cash_in = "cash_in"
+    cash_out = "cash_out"
+    withdrawal = "withdrawal"
+    correction = "correction"
+
+
 class Channel(StrEnum):
     whatsapp = "whatsapp"
     web = "web"
     pos = "pos"
 
 
+class CheckStatus(StrEnum):
+    open = "open"
+    paid = "paid"
+
+
 class CostConfidence(StrEnum):
     confirmed = "confirmed"
     estimated = "estimated"
     missing = "missing"
+
+
+class CountStatus(StrEnum):
+    open = "open"
+    closed = "closed"
+
+
+class DevicePlatform(StrEnum):
+    ios = "ios"
+    android = "android"
+    macos = "macos"
+    windows = "windows"
+    web = "web"
+
+
+class ExpenseKind(StrEnum):
+    fixed = "fixed"
+    variable = "variable"
 
 
 class FiscalStatus(StrEnum):
@@ -102,6 +132,9 @@ class MemberRole(StrEnum):
     manager = "manager"
     admin = "admin"
     support = "support"
+    cashier = "cashier"
+    waiter = "waiter"
+    kitchen = "kitchen"
 
 
 class MenuItemKind(StrEnum):
@@ -109,6 +142,7 @@ class MenuItemKind(StrEnum):
     drink = "drink"
     modifier = "modifier"
     combo = "combo"
+    other = "other"
 
 
 class MetaPricingCategory(StrEnum):
@@ -116,6 +150,30 @@ class MetaPricingCategory(StrEnum):
     utility = "utility"
     authentication = "authentication"
     service = "service"
+
+
+class OrderEventKind(StrEnum):
+    opened = "opened"
+    sent = "sent"
+    table_changed = "table_changed"
+    waiter_changed = "waiter_changed"
+    split_changed = "split_changed"
+    merged_in = "merged_in"
+    merged_out = "merged_out"
+    precheck_printed = "precheck_printed"
+    closed = "closed"
+    receipt_printed = "receipt_printed"
+    print_failed = "print_failed"
+    print_rerouted = "print_rerouted"
+    reprinted = "reprinted"
+    reopened = "reopened"
+    cancelled = "cancelled"
+
+
+class OrderStatus(StrEnum):
+    open = "open"
+    closed = "closed"
+    cancelled = "cancelled"
 
 
 class PaymentMethod(StrEnum):
@@ -149,9 +207,21 @@ class PurchaseDocKind(StrEnum):
     manual = "manual"
 
 
+class PurchaseStatus(StrEnum):
+    draft = "draft"
+    confirmed = "confirmed"
+    reversed = "reversed"
+
+
 class RecipeStatus(StrEnum):
     draft = "draft"
     confirmed = "confirmed"
+
+
+class RecurringPeriod(StrEnum):
+    weekly = "weekly"
+    biweekly = "biweekly"
+    monthly = "monthly"
 
 
 class ReportKind(StrEnum):
@@ -164,6 +234,12 @@ class SaleChannel(StrEnum):
     takeout = "takeout"
     delivery_app = "delivery_app"
     delivery = "delivery"
+    counter = "counter"
+
+
+class ShiftStatus(StrEnum):
+    open = "open"
+    closed = "closed"
 
 
 class SourceKind(StrEnum):
@@ -175,6 +251,38 @@ class SourceKind(StrEnum):
     photo_ocr = "photo_ocr"
     manual = "manual"
     mermia_pos = "mermia_pos"
+
+
+class SplitMode(StrEnum):
+    none = "none"
+    by_item = "by_item"
+    equal = "equal"
+
+
+class StationKind(StrEnum):
+    kitchen = "kitchen"
+    bar = "bar"
+    other = "other"
+
+
+class StockMovementKind(StrEnum):
+    opening_balance = "opening_balance"
+    purchase = "purchase"
+    purchase_reversal = "purchase_reversal"
+    sale = "sale"
+    sale_return = "sale_return"
+    production_in = "production_in"
+    production_out = "production_out"
+    waste = "waste"
+    count_adjustment = "count_adjustment"
+    manual_adjustment = "manual_adjustment"
+
+
+class StorageAreaKind(StrEnum):
+    kitchen = "kitchen"
+    bar = "bar"
+    storeroom = "storeroom"
+    other = "other"
 
 
 class SupplierKind(StrEnum):
@@ -194,19 +302,49 @@ class YieldSource(StrEnum):
 
 
 class AlertRow(RowModel):
-    """Row of public.alert. rls_class=L;loc_col=location_id."""
+    """Row of public.alert. rls_class=L;loc_col=location_id;perm=alerts.read."""
 
     id: UUID
     tenant_id: UUID
     location_id: UUID | None = None
-    rule: str
+    kind: str
     subject: str | None = None
     value: Decimal | None = None
     threshold: Decimal | None = None
-    status: str | None = None
+    status: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    menu_item_id: UUID | None = None
+    ingredient_id: UUID | None = None
+    as_of: dt.date | None = None
+    urgent: bool
+    awaits_confirmation: bool
+    old_unit_price: UnitPricePesosPerBaseUnit | None = None
+    new_unit_price: UnitPricePesosPerBaseUnit | None = None
+    avg_unit_price: UnitPricePesosPerBaseUnit | None = None
+    confidence: CostConfidence | None = None
+    evaluated_on: dt.date | None = None
+    severity: str
+    title_es: str | None = None
+    body_es: str | None = None
+    acknowledged_by: UUID | None = None
+    acknowledged_at: AwareDatetime | None = None
+    stock_count_id: UUID | None = None
+
+
+class ApiIdempotencyKeyRow(RowModel):
+    """Row of public.api_idempotency_key. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    user_id: UUID
+    key_hash: str
+    fingerprint: str
+    status: int
+    response: JsonValue
+    created_at: AwareDatetime
+    expires_at: AwareDatetime
 
 
 class AppUserRow(RowModel):
@@ -223,7 +361,7 @@ class AppUserRow(RowModel):
 
 
 class AuditLogRow(RowModel):
-    """Row of public.audit_log. rls_class=F."""
+    """Row of public.audit_log. rls_class=F;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -239,6 +377,19 @@ class AuditLogRow(RowModel):
     pending_change_id: UUID | None = None
     batch_id: UUID | None = None
     request_id: str | None = None
+
+
+class CaptureUsageRow(RowModel):
+    """Row of public.capture_usage. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    period: str
+    kind: str
+    used: int
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
 
 
 class ChannelIdentityRow(RowModel):
@@ -284,7 +435,7 @@ class ConversationRow(RowModel):
 
 
 class DailyLocationMetricsRow(RowModel):
-    """Row of public.daily_location_metrics. rls_class=L;loc_col=location_id."""
+    """Row of public.daily_location_metrics. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -302,7 +453,7 @@ class DailyLocationMetricsRow(RowModel):
 
 
 class DailySalesAggRow(RowModel):
-    """Row of public.daily_sales_agg. rls_class=L;loc_col=location_id."""
+    """Row of public.daily_sales_agg. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -326,6 +477,62 @@ class DailySalesAggRow(RowModel):
     version: int
 
 
+class DevicePairingCodeRow(RowModel):
+    """Row of public.device_pairing_code. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    code_hash: str
+    expires_at: AwareDatetime
+    used_at: AwareDatetime | None = None
+    created_by: UUID
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    device_id: UUID | None = None
+    device_name: str
+    retry_hash: str | None = None
+
+
+class DevicePairingFailureRow(RowModel):
+    """Row of public.device_pairing_failure. rls_class=X."""
+
+    id: UUID
+    address: str
+    failed_at: AwareDatetime
+
+
+class DiningAreaRow(RowModel):
+    """Row of public.dining_area. rls_class=L;loc_col=location_id."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    name: str
+    sort_order: int
+    is_active: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class DiningTableRow(RowModel):
+    """Row of public.dining_table. rls_class=L;loc_col=location_id."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    area_id: UUID
+    label: str
+    seats: int | None = None
+    sort_order: int
+    is_active: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
 class DishCostBackfillRow(RowModel):
     """Row of public.dish_cost_backfill. rls_class=X."""
 
@@ -344,7 +551,7 @@ class DishCostBackfillRow(RowModel):
 
 
 class DishCostSnapshotRow(RowModel):
-    """Row of public.dish_cost_snapshot. rls_class=L;loc_col=location_id."""
+    """Row of public.dish_cost_snapshot. rls_class=L;loc_col=location_id;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -357,6 +564,39 @@ class DishCostSnapshotRow(RowModel):
     currency: str
     food_cost_pct: PercentPoints | None = None
     confidence: CostConfidence
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class ExpenseRow(RowModel):
+    """Row of public.expense. rls_class=L;loc_col=location_id;perm=finance.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    category_id: UUID
+    amount: Cents
+    business_date: dt.date
+    payment_method: PaymentMethod
+    description: str | None = None
+    supplier_id: UUID | None = None
+    receipt_file_id: UUID | None = None
+    cash_movement_id: UUID | None = None
+    created_by: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class ExpenseCategoryRow(RowModel):
+    """Row of public.expense_category. rls_class=T."""
+
+    id: UUID
+    tenant_id: UUID
+    name: str
+    kind: ExpenseKind
+    is_active: bool
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
@@ -377,7 +617,7 @@ class ExternalRefRow(RowModel):
 
 
 class ImportBatchRow(RowModel):
-    """Row of public.import_batch. rls_class=L;loc_col=location_id."""
+    """Row of public.import_batch. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -415,7 +655,7 @@ class ImportIssueRow(RowModel):
 
 
 class IngredientRow(RowModel):
-    """Row of public.ingredient. rls_class=T."""
+    """Row of public.ingredient. rls_class=T;perm=inventory.read."""
 
     id: UUID
     tenant_id: UUID
@@ -427,10 +667,13 @@ class IngredientRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    is_active: bool
+    is_prepared: bool
+    default_supplier_id: UUID | None = None
 
 
 class IngredientAliasRow(RowModel):
-    """Row of public.ingredient_alias. rls_class=T."""
+    """Row of public.ingredient_alias. rls_class=T;perm=purchasing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -445,8 +688,25 @@ class IngredientAliasRow(RowModel):
     version: int
 
 
+class IngredientLocationRow(RowModel):
+    """Row of public.ingredient_location. rls_class=L;loc_col=location_id;perm=inventory.read."""
+
+    id: UUID
+    tenant_id: UUID
+    ingredient_id: UUID
+    location_id: UUID
+    storage_area_id: UUID | None = None
+    min_qty: Quantity | None = None
+    max_qty: Quantity | None = None
+    tolerance_pct: PercentPoints | None = None
+    shelf_order: int
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
 class IngredientPriceRow(RowModel):
-    """Row of public.ingredient_price. rls_class=T."""
+    """Row of public.ingredient_price. rls_class=T;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -465,7 +725,7 @@ class IngredientPriceRow(RowModel):
 
 
 class ItemSalesAggRow(RowModel):
-    """Row of public.item_sales_agg. rls_class=L;loc_col=location_id."""
+    """Row of public.item_sales_agg. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -525,6 +785,8 @@ class LocationRow(RowModel):
     updated_at: AwareDatetime
     version: int
     closed_weekdays: list[int]
+    business_day_cutoff: dt.time
+    receipt: JsonValue
 
 
 class MembershipRow(RowModel):
@@ -556,6 +818,8 @@ class MenuCategoryRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    sort_order: int
+    is_active: bool
 
 
 class MenuItemRow(RowModel):
@@ -572,6 +836,52 @@ class MenuItemRow(RowModel):
     category_id: UUID | None = None
     kind: MenuItemKind
     is_active: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    short_name: str | None = None
+    sort_order: int
+    sku: str | None = None
+    open_price: bool
+    sold_by_weight: bool
+    min_weight_kg: Quantity | None = None
+
+
+class MenuItemLocationRow(RowModel):
+    """Row of public.menu_item_location. rls_class=L;loc_col=location_id."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    menu_item_id: UUID
+    station_id: UUID | None = None
+    is_available: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class MenuItemMinWeightChangeRow(RowModel):
+    """Row of public.menu_item_min_weight_change. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    menu_item_id: UUID
+    changed_at: AwareDatetime
+    weight_before: Quantity | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class MenuItemModifierGroupRow(RowModel):
+    """Row of public.menu_item_modifier_group. rls_class=T."""
+
+    id: UUID
+    tenant_id: UUID
+    menu_item_id: UUID
+    group_id: UUID
+    sort_order: int
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
@@ -614,6 +924,20 @@ class MessageLogRow(RowModel):
     version: int
 
 
+class ModifierGroupRow(RowModel):
+    """Row of public.modifier_group. rls_class=T."""
+
+    id: UUID
+    tenant_id: UUID
+    name: str
+    min_select: int
+    max_select: int
+    is_active: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
 class ModifierLinkRow(RowModel):
     """Row of public.modifier_link. rls_class=L;loc_col=location_id."""
 
@@ -632,8 +956,36 @@ class ModifierLinkRow(RowModel):
     version: int
 
 
+class ModifierOptionRow(RowModel):
+    """Row of public.modifier_option. rls_class=T."""
+
+    id: UUID
+    tenant_id: UUID
+    group_id: UUID
+    name: str
+    price_delta: Cents
+    sort_order: int
+    is_active: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class ModifierOptionEffectRow(RowModel):
+    """Row of public.modifier_option_effect. rls_class=T;perm=costing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    option_id: UUID
+    ingredient_id: UUID
+    qty_delta: Quantity
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
 class PaymentRow(RowModel):
-    """Row of public.payment. rls_class=L;loc_col=location_id."""
+    """Row of public.payment. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -653,8 +1005,24 @@ class PaymentRow(RowModel):
     version: int
 
 
+class PayrollEntryRow(RowModel):
+    """Row of public.payroll_entry. rls_class=L;loc_col=location_id;perm=finance.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    period_start: dt.date
+    period_end: dt.date
+    amount: Cents
+    area: str | None = None
+    note: str | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
 class PendingChangeRow(RowModel):
-    """Row of public.pending_change. rls_class=F."""
+    """Row of public.pending_change. rls_class=F;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -677,8 +1045,385 @@ class PendingChangeRow(RowModel):
     version: int
 
 
+class PosCashMovementRow(RowModel):
+    """Row of public.pos_cash_movement. rls_class=L;loc_col=location_id;perm=reports.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    shift_id: UUID
+    kind: CashMovementKind
+    amount: Cents
+    reason_code: str
+    note: str | None = None
+    expense_category_id: UUID | None = None
+    corrects_id: UUID | None = None
+    created_at_device: AwareDatetime
+    created_by: UUID
+    authorized_by: UUID | None = None
+    device_id: UUID
+    change_seq: int
+    created_at: AwareDatetime
+    flags: list[str]
+    authorization_proof: str | None = None
+
+
+class PosCheckRow(RowModel):
+    """Row of public.pos_check. rls_class=L;loc_col=location_id;perm=reports.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    seq: int
+    label: str | None = None
+    equal_part: int | None = None
+    equal_parts: int | None = None
+    status: CheckStatus
+    fiscal_status: FiscalStatus
+    subtotal: Cents
+    discount_total: Cents
+    tax: Cents
+    total: Cents
+    tip: Cents
+    paid: Cents
+    due: Cents
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    in_split: bool
+    gross: Cents
+
+
+class PosDeviceRow(RowModel):
+    """Row of public.pos_device. rls_class=L;loc_col=location_id;perm=devices.manage."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    name: str
+    platform: DevicePlatform
+    app_version: str
+    folio_prefix: str
+    token_hash: str
+    paired_by: UUID
+    paired_at: AwareDatetime
+    last_seen_at: AwareDatetime | None = None
+    revoked_at: AwareDatetime | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    verifier_key_salt: bytes
+    verifier_key_version: int
+
+
+class PosOrderRow(RowModel):
+    """Row of public.pos_order. rls_class=L;loc_col=location_id;perm=reports.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    business_date: dt.date
+    folio: str
+    channel: SaleChannel
+    table_id: UUID | None = None
+    table_label: str | None = None
+    guests: int | None = None
+    status: OrderStatus
+    split_mode: SplitMode
+    reopen_count: int
+    opened_at: AwareDatetime
+    opened_by: UUID
+    assigned_to: UUID
+    device_id: UUID
+    closed_at: AwareDatetime | None = None
+    cancelled_at: AwareDatetime | None = None
+    merged_into_order_id: UUID | None = None
+    note: str | None = None
+    discount: JsonValue | None = None
+    subtotal: Cents
+    discount_total: Cents
+    tax: Cents
+    total: Cents
+    tip: Cents
+    paid: Cents
+    due: Cents
+    flags: list[str]
+    client_updated_at: AwareDatetime
+    change_seq: int
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    table_changed_at: AwareDatetime | None = None
+    guests_changed_at: AwareDatetime | None = None
+    assigned_to_changed_at: AwareDatetime | None = None
+    note_changed_at: AwareDatetime | None = None
+    channel_changed_at: AwareDatetime | None = None
+    discount_changed_at: AwareDatetime | None = None
+    split_changed_at: AwareDatetime | None = None
+    gross: Cents
+    ended_seq: int | None = None
+    merged_seq: int | None = None
+    end_received_at: AwareDatetime | None = None
+    end_history: JsonValue
+
+
+class PosOrderEventRow(RowModel):
+    """Row of public.pos_order_event. rls_class=L;loc_col=location_id;perm=reports.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    kind: OrderEventKind
+    at: AwareDatetime
+    by: UUID
+    authorized_by: UUID | None = None
+    device_id: UUID
+    reason_code: str | None = None
+    note: str | None = None
+    data: JsonValue
+    created_at: AwareDatetime
+    authorization_proof: str | None = None
+
+
+class PosOrderLineRow(RowModel):
+    """Row of public.pos_order_line. rls_class=L;loc_col=location_id;perm=reports.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    check_id: UUID
+    menu_item_id: UUID
+    name: str
+    qty: Quantity
+    price: Cents
+    tax_rate: Fraction
+    modifiers: JsonValue
+    note: str | None = None
+    seat: int | None = None
+    station_id: UUID | None = None
+    created_at_device: AwareDatetime
+    created_by: UUID
+    device_id: UUID
+    sent_at: AwareDatetime | None = None
+    void_at: AwareDatetime | None = None
+    void_by: UUID | None = None
+    void_authorized_by: UUID | None = None
+    void_reason_code: str | None = None
+    void_note: str | None = None
+    void_was_prepared: bool | None = None
+    discount: JsonValue | None = None
+    gross: Cents
+    discount_total: Cents
+    net: Cents
+    tax: Cents
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    check_changed_at: AwareDatetime | None = None
+    discount_changed_at: AwareDatetime | None = None
+    short_name: str | None = None
+    replaces_line_id: UUID | None = None
+    superseded_by: UUID | None = None
+    void_authorization_proof: str | None = None
+
+
+class PosPaymentRow(RowModel):
+    """Row of public.pos_payment. rls_class=L;loc_col=location_id;perm=reports.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    check_id: UUID
+    shift_id: UUID
+    method: PaymentMethod
+    amount: Cents
+    tip: Cents
+    tendered: Cents | None = None
+    change: Cents | None = None
+    reference: str | None = None
+    created_at_device: AwareDatetime
+    created_by: UUID
+    device_id: UUID
+    reversal_at: AwareDatetime | None = None
+    reversal_by: UUID | None = None
+    reversal_authorized_by: UUID | None = None
+    reversal_reason_code: str | None = None
+    reversal_note: str | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    reversal_authorization_proof: str | None = None
+
+
+class PosPinSessionRow(RowModel):
+    """Row of public.pos_pin_session. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    staff_id: UUID
+    device_id: UUID
+    started_at: AwareDatetime
+    proof: str
+    flags: list[str]
+    created_at: AwareDatetime
+
+
+class PosPushKeyRow(RowModel):
+    """Row of public.pos_push_key. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    device_id: UUID
+    key_hash: str
+    fingerprint: str
+    response: JsonValue
+    expires_at: AwareDatetime
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSalesCutoverRow(RowModel):
+    """Row of public.pos_sales_cutover. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    cutover_date: dt.date
+    set_by: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSalesCutoverPendingRow(RowModel):
+    """Row of public.pos_sales_cutover_pending. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    from_date: dt.date
+    to_date: dt.date
+    done_date: dt.date | None = None
+    done_order: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosSalesGapRow(RowModel):
+    """Row of public.pos_sales_gap. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    business_date: dt.date
+    reason: str
+    detail: str
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    acknowledged_seq: int | None = None
+    acknowledged_by: UUID | None = None
+    acknowledged_as: JsonValue | None = None
+
+
+class PosSalesHoldClearRow(RowModel):
+    """Row of public.pos_sales_hold_clear. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    order_id: UUID
+    change_seq: int
+    flags: list[str]
+    cleared_by: UUID
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    merge_target: UUID | None = None
+    money: JsonValue | None = None
+
+
+class PosSessionTokenRow(RowModel):
+    """Row of public.pos_session_token. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    pin_session_id: UUID
+    device_id: UUID
+    staff_id: UUID
+    token_hash: str
+    expires_at: AwareDatetime
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PosShiftRow(RowModel):
+    """Row of public.pos_shift. rls_class=L;loc_col=location_id;perm=reports.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    device_id: UUID
+    business_date: dt.date
+    opened_at: AwareDatetime
+    opened_by: UUID
+    opening_float: Cents
+    status: ShiftStatus
+    closed_at: AwareDatetime | None = None
+    closed_by: UUID | None = None
+    counted: JsonValue | None = None
+    counted_cash: Cents | None = None
+    device_expected_cash: Cents | None = None
+    expected_cash: Cents | None = None
+    difference: Cents | None = None
+    close_note: str | None = None
+    flags: list[str]
+    client_updated_at: AwareDatetime
+    change_seq: int
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    received: JsonValue
+    close_recount_reason: str | None = None
+    resolved_at: AwareDatetime | None = None
+    resolved_by: UUID | None = None
+    resolved_opening_float: Cents | None = None
+    resolved_counted_cash: Cents | None = None
+    resolved_reason: str | None = None
+    recount: JsonValue | None = None
+    took_part: list[UUID]
+    took_part_overflow: bool
+    resolved_reason_by: UUID | None = None
+    close_received_at: AwareDatetime | None = None
+
+
+class PrepStationRow(RowModel):
+    """Row of public.prep_station. rls_class=L;loc_col=location_id."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    name: str
+    kind: StationKind
+    is_active: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
 class PriceSuggestionRow(RowModel):
-    """Row of public.price_suggestion. rls_class=L;loc_col=location_id."""
+    """Row of public.price_suggestion. rls_class=L;loc_col=location_id;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -696,12 +1441,43 @@ class PriceSuggestionRow(RowModel):
     version: int
 
 
-class PurchaseDocRow(RowModel):
-    """Row of public.purchase_doc. rls_class=T."""
+class ProductionBatchRow(RowModel):
+    """Row of public.production_batch. rls_class=L;loc_col=location_id;perm=inventory.read."""
 
     id: UUID
     tenant_id: UUID
-    supplier_id: UUID
+    location_id: UUID
+    recipe_id: UUID
+    ingredient_id: UUID
+    produced_qty: Quantity
+    expected_qty: Quantity
+    produced_at: AwareDatetime
+    created_by: UUID
+    note: str | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class ProductionBatchCostRow(RowModel):
+    """Row of public.production_batch_cost. rls_class=L;loc_col=location_id;perm=costing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    production_batch_id: UUID
+    unit_cost: UnitPricePesosPerBaseUnit
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class PurchaseDocRow(RowModel):
+    """Row of public.purchase_doc. rls_class=T;perm=purchasing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    supplier_id: UUID | None = None
     kind: PurchaseDocKind
     cfdi_uuid: UUID | None = None
     issued_at: AwareDatetime | None = None
@@ -712,10 +1488,20 @@ class PurchaseDocRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    location_id: UUID | None = None
+    status: PurchaseStatus
+    document_date: dt.date | None = None
+    received_at: AwareDatetime | None = None
+    tax: Cents | None = None
+    created_by: UUID | None = None
+    confirmed_by: UUID | None = None
+    confirmed_at: AwareDatetime | None = None
+    reverses_purchase_id: UUID | None = None
+    note: str | None = None
 
 
 class PurchaseLineRow(RowModel):
-    """Row of public.purchase_line. rls_class=T."""
+    """Row of public.purchase_line. rls_class=T;perm=purchasing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -728,6 +1514,9 @@ class PurchaseLineRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    qty_base: Quantity | None = None
+    line_total: Cents | None = None
+    match: str
 
 
 class RawFileRow(RowModel):
@@ -750,7 +1539,7 @@ class RawFileRow(RowModel):
 
 
 class RecipeRow(RowModel):
-    """Row of public.recipe. rls_class=T."""
+    """Row of public.recipe. rls_class=T;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -767,7 +1556,7 @@ class RecipeRow(RowModel):
 
 
 class RecipeLineRow(RowModel):
-    """Row of public.recipe_line. rls_class=T."""
+    """Row of public.recipe_line. rls_class=T;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -776,6 +1565,26 @@ class RecipeLineRow(RowModel):
     sub_recipe_id: UUID | None = None
     qty_base: Quantity
     yield_override_pct: PercentPoints | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    qty: Quantity | None = None
+    unit: str | None = None
+
+
+class RecurringExpenseRow(RowModel):
+    """Row of public.recurring_expense. rls_class=L;loc_col=location_id;perm=finance.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    category_id: UUID
+    name: str
+    amount: Cents
+    period: RecurringPeriod
+    proration: str
+    starts_on: dt.date
+    ends_on: dt.date | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
@@ -800,7 +1609,7 @@ class ReportRunRow(RowModel):
 
 
 class SaleLineRow(RowModel):
-    """Row of public.sale_line. rls_class=L;loc_col=location_id."""
+    """Row of public.sale_line. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -826,7 +1635,7 @@ class SaleLineRow(RowModel):
 
 
 class SaleTicketRow(RowModel):
-    """Row of public.sale_ticket. rls_class=L;loc_col=location_id."""
+    """Row of public.sale_ticket. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -853,10 +1662,11 @@ class SaleTicketRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    voids_only: bool
 
 
 class SourceRow(RowModel):
-    """Row of public.source. rls_class=L;loc_col=location_id."""
+    """Row of public.source. rls_class=L;loc_col=location_id;perm=reports.read."""
 
     id: UUID
     tenant_id: UUID
@@ -884,10 +1694,131 @@ class StaffRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    pos_role: MemberRole | None = None
+    is_active: bool
+    user_id: UUID | None = None
+    pin_salt: bytes | None = None
+    pin_key_sealed: bytes | None = None
+    pin_iterations: int | None = None
+    pin_digits: int | None = None
+
+
+class StaffLocationRow(RowModel):
+    """Row of public.staff_location. rls_class=L;loc_col=location_id."""
+
+    id: UUID
+    tenant_id: UUID
+    staff_id: UUID
+    location_id: UUID
+    pin_lookup: bytes | None = None
+    staff_is_active: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class StockCountRow(RowModel):
+    """Row of public.stock_count. rls_class=L;loc_col=location_id;perm=inventory.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    storage_area_ids: list[UUID]
+    status: CountStatus
+    started_at: AwareDatetime
+    started_by: UUID
+    closed_at: AwareDatetime | None = None
+    closed_by: UUID | None = None
+    note: str | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class StockCountExpectedRow(RowModel):
+    """Row of public.stock_count_expected. rls_class=L;loc_col=location_id;perm=inventory.write."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    count_line_id: UUID
+    expected_qty: Quantity
+    unit_cost: UnitPricePesosPerBaseUnit | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class StockCountLineRow(RowModel):
+    """Row of public.stock_count_line. rls_class=L;loc_col=location_id;perm=inventory.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    count_id: UUID
+    ingredient_id: UUID
+    storage_area_id: UUID | None = None
+    counted_qty: Quantity | None = None
+    entries: JsonValue
+    counted_by: UUID | None = None
+    counted_at: AwareDatetime | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class StockLevelRow(RowModel):
+    """Row of public.stock_level. rls_class=L;loc_col=location_id;perm=inventory.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    ingredient_id: UUID
+    on_hand: Quantity
+    last_counted_at: AwareDatetime | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class StockMovementRow(RowModel):
+    """Row of public.stock_movement. rls_class=L;loc_col=location_id;perm=costing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    ingredient_id: UUID
+    kind: StockMovementKind
+    qty_delta: Quantity
+    unit_cost: UnitPricePesosPerBaseUnit | None = None
+    value: Cents | None = None
+    occurred_at: AwareDatetime
+    business_date: dt.date
+    source_type: str
+    source_id: UUID
+    source_line_id: UUID | None = None
+    created_by: UUID | None = None
+    note: str | None = None
+    created_at: AwareDatetime
+
+
+class StorageAreaRow(RowModel):
+    """Row of public.storage_area. rls_class=L;loc_col=location_id;perm=inventory.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    name: str
+    kind: StorageAreaKind
+    sort_order: int
+    is_active: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
 
 
 class SupplierRow(RowModel):
-    """Row of public.supplier. rls_class=T."""
+    """Row of public.supplier. rls_class=T;perm=purchasing.read."""
 
     id: UUID
     tenant_id: UUID
@@ -897,6 +1828,41 @@ class SupplierRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    contact_name: str | None = None
+    phone: str | None = None
+    delivery_days: list[int]
+    notes: str | None = None
+    is_active: bool
+
+
+class SyncChangeRow(RowModel):
+    """Row of public.sync_change. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    seq: int
+    entity_type: str
+    entity_id: UUID
+    deleted: bool
+    at: AwareDatetime
+
+
+class SyncCounterRow(RowModel):
+    """Row of public.sync_counter. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    last_seq: int
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    pruned_through: int
+    dated_through: dt.date | None = None
+    xact_id: int | None = None
+    xact_started: AwareDatetime | None = None
+    xact_first_seq: int | None = None
 
 
 class TenantRow(RowModel):
@@ -913,8 +1879,21 @@ class TenantRow(RowModel):
     version: int
 
 
+class TenantTaxRateChangeRow(RowModel):
+    """Row of public.tenant_tax_rate_change. rls_class=X."""
+
+    id: UUID
+    tenant_id: UUID
+    changed_at: AwareDatetime
+    rate_before: Fraction
+    rate_after: Fraction
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
 class UnitConversionRow(RowModel):
-    """Row of public.unit_conversion. rls_class=T."""
+    """Row of public.unit_conversion. rls_class=T;perm=inventory.read."""
 
     id: UUID
     tenant_id: UUID
@@ -922,6 +1901,43 @@ class UnitConversionRow(RowModel):
     from_unit: str
     to_unit: str
     factor: Factor
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+    is_default_purchase_unit: bool
+
+
+class WasteEntryRow(RowModel):
+    """Row of public.waste_entry. rls_class=L;loc_col=location_id;perm=inventory.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    ingredient_id: UUID | None = None
+    menu_item_id: UUID | None = None
+    qty: Quantity
+    unit: str
+    reason_code: str
+    note: str | None = None
+    photo_file_id: UUID | None = None
+    occurred_at: AwareDatetime
+    business_date: dt.date
+    created_by: UUID | None = None
+    source: str
+    order_line_id: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class WasteEntryCostRow(RowModel):
+    """Row of public.waste_entry_cost. rls_class=L;loc_col=location_id;perm=costing.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    waste_entry_id: UUID
+    value: Cents
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int

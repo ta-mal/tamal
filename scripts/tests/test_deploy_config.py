@@ -1,0 +1,159 @@
+"""The deploy config keeps the go-live rules (docs/decisions/go-live.md, TM-151).
+
+Reads render.yaml and .github/workflows/deploy.yml; no network, no database.
+"""
+
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import smoke_health
+import yaml
+
+from tamal_contracts import API_VERSION
+
+ROOT = Path(__file__).resolve().parents[2]
+SERVICE_SOURCES = [ROOT / "apps/api/src", *(ROOT / "packages").glob("*/src")]
+# Read by code the API service does not run on the host, or set by Render itself.
+NOT_ON_THE_HOST = {
+    "TAMAL_SERVER_SECRET_V",  # a prefix: the host sets TAMAL_SERVER_SECRET_V1
+    "TAMAL_SUPABASE_SERVICE_ROLE_KEY",  # the onboarding script's (an operator's machine, TM-152)
+    "TAMAL_APP_DIR",  # a local run's override of where the built app is; the host uses the default
+}
+
+
+def _blueprint() -> dict[str, Any]:
+    return yaml.safe_load((ROOT / "render.yaml").read_text())  # type: ignore[no-any-return]
+
+
+def _services() -> list[dict[str, Any]]:
+    services = _blueprint()["services"]
+    assert services, "render.yaml has no services"
+    return services  # type: ignore[no-any-return]
+
+
+def _deploy_jobs() -> dict[str, Any]:
+    return yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())["jobs"]  # type: ignore[no-any-return]
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_runs_one_worker_behind_the_proxy_only(service: dict[str, Any]) -> None:
+    start = service["startCommand"]
+    assert re.search(r"--workers 1(\s|$)", start), "rate limits live in one process (#334)"
+    assert "--proxy-headers" in start
+    allowed = re.search(r"--forwarded-allow-ips\s+(\S+)", start)
+    assert allowed is not None, "trust forwarded headers only from the proxy"
+    assert "*" not in allowed.group(1), "never trust forwarded headers from anyone"
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_is_checked_on_health_and_deployed_only_by_the_workflow(
+    service: dict[str, Any],
+) -> None:
+    assert service["healthCheckPath"] == "/health"
+    assert service["autoDeployTrigger"] == "off", "migrations must run before each deploy"
+    assert service["region"] == "virginia", "same region as the Supabase projects"
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_declares_every_variable_the_api_reads(service: dict[str, Any]) -> None:
+    declared = {v["key"] for v in service["envVars"]}
+    read = {
+        name
+        for src in SERVICE_SOURCES
+        for path in src.rglob("*.py")
+        for name in re.findall(r'"((?:TAMAL|MERMIA)_[A-Z0-9_]+)"', path.read_text())
+    }
+    missing = read - declared - NOT_ON_THE_HOST
+    assert not missing, f"declare these in render.yaml (or list why not): {sorted(missing)}"
+
+
+def test_no_deploy_step_loads_the_seed() -> None:
+    for name, job in _deploy_jobs().items():
+        for step in job["steps"]:
+            run = step.get("run", "")
+            assert "seed" not in run, f"{name}: demo device tokens must never reach a hosted db"
+
+
+def test_each_job_migrates_before_it_deploys() -> None:
+    for name, job in _deploy_jobs().items():
+        runs = [step.get("run", "") for step in job["steps"]]
+        migrate = next(i for i, r in enumerate(runs) if "supabase db push" in r)
+        deploy = next(i for i, r in enumerate(runs) if "curl" in r and "HOOK" in r)
+        smoke = next(i for i, r in enumerate(runs) if "smoke_health.py" in r)
+        assert migrate < deploy < smoke, f"{name}: migrate, then deploy, then check"
+
+
+def test_each_job_makes_the_signing_key_before_it_migrates() -> None:
+    # TM-451: the CLI refuses to load config.toml while `signing_keys_path` names a missing file.
+    for name, job in _deploy_jobs().items():
+        runs = [step.get("run", "") for step in job["steps"]]
+        key = next((i for i, r in enumerate(runs) if "setup_local_signing_key.sh" in r), None)
+        migrate = next(i for i, r in enumerate(runs) if "supabase db push" in r)
+        assert key is not None and key < migrate, f"{name}: make the key file before db push"
+
+
+def test_the_smoke_check_expects_this_checkouts_api_version() -> None:
+    assert smoke_health.expected_version() == API_VERSION
+
+
+def test_the_smoke_check_needs_the_deployed_commit_before_the_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answers = {"/health": "old", "/v1/health": API_VERSION}
+    monkeypatch.setattr(smoke_health, "_get", lambda _url, path, _field: answers[path])
+
+    assert smoke_health.live("https://x", "new", API_VERSION)[0] is False  # old code, same version
+    answers["/health"] = "new"
+    assert smoke_health.live("https://x", "new", API_VERSION)[0] is True
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_sees_the_callers_own_address(service: dict[str, Any]) -> None:
+    """Staging's path (#508): client → Cloudflare → Render's load balancer (10.x) → Render's
+    proxy (127.0.0.1) → uvicorn. Each hop appends the address it saw, so the client's own address
+    is the last one no trusted hop wrote, and an entry the client forges sits before it."""
+    import asyncio
+
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    allowed = re.search(r"--forwarded-allow-ips\s+(\S+)", service["startCommand"])
+    assert allowed is not None
+    seen: list[str] = []
+
+    async def app(scope: Any, _receive: Any, _send: Any) -> None:
+        seen.append(scope["client"][0])
+
+    forged, client, cloudflare, balancer = "6.6.6.6", "203.0.113.7", "172.71.191.6", "10.1.2.3"
+    scope = {
+        "type": "http",
+        "client": ("127.0.0.1", 1234),
+        "headers": [(b"x-forwarded-for", f"{forged}, {client}, {cloudflare}, {balancer}".encode())],
+    }
+    asyncio.run(ProxyHeadersMiddleware(app, allowed.group(1))(scope, None, None))  # type: ignore[arg-type]
+    assert seen == [client]
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_builds_the_tablet_app_it_serves(service: dict[str, Any]) -> None:
+    """TM-618: the API serves apps/app/dist on its own origin, so the build command makes it."""
+    assert "scripts/build_app.sh" in service["buildCommand"]
+    assert (ROOT / "scripts/build_app.sh").is_file()
+    keys = {v["key"]: v for v in service["envVars"]}
+    # The public key only: the service-role key is never on the host's API service.
+    assert keys["TAMAL_AUTH_ANON_KEY"].get("sync") is False  # set by hand, never in git
+    assert "TAMAL_SUPABASE_SERVICE_ROLE_KEY" not in keys
+    # The build sees only PATH, HOME and the two public values (the host's env holds secrets).
+    script = (ROOT / "scripts/build_app.sh").read_text()
+    assert script.count("env -i") >= 3
+    for secret in ("MERMIA_DB_URL", "TAMAL_SERVER_SECRET", "SENTRY_DSN", "SERVICE_ROLE"):
+        assert secret not in script, secret
+
+
+def test_the_deploy_checks_that_staging_serves_the_app_after_the_commit_answers() -> None:
+    for name, job in _deploy_jobs().items():
+        runs = [step.get("run", "") for step in job["steps"]]
+        smoke = next(i for i, r in enumerate(runs) if "smoke_health.py" in r)
+        app = next((i for i, r in enumerate(runs) if '"${URL%/}/gerente"' in r), None)
+        assert app is not None and app > smoke, f"{name}: check the app page after the health check"

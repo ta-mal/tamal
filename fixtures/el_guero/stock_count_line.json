@@ -1,0 +1,104 @@
+[
+ {
+  "id": "b771daa3-09ef-50a8-b7b6-85d937f55b7d",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_id": "7f797c4b-cd2e-5e88-9454-165d8a00f621",
+  "ingredient_id": "356dfff4-d912-542b-b8b0-8ae42068eb7e",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "counted_qty": "12400.000000",
+  "entries": [
+   {
+    "qty": "12400",
+    "unit": "g"
+   }
+  ],
+  "counted_by": "d7619352-3ef9-5467-b999-da553fdadd05",
+  "counted_at": "2026-12-01T08:20:00-06:00"
+ },
+ {
+  "id": "8b63e0d1-f30d-5497-ac28-9fd58424fb09",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_id": "7f797c4b-cd2e-5e88-9454-165d8a00f621",
+  "ingredient_id": "087dcd5c-41dc-5c06-986e-6d558ac6e593",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "counted_qty": "4300.000000",
+  "entries": [
+   {
+    "qty": "4300",
+    "unit": "g"
+   }
+  ],
+  "counted_by": "d7619352-3ef9-5467-b999-da553fdadd05",
+  "counted_at": "2026-12-01T08:20:00-06:00"
+ },
+ {
+  "id": "9cc61e6d-5e23-53b6-b784-117e05a647b7",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_id": "7f797c4b-cd2e-5e88-9454-165d8a00f621",
+  "ingredient_id": "7b6c4dc1-74f9-5ffe-a630-221f9af958ae",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "counted_qty": "5350.000000",
+  "entries": [
+   {
+    "qty": "5350",
+    "unit": "g"
+   }
+  ],
+  "counted_by": "d7619352-3ef9-5467-b999-da553fdadd05",
+  "counted_at": "2026-12-01T08:20:00-06:00"
+ },
+ {
+  "id": "26e4e8fb-1209-5a73-a415-36217de97f07",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_id": "7f797c4b-cd2e-5e88-9454-165d8a00f621",
+  "ingredient_id": "315e696c-f493-569a-83e8-5d6a34493d55",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "counted_qty": "1500.000000",
+  "entries": [
+   {
+    "qty": "1500",
+    "unit": "g"
+   }
+  ],
+  "counted_by": "d7619352-3ef9-5467-b999-da553fdadd05",
+  "counted_at": "2026-12-01T08:20:00-06:00"
+ },
+ {
+  "id": "5fd88423-1604-5f4b-8360-9aac4eee72bf",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_id": "7f797c4b-cd2e-5e88-9454-165d8a00f621",
+  "ingredient_id": "5268568b-3d45-535f-9197-4b2f1873700e",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "counted_qty": "3050.000000",
+  "entries": [
+   {
+    "qty": "3050",
+    "unit": "g"
+   }
+  ],
+  "counted_by": "d7619352-3ef9-5467-b999-da553fdadd05",
+  "counted_at": "2026-12-01T08:20:00-06:00"
+ },
+ {
+  "id": "b614e826-4aac-54e1-bfb8-64eca437a4a5",
+  "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
+  "location_id": "705e8e51-376b-5785-adbb-405eff4e2a22",
+  "count_id": "7f797c4b-cd2e-5e88-9454-165d8a00f621",
+  "ingredient_id": "d01b40d2-85f2-58c9-93b5-e4ab08393eba",
+  "storage_area_id": "57a98b1f-85f6-59ac-8077-8d2c918e9542",
+  "counted_qty": "1200.000000",
+  "entries": [
+   {
+    "qty": "1200",
+    "unit": "g"
+   }
+  ],
+  "counted_by": "d7619352-3ef9-5467-b999-da553fdadd05",
+  "counted_at": "2026-12-01T08:20:00-06:00"
+ }
+]

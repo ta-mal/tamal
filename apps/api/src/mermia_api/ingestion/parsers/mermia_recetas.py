@@ -31,7 +31,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from openpyxl.workbook.workbook import Workbook
 from pydantic import ValidationError
 
-from mermia_api.ingestion.errors import MalformedReport
+from mermia_api.ingestion.errors import MalformedReport, joined
 from mermia_api.ingestion.parsers._recipe_units import (
     IMPLAUSIBLE_QTY,
     MAX_FRACTION_YIELD,
@@ -47,12 +47,12 @@ from mermia_api.ingestion.parsers._sr_common import (
     Columns,
     Line,
     columns,
-    has_title,
+    find_table,
     location_hint,
     read_table,
     sr_date,
 )
-from mermia_api.ingestion.xlsx import Row, norm, number, rows, text
+from mermia_api.ingestion.xlsx import Row, norm, number, text
 from mermia_contracts.batch import (
     Grain,
     IssueIn,
@@ -113,18 +113,12 @@ def _header_at(sheet_rows: list[Row]) -> int | None:
     return None
 
 
-def _sheet_name(wb: Workbook) -> str | None:
-    """The sheet with the template's title and header in its first rows."""
-    for name in wb.sheetnames:
-        top = rows(wb, name, max_row=SEARCH_ROWS)
-        h = _header_at(top)
-        if h is not None and has_title(top, h, norm(TITLE)):
-            return name
-    return None
+def _table(wb: Workbook) -> tuple[str, int] | None:
+    return find_table(wb, _header_at, norm(TITLE))
 
 
 def matches(wb: Workbook) -> bool:
-    return _sheet_name(wb) is not None
+    return _table(wb) is not None
 
 
 def _check_version(title: list[Row]) -> None:
@@ -358,11 +352,7 @@ class _Dishes:
             if not d.errors:
                 continue
             listed = [str(n) for n in sorted(set(d.errors))]
-            where = (
-                f"la fila {listed[0]}"
-                if len(listed) == 1
-                else f"las filas {', '.join(listed[:-1])} y {listed[-1]}"
-            )
+            where = f"la fila {listed[0]}" if len(listed) == 1 else f"las filas {joined(listed)}"
             found.append(
                 IssueIn(
                     severity=IssueSeverity.warning,
@@ -439,11 +429,10 @@ def _no_recipe(dishes: _Dishes) -> MalformedReport:
 
 
 def parse(wb: Workbook) -> NormalizedBatch:
-    sheet_name = _sheet_name(wb)
-    if sheet_name is None:  # the registry calls parse only after matches
+    found = _table(wb)
+    if found is None:  # the registry calls parse only after matches
         raise MalformedReport("La plantilla no tiene el formato esperado.", "header not found")
-    h = _header_at(rows(wb, sheet_name, max_row=SEARCH_ROWS))
-    assert h is not None
+    sheet_name, h = found
     sheet_rows = read_table(wb, sheet_name, h, MAX_ROWS, what="La plantilla", fix=TOO_MANY_ROWS)
     title = sheet_rows[:h]
     _check_version(title)

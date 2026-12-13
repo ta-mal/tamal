@@ -1,0 +1,103 @@
+import { type SyntheticEvent, useState } from 'react';
+import { S } from '../strings';
+import { Spinner } from '../ui/Shell';
+import { type Account, BadLogin, demoAccount, signInWithPassword } from './account';
+
+/** The manager's sign-in: a real account, or the mock's demo accounts. */
+export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: SyntheticEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onSignedIn(await signInWithPassword(email.trim(), password));
+    } catch (err) {
+      setError(err instanceof BadLogin ? S.manager.badLogin : S.pairing.offline);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (__TAMAL_SIGN_IN__ === 'demo') {
+    return (
+      <section className="card stack narrow" aria-labelledby="signin-title">
+        <h1 id="signin-title" className="title">
+          {S.manager.demoTitle}
+        </h1>
+        <div className="stack-actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-pos"
+            onClick={() => {
+              onSignedIn(demoAccount('manager'));
+            }}
+          >
+            {S.manager.demoManager}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-pos"
+            onClick={() => {
+              onSignedIn(demoAccount('owner'));
+            }}
+          >
+            {S.manager.demoOwner}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <form
+      className="card stack narrow"
+      aria-labelledby="signin-title"
+      onSubmit={(e) => void submit(e)}
+    >
+      <h1 id="signin-title" className="title">
+        {S.manager.signInTitle}
+      </h1>
+      <div className="field">
+        <label htmlFor="email">{S.manager.email}</label>
+        <input
+          id="email"
+          type="email"
+          autoComplete="username"
+          required
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+          }}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="password">{S.manager.password}</label>
+        <input
+          id="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          aria-invalid={error === S.manager.badLogin}
+          onChange={(e) => {
+            setPassword(e.target.value);
+          }}
+        />
+      </div>
+      {error !== null && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="btn btn-primary btn-pos" disabled={busy}>
+        {busy && <Spinner />}
+        {S.manager.signIn}
+      </button>
+    </form>
+  );
+}

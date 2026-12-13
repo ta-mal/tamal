@@ -1,0 +1,3650 @@
+/**
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.30.1).
+ * Do not edit: run `pnpm generate:api`.
+ */
+export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
+/**
+ * A quantity, a unit price, a percentage or a rate: a decimal sent as a string ("1.5"), never through a float. Make one with `decimal()`.
+ */
+export type DecimalString = string & { readonly __orvalBrand: 'DecimalString' };
+
+export interface AdjustmentLine {
+  ingredient_id: string;
+  /** Opening balance: what there is. Manual: the signed change. */
+  qty: DecimalString;
+  unit: string;
+}
+
+export interface AdjustmentCreate {
+  kind: AdjustmentKind;
+  /** @minItems 1 */
+  lines: AdjustmentLine[];
+  location_id: string;
+  note?: string | null;
+}
+
+export type MovementKind =
+  | 'opening_balance'
+  | 'purchase'
+  | 'purchase_reversal'
+  | 'sale'
+  | 'sale_return'
+  | 'production_in'
+  | 'production_out'
+  | 'waste'
+  | 'count_adjustment'
+  | 'manual_adjustment';
+export type MovementSource =
+  'order_line' | 'purchase' | 'production' | 'waste' | 'count' | 'adjustment';
+/**
+ * Money: an integer number of centavos. 2800 is $28.00. Make one with `centavos()`.
+ */
+export type Centavos = number & { readonly __orvalBrand: 'Centavos' };
+
+/**
+ * One row of the ledger. Append-only.
+ */
+export interface StockMovement {
+  business_date: string;
+  /** None for movements the system makes. */
+  created_by?: string | null;
+  id: string;
+  ingredient_id: string;
+  kind: MovementKind;
+  location_id: string;
+  note?: string | null;
+  occurred_at: string;
+  /** Signed, in the base unit. A sale is negative. */
+  qty_delta: DecimalString;
+  source: MovementSource;
+  source_id: string;
+  unit_cost?: DecimalString | null;
+  /** Signed: qty_delta x unit_cost. */
+  value?: Centavos | null;
+}
+
+export interface AdjustmentResult {
+  movements: StockMovement[];
+}
+
+/**
+ * What happened after a shift's close to what its report counts (since v0.10, #377).
+ */
+export type AfterCloseKind = 'closed' | 'reopened' | 'cancelled' | 'voided' | 'refunded' | 'paid';
+/**
+ * One change after a shift's close (since v0.10, #377): the report says it instead of
+ * changing silently. `amount` is the payment's (`refunded`, `paid`), the line's gross
+ * (`voided`), else 0.
+ */
+export interface AfterClose {
+  /** Centavos, >= 0. */
+  amount?: Centavos;
+  at: string;
+  /** `paid`: the shift whose money (`by_method`, tips, the expected cash) holds the payment (contract 03 section 5.5 rule 3). For a payment that names a shift and was taken after its close, the shift opened on that shift's register (`Shift.device_id`) and open then; with none, the closed shift itself, whose difference then changes by exactly this row. Null: in no shift's money (it names no shift of the location). Else null. */
+  drawer_shift_id?: string | null;
+  folio: string;
+  kind: AfterCloseKind;
+  line_id?: string | null;
+  order_id: string;
+  payment_id?: string | null;
+  /** `paid`: the shift the payment names. Else null. */
+  shift_id?: string | null;
+}
+
+export interface JsonValue {}
+
+/**
+ * Figures behind the text, by kind (see docs/tamal/03-api-contract.md).
+ */
+export type AlertData = { [key: string]: JsonValue };
+
+export type AlertKind = 'low_stock' | 'price_increase' | 'inventory_variance' | 'margin_breach';
+export type AlertSeverity = 'info' | 'warning' | 'urgent';
+export type AlertStatus = 'open' | 'acknowledged' | 'resolved';
+export type AlertSubjectKind = 'ingredient' | 'menu_item' | 'count';
+/**
+ * One problem, not one notification: an alert is updated while its condition lasts.
+ */
+export interface Alert {
+  acknowledged_at?: string | null;
+  acknowledged_by?: string | null;
+  body_es: string;
+  /** Figures behind the text, by kind (see docs/tamal/03-api-contract.md). */
+  data?: AlertData;
+  first_seen_at: string;
+  id: string;
+  kind: AlertKind;
+  last_seen_at: string;
+  location_id: string | null;
+  severity: AlertSeverity;
+  status: AlertStatus;
+  subject_id: string;
+  subject_kind: AlertSubjectKind;
+  title_es: string;
+}
+
+export interface AlertAck {
+  note?: string | null;
+}
+
+export interface Area {
+  id: string;
+  is_active?: boolean;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  sort_order?: number;
+  version: number;
+}
+
+export interface AreaCreate {
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  sort_order?: number;
+}
+
+export interface AreaUpdate {
+  is_active?: boolean | null;
+  name?: string | null;
+  sort_order?: number | null;
+  version?: number | null;
+}
+
+/**
+ * Every ingredient is stored in exactly one of these.
+ */
+export type BaseUnit = 'g' | 'ml' | 'pza';
+export interface BodyImportPurchaseCfdi {
+  /** CFDI 4.0 XML */
+  file: Blob | File;
+  location_id: string;
+}
+
+export interface BodyImportPurchasePhoto {
+  /** JPEG, PNG or PDF */
+  file: Blob | File;
+  location_id: string;
+  supplier_id?: string | null;
+}
+
+export type FilePurpose = 'purchase_photo' | 'purchase_cfdi' | 'expense_receipt' | 'waste_photo';
+export interface BodyUploadFile {
+  file: Blob | File;
+  purpose: FilePurpose;
+}
+
+export type CaptureMethod = 'manual' | 'cfdi' | 'photo';
+/**
+ * Photo captures used this month against the plan's cap.
+ */
+export interface CaptureUsage {
+  cap: number;
+  /** @pattern ^[0-9]{4}-[0-9]{2}$ */
+  period: string;
+  used: number;
+}
+
+/**
+ * Something a manager should look at. A flag never blocks a sale that already happened.
+ */
+export type SyncFlag =
+  | 'totals_mismatch'
+  | 'unknown_menu_item'
+  | 'unknown_staff'
+  | 'permission_missing'
+  | 'business_date_adjusted'
+  | 'shift_closed'
+  | 'clock_skew'
+  | 'duplicate_folio'
+  | 'sync_conflict'
+  | 'identity_unverified'
+  | 'price_changed';
+export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correction';
+/**
+ * Cash that enters or leaves the drawer outside a sale. Append-only.
+ */
+export interface CashMovement {
+  /** Always positive, except a correction: its signed effect on the drawer. */
+  amount: Centavos;
+  authorization_proof?: string | null;
+  authorized_by?: string | null;
+  corrects_id?: string | null;
+  created_at: string;
+  created_by: string;
+  device_id: string;
+  /** Makes a cash-out an expense. */
+  expense_category_id?: string | null;
+  /** Set by the server; ignored on push. */
+  flags?: SyncFlag[];
+  id: string;
+  kind: CashMovementKind;
+  note?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  shift_id: string;
+}
+
+export interface CategoryAmount {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  category_id: string;
+  name: string;
+}
+
+export interface ChangesArea {
+  deleted_ids?: string[];
+  upserts?: Area[];
+}
+
+export interface MenuCategory {
+  id: string;
+  is_active?: boolean;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  parent_id?: string | null;
+  sort_order?: number;
+  version: number;
+}
+
+export interface ChangesMenuCategory {
+  deleted_ids?: string[];
+  upserts?: MenuCategory[];
+}
+
+export type MenuItemKind = 'dish' | 'drink' | 'combo' | 'other';
+export interface MenuItem {
+  category_id: string;
+  /** Without a recipe a sale cannot discount stock. */
+  has_recipe?: boolean;
+  id: string;
+  /** False = archived: hidden, kept for reports. */
+  is_active?: boolean;
+  /** False = sold out today ('86'). */
+  is_available?: boolean;
+  kind: MenuItemKind;
+  /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
+  min_weight_kg?: DecimalString | null;
+  /** In the order they are asked. */
+  modifier_group_ids?: string[];
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
+  open_price?: boolean;
+  /** With IVA, for the location asked for. */
+  price: Centavos;
+  /** For kitchen tickets. */
+  short_name?: string | null;
+  sku?: string | null;
+  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  sold_by_weight?: boolean;
+  sort_order?: number;
+  /** Where its ticket prints. None = nowhere. */
+  station_id?: string | null;
+  /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
+  tax_rate: DecimalString;
+  version: number;
+}
+
+export interface ChangesMenuItem {
+  deleted_ids?: string[];
+  upserts?: MenuItem[];
+}
+
+/**
+ * What choosing a modifier does to the recipe: '+30 ml of oat milk', '-1 tortilla'.
+ */
+export interface IngredientEffect {
+  ingredient_id: string;
+  /** In the ingredient's base unit; negative removes. */
+  qty_delta: DecimalString;
+}
+
+export interface ModifierOption {
+  id: string;
+  /** Recipe quantities are costing data: `[]` for a caller without `costing.read` (user-token reads; the POS snapshot is a separate question). */
+  ingredient_effects?: IngredientEffect[];
+  is_active?: boolean;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** Integer centavos (MXN). */
+  price_delta?: Centavos;
+  sort_order?: number;
+}
+
+export interface ModifierGroup {
+  id: string;
+  is_active?: boolean;
+  /** @minimum 1 */
+  max_select?: number;
+  /**
+   * 1 or more makes the group required.
+   * @minimum 0
+   */
+  min_select?: number;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  options: ModifierOption[];
+  version: number;
+}
+
+export interface ChangesModifierGroup {
+  deleted_ids?: string[];
+  upserts?: ModifierGroup[];
+}
+
+export type Permission =
+  | 'pos.sell'
+  | 'pos.pay'
+  | 'pos.void'
+  | 'pos.discount'
+  | 'pos.reopen'
+  | 'pos.shift'
+  | 'pos.cash_movement'
+  | 'catalog.read'
+  | 'catalog.write'
+  | 'staff.manage'
+  | 'devices.manage'
+  | 'settings.manage'
+  | 'inventory.read'
+  | 'inventory.write'
+  | 'inventory.count'
+  | 'inventory.waste'
+  | 'purchasing.read'
+  | 'purchasing.write'
+  | 'costing.read'
+  | 'finance.read'
+  | 'finance.write'
+  | 'reports.read'
+  | 'sales.review'
+  | 'alerts.read';
+/**
+ * Lets one paired device check a PIN with no network. Made for that device: it needs the
+ * verifier key the device got when it was paired (`PairResponse.verifier_key_b64`), so a
+ * copy of the device's database alone tests no guess. `tamal_contracts.pin` has the sums.
+ * The PIN itself never leaves the server.
+ */
+export interface PinVerifier {
+  algo?: 'pbkdf2-sha256+device-key';
+  /**
+   * How many digits the PIN has.
+   * @minimum 4
+   * @maximum 6
+   */
+  digits: number;
+  /**
+   * HMAC-SHA-256(verifier key, 'tamal/pin-verifier/v1' + PBKDF2(PIN)): 32 bytes.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]+={0,2}$
+   */
+  hash_b64: string;
+  /**
+   * PBKDF2 rounds. Outside these bounds: refuse it.
+   * @minimum 100000
+   * @maximum 5000000
+   */
+  iterations: number;
+  /**
+   * 16 bytes or more.
+   * @minLength 24
+   * @pattern ^[A-Za-z0-9+/]+={0,2}$
+   */
+  salt_b64: string;
+}
+
+export type Role = 'owner' | 'admin' | 'manager' | 'cashier' | 'waiter' | 'kitchen' | 'support';
+/**
+ * A staff member as a POS device sees it (part of the snapshot).
+ */
+export interface PosStaff {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  display_name: string;
+  id: string;
+  is_active: boolean;
+  permissions: Permission[];
+  pin: PinVerifier | null;
+  role: Role;
+}
+
+export interface ChangesPosStaff {
+  deleted_ids?: string[];
+  upserts?: PosStaff[];
+}
+
+export type StationKind = 'kitchen' | 'bar' | 'other';
+/**
+ * Where tickets are prepared. The printer behind it is configured on each device.
+ */
+export interface Station {
+  id: string;
+  is_active?: boolean;
+  kind: StationKind;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  version: number;
+}
+
+export interface ChangesStation {
+  deleted_ids?: string[];
+  upserts?: Station[];
+}
+
+export interface Table {
+  area_id: string;
+  id: string;
+  is_active?: boolean;
+  /**
+   * @minLength 1
+   * @maxLength 20
+   */
+  label: string;
+  seats?: number | null;
+  sort_order?: number;
+  version: number;
+}
+
+export interface ChangesTable {
+  deleted_ids?: string[];
+  upserts?: Table[];
+}
+
+export interface EqualPart {
+  /**
+   * @minimum 1
+   * @maximum 9999
+   */
+  part: number;
+  /**
+   * @minimum 2
+   * @maximum 9999
+   */
+  parts: number;
+}
+
+export type FiscalStatus = 'none' | 'requested' | 'stamped' | 'in_global';
+export type CheckStatus = 'open' | 'paid';
+export interface Totals {
+  /** Centavos, >= 0. */
+  discount: Centavos;
+  /** total - paid. */
+  due: Centavos;
+  /** total + discount: what it would cost with no discount, with IVA. The sum of the gross of its lines that are not voided. */
+  gross: Centavos;
+  /** Sum of its payments, without tips. */
+  paid: Centavos;
+  /** total - tax: the amount without IVA. */
+  subtotal: Centavos;
+  /** Centavos, >= 0. */
+  tax: Centavos;
+  /** Sum of the tips of its payments. Not a sale. */
+  tip: Centavos;
+  /** What the customer owes, with IVA, without tip. */
+  total: Centavos;
+}
+
+/**
+ * One bill. Every order has at least one. The checks of an order and their numbers are
+ * one fact, the split: it changes whole, with the clock `Order.changed_at.split`.
+ */
+export interface Check {
+  /** Only when the order is split equal: its position by `seq`, and how many checks the order has. */
+  equal_part?: EqualPart | null;
+  /** Only moves forward: none, requested, in_global, stamped. */
+  fiscal_status?: FiscalStatus;
+  id: string;
+  /** False: the split of the order no longer includes this check, but a line, a payment or an invoice still points at it, so it stays until nothing does. Set by the server; send it back as it came. */
+  in_split?: boolean;
+  /** Fixed when the check is created. */
+  label?: string | null;
+  /**
+   * 1, 2, 3... as printed: 'Cuenta 2'. Unique in the order.
+   * @minimum 1
+   * @maximum 9999
+   */
+  seq: number;
+  /** Computed like the amounts: paid when it has a payment and nothing is due. */
+  status: CheckStatus;
+  totals: Totals;
+}
+
+export type CogsBasis = 'theoretical' | 'actual';
+export interface CostComponent {
+  base_unit: BaseUnit;
+  cost?: Centavos | null;
+  ingredient_id: string;
+  is_prepared?: boolean;
+  name: string;
+  price_changed_on?: string | null;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty_base: DecimalString;
+  /** Of the dish's cost. */
+  share_pct?: DecimalString | null;
+  unit_cost?: DecimalString | null;
+}
+
+export type CostConfidence = 'confirmed' | 'estimated' | 'missing';
+export interface QtyInUnit {
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  unit: string;
+}
+
+export interface CountLine {
+  base_unit: BaseUnit;
+  counted_at?: string | null;
+  counted_by?: string | null;
+  /** None = not counted yet. */
+  counted_qty?: DecimalString | null;
+  /** As typed: '3 cajas' + '4 pza'. */
+  entries?: QtyInUnit[];
+  ingredient_id: string;
+  name: string;
+  storage_area_id?: string | null;
+}
+
+export interface CountProgress {
+  counted: number;
+  total: number;
+}
+
+export type CountStatus = 'open' | 'closed';
+/**
+ * A physical count. The expected quantity is frozen when it starts and is not shown to
+ * the person counting.
+ */
+export interface Count {
+  closed_at?: string | null;
+  closed_by?: string | null;
+  id: string;
+  lines: CountLine[];
+  location_id: string;
+  note?: string | null;
+  progress: CountProgress;
+  started_at: string;
+  started_by: string;
+  status: CountStatus;
+  storage_area_ids: string[];
+  version: number;
+}
+
+export interface CountCreate {
+  location_id: string;
+  note?: string | null;
+  /** [] = the whole location. */
+  storage_area_ids?: string[];
+}
+
+export interface CountLineInput {
+  /** Their sum is the count. [] = clear the line. */
+  entries: QtyInUnit[];
+  ingredient_id: string;
+}
+
+export interface CountLinesSave {
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: CountLineInput[];
+}
+
+export interface CountMetric {
+  previous?: number | null;
+  value: number;
+}
+
+export interface CountSummary {
+  closed_at?: string | null;
+  /** Set once the count is closed. Null for a caller without `costing.read`. */
+  difference_value?: Centavos | null;
+  id: string;
+  location_id: string;
+  progress: CountProgress;
+  started_at: string;
+  status: CountStatus;
+  storage_area_ids: string[];
+}
+
+/**
+ * Which POS sales of a location count in reports. With no date the server answers
+ * `not_set` (ERMO's decision of 2026-12-08, `warn`, docs/decisions/data-model.md).
+ */
+export type CutoverStatus = 'set' | 'not_set' | 'from_first_pairing';
+/**
+ * `PUT /v1/sales/cutovers/{location_id}`. The same date again changes nothing.
+ */
+export interface CutoverUpdate {
+  /** The new Tamal start date; null removes it. Required: send null on purpose. */
+  cutover_date: string | null;
+}
+
+export interface Metric {
+  change_pct?: DecimalString | null;
+  /** Same span, one period earlier. */
+  previous?: Centavos | null;
+  /** Integer centavos (MXN). */
+  value: Centavos;
+}
+
+export interface ItemPerformance {
+  food_cost_pct?: DecimalString | null;
+  margin?: Centavos | null;
+  menu_item_id: string;
+  name: string;
+  /** Centavos, >= 0. */
+  net_sales: Centavos;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  units: DecimalString;
+}
+
+/**
+ * The 'pays for itself' number.
+ */
+export interface DetectedLosses {
+  /** False: no closed count in the period, so no variance. */
+  has_count: boolean;
+  /** Centavos, >= 0. */
+  price_increases_caught: Centavos;
+  /** Centavos, >= 0. */
+  total: Centavos;
+  /** Centavos, >= 0. */
+  variance_over_tolerance: Centavos;
+  /** Centavos, >= 0. */
+  waste: Centavos;
+}
+
+export interface PctMetric {
+  previous?: DecimalString | null;
+  value: DecimalString | null;
+}
+
+/**
+ * How much to trust the numbers, said out loud.
+ */
+export interface StatementQuality {
+  cogs_basis: CogsBasis;
+  /** 'Falta la nómina del 1 al 7 de diciembre'. */
+  missing_es?: string[];
+  /** Share of sales with no recipe behind them. */
+  sales_without_recipe_pct: DecimalString;
+}
+
+export interface Dashboard {
+  average_ticket: Metric;
+  bottom_items: ItemPerformance[];
+  cost_of_goods: Metric;
+  detected_losses?: DetectedLosses | null;
+  end: string;
+  gross_margin_pct: PctMetric;
+  location_id: string | null;
+  net_profit: Metric;
+  net_sales: Metric;
+  open_alerts: number;
+  quality: StatementQuality;
+  start: string;
+  tickets: CountMetric;
+  top_items: ItemPerformance[];
+}
+
+export interface DenominationCount {
+  /**
+   * @minimum 0
+   * @maximum 9999
+   */
+  count: number;
+  /** 50000 = a $500 bill. */
+  denomination: Centavos;
+}
+
+export type DevicePlatform = 'ios' | 'android' | 'macos' | 'windows' | 'web';
+export interface Device {
+  app_version: string;
+  /**
+   * 1 to 6 capitals or digits, unique in the location and never reused; starts every folio this device issues.
+   * @pattern ^[A-Z0-9]{1,6}$
+   */
+  folio_prefix: string;
+  id: string;
+  last_seen_at?: string | null;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  paired_at: string;
+  paired_by: string;
+  platform: DevicePlatform;
+  revoked_at?: string | null;
+}
+
+/**
+ * `PATCH /v1/devices/{id}` (v0.25.0, #325, proposed): the only thing a manager changes about
+ * a device is its name; the name is cosmetic, so the last write wins.
+ */
+export interface DeviceUpdate {
+  /**
+   * The device's new name ('Barra').
+   * @minLength 1
+   * @maxLength 120
+   * @pattern \S
+   */
+  name: string;
+}
+
+export type DiscountKind = 'percent' | 'amount' | 'courtesy';
+/**
+ * On one line or on the whole order. Per-check discounts are line discounts on its lines.
+ */
+export interface Discount {
+  /** Only for kind = amount. */
+  amount?: Centavos | null;
+  at: string;
+  authorization_proof?: string | null;
+  authorized_by?: string | null;
+  by: string;
+  kind: DiscountKind;
+  note?: string | null;
+  /** Only for kind = percent. 0 < percent <= 100. */
+  percent?: DecimalString | null;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+}
+
+export interface DishCost {
+  category_id: string;
+  confidence: CostConfidence;
+  /** Per portion. None when missing. */
+  cost?: Centavos | null;
+  /** cost / price_net. */
+  food_cost_pct?: DecimalString | null;
+  /** price_net - cost. */
+  margin?: Centavos | null;
+  margin_after_card_fee?: Centavos | null;
+  menu_item_id: string;
+  name: string;
+  over_target: boolean;
+  /** Menu price, with IVA. */
+  price: Centavos;
+  /** Without IVA. */
+  price_net: Centavos;
+  /** With IVA: the price that hits the target, rounded to a friendly number. */
+  suggested_price?: Centavos | null;
+  /** Percent points as a decimal string: '34.1' means 34.1 %. */
+  target_food_cost_pct: DecimalString;
+}
+
+export interface DishCostDetail {
+  as_of: string;
+  category_id: string;
+  components: CostComponent[];
+  confidence: CostConfidence;
+  /** Per portion. None when missing. */
+  cost?: Centavos | null;
+  /** cost / price_net. */
+  food_cost_pct?: DecimalString | null;
+  /** price_net - cost. */
+  margin?: Centavos | null;
+  margin_after_card_fee?: Centavos | null;
+  menu_item_id: string;
+  name: string;
+  over_target: boolean;
+  /** Menu price, with IVA. */
+  price: Centavos;
+  /** Without IVA. */
+  price_net: Centavos;
+  recipe_id?: string | null;
+  /** With IVA: the price that hits the target, rounded to a friendly number. */
+  suggested_price?: Centavos | null;
+  /** Percent points as a decimal string: '34.1' means 34.1 %. */
+  target_food_cost_pct: DecimalString;
+}
+
+/**
+ * What went wrong, for the app to act on (contract section 2). `too_many_orders` is
+ * deprecated since v0.11 (#395): no server answers it, since a move of the Tamal start date
+ * is never refused for its size; it is removed in the next breaking change of the contract.
+ */
+export type ErrorCode =
+  | 'unauthenticated'
+  | 'device_revoked'
+  | 'session_expired'
+  | 'forbidden'
+  | 'not_found'
+  | 'validation_error'
+  | 'version_conflict'
+  | 'conflict'
+  | 'idempotency_conflict'
+  | 'plan_limit_reached'
+  | 'upgrade_required'
+  | 'rate_limited'
+  | 'payload_too_large'
+  | 'pairing_code_invalid'
+  | 'pairing_code_expired'
+  | 'pairing_code_used'
+  | 'device_id_taken'
+  | 'settings_not_saved'
+  | 'role_not_allowed'
+  | 'cannot_clear_own_hold'
+  | 'not_held'
+  | 'not_informational'
+  | 'sr_sales_on_or_after'
+  | 'held_sales_in_range'
+  | 'too_many_orders'
+  | 'unavailable'
+  | 'internal';
+export interface ErrorDetail {
+  field?: string | null;
+  message: string;
+}
+
+export interface ErrorBody {
+  code: ErrorCode;
+  details?: ErrorDetail[];
+  /** For developers, in English. */
+  message: string;
+  /** For the person using the app, in Mexican Spanish. */
+  message_es: string;
+  request_id?: string | null;
+}
+
+/**
+ * The body of every non-2xx answer.
+ */
+export interface ErrorResponse {
+  error: ErrorBody;
+}
+
+export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'voucher' | 'other';
+export interface Expense {
+  /** Centavos, > 0. */
+  amount: Centavos;
+  business_date: string;
+  /** Set when it was paid from a POS drawer. */
+  cash_movement_id?: string | null;
+  category_id: string;
+  created_at: string;
+  created_by: string;
+  description?: string | null;
+  id: string;
+  location_id: string;
+  payment_method: PaymentMethod;
+  receipt_file_id?: string | null;
+  supplier_id?: string | null;
+  version: number;
+}
+
+export type ExpenseKind = 'fixed' | 'variable';
+export interface ExpenseCategory {
+  id: string;
+  is_active?: boolean;
+  kind: ExpenseKind;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  version: number;
+}
+
+export interface ExpenseCategoryCreate {
+  kind?: ExpenseKind;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+}
+
+export interface ExpenseCategoryUpdate {
+  is_active?: boolean | null;
+  kind?: ExpenseKind | null;
+  name?: string | null;
+  version?: number | null;
+}
+
+export interface ExpenseCreate {
+  /** Centavos, > 0. */
+  amount: Centavos;
+  /** None = today at the location. */
+  business_date?: string | null;
+  category_id: string;
+  description?: string | null;
+  location_id: string;
+  payment_method: PaymentMethod;
+  receipt_file_id?: string | null;
+  supplier_id?: string | null;
+}
+
+export interface ExpenseUpdate {
+  amount?: Centavos | null;
+  business_date?: string | null;
+  category_id?: string | null;
+  description?: string | null;
+  payment_method?: PaymentMethod | null;
+  receipt_file_id?: string | null;
+  supplier_id?: string | null;
+  version?: number | null;
+}
+
+export type Granularity = 'day' | 'week' | 'month' | 'total';
+/**
+ * The answer of the one operation that needs no token: the server is there.
+ */
+export interface Health {
+  api_version: string;
+  min_app_version: string;
+  server_time: string;
+  status?: 'ok';
+}
+
+/**
+ * What holds a `held` order: the first of its flags, in this order, or the merge.
+ */
+export type HoldCause =
+  'permission_missing' | 'sync_conflict' | 'identity_unverified' | 'price_changed' | 'merged_into';
+export interface StatementLines {
+  /** Centavos, >= 0. */
+  card_fees: Centavos;
+  /** Centavos, >= 0. */
+  cost_of_goods: Centavos;
+  /** Centavos, >= 0. */
+  discounts: Centavos;
+  /** Centavos, >= 0. */
+  expenses: Centavos;
+  expenses_by_category: CategoryAmount[];
+  /** Integer centavos (MXN). */
+  gross_profit: Centavos;
+  net_margin_pct?: DecimalString | null;
+  /** gross_profit - expenses - payroll - card_fees. Exactly. */
+  net_profit: Centavos;
+  /** Without IVA, after discounts. */
+  net_sales: Centavos;
+  /** Centavos, >= 0. */
+  payroll: Centavos;
+  /** Centavos, >= 0. */
+  tips: Centavos;
+  /** Centavos, >= 0. */
+  waste_value: Centavos;
+}
+
+export interface StatementPeriod {
+  end: string;
+  lines: StatementLines;
+  quality: StatementQuality;
+  start: string;
+}
+
+export interface IncomeStatement {
+  end: string;
+  granularity: Granularity;
+  /** None = every location the user can see. */
+  location_id?: string | null;
+  periods: StatementPeriod[];
+  start: string;
+  total: StatementPeriod;
+}
+
+/**
+ * Per location: where it is stored and when to reorder.
+ */
+export interface StockLevel {
+  location_id: string;
+  /** Order up to this. */
+  max_qty?: DecimalString | null;
+  /** Reorder when on hand drops below this. */
+  min_qty?: DecimalString | null;
+  storage_area_id?: string | null;
+  /** None = the tenant's default. */
+  tolerance_pct?: DecimalString | null;
+}
+
+/**
+ * How the ingredient is bought: 'caja' = 12 pza, 'costal' = 25000 g.
+ */
+export interface PurchaseUnit {
+  is_default?: boolean;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** How many base units one of these holds. Above 0. */
+  qty_base: DecimalString;
+}
+
+export interface Ingredient {
+  base_unit: BaseUnit;
+  category?: string | null;
+  /** Pesos per base unit today. Null for a caller without `costing.read`. */
+  current_cost?: DecimalString | null;
+  default_supplier_id?: string | null;
+  id: string;
+  is_active?: boolean;
+  /** True: made in-house by a sub-recipe. */
+  is_prepared?: boolean;
+  levels?: StockLevel[];
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  purchase_units?: PurchaseUnit[];
+  version: number;
+  /** Usable share after cleaning and trimming. 100 = all. */
+  yield_pct: DecimalString;
+}
+
+export interface IngredientCreate {
+  base_unit: BaseUnit;
+  category?: string | null;
+  default_supplier_id?: string | null;
+  levels?: StockLevel[];
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  purchase_units?: PurchaseUnit[];
+  yield_pct?: DecimalString | null;
+}
+
+export type PriceSource = 'purchase' | 'cfdi' | 'photo' | 'manual' | 'import';
+export interface IngredientPricePoint {
+  /** Against the point before it. */
+  change_pct?: DecimalString | null;
+  effective_from: string;
+  purchase_id?: string | null;
+  source: PriceSource;
+  supplier_id?: string | null;
+  supplier_name?: string | null;
+  /** Pesos per base unit, without IVA. */
+  unit_price: DecimalString;
+}
+
+export interface IngredientUpdate {
+  category?: string | null;
+  default_supplier_id?: string | null;
+  is_active?: boolean | null;
+  levels?: StockLevel[] | null;
+  name?: string | null;
+  purchase_units?: PurchaseUnit[] | null;
+  version?: number | null;
+  yield_pct?: DecimalString | null;
+}
+
+export interface LineAmounts {
+  /** Line discount + its share of the order's. */
+  discount: Centavos;
+  /** qty x (unit price + modifiers), with IVA. */
+  gross: Centavos;
+  /** gross - discount, with IVA. 0 when voided. */
+  net: Centavos;
+  /** The IVA inside `net`. */
+  tax: Centavos;
+}
+
+/**
+ * The clocks of a line: when each fact that can change was last changed, by the clock of
+ * the device that changed it. Empty means "as created". The later change wins, fact by fact.
+ */
+export interface LineChangedAt {
+  /** Clock of `check_id`. */
+  check?: string | null;
+  /** Clock of `discount`. Set it too when removing the discount. */
+  discount?: string | null;
+}
+
+export type LineMatch = 'matched' | 'suggested' | 'unmatched';
+/**
+ * A chosen option, copied onto the line so the sale survives later menu edits.
+ */
+export interface LineModifier {
+  group_id: string;
+  /**
+   * Not empty and not only spaces.
+   * @pattern \S
+   */
+  name: string;
+  option_id: string;
+  /** Integer centavos (MXN). */
+  price_delta?: Centavos;
+  /**
+   * How many times the option was taken.
+   * @minimum 1
+   * @maximum 9999
+   */
+  qty?: number;
+}
+
+export interface LineVoid {
+  at: string;
+  authorization_proof?: string | null;
+  authorized_by?: string | null;
+  by: string;
+  note?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  /** True: the kitchen already made it, so inventory counts it as waste. Since v0.28.3 (#612): always false for a void a table merge makes (dated exactly at the order's `merged_out` event); the server stores it so whatever was sent. */
+  was_prepared: boolean;
+}
+
+/**
+ * What is printed at the top and bottom of a receipt.
+ */
+export interface ReceiptHeader {
+  address?: string | null;
+  footer?: string | null;
+  legal_name?: string | null;
+  phone?: string | null;
+  /** The postal code the sale is issued from ('lugar de expedición'), as an invoice needs it. */
+  place_of_issue?: string | null;
+  rfc?: string | null;
+  /** The tax regime: its code in the SAT's catalog (c_RegimenFiscal), the same one an invoice carries. */
+  tax_regime?: string | null;
+  /** The name people know the place by ('nombre comercial'): the first line of a receipt. None: the location's name is printed. */
+  trade_name?: string | null;
+}
+
+export interface Location {
+  address?: string | null;
+  /** Sales before this local time belong to the previous business date. */
+  business_day_cutoff: string;
+  /**
+   * @items.minimum 1
+   * @items.maximum 7
+   */
+  closed_weekdays?: number[];
+  id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  receipt?: ReceiptHeader;
+  timezone: string;
+  version: number;
+}
+
+export interface LocationCreate {
+  address?: string | null;
+  business_day_cutoff?: string;
+  /**
+   * @items.minimum 1
+   * @items.maximum 7
+   */
+  closed_weekdays?: number[];
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  receipt?: ReceiptHeader;
+  timezone: string;
+}
+
+/**
+ * A location's Tamal start date (`GET /v1/sales/cutovers`): before it the location's
+ * Soft Restaurant data counts; from it on, its Tamal sales do.
+ */
+export interface LocationCutover {
+  /** Whether the caller may set, move or remove it: an owner or admin only (ERMO's decision of 2026-12-08, docs/decisions/pos-sync.md); the server answers it. */
+  can_set: boolean;
+  /** Why not, in plain Spanish. Set exactly when `can_set` is false. */
+  cannot_set_es?: string | null;
+  /** The date a person set. Null: none set (`status` says what counts). */
+  cutover_date: string | null;
+  /** The business date its first tablet was paired. Null: none yet. */
+  first_paired_on: string | null;
+  location_id: string;
+  /** The first business date whose POS sales count in reports. Null: none count. Equals `cutover_date` when one is set. */
+  pos_counts_from: string | null;
+  /** Since v0.11: what the app shows while the re-count runs, in plain Spanish (`recounting_es()`). Set exactly when `recounting_from` is. */
+  recounting_es?: string | null;
+  /** Since v0.11: the first day still being re-counted after a move of the date, as the server finds it when it answers; since v0.13.1 only days that have POS orders count, so days before the tablets sold are not named. Sales totals leave the pending days out and detail that includes them may still change until it is done (usually seconds; a re-count cut short is finished by the hourly job). Null: nothing left to re-count up to the location's business today. */
+  recounting_from?: string | null;
+  /** Since v0.11: the last day still being re-counted, never after the location's business today (later days have no sales yet). Set exactly when `recounting_from` is, and not before it. */
+  recounting_to?: string | null;
+  /** The last business date with Soft Restaurant sales loaded. A new date must be after it (`409 sr_sales_on_or_after` otherwise). Null: none loaded. */
+  sr_sales_until: string | null;
+  status: CutoverStatus;
+  /** What the app shows while it matters, in plain Spanish: set when no POS sale counts (`not_set`), or when they count from a date nobody chose. */
+  warning_es?: string | null;
+}
+
+export interface LocationRef {
+  id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+}
+
+export interface LocationUpdate {
+  address?: string | null;
+  business_day_cutoff?: string | null;
+  closed_weekdays?: number[] | null;
+  name?: string | null;
+  receipt?: ReceiptHeader | null;
+  timezone?: string | null;
+  /** Send it to get a 409 instead of overwriting. */
+  version?: number | null;
+}
+
+export type SessionKind = 'account' | 'pin';
+export interface TenantRef {
+  id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+}
+
+export interface UserRef {
+  email?: string | null;
+  id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+}
+
+/**
+ * The answer to 'who am I and what may I see'. The app builds its navigation from this.
+ */
+export interface Me {
+  all_locations: boolean;
+  /** For a PIN session: the device it was opened on. */
+  device_id?: string | null;
+  locations: LocationRef[];
+  /** What this session may call. A PIN session has its role's permissions less the ones that need an account (`PIN_SESSION_EXCLUDED_PERMISSIONS`; since v0.30 `costing.read` too, so no dish cost or margin) and, since v0.29, less the back-office writes it does not make (`PIN_SESSION_HELD_WRITES`): it reads. */
+  permissions: Permission[];
+  role: Role;
+  session?: SessionKind;
+  /** Set when this login is also a POS person. */
+  staff_id?: string | null;
+  tenant: TenantRef;
+  /** For a PIN session: the staff member (their staff id and first name). */
+  user: UserRef;
+}
+
+export interface MenuCategoryCreate {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  parent_id?: string | null;
+  sort_order?: number;
+}
+
+export interface MenuCategoryUpdate {
+  is_active?: boolean | null;
+  name?: string | null;
+  parent_id?: string | null;
+  sort_order?: number | null;
+  version?: number | null;
+}
+
+export interface MenuItemCreate {
+  category_id: string;
+  kind?: MenuItemKind;
+  /** None = the same price everywhere. */
+  location_id?: string | null;
+  /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
+  min_weight_kg?: DecimalString | null;
+  modifier_group_ids?: string[];
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
+  open_price?: boolean;
+  /** Centavos, >= 0. */
+  price: Centavos;
+  short_name?: string | null;
+  sku?: string | null;
+  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  sold_by_weight?: boolean;
+  sort_order?: number;
+  station_id?: string | null;
+  /** None = the tenant's default. */
+  tax_rate?: DecimalString | null;
+}
+
+export interface MenuItemUpdate {
+  category_id?: string | null;
+  is_active?: boolean | null;
+  is_available?: boolean | null;
+  kind?: MenuItemKind | null;
+  /** Which location the new price, tax rate, station and is_available are for. None: the item's own location, or every location for an item every location sells. */
+  location_id?: string | null;
+  /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
+  min_weight_kg?: DecimalString | null;
+  modifier_group_ids?: string[] | null;
+  name?: string | null;
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
+  open_price?: boolean | null;
+  price?: Centavos | null;
+  short_name?: string | null;
+  sku?: string | null;
+  /** Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its quantity in kilos: 0.35 of 'Arrachera por kilo' at 48000 is 16800. Any quantity from 1 g (0.001) that charges something is fine; the line's `price` is still checked against the menu's (another one, a weight under 0.001 since v0.21, or a weight that charges 0 centavos, raises `price_changed`). A fraction of an item without the mark (or open price) raises it. Set by who may change the menu (`catalog.write`). */
+  sold_by_weight?: boolean | null;
+  sort_order?: number | null;
+  station_id?: string | null;
+  tax_rate?: DecimalString | null;
+  version?: number | null;
+}
+
+export interface MethodTotal {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  count: number;
+  method: PaymentMethod;
+  /** Centavos, >= 0. */
+  tips: Centavos;
+}
+
+export interface ModifierOptionInput {
+  /** Omit to create a new option. */
+  id?: string | null;
+  ingredient_effects?: IngredientEffect[];
+  is_active?: boolean;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** Integer centavos (MXN). */
+  price_delta?: Centavos;
+  sort_order?: number;
+}
+
+export interface ModifierGroupCreate {
+  /** @minimum 1 */
+  max_select?: number;
+  /** @minimum 0 */
+  min_select?: number;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** @minItems 1 */
+  options: ModifierOptionInput[];
+}
+
+export interface ModifierGroupUpdate {
+  is_active?: boolean | null;
+  max_select?: number | null;
+  min_select?: number | null;
+  name?: string | null;
+  /** The full list. An existing option left out is deactivated. */
+  options?: ModifierOptionInput[] | null;
+  version?: number | null;
+}
+
+/**
+ * A sale that changed shift after a shift's count (since v0.17, #383): something the server
+ * received after it stored the shift's close (a payment from a tablet that was offline, a shift
+ * it did not have yet, or an end from a tablet whose clock is behind) moved it, by the rules of
+ * contract 03 section 5.5. A sale counts in one shift only; this row says where it went, or
+ * where it came from. No money moves: its payments stay in the drawers that took them.
+ */
+export interface MovedSale {
+  /** The sale: the order's `totals.total` when it is closed, else 0 (cancelled or reopened). */
+  amount: Centavos;
+  folio: string;
+  /** The shift the sale counted in when the server stored this shift's close: this shift, for a sale that left it. Null: it was in no shift's sale then (it ended where no shift was open and a payment into this shift came later, or the server had no end of it yet: an offline tablet's sale, ended by the close, pushed after it). */
+  from_shift_id: string | null;
+  order_id: string;
+  /** Who opened the other shift (`to_shift_id` for a sale that left, `from_shift_id` for one that came in); `staff_names` has the name when the server knows the person. Null: there is no other shift. */
+  other_cashier_id?: string | null;
+  /** The shift it counts in now: this shift, for a sale that came in. Null: in no shift's sale now. */
+  to_shift_id: string | null;
+}
+
+/**
+ * The clocks of an order: when each fact that can change was last changed, by the clock
+ * of the device that changed it. Empty means "as created". The later change wins, fact by
+ * fact, so a device that never saw a change of table cannot undo it by changing the note.
+ */
+export interface OrderChangedAt {
+  /** Clock of `assigned_to`. */
+  assigned_to?: string | null;
+  /** Clock of `channel`. */
+  channel?: string | null;
+  /** Clock of `discount`. Set it too when removing the discount. */
+  discount?: string | null;
+  /** Clock of `guests`. */
+  guests?: string | null;
+  /** Clock of `note`. */
+  note?: string | null;
+  /** Clock of the split: `split_mode`, which checks are `in_split` and their `seq`. */
+  split?: string | null;
+  /** Clock of `table_id` and `table_label`. */
+  table?: string | null;
+}
+
+export type OrderChannel = 'dine_in' | 'takeout' | 'counter' | 'delivery';
+export type OrderEventKind =
+  | 'opened'
+  | 'sent'
+  | 'table_changed'
+  | 'waiter_changed'
+  | 'split_changed'
+  | 'merged_in'
+  | 'merged_out'
+  | 'precheck_printed'
+  | 'closed'
+  | 'receipt_printed'
+  | 'print_failed'
+  | 'print_rerouted'
+  | 'reprinted'
+  | 'reopened'
+  | 'cancelled';
+export type OrderEventData = { [key: string]: JsonValue };
+
+/**
+ * The trail of an order. Append-only.
+ */
+export interface OrderEvent {
+  at: string;
+  authorization_proof?: string | null;
+  authorized_by?: string | null;
+  by: string;
+  data?: OrderEventData;
+  device_id: string;
+  id: string;
+  kind: OrderEventKind;
+  note?: string | null;
+  reason_code?: string | null;
+}
+
+/**
+ * One thing sold. What it is (item, quantity, price, modifiers, note, seat) never changes
+ * after creation. To change a line nobody sent yet, add another that names it
+ * (`replaces_line_id`); to change one a station received, void it and add another.
+ */
+export interface OrderLine {
+  amounts: LineAmounts;
+  changed_at?: LineChangedAt;
+  check_id: string;
+  created_at: string;
+  created_by: string;
+  device_id: string;
+  discount?: Discount | null;
+  id: string;
+  menu_item_id: string;
+  modifiers?: LineModifier[];
+  /**
+   * The item's name when it was sold.
+   * @pattern \S
+   */
+  name: string;
+  note?: string | null;
+  /** With IVA, without modifiers. */
+  price: Centavos;
+  /** Above 0. Decimal for items sold by weight. */
+  qty: DecimalString;
+  /** The line this one was made to replace (another quantity, other options): how a line that was not sent yet is changed. Part of what the line is: fixed. */
+  replaces_line_id?: string | null;
+  seat?: number | null;
+  /** When it was sent to its station. The earliest one stands. */
+  sent_at?: string | null;
+  /** The item's short name when it was sold (`MenuItem.short_name`): what a kitchen ticket prints. None: the ticket prints `name`. */
+  short_name?: string | null;
+  station_id?: string | null;
+  /** Computed, like the amounts: the line that counts in this one's place, when lines replaced one another. A superseded line counts for nothing, like a voided one, and is not sent to a station. */
+  superseded_by?: string | null;
+  /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
+  tax_rate: DecimalString;
+  /** The earliest one stands. */
+  void?: LineVoid | null;
+}
+
+export interface PaymentReversal {
+  at: string;
+  authorization_proof?: string | null;
+  authorized_by?: string | null;
+  by: string;
+  note?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+}
+
+/**
+ * Money received for one check. Never edited: a mistake is fixed with a reversal.
+ */
+export interface Payment {
+  /** Applied to the check. Does not include the tip. */
+  amount: Centavos;
+  change?: Centavos | null;
+  check_id: string;
+  created_at: string;
+  created_by: string;
+  device_id: string;
+  id: string;
+  method: PaymentMethod;
+  /** Card last digits, transfer ref. */
+  reference?: string | null;
+  /** The earliest one stands. */
+  reversal?: PaymentReversal | null;
+  shift_id: string;
+  /** Cash handed over (amount + tip + change). */
+  tendered?: Centavos | null;
+  /** Centavos, >= 0. */
+  tip?: Centavos;
+}
+
+export type SplitMode = 'none' | 'by_item' | 'equal';
+export type OrderStatus = 'open' | 'closed' | 'cancelled';
+export interface Order {
+  /** The waiter the order belongs to now. */
+  assigned_to: string;
+  business_date: string;
+  /** Required when cancelled. */
+  cancelled_at?: string | null;
+  changed_at?: OrderChangedAt;
+  channel: OrderChannel;
+  /** @minItems 1 */
+  checks: Check[];
+  /** Required when closed. A reopened order may keep it. */
+  closed_at?: string | null;
+  /** The device that opened it. */
+  device_id: string;
+  discount?: Discount | null;
+  events?: OrderEvent[];
+  /** Set by the server; ignored on push. */
+  flags?: SyncFlag[];
+  /**
+   * Human number, issued by the device: its prefix + a counter ('A-0042').
+   * @minLength 1
+   * @maxLength 20
+   * @pattern \S
+   */
+  folio: string;
+  guests?: number | null;
+  id: string;
+  lines?: OrderLine[];
+  location_id: string;
+  merged_into_order_id?: string | null;
+  note?: string | null;
+  opened_at: string;
+  opened_by: string;
+  payments?: Payment[];
+  /**
+   * @minimum 0
+   * @maximum 9999
+   */
+  reopen_count?: number;
+  split_mode?: SplitMode;
+  status: OrderStatus;
+  table_id?: string | null;
+  table_label?: string | null;
+  totals: Totals;
+  /** Device clock at the last local change of anything in the order. It decides nothing in a merge: the clocks in `changed_at` do. */
+  updated_at: string;
+}
+
+/**
+ * One row of the back-office order list.
+ */
+export interface OrderSummary {
+  assigned_to: string;
+  business_date: string;
+  channel: OrderChannel;
+  closed_at?: string | null;
+  flags?: SyncFlag[];
+  folio: string;
+  has_discount: boolean;
+  id: string;
+  location_id: string;
+  opened_at: string;
+  reopen_count: number;
+  status: OrderStatus;
+  table_label?: string | null;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+  /** Centavos, >= 0. */
+  total: Centavos;
+  voided_lines: number;
+}
+
+export interface PageAlert {
+  items: Alert[];
+  next_cursor?: string | null;
+}
+
+export type ReviewAction = 'clear' | 'acknowledge';
+/**
+ * Why an order is in the list. Only `held` and `merged_away` ask a person to act.
+ */
+export type ReviewReason =
+  | 'held'
+  | 'merged_away'
+  | 'payments_differ'
+  | 'unknown_item'
+  | 'refused'
+  | 'out_of_window'
+  | 'out_of_bounds'
+  | 'missing'
+  | 'stale'
+  | 'before_cutover';
+/**
+ * One POS order whose sales facts are held, not whole, or worth a look
+ * (`GET /v1/sales/review`). Sorted by business date, then order id.
+ */
+export interface SalesReviewItem {
+  /** What a person can do with this row: `clear` for `held`, `acknowledge` for `merged_away`, null for every other reason (no click changes it). */
+  action: ReviewAction | null;
+  business_date: string;
+  /** Whether the caller may take `action` on this row, from their own account (never a PIN session). Who may (ERMO's decision of 2026-12-08, `ownerdate`, docs/decisions/pos-sync.md): an owner or admin; a manager acknowledges any `merged_away` row and clears a hold except one they took part in, one no proven PIN is behind, or any while no staff row at the location is linked to their account (`cannot_clear_own_hold`, contract 5.9); other roles never. The server answers it per row, so the app greys the button out instead of guessing. Always false when `action` is null. */
+  can_act: boolean;
+  /** Why the caller may not, in plain Spanish. Set exactly when `action` is set and `can_act` is false. */
+  cannot_act_es?: string | null;
+  /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
+  change_seq: Centavos;
+  /** What the reports count for it today (its last clean version). Null: the reports do not have it at all. */
+  counted_total: Centavos | null;
+  folio: string;
+  /** Set exactly when `reason` is `held`. */
+  held_because?: HoldCause | null;
+  /** Since v0.8 the list also has `shift` rows. */
+  kind?: 'order';
+  /** Since v0.20 (#457): for a closed order held `merged_into`, the order a clearance moves its lines into now: the end of its merge chain (A into B into C gives C), when that order's sale counts at the same location. Null: a clearance keeps the lines in this order (no such order), and always for any other row. Send it back in `SalesReviewDecision.lines_go_to_order_id`. */
+  lines_go_to_order_id?: string | null;
+  location_id: string;
+  /** The order it went into: set for `held_because` `merged_into` and for `merged_away`, null otherwise. */
+  merged_into_order_id?: string | null;
+  order_id: string;
+  /** Its live payments now, without tips. */
+  paid: Centavos;
+  reason: ReviewReason;
+  status: OrderStatus;
+  /** The order's total now, with IVA, no tip. */
+  total: Centavos;
+  /**
+   * Why it is in the list, in plain Spanish.
+   * @minLength 1
+   * @maxLength 300
+   */
+  why_es: string;
+}
+
+export interface ShiftClose {
+  at: string;
+  by: string;
+  counted?: DenominationCount[];
+  /** Centavos, >= 0. */
+  counted_cash: Centavos;
+  /** counted_cash - expected_cash. */
+  difference: Centavos;
+  /** As the device computed it; the server recomputes. */
+  expected_cash: Centavos;
+  note?: string | null;
+  /** Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by another person than the one who made the standing recount holds the shift). */
+  recount_reason?: string | null;
+}
+
+/**
+ * What opened a shift: the fields of `Shift` that are fixed at creation.
+ */
+export interface ShiftOpening {
+  device_id: string;
+  opened_at: string;
+  opened_by: string;
+  /** Centavos, >= 0. */
+  opening_float: Centavos;
+}
+
+/**
+ * One opening or one close the server received for a shift (since v0.8, #293). Set by
+ * the server: who pushed it and when, so a person can see both values when two devices
+ * disagree. Exactly one of `opening` and `close`.
+ */
+export interface ShiftReceived {
+  close?: ShiftClose | null;
+  /** The device whose push brought it. Null: received before v0.8, when the server did not keep who pushed a close. */
+  device_id: string | null;
+  opening?: ShiftOpening | null;
+  /** The server's clock when it arrived. */
+  received_at: string;
+}
+
+export type ShiftStatus = 'open' | 'closed';
+/**
+ * A cash shift held because devices sent another opening or close (`sync_conflict`,
+ * since v0.8, #293). Listed with the orders in `GET /v1/sales/review`, by business date;
+ * cleared through the same `clear`, with `SalesReviewDecision.shift`. Every value a device
+ * sent is in `received`, with who pushed it and when.
+ */
+export interface ShiftReviewItem {
+  action?: 'clear';
+  business_date: string;
+  /** As `SalesReviewItem.can_act`. */
+  can_act: boolean;
+  /** Why the caller may not. Set exactly when `can_act` is false. */
+  cannot_act_es?: string | null;
+  /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
+  change_seq: Centavos;
+  /** The count that stands today, the same way. Null: the shift is open. */
+  counted_cash: Centavos | null;
+  held_because?: 'sync_conflict';
+  kind?: 'shift';
+  location_id: string;
+  /** The float that stands today: the last resolution's, else the kept one. */
+  opening_float: Centavos;
+  reason?: 'held';
+  /** Every opening and close the server received for the shift: its `received`, and its standing recount (`Shift.recount`, since v0.8.1) when `received` no longer has it. */
+  received: ShiftReceived[];
+  shift_id: string;
+  status: ShiftStatus;
+  /**
+   * Why it is in the list, in plain Spanish.
+   * @minLength 1
+   * @maxLength 300
+   */
+  why_es: string;
+}
+
+export interface PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnotationNoneTypeRequiredTrueDiscriminatorKind {
+  items: (SalesReviewItem | ShiftReviewItem)[];
+  next_cursor?: string | null;
+}
+
+export interface PageArea {
+  items: Area[];
+  next_cursor?: string | null;
+}
+
+export interface PageCountSummary {
+  items: CountSummary[];
+  next_cursor?: string | null;
+}
+
+export interface PageDevice {
+  items: Device[];
+  next_cursor?: string | null;
+}
+
+export interface PageDishCost {
+  items: DishCost[];
+  next_cursor?: string | null;
+}
+
+export interface PageExpenseCategory {
+  items: ExpenseCategory[];
+  next_cursor?: string | null;
+}
+
+export interface PageExpense {
+  items: Expense[];
+  next_cursor?: string | null;
+}
+
+export interface PageIngredientPricePoint {
+  items: IngredientPricePoint[];
+  next_cursor?: string | null;
+}
+
+export interface PageIngredient {
+  items: Ingredient[];
+  next_cursor?: string | null;
+}
+
+export interface PageLocationCutover {
+  items: LocationCutover[];
+  next_cursor?: string | null;
+}
+
+export interface PageLocation {
+  items: Location[];
+  next_cursor?: string | null;
+}
+
+export interface PageMenuCategory {
+  items: MenuCategory[];
+  next_cursor?: string | null;
+}
+
+export interface PageMenuItem {
+  items: MenuItem[];
+  next_cursor?: string | null;
+}
+
+export interface PageModifierGroup {
+  items: ModifierGroup[];
+  next_cursor?: string | null;
+}
+
+export interface PageOrderSummary {
+  items: OrderSummary[];
+  next_cursor?: string | null;
+}
+
+export type PayrollArea = 'kitchen' | 'floor' | 'bar' | 'admin';
+/**
+ * Payroll as an amount. Tamal does not calculate payroll.
+ */
+export interface PayrollEntry {
+  /** Centavos, > 0. */
+  amount: Centavos;
+  area?: PayrollArea | null;
+  id: string;
+  location_id: string;
+  note?: string | null;
+  period_end: string;
+  period_start: string;
+  version: number;
+}
+
+export interface PagePayrollEntry {
+  items: PayrollEntry[];
+  next_cursor?: string | null;
+}
+
+export interface ProductionBatch {
+  /** Rows of the stock ledger. Empty for a caller without `costing.read`. */
+  consumed: StockMovement[];
+  created_by: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  expected_qty: DecimalString;
+  id: string;
+  /** The prepared ingredient that was produced. */
+  ingredient_id: string;
+  location_id: string;
+  note?: string | null;
+  produced_at: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  produced_qty: DecimalString;
+  recipe_id: string;
+  /** Cost of what was consumed / produced. Null for a caller without `costing.read`. */
+  unit_cost?: DecimalString | null;
+}
+
+export interface PageProductionBatch {
+  items: ProductionBatch[];
+  next_cursor?: string | null;
+}
+
+export type PurchaseStatus = 'draft' | 'confirmed' | 'reversed';
+export interface PurchaseSummary {
+  capture: CaptureMethod;
+  document_date: string;
+  id: string;
+  location_id: string;
+  status: PurchaseStatus;
+  supplier_name?: string | null;
+  /** Centavos, >= 0. */
+  total: Centavos;
+  unmatched_lines: number;
+}
+
+export interface PagePurchaseSummary {
+  items: PurchaseSummary[];
+  next_cursor?: string | null;
+}
+
+export interface RecipeLine {
+  /** This line's share of the cost of one batch. */
+  cost?: Centavos | null;
+  id: string;
+  /** A raw ingredient or a prepared one (sub-recipe). */
+  ingredient_id: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  /** The same quantity in the ingredient's base unit. */
+  qty_base: DecimalString;
+  unit: string;
+  yield_override_pct?: DecimalString | null;
+}
+
+export type RecipeStatus = 'draft' | 'confirmed';
+export type RecipeTargetKind = 'menu_item' | 'ingredient';
+export interface Recipe {
+  /** Pesos per portion or unit. */
+  cost_per_yield_unit?: DecimalString | null;
+  effective_from: string;
+  effective_to?: string | null;
+  id: string;
+  lines: RecipeLine[];
+  /** 1, 2, 3... A change makes a new one. */
+  recipe_version: number;
+  status: RecipeStatus;
+  target_id: string;
+  target_kind: RecipeTargetKind;
+  target_name: string;
+  version: number;
+  /** Portions for a dish; base units produced for a sub-recipe (2000 ml). */
+  yield_qty: DecimalString;
+}
+
+export interface PageRecipe {
+  items: Recipe[];
+  next_cursor?: string | null;
+}
+
+export type RecurringPeriod = 'weekly' | 'biweekly' | 'monthly';
+export type Proration = 'open_days' | 'calendar_days';
+/**
+ * A fixed cost entered once and spread over its days.
+ */
+export interface RecurringExpense {
+  /** Per period. */
+  amount: Centavos;
+  category_id: string;
+  ends_on?: string | null;
+  id: string;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  period: RecurringPeriod;
+  proration: Proration;
+  starts_on: string;
+  version: number;
+}
+
+export interface PageRecurringExpense {
+  items: RecurringExpense[];
+  next_cursor?: string | null;
+}
+
+/**
+ * How a person cleared a shift's `sync_conflict` (contract 03 section 5.9, since v0.8):
+ * the float and the count that stand. Set by the server.
+ */
+export interface ShiftResolution {
+  /** The server's clock. */
+  at: string;
+  /** The person's account (user id), not a staff id. */
+  by: string;
+  /** Null: the shift was still open when it was cleared. */
+  counted_cash: Centavos | null;
+  /** Centavos, >= 0. */
+  opening_float: Centavos;
+  /** Why, when the person entered an amount no device sent. Since v0.12 (#368) a later clearance that keeps a value this reason justified, with no new reason, keeps it. */
+  reason?: string | null;
+  /** Since v0.13 (#417): the person's account (user id) who wrote `reason`, kept with it when a later clearance keeps it; `by` is only the latest person. Null exactly when `reason` is null. */
+  reason_by?: string | null;
+}
+
+/**
+ * One cashier's drawer from opening to count ('corte de caja').
+ */
+export interface Shift {
+  business_date: string;
+  close?: ShiftClose | null;
+  device_id: string;
+  flags?: SyncFlag[];
+  id: string;
+  location_id: string;
+  opened_at: string;
+  opened_by: string;
+  /** Centavos, >= 0. */
+  opening_float: Centavos;
+  /** The openings and closes the server received for this shift: from each device its first and its latest of each (`SHIFT_RECEIVED_PER_DEVICE`), sorted openings first, then by instant. Set by the server; ignored on push. */
+  received?: ShiftReceived[];
+  /** The standing recount (since v0.8.1): the last recount that stood without a hold, in the order the server applied them, with the device that pushed it. It counts while the shift is neither held nor resolved with a count; while held, a person can pick it. Kept apart from `received`, so a later value from the same device never pushes it out. Set by the server; ignored on push. */
+  recount?: ShiftReceived | null;
+  /** How a person cleared its `sync_conflict`. Set by the server; ignored on push. */
+  resolution?: ShiftResolution | null;
+  status: ShiftStatus;
+  updated_at: string;
+}
+
+export interface PageShift {
+  items: Shift[];
+  next_cursor?: string | null;
+}
+
+/**
+ * A person who uses the POS. Not necessarily someone with a login.
+ */
+export interface Staff {
+  /**
+   * First name only: this is personal data.
+   * @minLength 1
+   * @maxLength 120
+   */
+  display_name: string;
+  has_pin: boolean;
+  id: string;
+  is_active: boolean;
+  location_ids: string[];
+  role: Role;
+  user_id?: string | null;
+  version: number;
+}
+
+export interface PageStaff {
+  items: Staff[];
+  next_cursor?: string | null;
+}
+
+export interface PageStation {
+  items: Station[];
+  next_cursor?: string | null;
+}
+
+export type StockStatus = 'ok' | 'below_min' | 'negative' | 'no_level';
+export interface StockItem {
+  base_unit: BaseUnit;
+  ingredient_id: string;
+  last_counted_at?: string | null;
+  max_qty?: DecimalString | null;
+  min_qty?: DecimalString | null;
+  name: string;
+  /** Theoretical: the sum of the ledger. */
+  on_hand: DecimalString;
+  status: StockStatus;
+  storage_area_id?: string | null;
+  /** Null for a caller without `costing.read`. */
+  unit_cost?: DecimalString | null;
+  /** Null for a caller without `costing.read`. */
+  value?: Centavos | null;
+}
+
+export interface PageStockItem {
+  items: StockItem[];
+  next_cursor?: string | null;
+}
+
+export interface PageStockMovement {
+  items: StockMovement[];
+  next_cursor?: string | null;
+}
+
+export type StorageAreaKind = 'kitchen' | 'bar' | 'storeroom' | 'other';
+/**
+ * A shelf, fridge or room that is counted as one block.
+ */
+export interface StorageArea {
+  id: string;
+  is_active?: boolean;
+  kind: StorageAreaKind;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  sort_order?: number;
+  version: number;
+}
+
+export interface PageStorageArea {
+  items: StorageArea[];
+  next_cursor?: string | null;
+}
+
+/**
+ * A live payment of one of the location's orders that names no shift of the location
+ * (since v0.9, #292): another location's shift, or an id no shift has. Its money went into no
+ * drawer of the location, so it is in no number of a shift report.
+ */
+export interface StrayPayment {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  folio: string;
+  method: PaymentMethod;
+  order_id: string;
+  payment_id: string;
+  /** The shift it names: another location's, or none. */
+  shift_id: string;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+}
+
+export interface PageStrayPayment {
+  items: StrayPayment[];
+  next_cursor?: string | null;
+}
+
+export type SupplierKind = 'cfdi' | 'market' | 'other';
+export interface Supplier {
+  contact_name?: string | null;
+  /**
+   * @items.minimum 1
+   * @items.maximum 7
+   */
+  delivery_days?: number[];
+  id: string;
+  is_active?: boolean;
+  kind: SupplierKind;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  notes?: string | null;
+  phone?: string | null;
+  rfc?: string | null;
+  version: number;
+}
+
+export interface PageSupplier {
+  items: Supplier[];
+  next_cursor?: string | null;
+}
+
+export interface PageTable {
+  items: Table[];
+  next_cursor?: string | null;
+}
+
+export type WasteSource = 'erp' | 'pos' | 'void';
+export type WasteSubjectKind = 'ingredient' | 'menu_item';
+export interface WasteEntry {
+  business_date: string;
+  created_by: string | null;
+  id: string;
+  location_id: string;
+  note?: string | null;
+  occurred_at: string;
+  photo_file_id?: string | null;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  source: WasteSource;
+  subject_id: string;
+  subject_kind: WasteSubjectKind;
+  subject_name: string;
+  unit: string;
+  /** What it cost, at today's cost. Null for a caller without `costing.read`. */
+  value?: Centavos | null;
+}
+
+export interface PageWasteEntry {
+  items: WasteEntry[];
+  next_cursor?: string | null;
+}
+
+export interface PairRequest {
+  /**
+   * The app's version: not blank, at most 64 characters.
+   * @minLength 1
+   * @maxLength 64
+   * @pattern \S
+   */
+  app_version: string;
+  /**
+   * One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.
+   * @pattern ^tamal_pair_[A-Za-z0-9_-]{43}$
+   */
+  code: string;
+  /** Generated once by the device and kept forever. The same code from the same `device_id` with the same `retry_secret` pairs again until the code expires, so a lost answer does not spend the code. A `device_id` already paired (to another location or restaurant, or still paired here) gets `409 device_id_taken`: the device makes a new id and tries again with the same code. */
+  device_id: string;
+  /** Ignored since v0.5: the device's name comes from the code (`PairingCodeCreate.device_name`). */
+  name?: string | null;
+  platform: DevicePlatform;
+  /**
+   * 32 random bytes as 43 base64url characters, made by the device for this code and kept until an answer arrives. Every repeat of the request carries the same one: the server keeps its SHA-256 when the code is spent, and pairs the same `device_id` again only with the same secret. Never logged; never shown.
+   * @pattern ^[A-Za-z0-9_-]{43}$
+   */
+  retry_secret: string;
+}
+
+export interface PairResponse {
+  device: Device;
+  /** Bearer token for /v1/pos/*. It does not expire: it stops working when the device is un-paired or paired again. Keep it in the device's protected store. */
+  device_token: string;
+  location: LocationRef;
+  tenant: TenantRef;
+  /**
+   * 32 random bytes, for this device only. PIN verifiers and PIN proofs need it. Keep it in the protected store beside the token: never in the database, a preference, a log or a backup.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]+={0,2}$
+   */
+  verifier_key_b64: string;
+}
+
+/**
+ * A pairing QR: good for 5 minutes and for one device.
+ */
+export interface PairingCode {
+  /**
+   * One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.
+   * @pattern ^tamal_pair_[A-Za-z0-9_-]{43}$
+   */
+  code: string;
+  expires_at: string;
+  location_id: string;
+  /** The exact text to draw as the QR: `https://tamal.app/p#` + `code`. The server makes it, so a client never builds it. */
+  qr_text: string;
+}
+
+export interface PairingCodeCreate {
+  /**
+   * The new device's name, chosen on the manager's phone ('Caja 2').
+   * @minLength 1
+   * @maxLength 120
+   * @pattern \S
+   */
+  device_name: string;
+  location_id: string;
+}
+
+/**
+ * What a pairing code is for, so the device can show it before the code is spent.
+ */
+export interface PairingCodeInfo {
+  expires_at: string;
+  location: LocationRef;
+  tenant: TenantRef;
+}
+
+export interface PairingCodeLookup {
+  /**
+   * One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.
+   * @pattern ^tamal_pair_[A-Za-z0-9_-]{43}$
+   */
+  code: string;
+}
+
+export interface PayrollEntryCreate {
+  /** Centavos, > 0. */
+  amount: Centavos;
+  area?: PayrollArea | null;
+  location_id: string;
+  note?: string | null;
+  period_end: string;
+  period_start: string;
+}
+
+export interface PayrollEntryUpdate {
+  amount?: Centavos | null;
+  area?: PayrollArea | null;
+  note?: string | null;
+  period_end?: string | null;
+  period_start?: string | null;
+  version?: number | null;
+}
+
+/**
+ * A person entered with their PIN on a device. The device writes one each time, also
+ * with no network, and pushes it like any document: it is how the server can tell, when the
+ * work arrives, that the person in `by` was really at that device. Append-only.
+ */
+export interface PinSession {
+  device_id: string;
+  /** Set by the server; ignored on push. */
+  flags?: SyncFlag[];
+  id: string;
+  /**
+   * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
+   */
+  proof: string;
+  staff_id: string;
+  /** When the PIN was typed, by the device's clock. */
+  started_at: string;
+}
+
+export interface PinSet {
+  /**
+   * 4 to 6 digits. Write-only.
+   * @pattern ^[0-9]{4,6}$
+   */
+  pin: string;
+}
+
+/**
+ * One entry of a pick list (void reasons, waste reasons, ...).
+ */
+export interface ReasonOption {
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  code: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  label_es: string;
+}
+
+/**
+ * The slice of the settings a device needs to sell offline.
+ */
+export interface PosSettings {
+  cash_movement_reasons: ReasonOption[];
+  currency?: 'MXN';
+  /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
+  default_tax_rate: DecimalString;
+  discount_reasons: ReasonOption[];
+  /** Below this the API answers 426 Upgrade Required. */
+  min_app_version: string;
+  prices_include_tax?: true;
+  tip_presets_pct: DecimalString[];
+  void_reasons: ReasonOption[];
+  waste_reasons: ReasonOption[];
+}
+
+/**
+ * Everything a device needs to work at one location from now on, also when it starts in
+ * the middle of a shift: the catalog, what is open, and what the open shifts are made of.
+ */
+export interface PosSnapshot {
+  areas: Area[];
+  /** Every cash movement of `open_shifts`. */
+  cash_movements: CashMovement[];
+  /** Where the snapshot stands in the location's sequence of changes: the first pull starts here and misses nothing. */
+  cursor: string;
+  generated_at: string;
+  location: Location;
+  menu_categories: MenuCategory[];
+  menu_items: MenuItem[];
+  modifier_groups: ModifierGroup[];
+  open_orders: Order[];
+  open_shifts: Shift[];
+  /** Since v0.10 (#380): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names, by id. With `open_shifts` they are every shift those orders were paid into, so a device's own shift report lists no false stray and decides each sale as the server does. Since v0.14 (#408) it also holds the closed shift that is the drawer of a payment taken after its shift's close (section 5.5 rule 3), so a device that starts in an earlier-opened shift of the register picks the server's drawer. Since v0.19 (#410) that drawer is counted in the location's open days (`location.closed_weekdays`), which the device uses for its own sum too. Since v0.23 (#410), when no shift of the register was open as the payment was taken, the drawer is the first one opened after it. */
+  payment_shifts?: Shift[];
+  settings: PosSettings;
+  /** Every order that is no longer open (closed or cancelled) and has a payment for one of `open_shifts`. With `open_orders` they are all the payments of those shifts: enough to work out their expected cash, and to reprint a receipt. */
+  shift_orders: Order[];
+  staff: PosStaff[];
+  stations: Station[];
+  tables: Table[];
+  tenant: TenantRef;
+}
+
+export interface ProductionCreate {
+  location_id: string;
+  note?: string | null;
+  /** What actually came out, not what the recipe says. */
+  produced: QtyInUnit;
+  produced_at?: string | null;
+  /** A sub-recipe. */
+  recipe_id: string;
+}
+
+export interface PullChanges {
+  areas?: ChangesArea;
+  cash_movements?: CashMovement[];
+  /** The location, whole, when its name, time zone, day cutoff, receipt header, address or closed weekdays changed (since v0.19 a device counts a register's next drawer with `closed_weekdays`, #410). */
+  location?: Location | null;
+  menu_categories?: ChangesMenuCategory;
+  menu_items?: ChangesMenuItem;
+  modifier_groups?: ChangesModifierGroup;
+  /** Whole merged documents, open or not. */
+  orders?: Order[];
+  settings?: PosSettings | null;
+  shifts?: Shift[];
+  staff?: ChangesPosStaff;
+  stations?: ChangesStation;
+  tables?: ChangesTable;
+}
+
+export interface PullResponse {
+  changes: PullChanges;
+  /** Where this page ends: the next pull starts here. Keep it only together with the changes of the page. */
+  cursor: string;
+  /** True: call again right away with the new cursor. */
+  has_more: boolean;
+  /** True: the cursor is too old. Push your outbox, then take a snapshot. */
+  reset_required?: boolean;
+  server_time: string;
+}
+
+export interface PurchaseLine {
+  /** As the supplier wrote it. */
+  description: string;
+  id: string;
+  ingredient_id?: string | null;
+  /** Without IVA. */
+  line_total: Centavos;
+  match: LineMatch;
+  /** Against the ingredient's last price. */
+  price_change_pct?: DecimalString | null;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  /** In the ingredient's base unit, once matched. */
+  qty_base?: DecimalString | null;
+  unit: string;
+  /** Pesos per `unit`, without IVA. */
+  unit_price: DecimalString;
+}
+
+export interface Purchase {
+  capture: CaptureMethod;
+  cfdi_uuid?: string | null;
+  confirmed_at?: string | null;
+  confirmed_by?: string | null;
+  created_by: string;
+  document_date: string;
+  /** The XML or the photo it came from. */
+  file_id?: string | null;
+  id: string;
+  lines: PurchaseLine[];
+  location_id: string;
+  note?: string | null;
+  received_at?: string | null;
+  reverses_purchase_id?: string | null;
+  status: PurchaseStatus;
+  /** Centavos, >= 0. */
+  subtotal: Centavos;
+  /** None until a draft's supplier is known. */
+  supplier_id?: string | null;
+  supplier_name?: string | null;
+  /** Centavos, >= 0. */
+  tax: Centavos;
+  /** Centavos, >= 0. */
+  total: Centavos;
+  version: number;
+}
+
+export interface PurchaseLineInput {
+  description?: string | null;
+  /** Omit for a new line. */
+  id?: string | null;
+  ingredient_id?: string | null;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  /** Learn 'this supplier's description means this ingredient'. */
+  remember_alias?: boolean;
+  unit: string;
+  /** Pesos per unit as a decimal string (not centavos), net of IVA. */
+  unit_price: DecimalString;
+}
+
+export interface PurchaseCreate {
+  document_date?: string | null;
+  lines?: PurchaseLineInput[];
+  location_id: string;
+  note?: string | null;
+  supplier_id?: string | null;
+  /** None = computed from the lines. */
+  tax?: Centavos | null;
+}
+
+export interface PurchaseImportResult {
+  purchase: Purchase;
+  /** Only for photo captures. */
+  usage?: CaptureUsage | null;
+  /** In Spanish, for the person reviewing. */
+  warnings?: string[];
+}
+
+export interface PurchaseUnitQty {
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  unit_name: string;
+}
+
+/**
+ * Drafts only. A confirmed purchase is corrected with a reversal.
+ */
+export interface PurchaseUpdate {
+  document_date?: string | null;
+  /** The full list of lines. */
+  lines?: PurchaseLineInput[] | null;
+  note?: string | null;
+  supplier_id?: string | null;
+  tax?: Centavos | null;
+  version?: number | null;
+}
+
+export type PushEntity = 'pin_session' | 'order' | 'shift' | 'cash_movement';
+export type PushOutcome = 'applied' | 'merged' | 'unchanged' | 'rejected';
+/**
+ * Why a pushed document was not stored. Each one is a bug in the client or a device in
+ * the wrong place, never a sale the server did not like.
+ */
+export type PushRejection = 'wrong_location' | 'wrong_device' | 'out_of_range' | 'invalid';
+/**
+ * The envelope is checked strictly: an error in it, or a document with no readable `id`,
+ * answers 422 for the whole push. Each document is then checked on its own: one that does
+ * not pass the models comes back `rejected` with code `invalid`, and the rest is merged.
+ */
+export interface PushRequest {
+  /** @maxItems 200 */
+  cash_movements?: CashMovement[];
+  device_id: string;
+  location_id: string;
+  /** @maxItems 200 */
+  orders?: Order[];
+  /**
+   * The PIN sessions the documents of this push were written in, when the server does not have them yet. They are taken first.
+   * @maxItems 200
+   */
+  pin_sessions?: PinSession[];
+  sent_at: string;
+  /** @maxItems 50 */
+  shifts?: Shift[];
+}
+
+export interface PushResult {
+  /** Why it was rejected. Null for any other outcome. */
+  code?: PushRejection | null;
+  entity: PushEntity;
+  flags?: SyncFlag[];
+  id: string;
+  /** The same in words, for a developer. Not for a screen. For `invalid`: the fields that failed and the rule each broke. It may name ids and field names the device sent, never free-text values such as names or notes. */
+  message?: string | null;
+  outcome: PushOutcome;
+}
+
+/**
+ * One result per document. There is no cursor here on purpose: a push never moves a
+ * device's place in the sequence of changes. The next pull, from the cursor the device
+ * already holds, brings back what it pushed, merged, and everything else that changed.
+ */
+export interface PushResponse {
+  results: PushResult[];
+  server_time: string;
+}
+
+export interface RecipeLineInput {
+  ingredient_id: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  unit: string;
+  yield_override_pct?: DecimalString | null;
+}
+
+/**
+ * Creates the first recipe of a target, or a new version of it from `effective_from`.
+ */
+export interface RecipeUpsert {
+  /** None = today at the location. */
+  effective_from?: string | null;
+  /** @minItems 1 */
+  lines: RecipeLineInput[];
+  status?: RecipeStatus;
+  target_id: string;
+  target_kind: RecipeTargetKind;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  yield_qty: DecimalString;
+}
+
+export interface RecurringExpenseCreate {
+  /** Centavos, > 0. */
+  amount: Centavos;
+  category_id: string;
+  ends_on?: string | null;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  period?: RecurringPeriod;
+  proration?: Proration;
+  starts_on: string;
+}
+
+/**
+ * Changing the amount closes this one at `applies_from` and starts a new one.
+ */
+export interface RecurringExpenseUpdate {
+  amount?: Centavos | null;
+  applies_from?: string | null;
+  category_id?: string | null;
+  ends_on?: string | null;
+  name?: string | null;
+  version?: number | null;
+}
+
+export interface ReorderLine {
+  estimated_cost?: Centavos | null;
+  ingredient_id: string;
+  last_unit_price?: DecimalString | null;
+  max_qty?: DecimalString | null;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  min_qty: DecimalString;
+  name: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  on_hand: DecimalString;
+  /** Rounded up to whole units. */
+  suggested_purchase?: PurchaseUnitQty | null;
+  /** In the base unit: up to the maximum. */
+  suggested_qty: DecimalString;
+}
+
+export interface ReorderGroup {
+  estimated_total?: Centavos | null;
+  lines: ReorderLine[];
+  /** Ready to paste into a message to the supplier. */
+  share_text_es: string;
+  /** None = ingredients with no usual supplier. */
+  supplier_id?: string | null;
+  supplier_name?: string | null;
+}
+
+export interface ReorderSuggestions {
+  generated_at: string;
+  groups: ReorderGroup[];
+  location_id: string;
+}
+
+export type ReviewOutcome = 'cleared' | 'acknowledged';
+export type SalesGroupBy =
+  'day' | 'hour' | 'item' | 'category' | 'staff' | 'payment_method' | 'channel';
+export interface SalesRow {
+  /** Centavos, >= 0. */
+  discounts: Centavos;
+  key: string;
+  label: string;
+  /** Centavos, >= 0. */
+  net_sales: Centavos;
+  tickets?: number | null;
+  tips?: Centavos | null;
+  units?: DecimalString | null;
+  /** Centavos, >= 0. */
+  voids_amount: Centavos;
+  voids_count: number;
+}
+
+export interface SalesReport {
+  end: string;
+  group_by: SalesGroupBy;
+  location_id: string | null;
+  rows: SalesRow[];
+  start: string;
+  total: SalesRow;
+}
+
+/**
+ * What a person decides for a held shift: the float and the count that stand. Pick one
+ * of the values in `ShiftReviewItem.received`, or enter another one with a `reason`.
+ */
+export interface ShiftDecision {
+  /** Required for a closed shift; null for an open one (`422` otherwise). */
+  counted_cash: Centavos | null;
+  /** Centavos, >= 0. */
+  opening_float: Centavos;
+  /** Required when an amount is none a device sent (`422` otherwise). */
+  reason?: string | null;
+}
+
+/**
+ * The body of a clear or an acknowledge: the version of the order the person saw.
+ */
+export interface SalesReviewDecision {
+  /** The order's version as the list showed it. Send it back to clear or acknowledge: if the order changed since, the answer is `409 version_conflict` and nothing is approved unseen. */
+  change_seq: Centavos;
+  /** Since v0.20 (#457): the row's `lines_go_to_order_id` as the person saw it (null included), for a clear. When sent and the order's lines would now go elsewhere (the merge chain or the order at its end changed), the answer is `409 version_conflict` and nothing is approved: show the row again. Not sent (apps before v0.20, which show only `merged_into_order_id`): a clear whose lines would go to another order than that one (down a chain) is refused the same way. */
+  lines_go_to_order_id?: string | null;
+  /** Since v0.8: set exactly to clear a `shift` row; the path then carries the shift's id. Null for an order. */
+  shift?: ShiftDecision | null;
+}
+
+export interface SalesReviewResult {
+  order_id: string;
+  outcome: ReviewOutcome;
+  /** The row the list shows for this order now, when it still has one (for example `payments_differ` after a clearance). Null: it left the list. */
+  still_listed?: SalesReviewItem | null;
+}
+
+/**
+ * The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement, and (since v0.17) each `moved_sales` row's `other_cashier_id`. An id the server does not know is left out.
+ */
+export type ShiftReportStaffNames = { [key: string]: string };
+
+/**
+ * What prints at the end of a shift, computed by the server from what was synced.
+ *
+ * Since v0.9 (#358) an order's sale (its ticket, sales, tax, discounts, courtesies and voids)
+ * counts in one shift only, the shift of its closing payment (contract 03 section 5.5, "Which
+ * shift a sale counts in"), while the money (tips, `by_method`, the expected cash) is each
+ * shift's own payments'. `paid_not_in_sales` and `sales_paid_elsewhere` are the difference.
+ * Since v0.10 (#377) the sale is decided when the order first ends and never moves; a
+ * payment reversed after the shift's close stays in its money, and `after_close` lists every
+ * change after the close. A payment taken after a shift's close is in the money of the
+ * drawer that took it: the shift opened next on that register and open then, else the closed
+ * shift itself (`AfterClose.drawer_shift_id`); the next shift lists it in
+ * `paid_into_closed`. Since v0.21.1 (#472) the server's report counts an order merged into
+ * another that a manager cleared with no line of its own left (they count in the other order,
+ * or were voided) as no ticket and no sale, as the day's sales do; its payments stay in the
+ * money (`by_method`, `tips`, the expected cash) and in `paid_not_in_sales`. A tablet's own
+ * sum knows no clearance.
+ */
+export interface ShiftReport {
+  /**
+   * Since v0.10 (#377): what changed after the shift's close, by `at`: the first close, a reopen, cancel or kitchen void of an order whose sale is the shift's; a payment in the shift's drawer reversed (kept in the money above when it was taken by the close, as counted); a payment taken after the close into the shift or for one of its sales (`drawer_shift_id`: whose money it is in). Empty while the shift is open. Since v0.12 (#384) at most 50: the rows that touch the counted cash first, then the rest, the kinds taking turns in each (`SHIFT_REPORT_LIST_MAX`); `after_close_omitted` counts the rest.
+   * @maxItems 50
+   */
+  after_close?: AfterClose[];
+  /**
+   * Since v0.12 (#384): how many changes beyond the 50 listed are left out of `after_close`. Every number above still counts them.
+   * @minimum 0
+   */
+  after_close_omitted?: number;
+  by_method: MethodTotal[];
+  cash_movements: CashMovement[];
+  cashier_name: string;
+  /** The count that stands (since v0.8): the resolution's; else, while held, the kept close's; else the standing recount's (`shift.recount`, since v0.8.1), or the close's. Null: still open. */
+  counted_cash?: Centavos | null;
+  /** Centavos, >= 0. */
+  courtesies: Centavos;
+  difference?: Centavos | null;
+  /** Centavos, >= 0. */
+  discounts: Centavos;
+  /** opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections. */
+  expected_cash: Centavos;
+  /**
+   * The location of the shift, as printed.
+   * @minLength 1
+   * @maxLength 120
+   */
+  location_name: string;
+  /**
+   * Since v0.17 (#383): of a closed shift, the sales that changed shift after the server stored its close, by when the order first ended: one that counted here and now counts in another shift (`to_shift_id`), and one that counted in another shift and now counts here (`from_shift_id`). The numbers above count each sale where it is now; no money moved. Empty while the shift is open, and in a tablet's own sum (it knows nothing received after the count). At most 50, the biggest `amount`, then the earliest; `moved_sales_omitted` counts the rest.
+   * @maxItems 50
+   */
+  moved_sales?: MovedSale[];
+  /**
+   * Since v0.17 (#383): how many moved sales beyond the 50 listed are left out of `moved_sales`.
+   * @minimum 0
+   */
+  moved_sales_omitted?: number;
+  /** With IVA, after discounts, without tips. */
+  net_sales: Centavos;
+  /** The float that stands (since v0.8): the resolution's, else the shift's. While the shift is held (`sync_conflict`) it is the kept one; `shift.received` has every one a device sent. */
+  opening_float: Centavos;
+  orders_cancelled: number;
+  orders_closed: number;
+  orders_reopened: number;
+  /**
+   * Since v0.10 (review R2-M1 of #377): the payments in this shift's money that name an earlier shift of its register and were taken after that shift's close, while this one was open, by `at` (kind `paid`, `shift_id` the closed shift). Their cash went into this drawer, so they are in `by_method`, tips and the expected cash; the closed shift's `after_close` lists each too. Since v0.12 (#384) at most 50, the biggest `amount`, then the earliest; `paid_into_closed_omitted` counts the rest.
+   * @maxItems 50
+   */
+  paid_into_closed?: AfterClose[];
+  /**
+   * Since v0.12 (#384): how many such payments beyond the 50 listed are left out of `paid_into_closed`. Every number above still counts them.
+   * @minimum 0
+   */
+  paid_into_closed_omitted?: number;
+  /** Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed after the shift's close counts here and in the money as live, and so does one in `paid_into_closed` (it is in this shift's drawer). */
+  paid_not_in_sales?: Centavos;
+  /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`). */
+  sales_paid_elsewhere?: Centavos;
+  shift: Shift;
+  /** The name of every staff id in this report: who opened and who closed the shift, who recorded and who authorized each cash movement, and (since v0.17) each `moved_sales` row's `other_cashier_id`. An id the server does not know is left out. */
+  staff_names: ShiftReportStaffNames;
+  /**
+   * Since v0.9 (#292): live payments of this location's orders of the shift's business date that name no shift of the location, by `created_at`. In no number above; every report of the location's shifts of that date lists them. Since v0.12 (#384) at most 50, the biggest (`amount` + `tip`), then the earliest; `stray_payments_omitted` counts the rest.
+   * @maxItems 50
+   */
+  stray_payments?: StrayPayment[];
+  /**
+   * Since v0.12 (#384): how many stray payments beyond the 50 listed are left out of `stray_payments`. Like the listed ones, in no number. Since v0.26 (#416) `GET /v1/shifts/{id}/stray-payments` lists every one, page by page, in the order the 50 are kept, so its first page of 50 is this list.
+   * @minimum 0
+   */
+  stray_payments_omitted?: number;
+  /** Centavos, >= 0. */
+  tax: Centavos;
+  /** Centavos, >= 0. */
+  tips: Centavos;
+  /** Centavos, >= 0. */
+  voids_amount: Centavos;
+  voids_count: number;
+}
+
+export interface StaffCreate {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  display_name: string;
+  /** @minItems 1 */
+  location_ids: string[];
+  pin?: string | null;
+  role: Role;
+}
+
+/**
+ * What the server gives for a PIN session it verified: a short-lived token for the
+ * operations outside `/v1/pos/*` that this person may call.
+ */
+export interface StaffSession {
+  expires_at: string;
+  permissions: Permission[];
+  session_id: string;
+  staff_id: string;
+  /** Bearer token, used where `userAuth` is asked for. */
+  token: string;
+}
+
+export interface StaffUpdate {
+  display_name?: string | null;
+  is_active?: boolean | null;
+  location_ids?: string[] | null;
+  role?: Role | null;
+  version?: number | null;
+}
+
+export interface StationCreate {
+  kind?: StationKind;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+}
+
+export interface StationUpdate {
+  is_active?: boolean | null;
+  kind?: StationKind | null;
+  name?: string | null;
+  version?: number | null;
+}
+
+export interface StorageAreaCreate {
+  kind?: StorageAreaKind;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  sort_order?: number;
+}
+
+export interface StorageAreaUpdate {
+  is_active?: boolean | null;
+  kind?: StorageAreaKind | null;
+  name?: string | null;
+  sort_order?: number | null;
+  version?: number | null;
+}
+
+export interface StoredFile {
+  created_at: string;
+  id: string;
+  mime: string;
+  purpose: FilePurpose;
+  sha256: string;
+  size_bytes: number;
+  /** Short-lived signed link to download it. */
+  url?: string | null;
+}
+
+export interface SupplierCreate {
+  contact_name?: string | null;
+  /**
+   * @items.minimum 1
+   * @items.maximum 7
+   */
+  delivery_days?: number[];
+  kind?: SupplierKind;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  notes?: string | null;
+  phone?: string | null;
+  rfc?: string | null;
+}
+
+export interface SupplierUpdate {
+  contact_name?: string | null;
+  delivery_days?: number[] | null;
+  is_active?: boolean | null;
+  kind?: SupplierKind | null;
+  name?: string | null;
+  notes?: string | null;
+  phone?: string | null;
+  rfc?: string | null;
+  version?: number | null;
+}
+
+export interface TableCreate {
+  area_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 20
+   */
+  label: string;
+  seats?: number | null;
+  sort_order?: number;
+}
+
+export interface TableUpdate {
+  area_id?: string | null;
+  is_active?: boolean | null;
+  label?: string | null;
+  seats?: number | null;
+  sort_order?: number | null;
+  version?: number | null;
+}
+
+export interface TenantSettings {
+  /** What the bank keeps of each card payment. */
+  card_fee_pct: DecimalString;
+  cash_movement_reasons: ReasonOption[];
+  currency?: 'MXN';
+  /** IVA applied to new menu items. */
+  default_tax_rate: DecimalString;
+  discount_reasons: ReasonOption[];
+  prices_include_tax?: true;
+  /** Percent points as a decimal string: '34.1' means 34.1 %. */
+  target_food_cost_pct: DecimalString;
+  tip_presets_pct: DecimalString[];
+  /** Default tolerance of a count difference. */
+  variance_tolerance_pct: DecimalString;
+  version: number;
+  void_reasons: ReasonOption[];
+  waste_reasons: ReasonOption[];
+}
+
+export interface TenantSettingsUpdate {
+  card_fee_pct?: DecimalString | null;
+  cash_movement_reasons?: ReasonOption[] | null;
+  /** IVA 16 % ('0.16') or the border zone's 8 % ('0.08') only. */
+  default_tax_rate?: DecimalString | null;
+  discount_reasons?: ReasonOption[] | null;
+  target_food_cost_pct?: DecimalString | null;
+  tip_presets_pct?: DecimalString[] | null;
+  variance_tolerance_pct?: DecimalString | null;
+  /** Send it to get a 409 instead of overwriting. */
+  version?: number | null;
+  void_reasons?: ReasonOption[] | null;
+  waste_reasons?: ReasonOption[] | null;
+}
+
+export interface VarianceGroup {
+  /** Integer centavos (MXN). */
+  difference_value: Centavos;
+  name: string;
+  /** Integer centavos (MXN). */
+  over_tolerance_value: Centavos;
+  storage_area_id: string | null;
+}
+
+export interface VarianceLine {
+  base_unit: BaseUnit;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  counted_qty: DecimalString;
+  /** counted - expected. Negative = missing. */
+  difference_qty: DecimalString;
+  difference_value?: Centavos | null;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  expected_qty: DecimalString;
+  ingredient_id: string;
+  name: string;
+  over_tolerance: boolean;
+  storage_area_id?: string | null;
+  /** Percent points as a decimal string: '34.1' means 34.1 %. */
+  tolerance_pct: DecimalString;
+  unit_cost?: DecimalString | null;
+  /** Waste recorded since the last count (already explained). */
+  waste_qty: DecimalString;
+}
+
+/**
+ * Theoretical versus real for one closed count.
+ */
+export interface Variance {
+  by_area: VarianceGroup[];
+  closed_at: string;
+  count_id: string;
+  /** Integer centavos (MXN). */
+  counted_value: Centavos;
+  /** Integer centavos (MXN). */
+  difference_value: Centavos;
+  /** Integer centavos (MXN). */
+  expected_value: Centavos;
+  lines: VarianceLine[];
+  location_id: string;
+  /** Only the differences beyond tolerance. */
+  over_tolerance_value: Centavos;
+}
+
+export interface WasteCreate {
+  /** Client-generated, so a retry is not a duplicate. */
+  id?: string | null;
+  location_id: string;
+  note?: string | null;
+  occurred_at?: string | null;
+  photo_file_id?: string | null;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
+  subject_id: string;
+  subject_kind: WasteSubjectKind;
+  /** For a dish: 'pza' (portions). */
+  unit: string;
+}
+
+export type ListAlertsParams = {
+  /** None = every location you can see. */
+  location_id?: string | null;
+  status?: AlertStatus | null;
+  kind?: AlertKind | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type ListDishCostsParams = {
+  /** The location to answer for. */
+  location_id: string;
+  category_id?: string | null;
+  /** Only dishes above the target food cost. */
+  over_target?: boolean | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type GetDishCostParams = {
+  /** The location to answer for. */
+  location_id: string;
+  /** None = today. */
+  as_of?: string | null;
+};
+
+export type ListDevicesParams = {
+  location_id?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type ListExpenseCategoriesParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateExpenseCategoryHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListExpensesParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateExpenseHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type GetIncomeStatementParams = {
+  /** First business date, inclusive. */
+  start: string;
+  /** Last business date, inclusive. */
+  end: string;
+  /** None = every location you can see. */
+  location_id?: string | null;
+  granularity?: Granularity;
+};
+
+export type ListPayrollEntriesParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreatePayrollEntryHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListRecurringExpensesParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateRecurringExpenseHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListAreasParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateAreaHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListTablesParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateTableHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListIngredientsParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateIngredientHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type GetIngredientPriceHistoryParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreateStockAdjustmentHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListCountsParams = {
+  /** The location to answer for. */
+  location_id: string;
+  status?: CountStatus | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type StartCountHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListStockMovementsParams = {
+  /** The location to answer for. */
+  location_id: string;
+  ingredient_id?: string | null;
+  kind?: MovementKind | null;
+  start?: string | null;
+  end?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type ListProductionBatchesParams = {
+  /** The location to answer for. */
+  location_id: string;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreateProductionBatchHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListStockParams = {
+  /** The location to answer for. */
+  location_id: string;
+  storage_area_id?: string | null;
+  status?: StockStatus | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type ListWasteParams = {
+  /** The location to answer for. */
+  location_id: string;
+  start?: string | null;
+  end?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreateWasteHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListLocationsParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateLocationHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListMenuCategoriesParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateMenuCategoryHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListMenuItemsParams = {
+  location_id?: string | null;
+  category_id?: string | null;
+  /** Search by name. */
+  q?: string | null;
+  include_inactive?: boolean;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreateMenuItemHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type GetMenuItemParams = {
+  location_id?: string | null;
+};
+
+export type ListModifierGroupsParams = {
+  include_inactive?: boolean;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreateModifierGroupHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListOrdersParams = {
+  location_id?: string | null;
+  /** First business date. */
+  start?: string | null;
+  /** Last business date. */
+  end?: string | null;
+  status?: OrderStatus | null;
+  staff_id?: string | null;
+  /** Only orders with sync flags. */
+  flagged?: boolean | null;
+  /** Only orders at this table (since v0.9). */
+  table_id?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type GetPosSnapshotParams = {
+  location_id: string;
+};
+
+export type PullPosChangesParams = {
+  location_id: string;
+  /** From the snapshot or from the last pull. */
+  cursor: string;
+  /**
+   * The most changes one page may carry.
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+};
+
+export type PushPosChangesHeaders = {
+  /** One key for one set of documents: send the same key every time you try to push the same documents. It stands for the documents, not for the bytes: `sent_at` changes on every try and is not compared. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListPurchasesParams = {
+  /** None = every location you can see. */
+  location_id?: string | null;
+  status?: PurchaseStatus | null;
+  supplier_id?: string | null;
+  start?: string | null;
+  end?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreatePurchaseHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type GetReorderSuggestionsParams = {
+  /** The location to answer for. */
+  location_id: string;
+};
+
+export type ListRecipesParams = {
+  target_kind?: RecipeTargetKind | null;
+  target_id?: string | null;
+  /** The version in effect that day. None = today. */
+  as_of?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type UpsertRecipeHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type GetDashboardParams = {
+  /** First business date, inclusive. */
+  start: string;
+  /** Last business date, inclusive. */
+  end: string;
+  /** None = every location you can see. */
+  location_id?: string | null;
+};
+
+export type GetSalesReportParams = {
+  /** First business date, inclusive. */
+  start: string;
+  /** Last business date, inclusive. */
+  end: string;
+  group_by: SalesGroupBy;
+  /** None = every location you can see. */
+  location_id?: string | null;
+};
+
+export type ListSalesReviewParams = {
+  /** Omit for every location the caller sees. */
+  location_id?: string | null;
+  /** First business date. */
+  start?: string | null;
+  /** Last business date. */
+  end?: string | null;
+  /** Also list POS sales from before the Tamal start date. */
+  include_before_cutover?: boolean;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type AcknowledgeSalesReviewHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ClearHeldSaleHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListShiftsParams = {
+  location_id?: string | null;
+  start?: string | null;
+  end?: string | null;
+  status?: ShiftStatus | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type ListStrayPaymentsParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type ListStaffParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateStaffMemberHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListStationsParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateStationHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListStorageAreasParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateStorageAreaHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type ListSuppliersParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+};
+
+export type CreateSupplierHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};

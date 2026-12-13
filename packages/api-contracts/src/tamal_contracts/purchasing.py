@@ -3,7 +3,7 @@
 A purchase starts as a draft (typed, read from a CFDI XML, or read from a photo) and a person
 confirms it. Only a confirmed purchase moves stock and prices.
 
-v0 draft: Arturo owns this half of the contract.
+Draft: Arturo owns this half of the contract.
 """
 
 import datetime as dt

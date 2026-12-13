@@ -11,9 +11,8 @@ import pytest
 from _cfdi_builder import cfdi, concepto
 
 from mermia_api.ingestion.errors import MalformedReport, ReportError
-from mermia_api.ingestion.parsers.cfdi_factura import MAX_TEXT
 from mermia_api.ingestion.registry import parse_file
-from mermia_api.ingestion.safe_text import ECHO_CHARS, clean, shown
+from mermia_api.ingestion.safe_text import ECHO_CHARS, MAX_TEXT, clean, shown
 
 INVOICE = (
     Path(__file__).parents[4] / "fixtures/cfdi/synthetic/factura_carnes_selectas_2026-10-08.xml"

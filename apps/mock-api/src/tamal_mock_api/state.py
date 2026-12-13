@@ -1,16 +1,77 @@
-"""The only memory the mock has: what POS devices pushed since it started.
+"""The only memory the mock has: what POS devices pushed since it started, and what someone
+changed of the menu, the location and the settings.
 
 Enough for a client to develop its sync loop against: push a document, pull it back, see it
-in the snapshot. It replaces a document by id; the real merge rules
-(docs/tamal/03-api-contract.md section 5) are the backend's job. Restart the mock to reset.
+in the snapshot. A push is merged with the real rules (`tamal_pos_core`, the same engine the
+backend uses; docs/tamal/03-api-contract.md section 5), so two devices that touch one order
+get the conflicts and the flags they would get in production. A change to a menu item (a new
+price, sold out), to the location (its receipt header) or to the settings is remembered too,
+so a device sees it arrive in its next pull. Restart the mock to reset.
+
+Every change gets the next number of one sequence, and a cursor is a place in it (contract
+section 5.5): a pull answers what has a number after the cursor, in order, and the cursor of
+the last thing it sent.
 """
 
+import datetime as dt
+from dataclasses import dataclass, replace
+from typing import Literal
 from uuid import UUID
 
-from tamal_contracts.money import compute_order, totals_match
-from tamal_contracts.pos import CashMovement, Order, OrderStatus, Shift, ShiftStatus, SyncFlag
-from tamal_contracts.sync import PushEntity, PushOutcome, PushResult
+from tamal_contracts.catalog import MenuItem
+from tamal_contracts.identity import Location, TenantSettings
+from tamal_contracts.pos import (
+    CashMovement,
+    Order,
+    OrderStatus,
+    PinSession,
+    Shift,
+    ShiftReport,
+    ShiftStatus,
+)
+from tamal_contracts.sync import (
+    Changes,
+    PosSettings,
+    PullChanges,
+    PushRequest,
+    PushResult,
+    as_json,
+)
 from tamal_mock_api import demo
+from tamal_pos_core import (
+    UNCHECKED,
+    MenuPrices,
+    PushContext,
+    StoredDocuments,
+    Unchecked,
+    merge_push,
+    orders_of_open_shifts,
+    payment_shifts,
+)
+from tamal_pos_core.moved_sales import Receipts, StoredEnd
+from tamal_pos_core.shift_report import shift_report
+
+# What the demo restaurant knows. No business-date rule: the demo lives on a fixed day
+# (`demo.TODAY`), so a real clock would move every order a developer pushes.
+END_HISTORY_MAX = 32
+"""Entries of an order's end history, as the database trigger keeps (20261211210000)."""
+
+_CONTEXT = PushContext(
+    location_id=demo.LOC,
+    device_id=demo.DEVICE,
+    proof_keys=UNCHECKED,
+    menu_item_ids=frozenset(demo.ITEM),
+    staff={person.id: frozenset(person.permissions) for person in demo.POS_STAFF},
+)
+_STAFF_NAMES = {person.id: person.display_name for person in demo.POS_STAFF}
+
+
+@dataclass(frozen=True, slots=True)
+class PullPage:
+    changes: PullChanges
+    cursor: str
+    has_more: bool
+    reset_required: bool = False
 
 
 class PosState:
@@ -19,44 +80,184 @@ class PosState:
         self.orders: dict[UUID, tuple[int, Order]] = {}
         self.shifts: dict[UUID, tuple[int, Shift]] = {}
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
-        for order in demo.ORDERS:
-            self.orders[order.id] = (0, order)
-        self.shifts[demo.OPEN_SHIFT.id] = (0, demo.OPEN_SHIFT)
-        for movement in demo.CASH_MOVEMENTS:
-            self.cash[movement.id] = (0, movement)
+        self.menu: dict[UUID, tuple[int, MenuItem]] = {}
+        self.pin_sessions: dict[UUID, PinSession] = {}
+        # When the mock first stored each payment, order event and shift, and each shift's
+        # close, by its own clock: a shift report lists the sales that moved after its count
+        # (#383). The demo's own documents have none (stored from the start). One map per kind:
+        # a device picks the ids.
+        self.payments_received: dict[UUID, dt.datetime] = {}
+        self.events_received: dict[UUID, dt.datetime] = {}
+        self.shifts_received: dict[UUID, dt.datetime] = {}
+        self.closes_received: dict[UUID, dt.datetime] = {}
+        # #466: when each order's `closed_at` or `cancelled_at` was first stored, by order id
+        self.ends_received: dict[UUID, dt.datetime] = {}
+        # #502: each order's status, `closed_at` and `cancelled_at` every time they changed once
+        # it had an end, by order id, as the database's `pos_order.end_history` (#476)
+        self.end_history: dict[UUID, list[StoredEnd]] = {}
+        self.location: tuple[int, Location] = (0, demo.LOCATION)
+        self.settings: tuple[int, TenantSettings] = (0, demo.SETTINGS)
+        # #305: the unsaved-settings token's restaurant, until its first PATCH of the settings
+        self.unsaved_settings_saved = False
+        # The demo documents go through the same merge, so what a device pulls is already in
+        # the form the server keeps (lines by time, then id).
+        seed = PushRequest(
+            device_id=demo.DEVICE,
+            location_id=demo.LOC,
+            sent_at=demo.at(14),
+            orders=as_json(demo.ORDERS),
+            shifts=as_json([demo.OPEN_SHIFT]),
+            cash_movements=as_json(demo.CASH_MOVEMENTS),
+        )
+        self.push(
+            seed, received_at=None, device_id=demo.DEVICE, proof_keys=UNCHECKED, check_prices=False
+        )
+        # The demo is where every cursor starts: sequence 0.
+        self.seq = 0
+        self.orders = {key: (0, order) for key, (_, order) in self.orders.items()}
+        self.shifts = {key: (0, shift) for key, (_, shift) in self.shifts.items()}
+        self.cash = {key: (0, movement) for key, (_, movement) in self.cash.items()}
 
     def _next(self) -> int:
         self.seq += 1
         return self.seq
 
-    def push_order(self, order: Order) -> PushResult:
-        flags = [] if totals_match(order) else [SyncFlag.totals_mismatch]
-        stored = compute_order(order).model_copy(update={"flags": flags})
-        before = self.orders.get(order.id)
-        if before is not None and before[1] == stored:
-            outcome = PushOutcome.unchanged
-        else:
-            outcome = PushOutcome.applied if before is None else PushOutcome.merged
-            self.orders[order.id] = (self._next(), stored)
-        return PushResult(entity=PushEntity.order, id=order.id, outcome=outcome, flags=flags)
+    # What devices push ------------------------------------------------------------------------
 
-    def push_shift(self, shift: Shift) -> PushResult:
-        before = self.shifts.get(shift.id)
-        if before is not None and before[1] == shift:
-            return PushResult(entity=PushEntity.shift, id=shift.id, outcome=PushOutcome.unchanged)
-        self.shifts[shift.id] = (self._next(), shift)
-        outcome = PushOutcome.applied if before is None else PushOutcome.merged
-        return PushResult(entity=PushEntity.shift, id=shift.id, outcome=outcome)
-
-    def push_cash(self, movement: CashMovement) -> PushResult:
-        if movement.id in self.cash:  # append-only: the first version wins
-            return PushResult(
-                entity=PushEntity.cash_movement, id=movement.id, outcome=PushOutcome.unchanged
-            )
-        self.cash[movement.id] = (self._next(), movement)
-        return PushResult(
-            entity=PushEntity.cash_movement, id=movement.id, outcome=PushOutcome.applied
+    def push(
+        self,
+        request: PushRequest,
+        received_at: dt.datetime | None,
+        *,
+        device_id: UUID,
+        proof_keys: dict[UUID, bytes] | Literal[Unchecked.pin_proofs],
+        check_prices: bool = True,
+    ) -> list[PushResult]:
+        """Merge a push into what the mock holds. Each changed document gets the next number
+        of the sequence: that is what puts it in every device's next pull, also the pull of
+        the device that pushed it. With `proof_keys` (a paired device), who did what is
+        checked against its PIN sessions; `UNCHECKED` (the demo device) checks nobody.
+        `check_prices=False` only for the demo's own history, which predates #310 (its
+        by-weight taco line has a fractional quantity)."""
+        stored = StoredDocuments(
+            orders={key: order for key, (_, order) in self.orders.items()},
+            shifts={key: shift for key, (_, shift) in self.shifts.items()},
+            cash_movements={key: movement for key, (_, movement) in self.cash.items()},
+            pin_sessions=self.pin_sessions,
         )
+        context = replace(
+            _CONTEXT,
+            received_at=received_at,
+            device_id=device_id,
+            proof_keys=proof_keys,
+            menu_prices=self.menu_prices() if check_prices else None,
+        )
+        merged = merge_push(request, stored, context)
+        for session in merged.pin_sessions:
+            self.pin_sessions[session.id] = session
+        for shift in merged.shifts:
+            self.shifts[shift.id] = (self._next(), shift)
+            if received_at is not None:
+                self.shifts_received.setdefault(shift.id, received_at)
+                if shift.close is not None:
+                    self.closes_received.setdefault(shift.id, received_at)
+        for order in merged.orders:
+            previous = self.orders[order.id][1] if order.id in self.orders else None
+            self.orders[order.id] = (self._next(), order)
+            if received_at is not None:
+                for pay in order.payments:
+                    self.payments_received.setdefault(pay.id, received_at)
+                for event in order.events:
+                    self.events_received.setdefault(event.id, received_at)
+                self._stamp_end(order, previous, received_at)
+        for movement in merged.cash_movements:
+            self.cash[movement.id] = (self._next(), movement)
+        return merged.results
+
+    def _stamp_end(self, order: Order, previous: Order | None, received_at: dt.datetime) -> None:
+        """What the database's `pos_order_stamp_end` trigger does on each write of an order
+        (`20261211210000_pos_order_end_history.sql`), with the mock's clock: the first time the
+        order has a `closed_at` or `cancelled_at` it gets its end receipt (#466); from then on
+        each change of its status, `closed_at` or `cancelled_at` adds an entry to its history,
+        at most `END_HISTORY_MAX` of them (#476, #502). A 33rd change empties it for good: the
+        order is then read with its columns as they are now. An order that already had an end
+        before the mock kept receipts gets no receipt and no history."""
+        had_end = previous is not None and (
+            previous.closed_at is not None or previous.cancelled_at is not None
+        )
+        receipt = self.ends_received.get(order.id)
+        if (
+            receipt is None
+            and not had_end
+            and (order.closed_at is not None or order.cancelled_at is not None)
+        ):
+            receipt = self.ends_received[order.id] = received_at
+        if receipt is None:
+            return
+        kept = self.end_history.get(order.id, [])
+        columns = (order.status, order.closed_at, order.cancelled_at)
+        changed = previous is None or columns != (
+            previous.status, previous.closed_at, previous.cancelled_at
+        )  # fmt: skip
+        if order.id in self.end_history and not changed:
+            return
+        if order.id not in self.end_history or (kept and changed):
+            self.end_history[order.id] = (
+                [] if len(kept) >= END_HISTORY_MAX else [*kept, StoredEnd(received_at, *columns)]
+            )
+
+    # What the back office changes -------------------------------------------------------------
+
+    def change_menu_item(self, item: MenuItem) -> None:
+        """Remember a changed menu item. It gets a sequence number, like a pushed document, so
+        the pull sends it to every device whose cursor is before it."""
+        self.menu[item.id] = (self._next(), item)
+
+    def change_location(self, location: Location) -> None:
+        self.location = (self._next(), location)
+
+    def change_settings(self, settings: TenantSettings) -> None:
+        self.settings = (self._next(), settings)
+
+    def menu_items(self) -> list[MenuItem]:
+        """The demo's menu, with the items that were changed since the mock started."""
+        return [self.menu[m.id][1] if m.id in self.menu else m for m in demo.MENU_ITEMS]
+
+    def menu_prices(self) -> MenuPrices:
+        """What `price_changed` compares a pushed line with (#310). The demo has one price per
+        item for every day, the one the menu shows now, with its tax rate (#462)."""
+        items = self.menu_items()
+        prices = {m.id: m.price for m in items}
+        rates = {m.id: m.tax_rate for m in items}
+        groups = demo.MODIFIER_GROUPS
+        return MenuPrices(
+            price_on=lambda item, _day: prices.get(item),
+            open_price=frozenset(m.id for m in items if m.open_price),
+            by_weight=frozenset(m.id for m in items if m.sold_by_weight),
+            min_weight={m.id: m.min_weight_kg for m in items if m.min_weight_kg is not None},
+            archived_options=frozenset(o.id for g in groups for o in g.options if not o.is_active),
+            tax_rate_on=lambda item, _day: rates.get(item),
+            option_deltas={o.id: o.price_delta for g in groups for o in g.options},
+            option_groups={o.id: g.id for g in groups for o in g.options},
+            group_max={g.id: g.max_select for g in groups},
+            item_groups={m.id: frozenset(m.modifier_group_ids) for m in items},
+        )
+
+    def pos_settings(self) -> PosSettings:
+        """The slice of the settings a device sells with."""
+        settings = self.settings[1]
+        return demo.POS_SETTINGS.model_copy(
+            update={
+                "default_tax_rate": settings.default_tax_rate,
+                "tip_presets_pct": settings.tip_presets_pct,
+                "void_reasons": settings.void_reasons,
+                "discount_reasons": settings.discount_reasons,
+                "cash_movement_reasons": settings.cash_movement_reasons,
+                "waste_reasons": settings.waste_reasons,
+            }
+        )
+
+    # What a device reads ----------------------------------------------------------------------
 
     def open_orders(self) -> list[Order]:
         return [o for _, o in self.orders.values() if o.status is OrderStatus.open]
@@ -64,14 +265,94 @@ class PosState:
     def open_shifts(self) -> list[Shift]:
         return [s for _, s in self.shifts.values() if s.status is ShiftStatus.open]
 
-    def orders_after(self, seq: int) -> list[Order]:
-        return [o for s, o in sorted(self.orders.values(), key=lambda x: x[0]) if s > seq]
+    def shift_orders(self) -> list[Order]:
+        """The orders that are no longer open and have a payment for an open shift, or in an
+        open shift's drawer (taken into a closed shift of its register after its close)."""
+        here = self.location[1]
+        shifts = [s for _, s in self.shifts.values() if s.location_id == here.id]
+        return orders_of_open_shifts(
+            (o for _, o in self.orders.values()), shifts, closed_weekdays=here.closed_weekdays
+        )
 
-    def shifts_after(self, seq: int) -> list[Shift]:
-        return [x for s, x in sorted(self.shifts.values(), key=lambda x: x[0]) if s > seq]
+    def payment_shifts(self) -> list[Shift]:
+        """The closed shifts the payments of the open orders and `shift_orders` name (#380)."""
+        held = self.open_orders() + self.shift_orders()
+        here = self.location[1]
+        return payment_shifts(
+            held,
+            (s for _, s in self.shifts.values() if s.location_id == here.id),
+            closed_weekdays=here.closed_weekdays,
+        )
 
-    def cash_after(self, seq: int) -> list[CashMovement]:
-        return [x for s, x in sorted(self.cash.values(), key=lambda x: x[0]) if s > seq]
+    def cash_of_open_shifts(self) -> list[CashMovement]:
+        open_ids = {shift.id for shift in self.open_shifts()}
+        return [m for _, m in self.cash.values() if m.shift_id in open_ids]
+
+    def pull(self, cursor: str, limit: int) -> PullPage:
+        """What changed after `cursor`, oldest first, at most `limit` things, and where that
+        page ends. A cursor this server never gave out (it was restarted, or the cursor is
+        not one of its own) cannot be trusted to miss nothing: the device starts again from a
+        snapshot."""
+        if not cursor.isdigit() or int(cursor) > self.seq:
+            return PullPage(
+                PullChanges(), cursor=str(self.seq), has_more=False, reset_required=True
+            )
+        after = int(cursor)
+        changed: list[tuple[int, object]] = [
+            *self.orders.values(),
+            *self.shifts.values(),
+            *self.cash.values(),
+            *self.menu.values(),
+            self.location,
+            self.settings,
+        ]
+        changed = sorted((entry for entry in changed if entry[0] > after), key=lambda e: e[0])
+        page, more = changed[:limit], len(changed) > limit
+        sent = [value for _, value in page]
+        location = next((x for x in sent if isinstance(x, Location)), None)
+        changes = PullChanges(
+            location=location,
+            settings=self.pos_settings()
+            if any(isinstance(x, TenantSettings) for x in sent)
+            else None,
+            menu_items=Changes[MenuItem](upserts=[x for x in sent if isinstance(x, MenuItem)]),
+            orders=[x for x in sent if isinstance(x, Order)],
+            shifts=[x for x in sent if isinstance(x, Shift)],
+            cash_movements=[x for x in sent if isinstance(x, CashMovement)],
+        )
+        # The cursor is the number of the last thing sent, never "now": what a later page
+        # holds is still after it.
+        end = page[-1][0] if page else after
+        return PullPage(changes, cursor=str(end if more else self.seq), has_more=more)
+
+    # What the back office reads ---------------------------------------------------------------
+
+    def shift_report(self, shift_id: UUID) -> ShiftReport:
+        """The report of a shift, worked out by the real server's sum
+        (`tamal_pos_core.shift_report`) from every document the mock holds now: since v0.9 a
+        sale counts in the shift of its closing payment, and a payment into no shift the mock
+        knows is listed as a stray (#358, #292); since v0.10 the sale is decided when the order
+        first ends and a closed shift lists what changed after its close (#377 to #379); since
+        v0.17 the sales that moved after its count, by when the mock first stored each fact
+        (#383); since v0.19 a register's next drawer is counted in the location's open days
+        (#410)."""
+        return shift_report(
+            self.shifts[shift_id][1],
+            [order for _, order in self.orders.values()],
+            [movement for _, movement in self.cash.values()],
+            location_name=self.location[1].name,
+            names=_STAFF_NAMES,
+            shifts=[shift for _, shift in self.shifts.values()],
+            receipts=Receipts(
+                payments=self.payments_received,
+                events=self.events_received,
+                shifts=self.shifts_received,
+                closes=self.closes_received,
+                ends=self.ends_received,
+                end_columns=self.end_history,
+            ),
+            closed_weekdays=self.location[1].closed_weekdays,
+        )
 
 
 STATE = PosState()

@@ -42,6 +42,9 @@ class Permission(StrEnum):
     finance_read = "finance.read"  # expenses, payroll, income statement, profit
     finance_write = "finance.write"
     reports_read = "reports.read"  # sales reports, orders, shifts
+    # Clear a held sale, acknowledge a merged-away order, set the Tamal start date (5.9). The role
+    # rule (`ownerdate`) still decides who of these may do which; this is the first gate.
+    sales_review = "sales.review"
     alerts_read = "alerts.read"
 
 
@@ -78,6 +81,50 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
         }
     ),
 }
+
+
+# What a person who entered with a PIN on a shared device may NOT do, whatever their role:
+# change who can do what (people, PINs, devices, settings) or see the money of the business.
+# Those need the person's own account. A PIN is 4 to 6 digits typed where others can watch.
+PIN_SESSION_EXCLUDED_PERMISSIONS = frozenset(
+    {
+        _P.staff_manage,
+        _P.devices_manage,
+        _P.settings_manage,
+        _P.finance_read,
+        _P.finance_write,
+        _P.sales_review,  # the database records an account user, and a PIN is typed in view
+        # #643 (proposed): what each dish costs and earns. A PIN session's token lasts 10 minutes
+        # on a shared tablet, so whoever stands there could read the margins.
+        # TODO: #648 purchase prices (purchasing.read), a count's expected cost (inventory.write)
+        # and food cost in metrics and alerts still sit behind permissions a PIN session keeps.
+        _P.costing_read,
+    }
+)
+
+
+# #593 (proposed): a PIN session token reads (contract section 5.7): outside `/v1/pos/*` every
+# write answers `403`. These are the back-office permissions whose only use there is a write, so a
+# PIN session's list leaves them out too and the app shows no edit button that would answer `403`.
+# Unlike the excluded ones, the database does not hold them back: its writers already refuse a
+# session without an account (`app.api_caller`). The POS permissions stay: the device does those
+# through `/v1/pos/*` with its own token. `inventory.count` stays too: it also opens the counts'
+# reads (`GET /v1/inventory/counts`); only entering a count needs an account.
+PIN_SESSION_HELD_WRITES = frozenset(
+    {
+        _P.catalog_write,
+        _P.inventory_write,
+        _P.inventory_waste,
+        _P.purchasing_write,
+    }
+)
+
+
+def pin_session_permissions(role: Role) -> list[Permission]:
+    """What a PIN session of this role may call: the role's permissions, less the excluded and
+    the back-office writes it does not make."""
+    held = PIN_SESSION_EXCLUDED_PERMISSIONS | PIN_SESSION_HELD_WRITES
+    return sorted(ROLE_PERMISSIONS[role] - held)
 
 
 def permissions_of(role: Role) -> list[Permission]:

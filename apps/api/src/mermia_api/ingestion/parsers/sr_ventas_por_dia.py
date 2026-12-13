@@ -23,18 +23,19 @@ from typing import Any
 
 from openpyxl.workbook.workbook import Workbook
 
-from mermia_api.ingestion.errors import MalformedReport
+from mermia_api.ingestion.errors import MalformedReport, row_warning
 from mermia_api.ingestion.parsers._sr_common import (
     SEARCH_ROWS,
     Line,
     columns,
-    has_title,
+    find_table,
+    is_total_label,
     location_hint,
     period,
     read_table,
     sr_date,
 )
-from mermia_api.ingestion.xlsx import Row, centavos, norm, number, rows, text
+from mermia_api.ingestion.xlsx import Row, centavos, norm, number, text
 from mermia_contracts.batch import (
     DailySalesIn,
     Grain,
@@ -43,12 +44,11 @@ from mermia_contracts.batch import (
     Period,
     Totals,
 )
-from mermia_contracts.db.models import IssueSeverity, PaymentMethod, SourceKind
+from mermia_contracts.db.models import PaymentMethod, SourceKind
 
 PARSER = "sr.ventas_por_dia@v1"
 TITLE = "ventas por dia"
 MAX_ROWS = 1_000  # almost three years of days; a small zip cannot unpack into a huge sheet
-TOTAL_LABELS = frozenset({"total", "totales", "total general"})
 MAX_COUNT = 2**31 - 1  # the contract's Count (an int column)
 
 DATE = "fecha"
@@ -84,18 +84,12 @@ def _header_at(sheet_rows: list[Row]) -> int | None:
     return None
 
 
-def _sheet_name(wb: Workbook) -> str | None:
-    """The sheet with the title and header in its first rows (only those rows are read)."""
-    for name in wb.sheetnames:
-        top = rows(wb, name, max_row=SEARCH_ROWS)
-        h = _header_at(top)
-        if h is not None and has_title(top, h, TITLE):
-            return name
-    return None
+def _table(wb: Workbook) -> tuple[str, int] | None:
+    return find_table(wb, _header_at, TITLE)
 
 
 def matches(wb: Workbook) -> bool:
-    return _sheet_name(wb) is not None
+    return _table(wb) is not None
 
 
 def _count(value: Any, where: str) -> int:
@@ -137,10 +131,6 @@ def _has_day_date(line: Line) -> bool:
     return True
 
 
-def _warning(code: str, message_es: str, n: int) -> IssueIn:
-    return IssueIn(severity=IssueSeverity.warning, code=code, message_es=message_es, row_ref=str(n))
-
-
 def _checks(line: Line, day: DailySalesIn) -> list[IssueIn]:
     """Warnings, never a rejection: SR may round or leave a category out (MR-5 decides)."""
     issues: list[IssueIn] = []
@@ -155,7 +145,7 @@ def _checks(line: Line, day: DailySalesIn) -> list[IssueIn]:
             if line.has(DISCOUNTS):
                 labels += f" menos {line.cols[DISCOUNTS][1]}"
             issues.append(
-                _warning(
+                row_warning(
                     "sr.ventas_mismatch",
                     f"En la fila {line.n}, {labels} no coincide con Venta neta.",
                     line.n,
@@ -163,7 +153,7 @@ def _checks(line: Line, day: DailySalesIn) -> list[IssueIn]:
             )
     if day.payment_mix and sum(day.payment_mix.values()) != day.net_sales:
         issues.append(
-            _warning(
+            row_warning(
                 "sr.payment_mix_mismatch",
                 f"En la fila {line.n}, la suma de las formas de pago no coincide con Venta neta.",
                 line.n,
@@ -210,11 +200,10 @@ def _in_period(day: DailySalesIn, n: int, p: Period, seen: dict[dt.date, int]) -
 
 
 def parse(wb: Workbook) -> NormalizedBatch:
-    sheet_name = _sheet_name(wb)
-    if sheet_name is None:  # the registry calls parse only after matches
+    found = _table(wb)
+    if found is None:  # the registry calls parse only after matches
         raise MalformedReport("El reporte no tiene el formato esperado.", "header not found")
-    h = _header_at(rows(wb, sheet_name, max_row=SEARCH_ROWS))
-    assert h is not None
+    sheet_name, h = found
     sheet_rows = read_table(wb, sheet_name, h, MAX_ROWS)
     title = sheet_rows[:h]
     batch_period = period(title)
@@ -239,7 +228,7 @@ def parse(wb: Workbook) -> NormalizedBatch:
                     f"data after Total at row {n}",
                 )
             continue
-        if norm(line.raw(DATE)).rstrip(" :") in TOTAL_LABELS:
+        if is_total_label(line.raw(DATE)):
             after_total = True
             raw_net = line.raw(NET)
             total_net = None if text(raw_net) is None else centavos(raw_net, f"la fila Total ({n})")

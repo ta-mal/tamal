@@ -9,7 +9,8 @@ tenant always comes from the source row, never from the caller. One call is one 
 2. Checks the contract leaves to the loader (MR-10 spec 8.2, 03 B.5):
    - rejected: an unsupported grain, rows outside the period, totals that differ from the rows,
      no location (the MermIA recipe template may have none: recipes are tenant-wide; an SR
-     report always needs one), a value the database refuses;
+     report always needs one), a value the database refuses, a sales report that reaches its
+     location's cut-over date (from then on its sales come from Tamal; TM-291);
    - needs_review: a correction of an applied slice, a period other than the expected day, a
      location hint that names another location, an error-level issue from the parser.
 3. Stages the batch (status parsed / needs_review / rejected) with its issues and, unless
@@ -23,6 +24,14 @@ recipe.upsert pending change (ingestion/recipes.py). Its status is parsed when a
 recipe was proposed or found unchanged, and rejected when every recipe was held. Without a
 location (a template for the whole tenant) its slice is the tenant's (TENANT_SLICE in place of
 the location).
+
+A purchase batch (a CFDI invoice, MR-36) is handled the same way: its prices become
+ingredient_price.set pending changes (ingestion/prices.py), never rows. Prices are tenant-wide, so
+its slice is always the tenant's, whichever location's source it came by, and an invoice for
+another buyer RFC is rejected. Its status is parsed unless rejected: an invoice whose lines are
+all unknown or unchanged is not an error. Decision 12 (PENDING OWNER CONFIRMATION): the invoice
+itself is not kept (no purchase_doc or purchase_line rows); keeping it is a follow-up that needs a
+migration. Its stats (proposed, unchanged, held) go to import_batch.
 """
 
 from __future__ import annotations
@@ -30,22 +39,22 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 import psycopg
 from psycopg.types.json import Jsonb
 
+from mermia_api.ingestion.batch_checks import check_rows
 from mermia_api.ingestion.items import find_item
 from mermia_api.ingestion.parsers import mermia_recetas
-from mermia_api.ingestion.recipes import NO_PROPOSALS, propose_recipes
+from mermia_api.ingestion.prices import buyer_issues, propose_prices
+from mermia_api.ingestion.proposals import NO_PROPOSALS
+from mermia_api.ingestion.recipes import propose_recipes
 from mermia_contracts.batch import Grain, IssueIn, NormalizedBatch
 from mermia_contracts.db.models import IssueSeverity
 from mermia_contracts.keys import normalize_name, slice_key
 
-SUPPORTED = {Grain.item_daily: "item_sales", Grain.daily: "daily_sales", Grain.catalog: "recipes"}
-ROW_LISTS = ("menu_items", "item_sales", "daily_sales", "tickets", "purchases", "recipes")
 OPEN = ("parsed", "needs_review", "applied")  # statuses a duplicate is found among
 SLICE = r"^[^:]+:[^:]+:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}$"  # as mermia_contracts.keys builds it
 TENANT_SLICE = "tenant"  # the location part of the slice of a catalog batch without a location
@@ -59,7 +68,7 @@ class LoadResult:
     )
     duplicate: bool
     issues: tuple[IssueIn, ...]
-    pending_change_ids: tuple[UUID, ...] = ()  # the recipe.upsert changes a catalog batch filed
+    pending_change_ids: tuple[UUID, ...] = ()  # the changes a catalog or purchase batch filed
 
 
 def _issue(severity: IssueSeverity, code: str, message_es: str) -> IssueIn:
@@ -88,26 +97,6 @@ def load(
         return _load(conn, batch, source_id, raw_file_id, expected_day, auto_apply, proposed_by)
 
 
-def approve(conn: psycopg.Connection[Any], batch_id: UUID, actor_user_id: UUID) -> str:
-    """A manager or owner applies a batch in needs_review (the database checks who may)."""
-    with conn.transaction():
-        row = conn.execute(
-            "select (app.apply_batch(%s, %s)).status::text", (batch_id, actor_user_id)
-        ).fetchone()
-    assert row is not None
-    return str(row[0])
-
-
-def rollback(conn: psycopg.Connection[Any], batch_id: UUID, actor_user_id: UUID | None) -> str:
-    """'Deshacer': the batch stops counting and the batch it superseded counts again."""
-    with conn.transaction():
-        row = conn.execute(
-            "select (app.rollback_batch(%s, %s)).status::text", (batch_id, actor_user_id)
-        ).fetchone()
-    assert row is not None
-    return str(row[0])
-
-
 def _load(
     conn: psycopg.Connection[Any],
     batch: NormalizedBatch,
@@ -129,12 +118,16 @@ def _load(
     review: list[IssueIn] = []
 
     catalog = batch.grain == Grain.catalog
-    tenant_wide = catalog and batch.parser == mermia_recetas.PARSER  # may name no location
+    purchase = batch.grain == Grain.purchase  # prices: tenant-wide, like recipes
+    proposes = catalog or purchase  # files pending changes instead of staging rows
+    # may name no location: the recipe template, an invoice
+    tenant_wide = purchase or (catalog and batch.parser == mermia_recetas.PARSER)
     location_id = _location(
         conn, tenant_id, source_location, batch.location_hint, reject, review, tenant_wide
     )
+    slice_location = TENANT_SLICE if purchase else location_id or TENANT_SLICE
     key = (
-        slice_key(location_id or TENANT_SLICE, batch.parser, batch.period)
+        slice_key(slice_location, batch.parser, batch.period)
         if location_id or tenant_wide
         else None
     )
@@ -144,12 +137,17 @@ def _load(
         "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
         (f"{tenant_id}:{key or digest}",),
     )
-    if catalog:  # recipes are tenant-wide: two locations must not file the same proposal at once
+    if batch.menu_items:  # the menu is tenant-wide: two locations must not create one dish twice
         conn.execute(
-            "select pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{tenant_id}:recipes",)
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{tenant_id}:menu",)
+        )
+    if proposes:  # recipes and prices are tenant-wide: two locations must not file at once
+        conn.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"{tenant_id}:{'recipes' if catalog else 'prices'}",),
         )
 
-    # a catalog file is a duplicate only while a proposal it filed still waits for a decision:
+    # a catalog file or an invoice is a duplicate only while a proposal it filed still waits:
     # sent again after they were rejected, expired or superseded, it proposes again
     earlier = conn.execute(
         """select id, status::text from public.import_batch ib
@@ -162,7 +160,7 @@ def _load(
                      and pc.status = 'pending'
                      and (pc.expires_at is null or pc.expires_at > now())))
            order by created_at limit 1""",
-        (tenant_id, list(OPEN), raw_file_id, raw_file_id, key, digest, catalog),
+        (tenant_id, list(OPEN), raw_file_id, raw_file_id, key, digest, proposes),
     ).fetchone()
     if earlier is not None:
         return LoadResult(earlier[0], earlier[1], True, ())
@@ -175,16 +173,22 @@ def _load(
                 "El archivo no corresponde a la fuente por la que llegó.",
             )
         )
-    _check_rows(batch, reject)
-    if batch.grain != Grain.catalog:
+    reject.extend(check_rows(batch))
+    if not proposes and location_id is not None:
+        reject.extend(_after_cutover(conn, tenant_id, location_id, batch))
+    if purchase:
+        rejected, warned = buyer_issues(conn, tenant_id, batch)
+        reject.extend(rejected)
+        issues.extend(warned)
+    if not proposes:
         _sales_rules(conn, batch, tenant_id, location_id, expected_day, review)
 
     status = "rejected" if reject else "needs_review" if review else "parsed"
     batch_id = _insert_batch(
         conn, tenant_id, source_id, raw_file_id, location_id, key, status, batch, digest
     )
-    if catalog:  # review issues (another location's name) only inform
-        return _load_catalog(
+    if proposes:  # review issues (another location's name) only inform
+        return _load_proposals(
             conn, tenant_id, location_id, batch_id, batch, issues, reject, review, proposed_by
         )
     if status != "rejected":
@@ -208,10 +212,56 @@ def _load(
     all_issues = [*issues, *reject, *review]
     _insert_issues(conn, tenant_id, batch_id, all_issues)
     if status == "parsed" and auto_apply:
-        row = conn.execute("select (app.apply_batch(%s)).status::text", (batch_id,)).fetchone()
-        assert row is not None
-        status = str(row[0])
+        status, refused = _apply(conn, tenant_id, location_id, batch_id, batch)
+        _insert_issues(conn, tenant_id, batch_id, refused)
+        all_issues.extend(refused)
     return LoadResult(batch_id, status, False, tuple(all_issues))
+
+
+def _apply(
+    conn: psycopg.Connection[Any],
+    tenant_id: UUID,
+    location_id: UUID | None,
+    batch_id: UUID,
+    batch: NormalizedBatch,
+) -> tuple[str, list[IssueIn]]:
+    """Applies a clean batch (`app.apply_batch`) in a savepoint: its new status, and the issues
+    of a refusal. #392: a move of the location's Tamal start date can commit between
+    `_after_cutover`'s unlocked read and the apply; the SR guard then refuses it under the
+    cut-over lock (55000). That rejects the batch with the Spanish issue the check gives, read
+    again now that the move is visible, instead of escaping as an exception with the database's
+    English message; if the re-count finished meanwhile and nothing is left to read, a generic
+    `period.cutover_pending` issue (#400)."""
+    try:
+        with conn.transaction():  # a savepoint: the refusal rolls back only the apply
+            row = conn.execute("select (app.apply_batch(%s)).status::text", (batch_id,)).fetchone()
+    except psycopg.errors.ObjectNotInPrerequisiteState as error:
+        if location_id is None:  # the guard needs a location: not this race, a bug
+            raise
+        refused = _after_cutover(conn, tenant_id, location_id, batch)
+        if not refused:
+            # #400: the re-count finished between the refusal and the re-read (the savepoint
+            # rollback released the cut-over lock), so nothing is left to name: reject with a
+            # generic issue; a re-send loads
+            refused = [
+                _issue(
+                    IssueSeverity.error,
+                    "period.cutover_pending",
+                    "Estaba recalculando las ventas de esta sucursal por el cambio de fecha de "
+                    "inicio de Tamal; no cargué el reporte. Vuelve a subirlo.",
+                )
+            ]
+        conn.execute(
+            """update public.import_batch set status = 'rejected', stats = stats || %s
+               where id = %s""",
+            (
+                Jsonb({"db_error": "cutover_race", "db_message": error.diag.message_primary}),
+                batch_id,
+            ),
+        )
+        return "rejected", refused
+    assert row is not None
+    return str(row[0]), []
 
 
 def _insert_issues(
@@ -226,7 +276,7 @@ def _insert_issues(
         )
 
 
-def _load_catalog(
+def _load_proposals(
     conn: psycopg.Connection[Any],
     tenant_id: UUID,
     location_id: UUID | None,
@@ -237,14 +287,20 @@ def _load_catalog(
     review: list[IssueIn],
     proposed_by: UUID | None,
 ) -> LoadResult:
-    """Files the batch's recipe.upsert pending changes. Never stages rows or calls apply_batch.
-    Review issues (a location hint naming another location) only inform: recipes are tenant-wide
-    and every change waits for approval anyway."""
+    """Files the batch's pending changes (recipe.upsert for a catalog, ingredient_price.set for
+    an invoice). Never stages rows or calls apply_batch. Review issues (a location hint naming
+    another location) only inform: recipes and prices are tenant-wide and every change waits for
+    approval anyway."""
     found = NO_PROPOSALS
+    catalog = batch.grain == Grain.catalog
     if not reject:
         try:
             with conn.transaction():  # a savepoint: a refused value rejects the batch, not the call
-                found = propose_recipes(conn, tenant_id, location_id, batch_id, batch, proposed_by)
+                found = (
+                    propose_recipes(conn, tenant_id, location_id, batch_id, batch, proposed_by)
+                    if catalog
+                    else propose_prices(conn, tenant_id, batch_id, batch, proposed_by)
+                )
         except psycopg.errors.IntegrityError as e:
             reject.append(
                 _issue(
@@ -258,7 +314,7 @@ def _load_catalog(
                 (Jsonb({"db_error": e.diag.message_primary}), batch_id),
             )
     kept = found.proposed + found.unchanged + found.already_pending
-    status = "parsed" if kept and not reject else "rejected"
+    status = "parsed" if (kept or not catalog) and not reject else "rejected"
     stats = {
         "proposed": found.proposed,
         "unchanged": found.unchanged,
@@ -272,6 +328,50 @@ def _load_catalog(
     all_issues = [*issues, *reject, *review, *found.issues]
     _insert_issues(conn, tenant_id, batch_id, all_issues)
     return LoadResult(batch_id, status, False, tuple(all_issues), found.pending_change_ids)
+
+
+def _after_cutover(
+    conn: psycopg.Connection[Any], tenant_id: UUID, location_id: UUID, batch: NormalizedBatch
+) -> list[IssueIn]:
+    """TM-291 round 3 (ERMO, 2026-12-07): from a location's cut-over date (its Tamal start) on,
+    its sales come from Tamal, so an SR report that reaches that date is refused; so is one whose
+    days a move of the date is still re-counting (TM-314). This check reads without a lock; the
+    database decides under the location's cut-over lock (trigger pos_sales_sr_guard), also for a
+    date set meanwhile and for a batch staged before the date was set."""
+    row = conn.execute(
+        "select cutover_date from public.pos_sales_cutover"
+        " where tenant_id = %s and location_id = %s",
+        (tenant_id, location_id),
+    ).fetchone()
+    if row is not None and batch.period.to >= row[0]:
+        return [
+            _issue(
+                IssueSeverity.error,
+                "period.after_cutover",
+                f"Desde el {row[0]:%d/%m/%Y} las ventas de esta sucursal vienen de Tamal; no "
+                f"cargué el reporte del {batch.period.from_:%d/%m/%Y} al "
+                f"{batch.period.to:%d/%m/%Y}.",
+            )
+        ]
+    # TM-314: after a move of the Tamal start date its days are re-counted in short steps; a day
+    # handed back to SR still has its POS sales until then, and both would count
+    pending = conn.execute(
+        "select from_date, to_date from public.pos_sales_cutover_pending"
+        " where tenant_id = %s and location_id = %s and from_date <= %s and to_date >= %s",
+        (tenant_id, location_id, batch.period.to, batch.period.from_),
+    ).fetchone()
+    if pending is None:
+        return []
+    # no time promise (#392): a re-count the hourly job resumes can take up to an hour
+    return [
+        _issue(
+            IssueSeverity.error,
+            "period.cutover_pending",
+            f"Estoy recalculando las ventas de esta sucursal del {pending[0]:%d/%m/%Y} al "
+            f"{pending[1]:%d/%m/%Y} por el cambio de fecha de inicio de Tamal; no cargué el "
+            "reporte. Vuelve a subirlo en un rato.",
+        )
+    ]
 
 
 def _sales_rules(
@@ -398,72 +498,6 @@ def _location(
     return named
 
 
-def _check_rows(batch: NormalizedBatch, reject: list[IssueIn]) -> None:
-    rows_name = SUPPORTED.get(batch.grain)
-    if rows_name is None:
-        reject.append(
-            _issue(
-                IssueSeverity.error,
-                "batch.grain_unsupported",
-                "Todavía no puedo cargar este tipo de reporte.",
-            )
-        )
-        return
-    allowed = (rows_name,) if batch.grain == Grain.catalog else (rows_name, "menu_items")
-    extra = [n for n in ROW_LISTS if n not in allowed and getattr(batch, n)]
-    if extra:
-        reject.append(
-            _issue(
-                IssueSeverity.error,
-                "batch.grain_mismatch",
-                "El archivo mezcla tipos de datos que no van juntos.",
-            )
-        )
-    p = batch.period
-    if batch.grain == Grain.item_daily:
-        lines = len(batch.item_sales)
-        net = sum(x.net for x in batch.item_sales)
-        units: Decimal | None = sum((x.units for x in batch.item_sales), Decimal(0))
-        outside = sum(1 for x in batch.item_sales if x.period_from < p.from_ or x.period_to > p.to)
-        if any(x.period_from != x.period_to for x in batch.item_sales):
-            reject.append(
-                _issue(
-                    IssueSeverity.error,
-                    "batch.items_multi_day",
-                    "Necesito los productos vendidos de un solo día por archivo; este reporte "
-                    "cubre varios días.",
-                )
-            )
-    elif batch.grain == Grain.catalog:  # a catalog has no money, units or dated rows
-        lines, net, units, outside = len(batch.recipes), 0, None, 0
-    else:
-        lines = len(batch.daily_sales)
-        net = sum(x.net_sales for x in batch.daily_sales)
-        units = None
-        outside = sum(1 for x in batch.daily_sales if not p.from_ <= x.business_date <= p.to)
-    if outside:
-        reject.append(
-            _issue(
-                IssueSeverity.error,
-                "batch.rows_outside_period",
-                "Hay filas con fechas fuera del periodo del reporte.",
-            )
-        )
-    t = batch.totals
-    if (
-        t.lines != lines
-        or (t.net_sales is not None and t.net_sales != net)
-        or (t.units is not None and units is not None and t.units != units)
-    ):
-        reject.append(
-            _issue(
-                IssueSeverity.error,
-                "batch.totals_mismatch",
-                "Los totales del reporte no cuadran con sus renglones; no lo cargué.",
-            )
-        )
-
-
 def _insert_batch(
     conn: psycopg.Connection[Any],
     tenant_id: UUID,
@@ -521,7 +555,10 @@ def _insert_rows(
                     conn, tenant_id, location_id, source_id, batch_id, m.category
                 )
             category_id = categories[m.category]
+        key = m.external_id or normalize_name(m.name)
         found = _usable_item(conn, tenant_id, location_id, m.external_id, m.name)
+        if found is not None and any(v == found and k != key for k, v in items.items()):
+            found = None  # same name, another code in this file (two sizes): its own dish
         if found is None:
             row = conn.execute(
                 """insert into public.menu_item
@@ -541,7 +578,7 @@ def _insert_rows(
             ).fetchone()
             assert row is not None
             found = UUID(str(row[0]))
-        items[m.external_id or normalize_name(m.name)] = found
+        items[key] = found
 
     for x in batch.item_sales:
         menu_item_id = items.get(x.item_external_id or normalize_name(x.item_name)) or _usable_item(

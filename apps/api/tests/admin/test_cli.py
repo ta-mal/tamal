@@ -13,7 +13,9 @@ OPERATOR = "test-operator"
 SPEC = {
     "tenant": {"name": "Taquería La Prueba"},
     "locations": [{"name": "Centro", "closed_days": []}],
-    "users": [{"name": "Ana", "phone": "+525500000001", "role": "owner"}],
+    "users": [
+        {"name": "Ana", "phone": "+525500000001", "role": "owner", "email": "m1@example.com"}
+    ],
 }
 
 

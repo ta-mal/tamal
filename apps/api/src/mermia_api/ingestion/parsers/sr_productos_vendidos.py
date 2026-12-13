@@ -20,13 +20,14 @@ from openpyxl.workbook.workbook import Workbook
 from mermia_api.ingestion.errors import MalformedReport
 from mermia_api.ingestion.parsers._sr_common import (
     SEARCH_ROWS,
-    has_title,
+    find_table,
     is_number,
+    is_total_label,
     location_hint,
     period,
     read_table,
 )
-from mermia_api.ingestion.xlsx import Row, centavos, norm, number, rows, text
+from mermia_api.ingestion.xlsx import Row, centavos, norm, number, text
 from mermia_contracts.batch import (
     Grain,
     IssueIn,
@@ -51,18 +52,12 @@ def _header_at(sheet_rows: list[Row]) -> int | None:
     return None
 
 
-def _sheet_name(wb: Workbook) -> str | None:
-    """The sheet with the title and header in its first rows (only those rows are read)."""
-    for name in wb.sheetnames:
-        top = rows(wb, name, max_row=SEARCH_ROWS)
-        h = _header_at(top)
-        if h is not None and has_title(top, h, TITLE, f"{TITLE} en general"):
-            return name
-    return None
+def _table(wb: Workbook) -> tuple[str, int] | None:
+    return find_table(wb, _header_at, TITLE, f"{TITLE} en general")
 
 
 def matches(wb: Workbook) -> bool:
-    return _sheet_name(wb) is not None
+    return _table(wb) is not None
 
 
 def _units(value: object, where: str) -> Decimal:
@@ -78,16 +73,15 @@ def _units(value: object, where: str) -> Decimal:
 def _is_total_row(clave: object, desc: object, cantidad: object, total: object) -> bool:
     """The closing row: Clave empty or "Total", the word Total, and numeric Cantidad and Total.
     An item that happens to be called "Total" has a Clave of its own, so it stays an item."""
-    labelled = norm(clave) == "total" or (norm(clave) == "" and norm(desc) == "total")
+    labelled = is_total_label(clave) or (norm(clave) == "" and is_total_label(desc))
     return labelled and is_number(cantidad) and is_number(total)
 
 
 def parse(wb: Workbook) -> NormalizedBatch:
-    sheet_name = _sheet_name(wb)
-    if sheet_name is None:  # the registry calls parse only after matches
+    found = _table(wb)
+    if found is None:  # the registry calls parse only after matches
         raise MalformedReport("El reporte no tiene el formato esperado.", "header not found")
-    h = _header_at(rows(wb, sheet_name, max_row=SEARCH_ROWS))
-    assert h is not None
+    sheet_name, h = found
     sheet_rows = read_table(wb, sheet_name, h, MAX_ROWS)
     title = sheet_rows[:h]
     batch_period = period(title)

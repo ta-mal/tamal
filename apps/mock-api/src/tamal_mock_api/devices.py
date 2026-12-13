@@ -1,0 +1,429 @@
+"""Pairing, devices and PIN sessions, as the mock keeps them (contract sections 5.7 and 5.8).
+
+Real enough to build the pairing screens and the PIN login against:
+
+- A pairing QR a manager creates (a `tamal_pair_` token, named for one device) lives 5 minutes
+  and pairs one device. The same device may ask again with the same code and the same retry
+  secret and gets the same answer; another secret is `pairing_code_used`. A wrong, an expired
+  and a used code each have their own error, and so does a device id paired to another
+  location or still paired here (`device_id_taken`, which spends nothing). After 5 unknown
+  tokens in 10 minutes the caller waits (`429` with `Retry-After`); expired and used ones are
+  real tokens and do not count.
+- A paired device's token is `mock-device.<device id>`. Un-pairing it (`DELETE
+  /v1/devices/{id}`) makes that token answer `401 device_revoked`.
+- The snapshot's PIN verifiers are made for the device that asks, with its verifier key.
+
+Kinder than the real thing, for a developer's sake:
+
+- No token at all, or one the mock did not issue, is **the demo device** (the tablet of the
+  demo's waiters). Its verifier key is public (`DEMO_VERIFIER_KEY`), and who did what on it is
+  not checked.
+- Four tokens always answer the same, each `tamal_pair_` + a word padded with `_` to 43
+  characters: `demo-always-pairs` pairs any device (one still paired too),
+  `demo-always-expired` is expired,
+  `demo-always-used` was used by another device, `demo-always-taken` answers
+  `device_id_taken` to any device.
+- A paired device's token and key come from its id, so they survive a restart of the mock.
+"""
+
+import datetime as dt
+import hashlib
+import hmac
+import secrets
+from dataclasses import dataclass, field
+from uuid import UUID
+
+from tamal_contracts import identity as i
+from tamal_contracts import pin
+from tamal_contracts.common import ErrorCode
+from tamal_contracts.permissions import pin_session_permissions
+from tamal_contracts.pos import PinSession
+from tamal_mock_api import demo
+from tamal_mock_api.kit import ApiError
+
+CODE_MINUTES = 5
+PAIRING_ATTEMPTS = 5
+"""Unknown pairing tokens allowed to one caller..."""
+PAIRING_WINDOW = dt.timedelta(minutes=10)
+"""...in this long. Then `429`, until the oldest failure is this old."""
+STAFF_TOKEN_MINUTES = 10
+"""How long the token of a PIN session works before the device asks for another."""
+PIN_SESSION_MAX = dt.timedelta(hours=12)
+PIN_FRESH = dt.timedelta(minutes=5)
+"""A new PIN session must have started this close to the server's clock to get a token."""
+
+
+def _demo_token(word: str) -> str:
+    return i.PAIRING_CODE_PREFIX + word.ljust(43, "_")
+
+
+ALWAYS_PAIRS = _demo_token("demo-always-pairs")
+ALWAYS_EXPIRED = _demo_token("demo-always-expired")
+ALWAYS_USED = _demo_token("demo-always-used")
+ALWAYS_TAKEN = _demo_token("demo-always-taken")
+_FIXED = (ALWAYS_PAIRS, ALWAYS_EXPIRED, ALWAYS_USED, ALWAYS_TAKEN)
+UNSAVED_SETTINGS_TOKEN = "mock-owner-unsaved-settings"
+"""A user token whose restaurant never saved its settings (#305): it is the owner, and
+`POST /v1/devices/pairing-codes` answers `422 settings_not_saved` until it `PATCH`es them."""
+SETTINGS_NOT_SAVED = (
+    "the restaurant's settings are not saved: save them before a device pairs",
+    "Antes de vincular una tablet, guarda los ajustes del restaurante (IVA, motivos y propinas).",
+)
+UNSAVED_MANAGER_TOKEN = "mock-manager-unsaved-settings"
+"""The same restaurant seen by its manager (#600): `devices.manage` but not `settings.manage`."""
+SETTINGS_NOT_SAVED_ASK = (
+    SETTINGS_NOT_SAVED[0],
+    "Antes de vincular una tablet, el dueño o un administrador debe guardar los ajustes del "
+    "restaurante (IVA, motivos y propinas).",
+)
+"""What a caller who may not save settings hears (#600): who can."""
+DEMO_DEVICE_NAME = "Tablet de prueba"
+"""The name a device paired with `ALWAYS_PAIRS` or `ALWAYS_TAKEN` gets."""
+DEMO_VERIFIER_KEY = hashlib.sha256(b"tamal mock: the demo device's verifier key").digest()
+# Fixed and public: the app refuses to start outside development (app.require_development).
+_MOCK_SECRET = b"tamal mock: not a secret"
+_TOKEN = "mock-device."
+_STAFF_TOKEN = "mock-staff."
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def is_pin_token(token: str) -> bool:
+    """A token `POST /v1/pos/sessions` gives (or one shaped like it)."""
+    return token.startswith(_STAFF_TOKEN)
+
+
+def _unauthenticated(message: str) -> ApiError:
+    return ApiError(401, ErrorCode.unauthenticated, message, "Hay que entrar de nuevo.")
+
+
+# The demo's people, their PINs and what the server keeps of them.
+_PIN_SALT = {uid: demo.uid(f"salt:{key}").bytes for key, uid in demo.STAFF_KEYS.items()}
+_PIN_KEY = {
+    uid: pin.pin_key(demo.PINS[uid], _PIN_SALT[uid], pin.MIN_ITERATIONS) for uid in demo.PINS
+}
+
+
+def verifier_key_of(device_id: UUID) -> bytes:
+    return hmac.new(_MOCK_SECRET, device_id.bytes, hashlib.sha256).digest()
+
+
+def pos_staff(verifier_key: bytes) -> list[i.PosStaff]:
+    """The staff as one device gets them: every verifier made with that device's key."""
+    return [
+        person.model_copy(
+            update={
+                "pin": i.PinVerifier(
+                    digits=len(demo.PINS[person.id]),
+                    iterations=pin.MIN_ITERATIONS,
+                    salt_b64=pin.b64(_PIN_SALT[person.id]),
+                    hash_b64=pin.b64(pin.verifier_hash(verifier_key, _PIN_KEY[person.id])),
+                )
+            }
+        )
+        for person in demo.POS_STAFF
+    ]
+
+
+def proof_keys(verifier_key: bytes) -> dict[UUID, bytes]:
+    return {who: pin.proof_key(verifier_key, key) for who, key in _PIN_KEY.items()}
+
+
+@dataclass(frozen=True, slots=True)
+class Caller:
+    """The device behind a request to `/v1/pos/*`."""
+
+    device: i.Device
+    verifier_key: bytes
+    paired: bool
+    """False: the demo device, for a request with no token of the mock's."""
+
+
+@dataclass(slots=True)
+class _Code:
+    location_id: UUID
+    expires_at: dt.datetime
+    device_name: str
+    answer: i.PairResponse | None = None
+    retry_secret: str = ""
+    """The retry secret of the request that spent the code (contract 5.8, #321)."""
+
+
+@dataclass(slots=True)
+class DeviceState:
+    codes: dict[str, _Code] = field(default_factory=dict)
+    paired: dict[UUID, i.Device] = field(default_factory=dict)
+    revoked: set[UUID] = field(default_factory=set)
+    renamed: dict[UUID, str] = field(default_factory=dict)
+    seen: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """TM-635: when a device's token last worked on `/v1/pos/*` (the real API writes it at most
+    once a minute; the mock keeps every call)."""
+    failures: dict[str, list[dt.datetime]] = field(default_factory=dict)
+    staff_sessions: dict[UUID, PinSession] = field(default_factory=dict)
+
+    # Pairing codes ------------------------------------------------------------------------
+
+    def new_code(self, body: i.PairingCodeCreate) -> i.PairingCode:
+        code = ALWAYS_PAIRS
+        while code in self.codes or code in _FIXED:
+            code = i.PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
+        expires = _now() + dt.timedelta(minutes=CODE_MINUTES)
+        self.codes[code] = _Code(body.location_id, expires, body.device_name)
+        return i.PairingCode(
+            code=code,
+            qr_text=i.PAIRING_QR_PREFIX + code,
+            location_id=body.location_id,
+            expires_at=expires,
+        )
+
+    def _limited(self, caller: str) -> None:
+        """Too many wrong codes from this caller: it waits, right code or not."""
+        recent = [t for t in self.failures.get(caller, []) if _now() - t < PAIRING_WINDOW]
+        self.failures[caller] = recent
+        if len(recent) >= PAIRING_ATTEMPTS:
+            wait = PAIRING_WINDOW - (_now() - recent[0])
+            raise ApiError(
+                429,
+                ErrorCode.rate_limited,
+                "too many wrong pairing codes: wait before trying again",
+                "Demasiados intentos. Espera unos minutos.",
+                headers={"Retry-After": str(max(1, int(wait.total_seconds())))},
+            )
+
+    @staticmethod
+    def _refused(code: ErrorCode, status: int, es: str) -> ApiError:
+        return ApiError(status, code, f"the pairing code is not good: {code.value}", es)
+
+    def _code(self, code: str, caller: str, device_id: UUID | None) -> _Code:
+        """The code, if it can still pair `device_id` (None: anyone, for a look). Only an
+        unknown token counts towards the caller's limit: an expired or used one was real."""
+        self._limited(caller)
+        if code in (ALWAYS_PAIRS, ALWAYS_TAKEN):
+            return _Code(demo.LOC, _now() + dt.timedelta(minutes=CODE_MINUTES), DEMO_DEVICE_NAME)
+        entry = self.codes.get(code)
+        if code == ALWAYS_EXPIRED or (entry is not None and entry.expires_at <= _now()):
+            raise self._refused(
+                ErrorCode.pairing_code_expired, 410, "Ese código ya venció. Pide otro."
+            )
+        used_by = None if entry is None or entry.answer is None else entry.answer.device.id
+        if code == ALWAYS_USED or (used_by is not None and used_by != device_id):
+            raise self._refused(
+                ErrorCode.pairing_code_used, 409, "Ese código ya se usó. Pide otro."
+            )
+        if entry is None:
+            self.failures.setdefault(caller, []).append(_now())
+            raise self._refused(
+                ErrorCode.pairing_code_invalid,
+                404,
+                "Ese código no es válido. Pide otro al gerente.",
+            )
+        return entry
+
+    def _device_id_free(self, code: str, device_id: UUID, location_id: UUID) -> None:
+        """A device id stays with the place it was first paired to (#274), and a new QR never
+        takes over a device still paired here (#321: device ids are not secret; a QR adds a
+        device). Spends nothing: the device makes a new id and tries again with the same code.
+        `ALWAYS_PAIRS` is kinder: it pairs any device of the demo location again."""
+        place = {d.id: d.location_id for d in [*demo.DEVICES, *self.paired.values()]}.get(device_id)
+        still_paired_here = (
+            place == location_id and device_id not in self.revoked and code != ALWAYS_PAIRS
+        )
+        if (
+            code == ALWAYS_TAKEN
+            or (place is not None and place != location_id)
+            or still_paired_here
+        ):
+            raise ApiError(
+                409,
+                ErrorCode.device_id_taken,
+                "this device id is already paired, here or at another location or restaurant",
+                "Esta tablet ya estaba vinculada. Intenta de nuevo.",
+            )
+
+    def look_up(self, code: str, caller: str) -> i.PairingCodeInfo:
+        entry = self._code(code, caller, None)
+        return i.PairingCodeInfo(
+            tenant=demo.TENANT,
+            location=i.LocationRef(id=demo.LOC, name=demo.LOCATION.name),
+            expires_at=entry.expires_at,
+        )
+
+    def pair(self, body: i.PairRequest, caller: str) -> i.PairResponse:
+        # TODO: #627 a repeat after the device was un-paired still gets the stored answer.
+        entry = self._code(body.code, caller, body.device_id)
+        if entry.answer is not None:  # the same device asks again: the same answer
+            if not hmac.compare_digest(entry.retry_secret, body.retry_secret):
+                # the device id is not secret: without the first request's secret, this is
+                # someone else (#321)
+                raise self._refused(
+                    ErrorCode.pairing_code_used, 409, "Ese código ya se usó. Pide otro."
+                )
+            return entry.answer
+        self._device_id_free(body.code, body.device_id, entry.location_id)
+        taken = {d.folio_prefix for d in [*demo.DEVICES, *self.paired.values()]}
+        prefix = next(p for p in (*"CDEFGHJKLMNPQRSTUVWXYZ", f"X{len(taken)}") if p not in taken)
+        device = i.Device(
+            id=body.device_id,
+            name=entry.device_name,  # named on the manager's phone; `body.name` is ignored
+            location_id=entry.location_id,
+            platform=body.platform,
+            app_version=body.app_version,
+            folio_prefix=prefix,
+            paired_at=_now(),
+            paired_by=demo.MARISOL,
+        )
+        self.paired[device.id] = device
+        self.revoked.discard(device.id)
+        self.renamed.pop(device.id, None)  # paired again: the name of the new code
+        self.failures.pop(caller, None)
+        answer = i.PairResponse(
+            device=device,
+            tenant=demo.TENANT,
+            location=i.LocationRef(id=demo.LOC, name=demo.LOCATION.name),
+            device_token=_TOKEN + str(device.id),
+            verifier_key_b64=pin.b64(verifier_key_of(device.id)),
+        )
+        if body.code != ALWAYS_PAIRS:
+            entry.answer = answer
+            entry.retry_secret = body.retry_secret
+        return answer
+
+    # Devices ------------------------------------------------------------------------------
+
+    def devices(self) -> list[i.Device]:
+        when = _now()
+        named = [
+            d.model_copy(update={"name": self.renamed[d.id]}) if d.id in self.renamed else d
+            for d in [*demo.DEVICES, *self.paired.values()]
+        ]
+        named = [
+            d.model_copy(update={"last_seen_at": self.seen[d.id]}) if d.id in self.seen else d
+            for d in named
+        ]
+        return [
+            d.model_copy(update={"revoked_at": when}) if d.id in self.revoked else d for d in named
+        ]
+
+    def rename(self, device_id: UUID, name: str) -> i.Device:
+        """#325: a name is cosmetic, so the last write wins; an un-paired device can be renamed."""
+        found = next((d for d in self.devices() if d.id == device_id), None)
+        if found is None:
+            raise ApiError(404, ErrorCode.not_found, "device not found", "No lo encontramos.")
+        self.renamed[device_id] = name
+        return found.model_copy(update={"name": name})
+
+    def revoke(self, device_id: UUID) -> None:
+        if device_id not in {d.id for d in self.devices()}:
+            raise ApiError(404, ErrorCode.not_found, "device not found", "No lo encontramos.")
+        self.revoked.add(device_id)
+
+    def caller(self, token: str | None) -> Caller:
+        """Who is behind a request to `/v1/pos/*`."""
+        if token is None or not token.startswith(_TOKEN):
+            demo_device = next(d for d in demo.DEVICES if d.id == demo.DEVICE_2)
+            return Caller(demo_device, DEMO_VERIFIER_KEY, paired=False)
+        try:
+            device_id = UUID(token.removeprefix(_TOKEN))
+        except ValueError:
+            raise _unauthenticated("not a device token") from None
+        if device_id in self.revoked:
+            raise ApiError(
+                401,
+                ErrorCode.device_revoked,
+                "this device was un-paired",
+                "Este dispositivo fue desvinculado. Hay que vincularlo de nuevo.",
+            )
+        device = self.paired.get(device_id) or i.Device(  # paired before the mock restarted
+            id=device_id,
+            name="Dispositivo",
+            location_id=demo.LOC,
+            platform=i.DevicePlatform.web,
+            app_version="0.1.0",
+            folio_prefix="Z",
+            paired_at=_now(),
+            paired_by=demo.MARISOL,
+        )
+        self.seen[device_id] = _now()
+        return Caller(device, verifier_key_of(device_id), paired=True)
+
+    # PIN sessions -------------------------------------------------------------------------
+
+    def staff_session(self, session: PinSession, caller: Caller) -> i.StaffSession:
+        """The token of a PIN session, once its proof is checked: only a device where that
+        person's PIN was typed could have made it."""
+        known = self.staff_sessions.get(session.id)
+        person = next((s for s in demo.STAFF if s.id == session.staff_id), None)
+        key = proof_keys(caller.verifier_key).get(session.staff_id)
+        message = pin.session_message(
+            session.id, session.staff_id, session.device_id, session.started_at
+        )
+        if (
+            person is None
+            or key is None
+            or session.device_id != caller.device.id
+            or not pin.verify(key, message, session.proof)
+        ):
+            raise _unauthenticated("the PIN session's proof is not this person's on this device")
+        age = _now() - session.started_at
+        if known is None and abs(age) > PIN_FRESH:
+            raise ApiError(
+                401,
+                ErrorCode.session_expired,
+                "a PIN session gets its first token within minutes of the PIN",
+                "Escribe tu PIN de nuevo.",
+            )
+        if age > PIN_SESSION_MAX:
+            raise ApiError(
+                401,
+                ErrorCode.session_expired,
+                "the PIN session is over",
+                "Escribe tu PIN de nuevo.",
+            )
+        self.staff_sessions[session.id] = session
+        return i.StaffSession(
+            session_id=session.id,
+            staff_id=person.id,
+            token=_STAFF_TOKEN + str(session.id),
+            expires_at=_now() + dt.timedelta(minutes=STAFF_TOKEN_MINUTES),
+            permissions=pin_session_permissions(person.role),
+        )
+
+    def me(self, token: str) -> i.Me | None:
+        """Who a PIN session's token is. None: not one of those tokens."""
+        if not token.startswith(_STAFF_TOKEN):
+            return None
+        try:
+            session = self.staff_sessions.get(UUID(token.removeprefix(_STAFF_TOKEN)))
+        except ValueError:
+            session = None
+        if session is None or _now() - session.started_at > PIN_SESSION_MAX:
+            raise ApiError(
+                401,
+                ErrorCode.session_expired,
+                "the PIN session is over",
+                "Escribe tu PIN de nuevo.",
+            )
+        if session.device_id in self.revoked:
+            raise ApiError(
+                401,
+                ErrorCode.device_revoked,
+                "this device was un-paired",
+                "Dispositivo desvinculado.",
+            )
+        person = next(s for s in demo.STAFF if s.id == session.staff_id)
+        return i.Me(
+            session=i.SessionKind.pin,
+            user=i.UserRef(id=person.id, name=person.display_name),
+            tenant=demo.TENANT,
+            role=person.role,
+            permissions=pin_session_permissions(person.role),
+            all_locations=False,
+            locations=[i.LocationRef(id=demo.LOC, name=demo.LOCATION.name)],
+            staff_id=person.id,
+            device_id=session.device_id,
+        )
+
+
+DEVICES = DeviceState()

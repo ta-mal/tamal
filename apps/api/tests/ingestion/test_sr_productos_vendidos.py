@@ -74,6 +74,17 @@ def test_a_small_report() -> None:
     assert batch.issues == []
 
 
+@pytest.mark.parametrize("label", ["Total:", "Totales", "Total general"])
+def test_the_total_row_reads_like_ventas_por_dia(label: str) -> None:
+    batch = parse_file(report(PASTOR, COCA, AGUA, total=[None, label, None, 3, None, 195, 5, 190]))
+    assert batch.totals.net_sales == 19000
+    assert [m.name for m in batch.menu_items] == [
+        "Tacos al pastor (orden de 3)",
+        "Coca-Cola",
+        "Agua de horchata",
+    ]
+
+
 def test_headers_match_without_accents_or_case() -> None:
     header = [
         "CLAVE",

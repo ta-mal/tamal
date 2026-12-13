@@ -1,8 +1,22 @@
 # 04 - Client stack: the decision and the proof
 
-Date: 2026-12-01. Ticket: #138. Status: **the spike keeps the proposed stack, with one condition**
-(section 1). Not final: the hardware checks of section 9 are still to do, and both founders sign
-it off with the other architecture decisions.
+Date: 2026-12-01. Ticket: #138. Status: **proposed**. The spike keeps the proposed stack, with
+one condition (section 1). Not final: the hardware checks of section 9, H2 first, have not run,
+so T3 in `01-architecture.md` stays as that file states it until they do.
+
+**Where the proof is (2026-12-13).** This file reached `main` without the proof code. The
+`apps/app` on `main` is the tablet's web client, rebuilt later on the current contract (#141,
+PR #617 and after; `docs/decisions/pos-auth-pairing.md`, 2026-12-12): no Capacitor or Tauri
+shell, no SQLite, no printing yet; those come back with their own tickets under #137. Every
+path below that `main` does not have (`packages/escpos`, `packages/capacitor-printer`,
+`apps/app/ios`, `apps/app/android`, `apps/app/src-tauri`, `apps/app/src/db`,
+`apps/app/scripts/desktop-smoke.mjs`, `.github/workflows/app-builds.yml`) and the proof's
+screens ("Ajustes de la prueba", "Menú grande") are in commit
+`54c7724e258d306ecd019870f1bdf3ce09f548f7` of PR #245 (`git fetch origin pull/245/head`, then
+check out that commit). The hardware checks of section 9 run from that commit; the "App builds"
+artifacts of step 4 have expired, so rebuild them from it first. Where section 7 differs from
+`main`, `main` wins; in particular the app id is the bundle id `app.tamal` that T2 records,
+not the placeholder `mx.tamal.app`.
 
 This file answers T3 of `01-architecture.md`: which technology the app is built with. It has the
 decision, what was proven and how, the options that lost and why, how people will install the
