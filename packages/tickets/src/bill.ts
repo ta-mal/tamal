@@ -46,7 +46,10 @@ export interface BillInput {
   tipSuggestions?: readonly { percent: DecimalString; amount: Centavos }[];
 }
 
-const live = (line: OrderLine): boolean => line.void === undefined || line.void === null;
+/** A voided line and a line a later one replaced both count for nothing: neither is billed. */
+const live = (line: OrderLine): boolean =>
+  (line.void === undefined || line.void === null) &&
+  (line.superseded_by === undefined || line.superseded_by === null);
 const stands = (payment: Payment): boolean =>
   payment.reversal === undefined || payment.reversal === null;
 const bySeq = (a: Check, b: Check): number => a.seq - b.seq;
@@ -59,6 +62,7 @@ function splitChecks(order: Order): Check[] {
 function header(input: BillInput, title: string, when: string): TicketBlock[] {
   const { order, context } = input;
   const receipt = context.location.receipt;
+  // TODO: #673 print `receipt.trade_name` (else the location's name) instead of the tenant name.
   const blocks: TicketBlock[] = [center(context.businessName, { bold: true, size: 'tall' })];
   for (const line of [
     receipt?.legal_name,

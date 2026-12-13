@@ -36,6 +36,8 @@ function movementBlocks(movement: CashMovement, context: TicketContext): TicketB
 }
 
 export function shiftReportTicket(input: ShiftReportInput): Ticket {
+  // TODO: #673 print paid_not_in_sales, sales_paid_elsewhere, after_close, stray_payments and
+  // `staff_names` so the report ties to the expected cash.
   const { report, context } = input;
   const { shift } = report;
   const zone = context.location.timezone;
@@ -89,7 +91,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   blocks.push(
     rule(),
     text(paper.shift.drawer, { bold: true }),
-    row(paper.shift.openingFloat, formatCentavos(shift.opening_float)),
+    row(paper.shift.openingFloat, formatCentavos(report.opening_float)),
     row(paper.shift.expected, formatCentavos(report.expected_cash)),
   );
   if (report.counted_cash !== undefined && report.counted_cash !== null) {

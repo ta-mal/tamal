@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { Centavos, Order } from '@tamal/api-client';
+import { type Centavos, centavos, type Order } from '@tamal/api-client';
 import {
   cellsPerLine,
   composeTicket,
@@ -279,6 +279,19 @@ describe('billTicket and receiptTicket', () => {
     expect(text(SAMPLE_TICKETS.bill())).not.toContain('Taco de asada');
   });
 
+  it('leaves off a line that a later one replaced', () => {
+    const lines = (SAMPLE_OPEN_ORDER.lines ?? []).map((each) =>
+      each.name === 'Gringa' ? { ...each, superseded_by: 'replacement-line' } : each,
+    );
+    const ticket = billTicket({
+      order: { ...SAMPLE_OPEN_ORDER, lines },
+      printedAt: '2026-12-01T14:10:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    expect(text(ticket)).not.toContain('Gringa');
+    expect(text(SAMPLE_TICKETS.bill())).toContain('Gringa');
+  });
+
   it('prints the fiscal header of the location', () => {
     const out = text(SAMPLE_TICKETS.bill());
     expect(out).toContain('Taquería El Güero S.A. de C.V.');
@@ -340,6 +353,13 @@ describe('shiftReportTicket', () => {
     const text = (ticket: Ticket) =>
       ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
     expect(text(SAMPLE_TICKETS.shiftReport())).toMatch(/Faltante +-\$15\.00/);
+    // The float that stands is the report's (a manager may have resolved another one).
+    const resolved = shiftReportTicket({
+      report: { ...SAMPLE_SHIFT_REPORT, opening_float: centavos(100000) },
+      printedAt: '2026-12-01T17:20:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    expect(text(resolved)).toMatch(/Fondo inicial +\$1,000\.00/);
     const open = shiftReportTicket({
       report: {
         ...SAMPLE_SHIFT_REPORT,
