@@ -9,7 +9,9 @@ services:
     region: virginia  # same region as the Supabase project (us-east-1)
     branch: main
     autoDeployTrigger: "off"
-    buildCommand: uv sync --locked --package mermia-api --no-dev
+    # TM-618: also builds the tablet's web app (apps/app/dist), which the API serves on its own
+    # origin (mermia_api.web_app). A failed app build fails the deploy; the live one stays.
+    buildCommand: uv sync --locked --package mermia-api --no-dev && bash scripts/build_app.sh
     # One worker: the per-tablet rate limits live in the process (#334). A request reaches the app
     # through Cloudflare, Render's load balancer (10.x) and Render's proxy (127.0.0.1); each appends
     # the address it saw to X-Forwarded-For. Trusting those three, uvicorn takes the first address
@@ -29,6 +31,8 @@ services:
       - key: MERMIA_DB_URL  # session pooler (port 5432), not the transaction pooler
         sync: false
       - key: TAMAL_SERVER_SECRET_V1
+        sync: false
+      - key: TAMAL_SUPABASE_ANON_KEY  # the project's public (anon) key, for the manager's sign-in (TM-618)
         sync: false
       - key: TAMAL_MIN_APP_VERSION
         value: 0.1.0

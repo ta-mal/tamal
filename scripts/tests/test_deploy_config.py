@@ -19,6 +19,7 @@ SERVICE_SOURCES = [ROOT / "apps/api/src", *(ROOT / "packages").glob("*/src")]
 NOT_ON_THE_HOST = {
     "TAMAL_SERVER_SECRET_V",  # a prefix: the host sets TAMAL_SERVER_SECRET_V1
     "TAMAL_SUPABASE_SERVICE_ROLE_KEY",  # the onboarding script's (an operator's machine, TM-152)
+    "TAMAL_APP_DIR",  # a local run's override of where the built app is; the host uses the default
 }
 
 
@@ -132,3 +133,22 @@ def test_each_service_sees_the_callers_own_address(service: dict[str, Any]) -> N
     }
     asyncio.run(ProxyHeadersMiddleware(app, allowed.group(1))(scope, None, None))  # type: ignore[arg-type]
     assert seen == [client]
+
+
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_builds_the_tablet_app_it_serves(service: dict[str, Any]) -> None:
+    """TM-618: the API serves apps/app/dist on its own origin, so the build command makes it."""
+    assert "scripts/build_app.sh" in service["buildCommand"]
+    assert (ROOT / "scripts/build_app.sh").is_file()
+    keys = {v["key"]: v for v in service["envVars"]}
+    # The public key only: the service-role key is never on the host's API service.
+    assert keys["TAMAL_SUPABASE_ANON_KEY"].get("sync") is False
+    assert "TAMAL_SUPABASE_SERVICE_ROLE_KEY" not in keys
+
+
+def test_the_deploy_checks_that_staging_serves_the_app_after_the_commit_answers() -> None:
+    for name, job in _deploy_jobs().items():
+        runs = [step.get("run", "") for step in job["steps"]]
+        smoke = next(i for i, r in enumerate(runs) if "smoke_health.py" in r)
+        app = next((i for i, r in enumerate(runs) if '"${URL%/}/gerente"' in r), None)
+        assert app is not None and app > smoke, f"{name}: check the app page after the health check"
