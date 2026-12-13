@@ -13782,7 +13782,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.30.2"
+    "version": "0.30.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -14838,7 +14838,7 @@
     },
     "/v1/devices/pairing-codes": {
       "post": {
-        "description": "A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5\nminutes and for one device, which gets the name chosen here. Nobody types it. Mock: the\ntoken `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,\nuntil it changes them (#305).",
+        "description": "A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5\nminutes and for one device, which gets the name chosen here. Nobody types it. Mock: the\ntoken `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,\nuntil it changes them (#305). It ends the earlier unused code for the same location and\ndevice name (#624).",
         "operationId": "create_pairing_code",
         "requestBody": {
           "content": {
