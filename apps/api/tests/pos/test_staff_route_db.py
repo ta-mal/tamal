@@ -42,6 +42,7 @@ STAFF = "/v1/staff"
 
 
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+_HEX_ID = r"[0-9a-fA-F]{32,}"  # a request id, a key hash: opaque, with no dashes
 _TIMESTAMP = r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?"
 
 
@@ -52,7 +53,7 @@ def shows(form: str, text: str, plain: bool = False) -> bool:
     counts (`123456x`, `\\n123456`, `pin%3D123456`). Every other form stays a substring check."""
     if not plain:
         return form in text
-    blanked = re.sub(f"{_UUID}|{_TIMESTAMP}", " ", text)
+    blanked = re.sub(f"{_UUID}|{_HEX_ID}|{_TIMESTAMP}", " ", text)
     return re.search(rf"(?<!\d){form}(?!\d)", blanked) is not None
 
 
@@ -72,6 +73,7 @@ def test_plain_digits_of_a_pin_are_a_leak_only_as_a_whole_number() -> None:
         '{"id":"01a2698727088864"}',
         "2026-12-12T10:11:12.698727+00:00",
         "id 3f698727-0000-4000-8000-00000000abcd",
+        '{"request_id":"3fa2c1ab698727de' + "0" * 16 + '"}',
         "6987271",
         "1698727",
     ):
