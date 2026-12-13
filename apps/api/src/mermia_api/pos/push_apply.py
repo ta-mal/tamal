@@ -505,8 +505,8 @@ def _write_waiting(
     `logs`, written only for the pass that stands (#655, #670: a pass undone is no history).
     Each stored order's sales facts follow it, in a subtransaction of their own (TM-291): the
     order is stored whatever happens to them. Facts the database refuses, holds (outside the
-    window or the bounds) or writes only in part leave the order a durable gap (`public.pos_sales_gap`), and only `sales_reproject.reproject` writes
-    them later: a re-push of the same order is `unchanged` and projects nothing. A time limit, a
+    window or the bounds) or writes only in part leave the order a durable gap
+    (`public.pos_sales_gap`), and only `sales_reproject.reproject` writes them later: a re-push of the same order is `unchanged` and projects nothing. A time limit, a
     lost connection or an error that is not one document's fails the whole push."""
     try:
         done = push_store.write_all(
