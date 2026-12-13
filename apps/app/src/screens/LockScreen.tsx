@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PinSession, PosStaff } from '@tamal/api-client';
 import type { Paired, Tablet } from '../device/tablet';
 import { fromBase64 } from '../lib/bytes';
-import { checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
+import { assertCheckable, checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
 import { newPinSession } from '../pin/pinSession';
-import { afterWrong, anchored, NO_TRIES, triesLeft, waitLeft, type Tries } from '../pin/throttle';
+import { NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
 import { clock, ROLE_ES, S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import { PinPad } from './PinPad';
@@ -38,7 +38,7 @@ export function LockScreen({
   const [message, setMessage] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
   const [tries, setTries] = useState<Tries>(NO_TRIES);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(readClock());
   const digits = useRef<number[]>([]);
   const pad = useRef<HTMLElement>(null);
 
@@ -51,7 +51,7 @@ export function LockScreen({
   useEffect(() => {
     if (wait === 0) return;
     const t = window.setInterval(() => {
-      setNow(Date.now());
+      setNow(readClock());
     }, 500);
     return () => {
       window.clearInterval(t);
@@ -62,9 +62,10 @@ export function LockScreen({
     digits.current = [];
     setTyped(0);
     setMessage(null);
-    const t = anchored(await tablet.tries(person.id), Date.now());
+    const at = readClock();
+    const t = await tablet.readTries(person.id, at);
     setTries(t);
-    setNow(Date.now());
+    setNow(at);
     setWho(person);
   }
 
@@ -74,19 +75,34 @@ export function LockScreen({
       if (verifier === null) return;
       setChecking(true);
       try {
-        const keys = await checkPin(entered, verifier, fromBase64(verifierKeyB64));
-        const at = Date.now();
-        if (keys === null) {
-          const next = afterWrong(await tablet.tries(person.id), at);
-          await tablet.saveTries(person.id, next);
-          setTries(next);
+        // The try is counted as wrong before the PIN is tested, under a lock every tab shares,
+        // so tabs typing together cannot test more PINs than the count allows; a right PIN
+        // clears the count. While the stored count says to wait, no PIN is tested at all.
+        assertCheckable(verifier); // a PIN this tablet cannot check never costs a try
+        const at = readClock();
+        const turn = await tablet.startTry(person.id, at);
+        if (turn.blocked) {
+          setTries(turn.tries);
           setNow(at);
-          setShake(true);
-          setMessage(waitLeft(next, at) > 0 ? null : S.lock.wrong(triesLeft(next)));
+          setMessage(null);
           return;
         }
-        await tablet.saveTries(person.id, NO_TRIES);
-        onEnter(person, await newPinSession(keys, person.id, paired.deviceId, at));
+        const keys = await checkPin(entered, verifier, fromBase64(verifierKeyB64));
+        if (keys === null) {
+          setTries(turn.tries);
+          setNow(at);
+          setShake(true);
+          setMessage(waitLeft(turn.tries, at) > 0 ? null : S.lock.wrong(triesLeft(turn.tries)));
+          return;
+        }
+        try {
+          await tablet.clearTries(person.id);
+          setTries(NO_TRIES);
+        } catch (error) {
+          keys.proofKey.fill(0);
+          throw error;
+        }
+        onEnter(person, await newPinSession(keys, person.id, paired.deviceId, at.wall));
       } catch (error) {
         if (error instanceof UnsupportedVerifierError) setMessage(S.lock.cantCheck);
         else throw error;
@@ -102,7 +118,7 @@ export function LockScreen({
 
   const onDigit = useCallback(
     (d: number) => {
-      if (who?.pin == null || checking || waitLeft(tries, Date.now()) > 0) return;
+      if (who?.pin == null || checking || waitLeft(tries, readClock()) > 0) return;
       if (digits.current.length >= who.pin.digits) return;
       digits.current.push(d);
       setTyped(digits.current.length);

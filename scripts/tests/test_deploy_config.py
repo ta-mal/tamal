@@ -164,3 +164,12 @@ def test_ci_builds_the_tablet_app_for_production() -> None:
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
     runs = [step.get("run", "") for job in ci.values() for step in job["steps"]]
     assert any("pnpm --filter @tamal/app build" in r for r in runs)
+
+
+def test_ci_gives_its_jobs_a_read_only_token_unless_a_job_asks_for_more() -> None:
+    """#627: a workflow with no `permissions:` block gets the repository's default token."""
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    assert ci["permissions"] == {"contents": "read"}
+    for name, job in ci["jobs"].items():
+        for scope, level in job.get("permissions", {}).items():
+            assert level == "read", f"{name} asks for write on {scope}"

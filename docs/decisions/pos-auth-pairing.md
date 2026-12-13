@@ -18,7 +18,7 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - 2026-12-07: on main with the push resilience PR (branch `TM-294-push-resilience`, #327): a tablet runs one push at a time, so an un-pairing waits for one push at most. See "A tablet runs one push at a time" below.
 - 2026-12-10: on main with the TM-513 PR (issue #513, migration `20261211230000_rename_device.sql`, pgTAP `60_rename_device.test.sql`): the real `PATCH /v1/devices/{id}` (see the entry "The real rename route" below).
 - 2026-12-13: on main with the TM-635 PR (issue #635, no migration, no contract change): a device's token on `/v1/pos/*` sets `pos_device.last_seen_at` at most once a minute, so `GET /v1/devices` and the manager's "Se conectó hace …" line work against the real API. See "A tablet's last connection is recorded once a minute" below.
-- Before go-live (Guillermo): the web build hosted where it reaches the API (#618); the other review leftovers of #627 (items 8 to 11 are in the TM-627 PR).
+- Before go-live (Guillermo): the web build hosted where it reaches the API (#618); the review leftovers of #627 are done (items 8 to 11 in PR #661, items 1 to 7 in the second TM-627 PR; contract v0.30.4 text only).
 - Deploy blocked on #151: the pairing endpoints must not be deployed until uvicorn runs with proxy headers and `--forwarded-allow-ips` limited to Render's proxy (never `*`). Until then every tablet shares the proxy's address, so five wrong codes from anyone hold back every restaurant's pairing for up to 10 minutes.
 - 2026-12-08: on main with the TM-321 contract PR (branch `TM-321-pairing-contract-cleanup`, migration `20261208233000_pairing_retry_proof.sql`): contract v0.7. #321 (`PairRequest.retry_secret`; a repeat with another secret is `409 pairing_code_used`; `device_id_taken` wording), #322 (section 8 says pairing is built, only `POST /v1/pos/sessions` is not), #323 (`app_version` not blank and at most 64, `device_name` not blank, in the models). See "A repeated pairing proves it is the first device: contract v0.7" below. Arturo (p0sin) requested as reviewer.
 - 2026-12-11: on main with the TM-335 PR (issue #335, no migration): tokens the server does not know are limited by the caller's address on `/v1/pos/*` (20 a minute, then `429` + `Retry-After` before a connection); a paired tablet is not held back. Spread attacks and the Cloudflare address check: #583. See "Unknown device tokens are limited by address; paired tablets are not held back" below.
@@ -71,6 +71,22 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - Why: review leftovers 8 to 11 of PR #617. The real `app.pair_device` already answers `used` for a revoked device; the mock handed back the stored answer with its dead token, and the tablet then failed its staff download with `401 device_revoked`.
 - What it means: (10) contract v0.30.2, text only: a repeat after un-pairing is `409 pairing_code_used`; the mock now says so too. (11) No change: when the code expires after the tablet paired but before it got the answer, the device stays in the manager's list (#159) and can be un-paired there; a new QR adds a second device, as a QR always does. (8) A failure of the tablet's own storage while looking up a QR or saving its attempt shows an error screen with "Intentar de nuevo" instead of a spinner. DECISION (new copy): title "No se pudo usar el almacenamiento"; message "La tablet no pudo leer o guardar sus datos. Revisa que tenga espacio, cierra otras ventanas de Tamal e intenta de nuevo."
 - Links: issue #627, PR #617, `docs/tamal/03-api-contract.md` section 5.8.
+
+### 2026-12-13 · Review leftovers 1 to 7 of PR #617: waits, history, key wiping, headers, CI token, contract row, QR trim (#627, proposed)
+
+- Status: proposed
+- Recorded by: the second TM-627 PR, author campolloram (ERMO's agent). Every choice below is the agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
+- Why: leftovers of PR #617's review that were not must-fix.
+- What it means:
+  - (1) Wrong-PIN waits are also measured on the page's steady counter (`performance.now()`), so moving the date forward does not end a wait the page itself started while it stays open; a wait saved by another page load is re-anchored on this page's counter from then on (an already-open second tab still goes by the date until it re-reads). The counter stops while a device sleeps, so a wait can run a little long after a sleep until the page is reloaded. Tabs count together: each try is counted as wrong before the PIN is tested (a right PIN clears the count), read, checked and saved under one Web Lock, so tabs typing together cannot test more PINs than the count allows; the save is tried 3 times and then kept in memory; no PIN is tested while the stored count says to wait. A wait saved by another page load is re-anchored and saved on this page's counter, so a date moved back cannot hold a finished wait. A try spent when the app dies mid-check is not given back. Accepted: a date moved forward and then the app restarted still ends the wait, because a browser has no steady clock that survives a restart (a server time would, but a tablet must work with no network).
+  - (2) Accepted: the visited `/p#<code>` link can stay in the browser's history list; the code lives 5 minutes and works once. Not chosen: an interstitial page, which adds a screen to every pairing for a code that is already short-lived.
+  - (3) Done: derived key bytes are zeroed in `finally` (`checkPin`, `newPinSession`).
+  - (4) Already done by #618: the API sends CSP, `frame-ancestors 'none'` (and `X-Frame-Options: DENY`) and `Permissions-Policy: camera=(self)` with the page (`mermia_api/web_app.py`).
+  - (5) Done: `ci.yml` has `permissions: contents: read`; a test fails if a job asks for write.
+  - (6) Contract v0.30.4, text only: section 5.7's first threat row no longer says "Nothing" for a browser profile; the web build's profile holds the vault key.
+  - (7) Keep: the QR text is trimmed of spaces and line ends around it (some readers add one); inside it the check stays exact.
+- DECISION: no new Spanish text.
+- Links: issue #627, PR #617, #618, `docs/tamal/03-api-contract.md` section 5.7.
 
 ### 2026-12-13 · Un-pairing drops the row at once; two list leftovers wait for the server (#639, proposed)
 

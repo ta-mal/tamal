@@ -12,7 +12,10 @@ concurrency:
   # Cancel superseded PR runs only; every commit on main gets a full result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# TODO: #627 add `permissions: contents: read` (no job here writes to the repo).
+# No job here writes to the repo or to GitHub: the token is read-only unless a job says more.
+permissions:
+  contents: read
+
 jobs:
   python:
     name: Python (ruff, mypy, pytest)
