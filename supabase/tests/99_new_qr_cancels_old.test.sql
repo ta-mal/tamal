@@ -27,7 +27,7 @@ declare
   hashed constant text := pg_temp.h(code);
 begin
   perform set_config('request.jwt.claims', jsonb_build_object(
-    'sub', gen_random_uuid(), 'role', 'authenticated', 'tenant_id', :TA, 'app_user_id', who,
+    'sub', gen_random_uuid(), 'role', 'authenticated', 'tenant_id', 'aaaaaaaa-0000-7000-8000-0000000000e9','app_user_id', who,
     'app_role', app_role, 'session', 'account', 'location_ids', 'null'::jsonb)::text, true);
   set local role authenticated;
   select * into r from app.create_pairing_code(loc, hashed, device_name);
