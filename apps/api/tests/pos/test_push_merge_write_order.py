@@ -45,8 +45,16 @@ def _order(order_id: UUID, n: int) -> p.Order:
 class FakeStore:
     """What `push_apply` reads and writes through `push_store`, in memory."""
 
-    def __init__(self, refuse: frozenset[UUID] = frozenset()) -> None:
+    def __init__(
+        self,
+        refuse: frozenset[UUID] = frozenset(),
+        refuse_in_pass: dict[int, frozenset[UUID]] | None = None,
+    ) -> None:
         self.refuse = refuse
+        self.refuse_in_pass = refuse_in_pass or {}
+        """Documents refused only in the pass of that number (0 is the first), as when a row an
+        earlier-ordered document wrote makes the database refuse another."""
+        self.pass_no = 0
         self.calls: list[list[BaseModel]] = []
         """One entry per `write_all` call: the documents of the call, in the order given."""
 
@@ -57,7 +65,10 @@ class FakeStore:
         refusal = push_store.Refusal("23505", "pos_push_id_taken", "")
         return [
             push_store.Written(
-                refused=refusal if getattr(item.document, "id", None) in self.refuse else None
+                refused=refusal
+                if getattr(item.document, "id", None)
+                in self.refuse | self.refuse_in_pass.get(self.pass_no, frozenset())
+                else None
             )
             for item in items
         ]
@@ -82,6 +93,7 @@ class FakeConn:
         except psycopg.Rollback:
             del self.store.calls[mark:]
             self.rollbacks += 1
+            self.store.pass_no = self.rollbacks
 
 
 def _run(
@@ -189,16 +201,19 @@ def test_with_nothing_merged_the_orders_go_in_one_call_unheld(
 MERGE_T = 3600
 
 
-def _table_merge(*, prepared: bool = True) -> list[p.Order]:
+def _table_merge(*, prepared: bool = True, k: int = 0) -> list[p.Order]:
     """B with its copy of A's sent taco, then A merged into B at MERGE_T, its void marked
-    prepared (the real merge, not a fake one)."""
+    prepared (the real merge, not a fake one). `k` makes another merge of its own, with its
+    own ids, to push several together."""
     sent = {"sent_at": at(5)}
     gone = void(MERGE_T, was_prepared=prepared)
-    taco = line(1, t=5).model_copy(update={**sent, "void": gone})
-    out, in_ = event(1, "merged_out", t=MERGE_T), event(2, "merged_in", t=MERGE_T)
-    a = order([taco], id=A_ID, events=[out], merged_into_order_id=B_ID)
-    copy = line(10, t=MERGE_T).model_copy(update={"sent_at": at(5)})
-    return [order([copy], id=B_ID, folio="A-0002", events=[in_]), a]
+    taco = line(1 + 20 * k, t=5).model_copy(update={**sent, "void": gone})
+    out = event(1 + 20 * k, "merged_out", t=MERGE_T)
+    in_ = event(2 + 20 * k, "merged_in", t=MERGE_T)
+    a_id, b_id = (A_ID, B_ID) if k == 0 else (uid(9, 10 + 2 * k), uid(9, 11 + 2 * k))
+    a = order([taco], id=a_id, events=[out], merged_into_order_id=b_id)
+    copy = line(10 + 20 * k, t=MERGE_T).model_copy(update={"sent_at": at(5)})
+    return [order([copy], id=b_id, folio=f"A-{2 + k:04d}", events=[in_]), a]
 
 
 def _a_as_written(store: FakeStore) -> list[bool]:
@@ -228,7 +243,89 @@ def test_a_target_refused_when_written_moves_nothing(monkeypatch: pytest.MonkeyP
     assert b.outcome is PushOutcome.rejected and a.outcome is PushOutcome.applied, (b, a)
 
 
-# TODO: #670 a case where A is pushed twice and only the second copy's void is prepared.
+def test_an_order_pushed_twice_still_gets_its_second_pass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#670: the device sends A twice; only the second copy has the merge's void marked
+    prepared. B is refused when written and the second pass must still run."""
+    b, a_unprepared = _table_merge(prepared=False)
+    (_, a_prepared) = _table_merge()
+    store = FakeStore(refuse=frozenset({B_ID}))
+    conn = FakeConn(store)
+    answers = _push(monkeypatch, store, [b, a_unprepared, a_prepared], conn)
+    assert conn.rollbacks == 1, conn.rollbacks
+    assert {r.id: r.outcome for r in answers}[B_ID] is PushOutcome.rejected, answers
+    assert PushOutcome.rejected not in {r.outcome for r in answers if r.id == A_ID}, answers
+
+
+def test_a_refusal_in_an_undone_pass_is_not_logged_as_not_stored(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#670: the second pass refuses B before writing, so the database never refused B in the
+    pass that stands: only the "rejected" line says so. With no second pass the line stays."""
+    store = FakeStore(refuse=frozenset({B_ID}))
+    conn = FakeConn(store)
+    with caplog.at_level("WARNING"):
+        _push(monkeypatch, store, _table_merge(), conn)
+    assert conn.rollbacks == 1
+    assert "not stored" not in caplog.text, caplog.text
+    assert f"order {B_ID}" in caplog.text and "rejected" in caplog.text
+
+    caplog.clear()
+    store = FakeStore(refuse=frozenset({B_ID}))
+    conn = FakeConn(store)
+    with caplog.at_level("WARNING"):
+        _push(monkeypatch, store, _table_merge(prepared=False), conn)
+    assert conn.rollbacks == 0
+    assert caplog.text.count("not stored") == 1, caplog.text
+
+
+def test_the_passes_are_capped_and_the_last_pass_moves_no_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#670: five merges, each target refused by the database only in a pass of its own, so
+    each pass shows one more. After 3 passes undone, the next pass is the last: no merge moves a
+    line, and no order is refused for the cap (the fourth target is the database's refusal)."""
+    docs = [doc for k in range(5) for doc in _table_merge(k=k)]
+    targets = [doc.id for doc in docs[0::2]]
+    docs_a = {doc.id for doc in docs[1::2]}
+    store = FakeStore(refuse_in_pass={k: frozenset({targets[k]}) for k in range(5)})
+    conn = FakeConn(store)
+    answers = _push(monkeypatch, store, docs, conn)
+    assert conn.rollbacks == 3, conn.rollbacks
+    rejected = {r.id for r in answers if r.outcome is PushOutcome.rejected}
+    assert rejected == set(targets[:4]), answers  # the fourth is a refusal of the last pass
+    assert all(r.outcome is PushOutcome.applied for r in answers if r.id in docs_a), answers
+    voids = [
+        x.void.was_prepared
+        for call in store.calls
+        for doc in call
+        if isinstance(doc, p.Order) and doc.id in docs_a
+        for x in doc.lines
+        if x.void is not None
+    ]
+    assert voids == [True] * 5, voids  # stored as sent: nothing moved
+
+
+def test_the_last_pass_stands_whatever_it_shows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#670: a pass that always finds one more target refused (a held void can do that) ends
+    at the cap: 3 undone, and the fourth stands."""
+    docs = [doc for k in range(6) for doc in _table_merge(k=k)]
+    targets = [doc.id for doc in docs[0::2]]
+    seen: list[UUID] = []
+
+    def more(merged: PushMerge, refused: Any, *, before: Any, sent_prepared: Any) -> Any:
+        new = next(t for t in targets if (PushEntity.order, t) not in before)
+        seen.append(new)
+        return {(PushEntity.order, new): (PushRejection.out_of_range, "x")}
+
+    monkeypatch.setattr(push_apply, "_targets_refused_when_written", more)
+    store = FakeStore()
+    conn = FakeConn(store)
+    _push(monkeypatch, store, docs, conn)
+    assert conn.rollbacks == 3 and len(seen) == 4, (conn.rollbacks, seen)
+
+
 def test_only_a_merge_that_moved_a_line_is_written_again(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
