@@ -85,6 +85,11 @@ jobs:
       - name: Vitest
         run: pnpm test
 
+      # TM-642: the hosted build Render makes (no sign-in key here: the sign-in then says it is not
+      # set up), so a broken build shows here and not as a failed deploy.
+      - name: Tablet app production build
+        run: pnpm --filter @tamal/app build
+
   # TM-141: the tablet app in a browser against the mock API (pairing, PIN, un-pairing).
   # Chromium and Firefox only; the config starts the mock and the app's dev server.
   app-e2e:
