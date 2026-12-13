@@ -65,9 +65,9 @@ begin
   return n;
 end $$;
 
-\set OWNER '''{"app_role":"owner","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
-\set POLANCO_MGR '''{"app_role":"manager","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
-\set OTHER_OWNER '''{"app_role":"owner","tenant_id":"aaaaaaaa-0000-7000-8000-000000000033","location_ids":null}'''
+\set OWNER '''{"app_role":"owner","session":"account","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'''
+\set POLANCO_MGR '''{"app_role":"manager","session":"account","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":["fdda5e3b-6bcd-5c48-a6de-f524be37463e"]}'''
+\set OTHER_OWNER '''{"app_role":"owner","session":"account","tenant_id":"aaaaaaaa-0000-7000-8000-000000000033","location_ids":null}'''
 
 -- a second tenant with one dish and its own price jump (+50 % on 2026-09-30)
 insert into public.tenant (id, name) values (:'OTHER', 'Otra taquería');

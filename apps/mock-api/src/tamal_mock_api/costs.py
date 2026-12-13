@@ -10,10 +10,16 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts.permissions import Permission
 from tamal_mock_api.kit import UserAuth
 from tamal_mock_api.routes_core import me_of
+
+COST_ALERTS = frozenset(
+    {f.AlertKind.price_increase, f.AlertKind.inventory_variance, f.AlertKind.margin_breach}
+)
+"""#643: alerts whose data is costing data (contract section 6). Only `low_stock` carries none."""
 
 
 def sees_costs(auth: UserAuth) -> bool:

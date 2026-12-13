@@ -718,8 +718,17 @@ def get_sales_report(
     return demo.sales_report(group_by)
 
 
-@router.get("/alerts", tags=["Alerts"], summary="List alerts", **perm(P.alerts_read))
+@router.get(
+    "/alerts",
+    tags=["Alerts"],
+    summary="List alerts",
+    description="A caller without `costing.read` (a PIN session) gets no cost alert: "
+    "`price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money "
+    "or a dish's food cost.",
+    **perm(P.alerts_read),
+)
 def list_alerts(
+    sees_costs: SeesCosts,
     location_id: OptionalLocation = None,
     status: Annotated[f.AlertStatus | None, Query()] = None,
     kind: Annotated[f.AlertKind | None, Query()] = None,
@@ -727,6 +736,7 @@ def list_alerts(
     cursor: CursorParam = None,
 ) -> Page[f.Alert]:
     rows = [a for a in demo.ALERTS if kind is None or a.kind is kind]
+    rows = [a for a in rows if sees_costs or a.kind not in costs.COST_ALERTS]
     return page([a for a in rows if status is None or a.status is status], limit, cursor)
 
 

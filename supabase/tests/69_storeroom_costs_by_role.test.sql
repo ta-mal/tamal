@@ -53,11 +53,11 @@ create function pg_temp.claims(app_role text, session text) returns text languag
 $$;
 
 -- who should read each table: the costing tables only with costing.read, waste and production with
--- inventory.read (the kitchen too)
+-- inventory.read (the kitchen too). A PIN session never holds costing.read (#643, proposed).
 create temp table member (app_role text, session text, costing boolean, inventory boolean);
 insert into member values
   ('owner', 'account', true, true), ('manager', 'account', true, true), ('admin', 'account', true, true),
-  ('support', 'account', true, true), ('owner', 'pin', true, true), ('manager', 'pin', true, true),
+  ('support', 'account', true, true), ('owner', 'pin', false, true), ('manager', 'pin', false, true),
   ('kitchen', 'account', false, true), ('kitchen', 'pin', false, true),
   ('cashier', 'account', false, false), ('waiter', 'account', false, false),
   ('cashier', 'pin', false, false), ('waiter', 'pin', false, false);
@@ -85,10 +85,10 @@ from member m cross join seed s;
 
 select is((select string_agg(app_role || '/' || session || ':' || name, ',' order by app_role, session, name)
            from outcome where not reads and seen <> 0), null,
-          'a kitchen, cashier or waiter login reads no stock movement and no cost; a cashier or waiter no waste or production either');
+          'a kitchen, cashier or waiter login and any PIN session read no stock movement and no cost; a cashier or waiter no waste or production either');
 select is((select string_agg(app_role || '/' || session || ':' || name, ',' order by app_role, session, name)
            from outcome where reads and seen <> seed), null,
-          'owner, manager, admin and support read every row; the kitchen every waste entry and production batch');
+          'owner, manager, admin and support accounts read every row; the kitchen and a PIN session every waste entry and production batch');
 select is((select string_agg(name, ',' order by name) from seed
            where pg_temp.seen('{"role":"authenticated","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}', name) <> 0),
           null, 'a claim without app_role reads none of them (fail-closed)');

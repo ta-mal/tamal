@@ -421,6 +421,7 @@ def test_a_pin_session_may_not_change_who_can_do_what_or_see_the_money() -> None
         Permission.staff_manage,
         Permission.devices_manage,
         Permission.sales_review,
+        Permission.costing_read,
     }
     owner = set(pin_session_permissions(Role.owner))
     assert owner == set(Permission) - PIN_SESSION_EXCLUDED_PERMISSIONS - PIN_SESSION_HELD_WRITES
@@ -437,6 +438,16 @@ def test_sales_review_is_for_owner_admin_manager_and_needs_an_account() -> None:
     for role in Role:
         assert Permission.sales_review not in pin_session_permissions(role)
     assert Permission.reports_read in ROLE_PERMISSIONS[Role.support]  # support still reads
+
+
+def test_a_pin_session_never_reads_what_dishes_cost() -> None:
+    """#643 (proposed): dish costs and margins need the person's own account. A PIN session's
+    token lasts 10 minutes on a shared tablet; whoever stands there could read them."""
+    assert Permission.costing_read in PIN_SESSION_EXCLUDED_PERMISSIONS
+    for role in Role:
+        assert Permission.costing_read not in pin_session_permissions(role), role
+    for role in (Role.owner, Role.admin, Role.manager, Role.support):
+        assert Permission.costing_read in permissions_of(role), role  # the account keeps it
 
 
 def test_what_v0_4_added_to_the_documents() -> None:
