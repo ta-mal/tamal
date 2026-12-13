@@ -62,7 +62,7 @@ from tamal_contracts.sync import (
     PushResponse,
     PushResult,
 )
-from tamal_pos_core import PushContext, StoredDocuments, business_date, merge_push
+from tamal_pos_core import PushContext, PushMerge, StoredDocuments, business_date, merge_push
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
 
 log = logging.getLogger(__name__)
@@ -122,6 +122,9 @@ _CLASH = "an id inside the document already belongs to another document"
 # it would move another sale's line. Confirm the reading (both devs approve contract text).
 _TOO_BIG = f"the merged document would be larger than {MAX_DOCUMENT_BYTES} bytes"
 _BROKEN = "the document the server holds is outside the contract's limits"
+
+type Refused = dict[tuple[PushEntity, UUID], tuple[PushRejection, str]]
+"""The documents a push refuses, by kind and id, and why: the code and message of the answer."""
 
 
 def push_fingerprint(request: PushRequest) -> str:
@@ -318,20 +321,6 @@ def _merge_and_write(
         business_date_of=day_of,
         proof_keys=keys,
     )
-    merged = merge_push(
-        push_prepare.for_the_merge(request, docs.refused, owned),
-        StoredDocuments(
-            orders=stored.orders,
-            # refused below, after the merge: their lines are no merge's copies (#626)
-            # TODO: #655 a target refused only when written still counted its copies.
-            refused_orders=stored.elsewhere | stored.broken,
-            shifts=stored.shifts,
-            cash_movements=stored.cash_movements,
-            pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},
-        ),
-        ctx,
-    )
-
     # Refused before writing: another place's document, a cash movement of another place's
     # shift, a stored document outside the limits.
     named = [
@@ -340,15 +329,85 @@ def _merge_and_write(
         *((PushEntity.order, doc.id) for doc in orders),
         *((PushEntity.cash_movement, doc.id) for doc in cash),
     ]
-    refused: dict[tuple[PushEntity, UUID], tuple[PushRejection, str]] = {}
+    first: Refused = {}
     for entity, doc_id in named:
         if doc_id in stored.elsewhere:
-            refused[(entity, doc_id)] = (PushRejection.wrong_location, _ELSEWHERE)
+            first[(entity, doc_id)] = (PushRejection.wrong_location, _ELSEWHERE)
         elif doc_id in stored.broken:
-            refused[(entity, doc_id)] = (PushRejection.out_of_range, _BROKEN)
+            first[(entity, doc_id)] = (PushRejection.out_of_range, _BROKEN)
     for m in cash:
         if m.shift_id in stored.elsewhere:
-            refused[(PushEntity.cash_movement, m.id)] = (PushRejection.wrong_location, _ELSEWHERE)
+            first[(PushEntity.cash_movement, m.id)] = (PushRejection.wrong_location, _ELSEWHERE)
+
+    # #655: an order merged into is refused only when written (by the database, or past the
+    # document limit). Its copies were never stored, so the merge into it moved no dish: the
+    # writes are undone (a savepoint) and the push is merged and written again with that order
+    # refused before writing, so the merge's voids are stored as sent. Each pass refuses one
+    # more order at least, so it ends. Tested without a database in
+    # apps/api/tests/pos/test_push_merge_write_order.py.
+    to_merge = push_prepare.for_the_merge(request, docs.refused, owned)
+    late: Refused = {}
+    while True:
+        merged = merge_push(
+            to_merge,
+            StoredDocuments(
+                orders=stored.orders,
+                # refused below, after the merge: their lines are no merge's copies (#626)
+                refused_orders=stored.elsewhere | stored.broken | {id for _, id in late},
+                shifts=stored.shifts,
+                cash_movements=stored.cash_movements,
+                pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},
+            ),
+            ctx,
+        )
+        refused = {**first, **late}
+        with conn.transaction():
+            held = _write(conn, device, merged, refused)
+            again = _targets_refused_when_written(merged, refused, before={**first, **late})
+            if again:
+                late |= again
+                raise psycopg.Rollback()
+        if not again:
+            break
+        log.info("pos push: device %s merged again without %s, refused when written",
+                 device.device_id, sorted(str(id) for _, id in again))  # fmt: skip
+    for (entity, doc_id), (code, _) in refused.items():
+        log.warning("pos push: %s %s of device %s rejected: %s",
+                    entity.value, doc_id, device.device_id, code.value)  # fmt: skip
+
+    new_orders = [
+        doc.id
+        for doc in merged.orders
+        if (PushEntity.order, doc.id) not in refused and doc.id not in stored.orders
+    ]
+    twins = push_store.flag_folio_twins(conn, device.device_id, new_orders)
+    answers = [
+        _answer(result, refused=refused, twins=twins, held=held) for result in merged.results
+    ]
+    return push_prepare.in_push_order(request, docs.refused, answers)
+
+
+def _targets_refused_when_written(
+    merged: PushMerge, refused: Refused, *, before: Refused
+) -> Refused:
+    """#655: the orders refused while writing (not in `before`) that an order of the push,
+    not refused, is merged into."""
+    into = {
+        doc.merged_into_order_id
+        for doc in merged.orders
+        if doc.merged_into_order_id is not None and (PushEntity.order, doc.id) not in refused
+    }
+    return {
+        key: why
+        for key, why in refused.items()
+        if key not in before and key[0] is PushEntity.order and key[1] in into
+    }
+
+
+def _write(conn: Conn, device: PushDevice, merged: PushMerge, refused: Refused) -> set[UUID]:
+    """Write what `merged` changed, but what `refused` names, and add to `refused` what is
+    refused while writing. Answers the orders stored `price_changed` because an order merged
+    into them was not stored (#481)."""
     # #481: an order merged into another goes before it: if it is not stored, the other's
     # copies are held (`PushMerge.backed_by`).
     # Tested without a database: apps/api/tests/pos/test_push_merge_write_order.py (#533).
@@ -391,27 +450,14 @@ def _merge_and_write(
         waiting.append((entity, doc_id, push_store.ToWrite(doc, facts)))
         waiting_ids.add(doc_id)
     send()
-    for (entity, doc_id), (code, _) in refused.items():
-        log.warning("pos push: %s %s of device %s rejected: %s",
-                    entity.value, doc_id, device.device_id, code.value)  # fmt: skip
-
-    new_orders = [
-        doc.id
-        for doc in merged.orders
-        if (PushEntity.order, doc.id) not in refused and doc.id not in stored.orders
-    ]
-    twins = push_store.flag_folio_twins(conn, device.device_id, new_orders)
-    answers = [
-        _answer(result, refused=refused, twins=twins, held=held) for result in merged.results
-    ]
-    return push_prepare.in_push_order(request, docs.refused, answers)
+    return held
 
 
 def _write_waiting(
     conn: Conn,
     device: PushDevice,
     waiting: list[tuple[PushEntity, UUID, push_store.ToWrite]],
-    refused: dict[tuple[PushEntity, UUID], tuple[PushRejection, str]],
+    refused: Refused,
     stored_now: set[UUID],
 ) -> None:
     """Write `waiting` in one call, each document in a subtransaction of its own: what one

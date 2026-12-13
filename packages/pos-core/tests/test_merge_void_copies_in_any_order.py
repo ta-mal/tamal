@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from itertools import permutations
 from uuid import UUID
 
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from pos_documents import CTX, Op, act, at, event, order, uid
 from test_merge_void_not_waste import OPS_LIST, _broken_merge
@@ -71,6 +71,8 @@ def _arrive(
 
 @settings(deadline=None, database=None, max_examples=100, derandomize=True)
 @given(OPS_LIST, OPS_LIST, OPS_LIST, st.sampled_from([100, 102, 104, 131]))
+# another tablet sends the taco to the kitchen the merging tablet copies unsent (found in CI)
+@example([("line", 0, 0)], [("send", 0, 0)], [], 100)
 def test_merge_void_copies_in_any_order(
     base_ops: list[Op], ops_a: list[Op], ops_b: list[Op], t: int
 ) -> None:
@@ -86,9 +88,17 @@ def test_merge_void_copies_in_any_order(
         x.id: x.void for x in merged.lines if x.void is not None and x.void.at == at(t + 10)
     }
 
-    # with no other tablet's void in the way, the push rule 17 asks for moves the dish
+    # With no other tablet's void in the way, the push rule 17 asks for moves the dish; unless
+    # another tablet sent a line the merging one copied unsent (an unsent copy moves no sent
+    # line, `test_merge_moved_lines`).
     only_the_merge = merge_voids and all(v.was_prepared for v in merge_voids.values())
-    alone = only_the_merge and not any(x.void for doc in (base, other) for x in doc.lines)
+    sent_elsewhere = {x.id for doc in (base, other) for x in doc.lines if x.sent_at is not None}
+    copied_unsent = {x.id for x in merged.lines if x.sent_at is None} & sent_elsewhere
+    alone = (
+        only_the_merge
+        and not copied_unsent
+        and not any(x.void for doc in (base, other) for x in doc.lines)
+    )
 
     ends = set()
     for pushes in permutations([[base], [other], [merged], [target]]):
