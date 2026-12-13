@@ -424,7 +424,9 @@ of a kind other than `low_stock` asks for `costing.read` besides `alerts.read`: 
 neither. `pending_change` (proposed prices) and `audit_log` are class F, and a PIN session is
 always at its tablet's location alone, so it reads neither. Still behind `reports.read`, which a
 PIN session keeps: the food cost in `daily_location_metrics`, which nothing writes or reads yet;
-the route that first reads it gates that column on `costing.read` (#659). The back-office writes the API leaves out of a PIN session's
+the route that first reads it gates that column on `costing.read` (#659 stays open for it). The
+first route that reads `pending_change` or `audit_log` gates their price content on
+`costing.read` too, so the rule does not rest on a PIN session's location list alone. The back-office writes the API leaves out of a PIN session's
 list (`PIN_SESSION_HELD_WRITES`, #593) are not held back here: every database writer already
 refuses a session without an account (`app.api_caller`).
 

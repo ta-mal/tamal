@@ -64,8 +64,9 @@ select s.tbl, s.perm, m.app_role, m.session, s.n as seed, pg_temp.seen(pg_temp.c
 from seed_rows s cross join member m;
 
 select is((select count(*) from outcome where app_role in ('owner', 'manager', 'admin')
-             and (session = 'account' or perm not in ('costing.read', 'purchasing.read')) and seen <> seed), 0::bigint,
-          'owner, manager and admin with all locations read every seed row of these tables, by account and by PIN, costs and purchases by account only');
+             and (session = 'account' or (perm not in ('costing.read', 'purchasing.read') and tbl <> 'alert'))
+             and seen <> seed), 0::bigint,
+          'owner, manager and admin with all locations read every seed row of these tables, by account and by PIN, costs, purchases and alerts with money by account only (#659: 99_pin_session_count_alert_costs)');
 select is((select count(*) from outcome where session = 'pin' and perm = 'costing.read' and seen <> 0), 0::bigint,
           'no PIN session reads a price, a recipe, a dish cost or a price suggestion, whatever its role (#643)');
 select is((select count(*) from outcome where session = 'pin' and perm = 'purchasing.read' and seen <> 0), 0::bigint,
