@@ -9,6 +9,9 @@
   row's is `409 version_conflict`) and `DELETE` (`204`). A category with expenses is not deleted:
   `409` that says to deactivate it. An expense that came from a POS drawer changes only its
   category and description, and is never deleted (`409`).
+- Recurring expenses (TM-194, `migrations/20261214170000_recurring_expenses_api.sql`): a change of
+  amount from a later day ends the row and starts a new one, and the answer is the NEW row;
+  DELETE ends a started one (it stops charging from today) and removes one that has not started.
 - Another tenant's id, or an expense at a location outside the caller's, is `404`.
 """
 
@@ -50,6 +53,12 @@ DRAWER_ES = (
 _EXPENSE_NULLABLE = frozenset({"description", "supplier_id", "receipt_file_id"})
 _CATEGORY_NAME_TAKEN = "expense_category_tenant_id_name_key"
 
+RECURRING_CHANGED_ES = "Este costo fijo cambió desde que lo viste. Revísalo otra vez."
+_RECURRING_NULLABLE = frozenset({"ends_on"})
+_RECURRING = (
+    "id, location_id, category_id, name, amount, period, proration, starts_on, ends_on, version"
+)
+
 _CATEGORY = "id, name, kind, is_active, version"
 _EXPENSE = (
     "id, location_id, category_id, amount, business_date, payment_method, description, supplier_id,"
@@ -66,6 +75,13 @@ def _expense(r: tuple[Any, ...]) -> f.Expense:
         id=r[0], location_id=r[1], category_id=r[2], amount=r[3], business_date=r[4],
         payment_method=r[5], description=r[6], supplier_id=r[7], receipt_file_id=r[8],
         cash_movement_id=r[9], created_by=r[10], created_at=r[11], version=r[12],
+    )  # fmt: skip
+
+
+def _recurring(r: tuple[Any, ...]) -> f.RecurringExpense:
+    return f.RecurringExpense(
+        id=r[0], location_id=r[1], category_id=r[2], name=r[3], amount=r[4], period=r[5],
+        proration=r[6], starts_on=r[7], ends_on=r[8], version=r[9],
     )  # fmt: skip
 
 
@@ -115,7 +131,7 @@ def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[
             422,
             ErrorCode.validation_error,
             f"The catalog refuses this {noun}.",
-            CHECK_ES,
+            exc.diag.message_hint or CHECK_ES,  # a rule that has its own Spanish sentence says it
             details=[ErrorDetail(field=field, message="refused")] if field else [],
         ) from None
 
@@ -149,6 +165,19 @@ def _read_expense(s: Session, id: UUID) -> f.Expense:
     if not rows:
         raise not_found("expense")
     return _expense(rows[0])
+
+
+def _read_recurring(s: Session, id: UUID) -> f.RecurringExpense:
+    rows = _run(
+        s, "recurring expense", id, CHECK_ES,
+        lambda: s.conn.execute(
+            f"select {_RECURRING} from app.read_recurring_expenses(%s, %s, %s, %s)",
+            (id, after(None), True, 1),
+        ).fetchall(),
+    )  # fmt: skip
+    if not rows:
+        raise not_found("recurring expense")
+    return _recurring(rows[0])
 
 
 def _create(
@@ -367,3 +396,105 @@ def update_expense(id: UUID, body: f.ExpenseUpdate, s: UserSession) -> f.Expense
 )
 def archive_expense(id: UUID, s: UserSession) -> Response:
     return _delete(s, "expense", "delete_expense", id, DRAWER_ES)
+
+
+# Recurring expenses (fixed costs) ---------------------------------------------
+@router.get(
+    "/finance/recurring-expenses",
+    tags=[TAG],
+    summary="List recurring expenses",
+    description="By default the ones with no end or an end of today or later;"
+    " `include_inactive` also gives the ended ones.",
+    **perm(P.finance_read),
+)
+def list_recurring_expenses(
+    s: UserSession,
+    include_inactive: IncludeInactive = False,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.RecurringExpense]:
+    _need(s, P.finance_read, "recurring expense")
+    rows = _run(
+        s, "recurring expense", None, CHECK_ES,
+        lambda: s.conn.execute(
+            f"select {_RECURRING} from app.read_recurring_expenses(null, %s, %s, %s)",
+            (after(cursor), include_inactive, limit + 1),
+        ).fetchall(),
+    )  # fmt: skip
+    return page([_recurring(r) for r in rows], limit, lambda m: m.id)
+
+
+@router.get(
+    "/finance/recurring-expenses/{id}",
+    tags=[TAG],
+    summary="Read a recurring expense",
+    responses={404: _RESPONSES[404]},
+    **perm(P.finance_read),
+)
+def get_recurring_expense(id: UUID, s: UserSession) -> f.RecurringExpense:
+    _need(s, P.finance_read, "recurring expense", id)
+    return _read_recurring(s, id)
+
+
+@router.post(
+    "/finance/recurring-expenses",
+    tags=[TAG],
+    status_code=201,
+    summary="Create a recurring expense",
+    response_model=f.RecurringExpense,
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def create_recurring_expense(
+    body: f.RecurringExpenseCreate, s: UserSession, idempotency_key: IdempotencyKey = None
+) -> JSONResponse:
+    return _create(
+        s, "recurring expense", "create_recurring_expense", body, idempotency_key,
+        "POST /v1/finance/recurring-expenses", _read_recurring, CHECK_ES,
+    )  # fmt: skip
+
+
+@router.patch(
+    "/finance/recurring-expenses/{id}",
+    tags=[TAG],
+    summary="Update a recurring expense",
+    description="A new `amount` from `applies_from` (the business day today when it is not sent)"
+    " ends this one the day before and starts a new one: the answer is the new one."
+    " A closed month (before the current business month) is never changed: `422`.",
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def update_recurring_expense(
+    id: UUID, body: f.RecurringExpenseUpdate, s: UserSession
+) -> f.RecurringExpense:
+    _need(s, P.finance_write, "recurring expense", id)
+    fields = _no_nulls(body, _RECURRING_NULLABLE)
+    changes = body.model_dump(mode="json", include=fields)
+    row = _run(
+        s, "recurring expense", id, CHECK_ES,
+        lambda: s.conn.execute(
+            "select outcome, version, id from app.update_recurring_expense(%s, %s, %s, %s)",
+            (id, Jsonb(changes), body.version, s.request_id),
+        ).fetchone(),
+    )  # fmt: skip
+    if row[0] == "stale":
+        raise ApiError(
+            409, ErrorCode.version_conflict, f"The recurring expense is at version {row[1]}.",
+            RECURRING_CHANGED_ES,
+        )  # fmt: skip
+    return _read_recurring(s, row[2])
+
+
+@router.delete(
+    "/finance/recurring-expenses/{id}",
+    tags=[TAG],
+    status_code=204,
+    summary="End a recurring expense",
+    description="One that has not started is removed; one that has started stops charging"
+    " from today: the days before yesterday keep their amount, and yesterday's may move by a"
+    " few centavos of rounding.",
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def archive_recurring_expense(id: UUID, s: UserSession) -> Response:
+    return _delete(s, "recurring expense", "delete_recurring_expense", id, CHECK_ES)
