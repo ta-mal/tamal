@@ -15,7 +15,8 @@ import datetime as dt
 import re
 import secrets
 from collections.abc import Iterator
-from uuid import uuid4
+from contextlib import contextmanager
+from uuid import UUID, uuid4
 
 import pytest
 from pin_session_rig import ME, Pins, error, manager_account, owner, pin_rig
@@ -110,7 +111,7 @@ def test_a_pin_session_reads_no_dish_cost_or_margin(pins: Pins) -> None:
     ), costing
     assert {"/v1/inventory/movements", "/v1/ingredients/{id}/price-history"} <= set(costing)
     here = {"location_id": str(pins.rig.here)}
-    with manager_account(pins) as bearer:
+    with manager_account(pins) as bearer, priced_ingredient(pins) as ingredient:
         for path in costing:
             url = re.sub(r"\{[^}]+\}", str(uuid4()), path)
             refused = pins.api.get(url, params=here, headers=auth(token))
@@ -118,6 +119,35 @@ def test_a_pin_session_reads_no_dish_cost_or_margin(pins: Pins) -> None:
             if "{" not in path:  # the same manager with their account reads it
                 read = pins.api.get(url, params=here, headers=bearer)
                 assert read.status_code == 200, (path, read.text)
+        # a read that only blanks its cost (the database's row-level security): null by PIN
+        url = f"/v1/ingredients/{ingredient}"
+        by_pin = pins.api.get(url, headers=auth(token))
+        assert by_pin.status_code == 200, by_pin.text
+        assert by_pin.json()["current_cost"] is None
+        assert pins.api.get(url, headers=bearer).json()["current_cost"] == "0.02"
+
+
+@contextmanager
+def priced_ingredient(pins: Pins) -> Iterator[UUID]:
+    """An ingredient of the rig's restaurant priced at $0.02 a gram, removed after."""
+    ingredient, conn = uuid4(), pins.rig.conn
+    conn.execute(
+        "insert into public.ingredient (id, tenant_id, name, base_unit) values (%s, %s, %s, 'g')",
+        (ingredient, pins.rig.tenant, f"Harina {ingredient}"),
+    )
+    conn.execute(
+        """insert into public.ingredient_price (tenant_id, ingredient_id, unit_price_net,
+                                                effective_from, source)
+           values (%s, %s, '0.02', current_date - 1, 'manual')""",
+        (pins.rig.tenant, ingredient),
+    )
+    conn.commit()
+    try:
+        yield ingredient
+    finally:
+        conn.execute("delete from public.ingredient_price where ingredient_id = %s", (ingredient,))
+        conn.execute("delete from public.ingredient where id = %s", (ingredient,))
+        conn.commit()
 
 
 def test_a_pin_session_reads_the_back_office(pins: Pins) -> None:

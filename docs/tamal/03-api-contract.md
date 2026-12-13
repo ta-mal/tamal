@@ -3,7 +3,8 @@
 Date: 2026-12-02. Status: **proposed, v0.30.0** (`API_VERSION` 0.30.0; v0.30.0, 2026-12-13, #643,
 proposed: `costing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no dish
 cost, margin, recipe, price or stock ledger (`403` on the routes that need it, cost fields null
-elsewhere) and the mock answers the same, section 5.7; v0.29.0, 2026-12-12, #593,
+elsewhere) and the mock answers the same, section 5.7, and `GET /v1/alerts` leaves out the cost
+alerts for it, section 6; v0.29.0, 2026-12-12, #593,
 proposed: a PIN session's permission list leaves out the back-office writes it cannot make
 (`PIN_SESSION_HELD_WRITES`, `x-pin-session-held-writes`), a write with a PIN-shaped token is `403`
 before the token is looked up, and the mock refuses those writes too, section 5.7; v0.28.4,
@@ -1966,7 +1967,10 @@ way.
 
 ## 6. Alert data
 
-`Alert.data` carries the figures behind the Spanish text, by kind:
+`Alert.data` carries the figures behind the Spanish text, by kind. Since v0.30 (#643,
+proposed), a caller without `costing.read` (a PIN session) gets no `price_increase`,
+`inventory_variance` or `margin_breach` alert from `GET /v1/alerts`: their data and text are
+costing data. `low_stock` carries none.
 
 | `kind` | Keys |
 |---|---|

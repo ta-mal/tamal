@@ -234,6 +234,20 @@ def test_what_needs_costing_read_answers_a_pin_session_403_as_on_the_real_api() 
             assert client.get(path, params=AT_LOC, headers=_as(Role.manager)).status_code == 200
 
 
+def test_a_pin_session_gets_no_cost_alert() -> None:
+    """#643 (review): alerts need `alerts.read`, which a PIN session keeps, but a price increase,
+    a count's variance or a dish's food cost are costing data: a PIN session gets only the
+    alerts without money (`low_stock`); the manager's account gets them all."""
+    kinds = {a.kind.value for a in demo.ALERTS}
+    assert {"low_stock", "price_increase"} <= kinds, "the demo must carry both for this test"
+    marisol = {"Authorization": f"Bearer {_pin_token(demo.MARISOL, '1111')}"}
+    seen = client.get("/v1/alerts", headers=marisol)
+    assert seen.status_code == 200, seen.text
+    assert {a["kind"] for a in seen.json()["items"]} == {"low_stock"}
+    account = _get("/v1/alerts", {}, Role.manager)
+    assert {a["kind"] for a in account["items"]} == kinds
+
+
 def _reads(ops: dict[str, Any]) -> str | None:
     """The permission an operation's `GET` needs, if it has one."""
     need: str | None = ops.get("get", {}).get("x-permission")
