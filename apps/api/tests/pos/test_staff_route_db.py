@@ -603,7 +603,7 @@ def test_no_form_of_a_pin_is_in_an_answer_an_audit_row_a_key_or_a_log(
     for digits in pins:
         raw, lookup = digits.encode(), SECRETS.pin_lookup(CENTRO, digits)
         forms = {digits, raw.hex(), pin.b64(raw), lookup.hex(), pin.b64(lookup)}
-        forms |= {"\\x" + lookup.hex(), "\\x" + raw.hex()}
+        forms |= {"\\x" + lookup.hex(), "\\x" + raw.hex(), digits * 2}  # digits * 2: a doubled PIN
         if digits == first:
             forms |= {stored_key.hex(), pin.b64(stored_key), "\\x" + stored_key.hex()}
         for text in searched:
