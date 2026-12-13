@@ -63,9 +63,7 @@ export function Navigation({ destinations, current, onGo }: NavigationProps) {
             {/* A group, not a list: the screens beside it keep the page's lists their own. */}
             <div
               className="rail-items"
-              {...(groups.length > 1
-                ? { role: 'group', 'aria-labelledby': `${id}-${group}` }
-                : {})}
+              {...(groups.length > 1 ? { role: 'group', 'aria-labelledby': `${id}-${group}` } : {})}
             >
               {items.map((d) => (
                 <Fragment key={d.key}>{item(d)}</Fragment>
