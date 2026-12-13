@@ -35,12 +35,15 @@ test.describe('what each person sees (#139)', () => {
     );
   });
 
-  test('a PIN shows only what the PIN session may use: no admin, no costs', async ({ page }) => {
+  test('a PIN shows only what the PIN session may use: no admin, no costs, no purchases', async ({
+    page,
+  }) => {
     await openTabletAs(page, 'Marisol', '1111');
-    // The POS first, from the tablet; the rest once the server answers for this PIN.
+    // The POS first, from the tablet; the rest once the server answers for this PIN (#648: no
+    // purchasing.read by PIN).
     await expect
       .poll(() => places(page))
-      .toEqual(['Mesas', 'Caja', 'Reportes', 'Inventario', 'Compras', 'Alertas']);
+      .toEqual(['Mesas', 'Caja', 'Reportes', 'Inventario', 'Alertas']);
   });
 
   test('the kitchen opens in the inventory, its only area', async ({ page }) => {

@@ -1,6 +1,10 @@
-# 03 - Tamal API contract (v0.30)
+# 03 - Tamal API contract (v0.32)
 
-Date: 2026-12-02. Status: **proposed, v0.31.0** (`API_VERSION` 0.31.0; v0.31.0, 2026-12-13, #653, proposed: `PairingCode.id`,
+Date: 2026-12-02. Status: **proposed, v0.32.0** (`API_VERSION` 0.32.0; v0.32.0, 2026-12-13, #648,
+proposed: `purchasing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no
+purchase, supplier or purchase price (`403`, the mock too), and a snapshot's
+`PosStaff.permissions` is what a PIN session of the person's role holds
+(`pin_session_permissions`), not the account's list, section 5.7; v0.31.0, 2026-12-13, #653, proposed: `PairingCode.id`,
 `Device.pairing_code_id` and `GET /v1/devices?active=true`, section 5.8; v0.30.5, 2026-12-13, #655,
 text only, proposed: a table merge's void is no move when the server refuses the other order only
 as it writes it (the push is written again without it), nor when the same push voids the copy,
@@ -1671,16 +1675,21 @@ is no token and nothing to call: everything the POS does works without one.
 
 What a PIN session may call is its role's permissions **minus**
 `PIN_SESSION_EXCLUDED_PERMISSIONS`: `staff.manage`, `devices.manage`, `settings.manage`,
-`finance.read`, `finance.write`, since v0.15 `sales.review` and, since v0.30 (#643, proposed),
-`costing.read`. A PIN is typed where others can watch, so it does not open
-what changes who can do what (people, PINs, devices, settings) nor the money of the business,
-what each dish costs and earns included: a PIN session's token lasts minutes on a shared tablet.
+`finance.read`, `finance.write`, since v0.15 `sales.review`, since v0.30 (#643, proposed)
+`costing.read` and, since v0.32 (#648, proposed), `purchasing.read`. A PIN is typed where others
+can watch, so it does not open what changes who can do what (people, PINs, devices, settings)
+nor the money of the business, what each dish costs and earns and what each ingredient was
+bought for included: a PIN session's token lasts minutes on a shared tablet.
 Every `GET` whose `x-permission` is one of these answers a PIN session `403 forbidden` (the
 mock too); a read that only blanks its cost fields without `costing.read` (an ingredient's
 `current_cost`, stock `unit_cost` and `value`, a modifier option's `ingredient_effects`) answers
 it with them null or empty.
 Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
-"pin"`, the device, the device's location alone, and that shorter list.
+"pin"`, the device, the device's location alone, and that shorter list. Since v0.32 (#648,
+proposed) a snapshot's `PosStaff.permissions` is that same list for the person's role
+(`pin_session_permissions`): on the tablet everyone is in by PIN, so an offline tablet holds no
+`costing.read`, `purchasing.read` or finance permission for a manager either. Every POS
+permission is on it; the server's `permission_missing` reads only those.
 
 Since v0.28.2 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
 on `GET` only; any other method answers `403 forbidden` (editing the menu from a tablet needs
@@ -1751,7 +1760,7 @@ default:
 
 | Setting | Default | Trade |
 |---|---|---|
-| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The seven above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
+| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The eight above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
 | `DEFAULT_PIN_SESSION_MAX` (`tamal_pos_core.context`) | 12 hours | Shorter: work done long after a PIN is flagged sooner, and people type it more often. |
 | How long a PIN session token lasts (the mock: `STAFF_TOKEN_MINUTES`) | 10 minutes | Shorter: an un-paired device or an archived person loses the back office sooner. |
 | How fresh a PIN must be for a first token (the mock: `PIN_FRESH`) | 5 minutes | Longer: a PIN typed offline still opens reports when the network returns. |
