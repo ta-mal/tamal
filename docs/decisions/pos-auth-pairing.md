@@ -6,7 +6,7 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 
 Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens with a staff PIN against the real API (PR #617, `apps/app`, replaces PR #263); the manager lists the paired tablets and un-pairs one (#159's device screens, see "The manager's list of tablets and un-pairing"); renaming a device is a nice-to-have contract change (#325); the dated-price start is undecided.
 
-- 2026-12-12: on main with PR #617 (TM-141, no contract change, no migration): `apps/app`, a web build (Vite + React). The tablet scans the QR or opens its `/p#<code>` link, pairs (retry secret, a new id on `409 device_id_taken`, waits as `Retry-After` says), keeps its token sealed in IndexedDB, checks PINs offline (contract 5.7), asks `POST /v1/pos/sessions` for the back-office token, and shows "Un gerente desvinculó esta tablet" on `401 device_revoked`. The manager's `/gerente` makes the QR; the sign-in is a stand-in until #140. Tested against the mock in CI (Chromium and Firefox) and by hand against the real API on a local stack. Follow-ups: #618 (hosting: same origin or CORS), #621 (a way to the settings from the pairing screen), #624 (a new QR cancels the old one). See "The tablet's first web client" below.
+- 2026-12-12: on main with PR #617 (TM-141, no contract change, no migration): `apps/app`, a web build (Vite + React). The tablet scans the QR or opens its `/p#<code>` link, pairs (retry secret, a new id on `409 device_id_taken`, waits as `Retry-After` says), keeps its token sealed in IndexedDB, checks PINs offline (contract 5.7), asks `POST /v1/pos/sessions` for the back-office token, and shows "Un gerente desvinculó esta tablet" on `401 device_revoked`. The manager's `/gerente` makes the QR; the sign-in is a stand-in until #140. Tested against the mock in CI (Chromium and Firefox) and by hand against the real API on a local stack. Follow-ups: #618 (hosting: same origin or CORS), #621 (a way to the settings from the pairing screen; built in the TM-621 PR, see "The way to the restaurant settings"), #624 (a new QR cancels the old one). See "The tablet's first web client" below.
 
 - 2026-12-07: on main: the contract for pairing and PIN proof (v0.4, #278) and the required device and proof keys on push (#283).
 - 2026-12-07: on main with #307: the server secret (`mermia_api.server_secret`: verifier keys, sealed pin keys, the real proof keys) and the device session of `/v1/pos/*` (token hash lookup, `401 device_revoked`, tenant and location from the device row). Pairing will issue tokens with `new_device_token()` and answer `verifier_key(...)`; #157 seals PINs with `seal_pin_key`. Deploy needs `TAMAL_SERVER_SECRET_V1` in the host's secret store.
@@ -62,6 +62,19 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
   - The mock agrees: a route whose `x-permission` is excluded answers a PIN session `403` (after its token is checked), and its cost fields are blank for it.
   - The manager's (and owner's, admin's, support's) own account session keeps full access.
 - Links: #643, #622, #593, #595, #628, #630, `packages/api-contracts/src/tamal_contracts/permissions.py`, `apps/mock-api/src/tamal_mock_api/app.py`, `apps/api/tests/pos/test_pin_session_token_db.py`, `docs/tamal/03-api-contract.md` section 5.7.
+
+### 2026-12-13 · The way to the restaurant settings from the pairing screen (#621, proposed)
+
+- Status: proposed
+- Recorded by: the TM-621 PR, author campolloram (ERMO's agent). Every choice below is ERMO's agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
+- Why: a pairing QR is refused with `422 settings_not_saved` until the restaurant saves its settings (#600, #305), and the app had no settings screen, so the manager had nowhere to go from "Faltan los ajustes del restaurante".
+- What it means:
+  - The settings screen lives in the app's `/gerente`, not the ERP: the person who is stuck is already there, and it only needs `GET` and `PATCH /v1/settings` (no contract change). The ERP may show the same settings later.
+  - "Ir a ajustes" is shown only to an account with `settings.manage` (owner, admin). A manager without it keeps the server's words, which say who can save.
+  - The screen edits IVA (16 % or 8 %), suggested tips, and the void and discount reasons; each list keeps at least one reason. Cash-movement and waste reasons are sent back as they are (the first save stores the whole document). A new reason gets its code from its label; a saved one keeps its code when renamed.
+  - Saving goes back to the pairing screen with "Ajustes guardados. Ya puedes crear el QR."; "Volver sin guardar" leaves without saving. A typed tablet name is not kept across the trip.
+  - New Spanish copy (proposed): "Ir a ajustes", "Ajustes del restaurante", "Guárdalos una vez para que las tablets puedan vincularse. Los puedes cambiar cuando quieras.", "IVA", "16 % (general)", "8 % (zona fronteriza)", "Se aplica a los platillos nuevos. Lo ya vendido conserva su IVA.", "Propinas sugeridas (%)", "Separa con comas. Por ejemplo: 10, 15, 20.", "Escribe de 1 a 10 porcentajes entre 0 y 100, separados por comas.", "Motivos para cancelar", "Motivos de descuento", "Agregar motivo", "Deja al menos un motivo en esta lista.", "Guardar ajustes", "Volver sin guardar", "Ajustes guardados. Ya puedes crear el QR.".
+- Links: #621, #600, #305, #141 (PR #617), #159
 
 ### 2026-12-13 · The manager's list of tablets and un-pairing (#159, proposed)
 

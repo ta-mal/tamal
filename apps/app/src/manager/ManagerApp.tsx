@@ -5,6 +5,7 @@ import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import type { Account } from './account';
 import { PairTablet } from './PairTablet';
+import { Settings } from './Settings';
 import { SignIn } from './SignIn';
 import { TabletList } from './TabletList';
 import { pairedFor, type PendingQr } from './tablets';
@@ -24,6 +25,9 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const [pending, setPending] = useState<PendingQr | null>(null);
   const pendingRef = useRef<PendingQr | null>(null);
   pendingRef.current = pending;
+  const [view, setView] = useState<'pair' | 'settings'>('pair');
+  /** The settings were just saved: the pairing screen says so until the manager leaves it. */
+  const [saved, setSaved] = useState(false);
   const [tablets, setTablets] = useState<readonly Device[]>([]);
   /** Goes up when the QR's own tablet has paired: the pairing card closes that spent QR. */
   const [spent, setSpent] = useState(0);
@@ -39,6 +43,8 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     setTablets([]);
     setPending(null);
     setSpent(0);
+    setView('pair');
+    setSaved(false);
   }, []);
 
   useEffect(() => {
@@ -101,22 +107,48 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       ) : state.k === 'loading' ? (
         <Spinner />
       ) : state.k === 'ready' ? (
-        <div className="manager">
-          <PairTablet
+        view === 'settings' ? (
+          <Settings
             api={api}
-            locations={state.locations}
-            onShowing={setPending}
-            tablets={tablets}
-            spent={spent}
+            onSaved={() => {
+              setSaved(true);
+              setView('pair');
+            }}
+            onCancel={() => {
+              setView('pair');
+            }}
           />
-          <TabletList
-            api={api}
-            locations={state.locations}
-            watching={pending !== null}
-            onExpired={signOut}
-            onList={onList}
-          />
-        </div>
+        ) : (
+          <div className="manager">
+            {saved && (
+              <p className="notice notice-ok manager-note" role="status">
+                {S.manager.settingsSaved}
+              </p>
+            )}
+            <PairTablet
+              api={api}
+              locations={state.locations}
+              onShowing={setPending}
+              tablets={tablets}
+              spent={spent}
+              {...(state.me.permissions.includes('settings.manage')
+                ? {
+                    onSettings: () => {
+                      setSaved(false);
+                      setView('settings');
+                    },
+                  }
+                : {})}
+            />
+            <TabletList
+              api={api}
+              locations={state.locations}
+              watching={pending !== null}
+              onExpired={signOut}
+              onList={onList}
+            />
+          </div>
+        )
       ) : (
         <p className="notice notice-error narrow" role="alert">
           {state.k === 'forbidden' ? S.manager.forbidden : state.message}
