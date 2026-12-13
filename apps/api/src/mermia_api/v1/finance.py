@@ -1,0 +1,369 @@
+"""TM-193: the back office reads and writes expense categories and expenses on the real API
+(docs/tamal/03-api-contract.md, the finance routes; the mock is apps/mock-api `routes_erp.py`).
+
+- Every route needs `finance.read` (reads) or `finance.write` (writes) on an ACCOUNT session: a
+  waiter, a manager or a PIN session gets `403` first, logged as `finance.refused` with ids only,
+  and the database rechecks it (`migrations/20261214150000_expenses_api.sql` has the rules).
+  Python only maps: the checks, the business day, the audit row and the drawer's expenses are SQL.
+- `POST` (`201`, `Idempotency-Key` replays the first answer), `PATCH` (a `version` that is not the
+  row's is `409 version_conflict`) and `DELETE` (`204`). A category with expenses is not deleted:
+  `409` that says to deactivate it. An expense that came from a POS drawer changes only its
+  category and description, and is never deleted (`409`).
+- Another tenant's id, or an expense at a location outside the caller's, is `404`.
+"""
+
+import logging
+from collections.abc import Callable
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from fastapi import APIRouter, Response
+from fastapi.responses import JSONResponse
+from psycopg.types.json import Jsonb
+
+from tamal_contracts import finance as f
+from tamal_contracts.common import ErrorCode, ErrorDetail, Page
+from tamal_contracts.permissions import Permission as P
+
+from .core import perm
+from .errors import ApiError, forbidden, not_found
+from .inventory import _REFUSED_BY_CATALOG, _RESPONSES, CHECK_ES, IncludeInactive, _no_nulls
+from .pages import CursorParam, Limit, after, page
+from .session import Session, UserSession
+from .writes import IdempotencyKey, idempotent
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+TAG = "Finance"
+
+CATEGORY_IN_USE_ES = (
+    "Esta categoría ya tiene gastos. Desactívala en lugar de borrarla:"
+    " deja de ofrecerse y el historial se conserva."
+)
+CATEGORY_CHANGED_ES = "Esta categoría cambió desde que la viste. Revísala otra vez."
+EXPENSE_CHANGED_ES = "Este gasto cambió desde que lo viste. Revísalo otra vez."
+DRAWER_ES = (
+    "Este gasto salió de la caja: solo puedes cambiar su categoría y su descripción, y no se borra."
+    " Si fue un error, corrígelo en la caja."
+)
+_EXPENSE_NULLABLE = frozenset({"description", "supplier_id", "receipt_file_id"})
+_CATEGORY_NAME_TAKEN = "expense_category_tenant_id_name_key"
+
+_CATEGORY = "id, name, kind, is_active, version"
+_EXPENSE = (
+    "id, location_id, category_id, amount, business_date, payment_method, description, supplier_id,"
+    " receipt_file_id, cash_movement_id, created_by, created_at, version"
+)
+
+
+def _category(r: tuple[Any, ...]) -> f.ExpenseCategory:
+    return f.ExpenseCategory(id=r[0], name=r[1], kind=r[2], is_active=r[3], version=r[4])
+
+
+def _expense(r: tuple[Any, ...]) -> f.Expense:
+    return f.Expense(
+        id=r[0], location_id=r[1], category_id=r[2], amount=r[3], business_date=r[4],
+        payment_method=r[5], description=r[6], supplier_id=r[7], receipt_file_id=r[8],
+        cash_movement_id=r[9], created_by=r[10], created_at=r[11], version=r[12],
+    )  # fmt: skip
+
+
+def _refused(s: Session, noun: str, id: UUID | None) -> ApiError:
+    log.warning(
+        "finance.refused kind=%s tenant=%s user=%s role=%s id=%s request=%s",
+        noun, s.caller.tenant_id, s.caller.user_id, s.caller.role.value, id, s.request_id,
+    )  # fmt: skip
+    return forbidden()
+
+
+def _need(s: Session, permission: P, noun: str, id: UUID | None = None) -> None:
+    if permission not in s.caller.permissions:
+        raise _refused(s, noun, id)
+
+
+def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[[], Any]) -> Any:
+    """A call to the database, its refusals as the API's answers."""
+    try:
+        return call()
+    except psycopg.errors.InsufficientPrivilege:
+        raise _refused(s, noun, id) from None
+    except psycopg.errors.NoDataFound:
+        raise not_found(noun) from None
+    except psycopg.errors.RestrictViolation:
+        raise ApiError(
+            409, ErrorCode.conflict, f"The {noun} cannot change that.", in_use_es
+        ) from None
+    except psycopg.errors.UniqueViolation as exc:
+        if exc.diag.constraint_name != _CATEGORY_NAME_TAKEN:
+            raise ApiError(
+                409, ErrorCode.conflict, f"The {noun} already exists.", CHECK_ES
+            ) from None
+        raise ApiError(
+            409,
+            ErrorCode.conflict,
+            "Another category has this name.",
+            "Ya hay una categoría con ese nombre. Usa otro nombre.",
+        ) from None
+    except _REFUSED_BY_CATALOG as exc:
+        field = (
+            exc.diag.message_detail
+            if isinstance(exc, psycopg.errors.InvalidParameterValue)
+            else None
+        )
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            f"The catalog refuses this {noun}.",
+            CHECK_ES,
+            details=[ErrorDetail(field=field, message="refused")] if field else [],
+        ) from None
+
+
+def _one(
+    s: Session, sql: str, make: Callable[[Any], Any], noun: str, id: UUID, noun_es: str
+) -> Any:
+    """One row by id through a read function (403 first; no row is 404)."""
+    rows = _run(
+        s, noun, id, noun_es, lambda: s.conn.execute(sql, (id, after(None), True, 1)).fetchall()
+    )
+    if not rows:
+        raise not_found(noun)
+    return make(rows[0])
+
+
+_CATEGORY_ONE = f"select {_CATEGORY} from app.read_expense_categories(%s, %s, %s, %s)"
+_EXPENSE_ONE = f"select {_EXPENSE} from app.read_expenses(%s, %s, %s)"
+
+
+def _read_category(s: Session, id: UUID) -> f.ExpenseCategory:
+    got: f.ExpenseCategory = _one(s, _CATEGORY_ONE, _category, "expense category", id, CHECK_ES)
+    return got
+
+
+def _read_expense(s: Session, id: UUID) -> f.Expense:
+    rows = _run(
+        s, "expense", id, CHECK_ES,
+        lambda: s.conn.execute(_EXPENSE_ONE, (id, after(None), 1)).fetchall(),
+    )  # fmt: skip
+    if not rows:
+        raise not_found("expense")
+    return _expense(rows[0])
+
+
+def _create(
+    s: Session, noun: str, sql: str, body: Any, key: str | None, route: str,
+    read: Callable[[Session, UUID], Any], in_use_es: str,
+) -> JSONResponse:  # fmt: skip
+    _need(s, P.finance_write, noun)
+
+    def create() -> Any:
+        row = _run(
+            s, noun, None, in_use_es,
+            lambda: s.conn.execute(
+                f"select id from app.{sql}(%s, %s)",
+                (Jsonb(body.model_dump(mode="json")), s.request_id),
+            ).fetchone(),
+        )  # fmt: skip
+        return read(s, row[0])
+
+    return idempotent(s, key, route, body, create)
+
+
+def _update(
+    s: Session, noun: str, sql: str, id: UUID, body: Any, nullable: frozenset[str],
+    read: Callable[[Session, UUID], Any], in_use_es: str, changed_es: str,
+) -> Any:  # fmt: skip
+    _need(s, P.finance_write, noun, id)
+    fields = _no_nulls(body, nullable)
+    changes = body.model_dump(mode="json", include=fields)
+    row = _run(
+        s, noun, id, in_use_es,
+        lambda: s.conn.execute(
+            f"select outcome, version from app.{sql}(%s, %s, %s, %s)",
+            (id, Jsonb(changes), body.version, s.request_id),
+        ).fetchone(),
+    )  # fmt: skip
+    if row[0] == "stale":
+        raise ApiError(
+            409, ErrorCode.version_conflict, f"The {noun} is at version {row[1]}.", changed_es
+        )
+    return read(s, id)
+
+
+def _delete(s: Session, noun: str, sql: str, id: UUID, in_use_es: str) -> Response:
+    _need(s, P.finance_write, noun, id)
+    _run(
+        s, noun, id, in_use_es,
+        lambda: s.conn.execute(
+            f"select changed from app.{sql}(%s, %s)", (id, s.request_id)
+        ).fetchone(),
+    )  # fmt: skip
+    return Response(status_code=204)
+
+
+# Expense categories ---------------------------------------------------------
+@router.get(
+    "/finance/expense-categories",
+    tags=[TAG],
+    summary="List expense categories",
+    **perm(P.finance_read),
+)
+def list_expense_categories(
+    s: UserSession,
+    include_inactive: IncludeInactive = False,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.ExpenseCategory]:
+    _need(s, P.finance_read, "expense category")
+    rows = _run(
+        s, "expense category", None, CHECK_ES,
+        lambda: s.conn.execute(
+            f"select {_CATEGORY} from app.read_expense_categories(null, %s, %s, %s)",
+            (after(cursor), include_inactive, limit + 1),
+        ).fetchall(),
+    )  # fmt: skip
+    return page([_category(r) for r in rows], limit, lambda m: m.id)
+
+
+@router.get(
+    "/finance/expense-categories/{id}",
+    tags=[TAG],
+    summary="Read an expense category",
+    responses={404: _RESPONSES[404]},
+    **perm(P.finance_read),
+)
+def get_expense_category(id: UUID, s: UserSession) -> f.ExpenseCategory:
+    _need(s, P.finance_read, "expense category", id)
+    return _read_category(s, id)
+
+
+@router.post(
+    "/finance/expense-categories",
+    tags=[TAG],
+    status_code=201,
+    summary="Create an expense category",
+    response_model=f.ExpenseCategory,
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def create_expense_category(
+    body: f.ExpenseCategoryCreate, s: UserSession, idempotency_key: IdempotencyKey = None
+) -> JSONResponse:
+    return _create(
+        s, "expense category", "create_expense_category", body, idempotency_key,
+        "POST /v1/finance/expense-categories", _read_category, CATEGORY_IN_USE_ES,
+    )  # fmt: skip
+
+
+@router.patch(
+    "/finance/expense-categories/{id}",
+    tags=[TAG],
+    summary="Update an expense category",
+    description="Rename it, change its kind, or deactivate it (`is_active`).",
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def update_expense_category(
+    id: UUID, body: f.ExpenseCategoryUpdate, s: UserSession
+) -> f.ExpenseCategory:
+    got: f.ExpenseCategory = _update(
+        s, "expense category", "update_expense_category", id, body, frozenset(),
+        _read_category, CATEGORY_IN_USE_ES, CATEGORY_CHANGED_ES,
+    )  # fmt: skip
+    return got
+
+
+@router.delete(
+    "/finance/expense-categories/{id}",
+    tags=[TAG],
+    status_code=204,
+    summary="Archive a expense category",
+    description="Hides it from now on. History that points at it is kept.",
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def archive_expense_category(id: UUID, s: UserSession) -> Response:
+    return _delete(s, "expense category", "delete_expense_category", id, CATEGORY_IN_USE_ES)
+
+
+# Expenses -------------------------------------------------------------------
+@router.get(
+    "/finance/expenses",
+    tags=[TAG],
+    summary="List expenses",
+    **perm(P.finance_read),
+)
+def list_expenses(
+    s: UserSession,
+    include_inactive: IncludeInactive = False,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.Expense]:
+    _need(s, P.finance_read, "expense")
+    rows = _run(
+        s, "expense", None, CHECK_ES,
+        lambda: s.conn.execute(
+            f"select {_EXPENSE} from app.read_expenses(null, %s, %s)", (after(cursor), limit + 1)
+        ).fetchall(),
+    )  # fmt: skip
+    return page([_expense(r) for r in rows], limit, lambda m: m.id)
+
+
+@router.get(
+    "/finance/expenses/{id}",
+    tags=[TAG],
+    summary="Read an expense",
+    responses={404: _RESPONSES[404]},
+    **perm(P.finance_read),
+)
+def get_expense(id: UUID, s: UserSession) -> f.Expense:
+    _need(s, P.finance_read, "expense", id)
+    return _read_expense(s, id)
+
+
+@router.post(
+    "/finance/expenses",
+    tags=[TAG],
+    status_code=201,
+    summary="Create an expense",
+    response_model=f.Expense,
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def create_expense(
+    body: f.ExpenseCreate, s: UserSession, idempotency_key: IdempotencyKey = None
+) -> JSONResponse:
+    return _create(
+        s, "expense", "create_expense", body, idempotency_key, "POST /v1/finance/expenses",
+        _read_expense, DRAWER_ES,
+    )  # fmt: skip
+
+
+@router.patch(
+    "/finance/expenses/{id}",
+    tags=[TAG],
+    summary="Update an expense",
+    description="One from a POS drawer changes only its category and description (`409`).",
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def update_expense(id: UUID, body: f.ExpenseUpdate, s: UserSession) -> f.Expense:
+    got: f.Expense = _update(
+        s, "expense", "update_expense", id, body, _EXPENSE_NULLABLE,
+        _read_expense, DRAWER_ES, EXPENSE_CHANGED_ES,
+    )  # fmt: skip
+    return got
+
+
+@router.delete(
+    "/finance/expenses/{id}",
+    tags=[TAG],
+    status_code=204,
+    summary="Archive a expense",
+    description="Hides it from now on. History that points at it is kept.",
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def archive_expense(id: UUID, s: UserSession) -> Response:
+    return _delete(s, "expense", "delete_expense", id, DRAWER_ES)

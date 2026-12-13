@@ -95,7 +95,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- #501: each change of an item's minimum weight is kept, with its day
                               'record_min_weight_change',
                               -- #593: a PIN set again or cleared ends that person's back-office tokens
-                              'pin_change_ends_tokens')), 0::bigint,
+                              'pin_change_ends_tokens',
+                              -- TM-193: a cash out of a drawer becomes an expense; a correction adjusts it
+                              'cash_movement_to_expense')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -119,7 +121,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'modifier_group:sync_catalog',
             'modifier_option:sync_catalog',
             'modifier_option_effect:sync_catalog',
-            'pos_cash_movement:no_row_mutation,no_truncate,touch_sync',
+            'pos_cash_movement:cash_movement_to_expense,no_row_mutation,no_truncate,touch_sync',
             'pos_check:guard_fixed_columns,touch_sync_order_del,touch_sync_order_ins,touch_sync_order_upd',
             'pos_device:guard_fixed_columns',
             'pos_order:guard_fixed_columns,stamp_end,touch_sync,touch_sync_steps',

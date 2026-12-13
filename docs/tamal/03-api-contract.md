@@ -573,6 +573,12 @@ their tenant at a location they can see, and is not callable over REST: the coun
 | PATCH | `/v1/finance/recurring-expenses/{id}` | Update a recurring expense | `finance.write` |
 | DELETE | `/v1/finance/recurring-expenses/{id}` | Archive a recurring expense | `finance.write` |
 
+`Expense.created_by` is the staff member (the movement's `created_by`) when `cash_movement_id` is
+set, and the account that wrote it otherwise. A cash out of a POS drawer makes its expense by
+itself; a correction of that cash out (or of a correction of it) sets the expense to the cash
+out's amount minus every correction that points at it, and an amount of 0 or less removes the
+expense (a later correction can bring it back).
+
 **Reports**
 
 | Method | Path | What it does | Needs |

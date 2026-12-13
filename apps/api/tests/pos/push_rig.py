@@ -219,6 +219,12 @@ class Rig:
             for table in ("pos_order_event", "pos_payment", "pos_order_line", "pos_check"):
                 admin.execute(f"delete from public.{table} where order_id = any(%s)", (orders,))
             admin.execute("delete from public.pos_order where id = any(%s)", (orders,))
+            admin.execute(  # TM-193: a cash out of these devices became an expense
+                """delete from public.expense e using public.pos_cash_movement m
+                   where m.tenant_id = e.tenant_id and m.id = e.cash_movement_id
+                     and m.device_id = any(%s)""",
+                (ids,),
+            )
             tables = ("pos_shift", "pos_cash_movement", "pos_session_token", "pos_pin_session")
             for table in (*tables, "pos_push_key"):
                 admin.execute(f"delete from public.{table} where device_id = any(%s)", (ids,))
