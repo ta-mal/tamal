@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PinSession, PosStaff } from '@tamal/api-client';
 import type { Paired, Tablet } from '../device/tablet';
 import { fromBase64 } from '../lib/bytes';
-import { checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
+import { assertCheckable, checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
 import { newPinSession } from '../pin/pinSession';
 import { NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
 import { clock, ROLE_ES, S } from '../strings';
@@ -78,16 +78,19 @@ export function LockScreen({
         // The try is counted as wrong before the PIN is tested, under a lock every tab shares,
         // so tabs typing together cannot test more PINs than the count allows; a right PIN
         // clears the count. While the stored count says to wait, no PIN is tested at all.
+        assertCheckable(verifier); // a PIN this tablet cannot check never costs a try
         const at = readClock();
         const turn = await tablet.startTry(person.id, at);
-        setTries(turn.tries);
-        setNow(at);
         if (turn.blocked) {
+          setTries(turn.tries);
+          setNow(at);
           setMessage(null);
           return;
         }
         const keys = await checkPin(entered, verifier, fromBase64(verifierKeyB64));
         if (keys === null) {
+          setTries(turn.tries);
+          setNow(at);
           setShake(true);
           setMessage(waitLeft(turn.tries, at) > 0 ? null : S.lock.wrong(triesLeft(turn.tries)));
           return;

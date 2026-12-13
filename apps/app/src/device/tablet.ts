@@ -168,7 +168,11 @@ export class Tablet {
 
   /** A right PIN: the count starts again, under the same lock as `startTry`. */
   async clearTries(staffId: string): Promise<void> {
-    await exclusive(`tries:${staffId}`, () => this.saveTries(staffId, NO_TRIES));
+    await exclusive(`tries:${staffId}`, async () => {
+      if (!(await this.saveWithRetries(staffId, NO_TRIES))) {
+        throw new Error('The wrong-PIN count could not be cleared.');
+      }
+    });
   }
 
   /** The count for showing the lock screen, re-anchored as `reanchor` does, under the lock. */

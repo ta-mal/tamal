@@ -28,6 +28,11 @@ export interface PinKeys {
   proofKey: Uint8Array<ArrayBuffer>;
 }
 
+/** Throws `UnsupportedVerifierError` when this verifier cannot be checked here (no PIN typed). */
+export function assertCheckable(verifier: PinVerifier): void {
+  parse(verifier);
+}
+
 function parse(verifier: PinVerifier): { salt: Uint8Array<ArrayBuffer>; hash: Uint8Array } {
   // A value from the server: a newer scheme can arrive before this app knows it.
   const algo: string = verifier.algo ?? SCHEME;

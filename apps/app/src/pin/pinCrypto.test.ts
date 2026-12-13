@@ -4,6 +4,7 @@ import type { PinVerifier } from '@tamal/api-client';
 import { fromBase64 } from '../lib/bytes';
 import { newPinSession } from './pinSession';
 import {
+  assertCheckable,
   checkPin,
   proveSession,
   sessionMessage,
@@ -117,6 +118,12 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
       vi.restoreAllMocks();
     }
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('says up front that a verifier cannot be checked', () => {
+    const otherScheme = { ...first.verifier, algo: 'scrypt' } as unknown as PinVerifier;
+    expect(() => assertCheckable(otherScheme)).toThrow(UnsupportedVerifierError);
+    expect(() => assertCheckable(first.verifier)).not.toThrow();
   });
 
   it('refuses a verifier it cannot check instead of freezing on it', async () => {
