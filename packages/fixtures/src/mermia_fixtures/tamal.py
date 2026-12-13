@@ -584,7 +584,13 @@ class CashMovement:
 
 CASH_MOVEMENTS = (
     CashMovement(
-        "1", "cash_out", 350000, "supplies", "Hielo (se capturó un cero de más)", at(12, 30)
+        "1",
+        "cash_out",
+        350000,
+        "supplies",
+        "Hielo (se capturó un cero de más)",
+        at(12, 30),
+        expense_category="insumos",
     ),
     CashMovement(
         "2",

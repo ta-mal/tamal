@@ -170,14 +170,17 @@ def test_a_cash_out_is_an_expense_with_its_category_and_the_business_day_of_that
     assert (e[1], e[2], e[3], e[4], e[5], e[6]) == (
         w.loc, w.cat("Gas"), 25000, dt.date(2026, 12, 10), "cash", "Tanque"
     )  # fmt: skip
-    assert e[7] == w.mine.user  # the staff member's account
+    # a drawer expense always holds the staff id the movement carries, even when that person has an account
+    assert e[7] == staff
     assert w.expense_of(night)[4] == dt.date(2026, 12, 9)  # type: ignore[index]
     assert w.audits(e[0]) == ["expense.from_cash_out"]
-    # the owner reads it, through the API, with the movement's id
+    # the owner reads it, through the API, with the movement's id; one written by the API holds the account
     r = w.api.get(f"{EXPS}/{e[0]}", headers=w.as_(w.mine))
     assert r.status_code == 200, r.text
     assert r.json()["cash_movement_id"] == str(day)
-    assert r.json()["created_by"] == str(w.mine.user)
+    assert r.json()["created_by"] == str(staff)
+    by_hand = make_expense(w).json()
+    assert by_hand["created_by"] == str(w.mine.user)
 
 
 def test_a_cash_out_without_or_with_a_bad_category_lands_in_sin_categoria_and_the_movement_stays(
@@ -261,6 +264,72 @@ def test_a_correction_that_overshoots_deletes_the_expense(w: World) -> None:
     assert w.expense_of(out) is None
 
 
+def test_a_correction_that_arrives_before_its_cash_out_is_counted_when_the_cash_out_comes(
+    w: World,
+) -> None:
+    out = uuid4()
+    w.cash("correction", 315000, corrects=out)  # the push may deliver it first
+    assert w.one("select count(*) from public.expense where tenant_id = %s", w.mine.tenant) == 0
+    w.admin.execute(
+        """insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code,
+             created_at_device, created_by, device_id, change_seq)
+           values (%s, %s, %s, %s, 'cash_out', 350000, 'otro', now(), %s, %s, 0)""",
+        (out, w.mine.tenant, w.loc, uuid4(), uuid4(), uuid4()),
+    )
+    assert w.expense_of(out)[3] == 35000  # type: ignore[index]
+
+
+def test_a_correction_that_arrives_before_its_own_parent_correction_is_counted_too(
+    w: World,
+) -> None:
+    out, first = uuid4(), uuid4()
+    w.admin.execute(
+        """insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code,
+             created_at_device, created_by, device_id, change_seq)
+           values (%s, %s, %s, %s, 'cash_out', 1000, 'otro', now(), %s, %s, 0)""",
+        (out, w.mine.tenant, w.loc, uuid4(), uuid4(), uuid4()),
+    )
+    w.cash("correction", 100, corrects=first)  # its parent is not here yet
+    assert w.expense_of(out)[3] == 1000  # type: ignore[index]
+    w.admin.execute(
+        """insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code,
+             corrects_id, created_at_device, created_by, device_id, change_seq)
+           values (%s, %s, %s, %s, 'correction', 300, 'otro', %s, now(), %s, %s, 0)""",
+        (first, w.mine.tenant, w.loc, uuid4(), out, uuid4(), uuid4()),
+    )
+    assert w.expense_of(out)[3] == 600  # type: ignore[index]  # 1000 - 300 - 100
+
+
+def test_correcting_to_zero_and_then_undoing_brings_the_expense_back_with_its_category(
+    w: World,
+) -> None:
+    out = w.cash("cash_out", 1000, category=w.cat("Gas"), note="Tanque")
+    w.cash("correction", 1000, corrects=out)
+    assert w.expense_of(out) is None
+    w.cash("correction", -400, corrects=out)  # 400 more left the drawer than the zeroing said
+    e = w.expense_of(out)
+    assert e is not None
+    assert (e[2], e[3], e[6], e[7] is not None) == (w.cat("Gas"), 400, "Tanque", True)
+    w.cash("correction", -600, corrects=out)  # all of it again
+    assert w.expense_of(out)[3] == 1000  # type: ignore[index]
+    assert w.audits(e[0]) == [
+        "expense.from_cash_out",
+        "expense.corrected",
+    ]  # made again, then corrected
+
+
+def test_a_chain_of_corrections_longer_than_the_limit_still_stores_every_movement(w: World) -> None:
+    out = w.cash("cash_out", 100000)
+    last = out
+    for _ in range(52):
+        last = w.cash("correction", 1, corrects=last)
+    assert (
+        w.one("select count(*) from public.pos_cash_movement where tenant_id = %s", w.mine.tenant)
+        == 53
+    )
+    assert w.expense_of(out) is not None
+
+
 def test_an_expense_from_the_drawer_changes_only_category_and_description(w: World) -> None:
     out = w.cash("cash_out", 1000, category=w.cat("Gas"))
     e = w.expense_of(out)
@@ -303,6 +372,8 @@ def test_the_nine_default_categories(w: World) -> None:
 
 def test_a_category_is_created_renamed_deactivated_and_deleted(w: World) -> None:
     h = w.as_(w.mine)
+    long = w.api.post(CATS, json={"name": "x" * 120}, headers=h)  # the contract's Name: up to 120
+    assert long.status_code == 201, long.text
     made = w.api.post(CATS, json={"name": "Publicidad", "kind": "fixed"}, headers=h)
     assert made.status_code == 201, made.text
     cat = made.json()
@@ -404,7 +475,7 @@ def test_the_checks_the_database_makes_are_422_and_write_nothing(w: World) -> No
                  {"receipt_file_id": str(uuid4())}):  # fmt: skip
         r = make_expense(w, **over)
         assert r.status_code == 422, (over, r.text)
-    assert w.api.post(CATS, json={"name": "x" * 100}, headers=w.as_(w.mine)).status_code == 422
+    assert w.api.post(CATS, json={"name": "   "}, headers=w.as_(w.mine)).status_code == 422
     assert w.one(n, w.mine.tenant) == 0
 
 

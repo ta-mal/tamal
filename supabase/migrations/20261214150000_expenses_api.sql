@@ -19,15 +19,24 @@
 -- The drawer (trigger on public.pos_cash_movement, ours; the POS push code is not touched):
 --   cash_out -> one expense (cash_movement_id = the movement): the movement's location, payment_method cash, business_date =
 --   app.menu_business_day of created_at_device (the cutoff-aware day it happened, as the sale depletion), description = the note,
---   category = expense_category_id if it is a category of the tenant (active or not), else "Sin categoría",
---   created_by = the staff member's account (staff.user_id), else the id the movement carries.
+--   category = expense_category_id if it is a category of the tenant (active or not), else "Sin categoría".
+--   created_by: a drawer expense ALWAYS holds the staff id the movement carries (its created_by); an expense written through the
+--   API holds the account's app_user id (docs/tamal/03-api-contract.md, Finance).
 --   withdrawal, cash_in: nothing.
 --   correction: its amount is the signed effect on the DRAWER (03-api-contract rule 14: expected cash = ... - cash out - withdrawals
---   + corrections), so a positive correction lowers the expense: amount - correction.amount. corrects_id is followed through
---   corrections to the cash_out. An amount <= 0 deletes the expense. Both write an audit row (system, channel pos).
---   Anything unexpected is a WARNING and the movement is stored anyway: the block never raises.
+--   + corrections), so a positive correction lowers the expense. The expense is RECOMPUTED, never nudged: its amount is the cash
+--   out's amount minus the sum of every correction in the chain that leads to it (a correction may correct a correction). The
+--   expense is made, changed or deleted to match (<= 0 deletes it; a later correction can bring it back, with the cash out's own
+--   category and note). Both orders of arrival work: a cash_out folds in the corrections already stored, and a correction that
+--   arrives first finds no cash_out yet and waits for it. A chain deeper than 50 is a WARNING. Both write an audit row (system,
+--   channel pos). Anything unexpected is a WARNING and the movement is stored anyway: the block never raises.
+--   Category names are up to 120 characters, as the contract's Name.
 
 -- ---------------------------------------------------------------------------------------------------------------------------
+alter table public.expense_category
+  drop constraint expense_category_name_check,
+  add constraint expense_category_name_check check (char_length(name) <= 120);
+
 -- Who may: an account session whose role holds the permission now.
 create function app.finance_actor(p_permission text, out tenant_id uuid, out all_locations boolean, out location_ids uuid[])
 language plpgsql stable security definer set search_path = ''
@@ -140,7 +149,7 @@ begin
     raise exception 'kind is fixed or variable' using errcode = '22023', detail = 'kind';
   end if;
   insert into public.expense_category (tenant_id, name, kind)
-  values (w.tenant_id, app.floor_name(kept, 'name', 80), kind_::app.expense_kind)
+  values (w.tenant_id, app.floor_name(kept, 'name', 120), kind_::app.expense_kind)
   returning expense_category.id into id;
   perform app.api_audit('expense_category.created', 'expense_category', id, null,
                         (select jsonb_build_object('name', x.name, 'kind', x.kind)
@@ -185,7 +194,7 @@ begin
   cur := jsonb_build_object('name', c.name, 'kind', c.kind, 'is_active', c.is_active);
   nw := cur;
   if p_changes ? 'name' then
-    nw := nw || jsonb_build_object('name', app.floor_name(p_changes, 'name', 80));
+    nw := nw || jsonb_build_object('name', app.floor_name(p_changes, 'name', 120));
   end if;
   if p_changes ? 'kind' then
     if p_changes ->> 'kind' is null or p_changes ->> 'kind' not in ('fixed', 'variable') then
@@ -427,59 +436,85 @@ end
 $$;
 
 -- ---------------------------------------------------------------------------------------------------------------------------
--- The drawer. AFTER INSERT on the movement; it never raises (a WARNING and the movement stays).
+-- The drawer. The expense of a cash out is a function of the cash out and every correction in its chain.
+create function app.sync_cash_out_expense(p_root public.pos_cash_movement) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  corrections bigint;
+  deepest boolean;
+  want bigint;
+  cat uuid;
+  e public.expense;
+  exp_id uuid;
+begin
+  with recursive chain (id, amount, depth) as (
+    select m.id, m.amount, 1 from public.pos_cash_movement m
+    where m.tenant_id = p_root.tenant_id and m.kind = 'correction' and m.corrects_id = p_root.id
+    union all
+    select m.id, m.amount, c.depth + 1 from public.pos_cash_movement m
+    join chain c on m.corrects_id = c.id
+    where m.tenant_id = p_root.tenant_id and m.kind = 'correction' and c.depth < 50)
+  select coalesce(sum(amount), 0), coalesce(bool_or(depth = 50), false) into corrections, deepest from chain;
+  if deepest then
+    raise warning 'cash movement %: a chain of corrections 50 deep or more; the rest is not counted', p_root.id;
+  end if;
+  want := p_root.amount - corrections;  -- a correction's sign is its effect on the drawer: up = less was spent
+  select * into e from public.expense x where x.tenant_id = p_root.tenant_id and x.cash_movement_id = p_root.id for update;
+  if want <= 0 then
+    if found then
+      delete from public.expense x where x.id = e.id;
+      insert into public.audit_log (tenant_id, actor_kind, channel, action, entity_type, entity_id, before, after)
+      values (p_root.tenant_id, 'system', 'pos', 'expense.deleted_by_correction', 'expense', e.id,
+              jsonb_build_object('amount', e.amount), jsonb_build_object('cash_movement_id', p_root.id, 'corrections', corrections));
+    end if;
+  elsif found then
+    if e.amount <> want then
+      update public.expense x set amount = want where x.id = e.id;
+      insert into public.audit_log (tenant_id, actor_kind, channel, action, entity_type, entity_id, before, after)
+      values (p_root.tenant_id, 'system', 'pos', 'expense.corrected', 'expense', e.id,
+              jsonb_build_object('amount', e.amount), jsonb_build_object('amount', want, 'corrections', corrections));
+    end if;
+  else
+    cat := (select c.id from public.expense_category c
+            where c.tenant_id = p_root.tenant_id and c.id = p_root.expense_category_id);
+    cat := coalesce(cat, app.expense_fallback_category(p_root.tenant_id));
+    insert into public.expense (tenant_id, location_id, category_id, amount, business_date, payment_method, description,
+                                cash_movement_id, created_by)
+    values (p_root.tenant_id, p_root.location_id, cat, want,
+            app.menu_business_day(p_root.tenant_id, p_root.location_id, p_root.created_at_device), 'cash', p_root.note,
+            p_root.id, p_root.created_by)
+    returning id into exp_id;
+    insert into public.audit_log (tenant_id, actor_kind, channel, action, entity_type, entity_id, after)
+    values (p_root.tenant_id, 'system', 'pos', 'expense.from_cash_out', 'expense', exp_id,
+            jsonb_build_object('cash_movement_id', p_root.id, 'category_id', cat, 'amount', want, 'corrections', corrections));
+  end if;
+end
+$$;
+
+-- AFTER INSERT on the movement; it never raises (a WARNING and the movement stays).
 create function app.pos_cash_movement_to_expense() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  cat uuid;
-  who uuid;
-  exp_id uuid;
   root public.pos_cash_movement;
-  e public.expense;
-  left_ bigint;
   hops int := 0;
 begin
   begin
     if new.kind = 'cash_out' then
-      cat := (select c.id from public.expense_category c
-              where c.tenant_id = new.tenant_id and c.id = new.expense_category_id);
-      cat := coalesce(cat, app.expense_fallback_category(new.tenant_id));
-      who := coalesce((select s.user_id from public.staff s where s.tenant_id = new.tenant_id and s.id = new.created_by),
-                      new.created_by);
-      insert into public.expense (tenant_id, location_id, category_id, amount, business_date, payment_method, description,
-                                  cash_movement_id, created_by)
-      values (new.tenant_id, new.location_id, cat, new.amount,
-              app.menu_business_day(new.tenant_id, new.location_id, new.created_at_device), 'cash', new.note, new.id, who)
-      returning id into exp_id;
-      insert into public.audit_log (tenant_id, actor_kind, channel, action, entity_type, entity_id, after)
-      values (new.tenant_id, 'system', 'pos', 'expense.from_cash_out', 'expense', exp_id,
-              jsonb_build_object('cash_movement_id', new.id, 'category_id', cat, 'amount', new.amount));
+      perform app.sync_cash_out_expense(new);
     elsif new.kind = 'correction' then
+      -- up to the cash out it corrects, through corrections. No movement there yet (it can arrive later) is not an error:
+      -- the cash out folds in the corrections already stored when it comes.
       select * into root from public.pos_cash_movement m where m.tenant_id = new.tenant_id and m.id = new.corrects_id;
       while found and root.kind = 'correction' and hops < 50 loop
         hops := hops + 1;
         select * into root from public.pos_cash_movement m where m.tenant_id = new.tenant_id and m.id = root.corrects_id;
       end loop;
       if found and root.kind = 'cash_out' then
-        select * into e from public.expense x where x.tenant_id = new.tenant_id and x.cash_movement_id = root.id for update;
-        if found then
-          left_ := e.amount - new.amount;  -- the correction's sign is its effect on the drawer: up = less was spent
-          if left_ <= 0 then
-            delete from public.expense x where x.id = e.id;
-            insert into public.audit_log (tenant_id, actor_kind, channel, action, entity_type, entity_id, before, after)
-            values (new.tenant_id, 'system', 'pos', 'expense.deleted_by_correction', 'expense', e.id,
-                    jsonb_build_object('amount', e.amount), jsonb_build_object('correction_id', new.id));
-          else
-            update public.expense x set amount = left_ where x.id = e.id;
-            insert into public.audit_log (tenant_id, actor_kind, channel, action, entity_type, entity_id, before, after)
-            values (new.tenant_id, 'system', 'pos', 'expense.corrected', 'expense', e.id,
-                    jsonb_build_object('amount', e.amount),
-                    jsonb_build_object('amount', left_, 'correction_id', new.id));
-          end if;
-        else
-          raise warning 'cash movement %: no expense for the cash out it corrects', new.id;
-        end if;
+        perform app.sync_cash_out_expense(root);
+      elsif found and root.kind = 'correction' then
+        raise warning 'cash movement %: a chain of corrections 50 deep or more', new.id;
       end if;
     end if;
   exception when others then
@@ -495,7 +530,8 @@ create trigger cash_movement_to_expense after insert on public.pos_cash_movement
 -- ---------------------------------------------------------------------------------------------------------------------------
 revoke all on function
   app.finance_actor(text), app.finance_lock(uuid), app.seed_expense_categories(uuid), app.expense_fallback_category(uuid),
-  app.expense_check(uuid, jsonb, text[]), app.pos_cash_movement_to_expense()
+  app.expense_check(uuid, jsonb, text[]), app.sync_cash_out_expense(public.pos_cash_movement),
+  app.pos_cash_movement_to_expense()
   from public, anon, authenticated, service_role;
 revoke all on function
   app.read_expense_categories(uuid, uuid, boolean, int), app.read_expenses(uuid, uuid, int),

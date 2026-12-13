@@ -44,6 +44,19 @@ select is((select amount from public.expense where cash_movement_id = current_se
           'a correction that raises the drawer lowers the expense');
 select pg_temp.mov('correction', 700, null, current_setting('t.m1')::uuid);
 select is((select count(*) from public.expense where cash_movement_id = current_setting('t.m1')::uuid), 0::bigint, 'one that zeroes it deletes it');
+-- a correction that arrives before its cash out is counted when the cash out comes
+select set_config('t.m3', gen_random_uuid()::text, false);
+select pg_temp.mov('correction', 315000, null, current_setting('t.m3')::uuid);
+insert into public.pos_cash_movement (id, tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, device_id, change_seq)
+values (current_setting('t.m3')::uuid, :TA, :LOC, gen_random_uuid(), 'cash_out', 350000, 'otro', now(), gen_random_uuid(), gen_random_uuid(), 0);
+select is((select amount from public.expense where cash_movement_id = current_setting('t.m3')::uuid), 35000::bigint,
+          'a correction that came first is folded in when its cash out arrives');
+-- zero, then undo: the expense comes back
+select set_config('t.m4', pg_temp.mov('cash_out', 1000, null)::text, false);
+select pg_temp.mov('correction', 1000, null, current_setting('t.m4')::uuid);
+select is((select count(*) from public.expense where cash_movement_id = current_setting('t.m4')::uuid), 0::bigint, 'zeroed');
+select pg_temp.mov('correction', -400, null, current_setting('t.m4')::uuid);
+select is((select amount from public.expense where cash_movement_id = current_setting('t.m4')::uuid), 400::bigint, 'and a later correction brings it back');
 select ok(not has_function_privilege('authenticated', 'app.pos_cash_movement_to_expense()', 'execute')
           and not has_function_privilege('authenticated', 'app.seed_expense_categories(uuid)', 'execute')
           and not has_function_privilege('service_role', 'app.seed_expense_categories(uuid)', 'execute'),
