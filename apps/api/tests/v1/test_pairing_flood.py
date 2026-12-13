@@ -56,6 +56,7 @@ def _paired() -> dict[str, Any]:
         "folio_prefix": "A",
         "paired_at": NOW,
         "paired_by": uuid4(),
+        "pairing_code_id": uuid4(),
     }
 
 
