@@ -636,6 +636,14 @@ select lives_ok($$insert into public.pos_cash_movement (tenant_id, location_id, 
   values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'withdrawal', 100000, 'bank', now(), gen_random_uuid(), gen_random_uuid(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', gen_random_uuid())$$, 'a cash movement carries the proof of who allowed it');
 select throws_ok($$insert into public.pos_cash_movement (tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, authorization_proof, device_id)
   values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'withdrawal', 100000, 'bank', now(), gen_random_uuid(), ' ', gen_random_uuid())$$, '23514', null, 'and never a blank one');
+-- #655: one spelling per proof, as the contract's `Proof` (v0.30.1): the 43rd letter's 2 spare bits are zero
+select is(pg_temp.line('{"void_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAw="}'), 'OK', 'a proof as an encoder spells it');
+select is(pg_temp.line('{"void_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="}'), 'ERR 23514', 'the same 32 bytes spelled another way are refused on a void');
+select is(pg_temp.pay('{"reversal_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="}'), 'ERR 23514', 'on a reversal');
+select throws_ok($$insert into public.pos_order_event (tenant_id, location_id, order_id, kind, at, by, authorized_by, authorization_proof, device_id)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '0de70000-0000-7000-8000-000000000001', 'cancelled', now(), gen_random_uuid(), gen_random_uuid(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/=', gen_random_uuid())$$, '23514', null, 'on an event');
+select throws_ok($$insert into public.pos_cash_movement (tenant_id, location_id, shift_id, kind, amount, reason_code, created_at_device, created_by, authorized_by, authorization_proof, device_id)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '5a1f7000-0000-7000-8000-000000000001', 'withdrawal', 100000, 'bank', now(), gen_random_uuid(), gen_random_uuid(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAx=', gen_random_uuid())$$, '23514', null, 'on a cash movement');
 
 -- PIN sessions: documents a device pushes, kept as they came
 select lives_ok($$insert into public.pos_pin_session (id, tenant_id, location_id, staff_id, device_id, started_at, proof)
@@ -649,6 +657,8 @@ select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, s
   '23514', 'new row for relation "pos_pin_session" violates check constraint "pos_pin_session_flags_known"', 'it takes only the contract''s flags');
 select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
   values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAA')$$, '23514', null, 'its proof has the form of a proof');
+select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
+  values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', 'de71ce00-0000-7000-8000-0000000000a1', now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9=')$$, '23514', null, 'in its one spelling (#655)');
 select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)
   values ('aaaaaaaa-0000-7000-8000-000000000001', 'a1a1a1a1-0000-7000-8000-000000000001', '57aff000-0000-7000-8000-000000000001', gen_random_uuid(), now(), 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')$$, '23503', null, 'it is of a device that was paired');
 select throws_ok($$insert into public.pos_pin_session (tenant_id, location_id, staff_id, device_id, started_at, proof)

@@ -6,20 +6,31 @@ Order A is merged into order B. `merge_push` says B's copies of A's lines are ba
 of its own so that it knows whether A was stored; when it was not, B is stored with
 `price_changed`, in the document and in the answer. The store is a fake: `write_all` records
 what it is given and refuses the orders a test names.
+
+#655: when the database refuses B, A's merge void is no move (B's copy was never stored), so
+the writes are undone and A is merged again with B refused (`test_a_target_refused_...`).
 """
 
 import datetime as dt
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 from uuid import UUID
 
+import psycopg
 import pytest
-from pos_documents import T0, line, order, uid
+from pos_documents import T0, at, event, line, order, uid, void
 from pydantic import BaseModel
 
 from mermia_api.pos import menu_prices, push_apply, push_store
 from tamal_contracts import pos as p
-from tamal_contracts.sync import PushEntity, PushOutcome, PushRequest, PushResult
+from tamal_contracts.sync import (
+    PushEntity,
+    PushOutcome,
+    PushRejection,
+    PushRequest,
+    PushResult,
+)
 from tamal_pos_core import UNCHECKED, PushMerge
 
 DEVICE = UUID(int=20)
@@ -55,6 +66,24 @@ class FakeStore:
         return [[doc.id for doc in call if isinstance(doc, p.Order)] for call in self.calls]
 
 
+class FakeConn:
+    """The push's connection, as far as its savepoints go: one rolled back drops the store's
+    calls made inside it, as the database drops their writes."""
+
+    def __init__(self, store: FakeStore) -> None:
+        self.store = store
+        self.rollbacks = 0
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        mark = len(self.store.calls)
+        try:
+            yield
+        except psycopg.Rollback:
+            del self.store.calls[mark:]
+            self.rollbacks += 1
+
+
 def _run(
     monkeypatch: pytest.MonkeyPatch,
     store: FakeStore,
@@ -72,16 +101,24 @@ def _run(
         cash_movements=[],
         backed_by=backed_by,
     )
+    monkeypatch.setattr(push_apply, "merge_push", lambda *args, **kwargs: merged)
+    return _push(monkeypatch, store, [b, a])
+
+
+def _push(
+    monkeypatch: pytest.MonkeyPatch, store: FakeStore, orders: list[p.Order]
+) -> list[PushResult]:
+    """Push `orders` with nothing stored before, through a fake store and connection."""
     request = PushRequest(
         device_id=DEVICE,
-        location_id=a.location_id,
+        location_id=orders[0].location_id,
         sent_at=T0 + dt.timedelta(minutes=5),
-        orders=[b.model_dump(mode="json"), a.model_dump(mode="json")],
+        orders=[doc.model_dump(mode="json") for doc in orders],
     )
     device = push_store.PushDevice(
         device_id=DEVICE,
         tenant_id=UUID(int=7),
-        location_id=a.location_id,
+        location_id=orders[0].location_id,
         timezone="America/Mexico_City",
         business_day_cutoff=dt.time(4, 0),
         verifier_key_salt=b"",
@@ -99,12 +136,11 @@ def _run(
         lambda *args, **kwargs: push_store.Known(frozenset(), {}, {}, []),
     )
     monkeypatch.setattr(menu_prices, "load", nothing)
-    monkeypatch.setattr(push_apply, "merge_push", lambda *args, **kwargs: merged)
     monkeypatch.setattr(push_store, "write_all", store.write_all)
     monkeypatch.setattr(push_store, "flag_folio_twins", lambda *args, **kwargs: set())
     early = push_apply._EarlyKeys(device, {}, {})
     return push_apply._merge_and_write(
-        None,  # type: ignore[arg-type]  # every use of the connection is faked above
+        FakeConn(store),  # type: ignore[arg-type]  # every other use is faked above
         device,
         request,
         T0 + dt.timedelta(minutes=5),
@@ -145,3 +181,45 @@ def test_with_nothing_merged_the_orders_go_in_one_call_unheld(
     answer = _run(monkeypatch, store, {})
     assert store.ids() == [[B_ID, A_ID]]
     assert all(PRICE not in r.flags for r in answer), answer
+
+
+MERGE_T = 3600
+
+
+def _table_merge() -> list[p.Order]:
+    """B with its copy of A's sent taco, then A merged into B at MERGE_T, its void marked
+    prepared (the real merge, not a fake one)."""
+    sent = {"sent_at": at(5)}
+    gone = void(MERGE_T, was_prepared=True)
+    taco = line(1, t=5).model_copy(update={**sent, "void": gone})
+    out, in_ = event(1, "merged_out", t=MERGE_T), event(2, "merged_in", t=MERGE_T)
+    a = order([taco], id=A_ID, events=[out], merged_into_order_id=B_ID)
+    copy = line(10, t=MERGE_T).model_copy(update={"sent_at": at(5)})
+    return [order([copy], id=B_ID, folio="A-0002", events=[in_]), a]
+
+
+def _a_as_written(store: FakeStore) -> list[bool]:
+    (a,) = [doc for call in store.calls for doc in call if getattr(doc, "id", None) == A_ID]
+    assert isinstance(a, p.Order)
+    return [x.void.was_prepared for x in a.lines if x.void is not None]
+
+
+def test_a_target_refused_when_written_moves_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#655: B passes every check before writing; then the database refuses it, or it grows
+    past the document limit. Its copy was never stored, so the taco is on no order: A's void is
+    stored as sent (waste), and B is answered `rejected`."""
+    store = FakeStore()
+    _push(monkeypatch, store, _table_merge())
+    assert _a_as_written(store) == [False]  # stored together: the dish moved
+
+    store = FakeStore(refuse=frozenset({B_ID}))
+    b, a = _push(monkeypatch, store, _table_merge())
+    assert _a_as_written(store) == [True]
+    assert b.outcome is PushOutcome.rejected and a.outcome is PushOutcome.applied, (b, a)
+
+    store = FakeStore()
+    monkeypatch.setattr(push_apply, "_too_big", lambda doc: getattr(doc, "id", None) == B_ID)
+    b, a = _push(monkeypatch, store, _table_merge())
+    assert _a_as_written(store) == [True]
+    assert b.code is PushRejection.out_of_range, b
+    assert b.outcome is PushOutcome.rejected and a.outcome is PushOutcome.applied, (b, a)
