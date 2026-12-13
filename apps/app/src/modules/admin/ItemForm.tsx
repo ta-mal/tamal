@@ -9,6 +9,7 @@ import {
   type ItemErrors,
   type ItemForm as Form,
   MAX_NAME,
+  mergeFresh,
   updateBody,
   validateItem,
 } from './menuForm';
@@ -58,7 +59,14 @@ export function ItemForm({ api, item, categories, onDone, onCancel, onCategory }
     name.current?.focus();
   }, []);
 
+  // One key per attempt at a create, kept while it is retried with the same data, so an answer
+  // lost on the way cannot make two dishes; any edit of the form makes a new attempt.
+  const keys = useRef<{ item?: string; category?: string; copy?: string }>({});
+  const keyOf = (kind: 'item' | 'category' | 'copy'): string =>
+    (keys.current[kind] ??= crypto.randomUUID());
+
   function set(change: Partial<Form>) {
+    keys.current = {};
     setForm((f) => ({ ...f, ...change }));
     setErrors({});
     setProblem(null);
@@ -81,6 +89,7 @@ export function ItemForm({ api, item, categories, onDone, onCancel, onCategory }
       if (creatingCategory) {
         const made = await api.call('createMenuCategory', {
           body: { name: newCategory.trim() },
+          idempotencyKey: keyOf('category'),
         });
         onCategory(made);
         categoryId = made.id;
@@ -89,7 +98,10 @@ export function ItemForm({ api, item, categories, onDone, onCancel, onCategory }
       }
       const ready = { ...form, categoryId };
       if (current === null) {
-        const made = await api.call('createMenuItem', { body: createBody(ready) });
+        const made = await api.call('createMenuItem', {
+          body: createBody(ready),
+          idempotencyKey: keyOf('item'),
+        });
         onDone(S.menu.created(made.name));
         return;
       }
@@ -106,7 +118,7 @@ export function ItemForm({ api, item, categories, onDone, onCancel, onCategory }
         try {
           const fresh = await api.call('getMenuItem', { path: { id: current.id } });
           setCurrent(fresh);
-          setForm(start(fresh));
+          setForm((typed) => mergeFresh(current, fresh, typed));
           setProblem(S.menu.changedMeanwhile);
         } catch {
           // The first message stands.
@@ -122,7 +134,10 @@ export function ItemForm({ api, item, categories, onDone, onCancel, onCategory }
     setBusy(true);
     setProblem(null);
     try {
-      const copy = await api.call('createMenuItem', { body: duplicateBody(current) });
+      const copy = await api.call('createMenuItem', {
+        body: duplicateBody(current),
+        idempotencyKey: keyOf('copy'),
+      });
       onDone(S.menu.duplicated(copy.name), copy);
     } catch (error) {
       setProblem(words(error, S.menu.saveError));
@@ -236,6 +251,7 @@ export function ItemForm({ api, item, categories, onDone, onCancel, onCategory }
             autoComplete="off"
             aria-invalid={errors.newCategory === true}
             onChange={(e) => {
+              keys.current = {};
               setNewCategory(e.target.value);
               setErrors({});
             }}

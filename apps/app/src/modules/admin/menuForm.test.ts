@@ -5,6 +5,7 @@ import {
   duplicateBody,
   formatCents,
   type ItemForm,
+  mergeFresh,
   pesosToCents,
   updateBody,
   validateItem,
@@ -117,6 +118,27 @@ describe('updateBody', () => {
   });
   it('is null when nothing changed', () => {
     expect(updateBody(ITEM, { name: 'Taco de bistec', categoryId: CAT, price: '28' })).toBeNull();
+  });
+});
+
+describe('mergeFresh', () => {
+  const fresh: MenuItem = { ...ITEM, name: 'Taco de res', price: centavos(3200), version: 5 };
+  it('keeps what the person typed and takes the new value of what they did not touch', () => {
+    const typed: ItemForm = { name: 'Taco de bistec', categoryId: OTHER, price: '28.00' };
+    // Name and price untouched: the other person's values. Category typed: kept.
+    expect(mergeFresh(ITEM, fresh, typed)).toEqual({
+      name: 'Taco de res',
+      categoryId: OTHER,
+      price: '32.00',
+    });
+  });
+  it('keeps every field the person changed', () => {
+    const typed: ItemForm = { name: 'Taco grande', categoryId: CAT, price: '40' };
+    expect(mergeFresh(ITEM, fresh, typed)).toEqual({
+      name: 'Taco grande',
+      categoryId: CAT,
+      price: '40',
+    });
   });
 });
 

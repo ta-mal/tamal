@@ -50,6 +50,69 @@ test.describe('the menu editor', () => {
     await expect(row(page, name)).toContainText('$85.50');
   });
 
+  test('a create tried again after a failure carries the same idempotency key', async ({
+    page,
+  }) => {
+    await openMenu(page);
+    const keys: (string | undefined)[] = [];
+    await page.route('**/v1/menu/items', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      keys.push(route.request().headers()['idempotency-key']);
+      if (keys.length === 1) {
+        return route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'internal', message: 'x', message_es: 'Algo falló.' },
+          }),
+        });
+      }
+      return route.continue();
+    });
+    const name = unique('Pozole');
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill(name);
+    await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel('Precio con IVA').fill('120');
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  test('a dish changed by someone else keeps what was typed and saves on the next try', async ({
+    page,
+  }) => {
+    await openMenu(page);
+    const name = unique('Enchilada');
+    await create(page, name, '70');
+    await row(page, name).click();
+    const bodies: unknown[] = [];
+    await page.route('**/v1/menu/items/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      bodies.push(route.request().postDataJSON());
+      if (bodies.length > 1) return route.continue();
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'version_conflict', message: 'x', message_es: 'Cambió.' },
+        }),
+      });
+    });
+    await page.getByLabel('Precio con IVA').fill('75');
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByRole('alert')).toContainText('Lo que escribiste se conservó');
+    await expect(page.getByLabel('Precio con IVA')).toHaveValue('75');
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toMatchObject({ price: 7500 });
+  });
+
   test('says what is missing before it asks the server', async ({ page }) => {
     await openMenu(page);
     await page.getByRole('button', { name: /Nuevo platillo/ }).click();

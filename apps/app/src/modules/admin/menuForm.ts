@@ -73,6 +73,25 @@ export function createBody(form: ItemForm): MenuItemCreate {
   };
 }
 
+/** The form as it starts for an item: what a person sees before typing. */
+export function formOf(item: MenuItem): ItemForm {
+  return { name: item.name, categoryId: item.category_id, price: centsToPesos(item.price) };
+}
+
+/**
+ * Someone else saved the item first: the form keeps what this person changed and takes the new
+ * value of every field they did not touch, so saving again never writes the old value back.
+ */
+export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): ItemForm {
+  const was = formOf(read);
+  const now = formOf(fresh);
+  return {
+    name: typed.name === was.name ? now.name : typed.name,
+    categoryId: typed.categoryId === was.categoryId ? now.categoryId : typed.categoryId,
+    price: typed.price === was.price ? now.price : typed.price,
+  };
+}
+
 /** What changed, with the version the item was read at; null when nothing did. */
 export function updateBody(item: MenuItem, form: ItemForm): MenuItemUpdate | null {
   const name = form.name.trim();

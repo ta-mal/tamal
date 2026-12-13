@@ -386,7 +386,6 @@ export const S = {
     categoryError: 'Elige una categoría.',
     newCategory: 'Nueva categoría',
     newCategoryName: 'Nombre de la categoría nueva',
-    useCategory: 'Usar una que ya existe',
     price: 'Precio con IVA',
     priceHint: 'En pesos, por ejemplo 85 u 85.50.',
     priceError: 'Escribe un precio en pesos, con hasta dos decimales.',
@@ -405,8 +404,7 @@ export const S = {
     archived: (name: string) => `“${name}” se archivó.`,
     saveError: 'No se pudo guardar. Intenta de nuevo.',
     changedMeanwhile:
-      'Este platillo cambió desde que lo viste. Ya se cargó de nuevo: revisa y guarda otra vez.',
-    busy: 'Guardando…',
+      'Este platillo cambió desde que lo viste. Lo que escribiste se conservó y lo demás ya está al día: revisa y guarda otra vez.',
   },
   modules: MODULES_ES,
   shell: {
