@@ -132,6 +132,21 @@ class Pins:
 def owner(pins: Pins) -> Iterator[dict[str, str]]:
     """An owner of the rig's restaurant with an account (its bearer header), removed after with
     the audit rows it or the rig tablet wrote."""
+    with account(pins, "owner") as bearer:
+        yield bearer
+
+
+@contextmanager
+def manager_account(pins: Pins) -> Iterator[dict[str, str]]:
+    """A manager of the rig's restaurant who signs in with their own account (#643)."""
+    with account(pins, "manager") as bearer:
+        yield bearer
+
+
+@contextmanager
+def account(pins: Pins, role: str) -> Iterator[dict[str, str]]:
+    """A person of the rig's restaurant with an account, this role and every location, removed
+    after with the audit rows it or the rig tablet wrote."""
     user, sub = uuid4(), uuid4()
     conn = pins.rig.conn
     conn.execute(
@@ -139,8 +154,8 @@ def owner(pins: Pins) -> Iterator[dict[str, str]]:
     )
     conn.execute(
         """insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)
-           values (%s, %s, 'owner', null, true)""",
-        (pins.rig.tenant, user),
+           values (%s, %s, %s, null, true)""",
+        (pins.rig.tenant, user, role),
     )
     conn.commit()
     try:

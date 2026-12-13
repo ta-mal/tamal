@@ -2,7 +2,8 @@
 -- (spec 7.2, 10.4). Fixtures are inserted with foreign keys switched off (replica mode) so one
 -- generic generator can fill all 65 tables; the integrity of the keys is proven in 40_integrity.
 -- TM-121: a table whose comment names a permission (perm=...) is also checked per app_role.
--- TM-265: and per kind of session: a PIN session never holds the six permissions that need an account.
+-- TM-265: and per kind of session: a PIN session never holds the seven permissions that need an
+-- account (#643: costing.read is the seventh).
 -- TM-265 (security review): main's tables name a permission too, so a cashier, a waiter or a
 -- kitchen login reads no costs, sales, purchases, pending changes or audit log; an LP table follows its parent.
 begin;
@@ -179,7 +180,7 @@ insert into app_role values (null, null),
   ('OWNER', 'account'), ('service_role', 'account');
 -- the permissions a PIN session never holds, among the ones the policies name (written out, not read from the function)
 create temp table needs_account (perm text primary key);
-insert into needs_account values ('devices.manage'), ('finance.read');
+insert into needs_account values ('devices.manage'), ('finance.read'), ('costing.read');
 -- who holds the permissions the policies name, written out here on purpose (not read from app.role_permissions)
 create temp table perm_role (perm text, app_role text, primary key (perm, app_role));
 insert into perm_role values
@@ -255,14 +256,17 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
           'prep_station,staff,staff_location,tenant',
           'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor and staff (the POS reads them), expense categories (a cash out picks one), and import_issue, which follows its batch; '
           'a modifier''s ingredient effects are costing data (TM-555)');
--- Pairs of app_role and session that hold a permission: 9 for reports, costing, purchasing and
--- alerts (4 roles by account, 3 by PIN, 2 with a session that does not say), 10 for inventory.read
--- (kitchen as well), 3 for devices.manage (by account only). Readable claim shapes: 3 for a class
--- L or LP table (A all, A centro, B all), 6 for class T (every shape with a valid tenant), 2 for F.
---   L/LP reports, costing, alerts: 15 + 1 + 5 + 1 tables, 9 pairs, 3 shapes   = 594
+-- Pairs of app_role and session that hold a permission: 9 for reports, purchasing and alerts
+-- (4 roles by account, 3 by PIN, 2 with a session that does not say), 4 for costing (by account
+-- only, #643), 10 for inventory.read (kitchen as well), 3 for devices.manage (by account only).
+-- Readable claim shapes: 3 for a class L or LP table (A all, A centro, B all), 6 for class T
+-- (every shape with a valid tenant), 2 for F.
+--   L/LP reports, alerts: 15 + 1 + 1 tables, 9 pairs, 3 shapes               = 459
+--   L costing: 5 tables, 4 pairs, 3 shapes                                   =  60
 --     (TM-562: stock_movement, waste_entry_cost and production_batch_cost are L costing tables)
 --   L devices.manage: 1 table, 3 pairs, 3 shapes                             =   9
---   T purchasing, costing: 4 + 4 tables, 9 pairs, 6 shapes                   = 432
+--   T purchasing: 4 tables, 9 pairs, 6 shapes                                = 216
+--   T costing: 4 tables, 4 pairs, 6 shapes                                   =  96
 --     (TM-555: modifier_option_effect is the fourth costing table)
 --   T inventory.read: 2 tables, 10 pairs, 6 shapes                           = 120
 --   F reports.read: 2 tables, 9 pairs, 2 shapes                              =  36
@@ -272,9 +276,9 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 --     (TM-562: stock_movement left for costing.read)
 --   L inventory.write: 1 table, 7 pairs, 3 shapes                            =  21
 --   L finance.read: 3 tables, 2 pairs, 3 shapes                              =  18
-select is((select count(*) from result where perm is not null and expected <> '0'), 1440::bigint,
+select is((select count(*) from result where perm is not null and expected <> '0'), 1245::bigint,
           'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), 1440::bigint,
+select is((select count(*) from result where perm is not null and actual <> '0'), 1245::bigint,
           'and in no other combination of claims, role and session');
 select is((select count(*) from result r join cls c on c.tbl = r.tbl
            where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')
