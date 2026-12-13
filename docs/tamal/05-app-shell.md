@@ -44,7 +44,8 @@ rest needs it. A person with no POS place (the kitchen) reads "Tus secciones apa
 tablet se conecte con Tamal." until then.
 
 The manager's side opens on Dispositivos (pairing a tablet, what it is for). Dispositivos and
-Ajustes open `main`'s existing screens; every other place shows what it will have. An account
+Ajustes open `main`'s existing screens, and "Menú" opens the floor (Salón y mesas) and the
+stations (Estaciones, #159); every other place shows what it will have. An account
 that may not pair tablets (no `devices.manage`) gets its own places instead of main's old "Tu
 cuenta no puede vincular tablets" notice. A QR on screen stays alive while the manager looks at
 another place, except Ajustes, which ends it as before.

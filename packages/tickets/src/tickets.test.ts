@@ -1,5 +1,11 @@
 import path from 'node:path';
-import { type Centavos, centavos, type Order } from '@tamal/api-client';
+import {
+  type Centavos,
+  centavos,
+  type Order,
+  type OrderLine,
+  type ShiftReport,
+} from '@tamal/api-client';
 import {
   cellsPerLine,
   composeTicket,
@@ -405,6 +411,300 @@ describe('shiftReportTicket', () => {
     });
     expect(text(open)).toContain(paper.shift.partial);
     expect(text(open)).not.toContain(paper.shift.counted);
+  });
+});
+
+describe('what the contract says a ticket prints (#673)', () => {
+  const at = (time: string): string => `2026-12-01T${time}:00-06:00`;
+  const text = (ticket: Ticket) =>
+    ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
+  const firstLine = (ticket: Ticket) =>
+    (
+      ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).find(
+        (line) => line.trim() !== '',
+      ) ?? ''
+    ).trim();
+  const report = (extra: Partial<ShiftReport>): ShiftReport => ({
+    ...SAMPLE_SHIFT_REPORT,
+    ...extra,
+  });
+  const print = (input: Partial<ShiftReport>, context = SAMPLE_CONTEXT) =>
+    text(shiftReportTicket({ report: report(input), printedAt: at('17:20'), context }));
+
+  describe('the first line of a bill and a receipt', () => {
+    const withReceipt = (receipt: NonNullable<typeof SAMPLE_CONTEXT.location.receipt>) => ({
+      ...SAMPLE_CONTEXT,
+      location: { ...SAMPLE_CONTEXT.location, receipt },
+    });
+
+    it('is the trade name, not the name of the business', () => {
+      const context = withReceipt({ trade_name: 'Los Güeros del Centro' });
+      for (const make of [billTicket, receiptTicket]) {
+        const order = make === billTicket ? SAMPLE_OPEN_ORDER : SAMPLE_PAID_ORDER;
+        expect(firstLine(make({ order, printedAt: at('14:10'), context }))).toBe(
+          'Los Güeros del Centro',
+        );
+      }
+    });
+
+    it('is the name of the location when there is no trade name', () => {
+      for (const receipt of [{ rfc: 'TEG200101AAA' }, { trade_name: '  ' }]) {
+        const ticket = billTicket({
+          order: SAMPLE_OPEN_ORDER,
+          printedAt: at('14:10'),
+          context: withReceipt(receipt),
+        });
+        expect(firstLine(ticket)).toBe('Centro');
+      }
+      const none = billTicket({
+        order: SAMPLE_OPEN_ORDER,
+        printedAt: at('14:10'),
+        context: {
+          ...SAMPLE_CONTEXT,
+          location: { name: 'Centro', timezone: 'America/Mexico_City' },
+        },
+      });
+      expect(firstLine(none)).toBe('Centro');
+    });
+  });
+
+  describe('the dish on a kitchen ticket', () => {
+    const [first] = SAMPLE_OPEN_ORDER.lines ?? [];
+    if (!first) throw new Error('no sample line');
+    const cook = (line: OrderLine, shortNames?: Record<string, string>) =>
+      text(
+        kitchenTicket({
+          order: SAMPLE_OPEN_ORDER,
+          station: SAMPLE_KITCHEN,
+          lines: [line],
+          sentAt: at('13:40'),
+          context: SAMPLE_CONTEXT,
+          ...(shortNames === undefined ? {} : { shortNames }),
+        }),
+      );
+
+    it("is the line's short name when it has one", () => {
+      const out = cook({ ...first, short_name: 'PASTOR' });
+      expect(out).toContain('3 x PASTOR');
+      expect(out).not.toContain(first.name);
+    });
+
+    it('is the name when the short name is empty', () => {
+      expect(cook({ ...first, short_name: '  ' })).toContain(`3 x ${first.name}`);
+      expect(cook({ ...first, short_name: null })).toContain(`3 x ${first.name}`);
+    });
+
+    it("lets the line's own short name win over the menu's map", () => {
+      expect(cook({ ...first, short_name: 'PASTOR' }, { [first.menu_item_id]: 'OTRO' })).toContain(
+        '3 x PASTOR',
+      );
+    });
+  });
+
+  describe('the shift report', () => {
+    it('prints what ties net sales to the money by method', () => {
+      const out = print({
+        paid_not_in_sales: centavos(12000),
+        sales_paid_elsewhere: centavos(8050),
+      });
+      expect(out).toMatch(/Cobros de ventas de otros cortes +\$120\.00/);
+      expect(out).toMatch(/Ventas cobradas en otro turno +\$80\.50/);
+    });
+
+    it('prints neither line when the report has none or they are zero', () => {
+      for (const extra of [
+        {},
+        { paid_not_in_sales: centavos(0), sales_paid_elsewhere: centavos(0) },
+      ]) {
+        const out = print(extra);
+        expect(out).not.toContain('Cobros de ventas de otros cortes');
+        expect(out).not.toContain('Ventas cobradas en otro turno');
+      }
+    });
+
+    it('lists what changed after the close, whose money a late payment is in, and the rows left out', () => {
+      const out = print({
+        after_close: [
+          {
+            kind: 'paid',
+            at: at('17:30'),
+            folio: 'B-0050',
+            order_id: 'o1',
+            amount: centavos(25000),
+            drawer_shift_id: SAMPLE_SHIFT_REPORT.shift.id,
+          },
+          {
+            kind: 'paid',
+            at: at('17:35'),
+            folio: 'B-0051',
+            order_id: 'o2',
+            amount: centavos(10000),
+            drawer_shift_id: 'another-shift',
+          },
+          {
+            kind: 'paid',
+            at: at('17:36'),
+            folio: 'B-0052',
+            order_id: 'o3',
+            amount: centavos(5000),
+            drawer_shift_id: null,
+          },
+          {
+            kind: 'refunded',
+            at: at('17:40'),
+            folio: 'B-0042',
+            order_id: 'o4',
+            amount: centavos(7000),
+          },
+          { kind: 'reopened', at: at('17:45'), folio: 'B-0043', order_id: 'o5' },
+        ],
+        after_close_omitted: 3,
+      });
+      expect(out).toContain('DESPUÉS DEL CIERRE');
+      expect(out).toMatch(/17:30 Pago B-0050 +\$250\.00/);
+      expect(out).toMatch(/17:40 Devolución B-0042 +\$70\.00/);
+      expect(out).toMatch(/17:45 Reabierta B-0043/);
+      expect(out).toContain('Entró a esta caja');
+      expect(out).toContain('Entró a otra caja');
+      expect(out).toContain('No entró a ninguna caja');
+      expect(out).toContain('Y 3 más sin listar');
+    });
+
+    it('lists the payments that name no shift of the location', () => {
+      const out = print({
+        stray_payments: [
+          {
+            payment_id: 'p1',
+            order_id: 'o1',
+            folio: 'B-0060',
+            method: 'cash',
+            amount: centavos(30000),
+            tip: centavos(2000),
+            shift_id: 'elsewhere',
+          },
+        ],
+        stray_payments_omitted: 2,
+      });
+      expect(out).toContain('PAGOS SIN TURNO DE ESTA SUCURSAL');
+      expect(out).toMatch(/B-0060 Efectivo +\$300\.00/);
+      expect(out).toMatch(/Propina +\$20\.00/);
+      expect(out).toContain('Y 2 más sin listar');
+    });
+
+    it('prints neither section when the report has no such rows', () => {
+      const out = print({});
+      expect(out).not.toContain('DESPUÉS DEL CIERRE');
+      expect(out).not.toContain('PAGOS SIN TURNO');
+    });
+
+    it("names people from the report's own staff_names, not from the device's list", () => {
+      const out = print({}, { ...SAMPLE_CONTEXT, staff: {} });
+      expect(out).toContain('Registró Beto');
+      const renamed = print(
+        {},
+        { ...SAMPLE_CONTEXT, staff: { [SAMPLE_SHIFT_REPORT.shift.opened_by]: 'Otro' } },
+      );
+      expect(renamed).toContain('Registró Beto');
+      expect(renamed).not.toContain('Registró Otro');
+    });
+
+    describe('the count under "counted cash"', () => {
+      const counted = SAMPLE_SHIFT_REPORT.shift.close?.counted_cash ?? centavos(0);
+      const recountClose = {
+        at: at('18:00'),
+        by: SAMPLE_SHIFT_REPORT.shift.opened_by,
+        expected_cash: centavos(670000),
+        difference: centavos(-1500),
+        counted_cash: counted,
+        note: 'Nota del recuento.',
+        counted: [{ denomination: centavos(10000), count: 6 }],
+      };
+      const recount = { close: recountClose, device_id: null, received_at: at('18:00') };
+      const shiftWith = (extra: Partial<ShiftReport['shift']>) => ({
+        ...SAMPLE_SHIFT_REPORT.shift,
+        ...extra,
+      });
+      const resolution = {
+        at: at('19:00'),
+        by: 'manager',
+        counted_cash: counted,
+        opening_float: centavos(150000),
+      };
+
+      it("prints the close's note and list while the shift is held, though a recount has the same amount", () => {
+        const out = print({ shift: shiftWith({ flags: ['sync_conflict'], recount }) });
+        expect(out).toContain('Faltó un billete de cambio.');
+        expect(out).toContain('10 x $500.00');
+        expect(out).not.toContain('Nota del recuento.');
+        expect(out).not.toContain('6 x $100.00');
+      });
+
+      it("prints the close's when a manager resolved to the kept close's amount", () => {
+        const out = print({ shift: shiftWith({ flags: ['sync_conflict'], resolution, recount }) });
+        expect(out).toContain('Faltó un billete de cambio.');
+        expect(out).not.toContain('Nota del recuento.');
+      });
+
+      it("prints the recount's when no one holds or resolves the shift and it has the amount", () => {
+        const out = print({ shift: shiftWith({ recount }) });
+        expect(out).toContain('Nota del recuento.');
+        expect(out).toContain('6 x $100.00');
+        expect(out).not.toContain('Faltó un billete de cambio.');
+      });
+
+      it("prints the recount's when the resolution was made while the shift was open (no count)", () => {
+        const out = print({
+          shift: shiftWith({ resolution: { ...resolution, counted_cash: null }, recount }),
+        });
+        expect(out).toContain('Nota del recuento.');
+        expect(out).not.toContain('Faltó un billete de cambio.');
+      });
+
+      it("prints the recount's when a manager resolved to the recount's amount", () => {
+        const out = print({
+          counted_cash: centavos(70000),
+          shift: shiftWith({
+            resolution: { ...resolution, counted_cash: centavos(70000) },
+            recount: {
+              ...recount,
+              close: { ...recountClose, counted_cash: centavos(70000) },
+            },
+          }),
+        });
+        expect(out).toContain('Nota del recuento.');
+        expect(out).not.toContain('Faltó un billete de cambio.');
+      });
+
+      it("prints another tablet's close when a manager resolved to its amount", () => {
+        const other = {
+          ...recountClose,
+          counted_cash: centavos(655500),
+          note: 'Cierre de la otra tablet.',
+        };
+        const out = print({
+          counted_cash: centavos(655500),
+          shift: shiftWith({
+            resolution: { ...resolution, counted_cash: centavos(655500) },
+            received: [{ close: other, device_id: 'other-device', received_at: at('17:11') }],
+          }),
+        });
+        expect(out).toContain('Cierre de la otra tablet.');
+        expect(out).not.toContain('Faltó un billete de cambio.');
+      });
+
+      it('prints no list when the resolution set an amount no close has', () => {
+        const out = print({
+          counted_cash: centavos(123400),
+          shift: shiftWith({
+            resolution: { ...resolution, counted_cash: centavos(123400) },
+            recount,
+          }),
+        });
+        expect(out).not.toContain('Nota del recuento.');
+        expect(out).not.toContain('Faltó un billete de cambio.');
+        expect(out).not.toContain('CONTEO');
+      });
+    });
   });
 });
 

@@ -54,6 +54,17 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 
 ## Decisions
 
+### 2026-12-13 · The ticket templates print what contract 5.5 and 5.6 say (TM-673)
+
+- Status: proposed, recommended default (ERMO's agent; the words are not yet approved by ERMO or Arturo)
+- Recorded by: the TM-673 PR (follow-ups of #672), author campolloram; reviewed by ERMO's skeptic-reviewer agent (summary in the PR body).
+- Why: `packages/tickets` was built for contract 0.3 and read some fields the old way (issue #673).
+- What it means:
+  - A bill and a receipt open with `receipt.trade_name`, else the location's name; a kitchen ticket prints `line.short_name`, else the menu's map, else `name`; a shift report names people from its own `staff_names`, prints the reconciling amounts, the lists after the close and the stray payments, and takes the count and note from the close the shift's state points to (resolution, then held, then recount, then close).
+  - DECISION (proposed, recommended default), new words on the shift report: "Cobros de ventas de otros cortes", "Ventas cobradas en otro turno", "DESPUÉS DEL CIERRE" with "Cerrada", "Reabierta", "Cancelada", "Línea cancelada", "Devolución", "Pago", "Entró a esta caja", "Entró a otra caja", "No entró a ninguna caja", "PAGOS SIN TURNO DE ESTA SUCURSAL", "Propina" and "Y N más sin listar".
+  - Not printed yet: `paid_into_closed` and `moved_sales` (not in #673).
+- Links: #673, #672.
+
 ### 2026-12-11 · The ledger, recipes and the storeroom's money need `costing.read` in the contract too (contract v0.27.0)
 
 - Status: proposed, recommended default (ERMO's agent, TM-564; Arturo owns the ERP half of the contract and has not answered #564)
