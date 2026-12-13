@@ -148,9 +148,11 @@ def rename_device(id: UUID, body: i.DeviceUpdate, s: UserSession) -> i.Device:
         log.warning("device %s: renaming, answered 503 (%s)", id, exc.sqlstate)
         raise unavailable(RETRY_AFTER) from None
     assert row is not None
-    # #653: the device's QR (rename_device answers the other columns; the device is in scope)
+    # #653: the device's QR (rename_device answers the other columns; the device is in scope).
+    # #678: the caller's tenant too, a second safeguard beside the row policy.
     qr_row = s.conn.execute(
-        "select pairing_code_id from public.pos_device where id = %s", (id,)
+        "select pairing_code_id from public.pos_device where tenant_id = %s and id = %s",
+        (s.caller.tenant_id, id),
     ).fetchone()
     device = _device(row[1:], None if qr_row is None else qr_row[0])
     audit(
