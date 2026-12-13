@@ -17,8 +17,12 @@ export async function newPinSession(
 ): Promise<PinSession> {
   const at = Math.floor(nowMs);
   const id = uuid7(at);
-  const proof = await proveSession(keys, id, staffId, deviceId, at);
-  keys.proofKey.fill(0);
+  let proof: string;
+  try {
+    proof = await proveSession(keys, id, staffId, deviceId, at);
+  } finally {
+    keys.proofKey.fill(0);
+  }
   return {
     id,
     staff_id: staffId,
