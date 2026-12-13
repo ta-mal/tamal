@@ -1,12 +1,25 @@
 import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
-import { type ApiClient, isApiError, type LocationRef, type PairingCode } from '@tamal/api-client';
+import {
+  type ApiClient,
+  type Device,
+  isApiError,
+  type LocationRef,
+  type PairingCode,
+} from '@tamal/api-client';
 import { clock, S } from '../strings';
 import { Spinner } from '../ui/Shell';
 import { Qr } from './Qr';
+import { nameTaken, type PendingQr } from './tablets';
 
 interface Props {
   api: ApiClient;
   locations: LocationRef[];
+  /** The tablet a live QR is for, or null when none is on screen. */
+  onShowing?: (pending: PendingQr | null) => void;
+  /** The tablets already paired: a second "Caja 1" in one place would make un-pairing a guess. */
+  tablets?: readonly Device[];
+  /** Goes up when the tablet the QR was for has paired: the spent QR closes. */
+  spent?: number;
 }
 
 /** Seconds left until `iso`, ticking. */
@@ -28,24 +41,58 @@ function useLeft(iso: string | null): number {
  * The manager makes a one-time QR for one tablet (contract 5.8): the location, the tablet's name,
  * then the QR with its 5-minute countdown. Settings must be saved first (`422 settings_not_saved`).
  */
-export function PairTablet({ api, locations }: Props) {
+export function PairTablet({ api, locations, onShowing, tablets = [], spent = 0 }: Props) {
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
   const [name, setName] = useState('');
-  const [nameError, setNameError] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [code, setCode] = useState<PairingCode | null>(null);
   const [problem, setProblem] = useState<{ text: string; settings: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const left = useLeft(code?.expires_at ?? null);
   const qrTitle = useRef<HTMLHeadingElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
 
   // The button that made the QR is gone: keyboard and screen reader users land on the QR.
   useEffect(() => {
     if (code !== null) qrTitle.current?.focus();
   }, [code]);
 
+  // The form is hidden while a QR is up, so the typed name is the one the QR was made with.
+  const pendingName = code !== null && left > 0 ? name.trim() : null;
+  const pendingPlace = code?.location_id ?? locationId;
+  useEffect(() => {
+    onShowing?.(pendingName === null ? null : { name: pendingName, locationId: pendingPlace });
+  }, [pendingName, pendingPlace, onShowing]);
+  // Leaving the screen leaves no QR behind for the list to watch.
+  useEffect(
+    () => () => {
+      onShowing?.(null);
+    },
+    [onShowing],
+  );
+
+  // Its tablet paired: the QR is spent. Back to the form, keeping the chosen location.
+  const lastSpent = useRef(spent);
+  useEffect(() => {
+    if (spent === lastSpent.current) return;
+    lastSpent.current = spent;
+    setCode(null);
+    setName('');
+  }, [spent]);
+  // Focus follows the form back once its input is on screen.
+  useEffect(() => {
+    if (code === null && spent > 0) nameInput.current?.focus();
+  }, [code, spent]);
+
   async function create() {
     if (name.trim() === '') {
-      setNameError(true);
+      setNameError(S.manager.nameMissing);
+      return;
+    }
+    // TODO: #159 the server allows two tablets with one name in a place; this is the app's rule.
+    const taken = nameTaken(tablets, name, locationId);
+    if (taken !== undefined) {
+      setNameError(S.manager.nameTaken(taken.name));
       return;
     }
     setBusy(true);
@@ -174,18 +221,19 @@ export function PairTablet({ api, locations }: Props) {
         <label htmlFor="tablet-name">{S.manager.name}</label>
         <input
           id="tablet-name"
+          ref={nameInput}
           maxLength={120}
           placeholder={S.manager.namePlaceholder}
           value={name}
-          aria-invalid={nameError}
+          aria-invalid={nameError !== null}
           aria-describedby="tablet-name-hint"
           onChange={(e) => {
             setName(e.target.value);
-            setNameError(false);
+            setNameError(null);
           }}
         />
-        <span id="tablet-name-hint" className={nameError ? 'field-error' : 'hint'}>
-          {nameError ? S.manager.nameMissing : S.manager.nameHint}
+        <span id="tablet-name-hint" className={nameError !== null ? 'field-error' : 'hint'}>
+          {nameError ?? S.manager.nameHint}
         </span>
       </div>
       {problem !== null && (

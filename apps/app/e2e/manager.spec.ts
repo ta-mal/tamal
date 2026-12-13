@@ -7,11 +7,13 @@ test.describe("the manager's QR (contract 5.8)", () => {
     await page.getByRole('button', { name: 'Crear QR' }).click();
     await expect(page.getByText('Escribe un nombre para la tablet.')).toBeVisible();
 
-    await page.getByLabel('Nombre de la tablet').fill('Caja 2');
+    // The mock is shared by every browser's run, and a name already paired in a place is refused.
+    const name = `Caja ${Math.random().toString(36).slice(2, 6)}`;
+    await page.getByLabel('Nombre de la tablet').fill(name);
     const made = page.waitForResponse((r) => r.url().endsWith('/v1/devices/pairing-codes'));
     await page.getByRole('button', { name: 'Crear QR' }).click();
     const { qr_text: qrText } = (await (await made).json()) as { qr_text: string };
-    await expect(page.getByText('Escanea este QR con la tablet “Caja 2”.')).toBeVisible();
+    await expect(page.getByText(`Escanea este QR con la tablet “${name}”.`)).toBeVisible();
     await expect(page.getByRole('timer')).toHaveText(/^Vence en [45]:\d\d min$/);
 
     // The tablet opens the QR's link: same path, on this server.

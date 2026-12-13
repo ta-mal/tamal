@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { isApiError, type LocationRef, type Me } from '@tamal/api-client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type Device, isApiError, type LocationRef, type Me } from '@tamal/api-client';
 import { makeApi } from '../api';
 import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import type { Account } from './account';
 import { PairTablet } from './PairTablet';
 import { SignIn } from './SignIn';
+import { TabletList } from './TabletList';
+import { pairedFor, type PendingQr } from './tablets';
 
 type State =
   | { k: 'loading' }
@@ -18,12 +20,26 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   // In memory only: this screen closing signs the manager out (see account.ts).
   const [account, setAccount] = useState<Account | null>(null);
   const [state, setState] = useState<State>({ k: 'loading' });
+  /** The tablet a live QR is for; null when no QR is on screen. */
+  const [pending, setPending] = useState<PendingQr | null>(null);
+  const pendingRef = useRef<PendingQr | null>(null);
+  pendingRef.current = pending;
+  const [tablets, setTablets] = useState<readonly Device[]>([]);
+  /** Goes up when the QR's own tablet has paired: the pairing card closes that spent QR. */
+  const [spent, setSpent] = useState(0);
+  const onList = useCallback((now: readonly Device[], added: readonly Device[]) => {
+    setTablets(now);
+    if (pairedFor(added, pendingRef.current)) setSpent((n) => n + 1);
+  }, []);
   const api = useMemo(() => makeApi({ user: () => account?.token ?? null }), [account]);
 
-  function signOut() {
+  const signOut = useCallback(() => {
     setAccount(null);
     setState({ k: 'loading' });
-  }
+    setTablets([]);
+    setPending(null);
+    setSpent(0);
+  }, []);
 
   useEffect(() => {
     if (account === null) return;
@@ -86,7 +102,20 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         <Spinner />
       ) : state.k === 'ready' ? (
         <div className="manager">
-          <PairTablet api={api} locations={state.locations} />
+          <PairTablet
+            api={api}
+            locations={state.locations}
+            onShowing={setPending}
+            tablets={tablets}
+            spent={spent}
+          />
+          <TabletList
+            api={api}
+            locations={state.locations}
+            watching={pending !== null}
+            onExpired={signOut}
+            onList={onList}
+          />
         </div>
       ) : (
         <p className="notice notice-error narrow" role="alert">
