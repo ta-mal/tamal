@@ -360,6 +360,39 @@ describe('shiftReportTicket', () => {
       context: SAMPLE_CONTEXT,
     });
     expect(text(resolved)).toMatch(/Fondo inicial +\$1,000\.00/);
+    // The count under "counted cash" is the one that amount stands on: a recount's, and
+    // no list at all when a manager's resolution set the amount.
+    const recount = {
+      at: '2026-12-01T18:00:00-06:00',
+      by: SAMPLE_SHIFT_REPORT.shift.opened_by,
+      expected_cash: centavos(70000),
+      difference: centavos(0),
+      counted_cash: centavos(70000),
+      note: 'Recuento.',
+      counted: [{ denomination: centavos(10000), count: 7 }],
+    };
+    const recounted = shiftReportTicket({
+      report: {
+        ...SAMPLE_SHIFT_REPORT,
+        counted_cash: centavos(70000),
+        shift: {
+          ...SAMPLE_SHIFT_REPORT.shift,
+          recount: { close: recount, device_id: null, received_at: '2026-12-01T18:00:00-06:00' },
+        },
+      },
+      printedAt: '2026-12-01T18:05:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    expect(text(recounted)).toContain('7 x $100.00');
+    expect(text(recounted)).not.toContain('10 x $500.00');
+    expect(text(recounted)).toContain('Recuento.');
+    const set = shiftReportTicket({
+      report: { ...SAMPLE_SHIFT_REPORT, counted_cash: centavos(123400) },
+      printedAt: '2026-12-01T18:05:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    expect(text(set)).not.toContain('10 x $500.00');
+    expect(text(set)).not.toContain(paper.shift.count);
     const open = shiftReportTicket({
       report: {
         ...SAMPLE_SHIFT_REPORT,

@@ -104,14 +104,23 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     blocks.push(row(label, formatCentavos(difference), { bold: true, size: 'tall' }));
   }
 
-  const counted = close?.counted ?? [];
+  // The count printed is the one the "counted cash" above stands on: the standing recount's
+  // close or the first close, whichever has that amount. When a manager's resolution set the
+  // amount, no close has it, and no stale list is printed under it.
+  const standing = [shift.recount?.close, shift.close].find(
+    (candidate) =>
+      candidate !== undefined &&
+      candidate !== null &&
+      candidate.counted_cash === report.counted_cash,
+  );
+  const counted = standing?.counted ?? [];
   if (counted.length > 0) {
     blocks.push(rule(), text(paper.shift.count, { bold: true }));
     for (const each of counted) {
       blocks.push(text(paper.shift.countLine(each.count, formatCentavos(each.denomination))));
     }
   }
-  const note = close?.note?.trim();
+  const note = standing?.note?.trim();
   if (note !== undefined && note !== '') blocks.push(text(paper.shift.note(note)));
 
   blocks.push(
