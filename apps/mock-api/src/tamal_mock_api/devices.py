@@ -275,6 +275,9 @@ class DeviceState:
             # Un-paired meanwhile: the stored token is dead, so the code is spent (as the real
             # `app.pair_device` answers `used` for a revoked device).
             dead = entry.answer.device.id in self.revoked
+            # Paired again with another code since: this one is spent for it too (#678).
+            now_of = self.paired.get(entry.answer.device.id)
+            dead = dead or now_of is None or now_of.pairing_code_id != entry.id
             if dead or not hmac.compare_digest(entry.retry_secret, body.retry_secret):
                 # the device id is not secret: without the first request's secret, this is
                 # someone else (#321)
