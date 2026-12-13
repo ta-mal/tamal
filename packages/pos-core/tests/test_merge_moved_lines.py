@@ -23,7 +23,7 @@ from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
-from pos_documents import CTX, STAFF, WAITER, at, event, line, order, uid, void
+from pos_documents import CTX, OTHER_LOC, STAFF, WAITER, at, event, line, order, uid, void
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
@@ -114,3 +114,55 @@ def test_a_merge_that_drops_sent_dishes_still_needs_the_permission() -> None:
     # two tacos voided, one copied: the other one was dropped
     _, flags = _push([_b(COPY), _a(lines=2)])
     assert SyncFlag.permission_missing in flags
+
+
+# What counts as a copy (review of PR #652) -----------------------------------------------------
+
+
+def test_an_unsent_copy_moves_no_sent_line() -> None:
+    """Rule 17: a copy keeps its source's `sent_at`. An unsent one could be voided on B with no
+    permission, so the sent taco would vanish from both orders unflagged."""
+    unsent = line(10, t=MERGE_T)
+    a, flags = _push([_b(unsent), _a(prepared=True)])
+    assert _prepared(a) == [True] and SyncFlag.permission_missing in flags
+
+
+def test_one_copy_moves_one_line_of_all_the_orders_merged_into_it() -> None:
+    """A1 and A2 each had a sent taco and both are merged into B, which has one copy: only the
+    order with the lower id gets it, whichever order the push names them in."""
+    a2_id = uid(9, 3)
+    a2 = _a().model_copy(update={"id": a2_id, "folio": "A-0003"})
+    for pushed in ([_b(COPY), _a(), a2], [a2, _a(), _b(COPY)]):
+        request = PushRequest(
+            device_id=STAFFED.device_id, location_id=STAFFED.location_id,
+            sent_at=at(MERGE_T + 60), orders=as_json(pushed),
+        )  # fmt: skip
+        result = merge_push(request, StoredDocuments(), STAFFED)
+        flags = {r.id: r.flags for r in result.results}
+        assert SyncFlag.permission_missing not in flags[A_ID]
+        assert SyncFlag.permission_missing in flags[a2_id]
+
+
+def test_the_other_order_needs_its_merged_in_event_at_the_merge() -> None:
+    no_event = order([COPY], id=B_ID, folio="A-0002")
+    late = order([COPY], id=B_ID, folio="A-0002", events=[event(2, "merged_in", t=MERGE_T + 1)])
+    for target in (no_event, late):
+        a, flags = _push([target, _a(prepared=True)])
+        assert _prepared(a) == [True] and SyncFlag.permission_missing in flags
+
+
+def test_a_target_the_server_refuses_shows_no_copy() -> None:
+    """B's id is another location's order, or the caller refuses it: B is never stored, so its
+    copy moves nothing."""
+    theirs = _b(COPY).model_copy(update={"location_id": OTHER_LOC})
+    for stored in (
+        StoredDocuments(orders={B_ID: theirs}),
+        StoredDocuments(refused_orders=frozenset({B_ID})),
+    ):
+        request = PushRequest(
+            device_id=STAFFED.device_id, location_id=STAFFED.location_id,
+            sent_at=at(MERGE_T + 60), orders=as_json([_b(COPY), _a(prepared=True)]),
+        )  # fmt: skip
+        result = merge_push(request, stored, STAFFED)
+        (a,) = [o for o in result.orders if o.id == A_ID]
+        assert _prepared(a) == [True]

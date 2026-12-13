@@ -8,8 +8,10 @@ the dish from stock twice: as waste on the emptied order and as a sale through t
 A merge's void is a void of a line of an order merged into another (`merged_into_order_id`),
 dated exactly at one of the order's `merged_out` events: the tablet that merges writes the event
 and the voids in one action, at one instant (contract section 5.3 rule 17). Since #626
-(proposed) such a line counts as moved only when the order it was merged into holds a copy of
-it, in the push or as the server holds it (`moved_lines`). The server stores a moved line's void
+(proposed) such a line counts as moved only when the order it was merged into has its
+`merged_in` event at that instant and holds a copy of the line, sent if the line was, in the
+push or as the server holds it; each copy moves one line of all the orders merged into it
+(`moved_lines`). The server stores a moved line's void
 with `was_prepared` false, whatever the device sent; it refuses nothing. Any other void keeps
 what was sent: a merge's void with no copy (the dish is on no order: if the device says it was
 prepared, it was thrown away), one dated before the event (a dish thrown away and then the table
@@ -20,33 +22,63 @@ instant for its merge, so its voids keep what was sent too. A moved line's void 
 """
 
 import datetime as dt
-from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderEventKind, OrderLine
 from tamal_pos_core.merge_copies import copy_key
 
 
+def _outs(order: Order) -> set[dt.datetime]:
+    return {e.at for e in order.events if e.kind is OrderEventKind.merged_out}
+
+
+def _is_copy(copy: OrderLine, line: OrderLine, since: dt.datetime) -> bool:
+    """`copy` can be the copy of `line`: the same item, quantity, price, tax rate and options,
+    created at or after `since`, not superseded, and sent when `line` was (rule 17: a copy keeps
+    its source's `sent_at`, so voiding it later needs `pos.void` on its own order)."""
+    return (
+        copy_key(copy) == copy_key(line)
+        and copy.created_at >= since
+        and copy.superseded_by is None
+        and (line.sent_at is None or copy.sent_at is not None)
+    )
+
+
 def moved_lines(
-    order: Order, target_lines: Iterable[OrderLine], tolerance: dt.timedelta
+    order: Order, others: Mapping[UUID, Order], tolerance: dt.timedelta
 ) -> frozenset[UUID]:
-    """The lines of `order` its table merge moved: voided exactly at one of its `merged_out`
-    events, with a copy among `target_lines`, the lines of the order it was merged into: a line
-    of the same item, quantity, price, tax rate and options (`merge_copies.copy_key`), created at
-    or after its earliest `merged_out` event less `tolerance`. One copy moves one line, in the
-    order's line order."""
-    outs = {e.at for e in order.events if e.kind is OrderEventKind.merged_out}
-    if order.merged_into_order_id in (None, order.id) or not outs:
+    """The lines of `order` its table merge moved. `others`: the other orders of the location in
+    sight, by id (`order` itself is read as given, not from there).
+
+    A line moved when it is voided exactly at one of the order's `merged_out` events, the order
+    it was merged into has a `merged_in` event at that instant, and that order holds a copy of it
+    (`_is_copy`, created at or after the order's earliest `merged_out` event less `tolerance`).
+    Each copy moves one line: the copies of an order are shared out among every order in sight
+    merged into it, by order id and then line order, so one copy never moves two lines."""
+    target = others.get(order.merged_into_order_id) if order.merged_into_order_id else None
+    if target is None or target.id == order.id:
         return frozenset()
-    since = min(outs) - tolerance
-    copies = Counter(copy_key(x) for x in target_lines if x.created_at >= since)
+    sources = {o.id: o for o in others.values() if o.merged_into_order_id == target.id}
+    sources[order.id] = order
+    ins = {e.at for e in target.events if e.kind is OrderEventKind.merged_in}
+    pool = sorted(target.lines, key=lambda x: (x.created_at, x.id))
+    used: set[UUID] = set()
     moved: set[UUID] = set()
-    for line in order.lines:
-        key = copy_key(line)
-        if line.void is not None and line.void.at in outs and copies[key] > 0:
-            copies[key] -= 1
-            moved.add(line.id)
+    for source_id in sorted(sources):
+        source = sources[source_id]
+        outs = _outs(source) & ins
+        if source_id == target.id or not outs:
+            continue
+        since = min(_outs(source)) - tolerance
+        for line in sorted(source.lines, key=lambda x: (x.created_at, x.id)):
+            if line.void is None or line.void.at not in outs:
+                continue
+            copy = next((c for c in pool if c.id not in used and _is_copy(c, line, since)), None)
+            if copy is not None:
+                used.add(copy.id)
+                if source_id == order.id:
+                    moved.add(line.id)
     return frozenset(moved)
 
 

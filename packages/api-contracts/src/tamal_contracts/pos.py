@@ -45,6 +45,7 @@ from tamal_contracts.common import NoteText as Note
 # base64. The server checks it when the document arrives. Never blank; null when there is no
 # authorizer. One spelling only (v0.29.1, #626): the 43rd letter's 2 spare bits are zero, as an
 # encoder writes them, so no two strings are the same proof.
+# TODO: #655 the database's check on stored proofs still takes any base64 spelling.
 Proof = Annotated[
     str,
     Field(

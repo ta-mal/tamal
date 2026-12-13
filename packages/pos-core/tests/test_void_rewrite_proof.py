@@ -11,6 +11,7 @@ flags the order `identity_unverified`. It refuses nothing.
 import datetime as dt
 from dataclasses import replace
 from itertools import permutations
+from uuid import UUID
 
 from pos_documents import (
     CTX,
@@ -298,14 +299,21 @@ def _merged_at(document: p.Order, t: float) -> p.Order:
     return edit(document, t, merged_into_order_id=uid(9, 2), events=[*document.events, out])
 
 
+def _with_copy(t: float) -> dict[UUID, p.Order]:
+    """The other order in sight, with its `merged_in` event and the sent copy of the taco at
+    second `t` (#626: else the merge moved nothing)."""
+    copy = line(10, t=t).model_copy(update={"sent_at": at(t)})
+    merged_in = event(51, "merged_in", t=t, by=WAITER)
+    return {uid(9, 2): order([copy], id=uid(9, 2), folio="A-0002", events=[merged_in])}
+
+
 def test_a_merge_dated_at_the_held_void_does_not_turn_it_not_prepared() -> None:
     """#612 stores a merge's void not prepared. A merge pushed after the server holds a waste
     void, dated at its instant, would turn that waste into a dish back in stock with no proof
     behind the void: the held void stays as it was, and the order is flagged."""
     held = _held()
-    copied = {uid(9, 2): [line(10, t=10)]}  # the taco is on the other order (#626)
     for pushed in (_merged_at(_voided(SENT, WASTE, 10), 10), _merged_at(SENT, 10)):
-        merged = merge_order(held, pushed, CHECKED, lines_of=copied)
+        merged = merge_order(held, pushed, CHECKED, others=_with_copy(10))
         assert merged.document is not None
         assert merged.document.merged_into_order_id == uid(9, 2)  # the merge itself is kept
         assert merged.document.lines[0].void == WASTE
@@ -318,8 +326,7 @@ def test_a_merge_and_its_voids_in_one_push_are_no_waste_as_before() -> None:
     assert held is not None
     as_waste = _void(3600, proof_t=3600, was_prepared=True)
     pushed = _merged_at(_voided(SENT, as_waste, 3600), 3600)
-    copied = {uid(9, 2): [line(10, t=3600)]}  # the taco is on the other order (#626)
-    merged = merge_order(held, pushed, CHECKED, lines_of=copied)
+    merged = merge_order(held, pushed, CHECKED, others=_with_copy(3600))
     assert merged.document is not None and merged.result.flags == []
     stored_void = merged.document.lines[0].void
     assert stored_void == as_waste.model_copy(update={"was_prepared": False})

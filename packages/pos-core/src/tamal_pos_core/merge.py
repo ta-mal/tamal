@@ -432,15 +432,9 @@ def _proven(act: Act, *, ctx: PushContext) -> bool:
 
 
 def _moved(
-    order: Order,
-    *,
-    lines_of: Mapping[UUID, Sequence[OrderLine]] | None,
-    tolerance: dt.timedelta,
+    order: Order, *, others: Mapping[UUID, Order] | None, tolerance: dt.timedelta
 ) -> frozenset[UUID]:
-    target = order.merged_into_order_id
-    if lines_of is None or target is None:
-        return frozenset()
-    return moved_lines(order, lines_of.get(target, ()), tolerance)
+    return frozenset() if others is None else moved_lines(order, others, tolerance)
 
 
 def _same_id(stored: _HasId | None, pushed: _HasId) -> None:
@@ -484,13 +478,13 @@ def merge_order(
     ctx: PushContext,
     *,
     merged_in: Sequence[MergedIn] = (),
-    lines_of: Mapping[UUID, Sequence[OrderLine]] | None = None,
+    others: Mapping[UUID, Order] | None = None,
 ) -> Merged[Order]:
     """Merge a pushed order into the stored one (None when the server never saw this id).
     `merged_in`: the orders merged into it, whose lines back the copies a table merge made
-    (#481, `merge_copies`). `lines_of`: the lines of the other orders of the location in sight
-    (the push's and the stored ones), by order id: where a merge's copies are looked for
-    (#626, `merge_voids.moved_lines`); none in sight, none moved."""
+    (#481, `merge_copies`). `others`: the other orders of the location in sight, by id, as the
+    server will hold them (`push.merge_push` works them out): where a merge's copies are looked
+    for (#626, `merge_voids.moved_lines`); none in sight, none moved."""
     _same_id(stored, pushed)
     if pushed.location_id != ctx.location_id or (
         stored is not None and stored.location_id != ctx.location_id
@@ -509,7 +503,7 @@ def merge_order(
         return Merged(None, _rejected(PushEntity.order, pushed.id, code, message))
 
     # A merge's voids of lines it moved to the other order are no waste (#612, #626).
-    moved = partial(_moved, lines_of=lines_of, tolerance=ctx.clock_skew_tolerance)
+    moved = partial(_moved, others=others, tolerance=ctx.clock_skew_tolerance)
     merged = merged.model_copy(update={"lines": moved_not_wasted(merged.lines, moved(merged))})
     # `pushed.flags` is never read: flags are set by the server and ignored on push.
     flags: set[SyncFlag] = {SyncFlag.clock_skew} if reset_clock else set()

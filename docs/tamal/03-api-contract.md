@@ -775,10 +775,12 @@ The details:
    merge's void is one of a line of an order with `merged_into_order_id`, dated (`void.at`)
    exactly at one of the order's `merged_out` events (the app writes both in one action,
    section 5.3 rule 17). Since v0.29.1 (#626, proposed) it counts as a move only when the order
-   it was merged into holds a copy of the line, in the same push or as the server already holds
-   it: a line with the same `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, created
-   no more than 5 minutes before the order's earliest `merged_out` event or after it; one copy
-   for one line. The server stores a moved line's void with `was_prepared: false`, whatever the
+   it was merged into has a `merged_in` event at that instant and holds a copy of the line, in
+   the same push or as the server already holds it: a line with the same `menu_item_id`, `qty`,
+   `price`, `tax_rate` and `modifiers`, not superseded, sent if the line was (rule 17), created
+   no more than 5 minutes before the order's earliest `merged_out` event or after it. One copy
+   moves one line: the copies are shared out among every order merged into that one, by order
+   id and then line order. A pushed order the server refuses shows no copies. The server stores a moved line's void with `was_prepared: false`, whatever the
    device sent, and refuses nothing; the devices see it so on their next pull; and such a void
    needs no `pos.void` (section 5.2 `permission_missing`): the dish was moved, not taken back.
    Any other void keeps what was sent and needs what any void needs: a merge's void of a line
@@ -788,7 +790,10 @@ The details:
    never copied), and every void of an order with no `merged_out` event. Whether a line moved
    depends on the copies the server sees when the order arrives, so a merge's voids and its
    copies must arrive in one push (rule 17); a void the server already holds is not changed by a
-   merge that arrives after it (rule 2c).
+   merge that arrives after it (rule 2c). A tablet that breaks rule 17 (the emptied order first,
+   the other one later) leaves the void as sent, the copy then checked against the menu, and a
+   later push of the emptied order flagged `identity_unverified` (the move would change a held
+   void).
 2c. **A held void changes only with a new proof** (v0.28.4, proposed, #620). A void that
    would replace the one the server holds for a line (one dated earlier, or one at the same
    instant whose JSON sorts first, rule 2) is a new act and is asked the same proof as a first

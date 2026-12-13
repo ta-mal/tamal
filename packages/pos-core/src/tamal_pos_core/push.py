@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from tamal_contracts.common import Model
-from tamal_contracts.pos import CashMovement, Order, OrderLine, PinSession, Shift
+from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 from tamal_contracts.sync import (
     PushEntity,
     PushOutcome,
@@ -37,6 +37,11 @@ class StoredDocuments:
     """
 
     orders: Mapping[UUID, Order] = field(default_factory=dict)
+    """Also the orders the pushed ones were merged into, where a merge's copies are looked for
+    (#626, `merge_voids`)."""
+    refused_orders: frozenset[UUID] = frozenset()
+    """Pushed order ids the caller will refuse whatever the merge says (another location's, a
+    stored document it cannot read): their lines are no merge's copies (#626)."""
     shifts: Mapping[UUID, Shift] = field(default_factory=dict)
     cash_movements: Mapping[UUID, CashMovement] = field(default_factory=dict)
     pin_sessions: Mapping[UUID, PinSession] = field(default_factory=dict)
@@ -160,8 +165,8 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         results.append(merged_shift.result)
         if merged_shift.changed and merged_shift.document is not None:
             shifts[shift.id] = changed_shifts[shift.id] = merged_shift.document
-    lines_of = _lines_in_sight(checked.orders, stored.orders, ctx)
-    merging = _merging(checked.orders, stored.orders, ctx, lines_of)
+    in_sight = _in_sight(checked.orders, stored, ctx)
+    merging = _merging(checked.orders, stored.orders, ctx, in_sight)
     backed_by: dict[UUID, frozenset[UUID]] = {}
     for order in checked.orders:
         if isinstance(order, PushResult):
@@ -170,7 +175,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         # #481: the orders this push merges into this one, as held before this push
         merged_in = sources_of(order.id, stored.orders.values(), merging)
         merged_order = merge_order(
-            orders.get(order.id), order, ctx, merged_in=merged_in, lines_of=lines_of
+            orders.get(order.id), order, ctx, merged_in=merged_in, others=in_sight
         )
         results.append(merged_order.result)
         if merged_order.changed and merged_order.document is not None:
@@ -198,30 +203,35 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     )
 
 
-def _lines_in_sight(
-    pushed: list[Order | PushResult], stored: Mapping[UUID, Order], ctx: PushContext
-) -> dict[UUID, list[OrderLine]]:
-    """#626: every line of the location's orders the server holds or this push brings, by order
-    id, one per line id: where a table merge's copies are looked for (`merge_voids`). A pushed
-    order whose id the server holds for another location is refused, so its lines are not."""
-    found: dict[UUID, dict[UUID, OrderLine]] = {}
-    for order in (*stored.values(), *pushed):
-        if isinstance(order, PushResult) or order.location_id != ctx.location_id:
+def _in_sight(
+    pushed: list[Order | PushResult], stored: StoredDocuments, ctx: PushContext
+) -> dict[UUID, Order]:
+    """#626: the location's orders the server holds or this push brings, as the server would
+    hold them after this push, by id: where a table merge's copies are looked for
+    (`merge_voids`). A pushed order the merge rejects (another location, amounts beyond the
+    contract) or the caller refuses (`refused_orders`) stays as held, or out of sight."""
+    sight = {
+        id: order
+        for id, order in stored.orders.items()
+        if order.location_id == ctx.location_id and id not in stored.refused_orders
+    }
+    for order in pushed:
+        if isinstance(order, PushResult) or order.id in stored.refused_orders:
             continue
-        held = stored.get(order.id)
+        held = stored.orders.get(order.id)
         if held is not None and held.location_id != ctx.location_id:
-            continue
-        lines = found.setdefault(order.id, {})
-        for line in order.lines:
-            lines.setdefault(line.id, line)
-    return {order_id: list(lines.values()) for order_id, lines in found.items()}
+            continue  # another location's: the merge rejects it
+        merged = merge_order(sight.get(order.id), order, ctx)
+        if merged.document is not None:
+            sight[order.id] = merged.document
+    return sight
 
 
 def _merging(
     pushed: list[Order | PushResult],
     stored: Mapping[UUID, Order],
     ctx: PushContext,
-    lines_of: Mapping[UUID, list[OrderLine]],
+    others: Mapping[UUID, Order],
 ) -> dict[UUID, Order]:
     """#481: the orders the server held unmerged that this push sends merged into another, as
     the server will hold them after this push, by id. One the merge rejects (another location,
@@ -240,7 +250,7 @@ def _merging(
     for order in pushed:
         if isinstance(order, PushResult) or order.id not in ids:
             continue
-        merged = merge_order(held[order.id], order, ctx, lines_of=lines_of)
+        merged = merge_order(held[order.id], order, ctx, others=others)
         if merged.changed and merged.document is not None:
             held[order.id] = changed[order.id] = merged.document
     return changed
