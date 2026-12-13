@@ -1,5 +1,6 @@
 /** Every word a person reads in the app, in Mexican Spanish (tú). */
 import type { Role } from '@tamal/api-client';
+import { ADMIN_ES } from './modules/admin/strings';
 import type { ModuleGroup, ModuleId } from './modules/types';
 
 interface ModuleText {
@@ -365,6 +366,7 @@ export const S = {
     isNew: 'Nueva',
   },
   modules: MODULES_ES,
+  admin: ADMIN_ES,
   shell: {
     /** The navigation's name, read by screen readers. */
     nav: 'Secciones',
