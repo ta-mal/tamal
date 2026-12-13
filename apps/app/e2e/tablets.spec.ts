@@ -38,6 +38,19 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await expect(row.getByText(/^Vinculada el \d{1,2} [a-z]{3} \d{4}$/)).toBeVisible();
   });
 
+  test('closing the QR after its tablet paired still shows the tablet and says so', async ({
+    page,
+  }) => {
+    const name = unique('Barra');
+    await pairNamed(page, name);
+    // Closed before the next poll: the look that follows (the QR closing) finds the tablet. Other
+    // tests share this mock, so the note may name another new tablet: only its shape is pinned.
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(page.getByText(/quedó vinculada\.$/)).toBeVisible({ timeout: 10_000 });
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await expect(row.getByText('Nueva', { exact: true })).toBeVisible();
+  });
+
   test('un-pairing asks first; the tablet says so at its next sync', async ({ page }) => {
     const name = unique('Caja');
     const tablet = await pairNamed(page, name);

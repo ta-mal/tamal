@@ -88,7 +88,7 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
   );
 
   const load = useCallback(
-    async (alive: () => boolean) => {
+    async (alive: () => boolean, announce = true) => {
       latest.current += 1;
       const mine = latest.current;
       const current = () => alive() && mine === latest.current;
@@ -101,12 +101,10 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
         setFailed(null);
         const first = notedTablet(added, pendingRef.current);
         onListRef.current?.(now, added);
-        // The note answers the QR on screen; a look with none (the reload after un-pairing) must
-        // not replace "quedó desvinculada" with another tablet's news. The row is marked anyway.
         if (first !== undefined) {
-          if (pendingRef.current !== null) {
-            setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
-          }
+          // The reload after un-pairing must not replace "quedó desvinculada" with another
+          // tablet's news. The row is marked "Nueva" anyway.
+          if (announce) setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
           setFresh((was) => new Set([...was, ...added.map((d) => d.id)]));
         }
       } catch (error) {
@@ -169,7 +167,7 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
     }
     setRemoving(null);
     closeConfirm(tablet.id);
-    void load(() => mounted.current);
+    void load(() => mounted.current, false);
   }
 
   return (
