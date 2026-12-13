@@ -20,6 +20,8 @@ interface Props {
   tablets?: readonly Device[];
   /** Goes up when the tablet the QR was for has paired: the spent QR closes. */
   spent?: number;
+  /** Opens the restaurant settings; given only to a caller who may save them. */
+  onSettings?: () => void;
 }
 
 /** Seconds left until `iso`, ticking. */
@@ -41,7 +43,14 @@ function useLeft(iso: string | null): number {
  * The manager makes a one-time QR for one tablet (contract 5.8): the location, the tablet's name,
  * then the QR with its 5-minute countdown. Settings must be saved first (`422 settings_not_saved`).
  */
-export function PairTablet({ api, locations, onShowing, tablets = [], spent = 0 }: Props) {
+export function PairTablet({
+  api,
+  locations,
+  onShowing,
+  tablets = [],
+  spent = 0,
+  onSettings,
+}: Props) {
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
@@ -171,8 +180,7 @@ export function PairTablet({ api, locations, onShowing, tablets = [], spent = 0 
   }
 
   if (problem?.settings === true) {
-    // The way out is the restaurant settings, which have no screen in the app yet.
-    // TODO: #621 link "Ir a ajustes" here once the settings screen exists.
+    // The way out is the restaurant settings, for whoever may save them; the others are told who can.
     return (
       <section className="card stack narrow" aria-labelledby="settings-title">
         <h1 id="settings-title" className="title">
@@ -181,15 +189,22 @@ export function PairTablet({ api, locations, onShowing, tablets = [], spent = 0 
         <p className="notice" role="alert">
           {problem.text}
         </p>
-        <button
-          type="button"
-          className="btn btn-outline btn-pos"
-          disabled={busy}
-          onClick={() => void create()}
-        >
-          {busy && <Spinner />}
-          {S.manager.retry}
-        </button>
+        <div className="row">
+          {onSettings !== undefined && (
+            <button type="button" className="btn btn-primary btn-pos" onClick={onSettings}>
+              {S.manager.toSettings}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-outline btn-pos"
+            disabled={busy}
+            onClick={() => void create()}
+          >
+            {busy && <Spinner />}
+            {S.manager.retry}
+          </button>
+        </div>
       </section>
     );
   }
