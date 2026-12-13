@@ -36,7 +36,8 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
     name: 'a tablet opened by the manager',
     go: async (page) => {
       await openTabletAs(page, 'Marisol', '1111');
-      await expect(navigation(page).getByRole('button', { name: 'Caja' })).toBeVisible();
+      // The whole navigation, once the server answered for this PIN.
+      await expect(navigation(page).getByRole('button', { name: 'Reportes' })).toBeVisible();
     },
   },
   {

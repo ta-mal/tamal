@@ -37,21 +37,15 @@ test.describe('what each person sees (#139)', () => {
 
   test('a PIN shows only what the PIN session may use: no admin, no costs', async ({ page }) => {
     await openTabletAs(page, 'Marisol', '1111');
-    await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
-    expect(await places(page)).toEqual([
-      'Mesas',
-      'Caja',
-      'Reportes',
-      'Inventario',
-      'Compras',
-      'Alertas',
-    ]);
+    // The POS first, from the tablet; the rest once the server answers for this PIN.
+    await expect
+      .poll(() => places(page))
+      .toEqual(['Mesas', 'Caja', 'Reportes', 'Inventario', 'Compras', 'Alertas']);
   });
 
   test('the kitchen opens in the inventory, its only area', async ({ page }) => {
     await openTabletAs(page, 'Chuy', '4444');
-    await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
-    expect(await places(page)).toEqual(['Inventario']);
+    await expect.poll(() => places(page)).toEqual(['Inventario']);
     await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Conteos/ })).toBeVisible();
   });
