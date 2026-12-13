@@ -52,6 +52,14 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 
 ## Decisions
 
+### 2026-12-13 · A tablet with no place to show says why, by what is true (#668, proposed)
+
+- Status: proposed, recommended default (not decided by ERMO or Arturo)
+- Recorded by: the TM-668 PR (issue #668), author campolloram (ERMO's agent).
+- Why: a kitchen PIN whose `GET /v1/me` failed with 403 or 500 read "Tus secciones aparecen cuando la tablet se conecte con Tamal." next to "Con internet", and a role with no places showed the body without its title.
+- What it means: no answer and no connection: the waiting text. The server answered with no places: title and body together ("Tu rol no tiene secciones en la app" / "Pídele a quien administra el restaurante que revise tu rol."). No answer although online because the server refused: new copy, title "No pudimos cargar tus secciones", body "Lo intentamos de nuevo cada minuto. Si sigue igual, avisa a quien administra el restaurante." (the tablet asks again every minute). No answer yet while online: nothing is shown. On the manager's side, a tablet that pairs while the manager looks at another place keeps its "quedó vinculada" note and "Nueva" mark until the manager is back on Dispositivos.
+- Links: issue #668, PR #666, `apps/app/src/shell/emptyState.ts`.
+
 ### 2026-12-13 · "Nuevo QR" ends the manager's previous pairing QR (#624, proposed)
 
 - Status: proposed, recommended default (not decided by ERMO or Arturo)
