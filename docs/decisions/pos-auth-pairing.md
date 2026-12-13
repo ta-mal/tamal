@@ -66,6 +66,14 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
   - Left for #659, since no real API route reads them yet: a count's expected `unit_cost` (`stock_count_expected`, under `inventory.write`, which the database still gives a PIN session) and the food cost in `daily_location_metrics` (`reports.read`) and the cost alerts in `public.alert` (`alerts.read`). The mock already leaves cost alerts out for a PIN session (#643) and the read RPCs already ask for `costing.read`.
 - Links: #648, #659, #643, #647, `packages/api-contracts/src/tamal_contracts/permissions.py`, `apps/api/src/mermia_api/pos/documents.py`, `apps/api/tests/pos/test_pin_session_token_db.py`, `docs/tamal/03-api-contract.md` section 5.7.
 
+### 2026-12-13 · A tablet with no place to show says why, by what is true (#668, proposed)
+
+- Status: proposed, recommended default (not decided by ERMO or Arturo)
+- Recorded by: the TM-668 PR (issue #668), author campolloram (ERMO's agent).
+- Why: a kitchen PIN whose `GET /v1/me` failed with 403 or 500 read "Tus secciones aparecen cuando la tablet se conecte con Tamal." next to "Con internet", and a role with no places showed the body without its title.
+- What it means: no answer and no connection: the waiting text. The server answered with no places: title and body together ("Tu rol no tiene secciones en la app" / "Pídele a quien administra el restaurante que revise tu rol."). No answer although online because the server refused: new copy, title "No pudimos cargar tus secciones", body "Lo intentamos de nuevo cada minuto. Si sigue igual, avisa a quien administra el restaurante." (the tablet asks again every minute). No answer yet while online: nothing is shown. On the manager's side, a tablet that pairs while the manager looks at another place keeps its "quedó vinculada" note and "Nueva" mark until the manager is back on Dispositivos.
+- Links: issue #668, PR #666, `apps/app/src/shell/emptyState.ts`.
+
 ### 2026-12-13 · "Nuevo QR" ends the manager's previous pairing QR (#624, proposed)
 
 - Status: proposed, recommended default (not decided by ERMO or Arturo)
