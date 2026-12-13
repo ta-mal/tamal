@@ -200,6 +200,11 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     )  # fmt: skip
     w.call("GET", "/v1/recipes/{id}", 200, who, id=recipe["id"])
     w.call("GET", "/v1/recipes", 200, who)
+    w.call("GET", "/v1/costing/dishes", 200, who, params={"location_id": loc["id"]})
+    w.call(
+        "GET", "/v1/costing/dishes/{menu_item_id}", 200, who,
+        menu_item_id=item["id"], params={"location_id": loc["id"]},
+    )  # fmt: skip
     salsa = w.call(
         "POST", "/v1/ingredients", 201, who, body={"name": "Salsa TM-183", "base_unit": "ml"}
     )

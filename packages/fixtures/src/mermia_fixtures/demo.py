@@ -1032,7 +1032,11 @@ def dish_cost(item: c.MenuItem) -> f.DishCost:
         )
     cost = _cost_on(_CODE[item.id])
     pct = (D(cost) / D(net) * 100).quantize(D("0.1"))
-    fee = int((D(item.price) * SETTINGS.card_fee_pct / 100).quantize(D(1)))
+    fee = int(
+        (D(item.price) * SETTINGS.card_fee_pct / 100 * D("1.16")).quantize(
+            D(1), rounding=ROUND_HALF_UP
+        )
+    )
     suggested = (
         int((D(cost) / (target / 100) * (1 + t.TAX_RATE) / 100).quantize(D(1), rounding=ROUND_UP))
         * 100

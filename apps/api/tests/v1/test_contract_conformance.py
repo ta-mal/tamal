@@ -33,8 +33,6 @@ NOT_BUILT: set[Op] = {
     ("DELETE", "/v1/finance/recurring-expenses/{id}"),
     ("DELETE", "/v1/suppliers/{id}"),
     ("GET", "/v1/alerts"),
-    ("GET", "/v1/costing/dishes"),
-    ("GET", "/v1/costing/dishes/{menu_item_id}"),
     ("GET", "/v1/files/{id}"),
     ("GET", "/v1/finance/expense-categories"),
     ("GET", "/v1/finance/expense-categories/{id}"),
