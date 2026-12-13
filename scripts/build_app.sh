@@ -31,17 +31,19 @@ if [ "${major:-0}" -ge 24 ] && command -v pnpm >/dev/null 2>&1; then
   env -i PATH="$PATH" HOME="$HOME" "${PUBLIC[@]}" pnpm install --frozen-lockfile
   env -i PATH="$PATH" HOME="$HOME" "${PUBLIC[@]}" pnpm --filter @tamal/app build
 else
-  # --no-project: the wheel's node, npm and npx only, not the repo's Python environment. The
-  # whole workspace is installed: the app's type check needs the root's TypeScript.
-  # The wheel has no command entry points: its node, npm and npx sit in its package's bin folder.
+  # --no-project: the wheel's Node only, not the repo's Python environment. The whole workspace
+  # is installed: the app's type check needs the root's TypeScript. The wheel has no command
+  # entry points and its npm and npx wrappers are broken (they look for ../lib/cli.js), so: its
+  # node goes on PATH, and npm runs from its own folder to fetch the pinned pnpm.
   PNPM="$PNPM" uv run --no-project --with "$NODE_WHEEL" -- bash -c '
     set -euo pipefail
     wheel=$(python -c "import nodejs_wheel, os; print(os.path.dirname(nodejs_wheel.__file__))")
     export PATH="$wheel/bin:$PATH"
     [ "$(node -v | sed -E "s/^v([0-9]+).*/\1/")" -ge 24 ] || { echo "build_app: wheel node is not 24+" >&2; exit 1; }
+    npm_cli="$wheel/lib/node_modules/npm/bin/npm-cli.js"
     clean=(env -i PATH="$PATH" HOME="$HOME" "$@")
-    "${clean[@]}" npx --yes "$PNPM" install --frozen-lockfile
-    "${clean[@]}" npx --yes "$PNPM" --filter @tamal/app build
+    "${clean[@]}" node "$npm_cli" exec --yes --package="$PNPM" -- pnpm install --frozen-lockfile
+    "${clean[@]}" node "$npm_cli" exec --yes --package="$PNPM" -- pnpm --filter @tamal/app build
   ' _ "${PUBLIC[@]}"
 fi
 
