@@ -18,7 +18,7 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - 2026-12-07: on main with the push resilience PR (branch `TM-294-push-resilience`, #327): a tablet runs one push at a time, so an un-pairing waits for one push at most. See "A tablet runs one push at a time" below.
 - 2026-12-10: on main with the TM-513 PR (issue #513, migration `20261211230000_rename_device.sql`, pgTAP `60_rename_device.test.sql`): the real `PATCH /v1/devices/{id}` (see the entry "The real rename route" below).
 - 2026-12-13: on main with the TM-635 PR (issue #635, no migration, no contract change): a device's token on `/v1/pos/*` sets `pos_device.last_seen_at` at most once a minute, so `GET /v1/devices` and the manager's "Se conectó hace …" line work against the real API. See "A tablet's last connection is recorded once a minute" below.
-- Before go-live (Guillermo): the web build hosted where it reaches the API (#618); the review leftovers of #627.
+- Before go-live (Guillermo): the web build hosted where it reaches the API (#618); the other review leftovers of #627 (items 8 to 11 are in the TM-627 PR).
 - Deploy blocked on #151: the pairing endpoints must not be deployed until uvicorn runs with proxy headers and `--forwarded-allow-ips` limited to Render's proxy (never `*`). Until then every tablet shares the proxy's address, so five wrong codes from anyone hold back every restaurant's pairing for up to 10 minutes.
 - 2026-12-08: on main with the TM-321 contract PR (branch `TM-321-pairing-contract-cleanup`, migration `20261208233000_pairing_retry_proof.sql`): contract v0.7. #321 (`PairRequest.retry_secret`; a repeat with another secret is `409 pairing_code_used`; `device_id_taken` wording), #322 (section 8 says pairing is built, only `POST /v1/pos/sessions` is not), #323 (`app_version` not blank and at most 64, `device_name` not blank, in the models). See "A repeated pairing proves it is the first device: contract v0.7" below. Arturo (p0sin) requested as reviewer.
 - 2026-12-11: on main with the TM-335 PR (issue #335, no migration): tokens the server does not know are limited by the caller's address on `/v1/pos/*` (20 a minute, then `429` + `Retry-After` before a connection); a paired tablet is not held back. Spread attacks and the Cloudflare address check: #583. See "Unknown device tokens are limited by address; paired tablets are not held back" below.
@@ -50,6 +50,14 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-13 · A pairing repeated after un-pairing is "used"; a lost answer and an expired code leave a device to un-pair (#627, proposed)
+
+- Status: proposed
+- Recorded by: the TM-627 PR, author campolloram (ERMO's agent). Every choice below is the agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
+- Why: review leftovers 8 to 11 of PR #617. The real `app.pair_device` already answers `used` for a revoked device; the mock handed back the stored answer with its dead token, and the tablet then failed its staff download with `401 device_revoked`.
+- What it means: (10) contract v0.30.2, text only: a repeat after un-pairing is `409 pairing_code_used`; the mock now says so too. (11) No change: when the code expires after the tablet paired but before it got the answer, the device stays in the manager's list (#159) and can be un-paired there; a new QR adds a second device, as a QR always does. (8) A failure of the tablet's own storage while looking up a QR or saving its attempt shows an error screen with "Intentar de nuevo" instead of a spinner. DECISION (new copy): title "No se pudo usar el almacenamiento"; message "La tablet no pudo leer o guardar sus datos. Revisa que tenga espacio, cierra otras ventanas de Tamal e intenta de nuevo."
+- Links: issue #627, PR #617, `docs/tamal/03-api-contract.md` section 5.8.
 
 ### 2026-12-13 · Un-pairing drops the row at once; two list leftovers wait for the server (#639, proposed)
 

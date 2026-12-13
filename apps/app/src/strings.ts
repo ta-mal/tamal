@@ -59,12 +59,15 @@ export const S = {
     again: 'Intentar de nuevo',
     otherQr: 'Escanear otro QR',
     offline: 'No hay internet. Revisa la conexión de la tablet e intenta de nuevo.',
+    storage:
+      'La tablet no pudo leer o guardar sus datos. Revisa que tenga espacio, cierra otras ventanas de Tamal e intenta de nuevo.',
     /** Headlines of the screens a pairing can end on, by what went wrong. */
     titles: {
       used: 'Este QR ya se usó',
       expired: 'Este QR ya venció',
       invalid: 'Este QR no sirve',
       offline: 'Sin internet',
+      storage: 'No se pudo usar el almacenamiento',
       tooMany: 'Demasiados intentos',
       busy: 'Tamal está muy ocupado',
       other: 'No se pudo vincular',

@@ -2,13 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ApiClient, type Device, isApiError, type LocationRef } from '@tamal/api-client';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
-import { activeTablets, newlyPaired, pairedOn, seenText, withoutTablet } from './tablets';
+import {
+  activeTablets,
+  newlyPaired,
+  notedTablet,
+  pairedOn,
+  type PendingQr,
+  seenText,
+  withoutTablet,
+} from './tablets';
 
 interface Props {
   api: ApiClient;
   locations: LocationRef[];
   /** A pairing QR is on screen: look again every few seconds to show the tablet that pairs. */
   watching: boolean;
+  /** The tablet the QR on screen is for: the note names it first when several pair at once. */
+  pending: PendingQr | null;
   // (The QR's own tablet is matched by name in ManagerApp, which closes the spent QR.)
   /** The manager's sign-in ended (`401`). */
   onExpired: () => void;
@@ -24,9 +34,12 @@ type Note = { text: string; tone: 'ok' | 'error' } | null;
  * The location's paired tablets (`GET /v1/devices`) and un-pairing one (`DELETE
  * /v1/devices/{id}`, contract 5.8), after the manager confirms in the row itself.
  */
-export function TabletList({ api, locations, watching, onExpired, onList }: Props) {
+export function TabletList({ api, locations, watching, pending, onExpired, onList }: Props) {
   const onListRef = useRef(onList);
   onListRef.current = onList;
+  // TODO: #665 keep the last non-null pending for the look that closes the QR; three minor leftovers.
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
   const [tablets, setTablets] = useState<Device[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -76,7 +89,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
   );
 
   const load = useCallback(
-    async (alive: () => boolean) => {
+    async (alive: () => boolean, announce = true) => {
       latest.current += 1;
       const mine = latest.current;
       const current = () => alive() && mine === latest.current;
@@ -87,10 +100,12 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
         last.current = now;
         setTablets(now);
         setFailed(null);
-        const first = added[0];
+        const first = notedTablet(added, pendingRef.current);
         onListRef.current?.(now, added);
         if (first !== undefined) {
-          setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
+          // The reload after un-pairing must not replace "quedó desvinculada" with another
+          // tablet's news. The row is marked "Nueva" anyway.
+          if (announce) setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
           setFresh((was) => new Set([...was, ...added.map((d) => d.id)]));
         }
       } catch (error) {
@@ -153,7 +168,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
     }
     setRemoving(null);
     closeConfirm(tablet.id);
-    void load(() => mounted.current);
+    void load(() => mounted.current, false);
   }
 
   return (
