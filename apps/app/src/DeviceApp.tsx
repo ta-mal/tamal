@@ -3,6 +3,8 @@ import type { PinSession, PosStaff } from '@tamal/api-client';
 import { makeApi } from './api';
 import { codeFromLocation } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
+import { localSync } from './local/store';
+import { syncApiOf } from './local/sync';
 import { refreshStaff, unpairedBy } from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
 import { StaffTokens } from './pin/pinSession';
@@ -62,6 +64,8 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   );
 
   const unpair = useCallback((reason: UnpairedReason) => {
+    // Nothing of the location stays on a tablet that left it (#142).
+    void localSync.forget();
     setDevice(null);
     setPerson(null);
     setStaff(null);
@@ -93,8 +97,11 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         if (code !== null) setNotice(S.lock.alreadyPaired(known.paired.location.name));
         setView({ k: 'device' });
       } else if (code !== null) {
+        void localSync.forget();
         setView({ k: 'pair', code });
       } else {
+        // Not paired: whatever an earlier pairing left (an app killed mid-un-pairing) goes.
+        void localSync.forget();
         setView({
           k: 'welcome',
           unpaired: await tablet.unpairedReason(),
@@ -127,6 +134,22 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       stopped = true;
       window.clearInterval(t);
     };
+  }, [api, paired, unpair]);
+
+  // While paired: keep the local database in step with the server, locked or not (#142).
+  useEffect(() => {
+    if (paired === null) return;
+    const stop = localSync.start({
+      api: syncApiOf(api),
+      locationId: paired.location.id,
+      onUnpaired: (reason) => {
+        void tablet.forget(reason).then(() => {
+          unpair(reason);
+        });
+      },
+    });
+    void localSync.syncNow();
+    return stop;
   }, [api, paired, unpair]);
 
   const lock = useCallback((message: string | null) => {

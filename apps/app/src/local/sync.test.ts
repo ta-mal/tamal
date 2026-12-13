@@ -1,0 +1,251 @@
+import { ApiError, centavos, type PosSnapshot, type PullResponse } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import type { ConnectivityState } from '../connectivity/connectivity';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { LocalDb } from '../db/types';
+import { readHeld } from './apply';
+import {
+  GRINGA,
+  LOCATION_ID,
+  OTHER_LOCATION_ID,
+  PASTOR,
+  pullOf,
+  snapshotOf,
+} from './fixtures.testing';
+import { readMenu } from './queries';
+import { createSyncEngine, type SyncApi, type SyncState, syncStatus } from './sync';
+
+function apiError(code: ApiError['code'], status: number) {
+  return new ApiError({
+    operation: 'pullPosChanges',
+    code,
+    status,
+    message: code,
+    messageEs: code,
+  });
+}
+
+const UNREACHABLE = () => apiError('network_error', 0);
+
+/** A server that answers from lists the test fills, and remembers what it was asked. */
+function fakeServer() {
+  const asked: string[] = [];
+  const snapshots: (PosSnapshot | Error)[] = [];
+  const pages: (PullResponse | Error)[] = [];
+  const api: SyncApi = {
+    snapshot(locationId) {
+      asked.push(`snapshot ${locationId}`);
+      const next = snapshots.shift() ?? snapshotOf();
+      return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+    },
+    pull(_locationId, cursor) {
+      asked.push(`pull ${cursor}`);
+      const next = pages.shift() ?? pullOf(cursor);
+      return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+    },
+  };
+  return { api, asked, snapshots, pages };
+}
+
+function fakeConnectivity(network: ConnectivityState['network'] = 'online') {
+  const state: ConnectivityState = { network, api: 'unknown' };
+  const listeners = new Set<() => void>();
+  return {
+    state,
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    set(next: ConnectivityState['network']) {
+      state.network = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+async function setup(options: { network?: 'online' | 'offline'; db?: LocalDb } = {}) {
+  const db = options.db ?? openTestDb();
+  await migrate(db);
+  const server = fakeServer();
+  const connectivity = fakeConnectivity(options.network);
+  const unpaired: string[] = [];
+  const engine = createSyncEngine({
+    db: () => Promise.resolve(db),
+    connectivity,
+    pollMs: 1_000_000,
+  });
+  const stop = engine.start({
+    api: server.api,
+    locationId: LOCATION_ID,
+    onUnpaired: (reason) => unpaired.push(reason),
+  });
+  return { db, server, connectivity, engine, stop, unpaired };
+}
+
+describe('the sync engine (contract section 5)', () => {
+  it('first run: takes the snapshot, pulls every page, and says it is up to date', async () => {
+    const db = openTestDb();
+    await migrate(db);
+    const server = fakeServer();
+    server.pages.push(pullOf('11', {}, true), pullOf('12'));
+    const engine = createSyncEngine({
+      db: () => Promise.resolve(db),
+      connectivity: fakeConnectivity(),
+      pollMs: 1_000_000,
+    });
+    engine.start({ api: server.api, locationId: LOCATION_ID, onUnpaired: () => undefined });
+    await engine.syncNow();
+    expect(server.asked).toEqual([`snapshot ${LOCATION_ID}`, 'pull 10', 'pull 11']);
+    expect(await readHeld(db)).toEqual({ locationId: LOCATION_ID, cursor: '12' });
+    expect(syncStatus(engine.getState())).toBe('upToDate');
+    expect((await readMenu(db)).length).toBe(2);
+  });
+
+  it('a restart with no network asks nothing and works from what the device holds', async () => {
+    const first = await setup();
+    await first.engine.syncNow();
+    first.stop();
+    const again = await setup({ network: 'offline', db: first.db });
+    await again.engine.syncNow();
+    expect(again.server.asked).toEqual([]);
+    expect(again.engine.getState().hasSnapshot).toBe(true);
+    expect(syncStatus(again.engine.getState())).toBe('offline');
+    expect((await readMenu(again.db))[0]?.items[0]?.name).toBe('Taco al pastor');
+  });
+
+  it('a price changed on the server arrives with the next pull', async () => {
+    const { db, server, engine } = await setup();
+    await engine.syncNow();
+    server.pages.push(
+      pullOf('11', { menu_items: { upserts: [{ ...PASTOR, price: centavos(2900) }] } }),
+    );
+    await engine.syncNow();
+    expect((await readMenu(db))[0]?.items[0]?.price).toBe(2900);
+  });
+
+  it('a pull cut in the middle keeps the pages it saved and asks again from there', async () => {
+    const { db, server, engine } = await setup();
+    server.pages.push(
+      pullOf('11', { menu_items: { deleted_ids: [GRINGA.id] } }, true),
+      UNREACHABLE(),
+    );
+    await engine.syncNow();
+    expect(await readHeld(db)).toEqual({ locationId: LOCATION_ID, cursor: '11' });
+    expect(syncStatus(engine.getState())).toBe('offline');
+    server.asked.length = 0;
+    await engine.syncNow();
+    expect(server.asked).toEqual(['pull 11']);
+    expect(syncStatus(engine.getState())).toBe('upToDate');
+  });
+
+  it('a cursor too old: takes a new snapshot, then pulls from its cursor', async () => {
+    const { server, engine } = await setup();
+    await engine.syncNow();
+    server.asked.length = 0;
+    server.pages.push({ ...pullOf('99'), reset_required: true });
+    server.snapshots.push(snapshotOf({ cursor: '40' }));
+    await engine.syncNow();
+    expect(server.asked).toEqual(['pull 10', `snapshot ${LOCATION_ID}`, 'pull 40']);
+  });
+
+  it('a device paired to another location starts over with that location', async () => {
+    const db = openTestDb();
+    await migrate(db);
+    const first = await setup({ db });
+    await first.engine.syncNow();
+    first.stop();
+    const server = fakeServer();
+    server.snapshots.push(
+      snapshotOf({ cursor: '5', location: { ...snapshotOf().location, id: OTHER_LOCATION_ID } }),
+    );
+    const engine = createSyncEngine({
+      db: () => Promise.resolve(db),
+      connectivity: fakeConnectivity(),
+      pollMs: 1_000_000,
+    });
+    engine.start({ api: server.api, locationId: OTHER_LOCATION_ID, onUnpaired: () => undefined });
+    await engine.syncNow();
+    expect(server.asked[0]).toBe(`snapshot ${OTHER_LOCATION_ID}`);
+    expect(await readHeld(db)).toEqual({ locationId: OTHER_LOCATION_ID, cursor: '5' });
+  });
+
+  it('a revoked device token: says the tablet was un-paired and stops asking', async () => {
+    const { server, engine, unpaired } = await setup();
+    await engine.syncNow();
+    server.pages.push(apiError('device_revoked', 401));
+    await engine.syncNow();
+    expect(unpaired).toEqual(['revoked']);
+    server.asked.length = 0;
+    await engine.syncNow();
+    expect(server.asked).toEqual([]);
+  });
+
+  it('a server that says "more" with the same cursor is an error, not an endless loop', async () => {
+    const { server, engine } = await setup();
+    server.pages.push(pullOf('10', {}, true));
+    await engine.syncNow();
+    expect(engine.getState().problem).toBe('failed');
+    expect(syncStatus(engine.getState())).toBe('attention');
+  });
+
+  it('forget: waits for the cycle in flight, then leaves the database empty', async () => {
+    const { db, server, engine } = await setup();
+    await engine.syncNow();
+    let release: (page: PullResponse) => void = () => undefined;
+    server.api.pull = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    const running = engine.syncNow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const forgotten = engine.forget();
+    release(pullOf('11', { menu_items: { upserts: [PASTOR] } }));
+    await Promise.all([running, forgotten]);
+    expect(await readHeld(db)).toBeNull();
+    expect(await db.query(`SELECT id FROM menu_item`)).toEqual([]);
+  });
+
+  it('a pairing that starts while forget is still emptying the database stays on', async () => {
+    const { server, engine } = await setup();
+    const forgotten = engine.forget();
+    engine.start({ api: server.api, locationId: LOCATION_ID, onUnpaired: () => undefined });
+    await forgotten;
+    expect(engine.getState().active).toBe(true);
+    await engine.syncNow();
+    expect(syncStatus(engine.getState())).toBe('upToDate');
+  });
+
+  it('the network coming back starts a sync by itself', async () => {
+    const { server, engine, connectivity } = await setup({ network: 'offline' });
+    await engine.syncNow();
+    expect(server.asked).toEqual([]);
+    connectivity.set('online');
+    await engine.syncNow(); // joins the cycle the event started
+    expect(server.asked[0]).toBe(`snapshot ${LOCATION_ID}`);
+  });
+});
+
+describe('the one word the screen shows', () => {
+  const base: SyncState = {
+    active: true,
+    phase: 'idle',
+    hasSnapshot: true,
+    problem: null,
+    lastSyncedAt: 1,
+    changes: 0,
+  };
+  it.each<[Partial<SyncState>, ReturnType<typeof syncStatus>]>([
+    [{}, 'upToDate'],
+    [{ phase: 'pulling' }, 'syncing'],
+    [{ phase: 'snapshot', hasSnapshot: false }, 'syncing'],
+    [{ lastSyncedAt: null }, 'syncing'],
+    [{ problem: 'unreachable' }, 'offline'],
+    [{ problem: 'unreachable', hasSnapshot: false }, 'offline'],
+    [{ problem: 'failed' }, 'attention'],
+    [{ active: false }, 'off'],
+  ])('%o is %s', (patch, word) => {
+    expect(syncStatus({ ...base, ...patch })).toBe(word);
+  });
+});

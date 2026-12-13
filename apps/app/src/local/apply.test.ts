@@ -1,0 +1,142 @@
+import { centavos } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import { applyPull, applySnapshot, clearLocal, readHeld } from './apply';
+import {
+  AGUA,
+  ANA,
+  GRINGA,
+  LOCATION_ID,
+  order,
+  OTHER_LOCATION_ID,
+  PASTOR,
+  pullOf,
+  snapshotOf,
+  TACOS,
+} from './fixtures.testing';
+import { readMenu } from './queries';
+
+async function fresh() {
+  const db = openTestDb();
+  await migrate(db);
+  return db;
+}
+
+describe('a snapshot into the local database', () => {
+  it('stores the menu, the location and the cursor, and reads the menu back in order', async () => {
+    const db = await fresh();
+    expect(await readHeld(db)).toBeNull();
+    await applySnapshot(db, snapshotOf());
+    expect(await readHeld(db)).toEqual({ locationId: LOCATION_ID, cursor: '10' });
+    const menu = await readMenu(db);
+    expect(menu.map((c) => c.name)).toEqual(['Tacos', 'Bebidas']);
+    expect(menu[0]?.items.map((i) => [i.name, i.price])).toEqual([
+      ['Taco al pastor', 2500],
+      ['Gringa', 6500],
+    ]);
+    expect(menu[1]?.items.map((i) => i.name)).toEqual(['Agua de horchata']);
+  });
+
+  it('never keeps a PIN verifier: staff are stored without it', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    const rows = await db.query(`SELECT doc FROM staff`);
+    expect(rows).toHaveLength(1);
+    const doc = JSON.parse(String(rows[0]?.doc)) as Record<string, unknown>;
+    expect(doc.display_name).toBe(ANA.display_name);
+    expect(doc.pin).toBeNull();
+    expect(String(rows[0]?.doc)).not.toContain('aGFzaA');
+  });
+
+  it('a new snapshot replaces everything, also what another location left', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    await applySnapshot(
+      db,
+      snapshotOf({
+        cursor: '3',
+        location: { ...snapshotOf().location, id: OTHER_LOCATION_ID },
+        menu_items: [GRINGA],
+        open_orders: [],
+      }),
+    );
+    expect(await readHeld(db)).toEqual({ locationId: OTHER_LOCATION_ID, cursor: '3' });
+    expect((await readMenu(db)).flatMap((c) => c.items.map((i) => i.name))).toEqual(['Gringa']);
+    expect(await db.query(`SELECT id FROM pos_order`)).toEqual([]);
+  });
+
+  it('hides archived items and empty categories, and says what is sold out', async () => {
+    const db = await fresh();
+    await applySnapshot(
+      db,
+      snapshotOf({
+        menu_items: [
+          { ...PASTOR, is_available: false },
+          { ...GRINGA, is_active: false },
+        ],
+      }),
+    );
+    const menu = await readMenu(db);
+    expect(menu.map((c) => c.name)).toEqual(['Tacos']);
+    expect(menu[0]?.items.map((i) => [i.name, i.available])).toEqual([['Taco al pastor', false]]);
+  });
+});
+
+describe('a page of a pull', () => {
+  it('a price changed on the server shows up, with the new cursor', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    await applyPull(
+      db,
+      pullOf('11', { menu_items: { upserts: [{ ...PASTOR, price: centavos(2800) }] } }),
+    );
+    expect((await readMenu(db))[0]?.items[0]?.price).toBe(2800);
+    expect((await readHeld(db))?.cursor).toBe('11');
+  });
+
+  it('adds, deletes and replaces rows of every kind, and applying it twice changes nothing', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    const page = pullOf('12', {
+      menu_items: { upserts: [{ ...AGUA, name: 'Agua de jamaica' }], deleted_ids: [GRINGA.id] },
+      menu_categories: { upserts: [{ ...TACOS, name: 'Tacos de la casa' }] },
+      staff: { upserts: [{ ...ANA, display_name: 'Ana María' }] },
+      orders: [order(500, 'closed'), order(501)],
+    });
+    await applyPull(db, page);
+    const once = await db.query(`SELECT id, doc FROM menu_item ORDER BY id`);
+    await applyPull(db, page);
+    expect(await db.query(`SELECT id, doc FROM menu_item ORDER BY id`)).toEqual(once);
+    const menu = await readMenu(db);
+    expect(menu.map((c) => c.name)).toEqual(['Tacos de la casa', 'Bebidas']);
+    expect(menu.flatMap((c) => c.items.map((i) => i.name))).toEqual([
+      'Taco al pastor',
+      'Agua de jamaica',
+    ]);
+    const staff = await db.query(`SELECT name, doc FROM staff`);
+    expect(staff[0]?.name).toBe('Ana María');
+    expect(String(staff[0]?.doc)).not.toContain('aGFzaA');
+    expect(await db.query(`SELECT id, status FROM pos_order ORDER BY id`)).toEqual([
+      { id: order(500).id, status: 'closed' },
+      { id: order(501).id, status: 'open' },
+    ]);
+  });
+
+  it('is refused whole on a device with no snapshot', async () => {
+    const db = await fresh();
+    await expect(applyPull(db, pullOf('1'))).rejects.toThrow(/snapshot/);
+  });
+});
+
+describe('forgetting the location', () => {
+  it('leaves nothing behind: no menu, no orders, no cursor', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    await clearLocal(db);
+    expect(await readHeld(db)).toBeNull();
+    for (const table of ['menu_item', 'menu_category', 'staff', 'pos_order', 'local_state']) {
+      expect(await db.query(`SELECT * FROM ${table}`)).toEqual([]);
+    }
+  });
+});

@@ -1,0 +1,187 @@
+import type {
+  Area,
+  CashMovement,
+  MenuCategory,
+  MenuItem,
+  ModifierGroup,
+  Order,
+  PosSnapshot,
+  PosStaff,
+  PullResponse,
+  Shift,
+  Station,
+  Table,
+} from '@tamal/api-client';
+import { DATA_TABLES } from '../db/schema';
+import type { LocalDb, SqlStatement } from '../db/types';
+
+/**
+ * What the server sends, into the local database: a snapshot, or one page of a pull. Each is
+ * ONE transaction that also moves the cursor, so the device holds either everything a page
+ * brought and the cursor after it, or none of it and the cursor before it. Killed anywhere, the
+ * next run asks for the same page again, and applying a page twice changes nothing.
+ *
+ * Until #143 the device changes nothing of its own, so what the server sends replaces what the
+ * device holds, as it came (contract section 5.3).
+ */
+
+/** Where the device stands: whose data it holds and where its next pull starts. */
+export interface Held {
+  locationId: string;
+  cursor: string;
+}
+
+const json = (value: unknown): string => JSON.stringify(value);
+
+function state(key: string, value: string): SqlStatement {
+  return {
+    sql: `INSERT OR REPLACE INTO local_state (key, value) VALUES (?, ?)`,
+    params: [key, value],
+  };
+}
+
+function category(c: MenuCategory): SqlStatement {
+  return {
+    sql: `INSERT OR REPLACE INTO menu_category (id, sort_order, name, doc) VALUES (?, ?, ?, ?)`,
+    params: [c.id, c.sort_order ?? 0, c.name, json(c)],
+  };
+}
+
+function menuItem(m: MenuItem): SqlStatement {
+  return {
+    sql: `INSERT OR REPLACE INTO menu_item (id, sort_order, name, category_id, price, doc)
+          VALUES (?, ?, ?, ?, ?, ?)`,
+    params: [m.id, m.sort_order ?? 0, m.name, m.category_id, m.price, json(m)],
+  };
+}
+
+function named(table: 'modifier_group' | 'area' | 'station') {
+  return (row: ModifierGroup | Area | Station): SqlStatement => ({
+    sql: `INSERT OR REPLACE INTO ${table} (id, sort_order, name, doc) VALUES (?, ?, ?, ?)`,
+    params: [row.id, 'sort_order' in row ? (row.sort_order ?? 0) : 0, row.name, json(row)],
+  });
+}
+
+function floorTable(t: Table): SqlStatement {
+  return {
+    sql: `INSERT OR REPLACE INTO floor_table (id, sort_order, name, area_id, doc)
+          VALUES (?, ?, ?, ?, ?)`,
+    params: [t.id, t.sort_order ?? 0, t.label, t.area_id, json(t)],
+  };
+}
+
+/**
+ * A person, without their PIN verifier. The verifiers stay sealed in the tablet's vault
+ * (device/tablet.ts): a copy here, unsealed, would let a copy of the browser's files guess
+ * every PIN offline.
+ */
+function staff(s: PosStaff, index: number): SqlStatement {
+  return {
+    sql: `INSERT OR REPLACE INTO staff (id, sort_order, name, doc) VALUES (?, ?, ?, ?)`,
+    params: [s.id, index, s.display_name, json({ ...s, pin: null })],
+  };
+}
+
+function order(o: Order): SqlStatement {
+  return {
+    sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
+    params: [o.id, o.status, o.table_id ?? null, json(o)],
+  };
+}
+
+function shift(s: Shift): SqlStatement {
+  return {
+    sql: `INSERT OR REPLACE INTO pos_shift (id, status, doc) VALUES (?, ?, ?)`,
+    params: [s.id, s.status, json(s)],
+  };
+}
+
+function cashMovement(c: CashMovement): SqlStatement {
+  return {
+    sql: `INSERT OR REPLACE INTO pos_cash_movement (id, shift_id, doc) VALUES (?, ?, ?)`,
+    params: [c.id, c.shift_id, json(c)],
+  };
+}
+
+function deletions(table: string, ids: readonly string[] | undefined): SqlStatement[] {
+  return (ids ?? []).map((rowId) => ({
+    sql: `DELETE FROM ${table} WHERE id = ?`,
+    params: [rowId],
+  }));
+}
+
+const emptyAll = (): SqlStatement[] =>
+  DATA_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` }));
+
+/** The location's data, whole: everything the device held before goes in the same transaction. */
+export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise<void> {
+  await db.batch([
+    ...emptyAll(),
+    ...snapshot.menu_categories.map(category),
+    ...snapshot.menu_items.map(menuItem),
+    ...snapshot.modifier_groups.map(named('modifier_group')),
+    ...snapshot.areas.map(named('area')),
+    ...snapshot.tables.map(floorTable),
+    ...snapshot.stations.map(named('station')),
+    ...snapshot.staff.map(staff),
+    ...snapshot.open_orders.map(order),
+    ...snapshot.shift_orders.map(order),
+    ...snapshot.open_shifts.map(shift),
+    ...(snapshot.payment_shifts ?? []).map(shift),
+    ...snapshot.cash_movements.map(cashMovement),
+    state('location', json(snapshot.location)),
+    state('settings', json(snapshot.settings)),
+    state('tenant', json(snapshot.tenant)),
+    state('snapshot_at', snapshot.generated_at),
+    state('location_id', snapshot.location.id),
+    state('cursor', snapshot.cursor),
+  ]);
+}
+
+/** One page of a pull, with its cursor. Refused on a device that holds no snapshot. */
+export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> {
+  if ((await readHeld(db)) === null) throw new Error('A pull needs a snapshot first.');
+  const c = page.changes;
+  // The server lists each id once per page; deletions go last, as the contract's "then".
+  await db.batch([
+    ...(c.menu_categories?.upserts ?? []).map(category),
+    ...(c.menu_items?.upserts ?? []).map(menuItem),
+    ...(c.modifier_groups?.upserts ?? []).map(named('modifier_group')),
+    ...(c.areas?.upserts ?? []).map(named('area')),
+    ...(c.tables?.upserts ?? []).map(floorTable),
+    ...(c.stations?.upserts ?? []).map(named('station')),
+    ...(c.staff?.upserts ?? []).map(staff),
+    ...(c.orders ?? []).map(order),
+    ...(c.shifts ?? []).map(shift),
+    ...(c.cash_movements ?? []).map(cashMovement),
+    ...deletions('menu_category', c.menu_categories?.deleted_ids),
+    ...deletions('menu_item', c.menu_items?.deleted_ids),
+    ...deletions('modifier_group', c.modifier_groups?.deleted_ids),
+    ...deletions('area', c.areas?.deleted_ids),
+    ...deletions('floor_table', c.tables?.deleted_ids),
+    ...deletions('station', c.stations?.deleted_ids),
+    ...deletions('staff', c.staff?.deleted_ids),
+    ...(c.location ? [state('location', json(c.location))] : []),
+    ...(c.settings ? [state('settings', json(c.settings))] : []),
+    state('cursor', page.cursor),
+  ]);
+}
+
+/** Whose data the device holds and its cursor; null when it holds none. */
+export async function readHeld(db: LocalDb): Promise<Held | null> {
+  const rows = await db.query(
+    `SELECT key, value FROM local_state WHERE key IN ('location_id', 'cursor')`,
+  );
+  const value = (key: string) => rows.find((row) => row.key === key)?.value;
+  const locationId = value('location_id');
+  const cursor = value('cursor');
+  return typeof locationId === 'string' && typeof cursor === 'string'
+    ? { locationId, cursor }
+    : null;
+}
+
+/** The tablet left its location: nothing of it stays on the device. */
+// TODO: #143 refuse while the outbox holds sales the server has not confirmed.
+export async function clearLocal(db: LocalDb): Promise<void> {
+  await db.batch(emptyAll());
+}

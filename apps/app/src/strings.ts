@@ -287,6 +287,19 @@ export const S = {
     offline: 'Sin internet: la tablet sigue funcionando.',
     lock: 'Bloquear',
   },
+  /** The data on the tablet compared with the server's (#142). */
+  sync: {
+    upToDate: 'Al día',
+    syncing: 'Sincronizando…',
+    offline: 'Sin conexión',
+    attention: 'No se pudo sincronizar',
+  },
+  localMenu: {
+    title: 'Menú en esta tablet',
+    empty: 'El menú aparecerá cuando la tablet se conecte.',
+    notSaved: 'Esta pestaña no guarda el menú: deja abierta solo una pestaña de Tamal.',
+    soldOut: 'Agotado',
+  },
   unpaired: {
     revoked: 'Un gerente desvinculó esta tablet',
     unknown: 'Esta tablet ya no está vinculada',

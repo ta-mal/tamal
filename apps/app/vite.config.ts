@@ -69,6 +69,10 @@ export default defineConfig(({ command }) => ({
     },
   },
   preview: { strictPort: true },
+  // The local database (#142): SQLite ships its own .wasm file next to its module, which
+  // pre-bundling would lose; its worker is an ES module.
+  optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
+  worker: { format: 'es' },
   test: {
     include: ['src/**/*.test.ts', 'hosted/**/*.test.ts'],
     environment: 'node',

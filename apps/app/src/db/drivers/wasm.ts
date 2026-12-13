@@ -1,0 +1,53 @@
+import type { LocalDb, Row, SqlStatement, SqlValue } from '../types';
+import type { WorkerRequest, WorkerResponse } from './wasm.worker';
+
+// Distributes Omit over the union, so each request keeps its own fields.
+type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
+
+/** The browser: SQLite in WebAssembly, in a worker, stored in the Origin Private File System. */
+export async function openWasmDb(): Promise<LocalDb> {
+  const worker = new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module' });
+  const pending = new Map<number, (response: WorkerResponse) => void>();
+  let nextId = 1;
+  let broken: Error | null = null;
+
+  worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+    const waiting = pending.get(event.data.id);
+    pending.delete(event.data.id);
+    waiting?.(event.data);
+  };
+  // The worker failed to load or died: every call waiting, and every call after, fails.
+  worker.onerror = (event) => {
+    event.preventDefault();
+    broken = new Error(`The database worker failed: ${event.message}`);
+    for (const answer of pending.values()) answer({ id: 0, ok: false, error: broken.message });
+    pending.clear();
+  };
+
+  const call = (request: WithoutId<WorkerRequest>): Promise<WorkerResponse & { ok: true }> =>
+    new Promise((resolve, reject) => {
+      if (broken) {
+        reject(broken);
+        return;
+      }
+      const id = nextId++;
+      pending.set(id, (response) => {
+        if (response.ok) resolve(response);
+        else reject(new Error(response.error));
+      });
+      worker.postMessage({ ...request, id });
+    });
+
+  const opened = await call({ op: 'open' });
+  const persistent = opened.persistent === true;
+  return {
+    engine: `SQLite ${opened.version ?? ''} (WebAssembly, ${persistent ? 'OPFS' : 'memoria'})`,
+    persistent,
+    async query(sql: string, params: readonly SqlValue[] = []): Promise<Row[]> {
+      return (await call({ op: 'query', sql, params })).rows ?? [];
+    },
+    async batch(statements: readonly SqlStatement[]): Promise<void> {
+      await call({ op: 'batch', statements });
+    },
+  };
+}
