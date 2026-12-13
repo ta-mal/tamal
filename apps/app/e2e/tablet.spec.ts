@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { DEMO, enter, pairByLink, typePin } from './helpers';
 
 test.describe('pairing a tablet (contract 5.8)', () => {
@@ -119,28 +119,33 @@ test.describe('pairing a tablet (contract 5.8)', () => {
     await expect(page.getByText('Caja perdida')).toBeVisible();
   });
 
-  /** Makes a code and spends it in the server while the tablet's answer is lost; the tablet keeps its attempt. */
+  /**
+   * The tablet's pairing request is sent and its answer is lost, so it keeps its attempt; from
+   * then on the server says the code is used (as it does once it paired this tablet). Nothing is
+   * paired for real here: tests that pair tablets in the manager's list run beside this one.
+   */
   async function lostAnswer(
     page: Page,
-    request: APIRequestContext,
-    name: string,
   ): Promise<{ code: string; sent: { device_id: string; retry_secret: string }[] }> {
-    const made = await request.post('/v1/devices/pairing-codes', {
-      headers: { Authorization: 'Bearer mock-manager' },
-      data: { location_id: '705e8e51-376b-5785-adbb-405eff4e2a22', device_name: name },
-    });
-    expect(made.status()).toBe(201);
-    const code = new URL(((await made.json()) as { qr_text: string }).qr_text).hash.slice(1);
+    const code = DEMO.pairs;
     const sent: { device_id: string; retry_secret: string }[] = [];
-    let dropped = false;
-    await page.route('**/v1/devices/pair', async (route) => {
-      sent.push(route.request().postDataJSON() as { device_id: string; retry_secret: string });
-      if (dropped) return route.fallback();
-      dropped = true;
-      const reached = await request.post('/v1/devices/pair', {
-        data: route.request().postDataJSON() as object,
+    await page.route('**/v1/devices/pairing-codes/lookup', (route) => {
+      // Before the first pairing request the code is good (a dev build may look twice).
+      if (sent.length === 0) return route.fallback();
+      return route.fulfill({
+        status: 409,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          error: {
+            code: 'pairing_code_used',
+            message: 'used',
+            message_es: 'Ese código ya se usó.',
+          },
+        }),
       });
-      expect(reached.status()).toBe(201);
+    });
+    await page.route('**/v1/devices/pair', (route) => {
+      sent.push(route.request().postDataJSON() as { device_id: string; retry_secret: string });
       return route.abort('connectionreset');
     });
     await page.goto(`/p#${code}`);
@@ -151,9 +156,8 @@ test.describe('pairing a tablet (contract 5.8)', () => {
 
   test('a kept attempt the server refuses says the QR was used, with no retry', async ({
     page,
-    request,
   }) => {
-    const { code } = await lostAnswer(page, request, 'Caja rechazada');
+    const { code } = await lostAnswer(page);
     // Another tablet used the code meanwhile: the repeat is refused.
     await page.unroute('**/v1/devices/pair');
     await page.route('**/v1/devices/pair', (route) =>
@@ -175,11 +179,8 @@ test.describe('pairing a tablet (contract 5.8)', () => {
     await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toHaveCount(0);
   });
 
-  test('a resend with no network offers to try again, with the same request', async ({
-    page,
-    request,
-  }) => {
-    const { code, sent } = await lostAnswer(page, request, 'Caja sin red');
+  test('a resend with no network offers to try again, with the same request', async ({ page }) => {
+    const { code, sent } = await lostAnswer(page);
     let offline = true;
     await page.unroute('**/v1/devices/pair');
     await page.route('**/v1/devices/pair', (route) => {
