@@ -414,7 +414,7 @@ role. So no PIN session reads `pos_device`, nor will one read the finance tables
 `require_permission`, nor any `costing.read` table (prices, recipes, dish costs, the stock ledger,
 waste and batch costs: their cost columns come back null), migration
 `20261214190000_pin_session_no_costing.sql`, nor any `purchasing.read` table (suppliers, aliases,
-purchases and their lines with unit prices), migration `20261214200000_pin_session_no_purchasing.sql`.
+purchases and their lines with unit prices), migration `20261214210000_pin_session_no_purchasing.sql`.
 A read RPC that refuses it says `a PIN session may not read this (needs …, which takes an
 account)` when the role holds what is missing, not `role owner may not read this` (#648). A test
 holds the list equal to the contract's. Still behind permissions a PIN session keeps, with no real

@@ -4,7 +4,11 @@ Date: 2026-12-02. Status: **proposed, v0.31.0** (`API_VERSION` 0.31.0; v0.31.0, 
 proposed: `purchasing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no
 purchase, supplier or purchase price (`403`, the mock too), and a snapshot's
 `PosStaff.permissions` is what a PIN session of the person's role holds
-(`pin_session_permissions`), not the account's list, section 5.7; v0.30.1, 2026-12-13, #626,
+(`pin_session_permissions`), not the account's list, section 5.7; v0.30.3, 2026-12-13, #624,
+proposed: a new pairing QR ends the earlier unused one of the same account, location and
+device name (`410 pairing_code_expired` for the old one), section 5.8; v0.30.2, 2026-12-13, #627,
+text only, proposed: a repeat of a pairing after the device was un-paired is `409
+pairing_code_used`, section 5.8; v0.30.1, 2026-12-13, #626,
 proposed: a proof has one base64 spelling (section 5.7); a void that replaces the one the server
 holds needs, to change `was_prepared`, a PIN typed for it and, on a sent line, `pos.void`
 (section 5.1 rule 2c); a table merge's void is stored not prepared only when its own push brings
@@ -1765,7 +1769,14 @@ bytes), the same shape as a device token. The answer's `qr_text` is the exact te
 fake QR cannot send a tablet to another server) and no location (the server knows it from the
 token). The token sits after `#`, which a phone's camera never sends to a server. The app's
 scanner accepts only this prefix and this shape, and anything else gets "Ese código no es de
-Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does not cancel an older one; each expires on its own.
+Tamal. Escanea el QR del teléfono del gerente." with no request.
+
+**A new QR ends the one before it** (v0.30.3, #624). When the manager taps "Nuevo QR", a QR
+made by the same account for the same location and device name that no device has used yet
+stops working at once: the tablet gets `410 pairing_code_expired` ("Ese código ya venció. Pide
+otro."), never counted as a wrong code. A QR a device already used, and QRs of another device
+name, location or account, are not touched. There is no endpoint to cancel a code: making the
+next one is the cancel.
 
 **Settings first** (v0.28, #305). A sold line's `tax_rate` never changes, and a cashier cannot void or
 discount without reasons, so a device must not pair before the restaurant's settings are saved
@@ -1798,6 +1809,14 @@ code expires, and the device keeps the last answer it received. The mock returns
 same token; a server that only keeps a hash of the token gives a new one and forgets the
 first, which nobody received. Another `device_id` with that code gets `409
 pairing_code_used`. This is why pairing takes no `Idempotency-Key`.
+
+**A repeat after un-pairing** (v0.30.2, proposed). If a manager un-pairs the device before its
+repeat arrives, the repeat is `409 pairing_code_used` like any other spent code, never the
+stored answer (its token is dead): the real server answers `used` for a revoked device, and the
+mock now does too. The device shows "ya se usó" and the manager makes a new QR. The same holds
+when the code expires after the device paired but before it got the answer: the lookup says
+`410`, the device stays in `GET /v1/devices` (un-pair it there), and a new QR adds a second
+device, as a QR always adds one.
 
 **The retry secret** (since v0.7, #321). Device ids are not secret: every order and shift
 names one. So the code and the id alone would let someone who photographed the QR take the

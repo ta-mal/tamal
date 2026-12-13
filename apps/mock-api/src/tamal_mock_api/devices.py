@@ -169,7 +169,16 @@ class DeviceState:
         code = ALWAYS_PAIRS
         while code in self.codes or code in _FIXED:
             code = i.PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
-        expires = _now() + dt.timedelta(minutes=CODE_MINUTES)
+        now = _now()
+        for earlier in self.codes.values():  # #624: "Nuevo QR" ends the unused QR before it
+            if (
+                earlier.answer is None
+                and earlier.location_id == body.location_id
+                and earlier.device_name == body.device_name
+                and earlier.expires_at > now
+            ):
+                earlier.expires_at = now
+        expires = now + dt.timedelta(minutes=CODE_MINUTES)
         self.codes[code] = _Code(body.location_id, expires, body.device_name)
         return i.PairingCode(
             code=code,
@@ -251,10 +260,12 @@ class DeviceState:
         )
 
     def pair(self, body: i.PairRequest, caller: str) -> i.PairResponse:
-        # TODO: #627 a repeat after the device was un-paired still gets the stored answer.
         entry = self._code(body.code, caller, body.device_id)
         if entry.answer is not None:  # the same device asks again: the same answer
-            if not hmac.compare_digest(entry.retry_secret, body.retry_secret):
+            # Un-paired meanwhile: the stored token is dead, so the code is spent (as the real
+            # `app.pair_device` answers `used` for a revoked device).
+            dead = entry.answer.device.id in self.revoked
+            if dead or not hmac.compare_digest(entry.retry_secret, body.retry_secret):
                 # the device id is not secret: without the first request's secret, this is
                 # someone else (#321)
                 raise self._refused(

@@ -41,11 +41,26 @@ function pairingApi(api: ApiClient): PairingApi {
 /** A wait cut short because the screen left. */
 class Left extends Error {}
 
+/** The tablet's own storage (IndexedDB) failed: not a network problem, and not the server's. */
+class StorageFailed extends Error {}
+
+/** Runs a storage step; its failure becomes `StorageFailed`, so the screen can say so. */
+async function inStorage<T>(step: Promise<T>): Promise<T> {
+  try {
+    return await step;
+  } catch {
+    throw new StorageFailed();
+  }
+}
+
 type Failure = Omit<Extract<Step, { k: 'error' }>, 'k'>;
 
 /** What a failed lookup or pairing says: the server's words, under a headline of ours. */
 function failureOf(error: unknown): Failure {
   const t = S.pairing.titles;
+  if (error instanceof StorageFailed) {
+    return { title: t.storage, message: S.pairing.storage, again: true };
+  }
   if (!isApiError(error) || error.unreachable) {
     return { title: t.offline, message: S.pairing.offline, again: true };
   }
@@ -122,12 +137,17 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
         if (!alive() || error instanceof Left) return;
         // "Used" may mean used by this tablet, whose answer was lost: repeat that request.
         if (isApiError(error) && error.code === 'pairing_code_used') {
-          // TODO: #627 a storage error here leaves the screen on "Revisando el QR…".
-          const kept = await tablet.attemptFor(code);
-          if (!alive()) return;
-          if (kept !== null) {
-            attempt.current = kept;
-            void goRef.current();
+          try {
+            const kept = await inStorage(tablet.attemptFor(code));
+            if (!alive()) return;
+            if (kept !== null) {
+              attempt.current = kept;
+              void goRef.current();
+              return;
+            }
+          } catch (storage) {
+            if (!alive()) return;
+            setStep({ k: 'error', ...failureOf(storage) });
             return;
           }
         }
@@ -148,10 +168,12 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
   async function go() {
     setStep({ k: 'pairing' });
     // The same QR scanned again after a reload repeats the request that may have paired.
-    attempt.current ??=
-      (await tablet.attemptFor(code)) ?? newAttempt(code, await tablet.lastDeviceId());
-    await tablet.saveAttempt(attempt.current);
     try {
+      attempt.current ??= await inStorage(
+        (async () =>
+          (await tablet.attemptFor(code)) ?? newAttempt(code, await tablet.lastDeviceId()))(),
+      );
+      await inStorage(tablet.saveAttempt(attempt.current));
       const done = await pair(
         pairingApi(api.current),
         attempt.current,
@@ -159,13 +181,13 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
         waitsRef.current,
         async (next) => {
           attempt.current = next;
-          await tablet.saveAttempt(next);
+          await inStorage(tablet.saveAttempt(next));
         },
       );
       // Left during the last wait: nothing is saved; the kept attempt repeats on the next scan.
       if (!here.current) return;
       attempt.current = done.attempt;
-      const device = await tablet.savePairing(done.answer);
+      const device = await inStorage(tablet.savePairing(done.answer));
       setStep({ k: 'downloading' });
       const withToken = makeApi({ device: () => device.secrets.token });
       // No network now: the lock screen takes the people at its next try.

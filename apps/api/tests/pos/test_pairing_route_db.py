@@ -235,6 +235,27 @@ def test_an_old_qr_is_410_or_409_after_a_new_qr_and_counts_nothing(qr: Pairing) 
     assert wrong_codes(qr) == 0, "an old QR was a real token: never a wrong code"
 
 
+def test_a_new_qr_for_the_same_device_ends_the_earlier_unused_one(qr: Pairing) -> None:
+    """#624: after "Nuevo QR" the first QR is 410 (never a wrong code); a QR of another name or
+    place, one already used, and the new one are untouched."""
+    first = create(qr, OWNER, CENTRO, "Barra 7").json()["code"]  # type: ignore[attr-defined]
+    other_name = create(qr, OWNER, CENTRO, "Barra 8").json()["code"]  # type: ignore[attr-defined]
+    other_place = create(qr, OWNER, POLANCO, "Barra 7").json()["code"]  # type: ignore[attr-defined]
+    for code in (first, other_name, other_place):
+        qr.made(code)
+
+    second = create(qr, OWNER, CENTRO, "Barra 7").json()["code"]  # type: ignore[attr-defined]
+    qr.made(second)
+
+    assert error(qr.look(first))[:2] == (410, "pairing_code_expired")
+    assert error(qr.pair(first))[:2] == (410, "pairing_code_expired")
+    assert qr.look(second).status_code == 200
+    assert qr.look(other_name).status_code == 200
+    assert qr.look(other_place).status_code == 200
+    assert wrong_codes(qr) == 0, "an ended QR was a real token: never a wrong code"
+    assert qr.pair(second).status_code == 201
+
+
 def test_a_device_id_of_another_place_spends_and_counts_nothing(qr: Pairing) -> None:
     at_centro = PairResponse.model_validate(qr.pair(qr.code()).json()).device.id
     elsewhere = qr.code(POLANCO)

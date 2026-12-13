@@ -14839,7 +14839,7 @@
     },
     "/v1/devices/pairing-codes": {
       "post": {
-        "description": "A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5\nminutes and for one device, which gets the name chosen here. Nobody types it. Mock: the\ntoken `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,\nuntil it changes them (#305).",
+        "description": "A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5\nminutes and for one device, which gets the name chosen here. Nobody types it. Mock: the\ntoken `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,\nuntil it changes them (#305). It ends the earlier unused code for the same location and\ndevice name (#624).",
         "operationId": "create_pairing_code",
         "requestBody": {
           "content": {

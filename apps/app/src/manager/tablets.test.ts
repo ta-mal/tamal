@@ -4,6 +4,7 @@ import {
   activeTablets,
   nameTaken,
   newlyPaired,
+  notedTablet,
   pairedFor,
   pairedOn,
   seenText,
@@ -70,6 +71,19 @@ describe('the list of paired tablets', () => {
     expect(pairedFor(added, { name: 'Caja 3', locationId: 'centro' })).toBe(false);
     expect(pairedFor(added, { name: 'Caja 4', locationId: 'norte' })).toBe(false);
     expect(pairedFor(added, null)).toBe(false);
+  });
+
+  it('the note names the QR’s own tablet when several appeared in one look', () => {
+    const added = [
+      device({ id: '1', name: 'Barra 1' }),
+      device({ id: '2', name: 'Barra 2' }),
+      device({ id: '3', name: 'Caja 9', location_id: 'norte' }),
+    ];
+    expect(notedTablet(added, { name: 'Caja 9', locationId: 'norte' })?.id).toBe('3');
+    // No QR on screen, or none of them its own: the first, as before.
+    expect(notedTablet(added, null)?.id).toBe('1');
+    expect(notedTablet(added, { name: 'Caja 9', locationId: 'centro' })?.id).toBe('1');
+    expect(notedTablet([], null)).toBeUndefined();
   });
 
   it('a look-alike spelling of a name counts as the same name', () => {

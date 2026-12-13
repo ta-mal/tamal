@@ -65,6 +65,17 @@ export function pairedFor(added: readonly Device[], pending: PendingQr | null): 
   return added.some((t) => t.location_id === pending.locationId && sameName(t.name, pending.name));
 }
 
+/**
+ * The tablet the "quedó vinculada" note names when several appeared in one look (another manager
+ * or another QR can pair at the same time): the QR on screen's own, else the first.
+ */
+export function notedTablet(
+  added: readonly Device[],
+  pending: PendingQr | null,
+): Device | undefined {
+  return added.find((t) => pairedFor([t], pending)) ?? added[0];
+}
+
 /** The list without the tablet that was just un-paired (the server said `204` or `404`). */
 export function withoutTablet(tablets: readonly Device[], id: string): Device[] {
   return tablets.filter((t) => t.id !== id);
