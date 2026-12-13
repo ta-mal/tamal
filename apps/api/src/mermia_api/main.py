@@ -9,7 +9,7 @@ import sentry_sdk
 from fastapi import FastAPI
 from sentry_sdk.integrations.logging import LoggingIntegration
 
-from mermia_api import hourly, v1
+from mermia_api import hourly, v1, web_app
 from mermia_api.v1 import errors
 
 if TYPE_CHECKING:
@@ -67,3 +67,7 @@ def health() -> dict[str, str | None]:
     """Liveness check for Render and uptime monitors. `commit` (set by Render) lets the deploy
     workflow see that the commit it deployed is the one answering."""
     return {"status": "ok", "commit": os.environ.get("RENDER_GIT_COMMIT")}
+
+
+# TM-618: the tablet's web app on the API's own origin. Last, so every route above keeps priority.
+web_app.install(app)

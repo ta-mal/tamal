@@ -20,11 +20,19 @@ export class BadLogin extends Error {
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<Account> {
+  // The hosted build calls Supabase Auth itself with the project's public key (#618); in
+  // development both constants are empty and the dev server passes `/auth/v1` on.
+  if (__TAMAL_HOSTED__ && (__TAMAL_AUTH_URL__ === '' || __TAMAL_AUTH_KEY__ === '')) {
+    throw new Error('Sign-in is not set up');
+  }
   let response: Response;
   try {
-    response = await fetch('/auth/v1/token?grant_type=password', {
+    response = await fetch(`${__TAMAL_AUTH_URL__}/auth/v1/token?grant_type=password`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(__TAMAL_AUTH_KEY__ === '' ? {} : { apikey: __TAMAL_AUTH_KEY__ }),
+      },
       body: JSON.stringify({ email, password }),
     });
   } catch (cause) {

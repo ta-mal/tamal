@@ -52,3 +52,14 @@ jobs:
 
       - name: Wait until staging runs this commit
         run: python3 scripts/smoke_health.py "${{ vars.STAGING_API_URL }}" --commit "$SHA" --timeout 480
+
+      # TM-618: the API serves the tablet's web app (built in Render's build command). Read-only.
+      - name: Check staging serves the tablet's web app
+        env:
+          URL: ${{ vars.STAGING_API_URL }}
+        run: |
+          page=$(curl -fsS --max-time 60 "${URL%/}/gerente")
+          echo "$page" | grep -q '<div id="root">' || { echo "no app page at /gerente"; exit 1; }
+          asset=$(echo "$page" | grep -oE '/assets/[^"]+\.js' | head -1)
+          test -n "$asset" || { echo "the page names no script"; exit 1; }
+          curl -fsS --max-time 60 -o /dev/null "${URL%/}$asset"
