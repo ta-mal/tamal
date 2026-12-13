@@ -592,7 +592,7 @@ def test_no_form_of_a_pin_is_in_an_answer_an_audit_row_a_key_or_a_log(
             forms |= {stored_key.hex(), pin.b64(stored_key), "\\x" + stored_key.hex()}
         for text in searched:
             for form in forms:
-                assert form not in text, (digits, form)
+                assert not shows(form, text), (digits, form)
     assert "staff.write_refused" in caplog.text and bea["id"] in caplog.text
 
 
