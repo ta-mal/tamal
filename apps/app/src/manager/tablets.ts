@@ -5,6 +5,7 @@ import type { Device } from '@tamal/api-client';
  * read it. An un-paired tablet stays in that answer with `revoked_at` until it is paired again;
  * the list leaves it out, since there is nothing left to do with it.
  */
+// TODO: #653 ask the server for active devices only, once lists grow.
 export function activeTablets(devices: readonly Device[]): Device[] {
   const byName = new Intl.Collator('es-MX', { numeric: true, sensitivity: 'base' });
   return devices
@@ -62,6 +63,11 @@ export interface PendingQr {
 export function pairedFor(added: readonly Device[], pending: PendingQr | null): boolean {
   if (pending === null) return false;
   return added.some((t) => t.location_id === pending.locationId && sameName(t.name, pending.name));
+}
+
+/** The list without the tablet that was just un-paired (the server said `204` or `404`). */
+export function withoutTablet(tablets: readonly Device[], id: string): Device[] {
+  return tablets.filter((t) => t.id !== id);
 }
 
 /** Tablets in `after` that were not in `before` (none on the first look). */

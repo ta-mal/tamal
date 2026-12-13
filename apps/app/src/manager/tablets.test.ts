@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Device } from '@tamal/api-client';
-import { activeTablets, nameTaken, newlyPaired, pairedFor, pairedOn, seenText } from './tablets';
+import {
+  activeTablets,
+  nameTaken,
+  newlyPaired,
+  pairedFor,
+  pairedOn,
+  seenText,
+  withoutTablet,
+} from './tablets';
 
 const NOW = Date.parse('2026-12-12T18:00:00Z');
 
@@ -62,6 +70,20 @@ describe('the list of paired tablets', () => {
     expect(pairedFor(added, { name: 'Caja 3', locationId: 'centro' })).toBe(false);
     expect(pairedFor(added, { name: 'Caja 4', locationId: 'norte' })).toBe(false);
     expect(pairedFor(added, null)).toBe(false);
+  });
+
+  it('a look-alike spelling of a name counts as the same name', () => {
+    // Pinned, not new: the collator already folds these (#639 item 6), whatever the engine.
+    const list = [device({ id: '1', name: 'Café 1', location_id: 'centro' })];
+    expect(nameTaken(list, 'Café 1', 'centro')?.id).toBe('1');
+    expect(nameTaken(list, 'Café 1', 'centro')?.id).toBe('1');
+    expect(nameTaken(list, 'Café １', 'centro')?.id).toBe('1');
+  });
+
+  it('drops one tablet from the list by id', () => {
+    const list = [device({ id: '1' }), device({ id: '2', name: 'Barra' })];
+    expect(withoutTablet(list, '1').map((d) => d.id)).toEqual(['2']);
+    expect(withoutTablet(list, 'x')).toHaveLength(2);
   });
 
   it('notices the tablets that appeared since the last look', () => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ApiClient, type Device, isApiError, type LocationRef } from '@tamal/api-client';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
-import { activeTablets, newlyPaired, pairedOn, seenText } from './tablets';
+import { activeTablets, newlyPaired, pairedOn, seenText, withoutTablet } from './tablets';
 
 interface Props {
   api: ApiClient;
@@ -125,23 +125,33 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
   async function unpair(tablet: Device) {
     setRemoving(tablet.id);
     setNote(null);
+    let gone = false;
     try {
       await api.call('revokeDevice', { path: { id: tablet.id } });
-      setNote({ text: S.tablets.unpaired(tablet.name), tone: 'ok' });
+      gone = true;
+      if (mounted.current) setNote({ text: S.tablets.unpaired(tablet.name), tone: 'ok' });
     } catch (error) {
-      // Gone already (another manager, another tab): the list below shows the truth.
-      if (!(isApiError(error) && error.status === 404)) {
+      // Signed out meanwhile: a late answer (a `401` too) is nobody's now.
+      if (!mounted.current) return;
+      if (isApiError(error) && error.status === 404) {
+        // Gone already (another manager, another tab): the list below shows the truth.
+        gone = true;
+      } else {
         const text = problem(error, S.pairing.offline);
         if (text !== null) setNote({ text, tone: 'error' });
       }
-    } finally {
-      // Reload first: focus then goes to the row if it is still there, or to the heading.
-      await load(() => mounted.current);
-      if (mounted.current) {
-        setRemoving(null);
-        closeConfirm(tablet.id);
-      }
     }
+    if (!mounted.current) return;
+    if (gone) {
+      // Drop the row now, not when the reload lands (it may be slow or fail), and let no list
+      // asked before this point put it back. Focus is decided here, from what is on screen: the
+      // row is gone, so it goes to the heading; the reload below never moves it.
+      latest.current += 1;
+      setTablets((was) => (was === null ? was : withoutTablet(was, tablet.id)));
+    }
+    setRemoving(null);
+    closeConfirm(tablet.id);
+    void load(() => mounted.current);
   }
 
   return (
@@ -166,7 +176,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
             className="btn btn-outline"
             onClick={() => {
               setFailed(null);
-              void load(() => true);
+              void load(() => mounted.current);
             }}
           >
             {S.tablets.retry}
