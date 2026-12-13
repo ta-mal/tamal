@@ -122,8 +122,12 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
 
   it('says up front that a verifier cannot be checked', () => {
     const otherScheme = { ...first.verifier, algo: 'scrypt' } as unknown as PinVerifier;
-    expect(() => assertCheckable(otherScheme)).toThrow(UnsupportedVerifierError);
-    expect(() => assertCheckable(first.verifier)).not.toThrow();
+    expect(() => {
+      assertCheckable(otherScheme);
+    }).toThrow(UnsupportedVerifierError);
+    expect(() => {
+      assertCheckable(first.verifier);
+    }).not.toThrow();
   });
 
   it('refuses a verifier it cannot check instead of freezing on it', async () => {
