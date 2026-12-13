@@ -65,6 +65,14 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
   - Left for #659, since no real API route reads them yet: a count's expected `unit_cost` (`stock_count_expected`, under `inventory.write`, which the database still gives a PIN session) and the food cost in `daily_location_metrics` (`reports.read`) and the cost alerts in `public.alert` (`alerts.read`). The mock already leaves cost alerts out for a PIN session (#643) and the read RPCs already ask for `costing.read`.
 - Links: #648, #659, #643, #647, `packages/api-contracts/src/tamal_contracts/permissions.py`, `apps/api/src/mermia_api/pos/documents.py`, `apps/api/tests/pos/test_pin_session_token_db.py`, `docs/tamal/03-api-contract.md` section 5.7.
 
+### 2026-12-13 · Un-pairing drops the row at once; two list leftovers wait for the server (#639, proposed)
+
+- Status: proposed
+- Recorded by: the TM-639 PR, author campolloram (ERMO's agent). Every choice below is the agent's recommended default, for ERMO's review; not decided by ERMO or Arturo. No new customer text.
+- Why: review leftovers of PR #631 (the manager's tablet list).
+- What it means: on a `204` or `404` from un-pairing, the row leaves the list on the spot and focus goes to the list's heading, whatever the reload does; a list asked before that cannot bring the row back. A late answer after sign-out (a retry, an un-pair, a `401`) is dropped. The duplicate-name check already folds composed and decomposed accents, non-breaking spaces and full-width digits (the collator does it); a test pins it. Matching the QR's own tablet by id and an active-only server filter need the contract and the server: issue #653.
+- Links: issue #639, #653, #624.
+
 ### 2026-12-13 · A PIN session reads no dish cost or margin (#643, proposed)
 
 - Status: proposed

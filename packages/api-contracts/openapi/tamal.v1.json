@@ -622,7 +622,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -1877,7 +1877,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -3552,7 +3552,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -5574,7 +5574,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -7255,7 +7255,7 @@
                 "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
                 "maxLength": 44,
                 "minLength": 44,
-                "pattern": "^[A-Za-z0-9+/]{43}=$",
+                "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
                 "type": "string"
               },
               {
@@ -7627,7 +7627,7 @@
             "description": "Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.",
             "maxLength": 44,
             "minLength": 44,
-            "pattern": "^[A-Za-z0-9+/]{43}=$",
+            "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
             "title": "Proof",
             "type": "string"
           },
