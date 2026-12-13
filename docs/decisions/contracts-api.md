@@ -60,7 +60,7 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Recorded by: the TM-682 PR (leftovers of #681), author campolloram; reviewed by ERMO's skeptic-reviewer agent (summary in the PR body).
 - Why: issue #682; contract 5.6 gives the report's place as `ShiftReport.location_name`, and 5.5 rules 3 and 8 give `paid_into_closed` and `moved_sales`.
 - What it means:
-  - The header's second line is `report.location_name` (the business name stays on the first); the shift report goldens change by that one line.
+  - The header's second line is `report.location_name` (the business name stays on the first); the sample's `location_name` is now the sample location's name, so no golden file changes.
   - Each cash movement prints who authorized it when `staff_names` knows the person.
   - DECISION (proposed, recommended default), new words: "Autorizó Beto"; "COBROS A TURNOS CERRADOS"; "VENTAS MOVIDAS DESPUÉS DEL CIERRE" with, per sale and after its folio, "Venta de $50.00 movida al turno de Beto", "Venta de $50.00 movida desde el turno de Beto", "Venta de $50.00 movida: ya no cuenta en ningún turno", "Venta de $50.00 movida a este turno" (the four in contract 5.5 rule 8, with cents), and, when the report does not name the other cashier, "Venta de $50.00 movida a otro turno" and "Venta de $50.00 movida desde otro turno".
 - Links: #682, #681, #673.

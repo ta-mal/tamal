@@ -686,6 +686,13 @@ describe('what the contract says a ticket prints (#673)', () => {
         expect(moved({ other_cashier_id: 'nobody' })).toContain(
           'B-0080 Venta de $50.00 movida a otro turno',
         );
+        expect(
+          moved({
+            from_shift_id: 'other-shift',
+            to_shift_id: SHIFT_ID,
+            other_cashier_id: 'nobody',
+          }),
+        ).toContain('B-0080 Venta de $50.00 movida desde otro turno');
       });
     });
 
