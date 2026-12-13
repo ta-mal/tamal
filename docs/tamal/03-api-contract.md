@@ -1,6 +1,9 @@
-# 03 - Tamal API contract (v0.32)
+# 03 - Tamal API contract (v0.33)
 
-Date: 2026-12-02. Status: **proposed, v0.32.0** (`API_VERSION` 0.32.0; v0.32.0, 2026-12-13, #648,
+Date: 2026-12-02. Status: **proposed, v0.33.0** (`API_VERSION` 0.33.0; v0.33.0, 2026-12-13, #659,
+text only, proposed: a count's expected quantities and unit cost are `costing.read` in the
+database, and an alert of any kind but `low_stock` asks for `costing.read` there too, so a PIN
+session reads neither, section 3 and section 6; v0.32.0, 2026-12-13, #648,
 proposed: `purchasing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no
 purchase, supplier or purchase price (`403`, the mock too), and a snapshot's
 `PosStaff.permissions` is what a PIN session of the person's role holds
@@ -536,8 +539,9 @@ records waste; for a caller without `costing.read` every cost in those answers i
 today, so the writes (`POST /v1/recipes`, adjustments, production, closing a count) answer
 their costs as before. The real routes read the costs through the `costing.read` tables
 (`waste_entry_cost`, `production_batch_cost`, `ingredient_price`, the ledger) with a left join,
-so RLS gives the null; none is built yet (#178, #205). A count's expected quantities are
-`inventory.write` in the database (`stock_count_expected`), which `support` lacks, so the
+so RLS gives the null; none is built yet (#178, #205). A count's expected quantities and their
+unit cost are `costing.read` in the database (`stock_count_expected`, since v0.33, #659; before,
+`inventory.write`, which the database leaves a PIN session), and the
 variance and `CountSummary.difference_value` are read through `count_variance(count)`
 (`02-data-model.md` section 4), which answers only a caller with `costing.read`, for a count in
 their tenant at a location they can see, and is not callable over REST: the count list answers
@@ -2045,7 +2049,8 @@ way.
 `Alert.data` carries the figures behind the Spanish text, by kind. Since v0.30 (#643,
 proposed), a caller without `costing.read` (a PIN session) gets no `price_increase`,
 `inventory_variance` or `margin_breach` alert from `GET /v1/alerts`: their data and text are
-costing data. `low_stock` carries none.
+costing data. `low_stock` carries none. Since v0.33 (#659, proposed) the database holds the same:
+a row of any kind but `low_stock` asks for `costing.read` besides `alerts.read`.
 
 | `kind` | Keys |
 |---|---|
