@@ -92,8 +92,8 @@ select is((select count(*) from outcome o join outcome b on b.rpc = o.rpc and b.
              and o.answer #- '{meta,as_of}' is distinct from b.answer #- '{meta,as_of}'),
           0::bigint, 'an owner by PIN gets the owner''s answer from the 6 sales readers');
 select is((select count(*) from outcome where who = 'owner by pin' and rpc in (select rpc from needs_costing)
-           and answer #>> '{error,message}' = 'role owner may not read this (needs costing.read)'), 5::bigint,
-          'and forbidden from the 5 that need costing.read, naming it');
+           and answer #>> '{error,message}' = 'a PIN session may not read this (needs costing.read, which takes an account)'), 5::bigint,
+          'and forbidden from the 5 that need costing.read, naming it and the session, not the role (#648)');
 
 -- The message text below is pinned to NO_ROLE_RPC_MESSAGE in packages/contracts/src/mermia_contracts/rpc.py
 -- (the agent matches on it); change both together.
@@ -125,6 +125,16 @@ select is(pg_temp.rpc(pg_temp.claims('kitchen'), $$app.read_forbidden(array['inv
           'a role holding every permission asked for is let through');
 select is(pg_temp.rpc(pg_temp.claims('kitchen'), $$app.read_forbidden(array['inventory.read', 'costing.read'])$$) #>> '{error,message}',
           'role kitchen may not read this (needs costing.read)', 'one missing permission is enough to refuse');
+-- #648: when the role holds what is missing, the session is what lacks it, and the message says so
+select is(pg_temp.rpc(pg_temp.claims('owner', 'pin'), $$app.read_forbidden(array['reports.read', 'purchasing.read', 'finance.read'])$$) #>> '{error,message}',
+          'a PIN session may not read this (needs purchasing.read, finance.read, which takes an account)',
+          'an owner by PIN hears that the session needs an account, not that an owner may not');
+select is(pg_temp.rpc(pg_temp.claims('owner', null), $$app.read_forbidden(array['costing.read'])$$) #>> '{error,message}',
+          'a session without an account may not read this (needs costing.read, which takes an account)',
+          'a claim that does not say how the person came in is not called a PIN session');
+select is(pg_temp.rpc(pg_temp.claims('manager', 'pin'), $$app.read_forbidden(array['costing.read', 'finance.read'])$$) #>> '{error,message}',
+          'role manager may not read this (needs costing.read, finance.read)',
+          'when the role itself lacks one of them, the message names the role, as before');
 select is(pg_temp.rpc('', $$app.read_forbidden(array['reports.read'])$$) #>> '{error,code}', 'forbidden',
           'no claims at all is forbidden');
 select is(app.read_forbidden(array['reports.read']), null, 'postgres (RLS does not apply) is not refused');

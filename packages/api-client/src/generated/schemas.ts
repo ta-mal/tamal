@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.31.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.32.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -427,6 +427,7 @@ export interface PosStaff {
   display_name: string;
   id: string;
   is_active: boolean;
+  /** What this person may do on the device, where they are in by PIN: since v0.32 (#648) the same list a PIN session of their role holds (`pin_session_permissions`), never the account's, so an offline tablet holds no `costing.read`, `purchasing.read` or finance permission either. The POS permissions are all there. */
   permissions: Permission[];
   pin: PinVerifier | null;
   role: Role;

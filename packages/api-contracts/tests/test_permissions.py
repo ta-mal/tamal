@@ -5,7 +5,14 @@ taking a permission is a visible two-line change in review, never a side effect 
 operation. Every role and every permission must appear here.
 """
 
-from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role, permissions_of
+from tamal_contracts.permissions import (
+    PIN_SESSION_EXCLUDED_PERMISSIONS,
+    ROLE_PERMISSIONS,
+    Permission,
+    Role,
+    permissions_of,
+    pin_session_permissions,
+)
 
 ROLES = ["owner", "admin", "manager", "cashier", "waiter", "kitchen", "support"]
 GRID = """
@@ -58,6 +65,17 @@ def test_every_role_and_permission_pair_is_as_the_grid_says() -> None:
         (role.value, p.value): p in ROLE_PERMISSIONS[role] for role in Role for p in Permission
     }
     assert actual == grid
+
+
+def test_a_pin_session_never_reads_purchase_prices() -> None:
+    """#648 (proposed): purchase lines carry what each ingredient was bought for and its price
+    change in percent, so `purchasing.read` needs the person's own account, like `costing.read`
+    (#643). The account keeps it."""
+    assert Permission.purchasing_read in PIN_SESSION_EXCLUDED_PERMISSIONS
+    for role in Role:
+        assert Permission.purchasing_read not in pin_session_permissions(role), role
+    for role in (Role.owner, Role.admin, Role.manager, Role.support):
+        assert Permission.purchasing_read in permissions_of(role), role
 
 
 def test_a_roles_permissions_are_listed_sorted() -> None:
