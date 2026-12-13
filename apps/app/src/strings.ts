@@ -423,6 +423,9 @@ export const S = {
     noModulesTitle: 'Tu rol no tiene secciones en la app',
     noModulesBody: 'Pídele a quien administra el restaurante que revise tu rol.',
     /** A tablet whose person has no POS place, before the server has answered for the PIN. */
+    loadPlacesFailedTitle: 'No pudimos cargar tus secciones',
+    loadPlacesFailedBody:
+      'Lo intentamos de nuevo cada minuto. Si sigue igual, avisa a quien administra el restaurante.',
     waiting: 'Tus secciones aparecen cuando la tablet se conecte con Tamal.',
     offline: 'Sin conexión. Lo que necesita internet se actualiza al volver.',
     serverUnreachable: 'Sin conexión con el servidor. Seguimos intentando.',
