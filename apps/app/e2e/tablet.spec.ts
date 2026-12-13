@@ -202,6 +202,7 @@ test.describe('pairing a tablet (contract 5.8)', () => {
     page,
   }) => {
     await page.addInitScript(() => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the store as `this`
       const get = IDBObjectStore.prototype.get;
       IDBObjectStore.prototype.get = function (key: IDBValidKey | IDBKeyRange) {
         if (key === 'sealed:pairing-attempt') throw new DOMException('disk', 'UnknownError');
@@ -219,6 +220,7 @@ test.describe('pairing a tablet (contract 5.8)', () => {
     page,
   }) => {
     await page.addInitScript(() => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the store as `this`
       const put = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
         if (key === 'sealed:pairing-attempt') throw new DOMException('disk', 'UnknownError');
