@@ -1,16 +1,33 @@
-import { expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 
-/** The manager signs in (demo), makes a QR for `name`, and a second page pairs with it. */
-async function pairNamed(page: Page, name: string): Promise<Page> {
+/** The manager makes a QR for `name`; gives its text. */
+async function makeQr(page: Page, name: string): Promise<string> {
   await page.getByLabel('Nombre de la tablet').fill(name);
   const made = page.waitForResponse((r) => r.url().endsWith('/v1/devices/pairing-codes'));
   await page.getByRole('button', { name: 'Crear QR' }).click();
   const { qr_text: qrText } = (await (await made).json()) as { qr_text: string };
-  const tablet = await page.context().newPage();
+  return qrText;
+}
+
+/**
+ * A second page opens the QR and pairs. A page in the same context is the same tablet (it keeps
+ * its pairing): a second tablet in one test passes the context of its own.
+ */
+async function pairWith(
+  page: Page,
+  qrText: string,
+  context: BrowserContext = page.context(),
+): Promise<Page> {
+  const tablet = await context.newPage();
   await tablet.goto(new URL(qrText).pathname + new URL(qrText).hash);
   await tablet.getByRole('button', { name: 'Vincular', exact: true }).click();
   await expect(tablet.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
   return tablet;
+}
+
+/** The manager makes a QR for `name`, and a second page pairs with it. */
+async function pairNamed(page: Page, name: string): Promise<Page> {
+  return pairWith(page, await makeQr(page, name));
 }
 
 const unique = (what: string) => `${what} ${Math.random().toString(36).slice(2, 6)}`;
@@ -42,13 +59,110 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     page,
   }) => {
     const name = unique('Barra');
+    // The polls are held from the pairing until the click, so a slow runner cannot let one close
+    // the QR first: the look that follows the click (the QR closing) is the one that finds it.
+    let hold = false;
+    let release: () => void = () => undefined;
+    const open = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === '/v1/devices',
+      async (route) => {
+        if (route.request().method() === 'GET' && hold) await open;
+        return route.fallback();
+      },
+    );
     await pairNamed(page, name);
-    // Closed before the next poll: the look that follows (the QR closing) finds the tablet. Other
-    // tests share this mock, so the note may name another new tablet: only its shape is pinned.
+    hold = true;
     await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    release();
+    // Other tests share this mock, so the note may name another new tablet: only its shape is
+    // pinned here (the next test pins which one).
     await expect(page.getByText(/quedó vinculada\.$/)).toBeVisible({ timeout: 10_000 });
     const row = page.getByRole('listitem').filter({ hasText: name });
     await expect(row.getByText('Nueva', { exact: true })).toBeVisible();
+  });
+
+  test("another tablet that pairs as the QR closes does not replace its tablet's note", async ({
+    page,
+  }) => {
+    const name = unique('Barra');
+    const other = unique('Otra');
+    // The look that closes the QR also finds another tablet (another manager's, or another test
+    // on this shared mock): every look after the one that holds ours has one more tablet, on its
+    // last page (the shared mock's list is several pages long).
+    let ours = false;
+    let after = false;
+    const otherId = crypto.randomUUID();
+    await page.route(
+      (url) => url.pathname === '/v1/devices',
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const answer = await route.fetch();
+        const body = (await answer.json()) as {
+          items: { id: string; name: string }[];
+          next_cursor?: string | null;
+        };
+        if (body.items.some((d) => d.name === name)) ours = true;
+        if ((body.next_cursor ?? null) === null) {
+          if (after && body.items[0] !== undefined) {
+            body.items.push({ ...body.items[0], id: otherId, name: other });
+          }
+          if (ours) after = true;
+        }
+        return route.fulfill({ response: answer, json: body });
+      },
+    );
+    await pairNamed(page, name);
+    const note = page.getByText(`“${name}” quedó vinculada.`);
+    await expect(note).toBeVisible({ timeout: 10_000 });
+    const row = page.getByRole('listitem').filter({ hasText: other });
+    await expect(row.getByText('Nueva', { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(note).toBeVisible();
+    await expect(page.getByText(`“${other}” quedó vinculada.`)).toHaveCount(0);
+  });
+
+  test('un-pairing one tablet as the QR tablet pairs still says the new one paired', async ({
+    page,
+    browser,
+  }) => {
+    const gone = unique('Caja');
+    const name = unique('Barra');
+    await pairNamed(page, gone);
+    const row = page.getByRole('listitem').filter({ hasText: gone });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    const qrText = await makeQr(page, name);
+    // The revoke waits and the polls meanwhile fail (held ones would use up the browser's
+    // connections): the QR's tablet pairs before the reload that follows the un-pairing, which is
+    // then the look that finds it.
+    let release: () => void = () => undefined;
+    const open = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let released = false;
+    await page.route(
+      (url) => url.pathname === '/v1/devices' || /^\/v1\/devices\/[^/]+$/.test(url.pathname),
+      async (route) => {
+        const request = route.request();
+        if (request.method() === 'DELETE') await open;
+        if (request.method() === 'GET' && !released) return route.abort('internetdisconnected');
+        return route.fallback();
+      },
+    );
+    await row.getByRole('button', { name: `Desvincular ${gone}` }).click();
+    await row.getByRole('button', { name: 'Sí, desvincular' }).click();
+    const { baseURL } = test.info().project.use;
+    const second = await browser.newContext({
+      locale: 'es-MX',
+      ...(baseURL === undefined ? {} : { baseURL }),
+    });
+    await pairWith(page, qrText, second);
+    released = true;
+    release();
+    await expect(page.getByText(`“${name}” quedó vinculada.`)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('img', { name: /Escanea este QR/ })).toHaveCount(0);
+    await second.close();
   });
 
   test('un-pairing asks first; the tablet says so at its next sync', async ({ page }) => {
