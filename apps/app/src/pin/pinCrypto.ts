@@ -28,6 +28,11 @@ export interface PinKeys {
   proofKey: Uint8Array<ArrayBuffer>;
 }
 
+/** Throws `UnsupportedVerifierError` when this verifier cannot be checked here (no PIN typed). */
+export function assertCheckable(verifier: PinVerifier): void {
+  parse(verifier);
+}
+
 function parse(verifier: PinVerifier): { salt: Uint8Array<ArrayBuffer>; hash: Uint8Array } {
   // A value from the server: a newer scheme can arrive before this app knows it.
   const algo: string = verifier.algo ?? SCHEME;
@@ -62,7 +67,6 @@ async function hmac(key: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuffer>)
  * The proof key when `digits` is this verifier's PIN, else null. Throws
  * `UnsupportedVerifierError` when the verifier cannot be checked here.
  */
-// TODO: #627 zero the derived key bytes on the error paths too.
 export async function checkPin(
   digits: readonly number[],
   verifier: PinVerifier,
@@ -75,23 +79,29 @@ export async function checkPin(
   // A PIN of the wrong shape still costs one derivation, so the answer takes the same time.
   const pin = new Uint8Array(valid ? digits.length : verifier.digits);
   if (valid) digits.forEach((d, i) => (pin[i] = 0x30 + d));
+  let pinKey: Uint8Array | null = null;
+  const copies: Uint8Array[] = [];
   try {
     const base = await crypto.subtle.importKey('raw', pin, 'PBKDF2', false, ['deriveBits']);
-    const pinKey = new Uint8Array(
+    pinKey = new Uint8Array(
       await crypto.subtle.deriveBits(
         { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: verifier.iterations },
         base,
         256,
       ),
     );
-    const mine = await hmac(verifierKey, concat(utf8('tamal/pin-verifier/v1'), pinKey));
+    // Each message holds a copy of the pin key: they are zeroed too.
+    const forVerifier = concat(utf8('tamal/pin-verifier/v1'), pinKey);
+    copies.push(forVerifier);
+    const mine = await hmac(verifierKey, forVerifier);
     const same = constantTimeEqual(mine, hash) && valid;
-    const proofKey = same
-      ? await hmac(verifierKey, concat(utf8('tamal/pin-proof/v1'), pinKey))
-      : null;
-    pinKey.fill(0);
-    return proofKey === null ? null : { proofKey };
+    if (!same) return null;
+    const forProof = concat(utf8('tamal/pin-proof/v1'), pinKey);
+    copies.push(forProof);
+    return { proofKey: await hmac(verifierKey, forProof) };
   } finally {
+    copies.forEach((c) => c.fill(0));
+    pinKey?.fill(0);
     pin.fill(0);
   }
 }
