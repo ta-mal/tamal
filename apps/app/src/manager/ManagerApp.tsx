@@ -42,7 +42,6 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const [unseen, setUnseen] = useState(false);
   const onList = useCallback((now: readonly Device[], added: readonly Device[]) => {
     setTablets(now);
-    // TODO: #653 match the QR's own tablet by the pairing code's id, not by name and place.
     if (pairedFor(added, pendingRef.current)) {
       setSpent((n) => n + 1);
       setUnseen(true);
