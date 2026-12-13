@@ -157,6 +157,9 @@ class DeviceState:
     paired: dict[UUID, i.Device] = field(default_factory=dict)
     revoked: set[UUID] = field(default_factory=set)
     renamed: dict[UUID, str] = field(default_factory=dict)
+    seen: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """TM-635: when a device's token last worked on `/v1/pos/*` (the real API writes it at most
+    once a minute; the mock keeps every call)."""
     failures: dict[str, list[dt.datetime]] = field(default_factory=dict)
     staff_sessions: dict[UUID, PinSession] = field(default_factory=dict)
 
@@ -295,6 +298,10 @@ class DeviceState:
             d.model_copy(update={"name": self.renamed[d.id]}) if d.id in self.renamed else d
             for d in [*demo.DEVICES, *self.paired.values()]
         ]
+        named = [
+            d.model_copy(update={"last_seen_at": self.seen[d.id]}) if d.id in self.seen else d
+            for d in named
+        ]
         return [
             d.model_copy(update={"revoked_at": when}) if d.id in self.revoked else d for d in named
         ]
@@ -338,6 +345,7 @@ class DeviceState:
             paired_at=_now(),
             paired_by=demo.MARISOL,
         )
+        self.seen[device_id] = _now()
         return Caller(device, verifier_key_of(device_id), paired=True)
 
     # PIN sessions -------------------------------------------------------------------------
