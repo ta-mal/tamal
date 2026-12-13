@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -26,7 +26,7 @@ from tamal_contracts.permissions import (
     permissions_of,
 )
 from tamal_mock_api import routes_core, routes_erp, routes_pos, sales_review
-from tamal_mock_api.devices import is_pin_token
+from tamal_mock_api.devices import DEVICES, is_pin_token
 from tamal_mock_api.kit import ApiError, forbidden
 
 DESCRIPTION = """
@@ -170,7 +170,25 @@ class _TamalApi(FastAPI):
         return schema
 
 
+_NEEDS_AN_ACCOUNT = frozenset(p.value for p in PIN_SESSION_EXCLUDED_PERMISSIONS)
+
+
+def _pin_session_holds_no_excluded(request: Request) -> None:
+    """#643, as the real API (contract 5.7): a route whose `x-permission` is one a PIN session
+    never holds (`costing.read`, `staff.manage`, ...) answers a PIN session `403`, after its token
+    is checked (`401` first). Elsewhere the mock answers every role and blanks what it may not
+    see."""
+    extra = getattr(request.scope.get("route"), "openapi_extra", None) or {}
+    if extra.get("x-permission") not in _NEEDS_AN_ACCOUNT:
+        return
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() == "bearer" and DEVICES.me(token.strip()) is not None:
+        raise forbidden()
+
+
 app = _TamalApi(
+    # Before every route; it adds nothing to the contract (it reads only the request).
+    dependencies=[Depends(_pin_session_holds_no_excluded)],
     title="Tamal API",
     version=API_VERSION,
     description=DESCRIPTION,

@@ -94,6 +94,9 @@ PIN_SESSION_EXCLUDED_PERMISSIONS = frozenset(
         _P.finance_read,
         _P.finance_write,
         _P.sales_review,  # the database records an account user, and a PIN is typed in view
+        # #643 (proposed): what each dish costs and earns. A PIN session's token lasts 10 minutes
+        # on a shared tablet, so whoever stands there could read the margins.
+        _P.costing_read,
     }
 )
 

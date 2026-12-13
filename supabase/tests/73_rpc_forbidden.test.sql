@@ -77,12 +77,23 @@ cross join (values
 -- the owner and the roles that read costs and sales get answers, as before
 select is((select count(*) from outcome where who = 'owner' and answer ->> 'ok' = 'true'), 11::bigint,
           'the owner gets data from each of the 11 read RPCs');
-select is((select count(*) from outcome where who in ('manager', 'admin', 'support', 'owner by pin')
+select is((select count(*) from outcome where who in ('manager', 'admin', 'support')
            and answer #>> '{error,code}' is not distinct from 'forbidden'), 0::bigint,
-          'a manager, an admin, support and an owner by PIN are never refused');
+          'a manager, an admin and support are never refused');
 select is((select count(*) from outcome o join outcome b on b.rpc = o.rpc and b.who = 'owner'
-           where o.who in ('manager', 'admin', 'owner by pin') and o.answer #- '{meta,as_of}' is distinct from b.answer #- '{meta,as_of}'),
-          0::bigint, 'a manager, an admin and an owner by PIN with all locations get the owner''s answer');
+           where o.who in ('manager', 'admin') and o.answer #- '{meta,as_of}' is distinct from b.answer #- '{meta,as_of}'),
+          0::bigint, 'a manager and an admin with all locations get the owner''s answer');
+-- #643: an owner by PIN reads the sales but nothing that needs costing.read
+create temp table needs_costing (rpc text primary key);
+insert into needs_costing values ('get_dish_margin'), ('get_food_cost_pct'), ('get_menu_engineering'),
+  ('get_cost_alerts'), ('get_data_status');
+select is((select count(*) from outcome o join outcome b on b.rpc = o.rpc and b.who = 'owner'
+           where o.who = 'owner by pin' and o.rpc not in (select rpc from needs_costing)
+             and o.answer #- '{meta,as_of}' is distinct from b.answer #- '{meta,as_of}'),
+          0::bigint, 'an owner by PIN gets the owner''s answer from the 6 sales readers');
+select is((select count(*) from outcome where who = 'owner by pin' and rpc in (select rpc from needs_costing)
+           and answer #>> '{error,message}' = 'role owner may not read this (needs costing.read)'), 5::bigint,
+          'and forbidden from the 5 that need costing.read, naming it');
 
 -- The message text below is pinned to NO_ROLE_RPC_MESSAGE in packages/contracts/src/mermia_contracts/rpc.py
 -- (the agent matches on it); change both together.

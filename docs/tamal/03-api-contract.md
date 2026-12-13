@@ -1,6 +1,9 @@
-# 03 - Tamal API contract (v0.29)
+# 03 - Tamal API contract (v0.30)
 
-Date: 2026-12-02. Status: **proposed, v0.29.0** (`API_VERSION` 0.29.0; v0.29.0, 2026-12-12, #593,
+Date: 2026-12-02. Status: **proposed, v0.30.0** (`API_VERSION` 0.30.0; v0.30.0, 2026-12-13, #643,
+proposed: `costing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no dish
+cost, margin, recipe, price or stock ledger (`403` on the routes that need it, cost fields null
+elsewhere) and the mock answers the same, section 5.7; v0.29.0, 2026-12-12, #593,
 proposed: a PIN session's permission list leaves out the back-office writes it cannot make
 (`PIN_SESSION_HELD_WRITES`, `x-pin-session-held-writes`), a write with a PIN-shaped token is `403`
 before the token is looked up, and the mock refuses those writes too, section 5.7; v0.28.4,
@@ -1625,8 +1628,14 @@ is no token and nothing to call: everything the POS does works without one.
 
 What a PIN session may call is its role's permissions **minus**
 `PIN_SESSION_EXCLUDED_PERMISSIONS`: `staff.manage`, `devices.manage`, `settings.manage`,
-`finance.read`, `finance.write` and, since v0.15, `sales.review`. A PIN is typed where others can watch, so it does not open
-what changes who can do what (people, PINs, devices, settings) nor the money of the business.
+`finance.read`, `finance.write`, since v0.15 `sales.review` and, since v0.30 (#643, proposed),
+`costing.read`. A PIN is typed where others can watch, so it does not open
+what changes who can do what (people, PINs, devices, settings) nor the money of the business,
+what each dish costs and earns included: a PIN session's token lasts minutes on a shared tablet.
+Every `GET` whose `x-permission` is one of these answers a PIN session `403 forbidden` (the
+mock too); a read that only blanks its cost fields without `costing.read` (an ingredient's
+`current_cost`, stock `unit_cost` and `value`, a modifier option's `ingredient_effects`) answers
+it with them null or empty.
 Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
 "pin"`, the device, the device's location alone, and that shorter list.
 
@@ -1698,7 +1707,7 @@ default:
 
 | Setting | Default | Trade |
 |---|---|---|
-| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The six above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
+| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The seven above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
 | `DEFAULT_PIN_SESSION_MAX` (`tamal_pos_core.context`) | 12 hours | Shorter: work done long after a PIN is flagged sooner, and people type it more often. |
 | How long a PIN session token lasts (the mock: `STAFF_TOKEN_MINUTES`) | 10 minutes | Shorter: an un-paired device or an archived person loses the back office sooner. |
 | How fresh a PIN must be for a first token (the mock: `PIN_FRESH`) | 5 minutes | Longer: a PIN typed offline still opens reports when the network returns. |

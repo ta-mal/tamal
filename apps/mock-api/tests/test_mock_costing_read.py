@@ -5,6 +5,7 @@ money fields are null (a production batch's `consumed`, ledger rows, is `[]`) fo
 without `costing.read`."""
 
 import datetime as dt
+import re
 from decimal import Decimal as D
 from typing import Any
 from uuid import UUID, uuid4
@@ -15,6 +16,7 @@ from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.identity import PairResponse, StaffSession
 from tamal_contracts.permissions import (
+    PIN_SESSION_EXCLUDED_PERMISSIONS,
     Permission,
     Role,
     permissions_of,
@@ -190,14 +192,52 @@ def _pin_token(who: UUID, digits: str) -> str:
     return StaffSession.model_validate(started.json()).token
 
 
-def test_a_pin_session_follows_its_role() -> None:
-    """Chuy (kitchen) enters with his PIN on a tablet: no money; Marisol (manager) sees it."""
+def test_a_pin_session_sees_no_money_whatever_its_role() -> None:
+    """Chuy (kitchen) enters with his PIN on a tablet: no money. #643 (proposed): nor does
+    Marisol (manager) by PIN; with her own account she does."""
     chuy = {"Authorization": f"Bearer {_pin_token(demo.CHUY, '4444')}"}
     stock = client.get("/v1/inventory/stock", params=AT_LOC, headers=chuy).json()
     assert _costs(stock) == []
     marisol = {"Authorization": f"Bearer {_pin_token(demo.MARISOL, '1111')}"}
-    stock = client.get("/v1/inventory/stock", params=AT_LOC, headers=marisol).json()
+    for _, path, query in KITCHEN_READS:
+        seen = client.get(path, params=query, headers=marisol)
+        assert seen.status_code == 200, (path, seen.text)
+        assert _costs(seen.json()) == [], path
+    assert _effects(_get("/v1/menu/modifier-groups", {}, None)), "the demo has effects"
+    groups = client.get("/v1/menu/modifier-groups", headers=marisol).json()
+    assert _effects(groups) == []
+    stock = _get("/v1/inventory/stock", AT_LOC, Role.manager)
     assert stock["items"][0]["value"] == demo.STOCK[0].value
+
+
+def test_what_needs_costing_read_answers_a_pin_session_403_as_on_the_real_api() -> None:
+    """#643 (proposed): every read that needs `costing.read` (recipes, prices, the ledger, dish
+    costs) answers `403 forbidden` to a PIN session, as the real API does, and `GET /v1/me` does
+    not list it. A read needing another excluded permission (`GET /v1/staff`) is `403` too."""
+    marisol = {"Authorization": f"Bearer {_pin_token(demo.MARISOL, '1111')}"}
+    me = client.get("/v1/me", headers=marisol).json()
+    assert me["session"] == "pin" and "costing.read" not in me["permissions"]
+    costing = [p for p, ops in SPEC["paths"].items() if _reads(ops) == "costing.read"]
+    assert {"/v1/recipes", "/v1/inventory/movements"} <= set(costing), costing
+    excluded = [
+        p
+        for p, ops in SPEC["paths"].items()
+        if _reads(ops) in {x.value for x in PIN_SESSION_EXCLUDED_PERMISSIONS}
+    ]
+    assert "/v1/staff" in excluded
+    for path in excluded:
+        url = re.sub(r"\{[^}]+\}", str(uuid4()), path)
+        refused = client.get(url, params=AT_LOC, headers=marisol)
+        assert (refused.status_code, refused.json()["error"]["code"]) == (403, "forbidden"), path
+    for path in costing:  # the account still reads them
+        if "{" not in path:
+            assert client.get(path, params=AT_LOC, headers=_as(Role.manager)).status_code == 200
+
+
+def _reads(ops: dict[str, Any]) -> str | None:
+    """The permission an operation's `GET` needs, if it has one."""
+    need: str | None = ops.get("get", {}).get("x-permission")
+    return need
 
 
 def test_a_pin_session_reads_and_its_writes_are_refused_as_on_the_real_api() -> None:
