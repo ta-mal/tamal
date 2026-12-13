@@ -52,7 +52,12 @@ function standingClose(report: ShiftReport): ShiftClose | undefined {
   const has = (close: ShiftClose | null | undefined): close is ShiftClose =>
     close !== undefined && close !== null && close.counted_cash === report.counted_cash;
   let candidates: (ShiftClose | null | undefined)[];
-  if (shift.resolution !== undefined && shift.resolution !== null) {
+  // A resolution with no count cleared the shift while it was open: it decides nothing here.
+  if (
+    shift.resolution !== undefined &&
+    shift.resolution !== null &&
+    shift.resolution.counted_cash !== null
+  ) {
     candidates = [shift.close, shift.recount?.close, ...(shift.received ?? []).map((r) => r.close)];
   } else if (shift.flags?.includes('sync_conflict')) {
     candidates = [shift.close];

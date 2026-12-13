@@ -652,6 +652,14 @@ describe('what the contract says a ticket prints (#673)', () => {
         expect(out).not.toContain('Faltó un billete de cambio.');
       });
 
+      it("prints the recount's when the resolution was made while the shift was open (no count)", () => {
+        const out = print({
+          shift: shiftWith({ resolution: { ...resolution, counted_cash: null }, recount }),
+        });
+        expect(out).toContain('Nota del recuento.');
+        expect(out).not.toContain('Faltó un billete de cambio.');
+      });
+
       it('prints no list when the resolution set an amount no close has', () => {
         const out = print({
           counted_cash: centavos(123400),
