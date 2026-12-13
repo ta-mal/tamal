@@ -4,7 +4,7 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 
 ## Now
 
-Status (2026-12-12): the tablet's web app pairs with the manager's QR and opens with a staff PIN against the real API (PR #617, `apps/app`, replaces PR #263); the device admin screens of #159 come next; renaming a device is a nice-to-have contract change (#325); the dated-price start is undecided.
+Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens with a staff PIN against the real API (PR #617, `apps/app`, replaces PR #263); the manager lists the paired tablets and un-pairs one (#159's device screens, see "The manager's list of tablets and un-pairing"); renaming a device is a nice-to-have contract change (#325); the dated-price start is undecided.
 
 - 2026-12-12: on main with PR #617 (TM-141, no contract change, no migration): `apps/app`, a web build (Vite + React). The tablet scans the QR or opens its `/p#<code>` link, pairs (retry secret, a new id on `409 device_id_taken`, waits as `Retry-After` says), keeps its token sealed in IndexedDB, checks PINs offline (contract 5.7), asks `POST /v1/pos/sessions` for the back-office token, and shows "Un gerente desvinculó esta tablet" on `401 device_revoked`. The manager's `/gerente` makes the QR; the sign-in is a stand-in until #140. Tested against the mock in CI (Chromium and Firefox) and by hand against the real API on a local stack. Follow-ups: #618 (hosting: same origin or CORS), #621 (a way to the settings from the pairing screen), #624 (a new QR cancels the old one). See "The tablet's first web client" below.
 
@@ -17,7 +17,7 @@ Status (2026-12-12): the tablet's web app pairs with the manager's QR and opens 
 - 2026-12-08: on main with the TM-159 device admin PR (branch `TM-159-device-admin`, migration `20261208160000_device_admin.sql`, pgTAP `51_device_admin.test.sql`): `GET /v1/devices` and `DELETE /v1/devices/{id}` in `apps/api/src/mermia_api/v1/device_admin.py`, the API half of #159 (the manager's phone screens are parked with the client work). A lost or stolen tablet is now un-paired from the API: its token answers `401 device_revoked` on every `/v1/pos` route from the next request. See the 2026-12-08 entry "Un-pairing a device: who, what it ends, and a push in flight" below.
 - 2026-12-07: on main with the push resilience PR (branch `TM-294-push-resilience`, #327): a tablet runs one push at a time, so an un-pairing waits for one push at most. See "A tablet runs one push at a time" below.
 - 2026-12-10: on main with the TM-513 PR (issue #513, migration `20261211230000_rename_device.sql`, pgTAP `60_rename_device.test.sql`): the real `PATCH /v1/devices/{id}` (see the entry "The real rename route" below).
-- Before go-live (Guillermo): the device admin screens of #159 (list, un-pair) on the manager's side; the web build hosted where it reaches the API (#618).
+- Before go-live (Guillermo): the web build hosted where it reaches the API (#618); the review leftovers of #627.
 - Deploy blocked on #151: the pairing endpoints must not be deployed until uvicorn runs with proxy headers and `--forwarded-allow-ips` limited to Render's proxy (never `*`). Until then every tablet shares the proxy's address, so five wrong codes from anyone hold back every restaurant's pairing for up to 10 minutes.
 - 2026-12-08: on main with the TM-321 contract PR (branch `TM-321-pairing-contract-cleanup`, migration `20261208233000_pairing_retry_proof.sql`): contract v0.7. #321 (`PairRequest.retry_secret`; a repeat with another secret is `409 pairing_code_used`; `device_id_taken` wording), #322 (section 8 says pairing is built, only `POST /v1/pos/sessions` is not), #323 (`app_version` not blank and at most 64, `device_name` not blank, in the models). See "A repeated pairing proves it is the first device: contract v0.7" below. Arturo (p0sin) requested as reviewer.
 - 2026-12-11: on main with the TM-335 PR (issue #335, no migration): tokens the server does not know are limited by the caller's address on `/v1/pos/*` (20 a minute, then `429` + `Retry-After` before a connection); a paired tablet is not held back. Spread attacks and the Cloudflare address check: #583. See "Unknown device tokens are limited by address; paired tablets are not held back" below.
@@ -47,6 +47,20 @@ Status (2026-12-12): the tablet's web app pairs with the manager's QR and opens 
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-13 · The manager's list of tablets and un-pairing (#159, proposed)
+
+- Status: proposed
+- Recorded by: the TM-159 tablets-screen PR, author campolloram (ERMO's agent). Every choice below is ERMO's agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
+- Why: the device half of #159 ("show a pairing code, list paired devices, un-pair") had its API since #326 but no screen. A lost or stolen tablet had to be un-paired by hand against the API.
+- What it means:
+  - On `/gerente`, beside "Vincular una tablet", the card "Tablets vinculadas" lists the tablets the manager's account may see (`GET /v1/devices`), by name. Each row gives when it was paired and when it last connected; a location name is added only when the account has more than one.
+  - An un-paired tablet stays in the server's answer until it is paired again (contract 5.8), but the list leaves it out, since nothing is left to do with it.
+  - While a QR is on screen, the list looks again every 5 seconds and says "“<nombre>” quedó vinculada." when the new tablet appears. Once the QR is closed or expired, it stops looking.
+  - "Desvincular" asks inside the row first, in wine, saying what happens: the tablet stops at its next connection, keeps what it has not sent, and needs a new QR. An un-pairing that finds the tablet already gone (`404`) just refreshes the list.
+  - No rename here: that is the open question above (#325; the real route exists since #513), for its own ticket.
+  - New words on screen (Mexican Spanish): "Tablets vinculadas", "Cargando las tablets…", "Todavía no hay tablets vinculadas. Crea un QR para vincular la primera.", "No se pudo cargar la lista de tablets.", "Vinculada el <día mes año>", "Todavía no se conecta", "Se conectó hace un momento", "Se conectó hace N minutos / horas / días", "Desvincular", "¿Desvincular “<nombre>”?", "Deja de funcionar en cuanto se conecte. Lo que no haya enviado se queda guardado en la tablet. Para usarla otra vez, vincúlala con un QR nuevo.", "Sí, desvincular", "Cancelar", "“<nombre>” quedó desvinculada.", "“<nombre>” quedó vinculada.".
+- Links: #159, #326, #617, #325
 
 ### 2026-12-12 · The tablet's first web client (#141, proposed)
 

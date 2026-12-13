@@ -57,20 +57,18 @@ test.describe("the manager's tablets (contract 5.8)", () => {
   });
 
   test('a list that cannot load says so and can try again', async ({ page }) => {
-    let refused = false;
-    await page.route('**/v1/devices?**', (route) => {
-      if (refused) return route.continue();
-      refused = true;
-      return route.abort('internetdisconnected');
-    });
-    await page.route('**/v1/devices', (route) => {
-      if (refused) return route.continue();
-      refused = true;
-      return route.abort('internetdisconnected');
-    });
+    // Every list request fails (the client may retry a GET) until the manager taps the button.
+    let offline = true;
+    await page.route(
+      (url) => url.pathname === '/v1/devices',
+      (route) => (offline ? route.abort('internetdisconnected') : route.continue()),
+    );
     await page.reload();
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
-    await expect(page.getByRole('alert')).toHaveText('No se pudo cargar la lista de tablets.');
+    await expect(page.getByRole('alert')).toHaveText('No se pudo cargar la lista de tablets.', {
+      timeout: 15_000,
+    });
+    offline = false;
     await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('list')).toBeVisible();
