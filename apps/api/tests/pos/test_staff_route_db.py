@@ -574,6 +574,7 @@ def test_no_form_of_a_pin_is_in_an_answer_an_audit_row_a_key_or_a_log(
         (t.users,),
     ).fetchone()
     assert audit_rows is not None and keys is not None
+    pins = (first, second, refused, *extra)
     # TM-623: texts that spell each PIN inside an id or a number must not count as a leak.
     collisions = "".join(
         f'{{"id":"01a2{d}0888640079","at":"2026-12-12T10:11:12.{d}"}}' for d in pins
@@ -581,7 +582,6 @@ def test_no_form_of_a_pin_is_in_an_answer_an_audit_row_a_key_or_a_log(
     searched = [*answers, audit_rows[0], keys[0], caplog.text, collisions]
     assert len(searched[-4]) > 0 and "staff.pin_set" in searched[-4]
 
-    pins = (first, second, refused, *extra)
     salt, _, iterations, _ = t.row(ana["id"])[4:]
     stored_key = pin.pin_key(first, bytes(salt), iterations)
     for digits in pins:
