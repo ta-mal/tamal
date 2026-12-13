@@ -263,6 +263,20 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         body={"amount": 3100000, "version": rent["version"]},
     )  # fmt: skip
     w.call("DELETE", "/v1/finance/recurring-expenses/{id}", 204, who, id=rent["id"])
+    pay = w.call(
+        "POST", "/v1/finance/payroll", 201, who,
+        body={
+            "location_id": loc["id"], "period_start": "2026-12-01", "period_end": "2026-12-07",
+            "amount": 5000000,
+        },
+    )  # fmt: skip
+    w.call("GET", "/v1/finance/payroll/{id}", 200, who, id=pay["id"])
+    w.call("GET", "/v1/finance/payroll", 200, who)
+    w.call(
+        "PATCH", "/v1/finance/payroll/{id}", 200, who, id=pay["id"],
+        body={"amount": 5100000, "area": "kitchen", "version": pay["version"]},
+    )  # fmt: skip
+    w.call("DELETE", "/v1/finance/payroll/{id}", 204, who, id=pay["id"])
     w.call("DELETE", "/v1/finance/expense-categories/{id}", 204, who, id=exp_cat["id"])
     # archive what the walk made, the item first (a category with an active item is refused)
     for template, row in (

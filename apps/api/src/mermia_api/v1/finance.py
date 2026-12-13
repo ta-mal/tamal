@@ -59,6 +59,10 @@ _RECURRING = (
     "id, location_id, category_id, name, amount, period, proration, starts_on, ends_on, version"
 )
 
+PAYROLL_CHANGED_ES = "Esta nómina cambió desde que la viste. Revísala otra vez."
+_PAYROLL_NULLABLE = frozenset({"area", "note"})
+_PAYROLL = "id, location_id, period_start, period_end, amount, area, note, version"
+
 _CATEGORY = "id, name, kind, is_active, version"
 _EXPENSE = (
     "id, location_id, category_id, amount, business_date, payment_method, description, supplier_id,"
@@ -85,6 +89,13 @@ def _recurring(r: tuple[Any, ...]) -> f.RecurringExpense:
     )  # fmt: skip
 
 
+def _payroll(r: tuple[Any, ...]) -> f.PayrollEntry:
+    return f.PayrollEntry(
+        id=r[0], location_id=r[1], period_start=r[2], period_end=r[3], amount=r[4], area=r[5],
+        note=r[6], version=r[7],
+    )  # fmt: skip
+
+
 def _refused(s: Session, noun: str, id: UUID | None) -> ApiError:
     log.warning(
         "finance.refused kind=%s tenant=%s user=%s role=%s id=%s request=%s",
@@ -106,9 +117,12 @@ def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[
         raise _refused(s, noun, id) from None
     except psycopg.errors.NoDataFound:
         raise not_found(noun) from None
-    except psycopg.errors.RestrictViolation:
+    except psycopg.errors.RestrictViolation as exc:
         raise ApiError(
-            409, ErrorCode.conflict, f"The {noun} cannot change that.", in_use_es
+            409,
+            ErrorCode.conflict,
+            f"The {noun} cannot change that.",
+            exc.diag.message_hint or in_use_es,  # an overlap says which entry it clashes with
         ) from None
     except psycopg.errors.UniqueViolation as exc:
         if exc.diag.constraint_name != _CATEGORY_NAME_TAKEN:
@@ -178,6 +192,18 @@ def _read_recurring(s: Session, id: UUID) -> f.RecurringExpense:
     if not rows:
         raise not_found("recurring expense")
     return _recurring(rows[0])
+
+
+def _read_payroll(s: Session, id: UUID) -> f.PayrollEntry:
+    rows = _run(
+        s, "payroll entry", id, CHECK_ES,
+        lambda: s.conn.execute(
+            f"select {_PAYROLL} from app.read_payroll_entries(%s, %s, %s)", (id, after(None), 1)
+        ).fetchall(),
+    )  # fmt: skip
+    if not rows:
+        raise not_found("payroll entry")
+    return _payroll(rows[0])
 
 
 def _create(
@@ -498,3 +524,88 @@ def update_recurring_expense(
 )
 def archive_recurring_expense(id: UUID, s: UserSession) -> Response:
     return _delete(s, "recurring expense", "delete_recurring_expense", id, CHECK_ES)
+
+
+# Payroll (an amount per period) ---------------------------------------------
+@router.get(
+    "/finance/payroll",
+    tags=[TAG],
+    summary="List payroll entries",
+    **perm(P.finance_read),
+)
+def list_payroll_entries(
+    s: UserSession,
+    include_inactive: IncludeInactive = False,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.PayrollEntry]:
+    _need(s, P.finance_read, "payroll entry")
+    rows = _run(
+        s, "payroll entry", None, CHECK_ES,
+        lambda: s.conn.execute(
+            f"select {_PAYROLL} from app.read_payroll_entries(null, %s, %s)",
+            (after(cursor), limit + 1),
+        ).fetchall(),
+    )  # fmt: skip
+    return page([_payroll(r) for r in rows], limit, lambda m: m.id)
+
+
+@router.get(
+    "/finance/payroll/{id}",
+    tags=[TAG],
+    summary="Read a payroll entry",
+    responses={404: _RESPONSES[404]},
+    **perm(P.finance_read),
+)
+def get_payroll_entry(id: UUID, s: UserSession) -> f.PayrollEntry:
+    _need(s, P.finance_read, "payroll entry", id)
+    return _read_payroll(s, id)
+
+
+@router.post(
+    "/finance/payroll",
+    tags=[TAG],
+    status_code=201,
+    summary="Create a payroll entry",
+    description="An amount for a period of at most 31 days. Two entries of a location may not"
+    " overlap in dates if they have the same area or if either has no area (`409`).",
+    response_model=f.PayrollEntry,
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def create_payroll_entry(
+    body: f.PayrollEntryCreate, s: UserSession, idempotency_key: IdempotencyKey = None
+) -> JSONResponse:
+    return _create(
+        s, "payroll entry", "create_payroll_entry", body, idempotency_key,
+        "POST /v1/finance/payroll", _read_payroll, CHECK_ES,
+    )  # fmt: skip
+
+
+@router.patch(
+    "/finance/payroll/{id}",
+    tags=[TAG],
+    summary="Update a payroll entry",
+    description="Dates, amount, area and note, in place. A change that overlaps another entry"
+    " is `409`.",
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def update_payroll_entry(id: UUID, body: f.PayrollEntryUpdate, s: UserSession) -> f.PayrollEntry:
+    got: f.PayrollEntry = _update(
+        s, "payroll entry", "update_payroll_entry", id, body, _PAYROLL_NULLABLE,
+        _read_payroll, CHECK_ES, PAYROLL_CHANGED_ES,
+    )  # fmt: skip
+    return got
+
+
+@router.delete(
+    "/finance/payroll/{id}",
+    tags=[TAG],
+    status_code=204,
+    summary="Archive a payroll entry",
+    responses=_RESPONSES,
+    **perm(P.finance_write),
+)
+def archive_payroll_entry(id: UUID, s: UserSession) -> Response:
+    return _delete(s, "payroll entry", "delete_payroll_entry", id, CHECK_ES)
