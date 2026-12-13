@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { DEMO, enter, pairByLink, typePin } from './helpers';
 
 test.describe('pairing a tablet (contract 5.8)', () => {
@@ -117,6 +117,120 @@ test.describe('pairing a tablet (contract 5.8)', () => {
     await page.goto(`/p#${code}`);
     await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
     await expect(page.getByText('Caja perdida')).toBeVisible();
+  });
+
+  /** Makes a code and spends it in the server while the tablet's answer is lost; the tablet keeps its attempt. */
+  async function lostAnswer(
+    page: Page,
+    request: APIRequestContext,
+    name: string,
+  ): Promise<{ code: string; sent: { device_id: string; retry_secret: string }[] }> {
+    const made = await request.post('/v1/devices/pairing-codes', {
+      headers: { Authorization: 'Bearer mock-manager' },
+      data: { location_id: '705e8e51-376b-5785-adbb-405eff4e2a22', device_name: name },
+    });
+    expect(made.status()).toBe(201);
+    const code = new URL(((await made.json()) as { qr_text: string }).qr_text).hash.slice(1);
+    const sent: { device_id: string; retry_secret: string }[] = [];
+    let dropped = false;
+    await page.route('**/v1/devices/pair', async (route) => {
+      sent.push(route.request().postDataJSON() as { device_id: string; retry_secret: string });
+      if (dropped) return route.fallback();
+      dropped = true;
+      const reached = await request.post('/v1/devices/pair', {
+        data: route.request().postDataJSON() as object,
+      });
+      expect(reached.status()).toBe(201);
+      return route.abort('connectionreset');
+    });
+    await page.goto(`/p#${code}`);
+    await page.getByRole('button', { name: 'Vincular', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
+    return { code, sent };
+  }
+
+  test('a kept attempt the server refuses says the QR was used, with no retry', async ({
+    page,
+    request,
+  }) => {
+    const { code } = await lostAnswer(page, request, 'Caja rechazada');
+    // Another tablet used the code meanwhile: the repeat is refused.
+    await page.unroute('**/v1/devices/pair');
+    await page.route('**/v1/devices/pair', (route) =>
+      route.fulfill({
+        status: 409,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          error: {
+            code: 'pairing_code_used',
+            message: 'used',
+            message_es: 'Ese código ya se usó. Pide otro.',
+          },
+        }),
+      }),
+    );
+    await page.goto(`/p#${code}`);
+    await expect(page.getByRole('heading', { name: 'Este QR ya se usó' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Escanear otro QR' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toHaveCount(0);
+  });
+
+  test('a resend with no network offers to try again, with the same request', async ({
+    page,
+    request,
+  }) => {
+    const { code, sent } = await lostAnswer(page, request, 'Caja sin red');
+    let offline = true;
+    await page.unroute('**/v1/devices/pair');
+    await page.route('**/v1/devices/pair', (route) => {
+      sent.push(route.request().postDataJSON() as { device_id: string; retry_secret: string });
+      return offline ? route.abort('internetdisconnected') : route.continue();
+    });
+    await page.goto(`/p#${code}`);
+    await expect(page.getByRole('heading', { name: 'Sin internet' })).toBeVisible();
+    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(page.getByRole('heading', { name: 'Sin internet' })).toBeVisible();
+    offline = false;
+    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+    expect(new Set(sent.map((s) => s.device_id)).size).toBe(1);
+    expect(new Set(sent.map((s) => s.retry_secret)).size).toBe(1);
+    expect(sent.length).toBe(4);
+  });
+
+  test('a storage failure while reading the kept attempt shows an error, not a spinner', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const get = IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get = function (key: IDBValidKey | IDBKeyRange) {
+        if (key === 'sealed:pairing-attempt') throw new DOMException('disk', 'UnknownError');
+        return get.call(this, key);
+      };
+    });
+    await page.goto(`/p#${DEMO.used}`);
+    await expect(
+      page.getByRole('heading', { name: 'No se pudo usar el almacenamiento' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Escanear otro QR' })).toBeVisible();
+  });
+
+  test('a storage failure while saving the attempt shows an error, not a spinner', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+        if (key === 'sealed:pairing-attempt') throw new DOMException('disk', 'UnknownError');
+        return put.call(this, value, key);
+      };
+    });
+    await page.goto(`/p#${DEMO.pairs}`);
+    await page.getByRole('button', { name: 'Vincular', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'No se pudo usar el almacenamiento' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Escanear otro QR' })).toBeVisible();
   });
 
   test('a device id taken elsewhere gets a new one, with the same code', async ({ page }) => {
