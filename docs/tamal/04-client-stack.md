@@ -7,16 +7,20 @@ so T3 in `01-architecture.md` stays as that file states it until they do.
 **Where the proof is (2026-12-13).** This file reached `main` without the proof code. The
 `apps/app` on `main` is the tablet's web client, rebuilt later on the current contract (#141,
 PR #617 and after; `docs/decisions/pos-auth-pairing.md`, 2026-12-12): no Capacitor or Tauri
-shell, no SQLite, no printing yet; those come back with their own tickets under #137. Every
-path below that `main` does not have (`packages/escpos`, `packages/capacitor-printer`,
-`apps/app/ios`, `apps/app/android`, `apps/app/src-tauri`, `apps/app/src/db`,
-`apps/app/scripts/desktop-smoke.mjs`, `.github/workflows/app-builds.yml`) and the proof's
-screens ("Ajustes de la prueba", "Menú grande") are in commit
-`54c7724e258d306ecd019870f1bdf3ce09f548f7` of PR #245 (`git fetch origin pull/245/head`, then
-check out that commit). The hardware checks of section 9 run from that commit; the "App builds"
-artifacts of step 4 have expired, so rebuild them from it first. Where section 7 differs from
-`main`, `main` wins; in particular the app id is the bundle id `app.tamal` that T2 records,
-not the placeholder `mx.tamal.app`.
+shell, no SQLite, no printing yet; those come back with their own tickets (the shells under
+#137, printing in #167 under #160). Every path below that `main` does not have
+(`packages/escpos`, `packages/capacitor-printer`, `apps/app/ios`, `apps/app/android`,
+`apps/app/src-tauri`, `apps/app/src/db`, `apps/app/scripts/desktop-smoke.mjs`,
+`apps/app/.env.example`, `.github/workflows/app-builds.yml`) and the proof's screens ("Ajustes
+de la prueba", "Menú grande") are in commit `54c7724e258d306ecd019870f1bdf3ce09f548f7` of PR
+#245 (`git fetch origin pull/245/head`, then check out that commit). The hardware checks of
+section 9 run from that commit. The "App builds" artifacts of step 4 (CI run 46603035475) are
+kept until 2026-12-15; after that, `main` has no `app-builds.yml` to start by hand, so push a
+branch at that commit and open a draft PR to rebuild them. "CI runs for this branch" (section
+2) means PR #245 before this note. Where this file differs from `main`, `main` wins: the app
+id is the bundle id `app.tamal` that T2 records, not the placeholder `mx.tamal.app` (sections
+7 and 10), and #141 has closed (section 5: the device token's secure storage now waits on the
+native shells, #137).
 
 This file answers T3 of `01-architecture.md`: which technology the app is built with. It has the
 decision, what was proven and how, the options that lost and why, how people will install the
