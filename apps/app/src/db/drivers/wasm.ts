@@ -12,6 +12,7 @@ export async function openWasmDb(): Promise<LocalDb> {
   let broken: Error | null = null;
 
   /** From now on every call fails: the ones waiting, and every one after. */
+  // TODO: #675 after a crash, end the worker and let local/store.ts open the database again.
   const breakAll = (message: string) => {
     broken = new Error(message);
     for (const answer of pending.values()) answer({ id: 0, ok: false, error: message });

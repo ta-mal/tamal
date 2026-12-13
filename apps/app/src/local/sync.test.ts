@@ -261,6 +261,37 @@ describe('the sync engine (contract section 5)', () => {
     expect(await readHeld(db)).toEqual({ locationId: OTHER_LOCATION_ID, cursor: '7' });
   });
 
+  it('a new pairing waits for the old data to be emptied, however slow that is', async () => {
+    const db = openTestDb();
+    await migrate(db);
+    // Emptying the database takes a while (a slow disk); the new pairing's snapshot is quick.
+    const slow: LocalDb = {
+      ...db,
+      query: (sql, params) => db.query(sql, params),
+      batch: async (statements) => {
+        if (statements[0]?.sql === 'DELETE FROM local_state' && statements.length < 20) {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        }
+        await db.batch(statements);
+      },
+    };
+    const first = await setup({ db: slow });
+    await first.engine.syncNow();
+    const forgotten = first.engine.forget();
+    const next = fakeServer();
+    next.snapshots.push(
+      snapshotOf({ cursor: '7', location: { ...snapshotOf().location, id: OTHER_LOCATION_ID } }),
+    );
+    first.engine.start({
+      api: next.api,
+      locationId: OTHER_LOCATION_ID,
+      onUnpaired: () => undefined,
+    });
+    await Promise.all([forgotten, first.engine.syncNow()]);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(await readHeld(db)).toEqual({ locationId: OTHER_LOCATION_ID, cursor: '7' });
+  });
+
   it('the network coming back starts a sync by itself', async () => {
     const { server, engine, connectivity } = await setup({ network: 'offline' });
     await engine.syncNow();
