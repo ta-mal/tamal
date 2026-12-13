@@ -20,6 +20,9 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await page.goto('/gerente');
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    // The first look must land before a tablet pairs: a tablet the first look already holds is
+    // not "new", and on a loaded runner that look can come after the pairing.
+    await expect(page.getByText('Cargando las tablets…')).toHaveCount(0);
   });
 
   test('a tablet that pairs with the QR on screen shows up in the list', async ({ page }) => {
