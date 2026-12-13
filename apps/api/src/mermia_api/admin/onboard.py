@@ -268,6 +268,8 @@ def _tenant(conn: Conn, spec: TenantSpec) -> Change:
     desired = {"name": spec.name, **_given(rfc=spec.rfc)}
     settings = {"settings": Jsonb(tenant_settings(spec.tax_zone))}  # a new tenant only
     tid, action, before, after = _upsert(conn, "tenant", found, desired, settings)
+    if action == "created":  # TM-193: the nine default expense categories
+        conn.execute("select app.seed_expense_categories(%s)", (tid,))
     return Change("tenant", spec.name, action, tid, before=before, after=after)
 
 

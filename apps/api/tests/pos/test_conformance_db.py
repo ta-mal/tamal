@@ -226,6 +226,30 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         },
     )  # fmt: skip
     w.call("GET", "/v1/inventory/production", 200, who, params={"location_id": loc["id"]})
+    exp_cat = w.call(
+        "POST", "/v1/finance/expense-categories", 201, who, body={"name": "Renta TM-193"}
+    )
+    w.call("GET", "/v1/finance/expense-categories/{id}", 200, who, id=exp_cat["id"])
+    w.call("GET", "/v1/finance/expense-categories", 200, who)
+    w.call(
+        "PATCH", "/v1/finance/expense-categories/{id}", 200, who, id=exp_cat["id"],
+        body={"kind": "fixed", "version": exp_cat["version"]},
+    )  # fmt: skip
+    spent = w.call(
+        "POST", "/v1/finance/expenses", 201, who,
+        body={
+            "location_id": loc["id"], "category_id": exp_cat["id"], "amount": 150000,
+            "payment_method": "transfer",
+        },
+    )  # fmt: skip
+    w.call("GET", "/v1/finance/expenses/{id}", 200, who, id=spent["id"])
+    w.call("GET", "/v1/finance/expenses", 200, who)
+    w.call(
+        "PATCH", "/v1/finance/expenses/{id}", 200, who, id=spent["id"],
+        body={"amount": 160000, "version": spent["version"]},
+    )  # fmt: skip
+    w.call("DELETE", "/v1/finance/expenses/{id}", 204, who, id=spent["id"])
+    w.call("DELETE", "/v1/finance/expense-categories/{id}", 204, who, id=exp_cat["id"])
     # archive what the walk made, the item first (a category with an active item is refused)
     for template, row in (
         ("/v1/menu/items/{id}", item),

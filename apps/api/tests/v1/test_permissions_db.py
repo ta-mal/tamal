@@ -143,6 +143,15 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "recipe_id": str(uuid4()),
         "produced": {"qty": "1", "unit": "g"},
     },
+    # A location that does not exist: a holder gets 404 and writes nothing.
+    ("POST", "/v1/finance/expenses"): {
+        "location_id": str(uuid4()),
+        "category_id": str(uuid4()),
+        "amount": 100,
+        "payment_method": "cash",
+    },
+    # A blank name (the contract only asks for one character): a holder gets 422 and writes nothing.
+    ("POST", "/v1/finance/expense-categories"): {"name": " "},
     ("POST", "/v1/storage-areas"): {"location_id": str(uuid4()), "name": "Bodega"},
     # A location and a person that do not exist: a holder gets 404 and writes nothing.
     ("POST", "/v1/staff"): {

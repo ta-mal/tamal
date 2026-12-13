@@ -493,6 +493,7 @@ CASH_MOVEMENTS = [
         reason_code=m.reason,
         note=m.note,
         corrects_id=uid(f"cash:{m.corrects}") if m.corrects else None,
+        expense_category_id=uid(f"expcat:{m.expense_category}") if m.expense_category else None,
         created_at=m.when,
         created_by=BETO,
         authorized_by=STAFF_KEYS[m.authorized_by] if m.authorized_by else None,
