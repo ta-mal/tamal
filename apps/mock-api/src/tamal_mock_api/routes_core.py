@@ -208,7 +208,8 @@ def create_pairing_code(body: i.PairingCodeCreate, auth: UserAuth) -> i.PairingC
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
     minutes and for one device, which gets the name chosen here. Nobody types it. Mock: the
     token `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,
-    until it changes them (#305)."""
+    until it changes them (#305). It ends the earlier unused code for the same location and
+    device name (#624)."""
     if (
         auth is not None
         and auth.credentials in (UNSAVED_SETTINGS_TOKEN, UNSAVED_MANAGER_TOKEN)
