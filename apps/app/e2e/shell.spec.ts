@@ -76,6 +76,44 @@ test.describe('edges of who sees what (#139)', () => {
     ).toBeVisible();
   });
 
+  test('a kitchen PIN whose places the server refuses is not told to wait for a connection', async ({
+    page,
+  }) => {
+    await pairByLink(page);
+    await page.route('**/v1/me', (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'internal', message: 'boom', message_es: 'Algo falló.' }),
+      }),
+    );
+    await enter(page, 'Chuy', '4444');
+    await expect(page.getByRole('heading', { name: 'Hola, Chuy' })).toBeVisible();
+    await expect(page.getByText('Con internet')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'No pudimos cargar tus secciones' }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Tus secciones aparecen cuando la tablet se conecte con Tamal.'),
+    ).toHaveCount(0);
+  });
+
+  test('a PIN session with no places shows the title with its body', async ({ page }) => {
+    await pairByLink(page);
+    await page.route('**/v1/me', async (route) => {
+      const real = await route.fetch();
+      const me = (await real.json()) as Record<string, unknown>;
+      await route.fulfill({ response: real, json: { ...me, permissions: [] } });
+    });
+    await enter(page, 'Chuy', '4444');
+    await expect(
+      page.getByRole('heading', { name: 'Tu rol no tiene secciones en la app' }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Pídele a quien administra el restaurante que revise tu rol.'),
+    ).toBeVisible();
+  });
+
   test('an account that may not pair tablets gets its own places, without Dispositivos', async ({
     page,
   }) => {
@@ -105,6 +143,32 @@ test.describe('edges of who sees what (#139)', () => {
 });
 
 test.describe('moving around (#139)', () => {
+  test('a tablet that pairs while the manager looks at another place is still announced', async ({
+    page,
+  }) => {
+    await signInDemo(page, 'dueño');
+    const name = `Barra ${Math.random().toString(36).slice(2, 6)}`;
+    await page.getByLabel('Nombre de la tablet').fill(name);
+    const made = page.waitForResponse((r) => r.url().endsWith('/v1/devices/pairing-codes'));
+    await page.getByRole('button', { name: 'Crear QR' }).click();
+    const { qr_text: qrText } = (await (await made).json()) as { qr_text: string };
+    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+    await expect(page.getByRole('heading', { name: 'Inventario', level: 1 })).toBeVisible();
+    const tablet = await page.context().newPage();
+    await tablet.goto(new URL(qrText).pathname + new URL(qrText).hash);
+    await tablet.getByRole('button', { name: 'Vincular', exact: true }).click();
+    await expect(tablet.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+    await page.bringToFront();
+    // The poll finds it while the manager is elsewhere; give it time, then come back.
+    await page.waitForTimeout(7000);
+    await navigation(page).getByRole('button', { name: 'Dispositivos' }).click();
+    await expect(page.getByText(`“${name}” quedó vinculada.`)).toBeVisible();
+    const row = page.getByRole('listitem').filter({ hasText: name });
+    await expect(row.getByText('Nueva', { exact: true })).toBeVisible();
+    // Seen once: leaving and coming back shows the form, with no leftover QR.
+    await expect(page.getByRole('button', { name: 'Crear QR' })).toBeVisible();
+  });
+
   test('choosing a place opens it and marks it as the current one', async ({ page }) => {
     await signInDemo(page, 'dueño');
     await navigation(page).getByRole('button', { name: 'Inventario' }).click();
