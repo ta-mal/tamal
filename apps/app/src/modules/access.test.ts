@@ -118,6 +118,7 @@ describe('a PIN session, once the server answers', () => {
     'finance.write',
     'sales.review',
     'costing.read',
+    'purchasing.read',
     'catalog.write',
     'inventory.write',
     'inventory.waste',
@@ -125,12 +126,13 @@ describe('a PIN session, once the server answers', () => {
   ];
   const pin = (role: Role) => ROLE_PERMISSIONS[role].filter((p) => !NOT_ON_A_PIN.includes(p));
 
-  it('never shows the admin areas, the finances or the costs', () => {
+  it('never shows the admin areas, the finances, the costs or the purchases', () => {
     for (const role of ROLES) {
       const groups = new Set(destinationsFor(pin(role)).map((d) => d.group));
       expect(groups.has('admin'), role).toBe(false);
       expect(keys(pin(role)), role).not.toContain('finance');
       expect(keys(pin(role)), role).not.toContain('costing');
+      expect(keys(pin(role)), role).not.toContain('purchasing'); // #648
     }
   });
 
@@ -140,7 +142,6 @@ describe('a PIN session, once the server answers', () => {
       'pos.cash',
       'reports',
       'inventory',
-      'purchasing',
       'alerts',
     ]);
   });
