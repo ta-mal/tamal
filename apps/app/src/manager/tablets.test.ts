@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import type { Device } from '@tamal/api-client';
+import { activeTablets, newlyPaired, pairedOn, seenText } from './tablets';
+
+const NOW = Date.parse('2026-12-12T18:00:00Z');
+
+function device(over: Partial<Device>): Device {
+  return {
+    id: 'd',
+    name: 'Caja',
+    location_id: 'l1',
+    platform: 'web',
+    app_version: '0.1.0',
+    folio_prefix: 'A',
+    paired_at: '2026-12-01T12:00:00Z',
+    paired_by: 'u',
+    last_seen_at: null,
+    revoked_at: null,
+    ...over,
+  };
+}
+
+describe('the list of paired tablets', () => {
+  it('shows only tablets still paired, by name', () => {
+    const list = activeTablets([
+      device({ id: '1', name: 'Caja 2' }),
+      device({ id: '2', name: 'Barra', revoked_at: '2026-12-10T00:00:00Z' }),
+      device({ id: '3', name: 'caja 10' }),
+      device({ id: '4', name: 'Caja 1' }),
+    ]);
+    expect(list.map((d) => d.name)).toEqual(['Caja 1', 'Caja 2', 'caja 10']);
+  });
+
+  it('says when each tablet was last heard from, in words', () => {
+    expect(seenText(null, NOW)).toBe('Todavía no se conecta');
+    expect(seenText('2026-12-12T17:59:30Z', NOW)).toBe('Se conectó hace un momento');
+    expect(seenText('2026-12-12T17:57:00Z', NOW)).toBe('Se conectó hace 3 minutos');
+    expect(seenText('2026-12-12T15:00:00Z', NOW)).toBe('Se conectó hace 3 horas');
+    expect(seenText('2026-12-09T18:00:00Z', NOW)).toBe('Se conectó hace 3 días');
+    // A clock ahead of the tablet's says "a moment", never "in 2 minutes".
+    expect(seenText('2026-12-12T18:02:00Z', NOW)).toBe('Se conectó hace un momento');
+  });
+
+  it('dates the pairing in Mexican Spanish', () => {
+    expect(pairedOn('2026-12-01T12:00:00Z')).toBe('Vinculada el 1 dic 2026');
+  });
+
+  it('notices the tablets that appeared since the last look', () => {
+    const before = [device({ id: '1' })];
+    const after = [device({ id: '1' }), device({ id: '2', name: 'Caja 2' })];
+    expect(newlyPaired(before, after).map((d) => d.name)).toEqual(['Caja 2']);
+    expect(newlyPaired(null, after)).toEqual([]);
+  });
+});

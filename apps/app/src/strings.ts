@@ -132,4 +132,19 @@ export const S = {
     forbidden: 'Tu cuenta no puede vincular tablets. Pídeselo al dueño.',
     back: 'Volver',
   },
+  tablets: {
+    title: 'Tablets vinculadas',
+    loading: 'Cargando las tablets…',
+    empty: 'Todavía no hay tablets vinculadas. Crea un QR para vincular la primera.',
+    loadError: 'No se pudo cargar la lista de tablets.',
+    retry: 'Intentar de nuevo',
+    unpair: 'Desvincular',
+    confirmTitle: (name: string) => `¿Desvincular “${name}”?`,
+    confirmBody:
+      'Deja de funcionar en cuanto se conecte. Lo que no haya enviado se queda guardado en la tablet. Para usarla otra vez, vincúlala con un QR nuevo.',
+    confirmYes: 'Sí, desvincular',
+    cancel: 'Cancelar',
+    unpaired: (name: string) => `“${name}” quedó desvinculada.`,
+    paired: (name: string) => `“${name}” quedó vinculada.`,
+  },
 } as const;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isApiError, type LocationRef, type Me } from '@tamal/api-client';
 import { makeApi } from '../api';
 import { S } from '../strings';
@@ -6,6 +6,7 @@ import { Shell, Spinner } from '../ui/Shell';
 import type { Account } from './account';
 import { PairTablet } from './PairTablet';
 import { SignIn } from './SignIn';
+import { TabletList } from './TabletList';
 
 type State =
   | { k: 'loading' }
@@ -18,12 +19,13 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   // In memory only: this screen closing signs the manager out (see account.ts).
   const [account, setAccount] = useState<Account | null>(null);
   const [state, setState] = useState<State>({ k: 'loading' });
+  const [showingQr, setShowingQr] = useState(false);
   const api = useMemo(() => makeApi({ user: () => account?.token ?? null }), [account]);
 
-  function signOut() {
+  const signOut = useCallback(() => {
     setAccount(null);
     setState({ k: 'loading' });
-  }
+  }, []);
 
   useEffect(() => {
     if (account === null) return;
@@ -86,7 +88,13 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         <Spinner />
       ) : state.k === 'ready' ? (
         <div className="manager">
-          <PairTablet api={api} locations={state.locations} />
+          <PairTablet api={api} locations={state.locations} onShowing={setShowingQr} />
+          <TabletList
+            api={api}
+            locations={state.locations}
+            watching={showingQr}
+            onExpired={signOut}
+          />
         </div>
       ) : (
         <p className="notice notice-error narrow" role="alert">

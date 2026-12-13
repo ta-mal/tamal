@@ -7,6 +7,8 @@ import { Qr } from './Qr';
 interface Props {
   api: ApiClient;
   locations: LocationRef[];
+  /** A live QR is on screen (true) or gone (false): the tablet list watches meanwhile. */
+  onShowing?: (showing: boolean) => void;
 }
 
 /** Seconds left until `iso`, ticking. */
@@ -28,7 +30,7 @@ function useLeft(iso: string | null): number {
  * The manager makes a one-time QR for one tablet (contract 5.8): the location, the tablet's name,
  * then the QR with its 5-minute countdown. Settings must be saved first (`422 settings_not_saved`).
  */
-export function PairTablet({ api, locations }: Props) {
+export function PairTablet({ api, locations, onShowing }: Props) {
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState(false);
@@ -42,6 +44,11 @@ export function PairTablet({ api, locations }: Props) {
   useEffect(() => {
     if (code !== null) qrTitle.current?.focus();
   }, [code]);
+
+  const live = code !== null && left > 0;
+  useEffect(() => {
+    onShowing?.(live);
+  }, [live, onShowing]);
 
   async function create() {
     if (name.trim() === '') {
