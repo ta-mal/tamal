@@ -89,6 +89,18 @@ def test_only_a_line_the_merge_voided_backs_a_copy() -> None:
     assert _flags([copy, _merged()], {A_ID: gone}) == [SyncFlag.price_changed]
 
 
+def test_a_prepared_void_before_the_merge_backs_no_copy() -> None:
+    """#626 (proposed): a taco voided as waste a minute before the merge was thrown away, and
+    stays waste (only a void at the merge's instant is a move, #612). A taco like it on B is a
+    new sale, checked against the menu, so inventory takes the dish twice for two dishes."""
+    merged = _merged(voided_at=MERGE_T - 60)
+    taco = merged.lines[0]
+    assert taco.void is not None
+    waste = taco.void.model_copy(update={"was_prepared": True})
+    wasted = merged.model_copy(update={"lines": [taco.model_copy(update={"void": waste})]})
+    assert _flags([_target(_copy(10)), wasted]) == [SyncFlag.price_changed]
+
+
 def test_only_an_open_unmerged_order_of_the_same_day_backs_copies() -> None:
     copy = _target(_copy(10))
     # held for its own price: no proof of the price

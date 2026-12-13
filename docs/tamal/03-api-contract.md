@@ -1,6 +1,12 @@
 # 03 - Tamal API contract (v0.30)
 
-Date: 2026-12-02. Status: **proposed, v0.30.0** (`API_VERSION` 0.30.0; v0.30.0, 2026-12-13, #643,
+Date: 2026-12-02. Status: **proposed, v0.30.1** (`API_VERSION` 0.30.1; v0.30.1, 2026-12-13, #626,
+proposed: a proof has one base64 spelling (section 5.7); a void that replaces the one the server
+holds needs, to change `was_prepared`, a PIN typed for it and, on a sent line, `pos.void`
+(section 5.1 rule 2c); a table merge's void is stored not prepared only when its own push brings
+a new copy of the line to the other order, and needs `pos.void` either way (rule 2b); a prepared
+void backs no merge copy (section 5.2 `price_changed`); same-instant ties leave the offset out
+(rule 2); v0.30.0, 2026-12-13, #643,
 proposed: `costing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no dish
 cost, margin, recipe, price or stock ledger (`403` on the routes that need it, cost fields null
 elsewhere) and the mock answers the same, section 5.7, and `GET /v1/alerts` leaves out the cost
@@ -749,7 +755,9 @@ The details:
    line. A device that changes the note cannot undo a change of table it never saw. Removing a
    discount is a change: it moves the clock. `updated_at` decides nothing in a merge.
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
-   wins. Two set-once facts at the same instant: the one whose JSON sorts first stands. Two
+   wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
+   its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
+   that differ only in that offset are ordered by their whole JSON). Two
    different `merged_into_order_id` (it has no instant): the lower id. These choices mean
    nothing; they exist so that every server and every order of arrival picks the same one.
 2a. **A fact cannot be older than what it acts on** (v0.22.3, proposed, #296). A void dated
@@ -770,14 +778,24 @@ The details:
    such a void would take the dish from stock twice, as waste and again through the copy. A
    merge's void is one of a line of an order with `merged_into_order_id`, dated (`void.at`)
    exactly at one of the order's `merged_out` events (the app writes both in one action,
-   section 5.3 rule 17). The server stores it with `was_prepared: false`, whatever the device
-   sent, and refuses nothing; the devices see it so on their next pull. Any other void keeps
-   what was sent: one dated before the event (a dish thrown away and then the table merged is
-   still waste), one dated after it (another tablet, offline, voided a line the merge never
-   saw, so never copied), and every void of an order with no `merged_out` event. The rule
-   reads only the merged order, so it holds whatever the order of arrival, with one exception
-   since v0.28.4: a void the server already holds is not changed by a merge that arrives after
-   it (rule 2c), so a merge's voids must arrive with the merge (rule 17).
+   section 5.3 rule 17). Since v0.30.1 (#626, proposed) it counts as a move only when the same
+   push brings the void (the server did not hold it) and the order it was merged into, with a
+   `merged_in` event at that instant and a new copy of the line: a line the server did not hold,
+   with the same `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded,
+   sent if the line was (rule 17), created no more than 5 minutes before or after the merge's
+   instant. One copy moves one line: the copies are shared out among every order of the push
+   merged into that one, by order id and then line order. A pushed order the server refuses
+   before it writes (another location's, unreadable, amounts beyond the contract) shows no
+   copies. The server stores a moved line's void with `was_prepared: false`, whatever the
+   device sent, and refuses nothing; the devices see it so on their next pull. Any other void
+   keeps what was sent: a merge's void with no copy in its push (the dish is on no order: if the
+   device says prepared, it was thrown away), one dated before the event (a dish thrown away and
+   then the table merged is still waste), one dated after it (another tablet, offline, voided a
+   line the merge never saw, so never copied), and every void of an order with no `merged_out`
+   event. A tablet that breaks rule 17 (the emptied order and the other one in two pushes) gets
+   no move: the void stays as sent and the copy is checked against the menu. Whether moved or
+   not, a merge's void of a sent line needs `pos.void` like any void (section 5.2
+   `permission_missing`; #626, proposed): a waiter's merge is held for a manager to look at.
 2c. **A held void changes only with a new proof** (v0.28.4, proposed, #620). A void that
    would replace the one the server holds for a line (one dated earlier, or one at the same
    instant whose JSON sorts first, rule 2) is a new act and is asked the same proof as a first
@@ -785,16 +803,21 @@ The details:
    proof of its `authorized_by` for that line at its own `at`. A different void at the held
    void's own millisecond never counts as proven: a proof names the person, the device, the
    line and the instant in whole milliseconds, not the reason or `was_prepared`, so whatever
-   proved the held void would prove it too. The held void sent back with its `at` cut to the
-   millisecond or in another offset, or its proof spelled another way in base64, is no change
-   and raises nothing. A void with no `authorized_by` is proven by any PIN
-   session of its `by` on the pushing device that covers its instant, so a session already open
-   is enough for an earlier one. Without that proof, and whenever the server's own rules would
+   proved the held void would prove it too. The held void sent back with any `at` in its
+   millisecond (cut to the millisecond, say) and in any offset is no change and raises nothing.
+   Since v0.30.1 (#626, proposed) a replacement that changes `was_prepared` (waste into a dish
+   back in stock, or the reverse) needs a PIN typed for exactly that void: an `authorized_by`
+   (it may be the same person as `by`) with its authorization proof. A PIN session alone does
+   not prove it: a session covers any act of its person on the device for up to 12 hours. One
+   that keeps `was_prepared` (two tablets voided the line offline) is proven by a session as
+   before. And when the line was sent, its `by` or its `authorized_by` must hold
+   `pos.void`, as any void of a sent line needs: a waiter's own proven void does not replace a
+   manager's waste. Without all that, and whenever the server's own rules would
    change a held void with no pushed void behind it (a merge dated at its instant, rule 2b),
    the server keeps the void it holds and flags the order `identity_unverified`. It refuses
-   nothing: the rest of the push is merged. A proven replacement stands, and like a first void
-   raises `permission_missing` when neither its `by` nor its `authorized_by` may void a sent
-   line. A pushed void dated after the held one never stood, so it is asked nothing. Proofs
+   nothing: the rest of the push is merged. A proven replacement by someone who may void the
+   line stands; the void it replaced is not kept. A pushed void dated after the held one never
+   stood, so it is asked nothing. Proofs
    that do not hold make this depend on the order of arrival (an unproven void that arrived
    first stays, flagged), and so do two different voids of a line in the same millisecond, even
    by different people (the first to arrive stays; the other is flagged). Proven voids at
@@ -981,7 +1004,8 @@ does not make the other one go away. Exactly when each one is raised:
   sales fact, so the flag holds no sales.
 - `unknown_menu_item`, `unknown_staff`, `permission_missing` look at the merged document.
   `permission_missing` covers what the permission table gives to `pos.void` (the void of a
-  line that was sent, a payment reversal, a `cancelled` event), `pos.discount` (any discount)
+  line that was sent, a table merge's too, section 5.1 rule 2b; a payment reversal, a
+  `cancelled` event), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
@@ -1029,7 +1053,9 @@ does not make the other one go away. Exactly when each one is raised:
   copy when an order the same push merges into this one (sets its `merged_into_order_id` to this
   one, with its `merged_out` event) had, before this push, a live line with the same
   `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded, that this push
-  voids (at most 5 minutes before that `merged_out` event, or after it). That order must have
+  voids (at most 5 minutes before that `merged_out` event, or after it) with a void that stands
+  not prepared (since v0.30.1, #626, proposed: a dish thrown away was not moved, so a line like
+  it is a new sale). That order must have
   been held by the server unmerged, with no `merged_out` event, no `closed_at` or
   `cancelled_at` and without `price_changed`, and be of the one business date this order's new
   lines are checked on (a backdated order or one of another day is checked against the menu as
@@ -1579,7 +1605,7 @@ pushing device then:
 | An order | `opened_by` | `opened_at` |
 | A line | `created_by` | `created_at` |
 | A void of a line, a discount (of a line or of the order), a reversal of a payment | its `by` | its `at` |
-| A void that would replace the one the server holds (section 5.1 rule 2c, v0.28.4) | its `by` | its `at` |
+| A void that would replace the one the server holds (section 5.1 rule 2c, v0.28.4; since v0.30.1 one that changes `was_prepared` also needs its `authorized_by` and proof) | its `by` | its `at` |
 | A payment | `created_by` | `created_at` |
 | An event | `by` | `at` |
 | A shift; its close | `opened_by`; `close.by` | `opened_at`; `close.at` |
@@ -1607,7 +1633,9 @@ thing, the id of the thing, and the instant in milliseconds, joined by new lines
 
 A proof made for one line does not allow another, and one made at one instant does not
 allow a later change. Ids in a message are lower case with hyphens; a proof is standard
-base64 with padding (44 characters).
+base64 with padding (44 characters), spelled as an encoder writes it: since v0.30.1 (#626) the
+43rd character's 2 spare bits must be zero (one of `AEIMQUYcgkosw048`), so no two strings are
+the same proof. Another spelling fails the models, like a proof of the wrong length.
 
 **What happens when a check fails.** The document is stored, like every sale that already
 happened, and gets the flag `identity_unverified`. A manager sees it in the back office with

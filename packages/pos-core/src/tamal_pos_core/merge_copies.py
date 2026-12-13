@@ -25,8 +25,9 @@ when the server first received it. Only an order that:
 
 and only its lines that are not superseded, that the server held live and that this push voids
 at or after the `merged_out` event less `PushContext.clock_skew_tolerance` (a live line was not
-moved). A copy is created at or after the earliest such merge, less the same
-tolerance (a line rung before the merge is no copy of it). One copy per such line: lines the
+moved), with a void that is not prepared (#626, proposed: a dish thrown away was not moved).
+A copy is created at or after the earliest such merge, less the same tolerance (a line rung
+before the merge is no copy of it). One copy per such line: lines the
 order already holds that match and were created since then use theirs up first (copies stored
 by an earlier push), so a copy dated before the merge is checked against the menu, and one dated
 after it uses up its line for good.
@@ -61,7 +62,8 @@ class MergedIn:
     business_date: dt.date
 
 
-def _key(line: OrderLine) -> LineKey:
+def copy_key(line: OrderLine) -> LineKey:
+    """What a copy has the same as its line: item, quantity, price, tax rate and options."""
     options = sorted((m.group_id, m.option_id, m.price_delta, m.qty) for m in line.modifiers)
     return (line.menu_item_id, line.qty, line.price, line.tax_rate, tuple(options))
 
@@ -84,7 +86,14 @@ def _source(target: UUID, held: Order, merged: Order | None) -> MergedIn | None:
     if held_outs or not outs:
         return None
     was_live = {x.id for x in held.lines if x.void is None}
-    voided = {x.id: x.void.at for x in merged.lines if x.void is not None and x.id in was_live}
+    # #626 (proposed): a void that stands as prepared threw the dish away (a merge's own void of
+    # a moved line is stored not prepared, `merge_voids`), so it backs no copy: a line like it
+    # on the target is a new sale, checked against the menu.
+    voided = {
+        x.id: x.void.at
+        for x in merged.lines
+        if x.void is not None and x.id in was_live and not x.void.was_prepared
+    }
     return MergedIn(
         id=held.id,
         lines=held.lines,
@@ -125,18 +134,18 @@ def copied_lines(
             if line.superseded_by is not None or voided is None:
                 continue
             if voided >= source.merged_at - tolerance:
-                available[_key(line)] += 1
+                available[copy_key(line)] += 1
     if not available:
         return frozenset()
     since = min(s.merged_at for s in counted) - tolerance
     seen = {line.id for line in stored.lines} if stored is not None else set()
     for line in stored.lines if stored is not None else ():
-        key = _key(line)
+        key = copy_key(line)
         if available[key] > 0 and line.created_at >= since:
             available[key] -= 1
     copies: set[UUID] = set()
     for line in merged.lines:
-        key = _key(line)
+        key = copy_key(line)
         if line.id not in seen and line.created_at >= since and available[key] > 0:
             available[key] -= 1
             copies.add(line.id)

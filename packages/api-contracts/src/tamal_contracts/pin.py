@@ -130,10 +130,14 @@ def prove(key: bytes, message: bytes) -> str:
 
 
 def verify(key: bytes, message: bytes, proof_b64: str | None) -> bool:
+    """The proof of `message`, spelled as `prove` spells it: base64 leaves spare bits in the last
+    letter, and another spelling of the same bytes is no proof (#626)."""
     if proof_b64 is None:
         return False
     try:
         given = unb64(proof_b64)
     except ValueError:
+        return False
+    if b64(given) != proof_b64:
         return False
     return hmac.compare_digest(hmac.new(key, message, hashlib.sha256).digest(), given)
