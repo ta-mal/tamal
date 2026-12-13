@@ -178,7 +178,8 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/v1/menu/items"): {"name": "Taco", "category_id": str(uuid4()), "price": 2500},
 }
 
-# A route with required query parameters answers 422 to a request without them, before its permission is looked at.
+# A route with required query parameters answers 422 to a request without them, before the
+# permission is looked at.
 PARAMS: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/v1/finance/income-statement"): {"start": "2026-12-01", "end": "2026-12-07"},
 }
