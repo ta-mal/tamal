@@ -122,6 +122,7 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
         if (!alive() || error instanceof Left) return;
         // "Used" may mean used by this tablet, whose answer was lost: repeat that request.
         if (isApiError(error) && error.code === 'pairing_code_used') {
+          // TODO: #627 a storage error here leaves the screen on "Revisando el QR…".
           const kept = await tablet.attemptFor(code);
           if (!alive()) return;
           if (kept !== null) {

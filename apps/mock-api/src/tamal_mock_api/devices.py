@@ -248,6 +248,7 @@ class DeviceState:
         )
 
     def pair(self, body: i.PairRequest, caller: str) -> i.PairResponse:
+        # TODO: #627 a repeat after the device was un-paired still gets the stored answer.
         entry = self._code(body.code, caller, body.device_id)
         if entry.answer is not None:  # the same device asks again: the same answer
             if not hmac.compare_digest(entry.retry_secret, body.retry_secret):

@@ -329,9 +329,82 @@
 
 /* ---- the manager's QR ---------------------------------------------------------------------- */
 
+/* Making a QR on the left, the tablets it made on the right; one column below 1100px. */
 .manager {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 480px) minmax(0, 560px);
   justify-content: center;
+  align-items: start;
+  gap: 12px;
+}
+@media (max-width: 1100px) {
+  .manager {
+    grid-template-columns: minmax(0, 560px);
+  }
+  .manager > * {
+    width: 100%;
+  }
+}
+
+/* ---- the manager's tablets ----------------------------------------------------------------- */
+
+.tablet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tablet-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.tablet-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.tablet-what {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.tablet-name {
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tablet-meta {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.tablet-confirm {
+  flex: 1 1 100%;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--destructive-line);
+  border-radius: var(--radius-md);
+  background: var(--destructive-soft);
+}
+/* A tablet that paired while the QR was on screen: marked until the page closes. */
+.tablet-new {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 13px;
+  font-weight: 600;
+  vertical-align: 2px;
+}
+.tablet-confirm-title {
+  font-weight: 600;
+  color: var(--destructive);
+}
+.tablet-confirm-body {
+  font-size: 15px;
 }
 
 .pair-qr {
