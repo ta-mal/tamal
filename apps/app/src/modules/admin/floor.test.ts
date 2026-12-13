@@ -148,6 +148,9 @@ describe('words for a table', () => {
     expect(S.admin.floor.tableName('5')).toBe('Mesa 5');
     expect(S.admin.floor.tableName('Mesa 5')).toBe('Mesa 5');
     expect(S.admin.floor.tableWhat('mesa 5')).toBe('mesa 5');
+    expect(S.admin.floor.tableName('Mesa5')).toBe('Mesa5');
+    // A name that only starts with the same letters is not "Mesa".
+    expect(S.admin.floor.tableName('Mesanine')).toBe('Mesa Mesanine');
     expect(S.admin.floor.tableWhat('T1')).toBe('mesa T1');
   });
 

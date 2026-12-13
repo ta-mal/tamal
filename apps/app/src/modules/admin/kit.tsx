@@ -280,7 +280,8 @@ export function RowActions({
       const dead = side === 'up' ? canUp === false : canDown === false;
       const same = side === 'up' ? up : down;
       const other = side === 'up' ? down : up;
-      (dead ? other : same).current?.focus();
+      // No scrolling: a long move saves row after row, and the page must stay where it is.
+      (dead ? other : same).current?.focus({ preventScroll: true });
     }
     if (!disabled) pressed.current = null;
   });

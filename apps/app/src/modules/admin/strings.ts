@@ -1,5 +1,5 @@
 /** A table's label that already says "Mesa" ("Mesa 5") needs no second one in front. */
-const isMesa = (label: string) => /^mesa\b/i.test(label);
+const isMesa = (label: string) => /^mesa(?![a-záéíóúñ])/i.test(label);
 /** "Mesa “9”", or "“Mesa 5”" when the label says it already. */
 const quotedTable = (label: string) => (isMesa(label) ? `“${label}”` : `Mesa “${label}”`);
 
@@ -13,7 +13,7 @@ export const ADMIN_ES = {
     cancel: 'Cancelar',
     confirmYes: 'Sí, archivar',
     saveError: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
-    gone: 'Eso ya no existe o cambió. Ya actualizamos la lista.',
+    gone: 'Eso ya no existe o cambió. Estamos actualizando la lista.',
     editWord: 'Editar',
     archiveWord: 'Archivar',
     up: (what: string) => `Subir ${what}`,
