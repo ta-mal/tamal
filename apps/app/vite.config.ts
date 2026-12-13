@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { hostedAuthUrl, publicKey } from './hosted/hosted-auth';
 
 /**
  * The app calls the API on its own origin (`/v1/...`) and this server passes the calls on, so
@@ -23,9 +24,6 @@ const apiTarget = process.env.TAMAL_API_TARGET ?? 'http://127.0.0.1:8600';
 const authTarget = process.env.TAMAL_AUTH_TARGET ?? '';
 const authKey = process.env.TAMAL_AUTH_ANON_KEY ?? '';
 const signIn = authTarget !== '' && authKey !== '' ? 'password' : 'demo';
-const hostedAuthUrl = (
-  authTarget !== '' ? authTarget : (process.env.TAMAL_SUPABASE_URL ?? '')
-).replace(/\/+$/, '');
 
 export default defineConfig(({ command }) => ({
   plugins: [react()],
@@ -35,8 +33,13 @@ export default defineConfig(({ command }) => ({
     // server keeps the choice above and calls its own `/auth/v1` (both empty).
     __TAMAL_SIGN_IN__: JSON.stringify(command === 'build' ? 'password' : signIn),
     __TAMAL_HOSTED__: JSON.stringify(command === 'build'),
-    __TAMAL_AUTH_URL__: JSON.stringify(command === 'build' ? hostedAuthUrl : ''),
-    __TAMAL_AUTH_KEY__: JSON.stringify(command === 'build' ? authKey : ''),
+    // Both end up in the bundle: a wrong paste (a secret key, plain http) fails the build.
+    __TAMAL_AUTH_URL__: JSON.stringify(
+      command === 'build'
+        ? hostedAuthUrl(authTarget !== '' ? authTarget : (process.env.TAMAL_SUPABASE_URL ?? ''))
+        : '',
+    ),
+    __TAMAL_AUTH_KEY__: JSON.stringify(command === 'build' ? publicKey(authKey) : ''),
   },
   server: {
     strictPort: true,
@@ -67,7 +70,7 @@ export default defineConfig(({ command }) => ({
   },
   preview: { strictPort: true },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'hosted/**/*.test.ts'],
     environment: 'node',
   },
 }));

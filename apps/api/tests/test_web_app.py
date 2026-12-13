@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from mermia_api import web_app
 from mermia_api.main import app as real_app
+from mermia_api.v1 import errors
 
 INDEX = "<!doctype html><div id=root></div>"
 LONG = "public, max-age=31536000, immutable"
@@ -26,6 +27,7 @@ def dist(tmp_path: Path) -> Path:
 @pytest.fixture
 def client(dist: Path) -> TestClient:
     app = FastAPI()
+    errors.install(app)  # as main.py does, before the app's routes are added
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -37,6 +39,20 @@ def client(dist: Path) -> TestClient:
 
     web_app.install(app, dist)
     return TestClient(app)
+
+
+def test_the_routers_own_answers_are_not_the_apps(client: TestClient) -> None:
+    """With a build beside the API, only a GET or HEAD miss outside the API's paths is the app's."""
+    for method in ("post", "put", "patch", "delete"):
+        miss = getattr(client, method)("/v1/nope")
+        assert miss.status_code == 404, method
+        assert miss.json()["error"]["code"] == "not_found", method  # the contract's error body
+    wrong_method = client.post("/v1/ping")
+    assert wrong_method.status_code == 405  # the router's own, as without a build
+    slash = client.get("/v1/ping/", follow_redirects=False)
+    assert (slash.status_code, slash.headers["location"].endswith("/v1/ping")) == (307, True)
+    assert client.post("/v1/ping/", follow_redirects=False).status_code == 307
+    assert client.get("/v1/nope").json()["error"]["code"] == "not_found"
 
 
 def test_the_apis_own_routes_keep_priority(client: TestClient) -> None:

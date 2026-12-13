@@ -3,8 +3,10 @@
 of #583 keeps seeing the tablet (no extra proxy hop), and a pairing QR never carries a server
 address (contract 5.8).
 
-- **The API keeps priority.** `install` is called after every other route; the app's routes are one
-  catch-all `GET` that comes last. A path under `/v1` or `/auth/v1` that no route took stays `404`.
+- **The API keeps priority.** No route is added: the app answers only where the router found
+  nothing (a `404`), for GET and HEAD, and never under the API's paths (`/v1`, `/health`). So the
+  405s, the redirects to a trailing slash and the contract's error bodies stay as they were.
+  `install` is called after the error handlers (`errors.install`) and wraps the one for `404`.
 - **Fallback.** A path with no file extension answers `index.html` (the app's own routes). A path
   with an extension that is not in the build is `404`, never HTML: a stale hashed asset must fail
   loudly, not parse as a script.
@@ -15,12 +17,15 @@ address (contract 5.8).
   before.
 """
 
+import inspect
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, Response
+from starlette.exceptions import HTTPException
 
 DIST_ENV = "TAMAL_APP_DIR"
 DEFAULT_DIST = Path(__file__).resolve().parents[4] / "apps" / "app" / "dist"
@@ -81,20 +86,36 @@ def install(app: FastAPI, dist: Path | None = None) -> bool:
         headers = {**headers_of_the_page, "Cache-Control": LONG_CACHE if long else REVALIDATE}
         return FileResponse(file, headers=headers)
 
-    def web_app(path: str) -> Response:
-        if _is_api_path(path):
-            raise HTTPException(404)
+    def page_for(path: str) -> FileResponse | None:
+        """The file for `path`, `index.html` for an app route, None for what is no page."""
         if path:
             try:
                 candidate = (root / path).resolve()
                 found = candidate.is_relative_to(root) and candidate.is_file()
             except (ValueError, OSError):  # a NUL byte or a name too long: no such file
-                raise HTTPException(404) from None
+                return None
             if found:
                 return send(candidate)
             if "." in path.rsplit("/", 1)[-1]:
-                raise HTTPException(404)
+                return None
         return send(index)
 
-    app.add_api_route("/{path:path}", web_app, methods=["GET", "HEAD"], include_in_schema=False)
+    previous = app.exception_handlers.get(HTTPException, http_exception_handler)
+
+    async def serve_the_app_on_a_miss(request: Request, exc: Exception) -> Response:
+        # Only a `404` that no route answered, for GET and HEAD, outside the API's paths: every
+        # other answer (405, the redirect to a trailing slash, the contract's error body) is the
+        # router's own, as before.
+        if (
+            isinstance(exc, HTTPException)
+            and exc.status_code == 404
+            and request.method in ("GET", "HEAD")
+            and not _is_api_path(request.scope["path"].lstrip("/"))
+            and (page := page_for(request.scope["path"].lstrip("/"))) is not None
+        ):
+            return page
+        answer = previous(request, exc)
+        return await answer if inspect.isawaitable(answer) else answer
+
+    app.add_exception_handler(HTTPException, serve_the_app_on_a_miss)
     return True

@@ -5,7 +5,10 @@
 # - Build environment: the host's build environment holds the service's secrets (database URL,
 #   server secret), and a build runs third-party code (Vite, its plugins). So the build gets a
 #   bare environment: PATH, HOME and the two PUBLIC values the page needs (the Supabase project's
-#   address and anon key, which end up in the bundle by design). Nothing else.
+#   address and anon key, which end up in the bundle by design). Nothing else. This stops the
+#   secrets leaking into the bundle or a build tool's environment; it does not hide them from a
+#   malicious build dependency that reads the parent process's environment (/proc).
+# TODO: #640 build the app in a job that holds no secrets (GitHub Actions) and ship the result.
 # - Node: Render's Python runtime may not carry Node 24 (package.json "engines"). Without it this
 #   runs the build under the `nodejs-wheel-binaries` PyPI package (a pinned Node), through uv, with
 #   pnpm at the version package.json names.
@@ -30,8 +33,12 @@ if [ "${major:-0}" -ge 24 ] && command -v pnpm >/dev/null 2>&1; then
 else
   # --no-project: the wheel's node, npm and npx only, not the repo's Python environment. The
   # whole workspace is installed: the app's type check needs the root's TypeScript.
+  # The wheel has no command entry points: its node, npm and npx sit in its package's bin folder.
   PNPM="$PNPM" uv run --no-project --with "$NODE_WHEEL" -- bash -c '
     set -euo pipefail
+    wheel=$(python -c "import nodejs_wheel, os; print(os.path.dirname(nodejs_wheel.__file__))")
+    export PATH="$wheel/bin:$PATH"
+    [ "$(node -v | sed -E "s/^v([0-9]+).*/\1/")" -ge 24 ] || { echo "build_app: wheel node is not 24+" >&2; exit 1; }
     clean=(env -i PATH="$PATH" HOME="$HOME" "$@")
     "${clean[@]}" npx --yes "$PNPM" install --frozen-lockfile
     "${clean[@]}" npx --yes "$PNPM" --filter @tamal/app build
