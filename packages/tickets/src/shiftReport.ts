@@ -113,6 +113,7 @@ function strayBlocks(report: ShiftReport): TicketBlock[] {
   return blocks;
 }
 
+// TODO: #682 header from `report.location_name`; print `authorized_by`, `paid_into_closed` and `moved_sales`.
 export function shiftReportTicket(input: ShiftReportInput): Ticket {
   const { report, context } = input;
   const { shift } = report;
