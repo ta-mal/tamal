@@ -140,6 +140,33 @@ describe('observeApi', () => {
     expect(report).toHaveBeenCalledWith(false);
   });
 
+  it.each([
+    ['unavailable', 503],
+    ['bad_response', 502],
+    ['bad_response', 504],
+  ] as const)(
+    'reports %s (%i) as unreachable: the server is down or deploying',
+    async (code, status) => {
+      const report = vi.fn();
+      const api = observeApi(
+        clientThat(() => Promise.reject(apiError(code, status))),
+        report,
+      );
+      await expect(api.call('getMe')).rejects.toThrow(ApiError);
+      expect(report).toHaveBeenCalledWith(false);
+    },
+  );
+
+  it('counts a strange answer that is not a server failure as an answer', async () => {
+    const report = vi.fn();
+    const api = observeApi(
+      clientThat(() => Promise.reject(apiError('bad_response', 200))),
+      report,
+    );
+    await expect(api.call('getMe')).rejects.toThrow(ApiError);
+    expect(report).toHaveBeenCalledWith(true);
+  });
+
   it('says nothing about a call the app cancelled itself', async () => {
     const report = vi.fn();
     const api = observeApi(

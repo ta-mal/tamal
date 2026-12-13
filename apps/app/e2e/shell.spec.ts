@@ -68,6 +68,49 @@ test.describe('what each person sees (#139)', () => {
   });
 });
 
+test.describe('edges of who sees what (#139)', () => {
+  test('a kitchen PIN with no network is told its places come with the connection', async ({
+    page,
+  }) => {
+    await pairByLink(page);
+    await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
+    await page.reload();
+    await enter(page, 'Chuy', '4444');
+    await expect(page.getByRole('heading', { name: 'Hola, Chuy' })).toBeVisible();
+    await expect(
+      page.getByText('Tus secciones aparecen cuando la tablet se conecte con Tamal.'),
+    ).toBeVisible();
+    await expect(page.getByText(/Todavía no se pueden abrir ventas/)).toHaveCount(0);
+  });
+
+  test('an account that may not pair tablets gets its own places, without Dispositivos', async ({
+    page,
+  }) => {
+    // The mock answers `mock-<role>` as that role: here a cashier's account.
+    await page.route('**/v1/**', (route) =>
+      route.continue({
+        headers: { ...route.request().headers(), authorization: 'Bearer mock-cashier' },
+      }),
+    );
+    await signInDemo(page, 'gerente');
+    expect(await places(page)).toEqual(['Mesas', 'Caja']);
+    await expect(page.getByRole('heading', { name: 'Mesas', level: 1 })).toBeVisible();
+  });
+
+  test('a QR on screen survives a look at another place', async ({ page }) => {
+    await signInDemo(page, 'dueño');
+    const name = `Barra ${Math.random().toString(36).slice(2, 6)}`;
+    await page.getByLabel('Nombre de la tablet').fill(name);
+    await page.getByRole('button', { name: 'Crear QR' }).click();
+    await expect(page.getByText(`Escanea este QR con la tablet “${name}”.`)).toBeVisible();
+    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+    await expect(page.getByRole('heading', { name: 'Inventario', level: 1 })).toBeVisible();
+    await expect(page.getByText(`Escanea este QR con la tablet “${name}”.`)).toBeHidden();
+    await navigation(page).getByRole('button', { name: 'Dispositivos' }).click();
+    await expect(page.getByText(`Escanea este QR con la tablet “${name}”.`)).toBeVisible();
+  });
+});
+
 test.describe('moving around (#139)', () => {
   test('choosing a place opens it and marks it as the current one', async ({ page }) => {
     await signInDemo(page, 'dueño');

@@ -283,7 +283,6 @@ export const S = {
   home: {
     hello: (name: string) => `Hola, ${name}`,
     where: (role: string, location: string) => `${role} en ${location}`,
-    next: 'Todavía no se pueden abrir ventas desde aquí. Por ahora, bloquea la tablet al terminar tu turno.',
     online: 'Con internet',
     offline: 'Sin internet: la tablet sigue funcionando.',
     lock: 'Bloquear',
@@ -380,6 +379,8 @@ export const S = {
     reload: 'Recargar la app',
     noModulesTitle: 'Tu rol no tiene secciones en la app',
     noModulesBody: 'Pídele a quien administra el restaurante que revise tu rol.',
+    /** A tablet whose person has no POS place, before the server has answered for the PIN. */
+    waiting: 'Tus secciones aparecen cuando la tablet se conecte con Tamal.',
     offline: 'Sin conexión. Lo que necesita internet se actualiza al volver.',
     serverUnreachable: 'Sin conexión con el servidor. Seguimos intentando.',
   },

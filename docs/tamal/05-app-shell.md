@@ -40,10 +40,14 @@ shows. The API checks every call again: the shell only hides what a person canno
 
 On a tablet, until `GET /v1/me` answers for that PIN (or with no network), the navigation shows
 only the POS places the staff list allows (`posOnly`): the POS works without the server, the
-rest needs it.
+rest needs it. A person with no POS place (the kitchen) reads "Tus secciones aparecen cuando la
+tablet se conecte con Tamal." until then.
 
 The manager's side opens on Dispositivos (pairing a tablet, what it is for). Dispositivos and
-Ajustes open `main`'s existing screens; every other place shows what it will have.
+Ajustes open `main`'s existing screens; every other place shows what it will have. An account
+that may not pair tablets (no `devices.manage`) gets its own places instead of main's old "Tu
+cuenta no puede vincular tablets" notice. A QR on screen stays alive while the manager looks at
+another place, except Ajustes, which ends it as before.
 
 ## 3. The four layouts
 

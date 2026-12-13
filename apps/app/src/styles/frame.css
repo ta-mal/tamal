@@ -303,6 +303,11 @@
     font-size: 30px;
   }
 }
+/* The manager's pairing screen, kept alive behind another place while its QR is on screen. */
+.manager[hidden] {
+  display: none;
+}
+
 /* Stays in the page while empty, so what appears in it is announced. */
 .panel > .conn:not(:empty) {
   margin-bottom: 12px;

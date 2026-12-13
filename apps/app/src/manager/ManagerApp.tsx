@@ -76,7 +76,8 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       } catch (error) {
         if (run.stopped) return;
         if (isApiError(error) && error.status === 401) {
-          setAccount(null);
+          // A sign-in that ended leaves nothing for the next account: no place, no QR, no list.
+          signOut();
         } else {
           setState({
             k: 'error',
@@ -88,7 +89,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     return () => {
       run.stopped = true;
     };
-  }, [account, api]);
+  }, [account, api, signOut]);
 
   const bar = (
     <button type="button" className="btn btn-on-dark" onClick={account === null ? onBack : signOut}>
@@ -116,6 +117,46 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     );
   }
 
+  const onDevices = current?.key === 'devices';
+  // A QR on screen stays alive (hidden) while the manager looks at another place, so the
+  // tablet it is for can still pair; going to the settings ends it, as before.
+  const keepDevices =
+    onDevices ||
+    (pending !== null &&
+      current?.key !== 'settings' &&
+      destinations.some((d) => d.key === 'devices'));
+  const devices = (
+    <div className="manager" hidden={!onDevices}>
+      {saved && (
+        <p className="notice notice-ok manager-note" role="status">
+          {S.manager.settingsSaved}
+        </p>
+      )}
+      <PairTablet
+        api={api}
+        locations={state.locations}
+        onShowing={setPending}
+        tablets={tablets}
+        spent={spent}
+        {...(state.me.permissions.includes('settings.manage')
+          ? {
+              onSettings: () => {
+                setSaved(false);
+                go('settings');
+              },
+            }
+          : {})}
+      />
+      <TabletList
+        api={api}
+        locations={state.locations}
+        watching={pending !== null}
+        onExpired={signOut}
+        onList={onList}
+      />
+    </div>
+  );
+
   const screen = (() => {
     if (current === null) {
       return (
@@ -142,37 +183,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     if (current.key !== 'devices') {
       return <ModuleView destination={current} headingLevel={1} focus={moved} />;
     }
-    return (
-      <div className="manager">
-        {saved && (
-          <p className="notice notice-ok manager-note" role="status">
-            {S.manager.settingsSaved}
-          </p>
-        )}
-        <PairTablet
-          api={api}
-          locations={state.locations}
-          onShowing={setPending}
-          tablets={tablets}
-          spent={spent}
-          {...(state.me.permissions.includes('settings.manage')
-            ? {
-                onSettings: () => {
-                  setSaved(false);
-                  go('settings');
-                },
-              }
-            : {})}
-        />
-        <TabletList
-          api={api}
-          locations={state.locations}
-          watching={pending !== null}
-          onExpired={signOut}
-          onList={onList}
-        />
-      </div>
-    );
+    return null;
   })();
 
   return (
@@ -192,6 +203,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     >
       <ConnectionNote tablet={false} />
       {screen}
+      {keepDevices && devices}
     </Shell>
   );
 }

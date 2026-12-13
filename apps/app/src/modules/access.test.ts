@@ -106,6 +106,46 @@ describe('a tablet before the server answers', () => {
   });
 });
 
+describe('a PIN session, once the server answers', () => {
+  // Copied from `tamal_contracts.permissions` (PIN_SESSION_EXCLUDED_PERMISSIONS and
+  // PIN_SESSION_HELD_WRITES): the TypeScript client does not export them. If the contract adds
+  // one, this copy is behind, never ahead: the server still answers with the shorter list.
+  const NOT_ON_A_PIN: readonly string[] = [
+    'staff.manage',
+    'devices.manage',
+    'settings.manage',
+    'finance.read',
+    'finance.write',
+    'sales.review',
+    'costing.read',
+    'catalog.write',
+    'inventory.write',
+    'inventory.waste',
+    'purchasing.write',
+  ];
+  const pin = (role: Role) => ROLE_PERMISSIONS[role].filter((p) => !NOT_ON_A_PIN.includes(p));
+
+  it('never shows the admin areas, the finances or the costs', () => {
+    for (const role of ROLES) {
+      const groups = new Set(destinationsFor(pin(role)).map((d) => d.group));
+      expect(groups.has('admin'), role).toBe(false);
+      expect(keys(pin(role)), role).not.toContain('finance');
+      expect(keys(pin(role)), role).not.toContain('costing');
+    }
+  });
+
+  it('gives the manager the POS and the business areas a PIN may read', () => {
+    expect(keys(pin('manager'))).toEqual([
+      'pos.floor',
+      'pos.cash',
+      'reports',
+      'inventory',
+      'purchasing',
+      'alerts',
+    ]);
+  });
+});
+
 describe('the registry', () => {
   it('has no two modules with the same id', () => {
     const ids = MODULES.map((module) => module.id);

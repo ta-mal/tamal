@@ -314,10 +314,6 @@
 
 /* ---- home --------------------------------------------------------------------------------- */
 
-.home {
-  max-width: 640px;
-  align-items: flex-start;
-}
 .home-next {
   max-width: 52ch;
   padding: 16px 18px;

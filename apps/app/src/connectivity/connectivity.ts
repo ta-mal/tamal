@@ -1,4 +1,4 @@
-import { type ApiClient, isApiError } from '@tamal/api-client';
+import { type ApiClient, type ApiError, isApiError } from '@tamal/api-client';
 
 /**
  * Whether the app can talk to the server, for the whole app.
@@ -154,13 +154,25 @@ export function createConnectivity(options: ConnectivityOptions): Connectivity {
 }
 
 /**
+ * Whether an error means the server is not really there: no answer, too slow, "unavailable"
+ * (503, busy or deploying), or a proxy's error page in its place (502, 504).
+ */
+export function serverDown(error: ApiError): boolean {
+  return (
+    error.unreachable ||
+    error.code === 'unavailable' ||
+    (error.code === 'bad_response' && error.status >= 500)
+  );
+}
+
+/**
  * The same client, telling `report` what each call showed: true when the server answered
- * (even with an error of its own), false when it could not be reached. A call the app itself
- * cancelled says nothing.
+ * (even with an error of its own), false when it could not be reached or is down. A call the
+ * app itself cancelled says nothing.
  */
 export function observeApi(client: ApiClient, report: (reachable: boolean) => void): ApiClient {
   function note(error: unknown): void {
-    if (isApiError(error) && error.code !== 'aborted') report(!error.unreachable);
+    if (isApiError(error) && error.code !== 'aborted') report(!serverDown(error));
   }
   async function seen<T>(answer: Promise<T>): Promise<T> {
     try {

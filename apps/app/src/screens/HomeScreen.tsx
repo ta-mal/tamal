@@ -90,7 +90,8 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
         <ConnectionNote tablet />
       </header>
       {current === null ? (
-        <p className="home-next">{S.home.next}</p>
+        // Nothing of the POS for this person: the rest needs the server's answer first.
+        <p className="home-next">{held === null ? S.shell.waiting : S.shell.noModulesBody}</p>
       ) : (
         <ModuleView destination={current} headingLevel={2} focus={moved} />
       )}
