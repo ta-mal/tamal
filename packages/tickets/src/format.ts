@@ -1,0 +1,94 @@
+import type { Centavos, DecimalString } from '@tamal/api-client';
+
+/**
+ * Turning the contract's values into the text a ticket carries. This is formatting only:
+ * digits are moved, never computed with, so no amount can change on its way to the paper.
+ */
+
+function groupThousands(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+$)/g, ',');
+}
+
+/**
+ * Integer centavos as pesos: `2800` is "$28.00", `-11111` is "-$111.11". The amount is cut as
+ * text, two digits from the right: no division, so it is exact for any amount the contract
+ * allows.
+ */
+export function formatCentavos(amount: Centavos): string {
+  if (!Number.isSafeInteger(amount)) throw new RangeError(`Not centavos: ${String(amount)}`);
+  const digits = String(amount).replace('-', '').padStart(3, '0');
+  const sign = amount < 0 ? '-' : '';
+  return `${sign}$${groupThousands(digits.slice(0, -2))}.${digits.slice(-2)}`;
+}
+
+/**
+ * An amount shown as taken off: "-$111.11". For a discount, which the document holds as a
+ * positive amount. Only the sign in front is added: the digits are the document's.
+ */
+export function formatDeduction(amount: Centavos): string {
+  return amount === 0 ? formatCentavos(amount) : `-${formatCentavos(amount)}`;
+}
+
+/** A decimal string without the zeros that say nothing: "2.000" is "2", "0.750" is "0.75". */
+export function trimDecimal(value: string): string {
+  if (!value.includes('.')) return value;
+  return value.replace(/0+$/, '').replace(/\.$/, '');
+}
+
+/** A quantity as printed: "2", "0.754". */
+export function formatQty(qty: DecimalString): string {
+  return trimDecimal(qty);
+}
+
+/** Percent points: "10" is "10%", "12.50" is "12.5%". */
+export function formatPercent(percent: DecimalString): string {
+  return `${trimDecimal(percent)}%`;
+}
+
+/**
+ * A rate written as a fraction, as a percentage: "0.16" is "16%", "0.08" is "8%", "0.165" is
+ * "16.5%". The decimal point moves two places in the text.
+ */
+export function formatRate(rate: DecimalString): string {
+  const [whole = '0', fraction = ''] = rate.split('.');
+  const padded = fraction.padEnd(2, '0');
+  const integer = (whole + padded.slice(0, 2)).replace(/^0+(?=\d)/, '');
+  return `${trimDecimal(`${integer}.${padded.slice(2)}0`)}%`;
+}
+
+type Part = 'day' | 'month' | 'year' | 'hour' | 'minute';
+
+function parts(iso: string, timeZone: string): Record<Part, string> {
+  const formatter = new Intl.DateTimeFormat('es-MX', {
+    timeZone,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const out: Record<Part, string> = { day: '', month: '', year: '', hour: '', minute: '' };
+  for (const part of formatter.formatToParts(new Date(iso))) {
+    if (part.type in out) out[part.type as Part] = part.value;
+  }
+  return out;
+}
+
+/** "13:42", in the location's time zone. */
+export function formatClock(iso: string, timeZone: string): string {
+  const p = parts(iso, timeZone);
+  return `${p.hour}:${p.minute}`;
+}
+
+/** "01/12/2026 13:42", in the location's time zone. */
+export function formatDateTime(iso: string, timeZone: string): string {
+  const p = parts(iso, timeZone);
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+}
+
+/** A calendar date of the contract ("2026-12-01") as "01/12/2026". No time zone involved. */
+export function formatDate(date: string): string {
+  const [year = '', month = '', day = ''] = date.split('-');
+  return `${day}/${month}/${year}`;
+}

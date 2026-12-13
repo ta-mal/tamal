@@ -1,0 +1,21 @@
+           PRUEBA DE IMPRESIÓN
+                  Cocina
+       80 mm · 42 columnas · cp850
+             01/12/2026 13:42
+------------------------------------------
+Acentos: á é í ó ú ü ñ Á É Í Ó Ú Ü Ñ ¿? ¡!
+AÑO NUEVO, ¿MÁS PIÑA? ¡SÍ!
+------------------------------------------
+123456789012345678901234567890123456789012
+La regla de arriba debe llenar un solo
+renglón. Si se parte en dos, elige menos
+columnas. Si sobra margen a la derecha,
+elige más.
+------------------------------------------
+Columnas alineadas               $1,234.50
+              G R A N D E
+                INVERTIDO
+------------------------------------------
+Si lees esto completo y el papel se cortó,
+la impresora está lista.
+
