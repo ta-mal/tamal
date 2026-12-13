@@ -15,8 +15,11 @@ shell, no SQLite, no printing yet; those come back with their own tickets (the s
 de la prueba", "Menú grande") are in commit `54c7724e258d306ecd019870f1bdf3ce09f548f7` of PR
 #245 (`git fetch origin pull/245/head`, then check out that commit). The hardware checks of
 section 9 run from that commit. The "App builds" artifacts of step 4 (CI run 46603035475) are
-kept until 2026-12-15; after that, `main` has no `app-builds.yml` to start by hand, so push a
-branch at that commit and open a draft PR to rebuild them. "CI runs for this branch" (section
+kept until 2026-12-15. After that, `main` has no `app-builds.yml` to start by hand, and a PR
+from that commit into `main` conflicts, so no workflow runs on it. To rebuild them, push one
+branch at that commit and one at its merge base with `main`
+(`930500a2f6b0d4ec85910a577666637ef6064d27`), and open a draft PR from the first into the
+second: `app-builds.yml` runs on a pull request into any branch. "CI runs for this branch" (section
 2) means PR #245 before this note. Where this file differs from `main`, `main` wins: the app
 id is the bundle id `app.tamal` that T2 records, not the placeholder `mx.tamal.app` (sections
 7 and 10), and #141 has closed (section 5: the device token's secure storage now waits on the
