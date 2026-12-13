@@ -7,6 +7,7 @@ const CHIP: Record<Exclude<SyncStatus, 'off'>, string> = {
   upToDate: 'chip chip-ok',
   syncing: 'chip chip-neutral',
   offline: 'chip chip-warn',
+  update: 'chip chip-warn',
   attention: 'chip chip-warn',
 };
 

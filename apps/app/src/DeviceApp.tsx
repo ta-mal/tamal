@@ -3,7 +3,7 @@ import type { PinSession, PosStaff } from '@tamal/api-client';
 import { makeApi } from './api';
 import { codeFromLocation } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
-import { localSync } from './local/store';
+import { forgetLocal, localSync } from './local/store';
 import { syncApiOf } from './local/sync';
 import { refreshStaff, unpairedBy } from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
@@ -66,7 +66,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
 
   const unpair = useCallback((reason: UnpairedReason) => {
     // Nothing of the location stays on a tablet that left it (#142).
-    void localSync.forget();
+    forgetLocal();
     setDevice(null);
     setPerson(null);
     setStaff(null);
@@ -97,12 +97,13 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         // A QR opened on a tablet that is already paired: say why nothing changes.
         if (code !== null) setNotice(S.lock.alreadyPaired(known.paired.location.name));
         setView({ k: 'device' });
-      } else if (code !== null) {
-        void localSync.forget();
+        return;
+      }
+      // Not paired: whatever an earlier pairing left (an app killed mid-un-pairing) goes.
+      forgetLocal();
+      if (code !== null) {
         setView({ k: 'pair', code });
       } else {
-        // Not paired: whatever an earlier pairing left (an app killed mid-un-pairing) goes.
-        void localSync.forget();
         setView({
           k: 'welcome',
           unpaired: await tablet.unpairedReason(),

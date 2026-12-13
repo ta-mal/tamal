@@ -82,6 +82,7 @@ function staff(s: PosStaff, index: number): SqlStatement {
   };
 }
 
+// TODO: #675 prune closed orders paid into no open shift; they stay until the next snapshot.
 function order(o: Order): SqlStatement {
   return {
     sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,

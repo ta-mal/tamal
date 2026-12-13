@@ -32,4 +32,7 @@ export interface LocalDb {
    * across two calls.
    */
   batch(statements: readonly SqlStatement[]): Promise<void>;
+
+  /** Lets go of the file (in the browser: ends the worker, so the next open can own it). */
+  close(): void;
 }

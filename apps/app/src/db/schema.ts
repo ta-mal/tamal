@@ -72,6 +72,14 @@ export const DATA_TABLES = [
   'pos_cash_movement',
 ] as const;
 
+/** Every driver's database before first use: settings of the connection, then the schema. */
+export async function prepare(db: LocalDb): Promise<void> {
+  // Deleted rows are overwritten with zeros, not only unlinked: what a tablet empties when it
+  // leaves its location (staff names, orders) cannot be read back from the file.
+  await db.query('PRAGMA secure_delete = ON');
+  await migrate(db);
+}
+
 /**
  * Brings the database to the current schema. Safe to call on every start, and safe to be killed
  * in: a migration that did not finish left nothing behind. A database from a newer version of

@@ -1,6 +1,9 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from './drivers/node.testing';
-import { migrate, SCHEMA_VERSION } from './schema';
+import { migrate, prepare, SCHEMA_VERSION } from './schema';
 
 describe('the local schema', () => {
   it('creates every table on a new device, and a second start changes nothing', async () => {
@@ -42,6 +45,27 @@ describe('the local schema', () => {
       ]),
     ).rejects.toThrow();
     db.close();
+  });
+
+  it('what is deleted is overwritten on the disk, not only unlinked (un-pairing)', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'tamal-erase-'));
+    try {
+      const file = path.join(dir, 'tamal.db');
+      const db = openTestDb(file);
+      await prepare(db);
+      const secret = 'Nombre-que-no-debe-quedar';
+      await db.batch([
+        {
+          sql: `INSERT INTO staff (id, sort_order, name, doc) VALUES ('s', 0, ?, '{}')`,
+          params: [secret],
+        },
+      ]);
+      await db.batch([{ sql: `DELETE FROM staff` }]);
+      db.close();
+      expect(readFileSync(file).includes(Buffer.from(secret))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('a batch is one transaction: a failing statement undoes the ones before it', async () => {

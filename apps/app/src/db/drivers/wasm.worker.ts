@@ -23,17 +23,32 @@ export type WorkerResponse =
 
 let db: Database | undefined;
 
+/**
+ * Tries to own the file a few times before settling for memory: right after a reload, the old
+ * page's worker may still hold it for a moment.
+ */
+const OPFS_TRIES_MS = [0, 250, 500, 1000] as const;
+/**
+ * Without `forceReinitIfPreviouslyFailed` the library answers a retry with its first failure.
+ * The option is in its code (3.54.1) but not in its type declarations.
+ */
+const REINIT = { name: 'tamal', forceReinitIfPreviouslyFailed: true } as { name: string };
+
 async function open(): Promise<{ persistent: boolean; version: string }> {
   const sqlite3 = await sqlite3InitModule();
   const version = sqlite3.version.libVersion;
-  try {
-    const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'tamal' });
-    db = new pool.OpfsSAHPoolDb('/tamal.db');
-    return { persistent: true, version };
-  } catch {
-    db = new sqlite3.oo1.DB(':memory:');
-    return { persistent: false, version };
+  for (const wait of OPFS_TRIES_MS) {
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      const pool = await sqlite3.installOpfsSAHPoolVfs(REINIT);
+      db = new pool.OpfsSAHPoolDb('/tamal.db');
+      return { persistent: true, version };
+    } catch {
+      // Tried again below, then memory.
+    }
   }
+  db = new sqlite3.oo1.DB(':memory:');
+  return { persistent: false, version };
 }
 
 function handle(request: WorkerRequest, database: Database): Row[] | undefined {
@@ -46,6 +61,7 @@ function handle(request: WorkerRequest, database: Database): Row[] | undefined {
     }) as Row[];
   }
   if (request.op === 'batch') {
+    // TODO: #675 a browser test that a failing statement leaves nothing of its batch.
     database.transaction(() => {
       for (const statement of request.statements) {
         database.exec({ sql: statement.sql, bind: [...(statement.params ?? [])] });

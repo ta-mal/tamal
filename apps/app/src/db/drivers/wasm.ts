@@ -11,17 +11,25 @@ export async function openWasmDb(): Promise<LocalDb> {
   let nextId = 1;
   let broken: Error | null = null;
 
+  /** From now on every call fails: the ones waiting, and every one after. */
+  const breakAll = (message: string) => {
+    broken = new Error(message);
+    for (const answer of pending.values()) answer({ id: 0, ok: false, error: message });
+    pending.clear();
+  };
+
   worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
     const waiting = pending.get(event.data.id);
     pending.delete(event.data.id);
     waiting?.(event.data);
   };
-  // The worker failed to load or died: every call waiting, and every call after, fails.
   worker.onerror = (event) => {
     event.preventDefault();
-    broken = new Error(`The database worker failed: ${event.message}`);
-    for (const answer of pending.values()) answer({ id: 0, ok: false, error: broken.message });
-    pending.clear();
+    breakAll(`The database worker failed: ${event.message}`);
+  };
+  // An answer the browser could not copy back: no call may wait for it forever.
+  worker.onmessageerror = () => {
+    breakAll('The database worker sent an answer that could not be read.');
   };
 
   const call = (request: WithoutId<WorkerRequest>): Promise<WorkerResponse & { ok: true }> =>
@@ -38,7 +46,18 @@ export async function openWasmDb(): Promise<LocalDb> {
       worker.postMessage({ ...request, id });
     });
 
-  const opened = await call({ op: 'open' });
+  const close = () => {
+    breakAll('The database is closed.');
+    worker.terminate();
+  };
+
+  let opened;
+  try {
+    opened = await call({ op: 'open' });
+  } catch (error) {
+    close();
+    throw error;
+  }
   const persistent = opened.persistent === true;
   return {
     engine: `SQLite ${opened.version ?? ''} (WebAssembly, ${persistent ? 'OPFS' : 'memoria'})`,
@@ -49,5 +68,6 @@ export async function openWasmDb(): Promise<LocalDb> {
     async batch(statements: readonly SqlStatement[]): Promise<void> {
       await call({ op: 'batch', statements });
     },
+    close,
   };
 }

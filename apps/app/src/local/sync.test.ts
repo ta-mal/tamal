@@ -182,6 +182,26 @@ describe('the sync engine (contract section 5)', () => {
     expect(server.asked).toEqual([]);
   });
 
+  it('an unknown device token on the pull also un-pairs it', async () => {
+    const { server, engine, unpaired } = await setup();
+    await engine.syncNow();
+    server.pages.push(apiError('unauthenticated', 401));
+    await engine.syncNow();
+    expect(unpaired).toEqual(['unknown']);
+  });
+
+  it('a server that is down or an app too old: keeps the data and says which', async () => {
+    const { db, server, engine } = await setup();
+    await engine.syncNow();
+    server.pages.push(apiError('unavailable', 503));
+    await engine.syncNow();
+    expect(syncStatus(engine.getState())).toBe('offline');
+    server.pages.push(apiError('upgrade_required', 426));
+    await engine.syncNow();
+    expect(syncStatus(engine.getState())).toBe('update');
+    expect((await readMenu(db)).length).toBe(2);
+  });
+
   it('a server that says "more" with the same cursor is an error, not an endless loop', async () => {
     const { server, engine } = await setup();
     server.pages.push(pullOf('10', {}, true));
@@ -217,6 +237,30 @@ describe('the sync engine (contract section 5)', () => {
     expect(syncStatus(engine.getState())).toBe('upToDate');
   });
 
+  it('un-paired and paired again while a pull hangs: the new pairing keeps its data', async () => {
+    const { db, server, engine } = await setup();
+    await engine.syncNow();
+    let release: (page: PullResponse) => void = () => undefined;
+    server.api.pull = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    const running = engine.syncNow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const forgotten = engine.forget();
+    const next = fakeServer();
+    next.snapshots.push(
+      snapshotOf({ cursor: '7', location: { ...snapshotOf().location, id: OTHER_LOCATION_ID } }),
+    );
+    engine.start({ api: next.api, locationId: OTHER_LOCATION_ID, onUnpaired: () => undefined });
+    const joined = engine.syncNow();
+    release(pullOf('11'));
+    await Promise.all([running, forgotten, joined]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(syncStatus(engine.getState())).toBe('upToDate');
+    expect(await readHeld(db)).toEqual({ locationId: OTHER_LOCATION_ID, cursor: '7' });
+  });
+
   it('the network coming back starts a sync by itself', async () => {
     const { server, engine, connectivity } = await setup({ network: 'offline' });
     await engine.syncNow();
@@ -244,6 +288,7 @@ describe('the one word the screen shows', () => {
     [{ problem: 'unreachable' }, 'offline'],
     [{ problem: 'unreachable', hasSnapshot: false }, 'offline'],
     [{ problem: 'failed' }, 'attention'],
+    [{ problem: 'upgradeRequired' }, 'update'],
     [{ active: false }, 'off'],
   ])('%o is %s', (patch, word) => {
     expect(syncStatus({ ...base, ...patch })).toBe(word);

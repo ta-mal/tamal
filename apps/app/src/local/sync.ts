@@ -117,6 +117,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   /** Goes up when a run stops: a cycle of an older run writes nothing more. */
   let generation = 0;
   let running: Promise<void> | null = null;
+  /** `forget` emptying the database: cycles wait for it. */
+  let clearing: Promise<void> | null = null;
   let again = false;
   let failures = 0;
   let notBefore = 0;
@@ -134,6 +136,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   };
 
   async function cycle(): Promise<void> {
+    // The tablet left its last location: nothing is read or written until that is emptied.
+    if (clearing !== null) await clearing.catch(() => undefined);
     const run = current;
     if (run === null) {
       set({ active: false, phase: 'idle', problem: null });
@@ -212,13 +216,21 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       return running;
     }
     const askedAgain = (): boolean => again;
+    const loop = generation;
     running = (async () => {
       do {
         again = false;
         await cycle();
-      } while (askedAgain());
+        // A run that stopped (un-paired, paired again) ends its loop here: `forget` waits for
+        // this loop only, never for the next pairing's cycles.
+      } while (askedAgain() && loop === generation);
     })().finally(() => {
       running = null;
+      // Asked again for the run that started meanwhile: its own loop.
+      if (again && current !== null) {
+        again = false;
+        void syncNow();
+      }
     });
     return running;
   }
@@ -277,12 +289,24 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       };
     },
 
+    // TODO: #675 a second tab holds SQLite in memory and cannot empty the first tab's file.
     async forget() {
       current = null;
       generation += 1;
       const mine = generation;
-      if (running !== null) await running;
-      await clearLocal(await options.db());
+      // The cycle in flight belongs to the old run: it ends without writing more (`stillMine`)
+      // and its loop stops there. A new pairing's cycles wait for the database to be empty.
+      const before = running;
+      const work = (async () => {
+        if (before !== null) await before;
+        await clearLocal(await options.db());
+      })();
+      clearing = work;
+      try {
+        await work;
+      } finally {
+        if (clearing === work) clearing = null;
+      }
       // A new pairing may have started meanwhile: its run is not this one to end.
       if (mine === generation) {
         set({
@@ -308,6 +332,8 @@ export type SyncStatus =
   | 'upToDate'
   /** Working from what is on the device: no network, or no server. */
   | 'offline'
+  /** The server accepts only a newer app (`426`): selling offline goes on until it is updated. */
+  | 'update'
   /** Something went wrong that waiting will not fix by itself soon. */
   | 'attention';
 
@@ -315,6 +341,7 @@ export function syncStatus(state: SyncState): SyncStatus {
   if (!state.active) return 'off';
   if (state.phase !== 'idle') return 'syncing';
   if (state.problem === 'unreachable') return 'offline';
+  if (state.problem === 'upgradeRequired') return 'update';
   if (state.problem !== null) return 'attention';
   return state.lastSyncedAt === null ? 'syncing' : 'upToDate';
 }

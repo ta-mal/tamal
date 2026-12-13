@@ -292,6 +292,7 @@ export const S = {
     upToDate: 'Al día',
     syncing: 'Sincronizando…',
     offline: 'Sin conexión',
+    update: 'Actualiza la app para sincronizar',
     attention: 'No se pudo sincronizar',
   },
   localMenu: {

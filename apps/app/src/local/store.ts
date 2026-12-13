@@ -23,6 +23,14 @@ export function localDb(): Promise<LocalDb> {
 
 export const localSync = createSyncEngine({ db: localDb, connectivity });
 
+/**
+ * Empties the local database because the tablet left its location (or never had one). A
+ * database that will not open is left as it is: the next start without a pairing tries again.
+ */
+export function forgetLocal(): void {
+  localSync.forget().catch(() => undefined);
+}
+
 export function useSyncState(): SyncState {
   return useSyncExternalStore(localSync.subscribe, localSync.getState);
 }
@@ -47,7 +55,8 @@ export function useLocalMenu(): LocalMenu {
           if (!stopped) setMenu(next);
         },
         () => {
-          if (!stopped) setMenu({ sections: [], persistent: false });
+          // No database (it would not open, or is from a newer app): nothing to show yet.
+          if (!stopped) setMenu({ sections: [], persistent: true });
         },
       );
     return () => {

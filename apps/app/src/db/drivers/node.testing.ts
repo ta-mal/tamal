@@ -3,7 +3,6 @@ import type { LocalDb, Row, SqlStatement, SqlValue } from '../types';
 
 /** A test database can be closed, and says how many statements it was asked to run. */
 export interface TestDb extends LocalDb {
-  close(): void;
   readonly statements: { reads: number; writes: number };
 }
 
