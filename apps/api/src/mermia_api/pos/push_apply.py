@@ -122,6 +122,9 @@ _CLASH = "an id inside the document already belongs to another document"
 # it would move another sale's line. Confirm the reading (both devs approve contract text).
 _TOO_BIG = f"the merged document would be larger than {MAX_DOCUMENT_BYTES} bytes"
 _BROKEN = "the document the server holds is outside the contract's limits"
+_TOO_MANY_PASSES = "the merge could not be written together with the orders merged into it"
+MAX_UNDONE_PASSES = 3
+"""#670: after this many passes undone, every order merged into is refused before writing."""
 
 type Refused = dict[tuple[PushEntity, UUID], tuple[PushRejection, str]]
 """The documents a push refuses, by kind and id, and why: the code and message of the answer."""
@@ -350,7 +353,7 @@ def _merge_and_write(
         x.id for doc in orders for x in doc.lines if x.void is not None and x.void.was_prepared
     }
     late: Refused = {}
-    # TODO: #670 a cap of its own on the passes (today only PUSH_TIMEOUT bounds them).
+    undone = 0
     while True:
         merged = merge_push(
             to_merge,
@@ -372,6 +375,9 @@ def _merge_and_write(
                 merged, refused, before={**first, **late}, sent_prepared=sent_prepared
             )
             if again:
+                undone += 1
+                if undone >= MAX_UNDONE_PASSES:  # #670: the next pass is the last
+                    again |= _every_target(merged, refused | again)
                 late |= again
                 raise psycopg.Rollback()
         if not again:
@@ -394,6 +400,17 @@ def _merge_and_write(
         _answer(result, refused=refused, twins=twins, held=held) for result in merged.results
     ]
     return push_prepare.in_push_order(request, docs.refused, answers)
+
+
+def _every_target(merged: PushMerge, refused: Refused) -> Refused:
+    """#670: every order of the push, not refused, that another order of the push is merged
+    into, refused as `_TOO_MANY_PASSES`."""
+    into = {doc.merged_into_order_id for doc in merged.orders} - {None}
+    return {
+        (PushEntity.order, doc.id): (PushRejection.out_of_range, _TOO_MANY_PASSES)
+        for doc in merged.orders
+        if doc.id in into and (PushEntity.order, doc.id) not in refused
+    }
 
 
 def _targets_refused_when_written(
@@ -484,9 +501,8 @@ def _write_waiting(
     logs: list[Callable[[], None]],
 ) -> None:
     """Write `waiting` in one call, each document in a subtransaction of its own: what one
-    document breaks drops it alone (`refused`, logged at once: the refusal happened). The log
-    lines of the sales facts go to `logs`, written only for the pass that stands (#655: the
-    facts of a pass undone were never written). Each stored order's sales facts follow it, in a
+    document breaks drops it alone (`refused`). Its log line and those of the sales facts go to
+    `logs`, written only for the pass that stands (#655, #670: a pass undone is no history). Each stored order's sales facts follow it, in a
     subtransaction of their own (TM-291): the order is stored whatever happens to them. Facts the
     database refuses, holds (outside the window or the bounds) or writes only in part leave the
     order a durable gap (`public.pos_sales_gap`), and only `sales_reproject.reproject` writes
@@ -502,14 +518,17 @@ def _write_waiting(
     for (entity, doc_id, item), written in zip(waiting, done, strict=True):
         if written.refused is not None:
             refused[(entity, doc_id)] = _why_not_stored(written.refused)
-            # TODO: #670 an undone pass may leave this line stale; send it through `logs` too.
-            log.warning(
-                "pos push: %s %s of device %s not stored: %s %s",
-                entity.value,
-                doc_id,
-                device.device_id,
-                written.refused.sqlstate,
-                written.refused.constraint or written.refused.message,
+            # #670: like the sales facts' lines, only for the pass that stands
+            logs.append(
+                partial(
+                    log.warning,
+                    "pos push: %s %s of device %s not stored: %s %s",
+                    entity.value,
+                    doc_id,
+                    device.device_id,
+                    written.refused.sqlstate,
+                    written.refused.constraint or written.refused.message,
+                )
             )
             continue
         if isinstance(item.document, Order):
