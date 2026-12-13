@@ -3,7 +3,7 @@
 Date: 2026-12-02. Status: **proposed, v0.30.4** (`API_VERSION` 0.30.4; v0.30.4, 2026-12-13, #655,
 text only, proposed: a table merge's void is no move when the server refuses the other order only
 as it writes it (the push is written again without it), nor when the same push voids the copy,
-section 5.1 rule 2b; the server's stored proofs take the one spelling of section 5.7 too;
+section 5.1 rule 2b; the database's proof columns take the one spelling of section 5.7 too;
 v0.30.3, 2026-12-13, #624,
 proposed: a new pairing QR ends the earlier unused one of the same account, location and
 device name (`410 pairing_code_expired` for the old one), section 5.8; v0.30.2, 2026-12-13, #627,

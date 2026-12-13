@@ -22,7 +22,7 @@ import pytest
 from pos_documents import T0, at, event, line, order, uid, void
 from pydantic import BaseModel
 
-from mermia_api.pos import menu_prices, push_apply, push_store
+from mermia_api.pos import menu_prices, push_apply, push_store, sales_reproject
 from tamal_contracts import pos as p
 from tamal_contracts.sync import (
     PushEntity,
@@ -106,7 +106,10 @@ def _run(
 
 
 def _push(
-    monkeypatch: pytest.MonkeyPatch, store: FakeStore, orders: list[p.Order]
+    monkeypatch: pytest.MonkeyPatch,
+    store: FakeStore,
+    orders: list[p.Order],
+    conn: FakeConn | None = None,
 ) -> list[PushResult]:
     """Push `orders` with nothing stored before, through a fake store and connection."""
     request = PushRequest(
@@ -140,7 +143,7 @@ def _push(
     monkeypatch.setattr(push_store, "flag_folio_twins", lambda *args, **kwargs: set())
     early = push_apply._EarlyKeys(device, {}, {})
     return push_apply._merge_and_write(
-        FakeConn(store),  # type: ignore[arg-type]  # every other use is faked above
+        conn or FakeConn(store),  # type: ignore[arg-type]  # every other use is faked above
         device,
         request,
         T0 + dt.timedelta(minutes=5),
@@ -186,11 +189,11 @@ def test_with_nothing_merged_the_orders_go_in_one_call_unheld(
 MERGE_T = 3600
 
 
-def _table_merge() -> list[p.Order]:
+def _table_merge(*, prepared: bool = True) -> list[p.Order]:
     """B with its copy of A's sent taco, then A merged into B at MERGE_T, its void marked
     prepared (the real merge, not a fake one)."""
     sent = {"sent_at": at(5)}
-    gone = void(MERGE_T, was_prepared=True)
+    gone = void(MERGE_T, was_prepared=prepared)
     taco = line(1, t=5).model_copy(update={**sent, "void": gone})
     out, in_ = event(1, "merged_out", t=MERGE_T), event(2, "merged_in", t=MERGE_T)
     a = order([taco], id=A_ID, events=[out], merged_into_order_id=B_ID)
@@ -223,3 +226,24 @@ def test_a_target_refused_when_written_moves_nothing(monkeypatch: pytest.MonkeyP
     assert _a_as_written(store) == [True]
     assert b.code is PushRejection.out_of_range, b
     assert b.outcome is PushOutcome.rejected and a.outcome is PushOutcome.applied, (b, a)
+
+
+def test_only_a_merge_that_moved_a_line_is_written_again(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A tablet that keeps rule 17 sends the merge's void not prepared: nothing moved, so a
+    refused B costs no second pass. When one is needed, only the pass that stands logs its
+    sales facts (the undone one wrote none)."""
+    gaps: list[UUID] = []
+    monkeypatch.setattr(sales_reproject, "log_gap", lambda id, *_: gaps.append(id))
+    store = FakeStore(refuse=frozenset({B_ID}))
+    conn = FakeConn(store)
+    _push(monkeypatch, store, _table_merge(prepared=False), conn)
+    assert conn.rollbacks == 0 and _a_as_written(store) == [False]
+    assert gaps == [A_ID]
+
+    gaps.clear()
+    conn = FakeConn(FakeStore(refuse=frozenset({B_ID})))
+    _push(monkeypatch, conn.store, _table_merge(), conn)
+    assert conn.rollbacks == 1 and _a_as_written(conn.store) == [True]
+    assert gaps == [A_ID], gaps  # once, not once per pass

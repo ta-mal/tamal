@@ -41,7 +41,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass
 from functools import partial
 from uuid import UUID
@@ -346,6 +346,9 @@ def _merge_and_write(
     # more order at least, so it ends. Tested without a database in
     # apps/api/tests/pos/test_push_merge_write_order.py.
     to_merge = push_prepare.for_the_merge(request, docs.refused, owned)
+    sent_prepared = {
+        x.id for doc in orders for x in doc.lines if x.void is not None and x.void.was_prepared
+    }
     late: Refused = {}
     while True:
         merged = merge_push(
@@ -361,9 +364,12 @@ def _merge_and_write(
             ctx,
         )
         refused = {**first, **late}
+        logs: list[Callable[[], None]] = []
         with conn.transaction():
-            held = _write(conn, device, merged, refused)
-            again = _targets_refused_when_written(merged, refused, before={**first, **late})
+            held = _write(conn, device, merged, refused, logs)
+            again = _targets_refused_when_written(
+                merged, refused, before={**first, **late}, sent_prepared=sent_prepared
+            )
             if again:
                 late |= again
                 raise psycopg.Rollback()
@@ -371,6 +377,8 @@ def _merge_and_write(
             break
         log.info("pos push: device %s merged again without %s, refused when written",
                  device.device_id, sorted(str(id) for _, id in again))  # fmt: skip
+    for note in logs:  # the pass that stands
+        note()
     for (entity, doc_id), (code, _) in refused.items():
         log.warning("pos push: %s %s of device %s rejected: %s",
                     entity.value, doc_id, device.device_id, code.value)  # fmt: skip
@@ -388,14 +396,21 @@ def _merge_and_write(
 
 
 def _targets_refused_when_written(
-    merged: PushMerge, refused: Refused, *, before: Refused
+    merged: PushMerge, refused: Refused, *, before: Refused, sent_prepared: Set[UUID]
 ) -> Refused:
-    """#655: the orders refused while writing (not in `before`) that an order of the push,
-    not refused, is merged into."""
+    """#655: the orders refused while writing (not in `before`) that an order of the push, not
+    refused, is merged into and moved a line to: it holds a void not prepared for a line the
+    push sent voided as prepared (`sent_prepared`; a held void can do that too, which only
+    costs a pass)."""
     into = {
         doc.merged_into_order_id
         for doc in merged.orders
-        if doc.merged_into_order_id is not None and (PushEntity.order, doc.id) not in refused
+        if doc.merged_into_order_id is not None
+        and (PushEntity.order, doc.id) not in refused
+        and any(
+            x.void is not None and not x.void.was_prepared and x.id in sent_prepared
+            for x in doc.lines
+        )
     }
     return {
         key: why
@@ -404,10 +419,16 @@ def _targets_refused_when_written(
     }
 
 
-def _write(conn: Conn, device: PushDevice, merged: PushMerge, refused: Refused) -> set[UUID]:
+def _write(
+    conn: Conn,
+    device: PushDevice,
+    merged: PushMerge,
+    refused: Refused,
+    logs: list[Callable[[], None]],
+) -> set[UUID]:
     """Write what `merged` changed, but what `refused` names, and add to `refused` what is
-    refused while writing. Answers the orders stored `price_changed` because an order merged
-    into them was not stored (#481)."""
+    refused while writing (the sales facts' log lines to `logs`). Answers the orders stored
+    `price_changed` because an order merged into them was not stored (#481)."""
     # #481: an order merged into another goes before it: if it is not stored, the other's
     # copies are held (`PushMerge.backed_by`).
     # Tested without a database: apps/api/tests/pos/test_push_merge_write_order.py (#533).
@@ -428,7 +449,7 @@ def _write(conn: Conn, device: PushDevice, merged: PushMerge, refused: Refused) 
     waiting_ids: set[UUID] = set()
 
     def send() -> None:
-        _write_waiting(conn, device, waiting, refused, stored_now)
+        _write_waiting(conn, device, waiting, refused, stored_now, logs)
         waiting.clear()
         waiting_ids.clear()
 
@@ -459,9 +480,12 @@ def _write_waiting(
     waiting: list[tuple[PushEntity, UUID, push_store.ToWrite]],
     refused: Refused,
     stored_now: set[UUID],
+    logs: list[Callable[[], None]],
 ) -> None:
     """Write `waiting` in one call, each document in a subtransaction of its own: what one
-    document breaks drops it alone (`refused`). Each stored order's sales facts follow it, in a
+    document breaks drops it alone (`refused`, logged at once: the refusal happened). The log
+    lines of the sales facts go to `logs`, written only for the pass that stands (#655: the
+    facts of a pass undone were never written). Each stored order's sales facts follow it, in a
     subtransaction of their own (TM-291): the order is stored whatever happens to them. Facts the
     database refuses, holds (outside the window or the bounds) or writes only in part leave the
     order a durable gap (`public.pos_sales_gap`), and only `sales_reproject.reproject` writes
@@ -491,9 +515,10 @@ def _write_waiting(
             # inventory events are the background job's: `mermia_api.depletion` (#182)
             if written.facts_refused is not None:
                 why = written.facts_refused
-                sales_reproject.log_refused(doc_id, why.sqlstate, why.constraint or why.message)
+                rule = why.constraint or why.message
+                logs.append(partial(sales_reproject.log_refused, doc_id, why.sqlstate, rule))
             else:
-                sales_reproject.log_gap(doc_id, written.facts_gap)
+                logs.append(partial(sales_reproject.log_gap, doc_id, written.facts_gap))
 
 
 def _answer(
