@@ -101,7 +101,8 @@ PIN_SESSION_EXCLUDED_PERMISSIONS = frozenset(
         # change in percent. The same tablet, the same 10 minutes.
         # #659 (proposed): the database also keeps a count's expected cost (costing.read) and
         # every alert but low_stock (alerts.read and costing.read) from a PIN session.
-        # TODO: #659 the food cost in daily_location_metrics (reports.read), when a route reads it
+        # Left unguarded (#659): the food cost in daily_location_metrics (reports.read), which
+        # nothing writes or reads; a route that reads it gates that column on costing.read.
         _P.purchasing_read,
     }
 )
