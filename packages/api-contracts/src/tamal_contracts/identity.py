@@ -264,7 +264,13 @@ class PosStaff(Model):
     id: UUID
     display_name: Name
     role: Role
-    permissions: list[Permission]
+    permissions: list[Permission] = Field(
+        description="What this person may do on the device, where they are in by PIN: since "
+        "v0.32 (#648) the same list a PIN session of their role holds "
+        "(`pin_session_permissions`), never the account's, so an offline tablet holds no "
+        "`costing.read`, `purchasing.read` or finance permission either. The POS permissions "
+        "are all there."
+    )
     is_active: bool
     pin: PinVerifier | None
 

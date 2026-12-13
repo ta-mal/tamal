@@ -248,6 +248,34 @@ def test_a_pin_session_gets_no_cost_alert() -> None:
     assert {a["kind"] for a in account["items"]} == kinds
 
 
+def test_a_pin_session_reads_no_purchase_and_the_account_does() -> None:
+    """#648 (proposed): Marisol (manager) by PIN gets `403` on every read that needs
+    `purchasing.read` (purchases carry unit prices); with her own account she reads them."""
+    marisol = {"Authorization": f"Bearer {_pin_token(demo.MARISOL, '1111')}"}
+    me = client.get("/v1/me", headers=marisol).json()
+    assert me["session"] == "pin" and "purchasing.read" not in me["permissions"]
+    reads = [p for p, ops in SPEC["paths"].items() if _reads(ops) == "purchasing.read"]
+    assert "/v1/purchases" in reads, reads
+    for path in reads:
+        url = re.sub(r"\{[^}]+\}", str(uuid4()), path)
+        refused = client.get(url, params=AT_LOC, headers=marisol)
+        assert (refused.status_code, refused.json()["error"]["code"]) == (403, "forbidden"), path
+        if "{" not in path:
+            read = client.get(path, params=AT_LOC, headers=_as(Role.manager))
+            assert read.status_code == 200, (path, read.text)
+
+
+def test_the_snapshot_lists_what_a_pin_session_holds() -> None:
+    """#648 (proposed): the people on a tablet are in by PIN, so the snapshot lists each with
+    what a PIN session of their role holds; every POS permission stays."""
+    for person in demo.POS_STAFF:
+        assert person.permissions == pin_session_permissions(person.role), person.role
+        pos = {q for q in permissions_of(person.role) if q.value.startswith("pos.")}
+        assert pos <= set(person.permissions), person.role
+    manager = next(s for s in demo.POS_STAFF if s.role is Role.manager)
+    assert not {Permission.costing_read, Permission.purchasing_read} & set(manager.permissions)
+
+
 def _reads(ops: dict[str, Any]) -> str | None:
     """The permission an operation's `GET` needs, if it has one."""
     need: str | None = ops.get("get", {}).get("x-permission")

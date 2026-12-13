@@ -64,10 +64,12 @@ select s.tbl, s.perm, m.app_role, m.session, s.n as seed, pg_temp.seen(pg_temp.c
 from seed_rows s cross join member m;
 
 select is((select count(*) from outcome where app_role in ('owner', 'manager', 'admin')
-             and (session = 'account' or perm <> 'costing.read') and seen <> seed), 0::bigint,
-          'owner, manager and admin with all locations read every seed row of these tables, by account and by PIN, costs by account only');
+             and (session = 'account' or perm not in ('costing.read', 'purchasing.read')) and seen <> seed), 0::bigint,
+          'owner, manager and admin with all locations read every seed row of these tables, by account and by PIN, costs and purchases by account only');
 select is((select count(*) from outcome where session = 'pin' and perm = 'costing.read' and seen <> 0), 0::bigint,
           'no PIN session reads a price, a recipe, a dish cost or a price suggestion, whatever its role (#643)');
+select is((select count(*) from outcome where session = 'pin' and perm = 'purchasing.read' and seen <> 0), 0::bigint,
+          'no PIN session reads a supplier, an alias or a purchase with its prices, whatever its role (#648)');
 select is((select count(*) from outcome where app_role in ('cashier', 'waiter') and seen <> 0), 0::bigint,
           'a cashier or a waiter reads none of them, by account or by PIN');
 select is((select count(*) from outcome where app_role = 'kitchen' and perm <> 'inventory.read' and seen <> 0), 0::bigint,
@@ -127,9 +129,9 @@ select is((select count(*) from rpc_outcome o
              and o.answer #- '{meta,as_of}' is distinct from jsonb_build_object(
                'ok', false, 'flags', '[]'::jsonb, 'meta', '{}'::jsonb,
                'error', jsonb_build_object('code', 'forbidden',
-                 'message', format('role %s may not read this (needs costing.read)', o.app_role)))),
+                 'message', 'a PIN session may not read this (needs costing.read, which takes an account)'))),
           0::bigint,
-          'an owner or a manager by PIN gets forbidden from food cost, menu engineering, alerts and data status (#643)');
+          'an owner or a manager by PIN gets forbidden from food cost, menu engineering, alerts and data status (#643), naming the session (#648)');
 
 -- what a cashier, a waiter or a kitchen login gets, exactly (only meta.as_of, the clock, is left out):
 -- forbidden, naming the role and what it lacks (TM-277: 73_rpc_forbidden), never an empty answer or
