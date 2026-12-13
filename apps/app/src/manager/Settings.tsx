@@ -160,6 +160,8 @@ export function Settings({ api, onSaved, onCancel }: Props) {
       onSaved();
     } catch (error) {
       setProblem(words(error, S.settings.saveError));
+      // Someone saved first: read the settings again, so the next save has their version.
+      if (isApiError(error) && error.code === 'version_conflict') setAttempt((n) => n + 1);
     } finally {
       setBusy(false);
     }
