@@ -96,8 +96,10 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await page.getByRole('button', { name: 'Salir' }).click();
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    const answered = page.waitForResponse((r) => r.request().method() === 'DELETE');
     release();
-    await page.waitForTimeout(600);
+    await answered;
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Probar como gerente' })).toHaveCount(0);
   });
@@ -137,8 +139,15 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     mode = 'live';
     await page.getByRole('button', { name: 'Probar como gerente' }).click();
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
+    const answered = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'GET' &&
+        new URL(r.url()).pathname === '/v1/devices' &&
+        r.status() === 401,
+    );
     release();
-    await page.waitForTimeout(600);
+    await answered;
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Probar como gerente' })).toHaveCount(0);
   });

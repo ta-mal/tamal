@@ -147,6 +147,8 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
       // asked before this point put it back. Focus is decided here, from what is on screen: the
       // row is gone, so it goes to the heading; the reload below never moves it.
       latest.current += 1;
+      // Also from the last look: pairing it again (same device id) must show as new.
+      last.current = last.current?.filter((t) => t.id !== tablet.id) ?? null;
       setTablets((was) => (was === null ? was : withoutTablet(was, tablet.id)));
     }
     setRemoving(null);
