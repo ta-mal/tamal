@@ -33,6 +33,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const [spent, setSpent] = useState(0);
   const onList = useCallback((now: readonly Device[], added: readonly Device[]) => {
     setTablets(now);
+    // TODO: #653 match the QR's own tablet by the pairing code's id, not by name and place.
     if (pairedFor(added, pendingRef.current)) setSpent((n) => n + 1);
   }, []);
   const api = useMemo(() => makeApi({ user: () => account?.token ?? null }), [account]);
