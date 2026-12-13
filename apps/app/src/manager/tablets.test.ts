@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device } from '@tamal/api-client';
-import { activeTablets, newlyPaired, pairedOn, seenText } from './tablets';
+import { activeTablets, nameTaken, newlyPaired, pairedFor, pairedOn, seenText } from './tablets';
 
 const NOW = Date.parse('2026-12-12T18:00:00Z');
 
@@ -44,6 +44,24 @@ describe('the list of paired tablets', () => {
 
   it('dates the pairing in Mexican Spanish', () => {
     expect(pairedOn('2026-12-01T12:00:00Z')).toBe('Vinculada el 1 dic 2026');
+  });
+
+  it('a name is taken only within its own location, whatever the case or spaces', () => {
+    const list = [
+      device({ id: '1', name: 'Caja 1', location_id: 'centro' }),
+      device({ id: '2', name: 'Barra', location_id: 'norte' }),
+    ];
+    expect(nameTaken(list, '  caja 1 ', 'centro')?.name).toBe('Caja 1');
+    expect(nameTaken(list, 'Caja 1', 'norte')).toBeUndefined();
+    expect(nameTaken(list, 'Caja 2', 'centro')).toBeUndefined();
+  });
+
+  it('a tablet that appears is the QR’s own only with its name and location', () => {
+    const added = [device({ id: '9', name: 'Caja 3', location_id: 'norte' })];
+    expect(pairedFor(added, { name: 'Caja 3', locationId: 'norte' })).toBe(true);
+    expect(pairedFor(added, { name: 'Caja 3', locationId: 'centro' })).toBe(false);
+    expect(pairedFor(added, { name: 'Caja 4', locationId: 'norte' })).toBe(false);
+    expect(pairedFor(added, null)).toBe(false);
   });
 
   it('notices the tablets that appeared since the last look', () => {

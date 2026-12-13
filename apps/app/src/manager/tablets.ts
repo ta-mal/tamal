@@ -36,6 +36,34 @@ export function pairedOn(pairedAt: string): string {
   return `Vinculada el ${DAY.format(new Date(pairedAt)).replace('.', '')}`;
 }
 
+const sameName = (a: string, b: string) =>
+  a.trim().localeCompare(b.trim(), 'es-MX', { sensitivity: 'base' }) === 0;
+
+/**
+ * The tablet of this location already called `name`, if any. Two "Caja 1" in one place would make
+ * un-pairing a guess; "Caja 1" in Centro and in Norte is how a chain names them, and the list
+ * shows the location then. The server allows both: this is the app's own rule.
+ */
+export function nameTaken(
+  tablets: readonly Device[],
+  name: string,
+  locationId: string,
+): Device | undefined {
+  return tablets.find((t) => t.location_id === locationId && sameName(t.name, name));
+}
+
+/** The QR on screen: the name and place it pairs a tablet to. */
+export interface PendingQr {
+  name: string;
+  locationId: string;
+}
+
+/** Whether one of the tablets that just appeared is the one the QR on screen was made for. */
+export function pairedFor(added: readonly Device[], pending: PendingQr | null): boolean {
+  if (pending === null) return false;
+  return added.some((t) => t.location_id === pending.locationId && sameName(t.name, pending.name));
+}
+
 /** Tablets in `after` that were not in `before` (none on the first look). */
 export function newlyPaired(before: readonly Device[] | null, after: readonly Device[]): Device[] {
   if (before === null) return [];

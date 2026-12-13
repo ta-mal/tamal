@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isApiError, type LocationRef, type Me } from '@tamal/api-client';
+import { type Device, isApiError, type LocationRef, type Me } from '@tamal/api-client';
 import { makeApi } from '../api';
 import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
@@ -7,6 +7,7 @@ import type { Account } from './account';
 import { PairTablet } from './PairTablet';
 import { SignIn } from './SignIn';
 import { TabletList } from './TabletList';
+import { pairedFor, type PendingQr } from './tablets';
 
 type State =
   | { k: 'loading' }
@@ -19,28 +20,24 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   // In memory only: this screen closing signs the manager out (see account.ts).
   const [account, setAccount] = useState<Account | null>(null);
   const [state, setState] = useState<State>({ k: 'loading' });
-  /** The name a live QR is for; null when no QR is on screen. */
-  const [pending, setPending] = useState<string | null>(null);
-  const pendingRef = useRef<string | null>(null);
+  /** The tablet a live QR is for; null when no QR is on screen. */
+  const [pending, setPending] = useState<PendingQr | null>(null);
+  const pendingRef = useRef<PendingQr | null>(null);
   pendingRef.current = pending;
-  const [names, setNames] = useState<readonly string[]>([]);
-  /** A new round of the pairing card: its QR closes once the tablet it was for has paired. */
-  const [qrRound, setQrRound] = useState(0);
-  const onList = useCallback(
-    (tablets: readonly { name: string }[], added: readonly { name: string }[]) => {
-      setNames(tablets.map((t) => t.name));
-      const forThisQr = pendingRef.current;
-      if (forThisQr !== null && added.some((t) => t.name === forThisQr)) {
-        setQrRound((n) => n + 1);
-      }
-    },
-    [],
-  );
+  const [tablets, setTablets] = useState<readonly Device[]>([]);
+  /** Goes up when the QR's own tablet has paired: the pairing card closes that spent QR. */
+  const [spent, setSpent] = useState(0);
+  const onList = useCallback((now: readonly Device[], added: readonly Device[]) => {
+    setTablets(now);
+    if (pairedFor(added, pendingRef.current)) setSpent((n) => n + 1);
+  }, []);
   const api = useMemo(() => makeApi({ user: () => account?.token ?? null }), [account]);
 
   const signOut = useCallback(() => {
     setAccount(null);
     setState({ k: 'loading' });
+    setTablets([]);
+    setPending(null);
   }, []);
 
   useEffect(() => {
@@ -105,11 +102,11 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       ) : state.k === 'ready' ? (
         <div className="manager">
           <PairTablet
-            key={qrRound}
             api={api}
             locations={state.locations}
             onShowing={setPending}
-            takenNames={names}
+            tablets={tablets}
+            spent={spent}
           />
           <TabletList
             api={api}

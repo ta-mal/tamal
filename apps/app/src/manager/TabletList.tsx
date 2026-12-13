@@ -35,12 +35,32 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
   /** Tablets that paired while the manager watched: marked in the list, which sorts by name. */
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const last = useRef<Device[] | null>(null);
+  /** Only the newest list request counts: polls and the reload after un-pairing can cross. */
+  const latest = useRef(0);
   const cancel = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** Where focus goes once the confirmation closes: that row's button, or the heading. */
+  const focusAfter = useRef<string | null>(null);
 
-  // The confirmation opens on "Cancelar", so Enter or Space never un-pairs by reflex.
+  // The confirmation opens on "Cancelar", so Enter or Space never un-pairs by reflex; once it
+  // closes, focus goes back to the row (or to the heading when the row is gone).
   useEffect(() => {
-    if (asking !== null) cancel.current?.focus();
-  }, [asking]);
+    if (asking !== null) {
+      cancel.current?.focus();
+      return;
+    }
+    const to = focusAfter.current;
+    focusAfter.current = null;
+    if (to === null) return;
+    const button = document.getElementById(`unpair-${to}`);
+    if (button !== null) button.focus();
+    else heading.current?.focus();
+  }, [asking, tablets]);
+
+  function closeConfirm(id: string) {
+    focusAfter.current = id;
+    setAsking(null);
+  }
   const placeOf = new Map(locations.map((l) => [l.id, l.name]));
 
   const problem = useCallback(
@@ -56,9 +76,12 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
 
   const load = useCallback(
     async (alive: () => boolean) => {
+      latest.current += 1;
+      const mine = latest.current;
+      const current = () => alive() && mine === latest.current;
       try {
         const now = activeTablets(await api.listAll('listDevices'));
-        if (!alive()) return;
+        if (!current()) return;
         const added = newlyPaired(last.current, now);
         last.current = now;
         setTablets(now);
@@ -70,7 +93,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
           setFresh((was) => new Set([...was, ...added.map((d) => d.id)]));
         }
       } catch (error) {
-        if (!alive()) return;
+        if (!current()) return;
         const text = problem(error, S.tablets.loadError);
         if (text !== null) setFailed(text);
       }
@@ -103,14 +126,14 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
       }
     } finally {
       setRemoving(null);
-      setAsking(null);
+      closeConfirm(tablet.id);
       await load(() => true);
     }
   }
 
   return (
     <section className="card stack tablets" aria-labelledby="tablets-title">
-      <h2 id="tablets-title" className="title">
+      <h2 id="tablets-title" className="title" tabIndex={-1} ref={heading}>
         {S.tablets.title}
       </h2>
       <div aria-live="polite">
@@ -170,11 +193,17 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
                     className="tablet-confirm stack"
                     role="group"
                     aria-labelledby={`confirm-${t.id}`}
+                    aria-describedby={`confirm-body-${t.id}`}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && removing === null) closeConfirm(t.id);
+                    }}
                   >
                     <p id={`confirm-${t.id}`} className="tablet-confirm-title">
                       {S.tablets.confirmTitle(t.name)}
                     </p>
-                    <p className="tablet-confirm-body">{S.tablets.confirmBody}</p>
+                    <p id={`confirm-body-${t.id}`} className="tablet-confirm-body">
+                      {S.tablets.confirmBody}
+                    </p>
                     <div className="row">
                       <button
                         type="button"
@@ -192,7 +221,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
                         ref={cancel}
                         disabled={removing !== null}
                         onClick={() => {
-                          setAsking(null);
+                          closeConfirm(t.id);
                         }}
                       >
                         {S.tablets.cancel}
@@ -202,6 +231,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
                 ) : (
                   <button
                     type="button"
+                    id={`unpair-${t.id}`}
                     className="btn btn-outline"
                     aria-label={`${S.tablets.unpair} ${t.name}`}
                     disabled={removing !== null}

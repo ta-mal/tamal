@@ -38,20 +38,26 @@ test.describe("the manager's tablets (contract 5.8)", () => {
   test('un-pairing asks first; the tablet says so at its next sync', async ({ page }) => {
     const name = unique('Caja');
     const tablet = await pairNamed(page, name);
-    await page.getByRole('button', { name: 'Cerrar' }).click();
+    // The list notices the tablet on its own (and closes the spent QR): no click races it.
     const row = page.getByRole('listitem').filter({ hasText: name });
-    await expect(row).toBeVisible();
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    const unpair = row.getByRole('button', { name: `Desvincular ${name}` });
 
-    // Cancel keeps it.
-    await row.getByRole('button', { name: `Desvincular ${name}` }).click();
+    // "Cancelar" and Escape keep it, and focus goes back to the row's button.
+    await unpair.click();
     await expect(row.getByText(`¿Desvincular “${name}”?`)).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await row.getByRole('button', { name: 'Cancelar' }).click();
-    await expect(row.getByRole('button', { name: `Desvincular ${name}` })).toBeVisible();
+    await expect(unpair).toBeFocused();
+    await unpair.click();
+    await page.keyboard.press('Escape');
+    await expect(unpair).toBeFocused();
 
-    await row.getByRole('button', { name: `Desvincular ${name}` }).click();
+    await unpair.click();
     await row.getByRole('button', { name: 'Sí, desvincular' }).click();
     await expect(page.getByText(`“${name}” quedó desvinculada.`)).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: name })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeFocused();
 
     await tablet.reload();
     await expect(
@@ -75,6 +81,26 @@ test.describe("the manager's tablets (contract 5.8)", () => {
       page.getByText(`Ya hay una tablet llamada “${name}”. Usa otro nombre.`),
     ).toBeVisible();
     expect(asked).toBe(false);
+  });
+
+  test('a sign-in that ended sends the manager back to sign in', async ({ page }) => {
+    await page.route(
+      (url) => url.pathname === '/v1/devices',
+      (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'unauthenticated', message: 'expired', message_es: 'Entra de nuevo.' },
+          }),
+        }),
+    );
+    await page.reload();
+    await page.getByRole('button', { name: 'Probar como gerente' }).click();
+    await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator('.shell-context')).toHaveCount(0);
   });
 
   test('a list that cannot load says so and can try again', async ({ page }) => {
