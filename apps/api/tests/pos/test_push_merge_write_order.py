@@ -307,6 +307,25 @@ def test_the_passes_are_capped_and_the_last_pass_moves_no_line(
     assert voids == [True] * 5, voids  # stored as sent: nothing moved
 
 
+def test_the_last_pass_stands_whatever_it_shows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#670: a pass that always finds one more target refused (a held void can do that) ends
+    at the cap: 3 undone, and the fourth stands."""
+    docs = [doc for k in range(6) for doc in _table_merge(k=k)]
+    targets = [doc.id for doc in docs[0::2]]
+    seen: list[UUID] = []
+
+    def more(merged: PushMerge, refused: Any, *, before: Any, sent_prepared: Any) -> Any:
+        new = next(t for t in targets if (PushEntity.order, t) not in before)
+        seen.append(new)
+        return {(PushEntity.order, new): (PushRejection.out_of_range, "x")}
+
+    monkeypatch.setattr(push_apply, "_targets_refused_when_written", more)
+    store = FakeStore()
+    conn = FakeConn(store)
+    _push(monkeypatch, store, docs, conn)
+    assert conn.rollbacks == 3 and len(seen) == 4, (conn.rollbacks, seen)
+
+
 def test_only_a_merge_that_moved_a_line_is_written_again(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

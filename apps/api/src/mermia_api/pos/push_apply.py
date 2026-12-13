@@ -374,6 +374,8 @@ def _merge_and_write(
             again = _targets_refused_when_written(
                 merged, refused, before={**first, **late}, sent_prepared=sent_prepared
             )
+            if capped:  # #670: the last pass stands, whatever else it shows
+                again = {}
             if again:
                 undone += 1
                 if undone >= MAX_UNDONE_PASSES:  # #670: the next pass is the last
