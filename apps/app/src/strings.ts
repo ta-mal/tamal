@@ -1,5 +1,191 @@
 /** Every word a person reads in the app, in Mexican Spanish (tú). */
 import type { Role } from '@tamal/api-client';
+import type { ModuleGroup, ModuleId } from './modules/types';
+
+interface ModuleText {
+  /** Its name in the navigation and at the top of its screen. */
+  label: string;
+  /** One line: what this area is for. */
+  description: string;
+  /** By section id (`modules/registry.ts`). `description` says what the screen will do. */
+  sections: Readonly<Record<string, { label: string; description: string }>>;
+}
+
+/** The app's areas and their sections (`modules/registry.ts`). A POS entry is named by its section. */
+const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
+  pos: {
+    label: 'Punto de venta',
+    description: 'Tomar pedidos, mandarlos a cocina y cobrar.',
+    sections: {
+      floor: {
+        label: 'Mesas',
+        description:
+          'Las mesas por área y su estado: libre, ocupada o con la cuenta pedida. Desde aquí se abre un pedido para una mesa, para llevar o como venta rápida, se manda a cocina y se cobra.',
+      },
+      cash: {
+        label: 'Caja',
+        description:
+          'Abrir y cerrar el turno de caja, registrar las entradas y salidas de efectivo y hacer el corte.',
+      },
+    },
+  },
+  reports: {
+    label: 'Reportes',
+    description: 'Lo que se vendió, pedido por pedido y turno por turno.',
+    sections: {
+      sales: {
+        label: 'Ventas',
+        description:
+          'Las ventas del periodo, agrupadas por día, por platillo, por mesero o por forma de pago.',
+      },
+      orders: {
+        label: 'Pedidos',
+        description:
+          'Cada pedido con su historial completo: qué se agregó, qué se canceló y quién lo autorizó.',
+      },
+      shifts: {
+        label: 'Turnos de caja',
+        description: 'El corte de cada turno: lo que debía haber contra lo que se contó.',
+      },
+    },
+  },
+  inventory: {
+    label: 'Inventario',
+    description: 'Lo que hay en el almacén y cómo se movió.',
+    sections: {
+      stock: {
+        label: 'Existencias',
+        description:
+          'Lo que debería haber de cada insumo, por almacén, y cada movimiento que lo explica.',
+      },
+      ingredients: {
+        label: 'Insumos y recetas',
+        description: 'Los insumos que compras y la receta de cada platillo.',
+      },
+      counts: {
+        label: 'Conteos',
+        description:
+          'El conteo físico del almacén. Se captura aunque falle el internet y al cerrar compara lo que debía haber contra lo que hay.',
+      },
+      waste: { label: 'Merma', description: 'Lo que se tiró o se echó a perder, con su motivo.' },
+      production: {
+        label: 'Producción',
+        description: 'Lo que se prepara por adelantado: salsas, guisos y bases.',
+      },
+    },
+  },
+  purchasing: {
+    label: 'Compras',
+    description: 'Lo que compras, a quién y a qué precio.',
+    sections: {
+      purchases: {
+        label: 'Compras recibidas',
+        description:
+          'Las compras del restaurante. Se capturan a mano, con la factura (CFDI) o con una foto de la nota.',
+      },
+      suppliers: {
+        label: 'Proveedores',
+        description: 'Tus proveedores y lo que le compras a cada uno.',
+      },
+      reorder: {
+        label: 'Qué pedir',
+        description: 'La sugerencia de pedido para cada proveedor, según lo que queda.',
+      },
+    },
+  },
+  costing: {
+    label: 'Costos',
+    description: 'Cuánto cuesta cada platillo y cuánto deja.',
+    sections: {
+      dishes: {
+        label: 'Costo por platillo',
+        description:
+          'El costo, el porcentaje de costo y el margen de cada platillo, y de dónde sale cada número.',
+      },
+      prices: {
+        label: 'Precios de insumos',
+        description: 'Cómo ha cambiado el precio de cada insumo.',
+      },
+    },
+  },
+  finance: {
+    label: 'Finanzas',
+    description: 'Los gastos, la nómina y la utilidad real del negocio.',
+    sections: {
+      summary: {
+        label: 'Resumen',
+        description: 'El negocio de un vistazo: ventas, costos y utilidad.',
+      },
+      income: {
+        label: 'Estado de resultados',
+        description: 'La utilidad real del periodo: ventas menos costo, gastos y nómina.',
+      },
+      expenses: {
+        label: 'Gastos',
+        description: 'Los gastos del negocio por categoría, y los que se repiten cada mes.',
+      },
+      payroll: { label: 'Nómina', description: 'Lo que se paga al personal en cada periodo.' },
+    },
+  },
+  alerts: {
+    label: 'Alertas',
+    description: 'Los avisos del negocio.',
+    sections: {
+      inbox: {
+        label: 'Avisos',
+        description: 'Los avisos del negocio, con lo que hay que revisar primero.',
+      },
+    },
+  },
+  catalog: {
+    label: 'Menú',
+    description: 'El menú, el salón y las estaciones que usa el punto de venta.',
+    sections: {
+      menu: {
+        label: 'Platillos y modificadores',
+        description: 'Las categorías, los platillos con su precio y sus modificadores.',
+      },
+      floor: { label: 'Salón y mesas', description: 'Las áreas del restaurante y sus mesas.' },
+      stations: { label: 'Estaciones', description: 'Dónde se prepara cada cosa: cocina, barra.' },
+    },
+  },
+  staff: {
+    label: 'Personal',
+    description: 'Quién trabaja aquí, con qué rol y con qué PIN.',
+    sections: {
+      people: {
+        label: 'Equipo',
+        description: 'Las personas del equipo, su rol y su PIN para el punto de venta.',
+      },
+    },
+  },
+  devices: {
+    label: 'Dispositivos',
+    description: 'Las tablets del restaurante: vincular una nueva y desvincular una perdida.',
+    sections: {
+      paired: {
+        label: 'Tablets vinculadas',
+        description: 'Las tablets que pueden vender en cada sucursal.',
+      },
+    },
+  },
+  settings: {
+    label: 'Ajustes',
+    description: 'Los ajustes del restaurante: IVA, propinas y motivos.',
+    sections: {
+      restaurant: {
+        label: 'Ajustes del restaurante',
+        description: 'El IVA, las propinas sugeridas y los motivos para cancelar y descontar.',
+      },
+    },
+  },
+};
+
+const GROUPS_ES: Readonly<Record<ModuleGroup, string>> = {
+  pos: 'Punto de venta',
+  erp: 'Negocio',
+  admin: 'Administración',
+};
 
 export const ROLE_ES: Record<Role, string> = {
   owner: 'Dueño',
@@ -174,5 +360,24 @@ export const S = {
     unpaired: (name: string) => `“${name}” quedó desvinculada.`,
     paired: (name: string) => `“${name}” quedó vinculada.`,
     isNew: 'Nueva',
+  },
+  modules: MODULES_ES,
+  shell: {
+    /** The navigation's name, read by screen readers. */
+    nav: 'Secciones',
+    groups: GROUPS_ES,
+    more: 'Más',
+    moreTitle: 'Más secciones',
+    close: 'Cerrar',
+    building: 'En construcción',
+    notYet: 'Esta pantalla todavía no existe. Aquí va a estar:',
+    sectionsOf: (module: string) => `Secciones de ${module}`,
+    loadFailedTitle: 'No se pudo cargar esta sección',
+    loadFailedBody: 'Revisa tu conexión e intenta de nuevo.',
+    reload: 'Recargar la app',
+    noModulesTitle: 'Tu rol no tiene secciones en la app',
+    noModulesBody: 'Pídele a quien administra el restaurante que revise tu rol.',
+    offline: 'Sin conexión. Lo que necesita internet se actualiza al volver.',
+    serverUnreachable: 'Sin conexión con el servidor. Seguimos intentando.',
   },
 } as const;

@@ -1,0 +1,433 @@
+/*
+ * The app's frame (#139): the navigation on the cobalt shell and the glazed panel beside it.
+ * Four layouts, chosen by the width of the shell (a container query), not of the device:
+ *
+ *   phone            < 600   bottom bar (five slots, the rest behind "Más"), one pane
+ *   tablet portrait  600-959 icon rail, two panes
+ *   tablet landscape 960-1279 rail with names and module squares, grouped
+ *   desktop          >= 1280 the same rail at DESIGN.md's 232 px, wider panes
+ */
+
+/* The frame fills the screen and only the panel scrolls: the bar and the rail never cover it. */
+.shell-framed {
+  container: shell / inline-size;
+  height: 100dvh;
+}
+
+/* Which module a thing belongs to, as its colour: small squares and icon tints, never fills. */
+[data-module] {
+  --mod: var(--mod-admin);
+}
+[data-module='pos'],
+[data-module='reports'] {
+  --mod: var(--mod-ventas);
+}
+[data-module='inventory'] {
+  --mod: var(--mod-inventario);
+}
+[data-module='costing'] {
+  --mod: var(--mod-recetas);
+}
+[data-module='purchasing'] {
+  --mod: var(--mod-compras);
+}
+[data-module='finance'] {
+  --mod: var(--mod-gastos);
+}
+[data-module='alerts'] {
+  --mod: var(--mod-alertas);
+}
+
+/* ---- the frame: phone first -------------------------------------------------------------- */
+
+.frame {
+  flex: 1;
+  display: grid;
+  grid-template-areas: 'panel' 'tabbar';
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.frame > .panel {
+  grid-area: panel;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav-item {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--sidebar-foreground);
+  font: 500 12px/1.2 var(--font-sans);
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.nav-item[aria-current='page'],
+.nav-item.is-current {
+  background: var(--sidebar-accent);
+  color: var(--primary-foreground);
+  box-shadow: var(--highlight);
+}
+.nav-item:focus-visible {
+  outline: 3px solid var(--focus-on-dark);
+  outline-offset: -3px;
+}
+.nav-icon {
+  display: inline-grid;
+  place-items: center;
+  color: var(--mod);
+}
+.nav-more .nav-icon {
+  color: inherit;
+}
+.nav-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabbar {
+  grid-area: tabbar;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom))
+    max(4px, env(safe-area-inset-left));
+  background: var(--primary);
+}
+.tab-slot {
+  display: flex;
+  min-width: 0;
+}
+
+.rail {
+  grid-area: rail;
+  display: none;
+}
+.rail-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rail-group-title {
+  display: none;
+}
+
+/* ---- tablet portrait: a rail of icons ---------------------------------------------------- */
+
+@container shell (min-width: 600px) {
+  .frame {
+    grid-template-areas: 'rail panel';
+    grid-template-columns: 88px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: 10px;
+  }
+  .tabbar {
+    display: none;
+  }
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2px 0 2px max(6px, env(safe-area-inset-left));
+  }
+}
+
+/* ---- tablet landscape and desktop: names, groups and module squares ----------------------- */
+
+@container shell (min-width: 960px) {
+  .frame {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .rail {
+    padding-left: 0;
+  }
+  .rail-group-title {
+    display: block;
+    padding: 0 12px 6px;
+    color: var(--sidebar-foreground);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .rail .nav-item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 12px;
+    font-size: 16px;
+    text-align: left;
+  }
+  /* DESIGN.md: each item is led by its module square. */
+  .rail .nav-item::before {
+    content: '';
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+    background: var(--mod);
+  }
+  .rail .nav-icon {
+    display: none;
+  }
+}
+
+@container shell (min-width: 1280px) {
+  .frame {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+}
+
+/* ---- "Más": a sheet from the bottom of a phone ------------------------------------------- */
+
+.sheet {
+  width: min(560px, 100%);
+  max-width: 100%;
+  max-height: 85dvh;
+  margin: auto auto 0;
+  padding: 20px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  border: 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--shadow-lift);
+  overflow-y: auto;
+}
+.sheet::backdrop {
+  background: rgba(17, 26, 51, 0.45);
+}
+.sheet[open] {
+  animation: sheet-up 260ms var(--ease-out);
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(32px);
+    opacity: 0;
+  }
+}
+.sheet-title {
+  margin: 0 0 12px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sheet-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.sheet-item {
+  width: 100%;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+.sheet-item[aria-current='page'] {
+  border-color: var(--ring);
+}
+/* The icon on a small cobalt tile: the shell's colour, the module's square. */
+.sheet-item .nav-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  box-shadow: var(--highlight);
+}
+.sheet-text b {
+  display: block;
+  font-weight: 600;
+}
+.sheet-text small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* ---- the panel's content ------------------------------------------------------------------ */
+
+/* A tablet's greeting: who is in, where, and whether the server answers. */
+.greeting {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-bottom: 28px;
+}
+@container shell (max-width: 599px) {
+  .greeting .display {
+    font-size: 30px;
+  }
+}
+/* Stays in the page while empty, so what appears in it is announced. */
+.panel > .conn:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.module {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+.module-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+/* A cobalt tile holding the module's square: the brand mark's grammar, one tile at a time. */
+.mod-square {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  background: var(--primary);
+  box-shadow: var(--highlight);
+}
+.mod-square::after {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--mod);
+}
+.module-head .title:focus-visible {
+  outline-offset: 4px;
+}
+.module-lead {
+  flex-basis: 100%;
+  max-width: 68ch;
+  color: var(--muted-foreground);
+}
+.chip-neutral {
+  background: var(--secondary);
+  color: var(--muted-foreground);
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.pane-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.section-item {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: 500 15px/1.2 var(--font-sans);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.section-item:hover {
+  background: var(--muted);
+}
+.section-item[aria-pressed='true'] {
+  border-color: var(--ring);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 600;
+}
+.pane-main {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  max-width: 68ch;
+  padding: 20px;
+}
+.pane-title {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.module-error {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 52ch;
+}
+.module-loading {
+  padding: 24px 0;
+}
+
+@container shell (min-width: 600px) {
+  .panes.has-list {
+    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  }
+  .pane-list {
+    flex-direction: column;
+    overflow: visible;
+    padding: 0;
+  }
+  .section-item {
+    width: 100%;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet[open] {
+    animation: none;
+  }
+  .nav-item {
+    transition: none;
+  }
+}

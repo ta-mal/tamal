@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Device, isApiError, type LocationRef, type Me } from '@tamal/api-client';
 import { makeApi } from '../api';
+import { destinationsFor } from '../modules/access';
+import { ConnectionNote } from '../shell/ConnectionNote';
+import { ModuleView } from '../shell/ModuleView';
+import { Navigation } from '../shell/Navigation';
+import { useDestination } from '../shell/useDestination';
 import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import type { Account } from './account';
@@ -13,10 +18,13 @@ import { pairedFor, type PendingQr } from './tablets';
 type State =
   | { k: 'loading' }
   | { k: 'ready'; me: Me; locations: LocationRef[] }
-  | { k: 'forbidden'; me: Me }
   | { k: 'error'; message: string };
 
-/** The manager's side, on a phone or a computer: sign in, then make a pairing QR. */
+/**
+ * The manager's side, on a phone or a computer: sign in, then the app's frame with the places
+ * the account may use (`GET /v1/me`). It opens on pairing a tablet, what this side is for;
+ * "Ajustes" is the restaurant's settings; the other places are still being built.
+ */
 export function ManagerApp({ onBack }: { onBack: () => void }) {
   // In memory only: this screen closing signs the manager out (see account.ts).
   const [account, setAccount] = useState<Account | null>(null);
@@ -25,7 +33,6 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const [pending, setPending] = useState<PendingQr | null>(null);
   const pendingRef = useRef<PendingQr | null>(null);
   pendingRef.current = pending;
-  const [view, setView] = useState<'pair' | 'settings'>('pair');
   /** The settings were just saved: the pairing screen says so until the manager leaves it. */
   const [saved, setSaved] = useState(false);
   const [tablets, setTablets] = useState<readonly Device[]>([]);
@@ -38,15 +45,19 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   }, []);
   const api = useMemo(() => makeApi({ user: () => account?.token ?? null }), [account]);
 
+  const me = account !== null && state.k === 'ready' ? state.me : null;
+  const destinations = useMemo(() => (me === null ? [] : destinationsFor(me.permissions)), [me]);
+  const { current, go, moved, reset } = useDestination(destinations, 'devices');
+
   const signOut = useCallback(() => {
     setAccount(null);
     setState({ k: 'loading' });
     setTablets([]);
     setPending(null);
     setSpent(0);
-    setView('pair');
+    reset();
     setSaved(false);
-  }, []);
+  }, [reset]);
 
   useEffect(() => {
     if (account === null) return;
@@ -54,15 +65,14 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     setState({ k: 'loading' });
     void (async () => {
       try {
-        const me = await api.call('getMe');
-        if (!me.permissions.includes('devices.manage')) {
-          if (!run.stopped) setState({ k: 'forbidden', me });
-          return;
-        }
-        const locations = me.all_locations
-          ? (await api.listAll('listLocations')).map((l) => ({ id: l.id, name: l.name }))
-          : me.locations;
-        if (!run.stopped) setState({ k: 'ready', me, locations });
+        const answer = await api.call('getMe');
+        // The places to pick a tablet's location from, for an account that may pair one.
+        const locations = !answer.permissions.includes('devices.manage')
+          ? []
+          : answer.all_locations
+            ? (await api.listAll('listLocations')).map((l) => ({ id: l.id, name: l.name }))
+            : answer.locations;
+        if (!run.stopped) setState({ k: 'ready', me: answer, locations });
       } catch (error) {
         if (run.stopped) return;
         if (isApiError(error) && error.status === 401) {
@@ -80,81 +90,108 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     };
   }, [account, api]);
 
-  // Signed out: the bar names nobody, even before the state catches up.
-  const who =
-    account !== null && (state.k === 'ready' || state.k === 'forbidden') ? state.me : null;
-  return (
-    <Shell
-      center={account === null || state.k !== 'ready'}
-      context={who === null ? undefined : { strong: who.user.name, rest: who.tenant.name }}
-      actions={
-        account === null ? (
-          <button type="button" className="btn btn-on-dark" onClick={onBack}>
-            {S.manager.back}
-          </button>
-        ) : (
-          <button type="button" className="btn btn-on-dark" onClick={signOut}>
-            {S.manager.signOut}
-          </button>
-        )
-      }
-    >
-      {account === null ? (
-        <SignIn
-          onSignedIn={(a) => {
-            setAccount(a);
-          }}
-        />
-      ) : state.k === 'loading' ? (
-        <Spinner />
-      ) : state.k === 'ready' ? (
-        view === 'settings' ? (
-          <Settings
-            api={api}
-            onSaved={() => {
-              setSaved(true);
-              setView('pair');
-            }}
-            onCancel={() => {
-              setView('pair');
+  const bar = (
+    <button type="button" className="btn btn-on-dark" onClick={account === null ? onBack : signOut}>
+      {account === null ? S.manager.back : S.manager.signOut}
+    </button>
+  );
+
+  if (account === null || state.k !== 'ready') {
+    return (
+      <Shell center actions={bar}>
+        {account === null ? (
+          <SignIn
+            onSignedIn={(a) => {
+              setAccount(a);
             }}
           />
+        ) : state.k === 'error' ? (
+          <p className="notice notice-error narrow" role="alert">
+            {state.message}
+          </p>
         ) : (
-          <div className="manager">
-            {saved && (
-              <p className="notice notice-ok manager-note" role="status">
-                {S.manager.settingsSaved}
-              </p>
-            )}
-            <PairTablet
-              api={api}
-              locations={state.locations}
-              onShowing={setPending}
-              tablets={tablets}
-              spent={spent}
-              {...(state.me.permissions.includes('settings.manage')
-                ? {
-                    onSettings: () => {
-                      setSaved(false);
-                      setView('settings');
-                    },
-                  }
-                : {})}
-            />
-            <TabletList
-              api={api}
-              locations={state.locations}
-              watching={pending !== null}
-              onExpired={signOut}
-              onList={onList}
-            />
-          </div>
-        )
-      ) : (
-        <p className="notice notice-error narrow" role="alert">
-          {state.k === 'forbidden' ? S.manager.forbidden : state.message}
-        </p>
-      )}
+          <Spinner />
+        )}
+      </Shell>
+    );
+  }
+
+  const screen = (() => {
+    if (current === null) {
+      return (
+        <div className="module-error card">
+          <h1 className="title">{S.shell.noModulesTitle}</h1>
+          <p>{S.shell.noModulesBody}</p>
+        </div>
+      );
+    }
+    if (current.key === 'settings') {
+      return (
+        <Settings
+          api={api}
+          onSaved={() => {
+            setSaved(true);
+            go('devices');
+          }}
+          onCancel={() => {
+            go('devices');
+          }}
+        />
+      );
+    }
+    if (current.key !== 'devices') {
+      return <ModuleView destination={current} headingLevel={1} focus={moved} />;
+    }
+    return (
+      <div className="manager">
+        {saved && (
+          <p className="notice notice-ok manager-note" role="status">
+            {S.manager.settingsSaved}
+          </p>
+        )}
+        <PairTablet
+          api={api}
+          locations={state.locations}
+          onShowing={setPending}
+          tablets={tablets}
+          spent={spent}
+          {...(state.me.permissions.includes('settings.manage')
+            ? {
+                onSettings: () => {
+                  setSaved(false);
+                  go('settings');
+                },
+              }
+            : {})}
+        />
+        <TabletList
+          api={api}
+          locations={state.locations}
+          watching={pending !== null}
+          onExpired={signOut}
+          onList={onList}
+        />
+      </div>
+    );
+  })();
+
+  return (
+    <Shell
+      context={{ strong: state.me.user.name, rest: state.me.tenant.name }}
+      actions={bar}
+      nav={
+        <Navigation
+          destinations={destinations}
+          current={current}
+          onGo={(key) => {
+            if (key !== 'devices') setSaved(false);
+            go(key);
+          }}
+        />
+      }
+    >
+      <ConnectionNote tablet={false} />
+      {screen}
     </Shell>
   );
 }

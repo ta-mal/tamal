@@ -6,13 +6,19 @@ interface ShellProps {
   /** Extra controls in the bar (a lock button, sign out). */
   actions?: ReactNode;
   center?: boolean;
+  /**
+   * The app's navigation (`shell/Navigation.tsx`): with it, the shell becomes the frame, a
+   * rail beside the panel from a tablet up and a bar under it on a phone.
+   */
+  nav?: ReactNode;
   children: ReactNode;
 }
 
 /** The cobalt shell with the glazed panel inside it (DESIGN.md, three layers). */
-export function Shell({ context, actions, center = false, children }: ShellProps) {
+export function Shell({ context, actions, center = false, nav, children }: ShellProps) {
+  const panel = <main className={center ? 'panel panel-center' : 'panel'}>{children}</main>;
   return (
-    <div className="shell">
+    <div className={nav === undefined ? 'shell' : 'shell shell-framed'}>
       <header className="shell-bar">
         <span className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -31,7 +37,14 @@ export function Shell({ context, actions, center = false, children }: ShellProps
         )}
         {actions}
       </header>
-      <main className={center ? 'panel panel-center' : 'panel'}>{children}</main>
+      {nav === undefined ? (
+        panel
+      ) : (
+        <div className="frame">
+          {nav}
+          {panel}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,0 +1,164 @@
+import { type ApiClient, ApiError, type ApiErrorCode } from '@tamal/api-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { connectionStatus, createConnectivity, observeApi } from './connectivity';
+
+function apiError(code: ApiErrorCode, status = 0): ApiError {
+  return new ApiError({ operation: 'getMe', code, status, message: code, messageEs: code });
+}
+
+describe('connectionStatus', () => {
+  it('is offline when the device says so, whatever was known about the server', () => {
+    expect(connectionStatus({ network: 'offline', api: 'reachable' })).toBe('offline');
+  });
+
+  it('is online until a call shows otherwise, so nothing flashes at start', () => {
+    expect(connectionStatus({ network: 'online', api: 'unknown' })).toBe('online');
+  });
+
+  it('tells a server that does not answer apart from having no network', () => {
+    expect(connectionStatus({ network: 'online', api: 'unreachable' })).toBe('serverUnreachable');
+  });
+});
+
+describe('the connectivity store', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('follows what calls to the API show, and tells its listeners once per change', () => {
+    const connectivity = createConnectivity({ probe: () => Promise.resolve() });
+    const listener = vi.fn();
+    connectivity.subscribe(listener);
+
+    connectivity.reportApi(true);
+    connectivity.reportApi(true);
+    expect(connectivity.getState().api).toBe('reachable');
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    connectivity.reportApi(false);
+    expect(connectionStatus(connectivity.getState())).toBe('serverUnreachable');
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps asking, with longer pauses, until the server answers', async () => {
+    let up = false;
+    const probe = vi.fn(() => {
+      connectivity.reportApi(up);
+      return up ? Promise.resolve() : Promise.reject(apiError('network_error'));
+    });
+    const connectivity = createConnectivity({ probe, retryDelaysMs: [1000, 3000] });
+
+    connectivity.reportApi(false);
+    expect(probe).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(probe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(probe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(probe).toHaveBeenCalledTimes(2);
+    // The last pause repeats.
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(probe).toHaveBeenCalledTimes(3);
+
+    up = true;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(probe).toHaveBeenCalledTimes(4);
+    expect(connectionStatus(connectivity.getState())).toBe('online');
+
+    // Back: nothing more to ask.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(probe).toHaveBeenCalledTimes(4);
+  });
+
+  it('asks at once when told to, and never twice at the same time', async () => {
+    let finish: () => void = () => undefined;
+    const probe = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const connectivity = createConnectivity({ probe });
+    connectivity.checkNow();
+    connectivity.checkNow();
+    expect(probe).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    connectivity.checkNow();
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it('an answer from the server means there is a network, whatever the device said', () => {
+    const connectivity = createConnectivity({ probe: () => Promise.resolve() });
+    connectivity.reportApi(false);
+    connectivity.reportApi(true);
+    expect(connectivity.getState()).toEqual({ network: 'online', api: 'reachable' });
+  });
+});
+
+describe('observeApi', () => {
+  function clientThat(answer: () => Promise<unknown>): ApiClient {
+    return {
+      call: answer,
+      listAll: answer,
+      pages: async function* () {
+        yield await answer();
+      },
+    } as unknown as ApiClient;
+  }
+
+  it('reports a server that answered, and passes the answer through', async () => {
+    const report = vi.fn();
+    const api = observeApi(
+      clientThat(() => Promise.resolve({ ok: true })),
+      report,
+    );
+    await expect(api.call('getMe')).resolves.toEqual({ ok: true });
+    expect(report).toHaveBeenCalledWith(true);
+  });
+
+  it('counts an error from the server as an answer: it is there', async () => {
+    const report = vi.fn();
+    const api = observeApi(
+      clientThat(() => Promise.reject(apiError('forbidden', 403))),
+      report,
+    );
+    await expect(api.call('getMe')).rejects.toThrow(ApiError);
+    expect(report).toHaveBeenCalledWith(true);
+  });
+
+  it.each(['network_error', 'timeout'] as const)('reports %s as unreachable', async (code) => {
+    const report = vi.fn();
+    const api = observeApi(
+      clientThat(() => Promise.reject(apiError(code))),
+      report,
+    );
+    await expect(api.listAll('listMenuItems')).rejects.toThrow(ApiError);
+    expect(report).toHaveBeenCalledWith(false);
+  });
+
+  it('says nothing about a call the app cancelled itself', async () => {
+    const report = vi.fn();
+    const api = observeApi(
+      clientThat(() => Promise.reject(apiError('aborted'))),
+      report,
+    );
+    await expect(api.call('getMe')).rejects.toThrow(ApiError);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('reports each page of a list as it arrives', async () => {
+    const report = vi.fn();
+    const api = observeApi(
+      clientThat(() => Promise.resolve({ items: [], next_cursor: null })),
+      report,
+    );
+    const pages = [];
+    for await (const page of api.pages('listMenuItems')) pages.push(page);
+    expect(pages).toHaveLength(1);
+    expect(report).toHaveBeenCalledWith(true);
+  });
+});
