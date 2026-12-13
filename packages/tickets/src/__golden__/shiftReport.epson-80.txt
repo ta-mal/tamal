@@ -1,6 +1,6 @@
               CORTE DE CAJA
             Taquería El Güero
-                  Centro
+              Taquería Demo
 ------------------------------------------
 Cajero                                Beto
 Día de venta                    01/12/2026
