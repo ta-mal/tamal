@@ -4,7 +4,7 @@ import type { Paired, Tablet } from '../device/tablet';
 import { fromBase64 } from '../lib/bytes';
 import { checkPin, UnsupportedVerifierError } from '../pin/pinCrypto';
 import { newPinSession } from '../pin/pinSession';
-import { afterWrong, anchored, NO_TRIES, triesLeft, waitLeft, type Tries } from '../pin/throttle';
+import { anchored, NO_TRIES, readClock, triesLeft, waitLeft, type Tries } from '../pin/throttle';
 import { clock, ROLE_ES, S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import { PinPad } from './PinPad';
@@ -38,7 +38,7 @@ export function LockScreen({
   const [message, setMessage] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
   const [tries, setTries] = useState<Tries>(NO_TRIES);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(readClock());
   const digits = useRef<number[]>([]);
   const pad = useRef<HTMLElement>(null);
 
@@ -51,7 +51,7 @@ export function LockScreen({
   useEffect(() => {
     if (wait === 0) return;
     const t = window.setInterval(() => {
-      setNow(Date.now());
+      setNow(readClock());
     }, 500);
     return () => {
       window.clearInterval(t);
@@ -62,9 +62,10 @@ export function LockScreen({
     digits.current = [];
     setTyped(0);
     setMessage(null);
-    const t = anchored(await tablet.tries(person.id), Date.now());
+    const at = readClock();
+    const t = anchored(await tablet.tries(person.id), at);
     setTries(t);
-    setNow(Date.now());
+    setNow(at);
     setWho(person);
   }
 
@@ -74,11 +75,20 @@ export function LockScreen({
       if (verifier === null) return;
       setChecking(true);
       try {
+        // Another tab may have counted wrong PINs since this screen read them: look again, and
+        // do not even test a PIN while the stored count says to wait.
+        const seen = readClock();
+        const stored = anchored(await tablet.tries(person.id), seen);
+        if (waitLeft(stored, seen) > 0) {
+          setTries(stored);
+          setNow(seen);
+          setMessage(null);
+          return;
+        }
         const keys = await checkPin(entered, verifier, fromBase64(verifierKeyB64));
-        const at = Date.now();
+        const at = readClock();
         if (keys === null) {
-          const next = afterWrong(await tablet.tries(person.id), at);
-          await tablet.saveTries(person.id, next);
+          const { tries: next } = await tablet.recordWrong(person.id, at);
           setTries(next);
           setNow(at);
           setShake(true);
@@ -86,7 +96,7 @@ export function LockScreen({
           return;
         }
         await tablet.saveTries(person.id, NO_TRIES);
-        onEnter(person, await newPinSession(keys, person.id, paired.deviceId, at));
+        onEnter(person, await newPinSession(keys, person.id, paired.deviceId, at.wall));
       } catch (error) {
         if (error instanceof UnsupportedVerifierError) setMessage(S.lock.cantCheck);
         else throw error;
@@ -102,7 +112,7 @@ export function LockScreen({
 
   const onDigit = useCallback(
     (d: number) => {
-      if (who?.pin == null || checking || waitLeft(tries, Date.now()) > 0) return;
+      if (who?.pin == null || checking || waitLeft(tries, readClock()) > 0) return;
       if (digits.current.length >= who.pin.digits) return;
       digits.current.push(d);
       setTyped(digits.current.length);

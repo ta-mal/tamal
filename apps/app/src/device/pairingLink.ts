@@ -11,7 +11,8 @@ export function isPairingCode(text: string): boolean {
 }
 
 /** The pairing code in a scanned QR, or null when it is not a Tamal pairing QR. */
-// TODO: #627 decide whether to keep trimming spaces around the scanned text.
+// Spaces and line ends around the scanned text are dropped (some readers add one); the QR itself
+// must still match exactly (docs/decisions/pos-auth-pairing.md, 2026-12-13, #627).
 export function codeFromQrText(text: string): string | null {
   const trimmed = text.trim();
   if (!trimmed.startsWith(QR_PREFIX)) return null;

@@ -157,3 +157,12 @@ def test_the_deploy_checks_that_staging_serves_the_app_after_the_commit_answers(
         smoke = next(i for i, r in enumerate(runs) if "smoke_health.py" in r)
         app = next((i for i, r in enumerate(runs) if '"${URL%/}/gerente"' in r), None)
         assert app is not None and app > smoke, f"{name}: check the app page after the health check"
+
+
+def test_ci_gives_its_jobs_a_read_only_token_unless_a_job_asks_for_more() -> None:
+    """#627: a workflow with no `permissions:` block gets the repository's default token."""
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    assert ci["permissions"] == {"contents": "read"}
+    for name, job in ci["jobs"].items():
+        for scope, level in job.get("permissions", {}).items():
+            assert level == "read", f"{name} asks for write on {scope}"

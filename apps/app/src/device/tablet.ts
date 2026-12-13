@@ -1,7 +1,10 @@
 import type { LocationRef, PairResponse, PosStaff, TenantRef } from '@tamal/api-client';
-import { parseTries, type Tries } from '../pin/throttle';
+import { exclusive } from '../lib/lock';
+import { afterWrong, parseTries, type Clock, type Tries } from '../pin/throttle';
 import type { PairingAttempt } from './pairing';
 import { type KeyValue, Vault } from './store';
+
+const SAVE_ATTEMPTS = 3;
 
 /** What the tablet knows about its own pairing (not secret). */
 export interface Paired {
@@ -43,6 +46,7 @@ function isSecrets(v: unknown): v is Secrets {
 /** The tablet's own storage: pairing, sealed secrets, the staff list and wrong-PIN counts. */
 export class Tablet {
   private readonly vault: Vault;
+  private readonly unsaved = new Map<string, Tries>();
 
   constructor(private readonly kv: KeyValue) {
     this.vault = new Vault(kv);
@@ -122,11 +126,36 @@ export class Tablet {
     return s !== undefined && Array.isArray(s.staff) ? s : null;
   }
 
+  /** The stored count, or the one kept in memory when the store refused to save a newer one. */
   async tries(staffId: string): Promise<Tries> {
-    return parseTries(await this.kv.get(`tries:${staffId}`));
+    const stored = parseTries(await this.kv.get(`tries:${staffId}`));
+    const unsaved = this.unsaved.get(staffId);
+    return unsaved !== undefined && unsaved.wrong > stored.wrong ? unsaved : stored;
   }
 
   async saveTries(staffId: string, tries: Tries): Promise<void> {
+    this.unsaved.delete(staffId);
     await this.kv.set(`tries:${staffId}`, tries);
+  }
+
+  /**
+   * One more wrong PIN, counted on top of what every tab has stored (read and written under one
+   * lock) and saved again when the store fails. When it still fails, the count stays in memory
+   * for this page (`saved: false`), so the waits keep working.
+   */
+  async recordWrong(staffId: string, clock: Clock): Promise<{ tries: Tries; saved: boolean }> {
+    return exclusive(`tries:${staffId}`, async () => {
+      const next = afterWrong(await this.tries(staffId), clock);
+      for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt += 1) {
+        try {
+          await this.saveTries(staffId, next);
+          return { tries: next, saved: true };
+        } catch {
+          // Try again: a busy store often answers the second time.
+        }
+      }
+      this.unsaved.set(staffId, next);
+      return { tries: next, saved: false };
+    });
   }
 }

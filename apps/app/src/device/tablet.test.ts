@@ -11,6 +11,54 @@ const ANSWER = {
   verifier_key_b64: 'a2V5',
 } as PairResponse;
 
+/** A store whose reads and writes take a moment, so two callers can interleave. */
+class SlowKeyValue extends MemoryKeyValue {
+  failWrites = 0;
+  override async get(key: string): Promise<unknown> {
+    await new Promise((r) => setTimeout(r, 5));
+    return super.get(key);
+  }
+  override async set(key: string, value: unknown): Promise<void> {
+    await new Promise((r) => setTimeout(r, 5));
+    if (this.failWrites > 0) {
+      this.failWrites -= 1;
+      throw new Error('storage busy');
+    }
+    return super.set(key, value);
+  }
+}
+
+const CLOCK = { wall: 1_000_000, mono: 5_000, origin: 1 };
+
+describe('counting wrong PINs on the tablet', () => {
+  it('counts wrong PINs typed at the same moment in two tabs together', async () => {
+    const kv = new SlowKeyValue();
+    const a = new Tablet(kv);
+    const b = new Tablet(kv);
+    await Promise.all([a.recordWrong('p1', CLOCK), b.recordWrong('p1', CLOCK)]);
+    expect((await a.tries('p1')).wrong).toBe(2);
+  });
+
+  it('tries the save again when the store fails once', async () => {
+    const kv = new SlowKeyValue();
+    const tablet = new Tablet(kv);
+    kv.failWrites = 1;
+    const { tries } = await tablet.recordWrong('p1', CLOCK);
+    expect(tries.wrong).toBe(1);
+    expect((await new Tablet(kv).tries('p1')).wrong).toBe(1);
+  });
+
+  it('keeps the count in memory when the store keeps failing', async () => {
+    const kv = new SlowKeyValue();
+    const tablet = new Tablet(kv);
+    kv.failWrites = 99;
+    const first = await tablet.recordWrong('p1', CLOCK);
+    expect(first.saved).toBe(false);
+    const second = await tablet.recordWrong('p1', CLOCK);
+    expect(second.tries.wrong).toBe(2);
+  });
+});
+
 describe('the tablet’s storage', () => {
   it('keeps the token and the verifier key sealed, never as plain text', async () => {
     const kv = new MemoryKeyValue();
