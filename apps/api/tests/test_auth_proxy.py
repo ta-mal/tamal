@@ -80,7 +80,7 @@ def test_only_the_password_grant_goes_through(upstream: Upstream) -> None:
     for path in ("/auth/v1/admin/users", "/auth/v1/signup", "/auth/v1/invite"):
         # 404, or 405 when a local build makes the app's GET catch-all match the path
         assert client.post(path, json=CREDS).status_code in (404, 405), path
-    assert client.get(PATH).status_code == 405
+    assert client.get(PATH).status_code in (404, 405)  # 404 when a local build is beside the API
     assert upstream.sent == []
 
 
