@@ -64,7 +64,8 @@ export interface PendingQr {
 /** Whether one of the tablets that just appeared is the one the QR on screen was made for. */
 export function pairedFor(added: readonly Device[], pending: PendingQr | null): boolean {
   if (pending === null) return false;
-  return added.some((t) => t.pairing_code_id === pending.codeId);
+  // An older server sends no ids at all: undefined is never a match.
+  return added.some((t) => t.pairing_code_id != null && t.pairing_code_id === pending.codeId);
 }
 
 /**

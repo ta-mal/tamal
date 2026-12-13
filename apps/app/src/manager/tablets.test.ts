@@ -81,6 +81,11 @@ describe('the list of paired tablets', () => {
     expect(pairedFor([device({ id: '8', name: 'Caja 3' })], { codeId: 'mine' })).toBe(false);
   });
 
+  it('a server that sends no ids closes nothing (undefined is never a match)', () => {
+    const none = { codeId: undefined } as unknown as { codeId: string };
+    expect(pairedFor([device({ id: '8' })], none)).toBe(false);
+  });
+
   it('the note names the QR’s own tablet when several appeared in one look', () => {
     const added = [
       device({ id: '1', name: 'Barra 1', pairing_code_id: 'a' }),
