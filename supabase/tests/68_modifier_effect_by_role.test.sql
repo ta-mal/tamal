@@ -30,7 +30,7 @@ $$;
 create temp table member (app_role text, session text, reads boolean);
 insert into member values
   ('owner', 'account', true), ('manager', 'account', true), ('admin', 'account', true), ('support', 'account', true),
-  ('owner', 'pin', true), ('manager', 'pin', true),
+  ('owner', 'pin', false), ('manager', 'pin', false),  -- #643: costing.read needs an account
   ('cashier', 'account', false), ('waiter', 'account', false), ('kitchen', 'account', false),
   ('cashier', 'pin', false), ('waiter', 'pin', false), ('kitchen', 'pin', false);
 
@@ -46,10 +46,10 @@ from member m;
 
 select is((select string_agg(app_role || '/' || session, ',' order by app_role, session)
            from outcome where not reads and seen <> 0), null,
-          'a cashier, a waiter or a kitchen login reads no modifier effect, by account or by PIN');
+          'a cashier, a waiter or a kitchen login reads no modifier effect, by account or by PIN, nor does anyone by PIN');
 select is((select string_agg(app_role || '/' || session, ',' order by app_role, session)
            from outcome where reads and seen <> seed), null,
-          'owner, manager, admin and support (costing.read) read every effect of their tenant');
+          'owner, manager, admin and support (costing.read) accounts read every effect of their tenant');
 select is(pg_temp.seen('{"role":"authenticated","tenant_id":"03299e41-28bd-5779-bcc6-0e5e76580fad","location_ids":null}'),
           0::bigint, 'a claim without app_role reads no effect (fail-closed)');
 select is(pg_temp.seen('{"role":"authenticated","tenant_id":"aaaaaaaa-0000-7000-8000-000000000009","location_ids":null,"app_role":"owner","session":"account"}'),

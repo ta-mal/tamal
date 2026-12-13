@@ -81,6 +81,7 @@ def test_yesterday_s_food_cost_is_37_5_percent_through_the_rpc(
             json.dumps(
                 {
                     "app_role": "owner",
+                    "session": "account",  # costing.read needs an account (#643)
                     "tenant_id": "03299e41-28bd-5779-bcc6-0e5e76580fad",
                     "location_ids": None,
                 }
