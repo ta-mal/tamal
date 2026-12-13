@@ -41,27 +41,43 @@ pytestmark = pytest.mark.db
 STAFF = "/v1/staff"
 
 
-def shows(form: str, text: str) -> bool:
-    """Is `form` in `text`? Plain digits count only as a whole number: the digits of an id or
-    the fraction of a timestamp are not the PIN (TM-623). The other forms are long enough to
-    stay substring checks."""
-    if not form.isdigit():
+_UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+_TIMESTAMP = r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?"
+
+
+def shows(form: str, text: str, plain: bool = False) -> bool:
+    """Is `form` in `text`? The PIN's own digits (`plain`) are not found inside a longer run of
+    digits, and ids and timestamps are blanked first, so the digits of an id or the fraction of
+    a timestamp are not the PIN (TM-623). A letter or punctuation next to the digits still
+    counts (`123456x`, `\\n123456`, `pin%3D123456`). Every other form stays a substring check."""
+    if not plain:
         return form in text
-    return re.search(rf"(?<![0-9A-Za-z])(?<!\d\.){form}(?![0-9A-Za-z]|\.\d)", text) is not None
+    blanked = re.sub(f"{_UUID}|{_TIMESTAMP}", " ", text)
+    return re.search(rf"(?<!\d){form}(?!\d)", blanked) is not None
 
 
 def test_plain_digits_of_a_pin_are_a_leak_only_as_a_whole_number() -> None:
-    for leak in ('{"pin":"698727"}', "pin 698727.", "pin=698727 ok", "698727", "(698727)"):
-        assert shows("698727", leak), leak
+    for leak in (
+        '{"pin":"698727"}',
+        "pin 698727.",
+        "pin=698727 ok",
+        "698727",
+        "(698727)",
+        "invalid pin 698727x",
+        "line\\n698727",
+        "pin%3D698727",
+    ):
+        assert shows("698727", leak, plain=True), leak
     for chance in (
         '{"id":"01a2698727088864"}',
-        "10:11:12.698727",
-        "x698727",
+        "2026-12-12T10:11:12.698727+00:00",
+        "id 3f698727-0000-4000-8000-00000000abcd",
         "6987271",
-        "1.698727",
+        "1698727",
     ):
-        assert not shows("698727", chance), chance
+        assert not shows("698727", chance, plain=True), chance
     assert shows("abc", "xabcx") and not shows("abc", "xabx")
+    assert shows("698727", "pin 698727", plain=False) and not shows("698727", "x", plain=False)
 
 
 class Team:
@@ -592,7 +608,7 @@ def test_no_form_of_a_pin_is_in_an_answer_an_audit_row_a_key_or_a_log(
             forms |= {stored_key.hex(), pin.b64(stored_key), "\\x" + stored_key.hex()}
         for text in searched:
             for form in forms:
-                assert not shows(form, text), (digits, form)
+                assert not shows(form, text, plain=form == digits), (digits, form)
     assert "staff.write_refused" in caplog.text and bea["id"] in caplog.text
 
 
