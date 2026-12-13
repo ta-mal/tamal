@@ -159,7 +159,6 @@ export function PairTablet({
             disabled={busy}
             onClick={() => void create()}
           >
-            {/* TODO: #624 a new QR should cancel this one (today both stay live). */}
             {busy && <Spinner />}
             {S.manager.newCode}
           </button>

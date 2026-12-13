@@ -422,6 +422,7 @@ def test_a_pin_session_may_not_change_who_can_do_what_or_see_the_money() -> None
         Permission.devices_manage,
         Permission.sales_review,
         Permission.costing_read,
+        Permission.purchasing_read,
     }
     owner = set(pin_session_permissions(Role.owner))
     assert owner == set(Permission) - PIN_SESSION_EXCLUDED_PERMISSIONS - PIN_SESSION_HELD_WRITES
