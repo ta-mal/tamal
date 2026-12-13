@@ -71,11 +71,7 @@ export interface SyncEngine {
   subscribe: (listener: () => void) => () => void;
   /** Starts syncing for this tablet: a timer, the network coming back, the app in front. */
   start: (run: SyncRun) => () => void;
-  /**
-   * Runs a cycle now, or one more after the one running. Resolves when it is done; except
-   * while an earlier run's loop is ending (un-paired, paired again): it then resolves with that
-   * loop, and the new run's cycle starts right after it.
-   */
+  /** Runs a cycle now, or one more after the one running. Resolves when it is done. */
   syncNow: () => Promise<void>;
   /** The tablet left its location: stop, let a cycle in flight end, and empty the database. */
   forget: () => Promise<void>;
@@ -140,9 +136,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   };
 
   async function cycle(): Promise<void> {
-    // The tablet left its last location: nothing is read or written until that is emptied
-    // (every overlapping `forget`, not only the first).
-    while (clearing !== null) await clearing.catch(() => undefined);
+    // The tablet left its last location: nothing is read or written until that is emptied.
+    if (clearing !== null) await clearing.catch(() => undefined);
     const run = current;
     if (run === null) {
       set({ active: false, phase: 'idle', problem: null });
@@ -302,10 +297,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       // The cycle in flight belongs to the old run: it ends without writing more (`stillMine`)
       // and its loop stops there. A new pairing's cycles wait for the database to be empty.
       const before = running;
-      const prior = clearing;
       const work = (async () => {
-        // An earlier `forget` still emptying ends first, so this one is always the last.
-        if (prior !== null) await prior.catch(() => undefined);
         if (before !== null) await before;
         await clearLocal(await options.db());
       })();
