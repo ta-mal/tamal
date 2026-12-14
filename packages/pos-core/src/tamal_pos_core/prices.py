@@ -26,7 +26,9 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
   snapshot gives, the price row's or the tenant's default, dated since #473), when the caller
   passes one; for a line received on another business date, the rate of that date, or its
   order's date's when not lower (#473, proposed, `_rate_ok`).
-A line of an item marked "open price" (market fish, the daily special) never is. A line of an item
+A line of an item marked "open price" (market fish, the daily special) is held only for the
+checks above that are not its price or quantity (#746, proposed: its options and tax rate), or
+when its `price` is under `OPEN_PRICE_FLOOR`. A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
 """
@@ -39,6 +41,12 @@ from uuid import UUID
 from tamal_contracts.money import round_half_up
 from tamal_contracts.pos import Order, OrderLine, SyncFlag
 from tamal_pos_core.context import MenuPrices, PushContext
+
+OPEN_PRICE_FLOOR = 100
+"""#746 (proposed, the recommended default): the least an open-price line's `price` may be, in
+centavos (1 peso; for an item sold by weight, per kilo). Under it the line is held, so a
+waiter cannot ring the fish at 1 centavo. A floor per dish is a follow-up."""
+# TODO: #750 a floor per dish (a menu item field) and a manager PIN under it on the tablet.
 
 MIN_WEIGHT_KG = Decimal("0.001")
 """#470 (proposed, the recommended default): the least a line of an item sold by weight may weigh,
@@ -99,9 +107,16 @@ def _least_weight(item: UUID, days: tuple[dt.date, ...], prices: MenuPrices) -> 
 
 def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) -> bool:
     item = line.menu_item_id
-    if any(line.price != prices.price_on(item, day) for day in days):
+    if item in prices.open_price:
+        # #746 (proposed): open price turns off the price and quantity checks only; a price
+        # under the floor, the tax rate and the options are checked like any other line's.
+        if line.price < OPEN_PRICE_FLOOR:
+            return True
+    elif any(line.price != prices.price_on(item, day) for day in days):
         return True
-    if line.menu_item_id in prices.by_weight:
+    if item in prices.open_price:
+        pass
+    elif line.menu_item_id in prices.by_weight:
         # Any weight from 1 g, and one that charges something: 0.0001 kg is a typo for 1 kg, and
         # 0.000001 kg would be a free plate.
         # #477 (proposed): the item's own minimum, when an owner set one, else the 1 g floor.
@@ -159,8 +174,6 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     )
     days = days_checked(merged, ctx)
     for line in merged.lines:
-        if line.menu_item_id in prices.open_price:
-            continue
         if known is not None and line.menu_item_id not in known:
             continue
         if (line.id not in seen or unchecked) and _off_menu(line, days, prices):

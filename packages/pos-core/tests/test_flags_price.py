@@ -18,6 +18,7 @@ from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
 from tamal_pos_core.context import MenuPrices
+from tamal_pos_core.prices import OPEN_PRICE_FLOOR
 
 TACOS, FISH, UNPRICED = ITEMS[0], ITEMS[1], ITEMS[2]
 EXTRAS, SIDES = UUID(int=600), UUID(int=601)
@@ -90,6 +91,14 @@ def test_an_open_price_item_goes_through_at_any_price_and_quantity() -> None:
     """The fish of the day, priced by the kitchen at 380 pesos today, is not flagged."""
     assert flags(order([line(1, 38000, item=1)])) == []
     assert flags(order([line(1, 38000, "0.75", item=1)])) == []  # by weight
+
+
+def test_an_open_price_line_under_the_floor_is_flagged() -> None:
+    """#746 (proposed): the fish at 1 centavo is held; at the floor (1 peso) it goes through."""
+    assert flags(order([line(1, 1, item=1)])) == [SyncFlag.price_changed]
+    assert flags(order([line(1, 0, item=1)])) == [SyncFlag.price_changed]
+    assert flags(order([line(1, OPEN_PRICE_FLOOR - 1, item=1)])) == [SyncFlag.price_changed]
+    assert flags(order([line(1, OPEN_PRICE_FLOOR, item=1)])) == []
 
 
 def test_an_item_with_no_menu_price_that_day_is_flagged() -> None:
