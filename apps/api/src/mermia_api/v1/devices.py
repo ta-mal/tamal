@@ -216,7 +216,8 @@ def create_pairing_code(
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
     minutes and for one device, which gets the name chosen here. With `way` `typed` (#319) it
     is a short code to type on a register with no camera, kept as a keyed hash, and `qr_text`
-    is null. It ends the caller's earlier unused code for the same location and device name (#624)."""
+    is null. It ends the caller's earlier unused code for the same location and device name
+    (#624)."""
     s.require(P.devices_manage)
     typed = body.way is i.PairingWay.typed
     # Only a typed code needs the server secret: a QR token is a plain hash, and a caller who
