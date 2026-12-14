@@ -1,4 +1,4 @@
--- TM-196: the day-by-day lines of the income statement (migrations/20261214200000_income_statement_api.sql). A tenant of this test's own; rolled back.
+-- TM-196: the day-by-day lines of the income statement (migrations/20261215120000_income_statement_api.sql). A tenant of this test's own; rolled back.
 begin;
 select * from no_plan();
 

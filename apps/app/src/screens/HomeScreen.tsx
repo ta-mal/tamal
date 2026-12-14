@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react';
-import { type ApiClient, isApiError, type PosStaff } from '@tamal/api-client';
-import { isTryLater } from '../api';
+import { useEffect, useMemo, useState } from 'react';
+import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tamal/api-client';
 import type { Paired } from '../device/tablet';
+import { destinationsFor, posOnly } from '../modules/access';
 import { PinAgain, type StaffTokens } from '../pin/pinSession';
+import { connectionStatus } from '../connectivity/connectivity';
+import { useConnectivity } from '../connectivity/store';
+import { ConnectionNote } from '../shell/ConnectionNote';
+import { type EmptyState, emptyStateFor } from '../shell/emptyState';
+import { ModuleView } from '../shell/ModuleView';
+import { Navigation } from '../shell/Navigation';
+import { SyncNote } from '../shell/SyncNote';
+import { useDestination } from '../shell/useDestination';
 import { ROLE_ES, S } from '../strings';
 import { Shell } from '../ui/Shell';
 
@@ -18,32 +26,60 @@ interface Props {
 
 const CHECK_EVERY_MS = 60_000;
 
+/** The text for a person with no place to show; the title always comes with its body. */
+function EmptyNote({ state }: { state: EmptyState }) {
+  if (state === 'none') return null;
+  if (state === 'waiting') return <p className="home-next">{S.shell.waiting}</p>;
+  const failedAsk = state === 'failed';
+  return (
+    <div className="home-next">
+      <h2 className="title">
+        {failedAsk ? S.shell.loadPlacesFailedTitle : S.shell.noModulesTitle}
+      </h2>
+      <p>{failedAsk ? S.shell.loadPlacesFailedBody : S.shell.noModulesBody}</p>
+    </div>
+  );
+}
+
 /**
- * Where a person lands after their PIN, until the sale screens exist. It keeps the PIN session's
- * back-office token alive (asking again when it runs out) and locks with "Escribe tu PIN de
- * nuevo." when the server says the session is over.
+ * Where a person lands after their PIN: the app's frame, with the places this PIN session may
+ * use. What the navigation shows comes from `GET /v1/me` (a PIN session holds less than the
+ * role); until it answers, only the POS, from what the tablet knows. It also keeps the PIN
+ * session's back-office token alive (asking again when it runs out) and locks with "Escribe tu
+ * PIN de nuevo." when the server says the session is over.
  */
 export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError }: Props) {
-  const [online, setOnline] = useState<boolean | null>(null);
+  /** What the server says this PIN session may use; null until it answers. */
+  const [held, setHeld] = useState<readonly Permission[] | null>(null);
+  /** The last ask for the places got an answer that was not the places (403, 500). */
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let stopped = false;
     async function check() {
       try {
+        let me;
         try {
-          await api.call('getMe');
+          me = await api.call('getMe');
         } catch (error) {
           // The token ran out early: ask once more with the same PIN session.
           if (!isApiError(error) || error.code !== 'session_expired') throw error;
           tokens.forget();
-          await api.call('getMe');
+          me = await api.call('getMe');
         }
-        if (!stopped) setOnline(true);
+        if (!stopped) {
+          setHeld(me.permissions);
+          setFailed(false);
+        }
       } catch (error) {
         if (stopped) return;
         if (error instanceof PinAgain) onLock(error.messageEs);
         else if (isApiError(error) && error.code === 'session_expired') onLock(error.messageEs);
-        else if (!onDeviceError(error)) setOnline(isTryLater(error) ? false : null);
+        else if (!onDeviceError(error)) {
+          // No places came back (403, 500, a timeout). With no connection the text is still the
+          // waiting one; once online, this one says the ask failed and is repeated.
+          setFailed(true);
+        }
       }
     }
     void check();
@@ -54,26 +90,45 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
     };
   }, [api, tokens, onLock, onDeviceError]);
 
+  const conn = useConnectivity();
+  const destinations = useMemo(
+    () => destinationsFor(held ?? posOnly(person.permissions)),
+    [held, person.permissions],
+  );
+  const { current, go, moved } = useDestination(destinations);
+
   return (
-    <Shell context={{ strong: paired.location.name, rest: paired.name }}>
-      <section className="home stack" aria-labelledby="home-title">
-        <h1 id="home-title" className="display">
-          {S.home.hello(person.display_name)}
-        </h1>
-        <p className="lead">{S.home.where(ROLE_ES[person.role], paired.location.name)}</p>
-        {online === true && <span className="chip chip-ok">{S.home.online}</span>}
-        {online === false && <span className="chip chip-warn">{S.home.offline}</span>}
-        <p className="home-next">{S.home.next}</p>
+    <Shell
+      context={{ strong: paired.location.name, rest: paired.name }}
+      actions={
         <button
           type="button"
-          className="btn btn-primary btn-pos home-lock"
+          className="btn btn-on-dark"
           onClick={() => {
             onLock(null);
           }}
         >
           {S.home.lock}
         </button>
-      </section>
+      }
+      nav={<Navigation destinations={destinations} current={current} onGo={go} />}
+    >
+      <header className="greeting">
+        <h1 className="display">{S.home.hello(person.display_name)}</h1>
+        <p className="lead">{S.home.where(ROLE_ES[person.role], paired.location.name)}</p>
+        <div className="greeting-notes">
+          <ConnectionNote tablet />
+          <SyncNote />
+        </div>
+      </header>
+      {current === null ? (
+        // Nothing of the POS for this person: the rest needs the server's answer first.
+        <EmptyNote
+          state={emptyStateFor({ answered: held !== null, failed, status: connectionStatus(conn) })}
+        />
+      ) : (
+        <ModuleView destination={current} headingLevel={2} focus={moved} />
+      )}
     </Shell>
   );
 }

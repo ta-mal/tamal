@@ -3,6 +3,8 @@ import type { PinSession, PosStaff } from '@tamal/api-client';
 import { makeApi } from './api';
 import { codeFromLocation } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
+import { forgetLocal, localSync } from './local/store';
+import { syncApiOf } from './local/sync';
 import { refreshStaff, unpairedBy } from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
 import { StaffTokens } from './pin/pinSession';
@@ -35,7 +37,8 @@ const tablet = new Tablet(new IndexedDbKeyValue());
 const START_CODE = codeFromLocation(window.location.pathname, window.location.hash);
 /** A `/p` link with a damaged or cut code: say so instead of the plain welcome. */
 const START_BAD_LINK = window.location.pathname === '/p' && START_CODE === null;
-// TODO: #627 the visited link can stay in the browser's own history list.
+// The visited link can stay in the browser's own history list: accepted, the code lives 5
+// minutes and works once (docs/decisions/pos-auth-pairing.md, 2026-12-13, #627).
 if (window.location.pathname === '/p') window.history.replaceState(null, '', '/');
 
 /** The tablet: paired or not, locked or with someone in. */
@@ -62,6 +65,8 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   );
 
   const unpair = useCallback((reason: UnpairedReason) => {
+    // Nothing of the location stays on a tablet that left it (#142).
+    forgetLocal();
     setDevice(null);
     setPerson(null);
     setStaff(null);
@@ -92,7 +97,11 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         // A QR opened on a tablet that is already paired: say why nothing changes.
         if (code !== null) setNotice(S.lock.alreadyPaired(known.paired.location.name));
         setView({ k: 'device' });
-      } else if (code !== null) {
+        return;
+      }
+      // Not paired: whatever an earlier pairing left (an app killed mid-un-pairing) goes.
+      forgetLocal();
+      if (code !== null) {
         setView({ k: 'pair', code });
       } else {
         setView({
@@ -127,6 +136,22 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       stopped = true;
       window.clearInterval(t);
     };
+  }, [api, paired, unpair]);
+
+  // While paired: keep the local database in step with the server, locked or not (#142).
+  useEffect(() => {
+    if (paired === null) return;
+    const stop = localSync.start({
+      api: syncApiOf(api),
+      locationId: paired.location.id,
+      onUnpaired: (reason) => {
+        void tablet.forget(reason).then(() => {
+          unpair(reason);
+        });
+      },
+    });
+    void localSync.syncNow();
+    return stop;
   }, [api, paired, unpair]);
 
   const lock = useCallback((message: string | null) => {

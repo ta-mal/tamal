@@ -44,7 +44,12 @@ def test_the_openapi_lists_both_routes_with_their_permission(client: TestClient)
     paths = client.get("/openapi.json").json()["paths"]
     listing = paths["/v1/devices"]["get"]
     assert listing["x-permission"] == "devices.manage"
-    assert {p["name"] for p in listing["parameters"]} == {"location_id", "limit", "cursor"}
+    assert {p["name"] for p in listing["parameters"]} == {
+        "location_id",
+        "active",
+        "limit",
+        "cursor",
+    }
     schema = listing["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
     assert schema.endswith("Page_Device_")
     removal = paths["/v1/devices/{id}"]["delete"]

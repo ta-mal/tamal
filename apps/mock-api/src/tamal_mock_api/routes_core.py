@@ -184,10 +184,17 @@ def set_staff_pin(id: UUID, body: i.PinSet) -> Response:
 )
 def list_devices(
     location_id: Annotated[UUID | None, Query()] = None,
+    active: Annotated[
+        bool,
+        Query(description="`true`: leave out un-paired devices (`revoked_at` set) (#653)."),
+    ] = False,
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[i.Device]:
-    return page(DEVICES.devices(), limit, cursor)
+    devices = DEVICES.devices()
+    if active:
+        devices = [d for d in devices if d.revoked_at is None]
+    return page(devices, limit, cursor)
 
 
 @router.post(
@@ -208,7 +215,8 @@ def create_pairing_code(body: i.PairingCodeCreate, auth: UserAuth) -> i.PairingC
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
     minutes and for one device, which gets the name chosen here. Nobody types it. Mock: the
     token `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,
-    until it changes them (#305)."""
+    until it changes them (#305). It ends the earlier unused code for the same location and
+    device name (#624)."""
     if (
         auth is not None
         and auth.credentials in (UNSAVED_SETTINGS_TOKEN, UNSAVED_MANAGER_TOKEN)
@@ -300,6 +308,14 @@ def revoke_device(id: UUID) -> Response:
 
 MENU = "Menu"
 
+
+def _remember_category(body: c.MenuCategoryCreate) -> c.MenuCategory:
+    """A category made in the menu editor is listed and can hold items (TM-158)."""
+    made = c.MenuCategory(id=uuid4(), version=1, **body.model_dump())
+    STATE.new_categories.append(made)
+    return made
+
+
 crud(
     router,
     "/menu/categories",
@@ -309,11 +325,11 @@ crud(
     resource=c.MenuCategory,
     create=c.MenuCategoryCreate,
     update=c.MenuCategoryUpdate,
-    items=lambda: demo.CATEGORIES,
+    items=lambda: [*demo.CATEGORIES, *STATE.new_categories],
     read=P.catalog_read,
     write=P.catalog_write,
     what_es="category",
-    build=lambda b: c.MenuCategory(id=uuid4(), version=1, **b.model_dump()),
+    build=_remember_category,
 )
 
 
@@ -333,6 +349,8 @@ def list_menu_items(
     cursor: CursorParam = None,
 ) -> Page[c.MenuItem]:
     rows = [m for m in STATE.menu_items() if category_id is None or m.category_id == category_id]
+    if not include_inactive:
+        rows = [m for m in rows if m.is_active]
     if q:
         rows = [m for m in rows if q.lower() in m.name.lower()]
     return page(rows, limit, cursor)
@@ -349,7 +367,9 @@ def list_menu_items(
 def create_menu_item(body: c.MenuItemCreate, idempotency_key: IdempotencyKey = None) -> c.MenuItem:
     data = body.model_dump(exclude={"location_id"})
     data["tax_rate"] = data["tax_rate"] or demo.SETTINGS.default_tax_rate
-    return c.MenuItem(id=uuid4(), version=1, **data)
+    item = c.MenuItem(id=uuid4(), version=1, **data)
+    STATE.change_menu_item(item)  # remembered: listed, read, and sent to the devices
+    return item
 
 
 @router.get("/menu/items/{id}", tags=[MENU], summary="Read a menu item", **perm(P.catalog_read))
@@ -379,7 +399,8 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
     **perm(P.catalog_write),
 )
 def archive_menu_item(id: UUID) -> Response:
-    find(STATE.menu_items(), id, "menu item")
+    item = find(STATE.menu_items(), id, "menu item")
+    STATE.change_menu_item(patched(item, c.MenuItemUpdate(is_active=False)))
     return Response(status_code=204)
 
 

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.30.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.33.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -2188,7 +2188,7 @@ export const operations = {
     tag: 'staff-and-devices',
     tags: ['Staff and devices'],
     pathParams: [],
-    queryParams: ['location_id', 'limit', 'cursor'],
+    queryParams: ['location_id', 'active', 'limit', 'cursor'],
     serialization: {
       explode: [],
       arrayFormat: [],

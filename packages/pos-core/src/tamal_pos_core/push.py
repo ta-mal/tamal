@@ -26,6 +26,7 @@ from tamal_pos_core.merge import (
     merge_shift,
 )
 from tamal_pos_core.merge_copies import sources_of
+from tamal_pos_core.merge_voids import MergeSight
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +38,10 @@ class StoredDocuments:
     """
 
     orders: Mapping[UUID, Order] = field(default_factory=dict)
+    refused_orders: frozenset[UUID] = frozenset()
+    """Pushed order ids the caller will refuse whatever the merge says (another location's, a
+    stored document it cannot read, or since #655 one the database refused when the caller
+    first wrote this push): their lines are no merge's copies (#626)."""
     shifts: Mapping[UUID, Shift] = field(default_factory=dict)
     cash_movements: Mapping[UUID, CashMovement] = field(default_factory=dict)
     pin_sessions: Mapping[UUID, PinSession] = field(default_factory=dict)
@@ -160,7 +165,8 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         results.append(merged_shift.result)
         if merged_shift.changed and merged_shift.document is not None:
             shifts[shift.id] = changed_shifts[shift.id] = merged_shift.document
-    merging = _merging(checked.orders, stored.orders, ctx)
+    in_sight = _in_sight(checked.orders, stored, ctx)
+    merging = _merging(checked.orders, stored.orders, ctx, in_sight)
     backed_by: dict[UUID, frozenset[UUID]] = {}
     for order in checked.orders:
         if isinstance(order, PushResult):
@@ -168,7 +174,9 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             continue
         # #481: the orders this push merges into this one, as held before this push
         merged_in = sources_of(order.id, stored.orders.values(), merging)
-        merged_order = merge_order(orders.get(order.id), order, ctx, merged_in=merged_in)
+        merged_order = merge_order(
+            orders.get(order.id), order, ctx, merged_in=merged_in, sight=in_sight
+        )
         results.append(merged_order.result)
         if merged_order.changed and merged_order.document is not None:
             orders[order.id] = changed_orders[order.id] = merged_order.document
@@ -195,8 +203,32 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     )
 
 
+def _in_sight(
+    pushed: list[Order | PushResult], stored: StoredDocuments, ctx: PushContext
+) -> MergeSight:
+    """#626: the orders this push brings, as the server would hold them after it, and what it
+    held for them before: where a table merge's copies are looked for (`merge_voids`). A pushed
+    order the merge rejects (another location, amounts beyond the contract) or the caller
+    refuses (`refused_orders`) is out of sight."""
+    after: dict[UUID, Order] = {}
+    for order in pushed:
+        if isinstance(order, PushResult) or order.id in stored.refused_orders:
+            continue
+        if order.id in after:  # named twice: the second copy merges into the first
+            merged = merge_order(after[order.id], order, ctx)
+        else:
+            merged = merge_order(stored.orders.get(order.id), order, ctx)
+        if merged.document is not None:
+            after[order.id] = merged.document
+    before = {id: stored.orders[id] for id in after if id in stored.orders}
+    return MergeSight(orders=after, held=before)
+
+
 def _merging(
-    pushed: list[Order | PushResult], stored: Mapping[UUID, Order], ctx: PushContext
+    pushed: list[Order | PushResult],
+    stored: Mapping[UUID, Order],
+    ctx: PushContext,
+    sight: MergeSight,
 ) -> dict[UUID, Order]:
     """#481: the orders the server held unmerged that this push sends merged into another, as
     the server will hold them after this push, by id. One the merge rejects (another location,
@@ -215,7 +247,7 @@ def _merging(
     for order in pushed:
         if isinstance(order, PushResult) or order.id not in ids:
             continue
-        merged = merge_order(held[order.id], order, ctx)
+        merged = merge_order(held[order.id], order, ctx, sight=sight)
         if merged.changed and merged.document is not None:
             held[order.id] = changed[order.id] = merged.document
     return changed

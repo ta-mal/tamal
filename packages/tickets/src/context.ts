@@ -1,0 +1,40 @@
+import type { Location, Order } from '@tamal/api-client';
+import { paper } from './strings';
+
+/**
+ * What a ticket needs that is not on the document being printed: whose restaurant this is
+ * and what the ids on the document are called. All of it is in the POS snapshot
+ * (`PosSnapshot`), so a device can print with no network.
+ */
+export interface TicketContext {
+  /** The name people know the restaurant by, printed at the top of a bill (`Me.tenant.name`). */
+  businessName: string;
+  /** The location the document belongs to: its name, its time zone, its receipt header. */
+  location: Pick<Location, 'name' | 'timezone' | 'receipt'>;
+  /** Staff id to first name (`PosStaff.display_name`). An id that is missing prints nothing. */
+  staff: Readonly<Record<string, string>>;
+  /**
+   * Reason code to its words (`PosSettings.void_reasons`, `cash_movement_reasons`). A code
+   * that is missing is printed as it is.
+   */
+  reasons?: Readonly<Record<string, string>>;
+}
+
+/** Where the order goes, as a cook or a customer reads it: "Mesa 4", "Para llevar". */
+export function destinationOf(order: Pick<Order, 'channel' | 'table_label'>): string {
+  const label = order.table_label?.trim();
+  if (order.channel === 'dine_in') {
+    return label === undefined || label === '' ? paper.channel.dine_in : paper.table(label);
+  }
+  const channel = paper.channel[order.channel];
+  return label === undefined || label === '' ? channel : `${channel} · ${label}`;
+}
+
+export function staffName(context: TicketContext, id: string | null | undefined): string | null {
+  if (id === null || id === undefined) return null;
+  return context.staff[id] ?? null;
+}
+
+export function reasonLabel(context: TicketContext, code: string): string {
+  return context.reasons?.[code] ?? code;
+}

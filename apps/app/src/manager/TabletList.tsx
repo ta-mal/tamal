@@ -2,14 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ApiClient, type Device, isApiError, type LocationRef } from '@tamal/api-client';
 import { S } from '../strings';
 import { Spinner } from '../ui/Shell';
-import { activeTablets, newlyPaired, pairedOn, seenText } from './tablets';
+import {
+  ACTIVE_TABLETS,
+  activeTablets,
+  newlyPaired,
+  notedTablet,
+  pairedFor,
+  pairedOn,
+  type PendingQr,
+  seenText,
+  withoutTablet,
+} from './tablets';
 
 interface Props {
   api: ApiClient;
   locations: LocationRef[];
   /** A pairing QR is on screen: look again every few seconds to show the tablet that pairs. */
   watching: boolean;
-  // (The QR's own tablet is matched by name in ManagerApp, which closes the spent QR.)
+  /** The tablet the QR on screen is for: the note names it first when several pair at once. */
+  pending: PendingQr | null;
+  // (ManagerApp closes the spent QR when its tablet, matched by the QR's id, is in the list.)
   /** The manager's sign-in ended (`401`). */
   onExpired: () => void;
   /** Each fresh list, with the tablets that paired since the last look. */
@@ -18,15 +30,28 @@ interface Props {
 
 const WATCH_MS = 5000;
 
+const samePending = (a: PendingQr, b: PendingQr) => a.codeId === b.codeId;
+
 type Note = { text: string; tone: 'ok' | 'error' } | null;
 
 /**
  * The location's paired tablets (`GET /v1/devices`) and un-pairing one (`DELETE
  * /v1/devices/{id}`, contract 5.8), after the manager confirms in the row itself.
  */
-export function TabletList({ api, locations, watching, onExpired, onList }: Props) {
+export function TabletList({ api, locations, watching, pending, onExpired, onList }: Props) {
   const onListRef = useRef(onList);
   onListRef.current = onList;
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  /**
+   * The QR last on screen, and whether its own tablet's note is up. The look that follows the QR
+   * closing still needs both: it must not let another tablet's news replace that note.
+   */
+  const qrRef = useRef<{ qr: PendingQr; noted: boolean } | null>(null);
+  const shown = qrRef.current;
+  if (pending !== null && (shown === null || !samePending(shown.qr, pending))) {
+    qrRef.current = { qr: pending, noted: false };
+  }
   const [tablets, setTablets] = useState<Device[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -76,23 +101,42 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
   );
 
   const load = useCallback(
-    async (alive: () => boolean) => {
+    async (alive: () => boolean, announce = true) => {
       latest.current += 1;
       const mine = latest.current;
       const current = () => alive() && mine === latest.current;
       try {
-        const now = activeTablets(await api.listAll('listDevices'));
+        const now = activeTablets(await api.listAll('listDevices', ACTIVE_TABLETS));
         if (!current()) return;
-        const added = newlyPaired(last.current, now);
-        last.current = now;
+        const qr = qrRef.current;
+        // No QR on screen: this look is the one that follows its closing.
+        const closing = pendingRef.current === null;
+        const qrNow = qr?.qr ?? null;
+        const ownIn = (list: readonly Device[]) =>
+          qrNow === null ? [] : list.filter((t) => pairedFor([t], qrNow));
+        // The reload after un-pairing says "quedó desvinculada" and must not close the QR
+        // without a word: the QR's tablet is left out of this look (and of the last look), so
+        // the next poll announces it and closes the QR.
+        const held = !announce && !closing ? ownIn(now) : [];
+        const seen = held.length > 0 ? now.filter((t) => !held.includes(t)) : now;
+        const added = newlyPaired(last.current, seen);
+        last.current = seen;
         setTablets(now);
         setFailed(null);
-        const first = added[0];
-        onListRef.current?.(now, added);
-        if (first !== undefined) {
+        // Nothing new, yet the QR's own tablet is listed (a first look that failed, or paired
+        // again between two looks): ManagerApp closes the QR, so it is the news here (#678).
+        const news = added.length > 0 ? added : pendingRef.current === null ? [] : ownIn(seen);
+        onListRef.current?.(seen, added);
+        if (news.length > 0) setFresh((was) => new Set([...was, ...news.map((d) => d.id)]));
+        // The QR's own tablet already has its note: another tablet's news does not replace it
+        // (its row is marked "Nueva" anyway), nor does the reload after un-pairing.
+        const keep = closing && qr?.noted === true && ownIn(news).length === 0;
+        const first = keep ? undefined : notedTablet(news, qrNow);
+        if (first !== undefined && announce) {
           setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
-          setFresh((was) => new Set([...was, ...added.map((d) => d.id)]));
+          if (qr !== null && pairedFor([first], qr.qr)) qr.noted = true;
         }
+        if (closing) qrRef.current = null;
       } catch (error) {
         if (!current()) return;
         const text = problem(error, S.tablets.loadError);
@@ -125,23 +169,35 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
   async function unpair(tablet: Device) {
     setRemoving(tablet.id);
     setNote(null);
+    let gone = false;
     try {
       await api.call('revokeDevice', { path: { id: tablet.id } });
-      setNote({ text: S.tablets.unpaired(tablet.name), tone: 'ok' });
+      gone = true;
+      if (mounted.current) setNote({ text: S.tablets.unpaired(tablet.name), tone: 'ok' });
     } catch (error) {
-      // Gone already (another manager, another tab): the list below shows the truth.
-      if (!(isApiError(error) && error.status === 404)) {
+      // Signed out meanwhile: a late answer (a `401` too) is nobody's now.
+      if (!mounted.current) return;
+      if (isApiError(error) && error.status === 404) {
+        // Gone already (another manager, another tab): the list below shows the truth.
+        gone = true;
+      } else {
         const text = problem(error, S.pairing.offline);
         if (text !== null) setNote({ text, tone: 'error' });
       }
-    } finally {
-      // Reload first: focus then goes to the row if it is still there, or to the heading.
-      await load(() => mounted.current);
-      if (mounted.current) {
-        setRemoving(null);
-        closeConfirm(tablet.id);
-      }
     }
+    if (!mounted.current) return;
+    if (gone) {
+      // Drop the row now, not when the reload lands (it may be slow or fail), and let no list
+      // asked before this point put it back. Focus is decided here, from what is on screen: the
+      // row is gone, so it goes to the heading; the reload below never moves it.
+      latest.current += 1;
+      // Also from the last look: pairing it again (same device id) must show as new.
+      last.current = last.current?.filter((t) => t.id !== tablet.id) ?? null;
+      setTablets((was) => (was === null ? was : withoutTablet(was, tablet.id)));
+    }
+    setRemoving(null);
+    closeConfirm(tablet.id);
+    void load(() => mounted.current, false);
   }
 
   return (
@@ -166,7 +222,7 @@ export function TabletList({ api, locations, watching, onExpired, onList }: Prop
             className="btn btn-outline"
             onClick={() => {
               setFailed(null);
-              void load(() => true);
+              void load(() => mounted.current);
             }}
           >
             {S.tablets.retry}

@@ -33,7 +33,7 @@ export function unpairedBy(error: unknown): UnpairedReason | null {
   if (!isApiError(error) || error.status !== 401) return null;
   if (error.code === 'device_revoked') return 'revoked';
   // Only the contract's own answer: a 401 page from a proxy in between must not wipe the token.
-  return error.code === 'unauthenticated' && error.operation === 'getPosSnapshot'
-    ? 'unknown'
-    : null;
+  // Only on calls that carry the device token alone: the snapshot and the pull (#142).
+  const deviceOnly = error.operation === 'getPosSnapshot' || error.operation === 'pullPosChanges';
+  return error.code === 'unauthenticated' && deviceOnly ? 'unknown' : null;
 }

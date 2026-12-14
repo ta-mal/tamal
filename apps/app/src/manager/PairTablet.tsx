@@ -66,12 +66,11 @@ export function PairTablet({
     if (code !== null) qrTitle.current?.focus();
   }, [code]);
 
-  // The form is hidden while a QR is up, so the typed name is the one the QR was made with.
-  const pendingName = code !== null && left > 0 ? name.trim() : null;
-  const pendingPlace = code?.location_id ?? locationId;
+  // The QR on screen, by its id: the tablet it pairs carries it (#653).
+  const pendingCodeId = code !== null && left > 0 ? code.id : null;
   useEffect(() => {
-    onShowing?.(pendingName === null ? null : { name: pendingName, locationId: pendingPlace });
-  }, [pendingName, pendingPlace, onShowing]);
+    onShowing?.(pendingCodeId === null ? null : { codeId: pendingCodeId });
+  }, [pendingCodeId, onShowing]);
   // Leaving the screen leaves no QR behind for the list to watch.
   useEffect(
     () => () => {
@@ -160,7 +159,6 @@ export function PairTablet({
             disabled={busy}
             onClick={() => void create()}
           >
-            {/* TODO: #624 a new QR should cancel this one (today both stay live). */}
             {busy && <Spinner />}
             {S.manager.newCode}
           </button>

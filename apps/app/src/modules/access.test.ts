@@ -1,0 +1,197 @@
+import { PERMISSIONS, type Role, ROLE_PERMISSIONS, ROLES } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { S } from '../strings';
+import { destinationsFor, posOnly, visibleModules, visibleSections } from './access';
+import { moduleById, MODULES } from './registry';
+
+/**
+ * What each role of the contract sees. The left side is the product decision, written out;
+ * the right side is worked out from the contract's own role table (`ROLE_PERMISSIONS`), so a
+ * change to the contract or to the registry that moves a module shows up here.
+ */
+const EVERYTHING = [
+  'pos.floor',
+  'pos.cash',
+  'reports',
+  'inventory',
+  'purchasing',
+  'costing',
+  'finance',
+  'alerts',
+  'catalog',
+  'staff',
+  'devices',
+  'settings',
+];
+
+const NAVIGATION: Record<Role, string[]> = {
+  owner: EVERYTHING,
+  admin: EVERYTHING,
+  // Runs the floor and the storeroom, but does not see profit or change settings.
+  manager: EVERYTHING.filter((key) => key !== 'finance' && key !== 'settings'),
+  cashier: ['pos.floor', 'pos.cash'],
+  waiter: ['pos.floor'],
+  kitchen: ['inventory'],
+  // Tamal staff helping a restaurant: reads, never sells and never changes.
+  support: ['reports', 'inventory', 'purchasing', 'costing', 'alerts'],
+};
+
+const keys = (held: readonly (typeof PERMISSIONS)[number][]) =>
+  destinationsFor(held).map((destination) => destination.key);
+
+describe('what each role sees', () => {
+  it.each(ROLES)('%s sees exactly its navigation', (role) => {
+    expect(keys(ROLE_PERMISSIONS[role])).toEqual(NAVIGATION[role]);
+  });
+
+  it('covers every role of the contract', () => {
+    expect(Object.keys(NAVIGATION).sort()).toEqual([...ROLES].sort());
+  });
+
+  it('the demo waiter sees only the POS; the demo owner sees POS, ERP and admin', () => {
+    const groups = (role: Role) => [
+      ...new Set(visibleModules(ROLE_PERMISSIONS[role]).map((module) => module.group)),
+    ];
+    expect(groups('waiter')).toEqual(['pos']);
+    expect(groups('owner')).toEqual(['pos', 'erp', 'admin']);
+  });
+
+  it('someone with no permissions sees nothing', () => {
+    expect(destinationsFor([])).toEqual([]);
+  });
+
+  it('holding one permission of a section is enough', () => {
+    // The cash section opens for the shift or for cash movements.
+    expect(keys(['pos.cash_movement'])).toEqual(['pos.cash']);
+    expect(keys(['pos.shift'])).toEqual(['pos.cash']);
+  });
+
+  it('reading the menu, which everyone who sells can, does not open the menu editor', () => {
+    expect(keys(['catalog.read'])).toEqual([]);
+    expect(keys(['catalog.write'])).toEqual(['catalog']);
+  });
+
+  it('a cashier records waste from the POS: waste alone does not open the inventory', () => {
+    expect(keys(['inventory.waste'])).toEqual([]);
+  });
+
+  it('inside a module, a person only gets the sections their permissions open', () => {
+    const inventory = moduleById('inventory');
+    const sections = (role: Role) =>
+      visibleSections(inventory, ROLE_PERMISSIONS[role]).map((section) => section.id);
+    expect(sections('kitchen')).toEqual(['stock', 'ingredients', 'counts', 'waste', 'production']);
+    // Support reads the storeroom but does not count it.
+    expect(sections('support')).toEqual(['stock', 'ingredients', 'waste', 'production']);
+  });
+
+  it('a POS entry carries its one section; a module entry carries the sections it opens', () => {
+    const [floor, cash, reports] = destinationsFor(ROLE_PERMISSIONS.owner);
+    expect(floor?.sections.map((s) => s.id)).toEqual(['floor']);
+    expect(cash?.sections.map((s) => s.id)).toEqual(['cash']);
+    expect(reports?.sections.map((s) => s.id)).toEqual(['sales', 'orders', 'shifts']);
+  });
+});
+
+describe('a tablet before the server answers', () => {
+  it('keeps only what opens the POS, which works without the server', () => {
+    expect(posOnly(ROLE_PERMISSIONS.manager).every((p) => p.startsWith('pos.'))).toBe(true);
+    expect(keys(posOnly(ROLE_PERMISSIONS.manager))).toEqual(['pos.floor', 'pos.cash']);
+    expect(keys(posOnly(ROLE_PERMISSIONS.waiter))).toEqual(['pos.floor']);
+  });
+
+  it('shows nothing of the back office, so a PIN never shows more than the server allows', () => {
+    expect(keys(posOnly(ROLE_PERMISSIONS.kitchen))).toEqual([]);
+    expect(keys(posOnly(ROLE_PERMISSIONS.owner))).not.toContain('costing');
+    expect(keys(posOnly(ROLE_PERMISSIONS.owner))).not.toContain('devices');
+  });
+});
+
+describe('a PIN session, once the server answers', () => {
+  // Copied from `tamal_contracts.permissions` (PIN_SESSION_EXCLUDED_PERMISSIONS and
+  // PIN_SESSION_HELD_WRITES): the TypeScript client does not export them. If the contract adds
+  // one, this copy is behind, never ahead: the server still answers with the shorter list.
+  const NOT_ON_A_PIN: readonly string[] = [
+    'staff.manage',
+    'devices.manage',
+    'settings.manage',
+    'finance.read',
+    'finance.write',
+    'sales.review',
+    'costing.read',
+    'purchasing.read',
+    'catalog.write',
+    'inventory.write',
+    'inventory.waste',
+    'purchasing.write',
+  ];
+  const pin = (role: Role) => ROLE_PERMISSIONS[role].filter((p) => !NOT_ON_A_PIN.includes(p));
+
+  it('never shows the admin areas, the finances, the costs or the purchases', () => {
+    for (const role of ROLES) {
+      const groups = new Set(destinationsFor(pin(role)).map((d) => d.group));
+      expect(groups.has('admin'), role).toBe(false);
+      expect(keys(pin(role)), role).not.toContain('finance');
+      expect(keys(pin(role)), role).not.toContain('costing');
+      expect(keys(pin(role)), role).not.toContain('purchasing'); // #648
+    }
+  });
+
+  it('gives the manager the POS and the business areas a PIN may read', () => {
+    expect(keys(pin('manager'))).toEqual([
+      'pos.floor',
+      'pos.cash',
+      'reports',
+      'inventory',
+      'alerts',
+    ]);
+  });
+});
+
+describe('the registry', () => {
+  it('has no two modules with the same id', () => {
+    const ids = MODULES.map((module) => module.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('has at least one section per module, and no two with the same id', () => {
+    for (const module of MODULES) {
+      const ids = module.sections.map((section) => section.id);
+      expect(module.sections.length, module.id).toBeGreaterThan(0);
+      expect(new Set(ids).size, module.id).toBe(ids.length);
+    }
+  });
+
+  it('asks only for permissions the contract has, and at least one per section', () => {
+    for (const module of MODULES) {
+      for (const section of module.sections) {
+        expect(section.anyOf.length, `${module.id}.${section.id}`).toBeGreaterThan(0);
+        for (const permission of section.anyOf) expect(PERMISSIONS).toContain(permission);
+      }
+    }
+  });
+
+  it('has a name and a description, in Spanish, for every module and every section', () => {
+    for (const module of MODULES) {
+      const text = S.modules[module.id];
+      expect(text.label, module.id).not.toBe('');
+      expect(text.description, module.id).not.toBe('');
+      for (const section of module.sections) {
+        const sectionText = text.sections[section.id];
+        expect(sectionText?.label, `${module.id}.${section.id}`).toBeTruthy();
+        expect(sectionText?.description, `${module.id}.${section.id}`).toBeTruthy();
+      }
+      // And no text left behind for a section that no longer exists.
+      expect(Object.keys(text.sections).sort()).toEqual(module.sections.map((s) => s.id).sort());
+    }
+  });
+
+  it('shows the POS first, so a person who sells starts in the POS', () => {
+    expect(MODULES[0]?.id).toBe('pos');
+  });
+
+  it('loads each family of modules from its own file: pos, erp, admin', () => {
+    const groups = new Set(MODULES.map((module) => module.group));
+    expect([...groups]).toEqual(['pos', 'erp', 'admin']);
+    for (const module of MODULES) expect(typeof module.load, module.id).toBe('function');
+  });
+});

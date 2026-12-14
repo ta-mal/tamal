@@ -32,6 +32,7 @@ from tamal_contracts.permissions import (
     Role,
     pin_session_permissions,
 )
+from tamal_contracts.sync import PosSnapshot
 
 pytestmark = pytest.mark.db
 
@@ -95,6 +96,21 @@ def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: 
         if paths[path]["get"].get("x-permission") in EXCLUDED:  # needs an account: never read
             assert error(answer) == (403, "forbidden"), (path, answer.status_code, answer.text)
     assert pins.api.get("/v1/settings", headers=auth(token)).status_code == 200
+
+
+def test_the_tablet_lists_its_people_with_what_a_pin_session_holds(pins: Pins) -> None:
+    """#648 (proposed): the people in a tablet's snapshot are in by PIN, so an offline tablet
+    holds what a PIN session of their role holds: no `costing.read` or `purchasing.read` for the
+    manager, and every POS permission."""
+    answer = pins.api.get(
+        "/v1/pos/snapshot", params={"location_id": str(pins.rig.here)}, headers=auth(pins.token)
+    )
+    assert answer.status_code == 200, answer.text
+    snap = PosSnapshot.model_validate(answer.json())
+    manager = next(s for s in snap.staff if s.id == pins.manager)
+    assert manager.permissions == pin_session_permissions(Role.manager)
+    assert not {Permission.costing_read, Permission.purchasing_read} & set(manager.permissions)
+    assert {p for p in Permission if p.value.startswith("pos.")} <= set(manager.permissions)
 
 
 def test_a_pin_session_reads_no_dish_cost_or_margin(pins: Pins) -> None:

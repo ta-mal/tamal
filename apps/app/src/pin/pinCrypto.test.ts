@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PinVerifier } from '@tamal/api-client';
 import { fromBase64 } from '../lib/bytes';
+import { newPinSession } from './pinSession';
 import {
+  assertCheckable,
   checkPin,
   proveSession,
   sessionMessage,
@@ -62,6 +64,70 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
     const c = first;
     const key = fromBase64(c.verifier_key_b64);
     expect(await checkPin(digits(`${c.pin}0`), c.verifier, key)).toBeNull();
+  });
+
+  it('zeroes the derived key when a step after it fails', async () => {
+    const c = first;
+    const derived: ArrayBuffer[] = [];
+    const real = crypto.subtle.deriveBits.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, 'deriveBits').mockImplementation(async (...args) => {
+      const bits = await real(...args);
+      derived.push(bits);
+      return bits;
+    });
+    vi.spyOn(crypto.subtle, 'sign').mockRejectedValue(new Error('no crypto'));
+    try {
+      await expect(
+        checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64)),
+      ).rejects.toThrow('no crypto');
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(derived).toHaveLength(1);
+    const [bits] = derived;
+    if (bits === undefined) throw new Error('No key was derived.');
+    expect(new Uint8Array(bits).every((b) => b === 0)).toBe(true);
+  });
+
+  it('zeroes the messages that held a copy of the derived key', async () => {
+    const c = first;
+    const messages: Uint8Array[] = [];
+    const real = crypto.subtle.sign.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, 'sign').mockImplementation(async (alg, key, data) => {
+      messages.push(data as Uint8Array);
+      return real(alg, key, data);
+    });
+    try {
+      const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+      expect(keys).not.toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(messages).toHaveLength(2);
+    expect(messages.every((m) => m.every((b) => b === 0))).toBe(true);
+  });
+
+  it('zeroes the proof key when the session proof fails', async () => {
+    const c = first;
+    const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+    if (keys === null) throw new Error('The right PIN was refused.');
+    vi.spyOn(crypto.subtle, 'sign').mockRejectedValue(new Error('no crypto'));
+    try {
+      await expect(newPinSession(keys, 'p1', 'd1', 1_000)).rejects.toThrow('no crypto');
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('says up front that a verifier cannot be checked', () => {
+    const otherScheme = { ...first.verifier, algo: 'scrypt' } as unknown as PinVerifier;
+    expect(() => {
+      assertCheckable(otherScheme);
+    }).toThrow(UnsupportedVerifierError);
+    expect(() => {
+      assertCheckable(first.verifier);
+    }).not.toThrow();
   });
 
   it('refuses a verifier it cannot check instead of freezing on it', async () => {

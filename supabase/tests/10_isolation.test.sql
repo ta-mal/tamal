@@ -2,8 +2,8 @@
 -- (spec 7.2, 10.4). Fixtures are inserted with foreign keys switched off (replica mode) so one
 -- generic generator can fill all 65 tables; the integrity of the keys is proven in 40_integrity.
 -- TM-121: a table whose comment names a permission (perm=...) is also checked per app_role.
--- TM-265: and per kind of session: a PIN session never holds the seven permissions that need an
--- account (#643: costing.read is the seventh).
+-- TM-265: and per kind of session: a PIN session never holds the eight permissions that need an
+-- account (#643: costing.read is the seventh; #648: purchasing.read the eighth).
 -- TM-265 (security review): main's tables name a permission too, so a cashier, a waiter or a
 -- kitchen login reads no costs, sales, purchases, pending changes or audit log; an LP table follows its parent.
 begin;
@@ -23,6 +23,10 @@ where c.relnamespace = 'public'::regnamespace and c.relkind = 'r';
 -- the permission a reader needs: the table's own, or for import_issue (class LP) its batch's,
 -- because its policy reads import_batch through that table's policy
 update cls set eff_perm = coalesce(perm, case when cls = 'LP' then (select p.perm from cls p where p.tbl = 'import_batch') end);
+-- TM-659: the generated alert is a margin breach, which carries money: it asks for costing.read
+-- besides alerts.read (every holder of alerts.read by account holds costing.read). A low-stock
+-- alert needs alerts.read alone (99_pin_session_count_alert_costs).
+update cls set eff_perm = 'costing.read' where tbl = 'alert';
 
 -- columns whose check constraint refuses the type-based dummy (replica mode keeps the checks on)
 create temp table pins (tbl text primary key, pins jsonb not null);
@@ -180,7 +184,7 @@ insert into app_role values (null, null),
   ('OWNER', 'account'), ('service_role', 'account');
 -- the permissions a PIN session never holds, among the ones the policies name (written out, not read from the function)
 create temp table needs_account (perm text primary key);
-insert into needs_account values ('devices.manage'), ('finance.read'), ('costing.read');
+insert into needs_account values ('devices.manage'), ('finance.read'), ('costing.read'), ('purchasing.read');
 -- who holds the permissions the policies name, written out here on purpose (not read from app.role_permissions)
 create temp table perm_role (perm text, app_role text, primary key (perm, app_role));
 insert into perm_role values
@@ -191,8 +195,7 @@ insert into perm_role values
   ('inventory.read', 'owner'), ('inventory.read', 'admin'), ('inventory.read', 'manager'), ('inventory.read', 'kitchen'),
   ('inventory.read', 'support'),
   ('devices.manage', 'owner'), ('devices.manage', 'admin'), ('devices.manage', 'manager'),
-  -- TM-122: a count's expected quantities, and the finance tables
-  ('inventory.write', 'owner'), ('inventory.write', 'admin'), ('inventory.write', 'manager'),
+  -- TM-122: the finance tables (a count's expected quantities ask for costing.read since TM-659)
   ('finance.read', 'owner'), ('finance.read', 'admin');
 
 create temp table scenario (name text, app_role text, session text, claims text not null);
@@ -245,7 +248,7 @@ select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls wher
           'purchase_doc=purchasing.read,'
           'purchase_line=purchasing.read,recipe=costing.read,recipe_line=costing.read,recurring_expense=finance.read,'
           'sale_line=reports.read,sale_ticket=reports.read,source=reports.read,stock_count=inventory.read,'
-          'stock_count_expected=inventory.write,stock_count_line=inventory.read,stock_level=inventory.read,'
+          'stock_count_expected=costing.read,stock_count_line=inventory.read,stock_level=inventory.read,'
           'stock_movement=costing.read,storage_area=inventory.read,supplier=purchasing.read,'
           'unit_conversion=inventory.read,waste_entry=inventory.read,waste_entry_cost=costing.read',
           'the tables that check a permission: the POS orders, shifts, cash and devices, main''s sales, costs, purchases, alerts, imports, pending changes and audit log, and the ERP''s stock, counts, waste, production and finance; '
@@ -256,29 +259,29 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
           'prep_station,staff,staff_location,tenant',
           'the readable tables without a permission of their own: the tenant, its locations, the menu, the floor and staff (the POS reads them), expense categories (a cash out picks one), and import_issue, which follows its batch; '
           'a modifier''s ingredient effects are costing data (TM-555)');
--- Pairs of app_role and session that hold a permission: 9 for reports, purchasing and alerts
--- (4 roles by account, 3 by PIN, 2 with a session that does not say), 4 for costing (by account
--- only, #643), 10 for inventory.read (kitchen as well), 3 for devices.manage (by account only).
+-- Pairs of app_role and session that hold a permission: 9 for reports (4 roles by
+-- account, 3 by PIN, 2 with a session that does not say), 4 for costing (by account only, #643)
+-- and purchasing (#648), 10 for inventory.read (kitchen as well), 3 for devices.manage (by
+-- account only).
 -- Readable claim shapes: 3 for a class L or LP table (A all, A centro, B all), 6 for class T
 -- (every shape with a valid tenant), 2 for F.
---   L/LP reports, alerts: 15 + 1 + 1 tables, 9 pairs, 3 shapes               = 459
---   L costing: 5 tables, 4 pairs, 3 shapes                                   =  60
---     (TM-562: stock_movement, waste_entry_cost and production_batch_cost are L costing tables)
+--   L/LP reports: 15 + 1 tables, 9 pairs, 3 shapes                           = 432
+--   L costing: 7 tables, 4 pairs, 3 shapes                                   =  84
+--     (TM-562: stock_movement, waste_entry_cost and production_batch_cost are L costing tables;
+--     TM-659: so are stock_count_expected and, for its margin breach, alert)
 --   L devices.manage: 1 table, 3 pairs, 3 shapes                             =   9
---   T purchasing: 4 tables, 9 pairs, 6 shapes                                = 216
+--   T purchasing: 4 tables, 4 pairs, 6 shapes                                =  96
 --   T costing: 4 tables, 4 pairs, 6 shapes                                   =  96
 --     (TM-555: modifier_option_effect is the fourth costing table)
 --   T inventory.read: 2 tables, 10 pairs, 6 shapes                           = 120
 --   F reports.read: 2 tables, 9 pairs, 2 shapes                              =  36
--- TM-122: 7 pairs hold inventory.write (owner, admin, manager by account; owner, manager by PIN;
--- 2 with a session that does not say), 2 hold finance.read (owner, admin, by account only):
+-- TM-122: 2 pairs hold finance.read (owner, admin, by account only):
 --   L inventory.read: 7 tables, 10 pairs, 3 shapes                           = 210
 --     (TM-562: stock_movement left for costing.read)
---   L inventory.write: 1 table, 7 pairs, 3 shapes                            =  21
 --   L finance.read: 3 tables, 2 pairs, 3 shapes                              =  18
-select is((select count(*) from result where perm is not null and expected <> '0'), 1245::bigint,
+select is((select count(*) from result where perm is not null and expected <> '0'), 1101::bigint,
           'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), 1245::bigint,
+select is((select count(*) from result where perm is not null and actual <> '0'), 1101::bigint,
           'and in no other combination of claims, role and session');
 select is((select count(*) from result r join cls c on c.tbl = r.tbl
            where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')

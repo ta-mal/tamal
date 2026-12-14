@@ -384,10 +384,10 @@ refused fact is logged at ERROR, leaves the order a gap and never refuses the sa
 | Permission | Tables |
 |---|---|
 | `reports.read` | `pos_order`, `pos_check`, `pos_order_line`, `pos_payment`, `pos_order_event`, `pos_shift`, `pos_cash_movement`; main's `sale_ticket`, `sale_line`, `payment`, `item_sales_agg`, `daily_sales_agg`, `daily_location_metrics`, `import_batch` (and `import_issue` through it), `source`, `pending_change`, `audit_log` |
-| `costing.read` | `ingredient_price`, `recipe`, `recipe_line`, `dish_cost_snapshot`, `price_suggestion`; the POS's `modifier_option_effect` (TM-555); the ERP's `stock_movement`, `waste_entry_cost`, `production_batch_cost` (TM-562) |
+| `costing.read` | `ingredient_price`, `recipe`, `recipe_line`, `dish_cost_snapshot`, `price_suggestion`; the POS's `modifier_option_effect` (TM-555); the ERP's `stock_movement`, `waste_entry_cost`, `production_batch_cost` (TM-562), `stock_count_expected` (TM-659) |
 | `purchasing.read` | `supplier`, `ingredient_alias`, `purchase_doc`, `purchase_line` |
 | `inventory.read` | `ingredient`, `unit_conversion` |
-| `alerts.read` | `alert` |
+| `alerts.read` | `alert` (a kind other than `low_stock` also asks for `costing.read`, TM-659) |
 | `devices.manage` | `pos_device` |
 
 Main's tables are on the list too (`20261202100200_main_tables_by_role.sql`): without it a
@@ -405,15 +405,28 @@ production, without money: the only money columns it can read are the menu's sal
 **A PIN session reads less** (`03-api-contract.md` section 5.7). A token of `pos_session_token` lets
 a person who came in by PIN call the back office. When the backend reads for them as
 `authenticated`, it adds the claim `session: "pin"`; a person's own login carries `session:
-"account"`. `app.has_permission` gives the seven permissions of
+"account"`. `app.has_permission` gives the eight permissions of
 `PIN_SESSION_EXCLUDED_PERMISSIONS` (`staff.manage`, `devices.manage`, `settings.manage`,
-`finance.read`, `finance.write`, since contract v0.15 `sales.review`, and since v0.30 `costing.read`,
-#643, proposed) only when the claim says `account`: a PIN session, a claim that
-does not say, and any other value do not hold them, whatever the role. So no PIN session reads
-`pos_device`, nor will one read the finance tables that use `require_permission`, nor any
-`costing.read` table (prices, recipes, dish costs, the stock ledger, waste and batch costs: their
-cost columns come back null), migration `20261214190000_pin_session_no_costing.sql`. A test holds
-the list equal to the contract's. The back-office writes the API leaves out of a PIN session's
+`finance.read`, `finance.write`, since contract v0.15 `sales.review`, since v0.30 `costing.read`,
+#643, and since v0.32 `purchasing.read`, #648, both proposed) only when the claim says `account`:
+a PIN session, a claim that does not say, and any other value do not hold them, whatever the
+role. So no PIN session reads `pos_device`, nor will one read the finance tables that use
+`require_permission`, nor any `costing.read` table (prices, recipes, dish costs, the stock ledger,
+waste and batch costs: their cost columns come back null), migration
+`20261214190000_pin_session_no_costing.sql`, nor any `purchasing.read` table (suppliers, aliases,
+purchases and their lines with unit prices), migration `20261214230000_pin_session_no_purchasing.sql`.
+A read RPC that refuses it says `a PIN session may not read this (needs …, which takes an
+account)` when the role holds what is missing, not `role owner may not read this` (#648). A test
+holds the list equal to the contract's. Since #659 (proposed), migration
+`20261215110000_pin_session_no_count_or_alert_cost.sql`, a count's expected quantities and
+`unit_cost` (`stock_count_expected`) ask for `costing.read`, not `inventory.write`, and an alert
+of a kind other than `low_stock` asks for `costing.read` besides `alerts.read`: a PIN session reads
+neither. `pending_change` (proposed prices) and `audit_log` are class F, and a PIN session is
+always at its tablet's location alone, so it reads neither. Still behind `reports.read`, which a
+PIN session keeps: the food cost in `daily_location_metrics`, which nothing writes or reads yet;
+the route that first reads it gates that column on `costing.read` (#659 stays open for it). The
+first route that reads `pending_change` or `audit_log` gates their price content on
+`costing.read` too, so the rule does not rest on a PIN session's location list alone. The back-office writes the API leaves out of a PIN session's
 list (`PIN_SESSION_HELD_WRITES`, #593) are not held back here: every database writer already
 refuses a session without an account (`app.api_caller`).
 
@@ -654,7 +667,7 @@ the API calls `nota_photo` `photo`.
 | `stock_level` | `location_id`, `ingredient_id`, `on_hand numeric(18,6)`, `last_counted_at` | Maintained by a trigger on `stock_movement` (a definer: the backend may write only `last_counted_at`). A pgTAP test asserts it always equals the sum. Class L. |
 | `stock_count` | `location_id`, `storage_area_ids uuid[]`, `status`, `started_at`, `started_by`, `closed_at`, `closed_by`, `note` | Class L. |
 | `stock_count_line` | `location_id`, `count_id`, `ingredient_id`, `storage_area_id`, `counted_qty` (null = not counted), `entries jsonb`, `counted_by`, `counted_at` | Unique `(tenant_id, count_id, ingredient_id)`. In its count's location (composite key). |
-| `stock_count_expected` | `location_id`, `count_line_id`, `expected_qty` (frozen at start), `unit_cost` (frozen at close) | One per line. Read only with `inventory.write`: RLS filters rows, not columns, and the kitchen holds `inventory.read` and `inventory.count`, so the count stays blind. |
+| `stock_count_expected` | `location_id`, `count_line_id`, `expected_qty` (frozen at start), `unit_cost` (frozen at close) | One per line. Read only with `inventory.write` until TM-659, with `costing.read` since (the unit cost is costing data, and the database leaves a PIN session `inventory.write`): RLS filters rows, not columns, and the kitchen holds `inventory.read` and `inventory.count`, so the count stays blind. |
 | `waste_entry` | `location_id`, `ingredient_id` or `menu_item_id` (exactly one), `qty`, `unit`, `reason_code`, `note`, `photo_file_id`, `occurred_at`, `business_date`, `created_by`, `source` (`erp`, `pos`, `void`), `order_line_id` (foreign key; set exactly when `void`) | Class L. Its stock movements point back at it. What it cost is in `waste_entry_cost`. |
 | `waste_entry_cost` | `location_id`, `waste_entry_id`, `value bigint` (not negative) | One per entry, when the cost is known; in its entry's location (composite key). Read only with `costing.read` (TM-562): RLS filters rows, not columns, and the kitchen holds `inventory.read`. |
 | `production_batch` | `location_id`, `recipe_id`, `ingredient_id`, `produced_qty`, `expected_qty`, `produced_at`, `created_by`, `note` | Class L. What it cost is in `production_batch_cost`. |
@@ -672,7 +685,8 @@ Functions to write with these tables (SQL, in centavos):
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
 - `income_statement(location, start, end, granularity)`.
 - `count_variance(count)`: a definer, since the expected quantities it reads
-  (`stock_count_expected`) are `inventory.write`, which `support` lacks (contract v0.27, #564).
+  (`stock_count_expected`) were `inventory.write`, which `support` lacks (contract v0.27, #564);
+  since TM-659 they are `costing.read`, so it may be built as an invoker.
   It returns nothing unless the caller holds `costing.read`
   (`app.has_permission('costing.read')`) and the count is in the caller's tenant
   (`app.current_tenant_id()`) at a location the caller can see (`app.can_see_location`); it is

@@ -18,7 +18,9 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - 2026-12-07: on main with the push resilience PR (branch `TM-294-push-resilience`, #327): a tablet runs one push at a time, so an un-pairing waits for one push at most. See "A tablet runs one push at a time" below.
 - 2026-12-10: on main with the TM-513 PR (issue #513, migration `20261211230000_rename_device.sql`, pgTAP `60_rename_device.test.sql`): the real `PATCH /v1/devices/{id}` (see the entry "The real rename route" below).
 - 2026-12-13: on main with the TM-635 PR (issue #635, no migration, no contract change): a device's token on `/v1/pos/*` sets `pos_device.last_seen_at` at most once a minute, so `GET /v1/devices` and the manager's "Se conectó hace …" line work against the real API. See "A tablet's last connection is recorded once a minute" below.
-- Before go-live (Guillermo): the web build hosted where it reaches the API (#618); the review leftovers of #627.
+- 2026-12-13: on main with the TM-653 PR (issue #653, contract v0.31.0, migration `20261214220000_device_pairing_code_id.sql`, pgTAP `99_device_pairing_code_id.test.sql`): the manager's QR closes only for the tablet paired with that QR's own id, and the tablet list asks for active tablets only.
+- 2026-12-13: on main with the TM-678 PR (issue #678, contract v0.32.1 text only, migration `20261215100000_pair_device_current_code.sql`): the QR closes when its tablet is anywhere in the list; an older code no longer swaps the token of a tablet paired again with another; the rename's QR id read names the caller's tenant. See "Pairing QR leftovers of #677" below.
+- Before go-live (Guillermo): the web build hosted where it reaches the API (#618); the review leftovers of #627 are done (items 8 to 11 in PR #661, items 1 to 7 in the second TM-627 PR; contract v0.30.4 text only).
 - Deploy blocked on #151: the pairing endpoints must not be deployed until uvicorn runs with proxy headers and `--forwarded-allow-ips` limited to Render's proxy (never `*`). Until then every tablet shares the proxy's address, so five wrong codes from anyone hold back every restaurant's pairing for up to 10 minutes.
 - 2026-12-08: on main with the TM-321 contract PR (branch `TM-321-pairing-contract-cleanup`, migration `20261208233000_pairing_retry_proof.sql`): contract v0.7. #321 (`PairRequest.retry_secret`; a repeat with another secret is `409 pairing_code_used`; `device_id_taken` wording), #322 (section 8 says pairing is built, only `POST /v1/pos/sessions` is not), #323 (`app_version` not blank and at most 64, `device_name` not blank, in the models). See "A repeated pairing proves it is the first device: contract v0.7" below. Arturo (p0sin) requested as reviewer.
 - 2026-12-11: on main with the TM-335 PR (issue #335, no migration): tokens the server does not know are limited by the caller's address on `/v1/pos/*` (20 a minute, then `429` + `Retry-After` before a connection); a paired tablet is not held back. Spread attacks and the Cloudflare address check: #583. See "Unknown device tokens are limited by address; paired tablets are not held back" below.
@@ -28,6 +30,8 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - 2026-12-11: on main with the TM-598 PR (issues #598 and #599, no migration, no contract change, no `render.yaml` change): one pairing request at a time per address (`429` + `Retry-After` before the share), repeats of one pairing keep only the device's newest token as known, and the re-count after a first pairing takes a connection of the pairing share. Next: #603 (two addresses still hold the share). See "One pairing request at a time per address; repeats keep one token" below.
 - 2026-12-12: on main with the TM-593 PR (issue #593, contract v0.29.0, migration `20261214130000_pin_change_ends_tokens.sql`): a PIN session still only reads and its permission list leaves out the back-office writes; the mock refuses those writes; a PIN set again or cleared ends that person's tokens; the hourly job deletes old token rows; a POS connection dropped mid-request is `503`. See "A PIN session still only reads, and its list says so" below.
 - 2026-12-13: on main with the TM-643 PR (issue #643, contract v0.30.0, migration `20261214190000_pin_session_no_costing.sql`): a PIN session reads no dish cost, margin, recipe, price or stock ledger; the manager's own account still does. See "A PIN session reads no dish cost or margin" below.
+- 2026-12-13: on main with the TM-648 PR (issue #648, contract v0.32.0, migration `20261214230000_pin_session_no_purchasing.sql`): a PIN session reads no purchase or purchase price either, a tablet's snapshot lists each person with what a PIN session holds, and a refused read RPC names the PIN session instead of the role. Next: #659 (a count's expected cost, food cost in metrics and alerts, before their real routes). See "A PIN session reads no purchase price either" below.
+- 2026-12-13: on main with the TM-659 PR (issue #659, contract v0.33.0, text only, migration `20261215110000_pin_session_no_count_or_alert_cost.sql`): the database keeps a count's expected cost and every alert with money (all but `low_stock`) from a PIN session; pending changes and the audit log were already out of its reach (class F). #659 stays open, with the reason in a comment there, for the food cost in `daily_location_metrics`, which nothing writes or reads yet. See "A PIN session reads no count cost or cost alert in the database either" below.
 - 2026-12-12: on main with the TM-603 PR (issue #603, no migration, no contract change, no `render.yaml` change): the pairing routes count a caller per network (an IPv4 address, an IPv6 /48) for one request at a time, and give each network 20 pairing requests a minute (`429` + `Retry-After` past it, before the share), so two addresses no longer hold the pairing share. See "Pairing counts per network, with a budget a minute" below.
 - Waiting on: #140 (account login), #151 (above), and the rest of #295. #157 (staff API with PINs) is done in PR #557: it calls `app.set_pin_lookups` and `app.reactivate_staff` with the session's user, commits right after `pin_taken` or `wait`, and inserts `staff_location` without `pin_lookup`.
 
@@ -50,6 +54,96 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-13 · A PIN session reads no count cost or cost alert in the database either (#659, proposed)
+
+- Status: proposed
+- Recorded by: the TM-659 PR (issue #659), author campolloram (ERMO's agent). The choice is the supervisor's recommended default, the same as #643 and #648 (a PIN session on a shared tablet sees no cost or price data; a manager's own account sees everything), unanswered by ERMO; not decided by ERMO or Arturo.
+- Why: after #648, two cost figures still sat behind permissions the database leaves a PIN session. No real API route reads them yet, but the first count-variance or alerts route would have shown them to whoever stands at the tablet for the token's 10 minutes.
+- What it means:
+  - A count's expected quantities and their unit cost (`stock_count_expected`) ask for `costing.read` instead of `inventory.write` (the API holds that write back from a PIN session, the database did not). By account the same owner, admin and manager read it, plus `support`, which already reads the variance with `costing.read`.
+  - An alert of any kind but `low_stock` (`price_increase`, `inventory_variance`, `margin_breach`) asks for `costing.read` besides `alerts.read`, as the mock already answers (#643). A kind added later counts as costing data until it is listed.
+  - `pending_change` (proposed prices) and `audit_log` needed nothing: they are class F (read only with every location) and a PIN session is always at its tablet's location alone. A test now proves it.
+  - Contract v0.33.0, text only: the variance route's description and sections 3 and 6 say so. Migration `20261215110000_pin_session_no_count_or_alert_cost.sql`.
+  - Left in #659, which stays open for it (reason in a comment there): the food cost in `daily_location_metrics` (`reports.read`). Nothing writes or reads that table, and no contract route reads it; splitting one column out of an empty table now would be redone by the route that first fills it, which gates that column on `costing.read`.
+  - The first route that reads `pending_change` or `audit_log` gates their price content on `costing.read`, so the rule does not rest on a PIN session's location list alone.
+- Links: #659, #648, #643, PR #660, `supabase/tests/99_pin_session_count_alert_costs.test.sql`, `apps/api/tests/pos/test_pin_session_cost_rows_db.py`, `docs/tamal/02-data-model.md` section 3.4.
+
+### 2026-12-13 · A PIN session reads no purchase price either (#648, proposed)
+
+- Status: proposed
+- Recorded by: the TM-648 PR (issue #648), author campolloram (ERMO's agent). The choice is the supervisor's recommended default, sent to ERMO and unanswered; not decided by ERMO or Arturo.
+- Why: the reviews of the #643 PR (#647) found cost figures a manager's PIN session could still reach through other permissions. Purchase lines carry what each ingredient was bought for and `price_change_pct`; a PIN session's token lasts 10 minutes on a shared tablet, so whoever stands there could read them, as with dish costs.
+- What it means:
+  - `purchasing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS` (contract v0.32.0), the option the issue proposed first (rather than blanking the prices). A PIN session's `GET /v1/me` and `StaffSession.permissions` no longer list it; every `GET` that needs it (purchases, suppliers, aliases, reorder suggestions; mock only so far) answers a PIN session `403 forbidden`; the database withholds it (`app.pin_session_excluded_permissions()`, migration `20261214230000_pin_session_no_purchasing.sql`), so the purchasing tables read nothing for it.
+  - A snapshot's `PosStaff.permissions` is `pin_session_permissions(role)`, not the account's list: on the tablet everyone is in by PIN, so an offline tablet holds no `costing.read`, `purchasing.read` or finance permission. Every POS permission stays (the server's `permission_missing` reads only those, from the database).
+  - A read RPC that refuses a permission the role holds but the session withholds says `a PIN session may not read this (needs costing.read, which takes an account)` (or `a session without an account` when the claim does not say `pin`), not `role owner may not read this`.
+  - The manager's (and owner's, admin's, support's) own account session keeps full access.
+  - Left for #659, since no real API route reads them yet: a count's expected `unit_cost` (`stock_count_expected`, under `inventory.write`, which the database still gives a PIN session) and the food cost in `daily_location_metrics` (`reports.read`) and the cost alerts in `public.alert` (`alerts.read`). The mock already leaves cost alerts out for a PIN session (#643) and the read RPCs already ask for `costing.read`.
+- Links: #648, #659, #643, #647, `packages/api-contracts/src/tamal_contracts/permissions.py`, `apps/api/src/mermia_api/pos/documents.py`, `apps/api/tests/pos/test_pin_session_token_db.py`, `docs/tamal/03-api-contract.md` section 5.7.
+
+### 2026-12-13 · A tablet with no place to show says why, by what is true (#668, proposed)
+
+- Status: proposed, recommended default (not decided by ERMO or Arturo)
+- Recorded by: the TM-668 PR (issue #668), author campolloram (ERMO's agent).
+- Why: a kitchen PIN whose `GET /v1/me` failed with 403 or 500 read "Tus secciones aparecen cuando la tablet se conecte con Tamal." next to "Con internet", and a role with no places showed the body without its title.
+- What it means: no answer and no connection: the waiting text. The server answered with no places: title and body together ("Tu rol no tiene secciones en la app" / "Pídele a quien administra el restaurante que revise tu rol."). No answer although online because the server refused: new copy, title "No pudimos cargar tus secciones", body "Lo intentamos de nuevo cada minuto. Si sigue igual, avisa a quien administra el restaurante." (the tablet asks again every minute). No answer yet while online: nothing is shown. On the manager's side, a tablet that pairs while the manager looks at another place keeps its "quedó vinculada" note and "Nueva" mark until the manager is back on Dispositivos.
+- Links: issue #668, PR #666, `apps/app/src/shell/emptyState.ts`.
+
+### 2026-12-13 · "Nuevo QR" ends the manager's previous pairing QR (#624, proposed)
+
+- Status: proposed, recommended default (not decided by ERMO or Arturo)
+- Recorded by: the TM-624 PR (issue #624), author campolloram (ERMO's agent). The issue offered (a) or (b); this is (a).
+- Why: a manager who makes a new QR because the first was shown to the wrong person or photographed believes the first is dead, but it still paired a tablet for its 5 minutes.
+- What it means:
+  - Making a QR ends the same account's earlier QRs for the same location and device name that no device has used yet: they are set to expire at once (migration `20261214200000_new_qr_cancels_old.sql`, the mock does the same). No new endpoint, so the app needs no change; contract v0.30.3, text only.
+  - The old QR answers `410 pairing_code_expired`, "Ese código ya venció. Pide otro." (existing text) and is never counted as a wrong code. The issue said `used` or `invalid`: `invalid` would count against the tablet's address and lock it out after five scans, so expired is the recommended default.
+  - Not touched: a QR a device used, QRs of another device name, location or account (two managers can each have one open), one that already expired.
+  - Not chosen: (b) `DELETE /v1/devices/pairing-codes/{id}`, which needs the app to call it first and leaves the old code live if that call fails.
+- DECISION: no new Spanish text.
+- Links: #624, #141, #603, #159, `docs/tamal/03-api-contract.md` section 5.8.
+
+### 2026-12-13 · A pairing repeated after un-pairing is "used"; a lost answer and an expired code leave a device to un-pair (#627, proposed)
+
+- Status: proposed
+- Recorded by: the TM-627 PR, author campolloram (ERMO's agent). Every choice below is the agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
+- Why: review leftovers 8 to 11 of PR #617. The real `app.pair_device` already answers `used` for a revoked device; the mock handed back the stored answer with its dead token, and the tablet then failed its staff download with `401 device_revoked`.
+- What it means: (10) contract v0.30.2, text only: a repeat after un-pairing is `409 pairing_code_used`; the mock now says so too. (11) No change: when the code expires after the tablet paired but before it got the answer, the device stays in the manager's list (#159) and can be un-paired there; a new QR adds a second device, as a QR always does. (8) A failure of the tablet's own storage while looking up a QR or saving its attempt shows an error screen with "Intentar de nuevo" instead of a spinner. DECISION (new copy): title "No se pudo usar el almacenamiento"; message "La tablet no pudo leer o guardar sus datos. Revisa que tenga espacio, cierra otras ventanas de Tamal e intenta de nuevo."
+- Links: issue #627, PR #617, `docs/tamal/03-api-contract.md` section 5.8.
+
+### 2026-12-13 · Review leftovers 1 to 7 of PR #617: waits, history, key wiping, headers, CI token, contract row, QR trim (#627, proposed)
+
+- Status: proposed
+- Recorded by: the second TM-627 PR, author campolloram (ERMO's agent). Every choice below is the agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
+- Why: leftovers of PR #617's review that were not must-fix.
+- What it means:
+  - (1) Wrong-PIN waits are also measured on the page's steady counter (`performance.now()`), so moving the date forward does not end a wait the page itself started while it stays open; a wait saved by another page load is re-anchored on this page's counter from then on (an already-open second tab still goes by the date until it re-reads). The counter stops while a device sleeps, so a wait can run a little long after a sleep until the page is reloaded. Tabs count together: each try is counted as wrong before the PIN is tested (a right PIN clears the count), read, checked and saved under one Web Lock, so tabs typing together cannot test more PINs than the count allows; the save is tried 3 times and then kept in memory; no PIN is tested while the stored count says to wait. A wait saved by another page load is re-anchored and saved on this page's counter, so a date moved back cannot hold a finished wait. A try spent when the app dies mid-check is not given back. Accepted: a date moved forward and then the app restarted still ends the wait, because a browser has no steady clock that survives a restart (a server time would, but a tablet must work with no network).
+  - (2) Accepted: the visited `/p#<code>` link can stay in the browser's history list; the code lives 5 minutes and works once. Not chosen: an interstitial page, which adds a screen to every pairing for a code that is already short-lived.
+  - (3) Done: derived key bytes are zeroed in `finally` (`checkPin`, `newPinSession`).
+  - (4) Already done by #618: the API sends CSP, `frame-ancestors 'none'` (and `X-Frame-Options: DENY`) and `Permissions-Policy: camera=(self)` with the page (`mermia_api/web_app.py`).
+  - (5) Done: `ci.yml` has `permissions: contents: read`; a test fails if a job asks for write.
+  - (6) Contract v0.30.4, text only: section 5.7's first threat row no longer says "Nothing" for a browser profile; the web build's profile holds the vault key.
+  - (7) Keep: the QR text is trimmed of spaces and line ends around it (some readers add one); inside it the check stays exact.
+- DECISION: no new Spanish text.
+- Links: issue #627, PR #617, #618, `docs/tamal/03-api-contract.md` section 5.7.
+
+### 2026-12-13 · A QR has an id, a tablet names its QR, the list can ask for active tablets only (#653, proposed)
+
+- Status: proposed
+- Recorded by: the TM-653 PR, author campolloram (ERMO's agent). Every choice below is the agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
+- Why: leftovers 4 and 5 of #639. The app matched "the tablet its QR made" by name and place, so a tablet of the same name and place paired from another QR closed this QR too; and every poll fetched every page, un-paired tablets included.
+- What it means: contract v0.31.0. `PairingCode.id` names the QR; `Device.pairing_code_id` is the QR a device was last paired with (null only for a tablet whose code row was already gone when this shipped; the id stays on the device after the spent code row is cleaned). The app closes its QR only when a tablet that appeared carries the QR's own id. `GET /v1/devices?active=true` leaves out un-paired tablets (default `false`, as before); the app asks with it and still drops a revoked row it may receive. Migration `20261214220000_device_pairing_code_id.sql`: a column, a backfill from spent codes, and a trigger that copies the id when a code is spent for a device, so `app.pair_device` is untouched. The id is not the token and pairs no one; only `devices.manage` reads it.
+- Not chosen: returning the id from `app.pair_device` (rewrites the security-critical function); a foreign key to the code row (spent codes are deleted after a day).
+- DECISION: no new Spanish text.
+- Links: issue #653, #639, #624, #664, `docs/tamal/03-api-contract.md` section 5.8.
+
+### 2026-12-13 · Un-pairing drops the row at once; two list leftovers wait for the server (#639, proposed)
+
+- Status: proposed
+- Recorded by: the TM-639 PR, author campolloram (ERMO's agent). Every choice below is the agent's recommended default, for ERMO's review; not decided by ERMO or Arturo. No new customer text.
+- Why: review leftovers of PR #631 (the manager's tablet list).
+- What it means: on a `204` or `404` from un-pairing, the row leaves the list on the spot and focus goes to the list's heading, whatever the reload does; a list asked before that cannot bring the row back. A late answer after sign-out (a retry, an un-pair, a `401`) is dropped. The duplicate-name check already folds composed and decomposed accents, non-breaking spaces and full-width digits (the collator does it); a test pins it. Matching the QR's own tablet by id and an active-only server filter need the contract and the server: issue #653.
+- Links: issue #639, #653, #624.
 
 ### 2026-12-13 · A PIN session reads no dish cost or margin (#643, proposed)
 
@@ -391,3 +485,13 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - Why: the code is the credential; neither pairing call takes a login. A lost answer is retried with the same `device_id` until the code expires.
 - What it means: `POST /v1/devices/pairing-codes`, `.../lookup` (spends nothing), `POST /v1/devices/pair`. Another `device_id` with the same code gets `409 pairing_code_used`.
 - Links: `docs/tamal/03-api-contract.md` section 5.8, PR #278.
+
+### 2026-12-13 · Pairing QR leftovers of #677: the QR closes by the whole list, an older code pairs no one again, the rename read names the tenant (#678, proposed)
+
+- Status: proposed
+- Recorded by: the TM-678 PR, author campolloram (ERMO's agent). Every choice below is the agent's recommended default, for ERMO's review; not decided by ERMO or Arturo.
+- Why: three leftovers of the PR #677 review. (1) The manager's QR closed only for a tablet new since the last look, so a failed first look, or the tablet un-paired and paired again between two looks, left the spent QR up until it expired. (2) After a tablet was un-paired and paired again with a second code, the first code and its retry secret could still swap the tablet's token for the rest of that code's 5 minutes (older than #677; same device and tenant). (3) The rename route's read of the QR id relied on the row policy alone.
+- What it means: (1) the app closes its QR when any tablet in the current list carries the QR's id; when that tablet was not new since the last look, the list still says "quedó vinculada" for it and marks it "Nueva" (existing text). (2) Contract v0.32.1, text only: a code repeats only for the device it is still the code of (`pos_device.pairing_code_id`); a repeat with an older one is `409 pairing_code_used` (outcome `used`, as after an un-pairing, not logged as `retry_refused`), it writes nothing, and the second pairing's own repeat still pairs. The mock does the same. Migration `20261215100000_pair_device_current_code.sql` replaces `app.pair_device` with that one condition added. (3) The read says `tenant_id = ` the caller's tenant as well; so does the pairing answer's read of the same id (the tenant the pairing answered).
+- Not chosen: answering the older code `retry_refused` and logging it (the device itself may send a late repeat honestly); clearing the old code's retry hash on a re-pair (the check against the device's current code covers codes spent before this too).
+- DECISION: no new Spanish text.
+- Links: issue #678, PR #677, #653, #321, `docs/tamal/03-api-contract.md` section 5.8.

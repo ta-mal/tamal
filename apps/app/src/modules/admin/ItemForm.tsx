@@ -1,0 +1,333 @@
+import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
+import { type ApiClient, isApiError, type MenuCategory, type MenuItem } from '@tamal/api-client';
+import { S } from '../../strings';
+import { Spinner } from '../../ui/Shell';
+import {
+  centsToPesos,
+  createBody,
+  duplicateBody,
+  type ItemErrors,
+  type ItemForm as Form,
+  MAX_NAME,
+  mergeFresh,
+  updateBody,
+  validateItem,
+} from './menuForm';
+
+const NEW_CATEGORY = '__new__';
+
+interface Props {
+  api: ApiClient;
+  /** The dish being edited; none for a new one. */
+  item: MenuItem | null;
+  categories: readonly MenuCategory[];
+  /** Saved, duplicated or archived: the list reloads and says so. `open` is the dish to edit next. */
+  onDone: (notice: string, open?: MenuItem) => void;
+  onCancel: () => void;
+  /** A category was made inside this form: the list of categories grows. */
+  onCategory: (made: MenuCategory) => void;
+}
+
+function words(error: unknown, fallback: string): string {
+  return isApiError(error) && !error.unreachable ? error.messageEs : fallback;
+}
+
+function start(item: MenuItem | null): Form {
+  return item === null
+    ? { name: '', categoryId: '', price: '' }
+    : { name: item.name, categoryId: item.category_id, price: centsToPesos(item.price) };
+}
+
+/**
+ * Create or edit one dish. Only a name, a category and a price are asked for (#158): the
+ * rest of the contract's fields keep their defaults, or what the dish already has.
+ */
+export function ItemForm({ api, item, categories, onDone, onCancel, onCategory }: Props) {
+  const id = useId();
+  const [form, setForm] = useState<Form>(() => start(item));
+  const [newCategory, setNewCategory] = useState('');
+  const [errors, setErrors] = useState<ItemErrors & { newCategory?: true }>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const name = useRef<HTMLInputElement>(null);
+  const creatingCategory = form.categoryId === NEW_CATEGORY;
+  // The item the form last read: a conflict reloads it and keeps working from the new version.
+  const [current, setCurrent] = useState(item);
+
+  useEffect(() => {
+    name.current?.focus();
+  }, []);
+
+  // One key per attempt at a create, kept while it is retried with the same data, so an answer
+  // lost on the way cannot make two dishes; any edit of the form makes a new attempt.
+  const keys = useRef<{ item?: string; category?: string; copy?: string }>({});
+  const keyOf = (kind: 'item' | 'category' | 'copy'): string =>
+    (keys.current[kind] ??= crypto.randomUUID());
+
+  function set(change: Partial<Form>) {
+    keys.current = {};
+    setForm((f) => ({ ...f, ...change }));
+    setErrors({});
+    setProblem(null);
+  }
+
+  async function save(e: SyntheticEvent) {
+    e.preventDefault();
+    const found: ItemErrors & { newCategory?: true } = validateItem(
+      creatingCategory ? { ...form, categoryId: 'x' } : form,
+    );
+    if (creatingCategory && newCategory.trim() === '') found.newCategory = true;
+    if (Object.keys(found).length > 0) {
+      setErrors(found);
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    try {
+      let categoryId = form.categoryId;
+      if (creatingCategory) {
+        const made = await api.call('createMenuCategory', {
+          body: { name: newCategory.trim() },
+          idempotencyKey: keyOf('category'),
+        });
+        onCategory(made);
+        categoryId = made.id;
+        setForm((f) => ({ ...f, categoryId: made.id }));
+        setNewCategory('');
+      }
+      const ready = { ...form, categoryId };
+      if (current === null) {
+        const made = await api.call('createMenuItem', {
+          body: createBody(ready),
+          idempotencyKey: keyOf('item'),
+        });
+        onDone(S.menu.created(made.name));
+        return;
+      }
+      const body = updateBody(current, ready);
+      if (body === null) {
+        setProblem(S.menu.nothingChanged);
+        return;
+      }
+      const saved = await api.call('updateMenuItem', { path: { id: current.id }, body });
+      onDone(S.menu.saved(saved.name));
+    } catch (error) {
+      setProblem(words(error, S.menu.saveError));
+      if (current !== null && isApiError(error) && error.code === 'version_conflict') {
+        try {
+          const fresh = await api.call('getMenuItem', { path: { id: current.id } });
+          setCurrent(fresh);
+          setForm((typed) => mergeFresh(current, fresh, typed));
+          setProblem(S.menu.changedMeanwhile);
+        } catch {
+          // The first message stands.
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function duplicate() {
+    if (current === null) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const copy = await api.call('createMenuItem', {
+        body: duplicateBody(current),
+        idempotencyKey: keyOf('copy'),
+      });
+      onDone(S.menu.duplicated(copy.name), copy);
+    } catch (error) {
+      setProblem(words(error, S.menu.saveError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archive() {
+    if (current === null) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api.call('archiveMenuItem', { path: { id: current.id } });
+      onDone(S.menu.archived(current.name));
+    } catch (error) {
+      setConfirming(false);
+      setProblem(words(error, S.menu.saveError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const title = current === null ? S.menu.createTitle : S.menu.editTitle;
+  return (
+    <form
+      className="card stack menu-form"
+      aria-labelledby={`${id}-title`}
+      onSubmit={(e) => {
+        void save(e);
+      }}
+      noValidate
+    >
+      <h3 id={`${id}-title`} className="pane-title">
+        {title}
+      </h3>
+      <div className="field">
+        <label htmlFor={`${id}-name`}>{S.menu.name}</label>
+        <input
+          id={`${id}-name`}
+          ref={name}
+          value={form.name}
+          maxLength={MAX_NAME}
+          autoComplete="off"
+          aria-invalid={errors.name === true}
+          aria-describedby={errors.name === true ? `${id}-name-error` : undefined}
+          onChange={(e) => {
+            set({ name: e.target.value });
+          }}
+        />
+        {errors.name === true && (
+          <span id={`${id}-name-error`} className="field-error">
+            {S.menu.nameError}
+          </span>
+        )}
+      </div>
+      <div className="menu-form-row">
+        <div className="field">
+          <label htmlFor={`${id}-category`}>{S.menu.category}</label>
+          <select
+            id={`${id}-category`}
+            value={form.categoryId}
+            aria-invalid={errors.category === true}
+            aria-describedby={errors.category === true ? `${id}-category-error` : undefined}
+            onChange={(e) => {
+              set({ categoryId: e.target.value });
+            }}
+          >
+            <option value="">{S.menu.pickCategory}</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+            <option value={NEW_CATEGORY}>＋ {S.menu.newCategory}</option>
+          </select>
+          {errors.category === true && (
+            <span id={`${id}-category-error`} className="field-error">
+              {S.menu.categoryError}
+            </span>
+          )}
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-price`}>{S.menu.price}</label>
+          <div className="money-input">
+            <span aria-hidden="true">$</span>
+            <input
+              id={`${id}-price`}
+              inputMode="decimal"
+              autoComplete="off"
+              value={form.price}
+              aria-invalid={errors.price === true}
+              aria-describedby={`${id}-price-hint`}
+              onChange={(e) => {
+                set({ price: e.target.value });
+              }}
+            />
+          </div>
+          <span id={`${id}-price-hint`} className={errors.price === true ? 'field-error' : 'hint'}>
+            {errors.price === true ? S.menu.priceError : S.menu.priceHint}
+          </span>
+        </div>
+      </div>
+      {creatingCategory && (
+        <div className="field">
+          <label htmlFor={`${id}-newcat`}>{S.menu.newCategoryName}</label>
+          <input
+            id={`${id}-newcat`}
+            value={newCategory}
+            maxLength={MAX_NAME}
+            autoComplete="off"
+            aria-invalid={errors.newCategory === true}
+            onChange={(e) => {
+              keys.current = {};
+              setNewCategory(e.target.value);
+              setErrors({});
+            }}
+          />
+          {errors.newCategory === true && <span className="field-error">{S.menu.nameError}</span>}
+        </div>
+      )}
+      {problem !== null && (
+        <p className="notice notice-error" role="alert">
+          {problem}
+        </p>
+      )}
+      {confirming && current !== null ? (
+        <div className="tablet-confirm" role="alertdialog" aria-labelledby={`${id}-ask`}>
+          <strong id={`${id}-ask`} className="tablet-confirm-title">
+            {S.menu.archiveTitle(current.name)}
+          </strong>
+          <p className="tablet-confirm-body">{S.menu.archiveBody}</p>
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-destructive btn-pos"
+              disabled={busy}
+              onClick={() => {
+                void archive();
+              }}
+            >
+              {busy && <Spinner />}
+              {S.menu.archiveYes}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-pos"
+              onClick={() => {
+                setConfirming(false);
+              }}
+            >
+              {S.menu.cancel}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="row menu-form-actions">
+          <button type="submit" className="btn btn-primary btn-pos" disabled={busy}>
+            {busy && <Spinner />}
+            {current === null ? S.menu.create : S.menu.save}
+          </button>
+          <button type="button" className="btn btn-outline btn-pos" onClick={onCancel}>
+            {S.menu.cancel}
+          </button>
+          {current !== null && (
+            <>
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                disabled={busy}
+                onClick={() => {
+                  void duplicate();
+                }}
+              >
+                {S.menu.duplicate}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-pos menu-archive"
+                disabled={busy}
+                onClick={() => {
+                  setConfirming(true);
+                }}
+              >
+                {S.menu.archive}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}

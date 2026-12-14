@@ -11,6 +11,81 @@ const ANSWER = {
   verifier_key_b64: 'a2V5',
 } as PairResponse;
 
+/** A store whose reads and writes take a moment, so two callers can interleave. */
+class SlowKeyValue extends MemoryKeyValue {
+  failWrites = 0;
+  override async get(key: string): Promise<unknown> {
+    await new Promise((r) => setTimeout(r, 5));
+    return super.get(key);
+  }
+  override async set(key: string, value: unknown): Promise<void> {
+    await new Promise((r) => setTimeout(r, 5));
+    if (this.failWrites > 0) {
+      this.failWrites -= 1;
+      throw new Error('storage busy');
+    }
+    return super.set(key, value);
+  }
+}
+
+const CLOCK = { wall: 1_000_000, mono: 5_000, origin: 1 };
+
+describe('counting wrong PINs on the tablet', () => {
+  it('counts wrong PINs typed at the same moment in two tabs together', async () => {
+    const kv = new SlowKeyValue();
+    const a = new Tablet(kv);
+    const b = new Tablet(kv);
+    await Promise.all([a.startTry('p1', CLOCK), b.startTry('p1', CLOCK)]);
+    expect((await a.tries('p1')).wrong).toBe(2);
+  });
+
+  it('lets only five PINs be tested when eight tabs type at the same moment', async () => {
+    const kv = new SlowKeyValue();
+    const tabs = Array.from({ length: 8 }, () => new Tablet(kv));
+    const answers = await Promise.all(tabs.map((t) => t.startTry('p1', CLOCK)));
+    expect(answers.filter((a) => !a.blocked)).toHaveLength(5);
+  });
+
+  it('starts the count again after a right PIN', async () => {
+    const tablet = new Tablet(new SlowKeyValue());
+    for (let i = 0; i < 3; i += 1) await tablet.startTry('p1', CLOCK);
+    await tablet.clearTries('p1');
+    expect((await tablet.startTry('p1', CLOCK)).tries.wrong).toBe(1);
+  });
+
+  it('lets a wait run out once when the date was moved back after it was saved', async () => {
+    const kv = new SlowKeyValue();
+    const saver = new Tablet(kv);
+    for (let i = 0; i < 5; i += 1) await saver.startTry('p1', CLOCK); // a wait of a minute
+    // Another page load, whose date is a day earlier: the whole wait counts again from here...
+    const back = { wall: CLOCK.wall - 86_400_000, mono: 100, origin: 2 };
+    const reload = new Tablet(kv);
+    expect((await reload.startTry('p1', back)).blocked).toBe(true);
+    // ...and then runs out, instead of being counted from the start at every try.
+    const minuteLater = { ...back, wall: back.wall + 61_000, mono: back.mono + 61_000 };
+    expect((await new Tablet(kv).startTry('p1', minuteLater)).blocked).toBe(false);
+  });
+
+  it('tries the save again when the store fails once', async () => {
+    const kv = new SlowKeyValue();
+    const tablet = new Tablet(kv);
+    kv.failWrites = 1;
+    const { tries } = await tablet.startTry('p1', CLOCK);
+    expect(tries.wrong).toBe(1);
+    expect((await new Tablet(kv).tries('p1')).wrong).toBe(1);
+  });
+
+  it('keeps the count in memory when the store keeps failing', async () => {
+    const kv = new SlowKeyValue();
+    const tablet = new Tablet(kv);
+    kv.failWrites = 99;
+    const first = await tablet.startTry('p1', CLOCK);
+    expect(first.saved).toBe(false);
+    const second = await tablet.startTry('p1', CLOCK);
+    expect(second.tries.wrong).toBe(2);
+  });
+});
+
 describe('the tablet’s storage', () => {
   it('keeps the token and the verifier key sealed, never as plain text', async () => {
     const kv = new MemoryKeyValue();

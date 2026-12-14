@@ -1,6 +1,32 @@
-# 03 - Tamal API contract (v0.30)
+# 03 - Tamal API contract (v0.33)
 
-Date: 2026-12-02. Status: **proposed, v0.30.0** (`API_VERSION` 0.30.0; v0.30.0, 2026-12-13, #643,
+Date: 2026-12-02. Status: **proposed, v0.33.0** (`API_VERSION` 0.33.0; v0.33.0, 2026-12-13, #659,
+text only, proposed: a count's expected quantities and unit cost are `costing.read` in the
+database, and an alert of any kind but `low_stock` asks for `costing.read` there too, so a PIN
+session reads neither, section 3 and section 6; v0.32.1, 2026-12-13, #678,
+text only, proposed: a repeat of a pairing with a code the device is no longer paired with (it
+was paired again with another code since) is `409 pairing_code_used`, section 5.8; v0.32.0, 2026-12-13, #648,
+proposed: `purchasing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no
+purchase, supplier or purchase price (`403`, the mock too), and a snapshot's
+`PosStaff.permissions` is what a PIN session of the person's role holds
+(`pin_session_permissions`), not the account's list, section 5.7; v0.31.0, 2026-12-13, #653, proposed: `PairingCode.id`,
+`Device.pairing_code_id` and `GET /v1/devices?active=true`, section 5.8; v0.30.5, 2026-12-13, #655,
+text only, proposed: a table merge's void is no move when the server refuses the other order only
+as it writes it (the push is written again without it), nor when the same push voids the copy,
+section 5.1 rule 2b; the database's proof columns take the one spelling of section 5.7 too;
+v0.30.4, 2026-12-13, #627, text only,
+proposed: the web build's browser profile holds the vault key too, so the threat table's
+"Nothing" for a copy of the device's database does not hold for it, section 5.7; v0.30.3, 2026-12-13, #624,
+proposed: a new pairing QR ends the earlier unused one of the same account, location and
+device name (`410 pairing_code_expired` for the old one), section 5.8; v0.30.2, 2026-12-13, #627,
+text only, proposed: a repeat of a pairing after the device was un-paired is `409
+pairing_code_used`, section 5.8; v0.30.1, 2026-12-13, #626,
+proposed: a proof has one base64 spelling (section 5.7); a void that replaces the one the server
+holds needs, to change `was_prepared`, a PIN typed for it and, on a sent line, `pos.void`
+(section 5.1 rule 2c); a table merge's void is stored not prepared only when its own push brings
+a new copy of the line to the other order, and needs `pos.void` either way (rule 2b); a prepared
+void backs no merge copy (section 5.2 `price_changed`); same-instant ties leave the offset out
+(rule 2); v0.30.0, 2026-12-13, #643,
 proposed: `costing.read` joins `PIN_SESSION_EXCLUDED_PERMISSIONS`, so a PIN session reads no dish
 cost, margin, recipe, price or stock ledger (`403` on the routes that need it, cost fields null
 elsewhere) and the mock answers the same, section 5.7, and `GET /v1/alerts` leaves out the cost
@@ -515,8 +541,9 @@ records waste; for a caller without `costing.read` every cost in those answers i
 today, so the writes (`POST /v1/recipes`, adjustments, production, closing a count) answer
 their costs as before. The real routes read the costs through the `costing.read` tables
 (`waste_entry_cost`, `production_batch_cost`, `ingredient_price`, the ledger) with a left join,
-so RLS gives the null; none is built yet (#178, #205). A count's expected quantities are
-`inventory.write` in the database (`stock_count_expected`), which `support` lacks, so the
+so RLS gives the null; none is built yet (#178, #205). A count's expected quantities and their
+unit cost are `costing.read` in the database (`stock_count_expected`, since v0.33, #659; before,
+`inventory.write`, which the database leaves a PIN session), and the
 variance and `CountSummary.difference_value` are read through `count_variance(count)`
 (`02-data-model.md` section 4), which answers only a caller with `costing.read`, for a count in
 their tenant at a location they can see, and is not callable over REST: the count list answers
@@ -749,7 +776,9 @@ The details:
    line. A device that changes the note cannot undo a change of table it never saw. Removing a
    discount is a change: it moves the clock. `updated_at` decides nothing in a merge.
 2. **Ties.** Two changes of one fact with the same clock: the value whose JSON sorts last
-   wins. Two set-once facts at the same instant: the one whose JSON sorts first stands. Two
+   wins. Two set-once facts at the same instant: the one whose JSON sorts first stands, with
+   its instant left out (since v0.30.1, #626: the offset `at` is written in picks nothing; two
+   that differ only in that offset are ordered by their whole JSON). Two
    different `merged_into_order_id` (it has no instant): the lower id. These choices mean
    nothing; they exist so that every server and every order of arrival picks the same one.
 2a. **A fact cannot be older than what it acts on** (v0.22.3, proposed, #296). A void dated
@@ -770,14 +799,27 @@ The details:
    such a void would take the dish from stock twice, as waste and again through the copy. A
    merge's void is one of a line of an order with `merged_into_order_id`, dated (`void.at`)
    exactly at one of the order's `merged_out` events (the app writes both in one action,
-   section 5.3 rule 17). The server stores it with `was_prepared: false`, whatever the device
-   sent, and refuses nothing; the devices see it so on their next pull. Any other void keeps
-   what was sent: one dated before the event (a dish thrown away and then the table merged is
-   still waste), one dated after it (another tablet, offline, voided a line the merge never
-   saw, so never copied), and every void of an order with no `merged_out` event. The rule
-   reads only the merged order, so it holds whatever the order of arrival, with one exception
-   since v0.28.4: a void the server already holds is not changed by a merge that arrives after
-   it (rule 2c), so a merge's voids must arrive with the merge (rule 17).
+   section 5.3 rule 17). Since v0.30.1 (#626, proposed) it counts as a move only when the same
+   push brings the void (the server did not hold it) and the order it was merged into, with a
+   `merged_in` event at that instant and a new copy of the line: a line the server did not hold,
+   with the same `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded,
+   sent if the line was (rule 17), created no more than 5 minutes before or after the merge's
+   instant, and not voided by the same push (v0.30.5, #655). One copy moves one line: the
+   copies are shared out among every order of the push merged into that one, by order id and
+   then line order. A pushed order the server refuses before it writes (another location's,
+   unreadable, amounts beyond the contract) shows no copies; since v0.30.5 (#655) neither does
+   one it refuses only as it writes it (the database refuses it, or it grows past the document
+   limit): the server undoes the push's writes and writes it again with that order refused, so
+   the merge's voids are stored as sent. The server stores a moved line's void with `was_prepared: false`, whatever the
+   device sent, and refuses nothing; the devices see it so on their next pull. Any other void
+   keeps what was sent: a merge's void with no copy in its push (the dish is on no order: if the
+   device says prepared, it was thrown away), one dated before the event (a dish thrown away and
+   then the table merged is still waste), one dated after it (another tablet, offline, voided a
+   line the merge never saw, so never copied), and every void of an order with no `merged_out`
+   event. A tablet that breaks rule 17 (the emptied order and the other one in two pushes) gets
+   no move: the void stays as sent and the copy is checked against the menu. Whether moved or
+   not, a merge's void of a sent line needs `pos.void` like any void (section 5.2
+   `permission_missing`; #626, proposed): a waiter's merge is held for a manager to look at.
 2c. **A held void changes only with a new proof** (v0.28.4, proposed, #620). A void that
    would replace the one the server holds for a line (one dated earlier, or one at the same
    instant whose JSON sorts first, rule 2) is a new act and is asked the same proof as a first
@@ -785,16 +827,21 @@ The details:
    proof of its `authorized_by` for that line at its own `at`. A different void at the held
    void's own millisecond never counts as proven: a proof names the person, the device, the
    line and the instant in whole milliseconds, not the reason or `was_prepared`, so whatever
-   proved the held void would prove it too. The held void sent back with its `at` cut to the
-   millisecond or in another offset, or its proof spelled another way in base64, is no change
-   and raises nothing. A void with no `authorized_by` is proven by any PIN
-   session of its `by` on the pushing device that covers its instant, so a session already open
-   is enough for an earlier one. Without that proof, and whenever the server's own rules would
+   proved the held void would prove it too. The held void sent back with any `at` in its
+   millisecond (cut to the millisecond, say) and in any offset is no change and raises nothing.
+   Since v0.30.1 (#626, proposed) a replacement that changes `was_prepared` (waste into a dish
+   back in stock, or the reverse) needs a PIN typed for exactly that void: an `authorized_by`
+   (it may be the same person as `by`) with its authorization proof. A PIN session alone does
+   not prove it: a session covers any act of its person on the device for up to 12 hours. One
+   that keeps `was_prepared` (two tablets voided the line offline) is proven by a session as
+   before. And when the line was sent, its `by` or its `authorized_by` must hold
+   `pos.void`, as any void of a sent line needs: a waiter's own proven void does not replace a
+   manager's waste. Without all that, and whenever the server's own rules would
    change a held void with no pushed void behind it (a merge dated at its instant, rule 2b),
    the server keeps the void it holds and flags the order `identity_unverified`. It refuses
-   nothing: the rest of the push is merged. A proven replacement stands, and like a first void
-   raises `permission_missing` when neither its `by` nor its `authorized_by` may void a sent
-   line. A pushed void dated after the held one never stood, so it is asked nothing. Proofs
+   nothing: the rest of the push is merged. A proven replacement by someone who may void the
+   line stands; the void it replaced is not kept. A pushed void dated after the held one never
+   stood, so it is asked nothing. Proofs
    that do not hold make this depend on the order of arrival (an unproven void that arrived
    first stays, flagged), and so do two different voids of a line in the same millisecond, even
    by different people (the first to arrive stays; the other is flagged). Proven voids at
@@ -981,7 +1028,8 @@ does not make the other one go away. Exactly when each one is raised:
   sales fact, so the flag holds no sales.
 - `unknown_menu_item`, `unknown_staff`, `permission_missing` look at the merged document.
   `permission_missing` covers what the permission table gives to `pos.void` (the void of a
-  line that was sent, a payment reversal, a `cancelled` event), `pos.discount` (any discount)
+  line that was sent, a table merge's too, section 5.1 rule 2b; a payment reversal, a
+  `cancelled` event), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
@@ -1029,7 +1077,9 @@ does not make the other one go away. Exactly when each one is raised:
   copy when an order the same push merges into this one (sets its `merged_into_order_id` to this
   one, with its `merged_out` event) had, before this push, a live line with the same
   `menu_item_id`, `qty`, `price`, `tax_rate` and `modifiers`, not superseded, that this push
-  voids (at most 5 minutes before that `merged_out` event, or after it). That order must have
+  voids (at most 5 minutes before that `merged_out` event, or after it) with a void that stands
+  not prepared (since v0.30.1, #626, proposed: a dish thrown away was not moved, so a line like
+  it is a new sale). That order must have
   been held by the server unmerged, with no `merged_out` event, no `closed_at` or
   `cancelled_at` and without `price_changed`, and be of the one business date this order's new
   lines are checked on (a backdated order or one of another day is checked against the menu as
@@ -1579,7 +1629,7 @@ pushing device then:
 | An order | `opened_by` | `opened_at` |
 | A line | `created_by` | `created_at` |
 | A void of a line, a discount (of a line or of the order), a reversal of a payment | its `by` | its `at` |
-| A void that would replace the one the server holds (section 5.1 rule 2c, v0.28.4) | its `by` | its `at` |
+| A void that would replace the one the server holds (section 5.1 rule 2c, v0.28.4; since v0.30.1 one that changes `was_prepared` also needs its `authorized_by` and proof) | its `by` | its `at` |
 | A payment | `created_by` | `created_at` |
 | An event | `by` | `at` |
 | A shift; its close | `opened_by`; `close.by` | `opened_at`; `close.at` |
@@ -1607,7 +1657,9 @@ thing, the id of the thing, and the instant in milliseconds, joined by new lines
 
 A proof made for one line does not allow another, and one made at one instant does not
 allow a later change. Ids in a message are lower case with hyphens; a proof is standard
-base64 with padding (44 characters).
+base64 with padding (44 characters), spelled as an encoder writes it: since v0.30.1 (#626) the
+43rd character's 2 spare bits must be zero (one of `AEIMQUYcgkosw048`), so no two strings are
+the same proof. Another spelling fails the models, like a proof of the wrong length.
 
 **What happens when a check fails.** The document is stored, like every sale that already
 happened, and gets the flag `identity_unverified`. A manager sees it in the back office with
@@ -1629,16 +1681,21 @@ is no token and nothing to call: everything the POS does works without one.
 
 What a PIN session may call is its role's permissions **minus**
 `PIN_SESSION_EXCLUDED_PERMISSIONS`: `staff.manage`, `devices.manage`, `settings.manage`,
-`finance.read`, `finance.write`, since v0.15 `sales.review` and, since v0.30 (#643, proposed),
-`costing.read`. A PIN is typed where others can watch, so it does not open
-what changes who can do what (people, PINs, devices, settings) nor the money of the business,
-what each dish costs and earns included: a PIN session's token lasts minutes on a shared tablet.
+`finance.read`, `finance.write`, since v0.15 `sales.review`, since v0.30 (#643, proposed)
+`costing.read` and, since v0.32 (#648, proposed), `purchasing.read`. A PIN is typed where others
+can watch, so it does not open what changes who can do what (people, PINs, devices, settings)
+nor the money of the business, what each dish costs and earns and what each ingredient was
+bought for included: a PIN session's token lasts minutes on a shared tablet.
 Every `GET` whose `x-permission` is one of these answers a PIN session `403 forbidden` (the
 mock too); a read that only blanks its cost fields without `costing.read` (an ingredient's
 `current_cost`, stock `unit_cost` and `value`, a modifier option's `ingredient_effects`) answers
 it with them null or empty.
 Those need the person's own account. `GET /v1/me` answers for a PIN session with `session:
-"pin"`, the device, the device's location alone, and that shorter list.
+"pin"`, the device, the device's location alone, and that shorter list. Since v0.32 (#648,
+proposed) a snapshot's `PosStaff.permissions` is that same list for the person's role
+(`pin_session_permissions`): on the tablet everyone is in by PIN, so an offline tablet holds no
+`costing.read`, `purchasing.read` or finance permission for a manager either. Every POS
+permission is on it; the server's `permission_missing` reads only those.
 
 Since v0.28.2 (#590, proposed): **a PIN session token reads.** Outside `/v1/pos/*` it is taken
 on `GET` only; any other method answers `403 forbidden` (editing the menu from a tablet needs
@@ -1667,7 +1724,7 @@ never brings one back. Setting a person's PIN again or clearing it deletes their
 
 | Someone has | Without the proofs and the verifier key | With them |
 |---|---|---|
-| A copy of the device's database (a backup, a file taken off a lost tablet, a browser profile) but not its protected store | Every PIN in seconds. | Nothing. A verifier cannot be tested without the verifier key, and the key is not in the database. |
+| A copy of the device's database (a backup, a file taken off a lost tablet) but not its protected store | Every PIN in seconds. | Nothing. A verifier cannot be tested without the verifier key, and the key is not in the database. On the web build a browser profile is not this row: it holds the vault key beside the database (see "A weak protected store"), so a copy of the profile is a copy of the key and every PIN falls offline. |
 | The device in their hands, locked, with the app as we ship it | Could write any name in `by` by editing the database. | The same edit arrives with no proof and is flagged. Guessing PINs on the pad is slowed down by the app's waits. |
 | A waiter's own PIN | Could put a manager's name in `authorized_by`. | Cannot make the manager's proof; the void arrives flagged. |
 | An un-paired device | Its token would still work. | `401 device_revoked`; its PIN session tokens stop too. |
@@ -1684,7 +1741,8 @@ never brings one back. Setting a person's PIN again or clearing it deletes their
 - **A weak protected store.** The Keychain and the Keystore are strong. A desktop credential
   store opens for any program of the same user, and a browser has no such store at all (at
   best the web build holds the key as one the page can use and cannot read back). On those,
-  a copy of the whole user profile is a copy of the key. The POS in a browser on a shared
+  a copy of the whole user profile is a copy of the key (this is why the table's first row
+  does not cover a browser profile on the web build). The POS in a browser on a shared
   computer is the weakest place to type a PIN.
 - **A leak of the server's database together with the server secret.** The database alone
   gives nothing to guess against: pin keys are sealed and verifier keys are derived, both with
@@ -1708,7 +1766,7 @@ default:
 
 | Setting | Default | Trade |
 |---|---|---|
-| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The seven above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
+| `PIN_SESSION_EXCLUDED_PERMISSIONS` (`tamal_contracts.permissions`) | The eight above | Shorter: a manager does more from the tablet with a PIN. Longer: more needs an account. |
 | `DEFAULT_PIN_SESSION_MAX` (`tamal_pos_core.context`) | 12 hours | Shorter: work done long after a PIN is flagged sooner, and people type it more often. |
 | How long a PIN session token lasts (the mock: `STAFF_TOKEN_MINUTES`) | 10 minutes | Shorter: an un-paired device or an archived person loses the back office sooner. |
 | How fresh a PIN must be for a first token (the mock: `PIN_FRESH`) | 5 minutes | Longer: a PIN typed offline still opens reports when the network returns. |
@@ -1728,7 +1786,14 @@ bytes), the same shape as a device token. The answer's `qr_text` is the exact te
 fake QR cannot send a tablet to another server) and no location (the server knows it from the
 token). The token sits after `#`, which a phone's camera never sends to a server. The app's
 scanner accepts only this prefix and this shape, and anything else gets "Ese código no es de
-Tamal. Escanea el QR del teléfono del gerente." with no request. A new QR does not cancel an older one; each expires on its own.
+Tamal. Escanea el QR del teléfono del gerente." with no request.
+
+**A new QR ends the one before it** (v0.30.3, #624). When the manager taps "Nuevo QR", a QR
+made by the same account for the same location and device name that no device has used yet
+stops working at once: the tablet gets `410 pairing_code_expired` ("Ese código ya venció. Pide
+otro."), never counted as a wrong code. A QR a device already used, and QRs of another device
+name, location or account, are not touched. There is no endpoint to cancel a code: making the
+next one is the cancel.
 
 **Settings first** (v0.28, #305). A sold line's `tax_rate` never changes, and a cashier cannot void or
 discount without reasons, so a device must not pair before the restaurant's settings are saved
@@ -1761,6 +1826,21 @@ code expires, and the device keeps the last answer it received. The mock returns
 same token; a server that only keeps a hash of the token gives a new one and forgets the
 first, which nobody received. Another `device_id` with that code gets `409
 pairing_code_used`. This is why pairing takes no `Idempotency-Key`.
+
+**A repeat after un-pairing** (v0.30.2, proposed). If a manager un-pairs the device before its
+repeat arrives, the repeat is `409 pairing_code_used` like any other spent code, never the
+stored answer (its token is dead): the real server answers `used` for a revoked device, and the
+mock now does too. The device shows "ya se usó" and the manager makes a new QR. The same holds
+when the code expires after the device paired but before it got the answer: the lookup says
+`410`, the device stays in `GET /v1/devices` (un-pair it there), and a new QR adds a second
+device, as a QR always adds one.
+
+**A repeat with an older code** (v0.32.1, #678, proposed). A code repeats only for the device it
+is still the code of. Once the device is un-paired and paired again with a second code, a repeat
+of the first pairing (its code and its retry secret, within its 5 minutes) is `409
+pairing_code_used` and leaves the second pairing's token alone; a repeat of the second pairing
+still pairs. The real server compares the code with the one the device was last paired with
+(`Device.pairing_code_id`), and the mock does the same.
 
 **The retry secret** (since v0.7, #321). Device ids are not secret: every order and shift
 names one. So the code and the id alone would let someone who photographed the QR take the
@@ -1802,6 +1882,14 @@ answers, and so do the PIN session tokens that were given through it. The device
 syncing and keeps what it has not sent. Paired again with a new code under the same device
 id, it pushes it (the real server flags that work `identity_unverified`, section 5.7). The
 device stays in `GET /v1/devices` with `revoked_at` until then.
+
+**Which QR made which tablet** (v0.31.0, #653, proposed). `PairingCode.id` names the QR, and
+`Device.pairing_code_id` is the id of the QR the device was last paired with (a new pairing of an
+un-paired device replaces it; null for a device paired before v0.31.0). The manager's phone
+matches its QR on screen to the tablet that appeared by this id, never by name and place. The id
+is not the token: it pairs no one, and only people with `devices.manage` read it. **Active only:**
+`GET /v1/devices?active=true` leaves out un-paired devices (`revoked_at` set); the default
+(`false`) is as before. Paging is over the devices it returns.
 
 **Renaming** (v0.25.0, #325, proposed). `PATCH /v1/devices/{id}` with `{"name": ...}` (with
 `devices.manage`) changes the name `GET /v1/devices` shows, and answers the `Device`. A blank
@@ -1970,7 +2058,8 @@ way.
 `Alert.data` carries the figures behind the Spanish text, by kind. Since v0.30 (#643,
 proposed), a caller without `costing.read` (a PIN session) gets no `price_increase`,
 `inventory_variance` or `margin_breach` alert from `GET /v1/alerts`: their data and text are
-costing data. `low_stock` carries none.
+costing data. `low_stock` carries none. Since v0.33 (#659, proposed) the database holds the same:
+a row of any kind but `low_stock` asks for `costing.read` besides `alerts.read`.
 
 | `kind` | Keys |
 |---|---|

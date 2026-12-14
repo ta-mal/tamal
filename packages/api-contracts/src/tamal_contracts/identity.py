@@ -264,7 +264,13 @@ class PosStaff(Model):
     id: UUID
     display_name: Name
     role: Role
-    permissions: list[Permission]
+    permissions: list[Permission] = Field(
+        description="What this person may do on the device, where they are in by PIN: since "
+        "v0.32 (#648) the same list a PIN session of their role holds "
+        "(`pin_session_permissions`), never the account's, so an offline tablet holds no "
+        "`costing.read`, `purchasing.read` or finance permission either. The POS permissions "
+        "are all there."
+    )
     is_active: bool
     pin: PinVerifier | None
 
@@ -293,6 +299,12 @@ class Device(Model):
     paired_by: UUID
     last_seen_at: AwareDatetime | None = None
     revoked_at: AwareDatetime | None = None
+    pairing_code_id: UUID | None = Field(
+        default=None,
+        description="`PairingCode.id` of the QR this device was last paired with, so the "
+        "manager's phone knows which tablet its QR made. Null for a device paired before "
+        "v0.31.0.",
+    )
 
 
 PAIRING_CODE_PREFIX = "tamal_pair_"
@@ -365,6 +377,10 @@ class PairingCodeCreate(Model):
 class PairingCode(Model):
     """A pairing QR: good for 5 minutes and for one device."""
 
+    id: UUID = Field(
+        description="Names this QR (not the token: it pairs no one). The device paired with it "
+        "has it as `Device.pairing_code_id`."
+    )
     code: PairingToken
     qr_text: str = Field(
         description="The exact text to draw as the QR: `https://tamal.app/p#` + `code`. The "

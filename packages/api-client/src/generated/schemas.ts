@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.30.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.33.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -427,6 +427,7 @@ export interface PosStaff {
   display_name: string;
   id: string;
   is_active: boolean;
+  /** What this person may do on the device, where they are in by PIN: since v0.32 (#648) the same list a PIN session of their role holds (`pin_session_permissions`), never the account's, so an offline tablet holds no `costing.read`, `purchasing.read` or finance permission either. The POS permissions are all there. */
   permissions: Permission[];
   pin: PinVerifier | null;
   role: Role;
@@ -744,6 +745,8 @@ export interface Device {
   name: string;
   paired_at: string;
   paired_by: string;
+  /** `PairingCode.id` of the QR this device was last paired with, so the manager's phone knows which tablet its QR made. Null for a device paired before v0.31.0. */
+  pairing_code_id?: string | null;
   platform: DevicePlatform;
   revoked_at?: string | null;
 }
@@ -2264,6 +2267,8 @@ export interface PairingCode {
    */
   code: string;
   expires_at: string;
+  /** Names this QR (not the token: it pairs no one). The device paired with it has it as `Device.pairing_code_id`. */
+  id: string;
   location_id: string;
   /** The exact text to draw as the QR: `https://tamal.app/p#` + `code`. The server makes it, so a client never builds it. */
   qr_text: string;
@@ -2330,7 +2335,7 @@ export interface PinSession {
    * Made at the moment the PIN is typed (`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor anything it could make another proof with.
    * @minLength 44
    * @maxLength 44
-   * @pattern ^[A-Za-z0-9+/]{43}=$
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
    */
   proof: string;
   staff_id: string;
@@ -3112,6 +3117,8 @@ export type GetDishCostParams = {
 
 export type ListDevicesParams = {
   location_id?: string | null;
+  /** `true`: leave out un-paired devices (`revoked_at` set) (#653). */
+  active?: boolean;
   /**
    * @minimum 1
    * @maximum 200

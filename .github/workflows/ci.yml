@@ -12,7 +12,10 @@ concurrency:
   # Cancel superseded PR runs only; every commit on main gets a full result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# TODO: #627 add `permissions: contents: read` (no job here writes to the repo).
+# No job here writes to the repo or to GitHub: the token is read-only unless a job says more.
+permissions:
+  contents: read
+
 jobs:
   python:
     name: Python (ruff, mypy, pytest)
@@ -81,6 +84,11 @@ jobs:
 
       - name: Vitest
         run: pnpm test
+
+      # TM-642: the hosted build Render makes (no sign-in key here: the sign-in then says it is not
+      # set up), so a broken build shows here and not as a failed deploy.
+      - name: Tablet app production build
+        run: pnpm --filter @tamal/app build
 
   # TM-141: the tablet app in a browser against the mock API (pairing, PIN, un-pairing).
   # Chromium and Firefox only; the config starts the mock and the app's dev server.
@@ -176,6 +184,7 @@ jobs:
       - name: Run database and REST contract tests
         run: |
           eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
+          # CI's own stack, set explicitly: the code has no default URL.
           export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
           export MERMIA_API_URL="$API_URL" MERMIA_API_KEY="$ANON_KEY"
           export MERMIA_SIGNING_KEYS_FILE="$GITHUB_WORKSPACE/supabase/signing_keys.json"

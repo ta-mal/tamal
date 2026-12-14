@@ -28,7 +28,7 @@ from tamal_contracts import pos as p
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import BaseUnit
 from tamal_contracts.money import compute_order
-from tamal_contracts.permissions import Role, permissions_of
+from tamal_contracts.permissions import Role, permissions_of, pin_session_permissions
 from tamal_contracts.sync import PosSettings, PosSnapshot
 
 TZ = t.TZ
@@ -125,7 +125,7 @@ POS_STAFF = [
         id=STAFF_KEYS[person.key],
         display_name=person.name,
         role=Role(person.role),
-        permissions=permissions_of(Role(person.role)),
+        permissions=pin_session_permissions(Role(person.role)),  # in by PIN (#648)
         is_active=True,
         # A verifier is made for one device, with its key: `devices.pos_staff` fills it in.
         pin=None,

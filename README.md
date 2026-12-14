@@ -73,7 +73,7 @@ file (YAML or JSON; start from `apps/api/src/mermia_api/admin/example.yaml`, and
 specs out of git because they hold phone numbers):
 
 ```bash
-export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres   # the admin (postgres) URL
+export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:<your stack's port>/postgres   # the admin (postgres) URL
 uv run python -m mermia_api.admin pilot.yaml --operator <you> --dry-run   # report, save nothing
 uv run python -m mermia_api.admin pilot.yaml --operator <you>             # apply, in one transaction
 ```
@@ -94,7 +94,7 @@ tenant that some seed tests do not expect; `supabase db reset` brings it back to
 ```bash
 cd packages/contracts
 uv run pytest                                   # contract tests, no database needed
-export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:<your stack's port>/postgres   # no default: gen_db_models refuses without it, db tests skip
 uv run pytest -m db                             # generated models against the live schema
 uv run python -m mermia_contracts.tools.gen_db_models           # regenerate db/models.py
 uv run python -m mermia_contracts.tools.gen_db_models --check   # fail if it is stale

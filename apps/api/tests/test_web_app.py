@@ -41,6 +41,20 @@ def client(dist: Path) -> TestClient:
     return TestClient(app)
 
 
+def test_an_index_that_links_outside_the_build_is_never_served(tmp_path: Path) -> None:
+    """TM-640: the page of every app route is index.html; a link must not leak a host file."""
+    build = tmp_path / "build"
+    build.mkdir()
+    (tmp_path / "host-secret.txt").write_text("DATABASE_URL=secret")
+    (build / "index.html").symlink_to(tmp_path / "host-secret.txt")
+    app = FastAPI()
+    errors.install(app)
+    web_app.install(app, build)
+    answer = TestClient(app).get("/gerente")
+    assert "secret" not in answer.text
+    assert answer.status_code == 404
+
+
 def test_the_routers_own_answers_are_not_the_apps(client: TestClient) -> None:
     """With a build beside the API, only a GET or HEAD miss outside the API's paths is the app's."""
     for method in ("post", "put", "patch", "delete"):
@@ -167,3 +181,25 @@ def test_the_real_service_keeps_its_routes_whether_or_not_a_build_sits_beside_it
     assert client.get("/v1/health").status_code == 200
     assert client.get("/v1/not-a-route").status_code == 404
     assert "<html" not in client.get("/v1/not-a-route").text
+
+
+def test_the_real_app_serves_a_build_found_through_tamal_app_dir(
+    dist: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TM-642: the service as it starts (main.py reads `TAMAL_APP_DIR` at import) serves the
+    build, so CI proves it and not only the Deploy workflow's check on staging."""
+    import importlib
+
+    from mermia_api import main
+
+    monkeypatch.setenv(web_app.DIST_ENV, str(dist))
+    try:
+        client = TestClient(importlib.reload(main).app)
+        page = client.get("/gerente")
+        assert (page.status_code, page.text) == (200, INDEX)
+        assert client.get("/assets/index-abc123.js").text == "console.log(1)"
+        assert client.get("/health").json()["status"] == "ok"
+        assert client.get("/v1/not-a-route").status_code == 404
+    finally:
+        monkeypatch.delenv(web_app.DIST_ENV)
+        importlib.reload(main)

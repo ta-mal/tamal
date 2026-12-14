@@ -8,6 +8,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
+- 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main once TM-158's PR merges; modifier groups, per-location prices and bulk prices are still open on #158.
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
@@ -59,6 +60,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: no dependency on WhatsApp business verification for the pilot.
 - What it means: alerts and the daily summary are in-app and push. The WhatsApp channel waits for v1.1.
 - Links: `docs/tamal/00-roadmap.md` ("Where the two sources disagree").
+
+### 2026-12-13 · Menu editor: first slice is dishes, with a name, a category and a price
+
+- Status: proposed
+- Recorded by: TM-158 (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: the interviews said slow product setup delayed launches; a dish must be creatable in under 30 seconds.
+- What it means: Menú > "Platillos y modificadores" lists dishes (search, category filter), creates one asking only name, category and price (with IVA, typed in pesos, sent as integer centavos), edits those three, duplicates ("Duplicar", the copy is named "<name> (copia)" and keeps category, price, tax, station, groups and weight rules but not the SKU) and archives after a question. A new category can be made inside the form. Not in this slice: modifier groups, per-location prices, "agotado", the bulk price table (#134), station and tax fields.
+- Copy (all proposed): "Nuevo platillo", "Crear platillo", "Guardar cambios", "Duplicar", "Archivar", "¿Archivar “X”?", "Ya no se podrá vender, pero sigue en los reportes de lo que ya se vendió.", "“X” quedó en el menú.", "Precio con IVA", "Elige una categoría", "Escribe un precio en pesos, con hasta dos decimales."
+- Links: #158, `apps/app/src/modules/admin/`.
 
 ### 2026-11-30 · Not doing
 

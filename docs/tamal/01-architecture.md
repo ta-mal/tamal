@@ -67,7 +67,8 @@ main device fails, any phone continues and syncs later".
 **Decision:** one React + TypeScript web app (Vite), packaged with **Capacitor** for iOS and
 Android and with **Tauri** for macOS and Windows, and also deployed as a web app. The spike
 (#138) kept the proposal. The full reasoning, the evidence, the install plan and the JS
-conventions are in the client-stack doc (`04-client-stack.md`), which lands with the client app.
+conventions are in the client-stack doc (`04-client-stack.md`, proposed). The proof code is not
+on `main`; that doc says where it is.
 
 | Option | For | Against |
 |---|---|---|
@@ -76,7 +77,7 @@ conventions are in the client-stack doc (`04-client-stack.md`), which lands with
 | React Native with Expo | Native feel on phones. | No supported macOS or Windows target in the current Expo SDK; the browser needs a second renderer. |
 | Capacitor + Electron | Electron is better backed than Tauri and needs no Rust. | The Capacitor Electron platform is abandoned; Electron as a plain desktop shell is the fallback if Tauri disappoints. |
 
-What the spike proved (2026-12-01): the proof app (`apps/app`, which lands with the client app) fetches the snapshot, stores
+What the spike proved (2026-12-01): the proof app (in PR #245, not on `main`) fetches the snapshot, stores
 it in SQLite, shows it again with the API off and sends ESC/POS bytes to TCP port 9100. This
 ran end to end on Windows and macOS (hosted CI runners) and in the iOS simulator; the web
 build was checked in a browser (it cannot print, by design of the web); Android builds and its
@@ -84,7 +85,7 @@ socket code is unit-tested, but the app was not run on Android.
 
 What it changed inside the proposal:
 
-- Printing is our own native code (a Capacitor printer plugin and a Tauri native module, both in the client app), not a
+- Printing is our own native code (a Capacitor printer plugin and a Tauri native module, both in the proof), not a
   community plugin.
 - The local database is one interface (`LocalDb`) with a driver per shell: native SQLite on
   phones and desktop, SQLite WebAssembly in the browser.

@@ -72,7 +72,7 @@ def test_the_qr_carries_the_token_and_nothing_else() -> None:
     the server finds the location from the token."""
     assert PAIRING_QR_PREFIX == "https://tamal.app/p#"
     made = PairingCode(
-        code=TOKEN, qr_text=PAIRING_QR_PREFIX + TOKEN, location_id=LOC, expires_at=T0
+        id=LOC, code=TOKEN, qr_text=PAIRING_QR_PREFIX + TOKEN, location_id=LOC, expires_at=T0
     )
     assert made.qr_text.removeprefix(PAIRING_QR_PREFIX) == made.code
     for qr in (
@@ -82,10 +82,12 @@ def test_the_qr_carries_the_token_and_nothing_else() -> None:
         PAIRING_QR_PREFIX + PAIRING_CODE_PREFIX + "B" * 43,  # another token than `code`
     ):
         with pytest.raises(ValidationError):
-            PairingCode(code=TOKEN, qr_text=qr, location_id=LOC, expires_at=T0)
+            PairingCode(id=LOC, code=TOKEN, qr_text=qr, location_id=LOC, expires_at=T0)
     six = "482913"
     with pytest.raises(ValidationError):
-        PairingCode(code=six, qr_text=PAIRING_QR_PREFIX + six, location_id=LOC, expires_at=T0)
+        PairingCode(
+            id=LOC, code=six, qr_text=PAIRING_QR_PREFIX + six, location_id=LOC, expires_at=T0
+        )
 
 
 def test_the_manager_names_the_device_when_making_the_qr() -> None:

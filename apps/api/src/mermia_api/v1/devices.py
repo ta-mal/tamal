@@ -203,7 +203,8 @@ def create_pairing_code(
     body: i.PairingCodeCreate, s: UserSession, response: Response
 ) -> i.PairingCode:
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
-    minutes and for one device, which gets the name chosen here. Nobody types it."""
+    minutes and for one device, which gets the name chosen here. Nobody types it. It ends the
+    caller's earlier unused code for the same location and device name (#624)."""
     s.require(P.devices_manage)
     for _ in range(CREATE_TRIES):
         code = new_pairing_token()
@@ -232,6 +233,7 @@ def create_pairing_code(
     audit(s, "device.pairing_code_created", "device_pairing_code", row[0], after=body)
     _never_cached(response)
     return i.PairingCode(
+        id=row[0],
         code=code,
         qr_text=i.PAIRING_QR_PREFIX + code,
         location_id=body.location_id,
@@ -338,6 +340,13 @@ def pair_device(
         ).fetchone()
         assert row is not None
         if row["outcome"] == "paired":
+            # #653: the QR this device was paired with (set when the code was spent); #678: in
+            # the tenant the pairing answered, as the rename route reads it
+            qr_row = cur.execute(
+                "select pairing_code_id from public.pos_device where tenant_id = %s and id = %s",
+                (row["tenant_id"], body.device_id),
+            ).fetchone()
+            pairing_code_id = None if qr_row is None else qr_row["pairing_code_id"]
             device = PosDevice(
                 id=body.device_id,
                 tenant_id=row["tenant_id"],
@@ -377,6 +386,7 @@ def pair_device(
             folio_prefix=row["folio_prefix"],
             paired_at=row["paired_at"],
             paired_by=row["paired_by"],
+            pairing_code_id=pairing_code_id,
         ),
         tenant=i.TenantRef(id=row["tenant_id"], name=row["tenant_name"]),
         location=i.LocationRef(id=row["location_id"], name=row["location_name"]),

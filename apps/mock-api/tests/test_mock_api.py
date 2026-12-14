@@ -812,9 +812,15 @@ def test_an_idempotency_key_is_one_to_255_characters() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _nobody_is_waiting() -> None:
-    """Each test starts with no wrong pairing codes counted against it."""
+def _nobody_is_waiting() -> Iterator[None]:
+    """Each test starts with no wrong pairing codes counted against it, and leaves the menu as
+    it found it (the mock remembers items and categories made through the API, TM-158)."""
     DEVICES.failures.clear()
+    menu, categories = dict(STATE.menu), list(STATE.new_categories)
+    yield
+    STATE.menu.clear()
+    STATE.menu.update(menu)
+    STATE.new_categories[:] = categories
 
 
 def _error(response: Any) -> tuple[int, str]:
@@ -930,6 +936,29 @@ def test_the_manager_gets_a_qr_for_one_named_device() -> None:
     assert no_name.status_code == 422
 
 
+def test_a_new_qr_for_the_same_device_ends_the_earlier_unused_one() -> None:
+    """#624: "Nuevo QR" because the first was shown to the wrong person. The first code is
+    expired at once (410, never counted as a wrong code); a code of another name or place, and
+    a code a device already used, stay as they were."""
+    first = _new_code(device_name="Barra 7")
+    other_name = _new_code(device_name="Barra 8")
+    other_place = _new_code(str(uuid4()), device_name="Barra 7")
+    spent = _new_code(device_name="Barra 7")
+    device = uuid4()
+    assert _pair(spent, device).status_code == 201
+
+    second = _new_code(device_name="Barra 7")
+
+    assert _error(_pair(first, uuid4())) == (410, "pairing_code_expired")
+    look = client.post("/v1/devices/pairing-codes/lookup", json={"code": first})
+    assert _error(look) == (410, "pairing_code_expired")
+    assert _pair(second, uuid4()).status_code == 201, "the new one works"
+    assert _pair(other_name, uuid4()).status_code == 201
+    assert _pair(other_place, uuid4()).status_code == 201
+    assert _pair(spent, device).status_code == 201, "a spent code answers its device as before"
+    assert _error(_pair(spent, uuid4())) == (409, "pairing_code_used")
+
+
 def test_a_wrong_an_expired_and_a_used_code_each_say_so() -> None:
     assert _error(_pair(UNKNOWN, uuid4())) == (404, "pairing_code_invalid")
     wrong = ErrorResponse.model_validate(_pair(UNKNOWN, uuid4()).json())
@@ -1015,7 +1044,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.30.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.33.0"
     assert health.min_app_version == "0.1.0"
 
 

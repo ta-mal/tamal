@@ -55,7 +55,10 @@ def security_headers() -> dict[str, str]:
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "no-referrer",
         "Content-Security-Policy": (
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            # 'wasm-unsafe-eval': the tablet's local database is SQLite compiled to WebAssembly
+            # (TM-142). It allows compiling WebAssembly only, never eval() of JavaScript.
+            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+            "style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; "
             f"worker-src 'self' blob:; connect-src {connect}; object-src 'none'; "
             "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
@@ -75,8 +78,8 @@ def _is_api_path(path: str) -> bool:
 def install(app: FastAPI, dist: Path | None = None) -> bool:
     """Adds the app's routes if the build exists; returns whether it did."""
     root = (dist or dist_dir()).resolve()
-    index = root / "index.html"
-    if not index.is_file():
+    index = (root / "index.html").resolve()
+    if not (index.is_relative_to(root) and index.is_file()):  # a link out of the build: no app
         return False
 
     headers_of_the_page = security_headers()  # the host's env is fixed while the service runs
@@ -84,7 +87,9 @@ def install(app: FastAPI, dist: Path | None = None) -> bool:
     def send(file: Path) -> FileResponse:
         long = file.parent.name == "assets" and file.parent.parent == root
         headers = {**headers_of_the_page, "Cache-Control": LONG_CACHE if long else REVALIDATE}
-        return FileResponse(file, headers=headers)
+        # Named here, not left to the host's MIME table: a browser streams-compiles only this.
+        wasm = "application/wasm" if file.suffix == ".wasm" else None
+        return FileResponse(file, headers=headers, media_type=wasm)
 
     def page_for(path: str) -> FileResponse | None:
         """The file for `path`, `index.html` for an app route, None for what is no page."""
