@@ -1041,11 +1041,11 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 ### 2026-12-13 · A tab that cannot empty the device's file says so (#695, proposed)
 
 - Status: proposed, the recommended default (option A of #695). Told to ERMO by the supervisor's agent and not objected to; neither ERMO nor Arturo has decided it in writing.
-- Recorded by: the TM-695 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Recorded by: PR #712, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a second tab, or a tab whose database worker could not get the file back after a crash (#675 item 4), keeps SQLite in memory while the browser's file stays with the other tab. Un-pairing there emptied only memory and reported success (security review of PR #696).
 - DECISION (proposed): (1) un-pairing is never refused (option B) and the tabs do not coordinate (option C, BroadcastChannel). (2) A database in memory in a browser that has a private file system is `fileOutOfReach`; `forget` empties it anyway and the sync state says `leftover`. (3) The welcome screen then shows: "Esta pestaña no pudo borrar los datos del restaurante guardados en la tablet. Cierra las otras pestañas de Tamal y recarga esta página para que se borren." The data stays until a start without a pairing opens the file and empties it. (4) A browser with no file system keeps nothing to empty and says nothing.
 - What it means: no migration, no contract change. A tab that holds the file empties it and shows no notice.
-- Links: issue #695, PR #696, `apps/app/src/local/sync.ts` (`forget`), `apps/app/src/db/drivers/wasm.worker.ts`.
+- Links: issue #695, PR #712 (follows #696), `apps/app/src/local/sync.ts` (`forget`), `apps/app/src/db/drivers/wasm.worker.ts`.
 
 ### 2026-12-13 · The tablet pushes its orders and never drops an unconfirmed one (#143, proposed)
 
