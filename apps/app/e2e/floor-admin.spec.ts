@@ -372,6 +372,24 @@ test.describe('areas and tables (#159)', () => {
     await expect(salon.getByRole('button', { name: 'Bajar mesa 2' })).toBeFocused();
   });
 
+  test('after a move on a small screen, the arrow that holds the focus is in view', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 600, height: 360 });
+    const arrow = area(page, 'Salón').getByRole('button', { name: 'Bajar mesa 2' });
+    await arrow.focus();
+    // Put the arrow at the very bottom edge of the screen: the row moving down takes it out.
+    await arrow.evaluate((el) => {
+      const gap = window.innerHeight - el.getBoundingClientRect().bottom;
+      window.scrollBy(0, -gap);
+    });
+    await expect(arrow).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Mesa “2” movida.')).toBeVisible();
+    await expect(arrow).toBeFocused();
+    await expect(arrow).toBeInViewport({ ratio: 1 });
+  });
+
   test('has no accessibility violations', async ({ page }) => {
     await area(page, 'Salón').getByRole('button', { name: 'Editar Salón' }).click();
     await area(page, 'Terraza').getByRole('button', { name: 'Archivar mesa T1' }).click();
