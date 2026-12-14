@@ -249,6 +249,22 @@ describe('the cash push (#175)', () => {
     expect(keys[0]).not.toBe(keys[1]);
   });
 
+  it('a server failure of the cash push alone does not hold the sales back', async () => {
+    const db = await withCash();
+    const { api, sizes } = server();
+    const broken: PushApi = {
+      push: api.push,
+      pushCash: () => Promise.reject(error('internal', 500)),
+    };
+    // The cycle still fails (the engine backs off and tries the cash again), after the orders.
+    await expect(pushOutbox(db, broken, LOCATION_ID, () => NOW)).rejects.toMatchObject({
+      code: 'internal',
+    });
+    expect(sizes).toEqual([1]);
+    expect(await waiting(db)).toBe(0);
+    expect(Number((await db.query(`SELECT COUNT(*) AS n FROM shift_pending`))[0]?.n)).toBe(1);
+  });
+
   it('a network failure on the cash push stops the cycle and keeps the shift waiting', async () => {
     const db = await withCash();
     const { api } = server();

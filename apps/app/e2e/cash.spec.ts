@@ -57,6 +57,8 @@ test.describe('cash shifts (#175)', () => {
     const count = page.getByRole('dialog', { name: 'Contar el cajón' });
     await expect(count).not.toContainText('Debía haber');
     await expect(count).not.toContainText('Diferencia');
+    // Nothing counted yet: the close button waits, so an empty drawer is never saved by a tap.
+    await expect(count.getByRole('button', { name: 'Cerrar y ver el corte' })).toBeDisabled();
     await count.getByLabel('Cuántos $500.00').fill('1');
     await count.getByLabel('Cuántos $200.00').fill('2');
     await count.getByLabel('Cuántos $100.00').fill('1');

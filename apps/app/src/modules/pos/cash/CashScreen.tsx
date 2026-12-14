@@ -256,6 +256,8 @@ interface SaveSheetProps {
   onSave: () => void;
   onClose: () => void;
   saveLabel?: string;
+  /** True while the form cannot be saved yet. */
+  disabled?: boolean;
   children: React.ReactNode;
 }
 
@@ -273,7 +275,7 @@ function SaveSheet(props: SaveSheetProps) {
           <button
             type="button"
             className="btn btn-primary btn-pos pos-submit"
-            disabled={props.busy}
+            disabled={props.busy || props.disabled === true}
             onClick={props.onSave}
           >
             {props.saveLabel ?? T.save}
@@ -461,6 +463,7 @@ function CloseSheet(props: {
       error={save.error}
       busy={save.busy}
       saveLabel={T.closeConfirm}
+      disabled={toCounted(counts).length === 0}
       onClose={props.onClose}
       onSave={() => {
         save.run(() => props.onSave(toCounted(counts)));

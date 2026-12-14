@@ -83,7 +83,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     by_method: byMethod,
     cash_movements: [...movements],
     opening_float: shift.opening_float,
-    expected_cash: expectedCash(shift, input.payments, movements),
+    // A closed shift keeps the expected cash it was counted against.
+    expected_cash:
+      close === null ? expectedCash(shift, input.payments, movements) : close.expected_cash,
     counted_cash: close === null ? null : close.counted_cash,
     difference: close === null ? null : close.difference,
   };

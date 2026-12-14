@@ -122,6 +122,28 @@ export async function pushOutbox(
   now: () => number,
   stopped: () => boolean = () => false,
 ): Promise<PushCycle> {
+  // The cash goes first. A refusal of the server that is the cash push's alone (a 500, a second
+  // 409) must not hold the sales back: the orders go, then the cycle fails with the cash error.
+  // No network at all fails at once: nothing would get through.
+  let cashFailure: unknown = null;
+  try {
+    await pushCashDocs(db, api, locationId, now, stopped);
+  } catch (error) {
+    if (!isApiError(error) || error.code === 'unavailable') throw error;
+    cashFailure = error;
+  }
+  const cycle = await pushOrders(db, api, locationId, now, stopped);
+  if (cashFailure !== null) throw cashFailure as Error;
+  return cycle;
+}
+
+async function pushOrders(
+  db: LocalDb,
+  api: PushApi,
+  locationId: string,
+  now: () => number,
+  stopped: () => boolean,
+): Promise<PushCycle> {
   let limit = MAX_ORDERS_IN_A_PUSH;
   let conflicts = 0;
   const skip = new Set<string>();
@@ -129,7 +151,6 @@ export async function pushOutbox(
   let misplaced = 0;
   let unanswered = 0;
   let tooLargeAlone: unknown = null;
-  await pushCashDocs(db, api, locationId, now, stopped);
   for (let round = 0; round < MOST_BATCHES && !stopped(); round += 1) {
     const batch = await nextBatch(db, locationId, now(), limit, skip);
     if (batch === null) break;
