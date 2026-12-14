@@ -184,6 +184,7 @@ jobs:
       - name: Run database and REST contract tests
         run: |
           eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
+          # CI's own stack, set explicitly: the code has no default URL.
           export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
           export MERMIA_API_URL="$API_URL" MERMIA_API_KEY="$ANON_KEY"
           export MERMIA_SIGNING_KEYS_FILE="$GITHUB_WORKSPACE/supabase/signing_keys.json"

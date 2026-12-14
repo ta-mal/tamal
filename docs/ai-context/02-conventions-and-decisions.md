@@ -55,7 +55,7 @@ supabase stop --no-backup
 
 # Contracts (cd packages/contracts)
 uv run pytest                                   # no DB; default addopts excludes db/rest markers
-export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres   # local demo values
+export MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:<your stack's port>/postgres   # no default; never assume 54322
 uv run pytest -m db
 uv run pytest -m rest                           # also MERMIA_API_URL, MERMIA_JWT_SECRET, MERMIA_API_KEY from `supabase status -o env`
 uv run python -m mermia_contracts.tools.gen_db_models --check   # or without --check to regenerate
