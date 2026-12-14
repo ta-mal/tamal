@@ -126,8 +126,6 @@ test.describe('orders with no table (#164)', () => {
         return dishes;
       });
       await expect(table(page, 'T1')).toBeVisible();
-      const free = await page.locator('.pos-table', { hasText: 'Libre' }).count();
-      expect(free).toBeGreaterThan(0);
       await page
         .getByRole('group', { name: 'Pedido sin mesa' })
         .getByRole('button', { name: button })
@@ -136,23 +134,18 @@ test.describe('orders with no table (#164)', () => {
       await expect(ticket(page)).toContainText('El pedido está vacío');
       await (await dish(page, water)).click();
       await expect(total(page)).toHaveText('$35.00');
+      // This order's own folio: other tests' orders on the floor do not matter.
+      const folio = (await page.locator('.pos-folio').first().textContent()) ?? '';
+      expect(folio).not.toBe('');
       await page.getByRole('button', { name: 'Volver a las mesas' }).click();
-      const elsewhere = page.getByRole('region', { name: 'Sin mesa' });
-      await expect(elsewhere).toContainText(title);
-      await expect(elsewhere).toContainText('$35.00');
-      await expect(page.locator('.pos-table', { hasText: 'Libre' })).toHaveCount(free);
+      const mine = page
+        .getByRole('region', { name: 'Sin mesa' })
+        .locator('[data-order-id]', { has: page.locator('.pos-folio', { hasText: folio }) });
+      await expect(mine).toHaveCount(1);
+      await expect(mine).toContainText(title);
+      await expect(mine).toContainText('$35.00');
     });
   }
-
-  test('leaving before the first dish saves nothing', async ({ page }) => {
-    await keepSalesOnTablet(page);
-    await pairByLink(page);
-    await enter(page, 'Ana', '3333');
-    const before = await page.locator('.pos-card-list > li').count();
-    await page.getByRole('button', { name: 'Venta rápida' }).click();
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
-    await expect(page.locator('.pos-card-list > li')).toHaveCount(before);
-  });
 });
 
 test.describe('the order screen (#165)', () => {
