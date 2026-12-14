@@ -155,7 +155,14 @@ const emptyAll = (): SqlStatement[] =>
     if (PENDING_TABLES.has(table)) return [];
     if (table === 'pos_shift') {
       return [
-        { sql: `DELETE FROM pos_shift WHERE id NOT IN (SELECT shift_id FROM shift_pending)` },
+        {
+          // A waiting movement keeps its shift: the cash push finds the location through it
+          // (`cashOutbox.ts`), so without it the movement would never be pushed (#748).
+          sql: `DELETE FROM pos_shift
+                WHERE id NOT IN (SELECT shift_id FROM shift_pending)
+                  AND id NOT IN (SELECT m.shift_id FROM cash_pending p
+                                 JOIN pos_cash_movement m ON m.id = p.movement_id)`,
+        },
       ];
     }
     if (table === 'pos_cash_movement') {

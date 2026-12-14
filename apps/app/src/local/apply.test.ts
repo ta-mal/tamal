@@ -315,6 +315,35 @@ describe('a page of a pull', () => {
     expect(await ids('pos_cash_movement')).toEqual([680, 681, 682].map((n) => id(n)));
   });
 
+  it('a snapshot or forgetting the location keeps the shift a waiting movement names (#748)', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    const closed = {
+      id: id(690),
+      status: 'closed',
+      device_id: id(700),
+      close: { at: '2026-12-13T20:00:00Z' },
+    } as unknown as Shift;
+    await applyPull(db, {
+      ...pullOf('11'),
+      changes: {
+        shifts: [closed],
+        cash_movements: [{ id: id(691), shift_id: id(690) } as unknown as CashMovement],
+      },
+    });
+    await db.batch([
+      { sql: `INSERT INTO cash_pending (movement_id, queued_at) VALUES (?, 0)`, params: [id(691)] },
+    ]);
+    const held = async () => ({
+      shifts: (await db.query(`SELECT id FROM pos_shift`)).length,
+      movements: (await db.query(`SELECT id FROM pos_cash_movement`)).length,
+    });
+    await applySnapshot(db, snapshotOf());
+    expect(await held()).toEqual({ shifts: 1, movements: 1 });
+    await clearLocal(db);
+    expect(await held()).toEqual({ shifts: 1, movements: 1 });
+  });
+
   it('prunes only once the pull is caught up: a shift may come a page after its orders', async () => {
     const db = await fresh();
     await applySnapshot(db, snapshotOf());
