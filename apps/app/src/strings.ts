@@ -403,6 +403,7 @@ export const S = {
       more: 'Más',
       add: 'Agregar',
       save: 'Guardar',
+      estimate: (amount: string) => `Aprox. ${amount}`,
       remove: 'Quitar del pedido',
     },
     ticket: {
@@ -527,8 +528,8 @@ export const S = {
       reason_needed: 'Elige el motivo de la anulación.',
       order_not_open: 'Este pedido ya no está abierto.',
       not_found: 'No encontramos ese platillo en el pedido.',
-      // TODO: #702 reword: a browser with no OPFS has no other window.
-      not_saved: 'Esta ventana no guarda los pedidos al cerrarse. Usa la otra ventana de Tamal.',
+      not_saved:
+        'Este navegador no guarda los pedidos al cerrarse, así que no se pueden tomar aquí. Abre Tamal en otro navegador, como Chrome.',
       no_stations:
         'Este restaurante no tiene estaciones (cocina, barra). Un gerente puede agregarlas en Menú, Estaciones.',
       device_not_ready: 'La tablet todavía no descarga el menú. Espera un momento.',
