@@ -5,6 +5,8 @@ import type { WorkerRequest } from './wasm.worker';
 /** A worker that answers `open` and lets the test make it crash (#675). */
 class FakeWorker {
   static last: FakeWorker | null = null;
+  /** What `open` answers with. */
+  static opened: Record<string, unknown> = { persistent: true, version: '3' };
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror: ((event: { message: string; preventDefault: () => void }) => void) | null = null;
   onmessageerror: (() => void) | null = null;
@@ -17,7 +19,7 @@ class FakeWorker {
   postMessage(request: WorkerRequest): void {
     if (request.op === 'open') {
       queueMicrotask(() =>
-        this.onmessage?.({ data: { id: request.id, ok: true, persistent: true, version: '3' } }),
+        this.onmessage?.({ data: { id: request.id, ok: true, ...FakeWorker.opened } }),
       );
     }
     // Anything else waits: the crash must answer it.
@@ -35,6 +37,24 @@ class FakeWorker {
 afterEach(() => {
   vi.unstubAllGlobals();
   FakeWorker.last = null;
+  FakeWorker.opened = { persistent: true, version: '3' };
+});
+
+describe('the browser driver says when a file it cannot reach may exist (#695)', () => {
+  it('memory in a browser that has the file system: the file is out of reach', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    FakeWorker.opened = { persistent: false, fileOutOfReach: true, version: '3' };
+    const db = await openWasmDb({});
+    expect(db.persistent).toBe(false);
+    expect(db.fileOutOfReach).toBe(true);
+  });
+
+  it('a file in use, or no file system at all: nothing out of reach', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    expect((await openWasmDb({})).fileOutOfReach).toBe(false);
+    FakeWorker.opened = { persistent: false, version: '3' };
+    expect((await openWasmDb({})).fileOutOfReach).toBe(false);
+  });
 });
 
 describe('the browser driver when its worker crashes (#675)', () => {
