@@ -3,7 +3,17 @@ import { memo } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
-import { pieces, type TicketRow, wholeQty } from './lines';
+import { pieces, type TicketRow, unsentRows, wholeQty } from './lines';
+
+/** The hour and minute a line was sent, on the tablet's clock. */
+function clockOf(instant: string | null | undefined): string {
+  if (instant == null) return '';
+  return new Intl.DateTimeFormat('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(instant));
+}
 
 export interface TicketHandlers {
   onStep: (rowKey: string, by: 1 | -1) => void;
@@ -114,13 +124,27 @@ interface TicketProps extends TicketHandlers {
   /** The last refusal, in words. */
   error: string | null;
   onDismissError: () => void;
+  sending: boolean;
+  /** What the last "enviar" did: where it went, or which printer did not answer. */
+  sendNote: { tone: 'ok' | 'bad'; text: string } | null;
+  onSend: () => void;
 }
 
 /**
  * The ticket: the lines of the order, the amount owed and what to do with each line not sent.
  * The amounts are the order's own (`order.totals`); nothing is added up here.
  */
-export function Ticket({ order, rows, error, onDismissError, ...handlers }: TicketProps) {
+export function Ticket({
+  order,
+  rows,
+  error,
+  onDismissError,
+  sending,
+  sendNote,
+  onSend,
+  ...handlers
+}: TicketProps) {
+  const unsent = pieces(unsentRows(rows));
   return (
     <section className="pos-ticket" aria-label={S.pos.ticket.label}>
       <header className="pos-ticket-head">
@@ -149,6 +173,10 @@ export function Ticket({ order, rows, error, onDismissError, ...handlers }: Tick
             isSent(row.line) ? (
               <li key={row.key} className="pos-tline is-sent" data-line-key={row.key}>
                 <LineBody line={row.line} />
+                <span className="pos-sent-mark">
+                  <Icon name="check" />
+                  {S.pos.ticket.sentAt(clockOf(row.line.sent_at))}
+                </span>
               </li>
             ) : (
               <UnsentRow key={row.key} row={row} {...handlers} />
@@ -158,7 +186,31 @@ export function Ticket({ order, rows, error, onDismissError, ...handlers }: Tick
       )}
 
       <footer className="pos-ticket-foot">
-        {/* TODO: #166 send to kitchen */}
+        {sendNote !== null && (
+          <p
+            className={`pos-send-note is-${sendNote.tone}`}
+            role={sendNote.tone === 'bad' ? 'alert' : 'status'}
+          >
+            {sendNote.text}
+          </p>
+        )}
+        {rows.length > 0 &&
+          (unsent > 0 ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-pos btn-block pos-send"
+              disabled={sending}
+              onClick={onSend}
+            >
+              <Icon name="send" />
+              {sending ? S.pos.ticket.sending : S.pos.ticket.send(unsent)}
+            </button>
+          ) : (
+            <p className="pos-all-sent">
+              <Icon name="check" />
+              {S.pos.ticket.allSent}
+            </p>
+          ))}
         <p className="pos-ticket-total">
           <span>{S.pos.order.total}</span>
           <b data-testid="order-total">{formatCentavos(order?.totals.total ?? 0)}</b>

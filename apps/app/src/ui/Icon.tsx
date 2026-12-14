@@ -83,6 +83,7 @@ const ICONS = {
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  send: <path d="M4 12L20 4l-4.5 16-3.5-6.5L4 12zM12 13.5L20 4" />,
   trash: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />,
   back: <path d="M14.5 5.5L8 12l6.5 6.5" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />,

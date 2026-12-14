@@ -32,6 +32,11 @@ export interface OrderActions {
   /** Another quantity, options or note for a row not sent yet. */
   replace: (rowKey: string, input: Omit<DishInput, 'menuItemId'>) => void;
   remove: (rowKey: string) => void;
+  /** "Enviar": prints one ticket per station and marks what came out as sent. */
+  send: () => void;
+  sending: boolean;
+  /** What the last send did, in words: where it went, or which printer did not answer. */
+  sendNote: { tone: 'ok' | 'bad'; text: string } | null;
 }
 
 /**
@@ -144,9 +149,47 @@ export function useOrderActions(
     [queue],
   );
 
+  const [sending, setSending] = useState(false);
+  const [sendNote, setSendNote] = useState<OrderActions['sendNote']>(null);
+
+  const send = useCallback(() => {
+    if (commands === null || known.current.id === null) return;
+    const orderId = known.current.id;
+    setSending(true);
+    setSendNote(null);
+    // Behind any change still being saved: what was just tapped goes in this send.
+    tail.current = tail.current.then(async () => {
+      try {
+        const result = await commands.sendOrder(orderId);
+        const failure = result.failed[0];
+        if (failure !== undefined) {
+          const why =
+            S.pos.ticket.printFailure[failure.reason] ?? S.pos.ticket.printFailure.offline ?? '';
+          const stations = result.failed.map((f) => f.stationName).join(', ');
+          setSendNote({
+            tone: 'bad',
+            text: S.pos.ticket.sendFailed(
+              result.failed.length > 1 ? stations : failure.stationName,
+              why,
+            ),
+          });
+        } else if (result.sent.length > 0) {
+          const text = S.pos.ticket.sentTo(result.sent.map((s) => s.stationName).join(', '));
+          setSendNote({ tone: 'ok', text });
+          setSaid(text);
+        }
+      } catch (failure) {
+        setSendNote({ tone: 'bad', text: messageOf(failure) });
+      } finally {
+        setSending(false);
+      }
+    });
+  }, [commands]);
+
   const clearError = useCallback(() => {
     setError(null);
+    setSendNote(null);
   }, []);
 
-  return { error, clearError, said, add, step, replace, remove };
+  return { error, clearError, said, add, step, replace, remove, send, sending, sendNote };
 }

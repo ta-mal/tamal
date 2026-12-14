@@ -9,6 +9,7 @@ import {
   PosError,
   removeLine,
   replaceLine,
+  sendLines,
   uuidv7,
 } from './orderDocs';
 
@@ -249,5 +250,55 @@ describe('changing and removing a dish nobody sent', () => {
     expect(() =>
       replaceLine(order, order.lines?.[0]?.id ?? '', { item: PASTOR, qty: 2 }, ana(2)),
     ).toThrow();
+  });
+});
+
+describe('sending lines to a station', () => {
+  const STATION = id(700);
+
+  it('gives the lines the instant they were sent, and adds one sent event', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(1));
+    order = addLine(order, { item: GRINGA }, ana(2));
+    const [first, second] = order.lines ?? [];
+    const sent = sendLines(order, [first?.id ?? ''], STATION, ana(10));
+    const lines = sent.lines ?? [];
+    expect(lines[0]?.sent_at).toBe(new Date(T + 10).toISOString());
+    expect(lines[1]?.sent_at).toBeNull();
+    // A line is never rewritten: only the sent fact is new.
+    expect({ ...lines[0], sent_at: null }).toEqual({ ...first, sent_at: null });
+    expect(lines[1]).toEqual(second);
+    const events = (sent.events ?? []).filter((e) => e.kind === 'sent');
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      by: id(300),
+      device_id: id(900),
+      data: { station_id: STATION, line_ids: [first?.id] },
+    });
+  });
+
+  it('skips lines already sent, voided or replaced, and a send of nothing changes nothing', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(1));
+    order = replaceLine(order, order.lines?.[0]?.id ?? '', { item: PASTOR, qty: 3 }, ana(2));
+    const all = (order.lines ?? []).map((l) => l.id);
+    const sent = sendLines(order, all, STATION, ana(10));
+    expect((sent.lines ?? []).filter((l) => l.sent_at != null)).toHaveLength(1);
+    expect(sent.lines?.find((l) => l.sent_at != null)?.qty).toBe('3');
+    expect(sendLines(sent, all, STATION, ana(20))).toBe(sent);
+  });
+
+  it('keeps the earliest sent_at when asked again later', () => {
+    const order = addLine(fresh(), { item: PASTOR }, ana(1));
+    const lineId = order.lines?.[0]?.id ?? '';
+    const once = sendLines(order, [lineId], STATION, ana(10));
+    const twice = sendLines(once, [lineId], STATION, ana(99));
+    expect(twice.lines?.[0]?.sent_at).toBe(new Date(T + 10).toISOString());
+  });
+
+  it('refuses an order that is not open', () => {
+    const order = addLine(fresh(), { item: PASTOR }, ana(1));
+    const closed = { ...order, status: 'closed' as const };
+    expect(() => sendLines(closed, [order.lines?.[0]?.id ?? ''], STATION, ana(2))).toThrow(
+      /is closed/,
+    );
   });
 });
