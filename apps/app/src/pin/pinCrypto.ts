@@ -118,7 +118,7 @@ export function sessionMessage(
 }
 
 /** What a manager's PIN can allow (contract 5.7: the word of the kind of thing). */
-export type AuthorizedThing = 'void';
+export type AuthorizedThing = 'void' | 'event';
 
 export function authorizationMessage(
   staffId: string,

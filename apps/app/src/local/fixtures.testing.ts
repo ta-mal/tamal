@@ -7,6 +7,7 @@ import {
   type PosStaff,
   type PullChanges,
   type PullResponse,
+  type Shift,
 } from '@tamal/api-client';
 
 /** For tests only: a small location, as the server would send it. */
@@ -57,6 +58,23 @@ export function order(n: number, status: Order['status'] = 'open'): Order {
     folio: `A-${String(n)}`,
     lines: [],
   } as unknown as Order;
+}
+
+export function shiftOf(n: number, more: Partial<Shift> = {}): Shift {
+  return {
+    id: id(n),
+    location_id: LOCATION_ID,
+    device_id: id(900),
+    business_date: '2026-12-13',
+    opened_at: T0,
+    opened_by: id(300),
+    opening_float: centavos(1000),
+    status: 'open',
+    close: null,
+    updated_at: T0,
+    flags: [],
+    ...more,
+  };
 }
 
 export function snapshotOf(overrides: Partial<PosSnapshot> = {}): PosSnapshot {

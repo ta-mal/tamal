@@ -6,6 +6,7 @@ import {
 } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { digestOf } from './outbox';
+import { askAgain, dropRefetchFrom, unpin, WAITING_SHIFTS } from './refetch';
 
 /**
  * The cash shifts and movements this device wrote and the server has not confirmed
@@ -133,7 +134,12 @@ export async function nextCashBatch(
   };
 }
 
-/** What the server answered, in one transaction; the batch is forgotten. */
+/**
+ * What the server answered, in one transaction; the batch is forgotten. A confirmed shift whose
+ * server copy a pull or a snapshot passed over asks for it again when the server wrote nothing
+ * newer, and one refused, misplaced or unanswered stops holding the place to go back to, as
+ * orders do (`refetch.ts`, #734).
+ */
 export async function settleCash(
   db: LocalDb,
   batch: CashBatch,
@@ -150,39 +156,56 @@ export async function settleCash(
     const mark = `${result.entity}:${result.id}`;
     if ((!isShift && !isMovement) || answered.has(mark)) continue;
     answered.add(mark);
+    const rev = shiftRev.get(result.id) ?? 0;
     if (result.outcome === 'rejected' && MISPLACED.has(result.code ?? '')) {
       report.misplaced += 1;
+      if (isShift) statements.push(unpin(WAITING_SHIFTS, result.id));
     } else if (result.outcome === 'rejected') {
       report.refused += 1;
       const words = `${result.code ?? 'rejected'}: ${result.message ?? ''}`
         .trim()
         .slice(0, MAX_REFUSAL_CHARS);
       statements.push(
-        isShift
-          ? {
-              sql: `UPDATE shift_pending SET refused = ? WHERE shift_id = ? AND rev = ?`,
-              params: [words, result.id, shiftRev.get(result.id) ?? 0],
-            }
-          : {
-              sql: `UPDATE cash_pending SET refused = ? WHERE movement_id = ?`,
-              params: [words, result.id],
-            },
+        ...(isShift
+          ? [
+              {
+                sql: `UPDATE shift_pending SET refused = ? WHERE shift_id = ? AND rev = ?`,
+                params: [words, result.id, rev],
+              },
+              unpin(WAITING_SHIFTS, result.id, rev),
+            ]
+          : [
+              {
+                sql: `UPDATE cash_pending SET refused = ? WHERE movement_id = ?`,
+                params: [words, result.id],
+              },
+            ]),
       );
     } else if (CONFIRMING.has(result.outcome)) {
       report.confirmed += 1;
       statements.push(
-        isShift
-          ? {
-              sql: `DELETE FROM shift_pending WHERE shift_id = ? AND rev = ?`,
-              params: [result.id, shiftRev.get(result.id) ?? 0],
-            }
-          : { sql: `DELETE FROM cash_pending WHERE movement_id = ?`, params: [result.id] },
+        ...(isShift
+          ? [
+              // A pull or a snapshot may have passed over the server's copy while this revision
+              // waited: ask again if the server wrote nothing newer (`refetch.ts`, #734).
+              ...askAgain(WAITING_SHIFTS, result.id, rev, result.outcome),
+              {
+                sql: `DELETE FROM shift_pending WHERE shift_id = ? AND rev = ?`,
+                params: [result.id, rev],
+              },
+            ]
+          : [{ sql: `DELETE FROM cash_pending WHERE movement_id = ?`, params: [result.id] }]),
       );
     } else {
       answered.delete(mark);
     }
   }
   report.unanswered = shiftRev.size + movementIds.size - answered.size;
+  // A shift left unanswered may wait for a long time: it stops holding the place to go back to.
+  for (const id of shiftRev.keys()) {
+    if (!answered.has(`shift:${id}`)) statements.push(unpin(WAITING_SHIFTS, id));
+  }
+  statements.push(dropRefetchFrom());
   await db.batch(statements);
   return report;
 }

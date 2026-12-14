@@ -1,4 +1,4 @@
-import type { PosStaff } from '@tamal/api-client';
+import type { Permission, PosStaff } from '@tamal/api-client';
 import type { Tablet } from '../device/tablet';
 import { fromBase64 } from '../lib/bytes';
 import { assertCheckable, checkPin, type PinKeys, UnsupportedVerifierError } from './pinCrypto';
@@ -19,6 +19,8 @@ export type Asked =
 export interface Authority {
   /** Active people with a PIN whose role may void (`pos.void`), in the order of the snapshot. */
   managers: readonly PosStaff[];
+  /** The same for reopening a closed check (`pos.reopen`, #727). */
+  reopeners: readonly PosStaff[];
   /** Milliseconds this person must still wait before a PIN may be tried; 0 when none. */
   waitOf(person: PosStaff): Promise<number>;
   /** `digits` is zeroed here, whatever happens. */
@@ -33,11 +35,13 @@ export function createAuthority(
   verifierKeyB64: string,
   clock: () => Clock = readClock,
 ): Authority {
-  const managers = (staff ?? []).filter(
-    (p) => p.is_active && p.pin !== null && p.permissions.includes('pos.void'),
-  );
+  const holding = (permission: Permission) =>
+    (staff ?? []).filter(
+      (p) => p.is_active && p.pin !== null && p.permissions.includes(permission),
+    );
   return {
-    managers,
+    managers: holding('pos.void'),
+    reopeners: holding('pos.reopen'),
     async waitOf(person) {
       const at = clock();
       return waitLeft(await counter.readTries(person.id, at), at);
