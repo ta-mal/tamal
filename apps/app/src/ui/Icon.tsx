@@ -67,6 +67,22 @@ const ICONS = {
       <circle cx="8" cy="17" r="2" />
     </>
   ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  bag: <path d="M5.5 8h13l-1 11.5h-11L5.5 8zM9 8V6.5a3 3 0 016 0V8" />,
+  bolt: <path d="M13 3.5L6 13.5h5.5L10.5 20.5l7-10H12L13 3.5z" />,
+  truck: (
+    <>
+      <path d="M3 6.5h11v9H3zM14 10h4l3 3v2.5h-7" />
+      <circle cx="7.5" cy="17" r="1.6" />
+      <circle cx="17" cy="17" r="1.6" />
+    </>
+  ),
 } as const satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;

@@ -1,0 +1,458 @@
+/* The POS floor (#164). Colours come from tokens.css; a state is always also in words. */
+
+.pos-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pos-floor {
+  display: grid;
+  gap: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-status {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.pos-empty {
+  display: grid;
+  gap: 4px;
+  padding: 18px;
+  border: 1px dashed var(--input);
+  border-radius: var(--radius);
+  color: var(--muted-foreground);
+}
+.pos-empty b {
+  color: var(--foreground);
+}
+
+/* ---- filters and the numbers of the moment ------------------------------------------------ */
+
+.pos-floor-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pos-chip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pos-chip small {
+  margin-left: 4px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.pos-chip[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.pos-chip[aria-pressed='true'] small {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.pos-floor-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.pos-floor-summary b {
+  color: var(--foreground);
+  font-size: 1.05em;
+}
+
+/* ---- areas and their tables --------------------------------------------------------------- */
+
+.pos-area {
+  display: grid;
+  gap: 10px;
+}
+.pos-area-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.pos-area-head h3 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.pos-area-head span {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+
+.pos-tables {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+/* A taken table carries its state on a band at the left edge, so it reads across a room. */
+.pos-table {
+  --band: transparent;
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 112px;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  overflow: hidden;
+}
+.pos-table::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: var(--band);
+}
+.pos-table.is-free {
+  border-style: dashed;
+  border-color: var(--input);
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted-foreground);
+}
+.pos-table.is-open {
+  --band: var(--primary);
+}
+.pos-table.is-bill {
+  --band: var(--warning);
+  background: var(--warning-soft);
+  border-color: var(--warning-line);
+}
+.pos-table.is-paying {
+  --band: var(--success);
+  background: var(--success-soft);
+}
+.pos-table:active {
+  transform: scale(0.98);
+}
+
+.pos-table-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pos-table-label {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--foreground);
+}
+.pos-table-who {
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+}
+.pos-table-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.pos-table-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.pos-table-time .icon {
+  width: 16px;
+  height: 16px;
+}
+.pos-table-amount {
+  font-weight: 700;
+  color: var(--foreground);
+}
+.pos-unsent {
+  color: var(--destructive);
+}
+
+.pos-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pos-pill.is-open {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.pos-pill.is-bill {
+  background: var(--warning);
+  color: var(--warning-foreground);
+}
+.pos-pill.is-paying {
+  background: var(--success);
+  color: #fff;
+}
+
+/* ---- an order as a row -------------------------------------------------------------------- */
+
+.pos-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pos-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pos-card.is-bill {
+  background: var(--warning-soft);
+  border-color: var(--warning-line);
+}
+.pos-card.is-paying {
+  background: var(--success-soft);
+}
+.pos-card-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 700;
+}
+.pos-card-badge .icon {
+  width: 22px;
+  height: 22px;
+}
+.pos-card-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.pos-card-text small {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.pos-folio {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.pos-card-end {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+.pos-card-amount {
+  font-weight: 700;
+}
+
+/* ---- the sheet with an order card --------------------------------------------------------- */
+
+.pos-sheet {
+  width: min(520px, 100%);
+  max-width: 100%;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--shadow-lift);
+  overflow: hidden;
+}
+.pos-sheet::backdrop {
+  background: rgba(17, 26, 51, 0.45);
+}
+.pos-sheet[open] {
+  animation: pos-sheet-up 220ms var(--ease-out);
+}
+@keyframes pos-sheet-up {
+  from {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+}
+@media (min-width: 720px) {
+  .pos-sheet {
+    margin: auto;
+    border-radius: var(--radius-panel);
+  }
+}
+.pos-sheet-box {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: 88dvh;
+}
+.pos-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 8px 20px;
+}
+.pos-sheet-head h2 {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.pos-sheet-close,
+.pos-back {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.pos-back {
+  justify-self: start;
+  padding: 0 12px 0 0;
+  color: var(--accent-foreground);
+  font-weight: 600;
+}
+.pos-sheet-body {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 4px 20px max(20px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+
+.pos-detail {
+  display: grid;
+  gap: 10px;
+}
+.pos-detail p,
+.pos-detail h3 {
+  margin: 0;
+}
+.pos-detail-facts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pos-detail-who {
+  display: grid;
+  gap: 2px;
+  color: var(--muted-foreground);
+}
+.pos-detail-title {
+  margin-top: 6px !important;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.pos-detail-empty,
+.pos-free-body {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.pos-free-body {
+  color: var(--foreground);
+  font-size: 18px;
+}
+
+.pos-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.pos-lines li {
+  display: grid;
+  grid-template-columns: 2.5ch minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pos-line-qty {
+  font-weight: 700;
+}
+.pos-line-name small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.pos-sums {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.pos-sums div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-sums dt {
+  color: var(--muted-foreground);
+}
+.pos-sums dd {
+  margin: 0;
+  font-weight: 600;
+}
+.pos-sums .is-due {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 20px;
+}
+.pos-sums .is-due dt {
+  color: var(--foreground);
+  font-weight: 700;
+}
+.pos-sums .is-due dd {
+  font-weight: 800;
+}

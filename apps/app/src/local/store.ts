@@ -3,7 +3,7 @@ import { connectivity } from '../connectivity/store';
 import { openLocalDb } from '../db/open';
 import type { LocalDb } from '../db/types';
 import { cachedOpener } from './opener';
-import { readMenu, type MenuSection } from './queries';
+import { type Floor, readFloor, readMenu, type MenuSection } from './queries';
 import { createSyncEngine, type SyncState } from './sync';
 
 /**
@@ -27,6 +27,36 @@ export function forgetLocal(): void {
 
 export function useSyncState(): SyncState {
   return useSyncExternalStore(localSync.subscribe, localSync.getState);
+}
+
+export interface LocalFloor {
+  /** Null until the first read answers. */
+  floor: Floor | null;
+  /** True when the read failed (the database would not open): nothing to show yet. */
+  failed: boolean;
+}
+
+/** The floor on the device, read again every time the sync changed the local data. */
+export function useLocalFloor(): LocalFloor {
+  const { changes } = useSyncState();
+  const [state, setState] = useState<LocalFloor>({ floor: null, failed: false });
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then(readFloor)
+      .then(
+        (floor) => {
+          if (!stopped) setState({ floor, failed: false });
+        },
+        () => {
+          if (!stopped) setState({ floor: null, failed: true });
+        },
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [changes]);
+  return state;
 }
 
 export interface LocalMenu {

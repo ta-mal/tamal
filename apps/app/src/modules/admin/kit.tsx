@@ -20,8 +20,8 @@ export interface Note {
 }
 
 /** A write's words when it fails: the server's own plain Spanish, else ours. */
-export function failureText(error: unknown): string {
-  if (isApiError(error) && error.status === 404) return S.admin.common.gone;
+export function failureText(error: unknown, gone: string = S.admin.common.gone): string {
+  if (isApiError(error) && error.status === 404) return gone;
   return isApiError(error) && !error.unreachable ? error.messageEs : S.admin.common.saveError;
 }
 
@@ -31,7 +31,7 @@ export function failureText(error: unknown): string {
  * row changed or is gone, or that was one of several, reloads the list so the screen shows what
  * the server has.
  */
-export function useRunner(onExpired: () => void, reload: () => void) {
+export function useRunner(onExpired: () => void, reload: () => void, gone?: string) {
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
@@ -56,12 +56,12 @@ export function useRunner(onExpired: () => void, reload: () => void) {
         // does not show. Either way the list on screen is out of date.
         const stale = isApiError(error) && (error.status === 404 || error.status === 409);
         if (options.reload === true || stale) reload();
-        return failureText(error);
+        return failureText(error, gone);
       } finally {
         if (alive.current) setBusy(false);
       }
     },
-    [onExpired, reload],
+    [onExpired, reload, gone],
   );
   return { busy, run };
 }
@@ -192,12 +192,15 @@ export function ConfirmArchive({
   busy,
   onYes,
   onCancel,
+  yes = S.admin.common.confirmYes,
 }: {
   title: string;
   body: string;
   busy: boolean;
   onYes: () => void;
   onCancel: () => void;
+  /** The button that does it. Default: "Sí, archivar". */
+  yes?: string;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -224,7 +227,7 @@ export function ConfirmArchive({
       <div className="row">
         <button type="button" className="btn btn-destructive" disabled={busy} onClick={onYes}>
           {busy && <Spinner />}
-          {S.admin.common.confirmYes}
+          {yes}
         </button>
         <button
           type="button"
