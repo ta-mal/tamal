@@ -11,7 +11,7 @@ does not send it (an app before v0.20) is refused when the lines would go past B
 import datetime as dt
 
 import pytest
-from merge_rig import merged
+from merge_rig import merged, reopened
 from review_rig import DAY, OWNER, Review, error, review
 from sales_rig import day_sales, edited, gap, on, paid_order
 
@@ -51,7 +51,8 @@ def test_a_chain_names_its_end_and_a_clearance_checks_it(review: Review) -> None
 
     stored_c = rig.stored(c.id)  # C is reopened after the person looked: the lines would stay
     assert stored_c is not None
-    rig.push(one, orders=[edited(stored_c, status=p.OrderStatus.open, reopen_count=1)])
+    manager = rig.person("manager")
+    rig.push(one, orders=[reopened(stored_c, manager, one, on(day, 19), status=p.OrderStatus.open)])
     stale = review._decide(OWNER, a.id, row["change_seq"], "clear", None, lines_go_to_order_id=seen)
     assert error(stale)[:2] == (409, "version_conflict")
     assert gap(rig, a.id) == "held: merged_into"  # nothing approved

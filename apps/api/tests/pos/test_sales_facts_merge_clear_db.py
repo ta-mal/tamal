@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from merge_rig import listed
+from merge_rig import reopened as _reopened
 from push_rig import Rig
 from sales_rig import LUPITA, day_sales, edited, found, gap, held_seq, on, paid_order
 
@@ -187,7 +188,9 @@ def test_a_target_that_does_not_count_keeps_the_lines(rig: Rig) -> None:
     # C stops counting: A is held again in C's push, as for a direct merge (#457 item 1)
     stored_c = rig.stored(c.id)
     assert stored_c is not None
-    rig.push(one, orders=[edited(stored_c, status=p.OrderStatus.open, reopen_count=1)])
+    manager = rig.person("manager")
+    reopen_c = _reopened(stored_c, manager, one, on(day, 19), status=p.OrderStatus.open)
+    rig.push(one, orders=[reopen_c])
     assert gap(rig, a.id) == "held: merged_into"
 
     x = paid_order(rig, one, cashier, on(day, 17), 500)  # X into Y and Y into X
@@ -218,7 +221,9 @@ def test_a_target_that_stops_counting_holds_the_order_again(rig: Rig) -> None:
     _clear(rig, a.id)
     assert _moved(rig, a.id) == (0, 0, [7300], "merged_away")
 
-    reopened = edited(b, status=p.OrderStatus.open, reopen_count=1)  # open, or held: not counted
+    manager = rig.person("manager")
+    # open, or held: not counted
+    reopened = _reopened(b, manager, one, on(day, 19), status=p.OrderStatus.open)
     rig.push(one, orders=[reopened])
     assert gap(rig, a.id) == "held: merged_into"  # in B's push (#457)
     sales_reproject.reproject(rig.conn, rig.tenant, order_id=a.id)

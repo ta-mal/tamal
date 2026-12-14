@@ -1417,3 +1417,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
   4. Deploy order (note): the API and its migration go out before the app build; a v0.43 tablet pushing to a v0.42 API has its shift refused.
 - What it means: a tablet that closes with a float the shift never had still saves its close, and a manager sees it in held sales; a held shift's printed corte says it is not final. Contract v0.43.2, no migration.
 - Links: issue #841, `packages/pos-core/src/tamal_pos_core/merge.py`, `shift_values.py`, `packages/tickets/src/shiftReport.ts`, contract section 5.1 rule 6.
+
+### 2026-12-14 · A reopening with no `reopened` event is stored and flagged (#837, proposed)
+
+- Status: proposed, the recommended default. Nobody was asked. Contract v0.43.2 (no text or field changes).
+- Recorded by: the TM-837 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: a push can raise `reopen_count` with no `reopened` event, so the `pos.reopen` check had no `by` to read and passed.
+- DECISION (proposed): the existing flag `permission_missing` is reused (contract 5.2 already says "a reopening ... without the permission or an authorizer"): it is raised when the merged order's `reopen_count` is higher than its number of `reopened` events. Stored as pushed, never refused. More events than the count is fine, so two devices reopening one check (one count, two events) raise nothing. Also, a push that raises the count over the stored one by more than the `reopened` events it brings that the server did not have raises `permission_missing` (when the server has the staff list) and the sticky `identity_unverified` (when it checks PIN proofs), so spare events of an earlier merged reopening cannot pay for a later bare count and, with proofs checked, the hold survives the next push. Options: (a) this; (b) `sync_conflict`.
+- What it means: an old or modified tablet that marks a check reopened without saying who is held for a manager instead of passing silently.
+- Links: issue #837, `packages/pos-core/tests/test_flags_reopen_count.py`.
