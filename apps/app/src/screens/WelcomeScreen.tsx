@@ -1,4 +1,5 @@
 import type { UnpairedReason } from '../device/tablet';
+import { useSyncState } from '../local/store';
 import { S } from '../strings';
 import { Shell } from '../ui/Shell';
 import { StatusPanel } from '../ui/StatusPanel';
@@ -21,9 +22,15 @@ export function WelcomeScreen({ unpaired, badLink, onScan, onManager }: Props) {
       : unpaired === 'unknown'
         ? [S.unpaired.unknown, S.unpaired.body]
         : [S.welcome.title, S.welcome.body];
+  const { leftover } = useSyncState();
   return (
     <Shell center>
       <StatusPanel title={title} lead={lead} tone={badLink ? 'error' : 'primary'}>
+        {leftover && (
+          <p role="alert" className="notice" data-testid="leftover">
+            {S.unpaired.leftover}
+          </p>
+        )}
         <button type="button" className="btn btn-primary btn-pos" onClick={onScan}>
           {badLink ? S.pairing.otherQr : unpaired === null ? S.welcome.scan : S.unpaired.again}
         </button>

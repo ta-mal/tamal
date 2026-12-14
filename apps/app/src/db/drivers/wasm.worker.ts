@@ -18,7 +18,14 @@ export type WorkerRequest =
   | { id: number; op: 'batch'; statements: readonly SqlStatement[] };
 
 export type WorkerResponse =
-  | { id: number; ok: true; rows?: Row[]; persistent?: boolean; version?: string }
+  | {
+      id: number;
+      ok: true;
+      rows?: Row[];
+      persistent?: boolean;
+      fileOutOfReach?: boolean;
+      version?: string;
+    }
   | { id: number; ok: false; error: string };
 
 let db: Database | undefined;
@@ -34,7 +41,11 @@ const OPFS_TRIES_MS = [0, 250, 500, 1000] as const;
  */
 const REINIT = { name: 'tamal', forceReinitIfPreviouslyFailed: true } as { name: string };
 
-async function open(): Promise<{ persistent: boolean; version: string }> {
+async function open(): Promise<{
+  persistent: boolean;
+  fileOutOfReach?: boolean;
+  version: string;
+}> {
   const sqlite3 = await sqlite3InitModule();
   const version = sqlite3.version.libVersion;
   for (const wait of OPFS_TRIES_MS) {
@@ -48,7 +59,24 @@ async function open(): Promise<{ persistent: boolean; version: string }> {
     }
   }
   db = new sqlite3.oo1.DB(':memory:');
-  return { persistent: false, version };
+  return { persistent: false, fileOutOfReach: await fileExists(), version };
+}
+
+/** The folder the pool keeps its file in: the library names it after the pool (#695). */
+const POOL_FOLDER = `.${REINIT.name}`;
+
+/**
+ * True when the browser's private file system already holds the pool's folder, so a file this
+ * worker could not open exists (#695). Never creates it; any failure means nothing to empty.
+ */
+async function fileExists(): Promise<boolean> {
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.getDirectoryHandle(POOL_FOLDER);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function handle(request: WorkerRequest, database: Database): Row[] | undefined {

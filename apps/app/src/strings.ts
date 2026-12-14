@@ -602,6 +602,8 @@ export const S = {
     unknown: 'Esta tablet ya no está vinculada',
     body: 'Esta tablet ya no está conectada con el restaurante. Para usarla otra vez, vincúlala con un QR nuevo.',
     again: 'Vincular de nuevo',
+    leftover:
+      'Esta pestaña no pudo borrar los datos del restaurante guardados en la tablet. Cierra las otras pestañas de Tamal y recarga esta página para que se borren.',
   },
   manager: {
     signInTitle: 'Entra con tu cuenta',

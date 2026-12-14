@@ -91,6 +91,11 @@ export interface SyncState {
   lastSyncedAt: number | null;
   /** Goes up every time the local data changed: screens read again. */
   changes: number;
+  /**
+   * The last `forget` could not empty what the browser keeps on this device (this tab holds the
+   * database only in memory, another tab owns the file): the data stays there (#695).
+   */
+  leftover: boolean;
   outbox: OutboxState;
 }
 
@@ -176,6 +181,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     problem: null,
     lastSyncedAt: null,
     changes: 0,
+    leftover: false,
     outbox: NO_OUTBOX,
   };
   let current: SyncRun | null = null;
@@ -428,8 +434,6 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       };
     },
 
-    // TODO: #695 a second tab holds SQLite in memory and cannot empty the first tab's file
-    // (a product decision: the tab says so, or refuses to un-pair).
     async forget() {
       current = null;
       generation += 1;
@@ -459,6 +463,9 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         if (clearing === work) clearing = null;
       }
       const kept = await countOutbox(db, null);
+      // In memory while the browser keeps a file this tab could not open: the file stays (#695).
+      // The last one asked says what is left: an earlier one finishing later never overrides it.
+      if (clearing === null) set({ leftover: db.fileOutOfReach === true });
       // A new pairing may have started meanwhile: its run is not this one to end.
       if (mine === generation) {
         set({
