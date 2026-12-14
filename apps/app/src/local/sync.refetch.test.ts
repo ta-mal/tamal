@@ -135,13 +135,14 @@ describe('a snapshot asked for by a confirmed push is not taken again and again 
     const { db, engine, later } = await setup(server, true);
     await sell(db, mine);
     await askForSnapshot(db);
-    // The first push fails: its batch stays on its way. No snapshot beside it.
+    // The first push fails: its batch stays on its way. No snapshot beside it, but the pull
+    // goes on from the cursor the device holds, so a failing push never leaves the floor stale.
     await engine.syncNow();
-    expect(server.asked).toEqual(['push']);
+    expect(server.asked).toEqual(['push', 'pull 10']);
     later();
     // The push is answered: nothing is on its way any more, and the snapshot comes.
     await engine.syncNow();
-    expect(server.asked.slice(1)).toEqual(['push', 'snapshot', 'pull 11']);
+    expect(server.asked.slice(2)).toEqual(['push', 'snapshot', 'pull 11']);
   });
 
   it('an order too large alone is no push on its way: the snapshot comes', async () => {

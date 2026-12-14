@@ -381,12 +381,13 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         // way (its answers keep getting lost), the snapshot would mark that batch's orders
         // `skipped_in_flight` each cycle: it waits for a cycle with none (#735).
         // TODO: #793 the same for a cash push whose answers keep getting lost (`cash_batch`).
+        // The pull goes on from the cursor the device holds, so the floor stays fresh meanwhile.
         if (await pushOnItsWay(db, run.locationId)) {
-          set({ phase: 'idle', problem: null });
-          return;
+          cursor = await readCursor(db, true);
+        } else {
+          // It counts as this cycle's snapshot: a reset right after it is not answered with another.
+          snapshots += 1;
         }
-        // It counts as this cycle's snapshot: a reset right after it is not answered with another.
-        snapshots += 1;
       }
       cursor ??= await takeSnapshot();
       while (cursor !== null) {
