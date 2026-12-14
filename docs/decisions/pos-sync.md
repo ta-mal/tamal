@@ -8,6 +8,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 - 2026-12-14: in the TM-838 PR (no contract change, proposed): the tablet's store refuses selling commands to a person without `pos.sell`; entry "The tablet store refuses selling without pos.sell (#838, proposed)" below.
 - 2026-12-14: in the TM-172 PR (no contract change, proposed): the tablet splits a bill in equal parts or by dish, each check printed and paid on its own, fixed once a payment exists; entry "Splitting the bill: in equal parts and by dish, fixed once a payment exists (#172, proposed)" below.
+- 2026-12-14: in the TM-718 corte PR (contract v0.43.0, migration `20261216150000_pos_shift_close_float.sql`, proposed): a close records the float its expected cash was summed from; entry "A close says the float it was summed from (#718, proposed)" below.
 - 2026-12-14: in the TM-803 reversal PR (no contract change, proposed): the tablet reverses a payment with a reason and a manager's PIN; entry "Reversing a payment from the tablet (#803 item 1, proposed)" below.
 - 2026-12-14: in the TM-796 trust PR (contract v0.42.0, migration `20261216140000_pos_line_price_approval_verified.sql`, proposed): the server trusts a price approval line by line (`server_verified`); entry "The server trusts a price approval line by line (#796 item 1, proposed)" below.
 - 2026-12-14: in the TM-802 PR (no contract change, proposed): a cash batch of only movements no longer holds the snapshot; entry "A batch of only movements does not hold the snapshot (#802, proposed)" below.
@@ -171,6 +172,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Since contract v0.8.1 a recount by another person than the one who made the standing recount (the closer after a manager, a manager after the closer, or one manager after another) holds the shift for a person to pick, instead of replacing the standing count. This follows ERMO's hold-clean rule of 2026-12-07, applied by his agent; ERMO has not looked at shift recounts himself. Options: (a) keep it: any second person's recount waits for a person; (b) let a person with `pos.reopen` (a manager) replace a cashier's standing recount with no hold, and hold only the reverse; (c) let any qualifying recount replace the standing one (v0.8 before this change). Decides: ERMO. Discussed: issue #363, entry "A recount by another person holds the shift; the standing recount is kept apart" below.
 
 ## Decisions
+
+### 2026-12-14 · A close says the float it was summed from (#718, proposed)
+
+- Status: proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
+- Recorded by: ERMO's agent in PR #833 (branch `TM-718-corte-parity`); not yet reviewed by Arturo.
+- Why: the shift document did not say which float a close's expected cash was summed from, so a tablet could not tell a float clearance it had summed from one it had not. Two cortes came out wrong: a float cleared while open, then cleared again by a manager after the close; and a tablet that closed offline before it pulled a clearance made while open.
+- DECISION (proposed): (1) contract v0.43.0: `ShiftClose.opening_float` (`NonNegativeCents | None`, default null), the float that stood on the device when it closed, which its `expected_cash` was summed from. The tablet writes it when it closes. It is part of the close, so set once with it: the earliest close stands with its own (section 5.1 rule 6). Column `pos_shift.close_opening_float` (migration `20261216150000_pos_shift_close_float.sql`), changed only with the close. (2) The tablet's corte of a closed shift is the standing close's `expected_cash` plus the float that stands minus the close's float. (3) A close from before v0.43 has none: a float cleared while open is taken as already in its sum, one cleared with a count as not (the rule until now). (4) The server's report already sums from the documents and the float that stands: no change. (5) No new Spanish text.
+- What it means: Ana opens with $1,500.00; a manager clears the float to $1,400.00 while she works; her tablet pulls it, she takes $40.00 cash and closes, expecting $1,440.00. Later a manager clears it again with a float of $1,450.00. Her corte now says $1,490.00 expected, as the server's; before it said $1,390.00. Had her tablet closed offline before it pulled the first clearance, it expected $1,540.00 and the corte now says $1,440.00.
+- Links: issue #718, PR #833, `apps/app/src/local/shiftRules.ts` (`countedAgainst`), `packages/pos-core/tests/build_shift_vectors.py`.
 
 ### 2026-12-14 · A snapshot a confirmed push asked for waits for a cycle with no push on its way (#735, proposed)
 

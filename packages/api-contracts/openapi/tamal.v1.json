@@ -10789,6 +10789,21 @@
             ],
             "title": "Note"
           },
+          "opening_float": {
+            "anyOf": [
+              {
+                "description": "Centavos, >= 0.",
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.43 (#718): the opening float `expected_cash` was summed from, the one that stood on the device when it closed (a clearance it had pulled, else the shift's). Part of the close, so set once with it. A float a person clears after it moves the cash the shift was counted against by the float that stands minus this one. Null: a close from before v0.43; a tablet then takes a float cleared while the shift was open (`resolution.counted_cash` null) as already in `expected_cash`, and one cleared with a count as not.",
+            "title": "Opening Float"
+          },
           "recount_reason": {
             "anyOf": [
               {
@@ -13932,7 +13947,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.42.1"
+    "version": "0.43.1"
   },
   "openapi": "3.1.0",
   "paths": {

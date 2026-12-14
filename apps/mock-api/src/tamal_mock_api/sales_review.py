@@ -160,7 +160,7 @@ def _received(device: UUID, minutes: int, counted: int | None) -> p.ShiftReceive
         return p.ShiftReceived(device_id=device, received_at=at, opening=opening)
     close = p.ShiftClose(
         at=at, by=demo.OPEN_SHIFT.opened_by, counted_cash=counted, expected_cash=114600,
-        difference=counted - 114600,
+        difference=counted - 114600, opening_float=100000,
     )  # fmt: skip
     return p.ShiftReceived(device_id=device, received_at=at, close=close)
 
