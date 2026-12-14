@@ -217,7 +217,18 @@ export const S = {
     title: 'Esta tablet todavía no está vinculada',
     body: 'Pide al gerente que abra Tamal en su teléfono y te muestre el QR para vincularla.',
     scan: 'Escanear el QR',
+    noCamera: 'Esta caja no tiene cámara',
     manager: 'Entrar como gerente',
+  },
+  /** A register with no camera: the manager's phone shows a code to type (#319). */
+  typeCode: {
+    title: 'Escribe el código del gerente',
+    hint: 'Pide al gerente que en su teléfono elija “Esta caja no tiene cámara” y te muestre el código.',
+    label: 'Código',
+    placeholder: 'K7QM-4XD2',
+    notACode: 'Ese código no es de Tamal. Son 8 letras o números, como K7QM-4XD2.',
+    next: 'Continuar',
+    cancel: 'Cancelar',
   },
   scan: {
     title: 'Escanea el QR del gerente',
@@ -226,7 +237,7 @@ export const S = {
     denied:
       'La cámara está bloqueada. Permite el acceso a la cámara en los ajustes de esta tablet y toca “Intentar de nuevo”.',
     noCamera:
-      'Esta tablet no tiene cámara disponible. Abre la app de cámara de la tablet y escanea el QR desde ahí.',
+      'Esta tablet no tiene cámara disponible. Abre la app de cámara de la tablet y escanea el QR desde ahí, o toca “Esta caja no tiene cámara” para escribir un código.',
     notTamal: 'Ese código no es de Tamal. Escanea el QR del teléfono del gerente.',
     retry: 'Intentar de nuevo',
     cancel: 'Cancelar',
@@ -252,6 +263,7 @@ export const S = {
         : `Espera un momento. Reintentamos en ${s} segundos.`,
     again: 'Intentar de nuevo',
     otherQr: 'Escanear otro QR',
+    otherTyped: 'Escribir otro código',
     offline: 'No hay internet. Revisa la conexión de la tablet e intenta de nuevo.',
     storage:
       'La tablet no pudo leer o guardar sus datos. Revisa que tenga espacio, cierra otras ventanas de Tamal e intenta de nuevo.',
@@ -265,6 +277,12 @@ export const S = {
       tooMany: 'Demasiados intentos',
       busy: 'Tamal está muy ocupado',
       other: 'No se pudo vincular',
+    },
+    /** The same headlines when the code was typed, not scanned. */
+    titlesTyped: {
+      used: 'Este código ya se usó',
+      expired: 'Este código ya venció',
+      invalid: 'Este código no sirve',
     },
   },
   lock: {
@@ -860,6 +878,12 @@ export const S = {
     nameMissing: 'Escribe un nombre para la tablet.',
     nameTaken: (name: string) => `Ya hay una tablet llamada “${name}”. Usa otro nombre.`,
     create: 'Crear QR',
+    noCamera: 'Esta caja no tiene cámara',
+    noCameraHint: 'Te damos un código para escribirlo en la caja, en lugar del QR.',
+    createTyped: 'Crear código',
+    typeThis: (name: string) => `Escribe este código en la caja “${name}”.`,
+    typedExpired: 'Este código ya venció. Toca “Nuevo código”.',
+    newTyped: 'Nuevo código',
     scanThis: (name: string) => `Escanea este QR con la tablet “${name}”.`,
     expiresIn: 'Vence en',
     expired: 'Este QR ya venció. Toca “Nuevo QR”.',

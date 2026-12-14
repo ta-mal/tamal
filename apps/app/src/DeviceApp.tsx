@@ -3,7 +3,7 @@ import type { PinSession, PosStaff } from '@tamal/api-client';
 import { makeApi } from './api';
 import { connectionStatus } from './connectivity/connectivity';
 import { useConnectivity } from './connectivity/store';
-import { codeFromLocation } from './device/pairingLink';
+import { codeFromLocation, isTypedCode } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
 import { forgetLocal, localSync, useSyncState } from './local/store';
 import { syncApiOf } from './local/sync';
@@ -15,6 +15,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { LockScreen } from './screens/LockScreen';
 import { PairScreen } from './screens/PairScreen';
 import { ScanScreen } from './screens/ScanScreen';
+import { TypeCodeScreen } from './screens/TypeCodeScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { S } from './strings';
 import { Shell, Spinner } from './ui/Shell';
@@ -24,6 +25,8 @@ type View =
   /** `badLink`: opened from a `/p` link whose code is not a Tamal pairing code. */
   | { k: 'welcome'; unpaired: UnpairedReason | null; badLink?: boolean }
   | { k: 'scan' }
+  /** A register with no camera types the manager's code (#319). */
+  | { k: 'type' }
   | { k: 'pair'; code: string }
   | { k: 'device' };
 
@@ -217,12 +220,29 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
           onScan={() => {
             setView({ k: 'scan' });
           }}
+          onType={() => {
+            setView({ k: 'type' });
+          }}
           onManager={onManager}
+        />
+      );
+    case 'type':
+      return (
+        <TypeCodeScreen
+          onCode={(code) => {
+            setView({ k: 'pair', code });
+          }}
+          onCancel={() => {
+            setView({ k: 'welcome', unpaired: null });
+          }}
         />
       );
     case 'scan':
       return (
         <ScanScreen
+          onType={() => {
+            setView({ k: 'type' });
+          }}
           onCode={(code) => {
             setView({ k: 'pair', code });
           }}
@@ -245,7 +265,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
             });
           }}
           onScanAgain={() => {
-            setView({ k: 'scan' });
+            setView({ k: isTypedCode(view.code) ? 'type' : 'scan' });
           }}
           onCancel={() => {
             setView({ k: 'welcome', unpaired: null });
