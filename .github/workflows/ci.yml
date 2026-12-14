@@ -92,10 +92,15 @@ jobs:
 
   # TM-141: the tablet app in a browser against the mock API (pairing, PIN, un-pairing).
   # Chromium and Firefox only; the config starts the mock and the app's dev server.
-  app-e2e:
-    name: App (Playwright, Chromium and Firefox)
+  # TM-824: one job per browser, in parallel, each with its own limit (the single job brushed 20 min).
+  app-e2e-browser:
+    name: App (Playwright, ${{ matrix.project }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     steps:
       - uses: actions/checkout@v4
 
@@ -117,10 +122,26 @@ jobs:
         run: uv sync --locked --package tamal-mock-api
 
       - name: Install the browsers
-        run: pnpm --filter @tamal/app exec playwright install --with-deps chromium firefox
+        run: pnpm --filter @tamal/app exec playwright install --with-deps ${{ matrix.project }}
 
       - name: Browser tests
-        run: pnpm --filter @tamal/app test:e2e
+        run: pnpm --filter @tamal/app test:e2e --project=${{ matrix.project }}
+
+  # Keeps the earlier check name, so anything that waits for it still works. Fails when either
+  # browser job failed, was cancelled or was skipped.
+  app-e2e:
+    name: App (Playwright, Chromium and Firefox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: app-e2e-browser
+    if: always()
+    steps:
+      - name: Both browser jobs passed
+        env:
+          RESULT: ${{ needs.app-e2e-browser.result }}
+        run: |
+          echo "Browser jobs: $RESULT"
+          test "$RESULT" = "success"
 
   # TM-agent-sync: a PR must not add a migration that sorts before main's newest, nor change the
   # contract without raising API_VERSION above main's. Only reads git, no secrets. The script is
