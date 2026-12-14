@@ -99,6 +99,7 @@ export class SessionKeeper {
     return this.restoring;
   }
 
+  // TODO: #857 a restore that finishes after a sign-out in another tab must not save the session again.
   private async restoreOnce(): Promise<Restored> {
     const stored = this.parse();
     if (stored === null || this.deps.now() - stored.lastUsed > IDLE_LIMIT_MS) {
