@@ -25,6 +25,7 @@ from dataclasses import dataclass
 
 from tamal_contracts.pos import Order, Payment, PaymentMethod
 
+# TODO: #867 numbers broken up by letters, and the other free-text fields (notes), are not scanned.
 MASK = "*"
 KEEP = 4
 _RUN_MASKED_FROM = 16

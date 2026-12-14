@@ -425,7 +425,8 @@ select is(pg_temp.pay('{"location_id": "a2a2a2a2-0000-7000-8000-000000000002"}')
 select is(pg_temp.pay('{"reversal_at": "2026-12-01T20:00:00Z"}'), 'ERR 23514', 'a reversal says who and why');
 select is(pg_temp.pay('{"reversal_note": "x"}'), 'ERR 23514', 'reversal details without a reversal are refused');
 select throws_ok($$update public.pos_payment set amount = 1 where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', 'pos_payment.amount cannot change once written', 'a payment is never edited');
-select lives_ok($$update public.pos_payment set reference = '**** 4242' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '#862: a reference may be masked once written (the push masks a card number or CLABE)');
+-- TODO: #867 the trigger should allow only a mask here (same length, digits turned into `*`).
+select lives_ok($$update public.pos_payment set reference = '**** 4242' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '#862: a reference may change once written (the push masks a card number or CLABE; #867 narrows it to a mask)');
 select throws_ok($$update public.pos_payment set method = 'card' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its method');
 select throws_ok($$update public.pos_payment set check_id = 'c4ec0000-0000-7000-8000-000000000002' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its check');
 select throws_ok($$update public.pos_payment set shift_id = gen_random_uuid() where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its shift');
