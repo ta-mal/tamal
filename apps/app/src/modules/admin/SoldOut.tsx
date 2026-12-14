@@ -10,15 +10,15 @@ interface Props {
   locations: readonly Location[];
   /** The dish as the server now has it: the form keeps working from this version. */
   onSaved: (saved: MenuItem, notice: string) => void;
-  /** Someone changed the dish meanwhile: the version to work from now. */
-  onVersion: (version: number) => void;
+  /** Someone changed the dish meanwhile: the form reads it again and works from the new one. */
+  onStale: () => Promise<void>;
 }
 
 /**
  * "Agotado" (#158): one tap takes a dish off sale at a location and one tap puts it back. With
  * more than one location the person picks which; the dish is read as that location sees it.
  */
-export function SoldOut({ api, item, locations, onSaved, onVersion }: Props) {
+export function SoldOut({ api, item, locations, onSaved, onStale }: Props) {
   const id = useId();
   const [locationId, setLocationId] = useState<string | null>(locations[0]?.id ?? null);
   const [seen, setSeen] = useState(item);
@@ -75,7 +75,7 @@ export function SoldOut({ api, item, locations, onSaved, onVersion }: Props) {
             ...(locationId === null ? {} : { query: { location_id: locationId } }),
           });
           setSeen(fresh);
-          onVersion(fresh.version);
+          await onStale();
           setProblem(S.menu.soldOutChanged);
         } catch {
           // The first message stands.
@@ -97,6 +97,7 @@ export function SoldOut({ api, item, locations, onSaved, onVersion }: Props) {
           <select
             id={`${id}-loc`}
             value={locationId ?? ''}
+            disabled={busy}
             onChange={(e) => {
               setLocationId(e.target.value);
             }}

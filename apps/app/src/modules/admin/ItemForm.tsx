@@ -301,8 +301,12 @@ export function ItemForm({
           api={api}
           item={current}
           locations={locations}
-          onVersion={(version) => {
-            setCurrent((c) => (c === null ? c : { ...c, version }));
+          onStale={async () => {
+            // Read the dish whole (no location): the form keeps what was typed and takes the
+            // other person's changes for every field not touched, as after a failed save.
+            const fresh = await api.call('getMenuItem', { path: { id: current.id } });
+            setForm((typed) => mergeFresh(current, fresh, typed));
+            setCurrent(fresh);
           }}
           onSaved={(saved, notice) => {
             setCurrent((c) => (c === null ? c : afterAvailability(c, saved)));
