@@ -32,7 +32,7 @@ export function payableChecks(order: Order) {
  * what is due leaves the rest for another payment, which is how a bill is paid in parts or
  * with two methods. After each payment the sheet says the change to give back.
  */
-type ReceiptState = 'printing' | 'ok' | { failed: string };
+type ReceiptState = 'printing' | 'ok' | 'none' | { failed: string };
 
 // A counter pays first: what the kitchen never got is sent now, then the receipt prints.
 
@@ -42,6 +42,8 @@ type ReceiptState = 'printing' | 'ok' | { failed: string };
  */
 export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable: boolean }) {
   const commands = useOrderCommands();
+  const pos = usePosContext();
+  const mayPrint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
   const [state, setState] = useState<ReceiptState>('printing');
   const started = useRef(false);
   const [kitchen, setKitchen] = useState<string | null>(null);
@@ -61,6 +63,12 @@ export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable:
           setKitchen(T.kitchenFailed(messageOf(failure)));
         }
       }
+      // A person without `pos.pay` may have closed the order (the last unsent dish taken off
+      // after a part payment): the kitchen still gets its dishes, the receipt is the cashier's.
+      if (!mayPrint) {
+        setState('none');
+        return;
+      }
       if (done.current.receipt) {
         setState('ok');
         return;
@@ -74,25 +82,11 @@ export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable:
       }
     })();
   };
-  // A person without `pos.pay` may have closed the order (the last unsent dish taken off after a
-  // part payment): the receipt is the cashier's, so nothing prints and no retry is offered (#727).
-  const pos = usePosContext();
-  const mayPrint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
   useEffect(() => {
-    if (commands === null || started.current || !mayPrint) return;
+    if (commands === null || started.current) return;
     started.current = true;
     print(commands);
-  }, [commands, mayPrint]);
-  if (!mayPrint) {
-    return (
-      <div className="pos-closed" data-testid="closed-notice">
-        <p className="pos-closed-line">
-          <Icon name="check" />
-          {hasTable ? T.closed : T.closedTakeout}
-        </p>
-      </div>
-    );
-  }
+  }, [commands]);
   return (
     <div className="pos-closed" data-testid="closed-notice">
       <p className="pos-closed-line">
