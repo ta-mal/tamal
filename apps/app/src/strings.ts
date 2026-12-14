@@ -369,6 +369,10 @@ export const S = {
       loading: 'Cargando las mesas…',
       freeTableBody: 'Mesa libre.',
       openOrder: 'Abrir pedido',
+      // DECISION (proposed, 2026-12-14, #164): asking for the guests when opening a table is
+      // optional (blank is fine), a whole number from 1 to 99.
+      guestsLabel: 'Personas (opcional)',
+      guestsBad: 'Escribe un número de personas del 1 al 99, o déjalo vacío.',
       continueOrder: 'Seguir pedido',
       chooseOrder: 'Esta mesa tiene más de un pedido abierto. Elige uno.',
       back: 'Volver a la mesa',
@@ -585,6 +589,9 @@ export const S = {
         { code: 'fix_order', label: 'Corregir un platillo o una cantidad' },
         { code: 'other', label: 'Otro motivo' },
       ] as readonly { code: string; label: string }[],
+      // DECISION (proposed, 2026-12-14, #803): the optional note on a reopen.
+      note: 'Nota (opcional)',
+      notePlaceholder: 'Qué pasó o qué falta cambiar',
       who: 'Gerente que autoriza',
       choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
       typePin: (name: string) => `${name}, escribe tu PIN para reabrir.`,

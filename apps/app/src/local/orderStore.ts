@@ -89,7 +89,12 @@ export interface OrderCommands {
    * first dish, so a table nobody ordered at stays free. Returns the saved order.
    */
   addDish(
-    target: { orderId: string | null; tableId: string | null; channel?: 'takeout' | 'counter' },
+    target: {
+      orderId: string | null;
+      tableId: string | null;
+      channel?: 'takeout' | 'counter';
+      guests?: number | null;
+    },
     input: DishInput,
     options?: { merge?: boolean },
   ): Promise<Order>;
@@ -370,8 +375,9 @@ export function createOrderCommands(
       const printedAt = new Date(clock()).toISOString();
       // The same document of the same order is the same job: a driver that printed it and
       // answered late can tell a retry from a new one.
-      // TODO: #803 a copy shares the id of a receipt that never printed.
-      const jobId = `${orderId}:${document}:${String(
+      // A copy is its own job (":copy"), even when the receipt it copies never printed, so a
+      // driver that skips ids it already saw (#167) cannot skip it; and never opens the drawer.
+      const jobId = `${orderId}:${document}${copy ? ':copy' : ''}:${String(
         (first.events ?? []).filter((e) =>
           document === 'bill'
             ? e.kind === 'precheck_printed'
@@ -484,6 +490,7 @@ export function createOrderCommands(
               folio,
               table: table === null ? null : { id: table.id, label: table.label },
               ...(target.channel === undefined ? {} : { channel: target.channel }),
+              guests: table === null ? null : (target.guests ?? null),
             },
             actor,
           );
@@ -653,18 +660,23 @@ export function createOrderCommands(
           });
           if (!outcome.ok) {
             // TODO: #166 offer another printer (`print_rerouted`).
-            // TODO: #803 a database error here stops the stations after this one.
-            await recordFailure(
-              db,
-              orderId,
-              {
-                ticket: 'kitchen',
-                station_id: station.id,
-                line_ids: lines.map((line) => line.id),
-              },
-              outcome.reason,
-              current,
-            );
+            // A database error recording this station's failure must not stop the others:
+            // its lines stay unsent and the failure is still told to the person.
+            try {
+              await recordFailure(
+                db,
+                orderId,
+                {
+                  ticket: 'kitchen',
+                  station_id: station.id,
+                  line_ids: lines.map((line) => line.id),
+                },
+                outcome.reason,
+                current,
+              );
+            } catch {
+              // Nothing to add: the lines are unsent, so the next send tries this station again.
+            }
             result.failed.push({ stationName: station.name, reason: outcome.reason });
             continue;
           }

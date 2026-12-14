@@ -172,6 +172,26 @@ describe('reopening a closed check with a manager PIN (#727)', () => {
     expect((await readOrder(db, closed.id))?.status).toBe('closed');
   });
 
+  it('keeps a typed note on the reopened event, trimmed, and refuses one over 500 characters', async () => {
+    const { commands, closed } = await closedCheck();
+    const authorizer = { staffId: MANAGER, keys: proofKey() };
+    await expect(
+      commands.reopenOrder(closed.id, {
+        reasonCode: 'other',
+        note: 'x'.repeat(501),
+        authorizer: { staffId: MANAGER, keys: proofKey() },
+      }),
+    ).rejects.toMatchObject({ code: 'invalid' });
+    const after = await commands.reopenOrder(closed.id, {
+      reasonCode: 'other',
+      note: '  La mesa 4 pidió otra ronda  ',
+      authorizer,
+    });
+    expect(after.events?.find((e) => e.kind === 'reopened')?.note).toBe(
+      'La mesa 4 pidió otra ronda',
+    );
+  });
+
   it('does not close again while a new dish is still owed', async () => {
     const { commands, closed } = await closedCheck();
     await commands.reopenOrder(closed.id, {

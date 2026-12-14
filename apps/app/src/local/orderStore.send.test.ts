@@ -192,4 +192,31 @@ describe('send to kitchen and bar', () => {
     expect(jobs).toEqual([]);
     expect((await readOrder(db, order.id))?.lines?.[0]?.sent_at).toBeNull();
   });
+
+  // #803: a database error while recording one station's failure must not stop the others.
+  it('a database error recording one station failure still sends the other stations', async () => {
+    const { driver } = printer({ Cocina: { ok: false, reason: 'offline' } });
+    const { db, commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    // The first write after this point (the kitchen's print_failed) fails; the next ones work.
+    const realBatch = db.batch.bind(db);
+    let broken = true;
+    db.batch = (...args: Parameters<typeof realBatch>) => {
+      if (broken) {
+        broken = false;
+        return Promise.reject(new Error('disk full'));
+      }
+      return realBatch(...args);
+    };
+    const result = await commands.sendOrder(order.id);
+    expect(result.failed).toEqual([{ stationName: 'Cocina', reason: 'offline' }]);
+    expect(result.sent.map((s) => s.stationName)).toEqual(['Barra']);
+    const saved = await readOrder(db, order.id);
+    const bySent = Object.fromEntries((saved?.lines ?? []).map((l) => [l.name, l.sent_at != null]));
+    expect(bySent).toEqual({ [TACO.name]: false, [BEBIDA.name]: true });
+  });
 });

@@ -1306,6 +1306,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: while the cash answer is lost the floor keeps refreshing by pulls, and the shift's server copy waits for the snapshot until a push is answered, for 5 cycles at most.
 - Links: issue #793 (from #735, #792), `apps/app/src/local/sync.ts`, `apps/app/src/local/cashOutbox.ts` (`cashPushOnItsWay`).
 
+### 2026-12-14 · A reopen note, its own job id for a copy, and one station's record failure (#803, proposed)
+
+- Status: proposed, the recommended default. Nobody was asked. Follows #727 (TM-174).
+- Recorded by: the TM-803 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: the reopen sheet always sent `note: null`; a receipt copy shared the print job id of a receipt that never printed, so a driver that skips ids it saw (#167) would skip the copy; a database error recording one station's `print_failed` aborted the send to the other stations.
+- DECISION (proposed): (1) the reopen sheet has an optional note of at most 200 characters (the store accepts 500, as the contract), trimmed, blank = none. (2) A copy or reprint has its own job id (`<order>:<document>:copy:<n>`); the first receipt keeps its id, and a copy never opens the drawer. (3) In a send, an error recording one station's failure is swallowed for that station: its lines stay unsent, the failure is still shown, and the other stations are sent. (4) Spanish text: "Nota (opcional)" ; "Qué pasó o qué falta cambiar". No contract change, no migration.
+- What it means: Marisol reopens a check and writes "Faltó quitar la cebolla"; it stays on the check's trail. If the kitchen printer fails and the tablet's disk also fails to log it, the bar ticket is still printed.
+- Links: issue #803, `apps/app/src/modules/pos/order/ReopenSheet.tsx`, `apps/app/src/local/orderStore.ts`.
+
 ### 2026-12-14 · The server trusts a price approval line by line (#796 item 1, proposed)
 
 - Status: proposed, the recommended default. Nobody was asked. Completes the trust rule of #791.

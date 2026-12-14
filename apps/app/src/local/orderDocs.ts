@@ -198,6 +198,8 @@ export interface OpenOrder {
   table: { id: string; label: string } | null;
   /** With no table: takeout (the default) or a quick sale at the counter. A table wins. */
   channel?: 'takeout' | 'counter';
+  /** How many people sit at the table, when the waiter said (optional). */
+  guests?: number | null;
 }
 
 /** A dine-in order (or takeout or quick sale with no table) for the person at the screen, with no lines yet. */
@@ -212,7 +214,7 @@ export function openOrder(input: OpenOrder, actor: Actor): Order {
     channel: input.table === null ? (input.channel ?? 'takeout') : 'dine_in',
     table_id: input.table?.id ?? null,
     table_label: input.table?.label ?? null,
-    guests: null,
+    guests: input.guests ?? null,
     status: 'open',
     split_mode: 'none',
     reopen_count: 0,
@@ -739,7 +741,7 @@ export function reopenOrder(order: Order, input: ReopenInput, actor: Actor): Ord
     authorized_by: input.authorizedBy,
     authorization_proof: input.authorizationProof,
     reason_code: input.reasonCode,
-    note: input.note ?? null,
+    note: textOrNull(input.note),
   };
   return saved(order, at, { status: 'open', reopen_count: (order.reopen_count ?? 0) + 1 }, [event]);
 }
