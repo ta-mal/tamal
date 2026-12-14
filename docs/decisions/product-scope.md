@@ -29,6 +29,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ## Decisions
 
+### 2026-12-14 · Menu editor: a dish's tax rate and station
+
+- Status: proposed
+- Recorded by: TM-158, third slice (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: a dish's IVA and the station its ticket prints at are the two settings a kitchen cannot start without; both already exist in the contract, so only the form was missing. No contract change.
+- What it means: the dish form has an "IVA" choice: "Como el restaurante" (the tenant default; saving it sends a null, which puts the rate back to the default), "IVA 16 %", "IVA 8 %", "Sin IVA (0 %)", and a dish's own rate when it has another one (so saving never changes it). Rates travel as decimal strings ("0.16"), never numbers; the price already includes IVA and nothing is computed on the screen. A dish with an unchanged rate sends nothing. The "Estación" choice lists the active stations ("Ninguna: no se imprime" clears it) and shows only when the restaurant has one location, because a station belongs to one location: with several, the form leaves the station alone (TODO #158, a station per location). Costs and recipes are Arturo's ERP and stay out. The mock now clears a null tax rate to the default, as the real API does.
+- Copy (all proposed): "IVA", "Como el restaurante", "IVA 16 %", "IVA 8 %", "Sin IVA (0 %)", "El precio de arriba ya lleva el IVA incluido.", "Estación", "Ninguna: no se imprime", "Estación archivada", "Dónde se imprime el ticket de este platillo."
+- Links: #158, `apps/app/src/modules/admin/`.
+
 ### 2026-12-13 · The POS floor screen: tables by area and the order card (#164, proposed)
 
 - Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-11 asked for product choices as proposed.
