@@ -40,7 +40,8 @@ function server(
 ) {
   const sizes: number[] = [];
   const api: PushApi = {
-    push(_locationId, orders): Promise<PushResponse> {
+    pushCash: () => Promise.reject(new Error('no cash here')),
+    push: (_locationId, orders): Promise<PushResponse> => {
       sizes.push(orders.length);
       const failure = failures.shift();
       if (failure !== undefined) return Promise.reject(failure);
@@ -67,6 +68,7 @@ describe('one push cycle', () => {
     const { api, sizes } = server();
     let stopped = false;
     const once: PushApi = {
+      pushCash: api.pushCash,
       push: (...args) =>
         api.push(...args).finally(() => {
           stopped = true;
@@ -179,6 +181,7 @@ describe('one push cycle', () => {
     const db = await withOrders(101);
     const tally = { misplaced: 0 };
     const api: PushApi = {
+      pushCash: () => Promise.reject(new Error('no cash here')),
       push(_locationId, orders): Promise<PushResponse> {
         if (orders.length === 1) return Promise.reject(error('payload_too_large', 413));
         return Promise.resolve({
@@ -222,6 +225,7 @@ describe('one push cycle', () => {
     const tooLarge = order(1).id;
     const sizes: number[] = [];
     const api: PushApi = {
+      pushCash: () => Promise.reject(new Error('no cash here')),
       push(_locationId, orders): Promise<PushResponse> {
         sizes.push(orders.length);
         if (orders.some((o) => o.id === tooLarge))
@@ -257,5 +261,103 @@ describe('one push cycle', () => {
     });
     expect(sizes).toEqual([1, 1]);
     expect(await waiting(db)).toBe(1);
+  });
+});
+
+describe('the cash push (#175)', () => {
+  const doneShift = {
+    id: '00000000-0000-4000-8000-000000000700',
+    location_id: LOCATION_ID,
+    status: 'open',
+  };
+
+  async function withCash(): Promise<LocalDb> {
+    const db = await withOrders(1);
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_shift (id, status, doc) VALUES (?, 'open', ?)`,
+        params: [doneShift.id, JSON.stringify(doneShift)],
+      },
+      {
+        sql: `INSERT INTO shift_pending (shift_id, rev, queued_at) VALUES (?, 1, ?)`,
+        params: [doneShift.id, NOW],
+      },
+    ]);
+    return db;
+  }
+
+  it('sends the waiting shift before the orders, and confirms it', async () => {
+    const db = await withCash();
+    const calls: string[] = [];
+    const { api } = server();
+    const both: PushApi = {
+      push: (...args) => {
+        calls.push('orders');
+        return api.push(...args);
+      },
+      pushCash: (_location, docs) => {
+        calls.push(`cash ${String(docs.shifts.length)}`);
+        return Promise.resolve({
+          server_time: '2026-12-13T18:00:00Z',
+          results: docs.shifts.map((s) => ({ entity: 'shift', id: s.id, outcome: 'applied' })),
+        });
+      },
+    };
+    await pushOutbox(db, both, LOCATION_ID, () => NOW);
+    expect(calls).toEqual(['cash 1', 'orders']);
+    expect(Number((await db.query(`SELECT COUNT(*) AS n FROM shift_pending`))[0]?.n)).toBe(0);
+  });
+
+  it('takes a new key once for a 409 on the cash push', async () => {
+    const db = await withCash();
+    const keys: string[] = [];
+    const { api } = server();
+    let first = true;
+    const both: PushApi = {
+      push: api.push,
+      pushCash: (_location, docs, key) => {
+        keys.push(key);
+        if (first) {
+          first = false;
+          return Promise.reject(error('idempotency_conflict', 409));
+        }
+        return Promise.resolve({
+          server_time: '2026-12-13T18:00:00Z',
+          results: docs.shifts.map((s) => ({ entity: 'shift', id: s.id, outcome: 'applied' })),
+        });
+      },
+    };
+    await pushOutbox(db, both, LOCATION_ID, () => NOW);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+
+  it('a server failure of the cash push alone does not hold the sales back', async () => {
+    const db = await withCash();
+    const { api, sizes } = server();
+    const broken: PushApi = {
+      push: api.push,
+      pushCash: () => Promise.reject(error('internal', 500)),
+    };
+    // The cycle still fails (the engine backs off and tries the cash again), after the orders.
+    await expect(pushOutbox(db, broken, LOCATION_ID, () => NOW)).rejects.toMatchObject({
+      code: 'internal',
+    });
+    expect(sizes).toEqual([1]);
+    expect(await waiting(db)).toBe(0);
+    expect(Number((await db.query(`SELECT COUNT(*) AS n FROM shift_pending`))[0]?.n)).toBe(1);
+  });
+
+  it('a network failure on the cash push stops the cycle and keeps the shift waiting', async () => {
+    const db = await withCash();
+    const { api } = server();
+    const down: PushApi = {
+      push: api.push,
+      pushCash: () => Promise.reject(error('unavailable', 503)),
+    };
+    await expect(pushOutbox(db, down, LOCATION_ID, () => NOW)).rejects.toMatchObject({
+      code: 'unavailable',
+    });
+    expect(Number((await db.query(`SELECT COUNT(*) AS n FROM shift_pending`))[0]?.n)).toBe(1);
   });
 });

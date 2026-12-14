@@ -130,6 +130,8 @@ interface TicketProps extends TicketHandlers {
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
   onSend: () => void;
+  /** #174: prints the bill before payment. */
+  onBill?: () => void;
   /** A line the kitchen has, to void (#168). */
   onVoid: (line: OrderLine) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
@@ -151,6 +153,7 @@ export function Ticket({
   sending,
   sendNote,
   onSend,
+  onBill,
   onVoid,
   voided,
   names,
@@ -283,6 +286,17 @@ export function Ticket({
               <dd data-testid="order-due">{formatCentavos(order.totals.due)}</dd>
             </div>
           </dl>
+        )}
+        {onBill !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-outline btn-pos btn-block pos-bill-button"
+            disabled={sending}
+            onClick={onBill}
+          >
+            <Icon name="receipt" />
+            {S.pos.ticket.bill}
+          </button>
         )}
         {onPay !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
           <button

@@ -68,6 +68,7 @@ function serverFor(locationId: string, cursor: string): SyncApi {
     snapshot: () => Promise.resolve(snapshot),
     pull: (_location, from) => Promise.resolve(pullOf(from)),
     push: () => Promise.reject(new Error('nothing to push here')),
+    pushCash: () => Promise.reject(new Error('nothing to push here')),
   };
 }
 
@@ -134,6 +135,7 @@ describe('syncNow while an older run ends (#675)', () => {
             release = resolve;
           }),
         push: () => Promise.reject(new Error('nothing to push here')),
+        pushCash: () => Promise.reject(new Error('nothing to push here')),
       },
     });
     const old = engine.syncNow();

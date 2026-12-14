@@ -49,6 +49,7 @@ function fakeServer(snapshot: PosSnapshot) {
       };
       return Promise.resolve(answer);
     },
+    pushCash: () => Promise.reject(new Error('no cash in this test')),
   };
   return { api, asked };
 }

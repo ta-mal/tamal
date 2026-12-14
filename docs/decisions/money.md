@@ -23,6 +23,27 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 
 ## Decisions
 
+### 2026-12-14 · A shift never closes with nothing counted: #175
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR of #175; no review by a founder.
+- What it means (proposed, recommended default): the rule lives in `closeShift`, not only in the disabled button. A close with no count at all is refused; a drawer counted as "0" still closes.
+- DECISION (copy, proposed): new error text "Cuenta el efectivo antes de cerrar." (`S.pos.errors.count_required`).
+
+### 2026-12-13 · The cash drawer on the tablet: first slice of #175
+
+- Status: proposed
+- Recorded by: ERMO's agent in the first PR of #175 (branch `TM-175-cash-shifts-open-cash-in`); no review yet. Nothing here was answered by a founder.
+- Why: a cashier must open a shift, move cash in and out and count the drawer with no network, and the expected cash must be exact (money rule 14).
+- What it means (all proposed, recommended defaults):
+  - The tablet works out the expected cash itself: float + cash payments (amount and tip) + cash in - cash out, with a correction as typed. The server recomputes it when the shift syncs; it is never shown before the count (a blind close).
+  - A typo is never edited: the person types the amount that was right and the tablet saves a `correction` for the difference, which prints on the corte.
+  - Opening and closing need `pos.shift`; a movement or a correction needs `pos.cash_movement`. A person without it is told to ask a manager; a manager's PIN on the spot is the next step.
+  - The corte on the tablet is simplified: a sale counts in the shift where any of its payments was taken, courtesies and voids print as 0, cancelled and reopened orders are not counted. The money is exact. The full corte is a follow-up of #175.
+  - Denominations counted: $1,000, $500, $200, $100, $50, $20 bills and $10, $5, $2, $1, $0.50 coins.
+- DECISION (copy, proposed): the Spanish texts are in `apps/app/src/strings.ts` (`S.pos.cash` and the new `S.pos.errors`). The main ones: "Caja", "No hay un turno abierto", "Cuenta el efectivo que dejas en el cajón y ábrelo para empezar a cobrar.", "Fondo de caja", "Abrir turno", "Entrada de efectivo", "Salida de efectivo", "Corregir", "Corregir un movimiento", "Monto correcto", "Cerrar turno", "Contar el cajón", "Cuenta billetes y monedas. El sistema te dirá la diferencia cuando termines.", "Cerrar y ver el corte", "Turno cerrado", "Debía haber", "Contaste", "Sobra", "Falta", "Cuadra"; errors "Esta tablet ya tiene un turno abierto.", "No tienes permiso para hacer esto. Pide a un gerente que lo haga.", "Revisa el monto: debe ser en pesos y centavos, y mayor que cero.", "Elige el motivo.", "Ese ya es el monto que quedó registrado.", "Este turno ya está cerrado.".
+- Links: `apps/app/src/local/shiftDocs.ts`, `shiftStore.ts`, `shiftReport.ts`, `apps/app/src/modules/pos/cash/`, `apps/app/e2e/cash.spec.ts`, issue #175.
+
 ### 2026-12-13 · Taking a payment on the tablet: first slice of #173
 
 - Status: proposed

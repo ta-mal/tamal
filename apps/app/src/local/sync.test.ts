@@ -45,6 +45,7 @@ function fakeServer() {
       return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
     },
     push: () => Promise.reject(new Error('nothing to push here')),
+    pushCash: () => Promise.reject(new Error('nothing to push here')),
   };
   return { api, asked, snapshots, pages };
 }

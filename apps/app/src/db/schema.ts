@@ -77,7 +77,25 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        slot INTEGER PRIMARY KEY CHECK (slot = 1), key TEXT NOT NULL, digest TEXT NOT NULL,
        sent TEXT NOT NULL, created_ms INTEGER NOT NULL) STRICT`,
   ],
-  // 4. #720: a pull or a snapshot passed over the server's copy of this waiting order and its
+  // 4. #175: cash shifts written on this device.
+  [
+    // A shift this device opened or closed and the server has not confirmed (same idea as
+    // `order_pending`): `rev` counts the device's changes, the row goes only when the server
+    // confirmed the revision that was sent.
+    `CREATE TABLE shift_pending (
+       shift_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, queued_at INTEGER NOT NULL, refused TEXT
+     ) STRICT, WITHOUT ROWID`,
+    // A cash movement is append-only, so it only waits or is confirmed.
+    `CREATE TABLE cash_pending (
+       movement_id TEXT PRIMARY KEY, queued_at INTEGER NOT NULL, refused TEXT
+     ) STRICT, WITHOUT ROWID`,
+    // The one cash push on its way (`push_batch`'s twin): shifts and movements it carries, a
+    // fingerprint of their documents and the `Idempotency-Key`.
+    `CREATE TABLE cash_batch (
+       slot INTEGER PRIMARY KEY CHECK (slot = 1), key TEXT NOT NULL, digest TEXT NOT NULL,
+       sent TEXT NOT NULL, created_ms INTEGER NOT NULL) STRICT`,
+  ],
+  // 5. #720: a pull or a snapshot passed over the server's copy of this waiting order and its
   // cursor moved on, so no later pull brings that copy. Once the push is confirmed the device
   // asks again: a pull from before that page (`local_state` `refetch_from`), or a new snapshot.
   [`ALTER TABLE order_pending ADD COLUMN skipped TEXT CHECK (skipped IN ('pull', 'snapshot'))`],
@@ -101,6 +119,9 @@ export const DATA_TABLES = [
   'pos_cash_movement',
   'order_pending',
   'push_batch',
+  'shift_pending',
+  'cash_pending',
+  'cash_batch',
 ] as const;
 
 /** Every driver's database before first use: settings of the connection, then the schema. */

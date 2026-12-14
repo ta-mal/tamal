@@ -118,16 +118,20 @@ function pulledOrder(o: Order): SqlStatement[] {
 }
 
 function shift(s: Shift): SqlStatement {
+  // Like an order: a shift this device opened or closed and has not pushed (`shift_pending`) is
+  // newer than the server's copy, so a pull or snapshot never puts the old one back.
   return {
-    sql: `INSERT OR REPLACE INTO pos_shift (id, status, doc) VALUES (?, ?, ?)`,
-    params: [s.id, s.status, json(s)],
+    sql: `INSERT OR REPLACE INTO pos_shift (id, status, doc)
+          SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM shift_pending WHERE shift_id = ?)`,
+    params: [s.id, s.status, json(s), s.id],
   };
 }
 
 function cashMovement(c: CashMovement): SqlStatement {
   return {
-    sql: `INSERT OR REPLACE INTO pos_cash_movement (id, shift_id, doc) VALUES (?, ?, ?)`,
-    params: [c.id, c.shift_id, json(c)],
+    sql: `INSERT OR REPLACE INTO pos_cash_movement (id, shift_id, doc)
+          SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM cash_pending WHERE movement_id = ?)`,
+    params: [c.id, c.shift_id, json(c), c.id],
   };
 }
 
@@ -142,13 +146,35 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
  * Every table emptied but the orders this device wrote and the server has not confirmed, with
  * the push on its way: those are sales, and only the server's confirmation removes them (#143).
  */
+const PENDING_TABLES: ReadonlySet<string> = new Set([
+  'order_pending',
+  'push_batch',
+  'shift_pending',
+  'cash_pending',
+  'cash_batch',
+]);
+
 const emptyAll = (): SqlStatement[] =>
   DATA_TABLES.flatMap((table): SqlStatement[] => {
-    if (table === 'push_batch') return [];
-    // The new snapshot passes over each of these (or leaves it out), and no cursor before it is
-    // kept: once its push is confirmed, only another snapshot brings the server's copy (#720).
+    // The new snapshot passes over each of these orders (or leaves it out), and no cursor before
+    // it is kept: once its push is confirmed, only another snapshot brings the server's copy
+    // (#720).
     if (table === 'order_pending') {
       return [{ sql: `UPDATE order_pending SET skipped = 'snapshot'` }];
+    }
+    if (PENDING_TABLES.has(table)) return [];
+    if (table === 'pos_shift') {
+      return [
+        { sql: `DELETE FROM pos_shift WHERE id NOT IN (SELECT shift_id FROM shift_pending)` },
+      ];
+    }
+    if (table === 'pos_cash_movement') {
+      return [
+        {
+          sql: `DELETE FROM pos_cash_movement
+                 WHERE id NOT IN (SELECT movement_id FROM cash_pending)`,
+        },
+      ];
     }
     if (table === 'pos_order') {
       return [

@@ -2,16 +2,24 @@ import type { Location, MenuItem, ModifierGroup, Order, Table } from '@tamal/api
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
-import { kitchenTicket } from '@tamal/tickets';
+import { billTicket, kitchenTicket, receiptTicket } from '@tamal/tickets';
 import { ticketRows } from '../modules/pos/order/lines';
-import { currentPrintDriver, type PrintDriver, type PrintFailure } from '../print/queue';
+import {
+  currentPrintDriver,
+  type PrintDriver,
+  type PrintFailure,
+  type PrintOutcome,
+} from '../print/queue';
 import {
   addLine,
   type Actor,
+  closeIfPaid,
   type LineInput,
   openOrder,
   PosError,
+  recordPrint,
   removeLine,
+  requireClosed,
   replaceLine,
   sendLines,
   voidLine,
@@ -70,9 +78,21 @@ export interface OrderCommands {
   removeDish(orderId: string, lineId: string): Promise<Order>;
   /**
    * A payment on one check, saved on the tablet and queued to push. It goes into this
-   * tablet's open shift; with none open it is refused (`no_open_shift`).
+   * tablet's open shift; with none open it is refused (`no_open_shift`). The payment that
+   * leaves nothing due on any check closes the order in the same save (#174).
    */
   pay(orderId: string, input: PaymentInput): Promise<Order>;
+  /**
+   * #174: prints the bill ("Cuenta") of an open order and records `precheck_printed` when it
+   * came out. A printer that fails answers why and changes nothing.
+   */
+  printBill(orderId: string): Promise<PrintOutcome>;
+  /**
+   * #174: prints the receipt of a closed order (the cash drawer opens when cash was taken). The
+   * first copy records `receipt_printed`, later ones `reprinted`. A printer that fails answers
+   * why; the order stays closed.
+   */
+  printReceipt(orderId: string): Promise<PrintOutcome>;
   /**
    * "Enviar" (#166): groups the lines nobody sent by station, prints one kitchen ticket per
    * station through the print driver and, for each ticket that came out, marks its lines sent
@@ -109,7 +129,7 @@ export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix'>;
 let chain: Promise<unknown> = Promise.resolve();
 
 /** One command at a time on the device, whatever fails before. */
-function serially<T>(work: () => Promise<T>): Promise<T> {
+export function serially<T>(work: () => Promise<T>): Promise<T> {
   const run = chain.then(work, work);
   chain = run.catch(() => undefined);
   return run;
@@ -120,7 +140,7 @@ function serially<T>(work: () => Promise<T>): Promise<T> {
  * browser without OPFS) would lose the sale on reload and start the folio counter again, so
  * nothing is sold on it.
  */
-async function writable(database: () => Promise<LocalDb>): Promise<LocalDb> {
+export async function writable(database: () => Promise<LocalDb>): Promise<LocalDb> {
   const db = await database();
   if (!db.persistent) {
     throw new PosError('not_saved', 'this window does not keep data after it closes');
@@ -128,7 +148,7 @@ async function writable(database: () => Promise<LocalDb>): Promise<LocalDb> {
   return db;
 }
 
-async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
+export async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
   const [row] = await db.query(`SELECT value FROM local_state WHERE key = ?`, [key]);
   return row === undefined ? null : (JSON.parse(String(row.value)) as T);
 }
@@ -193,11 +213,73 @@ export function createOrderCommands(
       if (before === null)
         throw new PosError('not_found', `order ${orderId} is not on this device`);
       const now = clock();
-      const after = await apply(before, { by: who.staffId, deviceId: who.deviceId, now }, db);
+      const actor = { by: who.staffId, deviceId: who.deviceId, now };
+      // Whatever the change, an order left with every check paid and nothing due closes: a dish
+      // nobody sent taken off after a part payment would otherwise keep the table taken.
+      const after = closeIfPaid(await apply(before, actor, db), actor);
       if (after === before) return before;
       await db.batch(saveOrder(after, now));
       notifyWrite();
       return after;
+    });
+  }
+
+  /**
+   * The bill of an open order or the receipt of a closed one, through the print driver. The
+   * order is saved with its `precheck_printed` / `receipt_printed` / `reprinted` event only
+   * when the paper came out; a printer that fails changes nothing, least of all a close.
+   */
+  function printDocument(orderId: string, document: 'bill' | 'receipt'): Promise<PrintOutcome> {
+    return serially(async () => {
+      const db = await writable(database);
+      const first = await readOrder(db, orderId);
+      if (first === null) throw new PosError('not_found', `order ${orderId} is not on this device`);
+      if (document === 'bill') {
+        if (first.status !== 'open') {
+          throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
+        }
+      } else {
+        requireClosed(first);
+      }
+      const context = await readTicketContext(db);
+      if (context === null)
+        throw new PosError('device_not_ready', 'the device has no snapshot yet');
+      const printedAt = new Date(clock()).toISOString();
+      // The drawer opens once, with the first receipt: a retry or a copy never opens it again.
+      const firstCopy = !(first.events ?? []).some((event) => event.kind === 'receipt_printed');
+      const hadCash =
+        firstCopy && (first.payments ?? []).some((p) => p.method === 'cash' && p.reversal == null);
+      const ticket =
+        document === 'bill'
+          ? billTicket({ order: first, printedAt, context })
+          : receiptTicket({ order: first, printedAt, context, openDrawer: hadCash });
+      const outcome = await printer().print({
+        // The same document of the same order is the same job: a driver that printed it and
+        // answered late can tell a retry from a new one.
+        id: `${orderId}:${document}:${String(
+          (first.events ?? []).filter((e) =>
+            document === 'bill'
+              ? e.kind === 'precheck_printed'
+              : e.kind === 'receipt_printed' || e.kind === 'reprinted',
+          ).length,
+        )}`,
+        stationId: 'cashier',
+        stationName: 'Caja',
+        document,
+        ticket,
+      });
+      if (!outcome.ok) return outcome;
+      // Read again: the order may have moved while the printer worked.
+      const current = (await readOrder(db, orderId)) ?? first;
+      const now = clock();
+      await db.batch(
+        saveOrder(
+          recordPrint(current, document, { by: who.staffId, deviceId: who.deviceId, now }),
+          now,
+        ),
+      );
+      notifyWrite();
+      return { ok: true };
     });
   }
 
@@ -270,6 +352,7 @@ export function createOrderCommands(
     removeDish: (orderId, lineId) =>
       onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
 
+    // The payment that settles the last check closes the order in the same save.
     pay: (orderId, input) =>
       onOrder(orderId, async (order, actor, db) => {
         const shift = await readPaymentShift(db, who.deviceId);
@@ -278,6 +361,9 @@ export function createOrderCommands(
         }
         return addPayment(order, input, actor, shift.id);
       }),
+
+    printBill: (orderId) => printDocument(orderId, 'bill'),
+    printReceipt: (orderId) => printDocument(orderId, 'receipt'),
 
     // TODO: #168 print the void ticket at the station, void a whole order, and push the PIN
     // sessions beside the orders (none are pushed yet: the server flags `identity_unverified`).
@@ -319,9 +405,13 @@ export function createOrderCommands(
         if (first === null) {
           throw new PosError('not_found', `order ${orderId} is not on this device`);
         }
-        if (first.status !== 'open') {
+        if (first.status !== 'open' && first.status !== 'closed') {
           throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
         }
+        const unsent = ticketRows(first)
+          .map((row) => row.line)
+          .filter((line) => line.sent_at == null);
+        if (unsent.length === 0) return { sent: [], failed: [] };
         const stations = await readStations(db);
         // A dish with no station is cooked: the first kitchen station, else the first one.
         const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
@@ -330,9 +420,6 @@ export function createOrderCommands(
         if (context === null) {
           throw new PosError('device_not_ready', 'the device has no snapshot yet');
         }
-        const unsent = ticketRows(first)
-          .map((row) => row.line)
-          .filter((line) => line.sent_at == null);
         const result: SendResult = { sent: [], failed: [] };
         const driver = printer();
         // The kitchen first: it is the slow one.

@@ -1,8 +1,9 @@
 import type { MenuItem, OrderLine } from '@tamal/api-client';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { closedOnDevice } from '../../../local/orderDocs';
 import { useLocalCatalog, useLocalOrder, useVoidInfo } from '../../../local/orderStore';
 import { S } from '../../../strings';
-import { PaySheet } from '../pay/PaySheet';
+import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { VoidSheet } from './VoidSheet';
 import { type OrderTarget, useOrderActions } from '../useOrderActions';
@@ -41,7 +42,14 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  // An order that closed while this screen was on it (a payment, or the last dish taken off
+  // after a part payment) gets its kitchen ticket and receipt here; one opened closed does not.
+  const sawOpen = useRef(false);
+  if (order?.status === 'open') sawOpen.current = true;
   const pos = usePosContext();
+  // Only the tablet that made the close prints: a close that arrives from another tablet's sync
+  // was printed there.
+  const closedHere = order != null && sawOpen.current && closedOnDevice(order, pos?.deviceId);
   const voidInfo = useVoidInfo();
   const reasonLabels = useMemo(
     () => Object.fromEntries(voidInfo.reasons.map((r) => [r.code, r.label])),
@@ -116,14 +124,38 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       : order !== null && order.status !== 'open'
         ? { title: S.pos.orderScreen.closedTitle, body: S.pos.orderScreen.closedBody }
         : null;
+  // The last payment closes the order under the pay sheet: the sheet stays (it shows the
+  // receipt) and "Listo" takes the cashier back to the tables.
   if (unavailable !== null) {
     return (
       <div className="pos-order">
         {header}
-        <div className="pos-empty" role="status">
-          <b>{unavailable.title}</b>
-          <span>{unavailable.body}</span>
-        </div>
+        {!paying && closedHere && (
+          <div className="pos-empty">
+            <ClosedNotice orderId={order.id} hasTable={order.table_id != null} />
+            <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
+              {S.pos.pay.finish}
+            </button>
+          </div>
+        )}
+        {!paying && !closedHere && (
+          <div className="pos-empty" role="status">
+            <b>{unavailable.title}</b>
+            <span>{unavailable.body}</span>
+          </div>
+        )}
+        {paying && order !== null && (
+          <PaySheet
+            key="pay"
+            order={order}
+            onClose={() => {
+              // The sheet showed the notice already: the screen must not print it again.
+              sawOpen.current = false;
+              setPaying(false);
+              onLeave();
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -150,6 +182,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           sending={actions.sending}
           sendNote={actions.sendNote}
           onSend={actions.send}
+          onBill={actions.printBill}
           onVoid={setVoiding}
           voided={voided}
           names={voidInfo.names}
@@ -161,6 +194,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       </p>
       {paying && order !== null && (
         <PaySheet
+          key="pay"
           order={order}
           onClose={() => {
             setPaying(false);

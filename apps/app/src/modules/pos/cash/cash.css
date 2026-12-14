@@ -1,0 +1,147 @@
+/* The cash drawer (#175). A ledger look: tabular figures, hairline rules, one strong action.
+   Built on the sheet and input styles of orderSheet.css and pay.css; colours from tokens.css. */
+
+.cash {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  padding: 20px;
+}
+.cash h2 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+.cash h3 {
+  margin: 8px 0 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cash-sub,
+.cash-note {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.cash-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cash-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.cash-label {
+  display: block;
+  margin: 10px 0 4px;
+  font-weight: 600;
+}
+.cash-form {
+  display: grid;
+  gap: 4px;
+}
+
+.cash-ledger ul {
+  display: grid;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--foreground);
+}
+.cash-row {
+  display: grid;
+  grid-template-columns: 56px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--border);
+}
+.cash-time {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.cash-what i {
+  color: var(--muted-foreground);
+}
+.cash-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.cash-cash_out .cash-amount,
+.cash-withdrawal .cash-amount {
+  color: var(--destructive);
+}
+.cash-cash_in .cash-amount {
+  color: var(--success);
+}
+.cash-correction {
+  background: var(--warning-soft);
+}
+.cash-fix {
+  min-height: 44px;
+}
+
+.cash-count {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cash-count li {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.cash-count .pos-input {
+  text-align: right;
+}
+.cash-total {
+  margin: 8px 0 0;
+  font-size: 20px;
+}
+
+.cash-result {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+.cash-result div {
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+}
+.cash-result dt {
+  color: var(--muted-foreground);
+}
+.cash-result dd {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.cash-result .cash-ok {
+  background: var(--success-soft);
+}
+.cash-result .cash-off {
+  background: var(--destructive-soft);
+}
+.cash-ticket {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px dashed var(--input);
+  border-radius: var(--radius-xs);
+  background: var(--card);
+  font-size: 13px;
+  line-height: 1.35;
+}
