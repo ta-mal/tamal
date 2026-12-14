@@ -128,6 +128,7 @@ def crud(
     can_delete: bool = True,
     changed: Callable[[Any], None] | None = None,
     shown: Callable[[Any, HTTPAuthorizationCredentials | None], Model] | None = None,
+    settle: Callable[[Any, Any], Any] | None = None,
 ) -> None:
     """Register list, create, read, update and archive for one resource.
 
@@ -181,7 +182,10 @@ def crud(
         **perm(write),
     )
     def update_(id: UUID, body: update, auth: UserAuth) -> resource:  # type: ignore[valid-type]
-        row = patched(find(items(), id, what_es), body)
+        old = find(items(), id, what_es)
+        row = patched(old, body)
+        if settle is not None:
+            row = settle(old, row)
         if changed is not None:
             changed(row)
         return show(row, auth)

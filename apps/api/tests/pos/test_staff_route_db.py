@@ -244,6 +244,8 @@ class Team:
             " and actor_user_id = any(%s))",
             (ours, TENANT, self.started, [*self.users, *self.m.qr.users]),
         )
+        a.execute("delete from public.pos_session_token where staff_id = any(%s)", (ours,))
+        a.execute("delete from public.pos_pin_session where staff_id = any(%s)", (ours,))
         a.execute("delete from public.sync_change where entity_id = any(%s)", (ours,))
         a.execute("delete from public.staff_location where staff_id = any(%s)", (ours,))
         a.execute("delete from public.staff where id = any(%s)", (ours,))
@@ -464,6 +466,71 @@ def test_bringing_a_person_back_clears_the_pin_and_the_old_one_never_returns(t: 
     # an active person with a PIN is not touched by is_active true again
     same = t.call("PATCH", f"{STAFF}/{ana['id']}", json={"is_active": True})
     assert same.json()["has_pin"] is True
+
+
+def test_bringing_a_person_back_ends_the_tokens_their_pin_sessions_got(t: Team) -> None:
+    """TM-717: the old PIN is cleared on re-activation, so the back-office tokens it got stop."""
+    ana = t.person(pin_code=t.new_pin())
+    who = UUID(ana["id"])
+    admin = t.m.qr.admin
+    session, device = uuid4(), uuid4()
+    admin.execute("set session_replication_role = replica")
+    admin.execute(
+        "insert into public.pos_pin_session (id, tenant_id, location_id, staff_id, device_id,"
+        " started_at, proof, flags)"
+        " values (%s, %s, %s, %s, %s, now(), repeat('A', 43) || '=', '{}')",
+        (session, TENANT, CENTRO, who, device),
+    )
+    admin.execute(
+        "insert into public.pos_session_token (tenant_id, location_id, pin_session_id, device_id,"
+        " staff_id, token_hash, expires_at, created_at) values (%s, %s, %s, %s, %s,"
+        " md5(random()::text) || md5(random()::text), now() + interval '5 minutes',"
+        " now() - interval '1 minute')",
+        (TENANT, CENTRO, session, device, who),
+    )
+    admin.execute("set session_replication_role = origin")
+    count = "select count(*) from public.pos_session_token where staff_id = %s"
+    assert t.m.qr.one(count, (who,)) == 1
+    assert t.call("DELETE", f"{STAFF}/{ana['id']}").status_code == 204
+    assert t.call("PATCH", f"{STAFF}/{ana['id']}", json={"is_active": True}).status_code == 200
+    assert t.m.qr.one(count, (who,)) == 0
+
+
+def test_leftover_lookups_with_no_pin_are_cleared_when_a_person_comes_back(t: Team) -> None:
+    """TM-717: lookups left without a PIN (no salt) are a PIN to clear: a colleague holding the
+    same lookup no longer makes the re-activation a 409."""
+    ana = t.person()
+    ben = t.person(name="Ben", pin_code=t.new_pin())
+    assert t.call("DELETE", f"{STAFF}/{ana['id']}").status_code == 204
+    t.m.qr.admin.execute(
+        "update public.staff_location set pin_lookup = (select pin_lookup from"
+        " public.staff_location where staff_id = %s and location_id = %s)"
+        " where staff_id = %s and location_id = %s",
+        (UUID(ben["id"]), CENTRO, UUID(ana["id"]), CENTRO),
+    )
+    assert t.lookups(ana["id"])[CENTRO] is not None and t.row(ana["id"])[4] is None
+    back = t.call("PATCH", f"{STAFF}/{ana['id']}", json={"is_active": True})
+    assert (back.status_code, back.json()["is_active"], back.json()["has_pin"]) == (
+        200,
+        True,
+        False,
+    )
+    assert t.lookups(ana["id"]) == {CENTRO: None}
+
+
+def test_a_person_with_a_pin_and_no_place_comes_back_with_the_pin_cleared(t: Team) -> None:
+    """TM-717: no place left means no lookups to write; the re-activation must not fail on it."""
+    ana = t.person(pin_code=t.new_pin())
+    assert t.call("DELETE", f"{STAFF}/{ana['id']}").status_code == 204
+    t.m.qr.admin.execute(
+        "delete from public.staff_location where staff_id = %s", (UUID(ana["id"]),)
+    )
+    back = t.call("PATCH", f"{STAFF}/{ana['id']}", json={"is_active": True})
+    assert (back.status_code, back.json()["is_active"], back.json()["has_pin"]) == (
+        200,
+        True,
+        False,
+    )
 
 
 def test_each_person_says_whether_this_manager_may_edit_them(t: Team) -> None:

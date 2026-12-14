@@ -81,6 +81,37 @@ test.describe('cash shifts (#175)', () => {
     await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
   });
 
+  test('the tablet offers no shift to open until its first download is stored (#739)', async ({
+    page,
+  }) => {
+    await keepSalesOnTablet(page);
+    let calls = 0;
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // Pairing waits for its own snapshot (the lock screen's staff list): the first one passes.
+    // The sync engine's comes after that, and every later one is held here.
+    await page.route('**/v1/pos/snapshot**', async (route) => {
+      calls += 1;
+      if (calls > 1) await held;
+      await route.continue();
+    });
+    await pairByLink(page);
+    await enter(page, 'Beto', '2222');
+    await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+    await navigation(page).getByRole('button', { name: 'Caja' }).click();
+    // Before the download is stored, Beto is not in the tablet's own staff list: opening would
+    // be refused with "No tienes permiso", so the form is not offered yet.
+    await expect(page.getByRole('heading', { name: 'Caja' })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('button', { name: 'Abrir turno' })).toHaveCount(0);
+    release();
+    await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
+    await openShift(page, '1000');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
   test('an open shift is still there after the tablet reloads', async ({ page }) => {
     await openCash(page);
     await openShift(page, '500');
