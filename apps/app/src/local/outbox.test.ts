@@ -272,6 +272,55 @@ describe('what the server sends never replaces what was not pushed', () => {
     expect(await readOrder(db, mine.id)).toEqual(merged);
   });
 
+  it('a snapshot forgets the skipped copy: one that does not bring the order never puts it back (#720)', async () => {
+    const db = await fresh();
+    const mine = { ...order(1), note: 'mía' };
+    await write(db, mine);
+    await applyPull(db, pullOf('11', { orders: [{ ...order(1), note: 'vieja' }] }));
+    await applySnapshot(db, snapshotOf({ open_orders: [], cursor: '20' }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(mine, 'unchanged')]);
+    expect(await readOrder(db, mine.id)).toEqual(mine);
+  });
+
+  it('a snapshot that brings the order gives the copy to take (#720)', async () => {
+    const db = await fresh();
+    const mine = { ...order(1), note: 'mía' };
+    await write(db, mine);
+    await applySnapshot(db, snapshotOf({ open_orders: [{ ...order(1), note: 'del snapshot' }] }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(mine, 'unchanged')]);
+    expect(await readOrder(db, mine.id)).toEqual({ ...order(1), note: 'del snapshot' });
+  });
+
+  it('an older server copy never replaces a device copy that holds a payment it lacks (#720)', async () => {
+    const db = await fresh();
+    const pay = { id: 'p-1', amount: 5000 };
+    const mine = { ...order(1), payments: [pay] } as unknown as Order;
+    await write(db, mine);
+    await applyPull(db, pullOf('11', { orders: [{ ...order(1), payments: [] }] }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(mine, 'unchanged')]);
+    expect(await readOrder(db, mine.id)).toEqual(mine);
+  });
+
+  it('a skipped copy with no status is not taken (#720)', async () => {
+    const db = await fresh();
+    const mine = { ...order(1), note: 'mía' };
+    await write(db, mine);
+    await applyPull(
+      db,
+      pullOf('11', { orders: [{ ...order(1), status: null } as unknown as Order] }),
+    );
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(mine, 'unchanged')]);
+    expect(await readOrder(db, mine.id)).toEqual(mine);
+  });
+
   it('a refused order keeps the device’s copy, whatever the server sent', async () => {
     const db = await fresh();
     const mine = { ...order(1), note: 'mía' };

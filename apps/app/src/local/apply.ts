@@ -127,7 +127,10 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
  */
 const emptyAll = (): SqlStatement[] =>
   DATA_TABLES.flatMap((table): SqlStatement[] => {
-    if (table === 'order_pending' || table === 'push_batch') return [];
+    if (table === 'push_batch') return [];
+    // The server's copies kept aside (#720) are as old as the cursor this empties: the new
+    // snapshot gives back the ones it carries, and no pull would ever bring the others.
+    if (table === 'order_pending') return [{ sql: `UPDATE order_pending SET server_doc = NULL` }];
     if (table === 'pos_order') {
       return [
         { sql: `DELETE FROM pos_order WHERE id NOT IN (SELECT order_id FROM order_pending)` },

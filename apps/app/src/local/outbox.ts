@@ -268,7 +268,15 @@ export async function settle(
       // pull skipped while this order waited, and no later pull brings it (#720). `applied` and
       // `merged` change the server's copy: the next pull brings the merge. Only the revision
       // that was sent: an order changed since keeps the device's copy and its row.
+      // The copy is the one of the last pull, maybe older than the push: it is taken only when
+      // it holds every line, payment and event the device's copy has, so it can never hide
+      // something this tablet wrote (an older copy waits for the next pull instead).
       if (result.outcome === 'unchanged') {
+        const lacks = (part: string) => `NOT EXISTS (
+          SELECT 1 FROM pos_order AS mine, json_each(mine.doc, '$.${part}') AS each
+          WHERE mine.id = ? AND NOT EXISTS (
+            SELECT 1 FROM order_pending AS kept, json_each(kept.server_doc, '$.${part}') AS theirs
+            WHERE kept.order_id = ? AND json_extract(theirs.value, '$.id') = json_extract(each.value, '$.id')))`;
         statements.push({
           sql: `UPDATE pos_order SET
                   doc = (SELECT server_doc FROM order_pending WHERE order_id = ?),
@@ -276,9 +284,12 @@ export async function settle(
                     (SELECT server_doc FROM order_pending WHERE order_id = ?), '$.status'),
                   table_id = json_extract(
                     (SELECT server_doc FROM order_pending WHERE order_id = ?), '$.table_id')
-                WHERE id = ? AND EXISTS (SELECT 1 FROM order_pending
-                                         WHERE order_id = ? AND rev = ? AND server_doc IS NOT NULL)`,
-          params: [result.id, result.id, result.id, result.id, result.id, rev],
+                WHERE id = ? AND EXISTS (
+                    SELECT 1 FROM order_pending
+                    WHERE order_id = ? AND rev = ? AND server_doc IS NOT NULL
+                      AND json_extract(server_doc, '$.status') IS NOT NULL)
+                  AND ${lacks('lines')} AND ${lacks('payments')} AND ${lacks('events')}`,
+          params: [...Array<string>(5).fill(result.id), rev, ...Array<string>(6).fill(result.id)],
         });
       }
       statements.push({
