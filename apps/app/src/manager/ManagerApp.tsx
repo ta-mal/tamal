@@ -69,11 +69,13 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     setSaved(false);
   }, [reset]);
 
-  /** What the admin screens (the floor, the stations) need from this account. */
+  /** What the admin screens (the floor, the stations, the team) need from this account. */
   const places = state.k === 'ready' ? state.locations : NO_PLACES;
+  const role = state.k === 'ready' ? state.me.role : 'waiter';
+  const staffId = state.k === 'ready' ? (state.me.staff_id ?? null) : null;
   const adminContext = useMemo(
-    () => ({ api, locations: places, onExpired: signOut }),
-    [api, places, signOut],
+    () => ({ api, locations: places, role, staffId, onExpired: signOut }),
+    [api, places, role, staffId, signOut],
   );
 
   useEffect(() => {
@@ -83,10 +85,12 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     void (async () => {
       try {
         const answer = await api.call('getMe');
-        // The places to pick from, for an account that may pair a tablet or set up the floor.
+        // The places to pick from, for an account that may pair a tablet, set up the floor or
+        // manage the team.
         const needsPlaces =
           answer.permissions.includes('devices.manage') ||
-          answer.permissions.includes('catalog.write');
+          answer.permissions.includes('catalog.write') ||
+          answer.permissions.includes('staff.manage');
         const locations = !needsPlaces
           ? []
           : answer.all_locations

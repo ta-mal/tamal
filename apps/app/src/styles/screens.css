@@ -734,6 +734,27 @@
   max-width: 320px;
 }
 
+/* ---- the manager's team -------------------------------------------------------------------- */
+
+/* Role, then whether the person can open a tablet: the PIN is what lets them in. */
+.staff-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 4px;
+}
+.staff-meta .chip {
+  padding: 2px 10px;
+}
+.admin-role,
+.admin-pin {
+  flex: 0 1 200px;
+}
+.admin-pin input {
+  letter-spacing: 0.3em;
+}
+
 /* ---- small screens ------------------------------------------------------------------------ */
 
 @media (max-width: 820px) {
