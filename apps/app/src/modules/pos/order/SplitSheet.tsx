@@ -1,0 +1,263 @@
+import type { Order } from '@tamal/api-client';
+import { formatLineQty } from '@tamal/tickets';
+import { useMemo, useState } from 'react';
+import { PosError } from '../../../local/orderDocs';
+import { MAX_CHECKS, splitByItem, splitEqual, splitLocked } from '../../../local/splitDocs';
+import { formatCentavos, S } from '../../../strings';
+import { Sheet } from '../floor/FloorSheet';
+import '../orderSheet.css';
+import { messageOf } from '../useOrderActions';
+import { counts } from './lines';
+
+const T = S.pos.split;
+
+type Mode = 'equal' | 'by_item';
+
+interface Props {
+  order: Order;
+  weightItems?: ReadonlySet<string> | undefined;
+  /** Saves the split; rejects with the refusal. */
+  onEqual: (parts: number) => Promise<void>;
+  onByItem: (count: number, placement: Record<string, number>) => Promise<void>;
+  onSingle: () => Promise<void>;
+  onClose: () => void;
+}
+
+function refusalText(error: unknown): string {
+  return (error instanceof PosError ? T.refusals[error.code] : undefined) ?? messageOf(error);
+}
+
+/** The seq of the check a dish sits on now (1 when the order is not split by item). */
+function currentPlacement(order: Order): Record<string, number> {
+  const seqOf = new Map(order.checks.map((check) => [check.id, check.seq]));
+  return Object.fromEntries(
+    (order.lines ?? []).filter(counts).map((line) => [line.id, seqOf.get(line.check_id) ?? 1]),
+  );
+}
+
+/**
+ * Splitting the bill (#172). Two ways, like every POS: the total in N equal parts (the first
+ * parts take the extra centavos), or each dish on the check of whoever ate it. The amounts shown
+ * are the ones the saved order will carry: the same pure function runs here and on save, and the
+ * money is `@tamal/money`'s. Once a payment exists nothing here can change.
+ */
+export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, onClose }: Props) {
+  const locked = splitLocked(order);
+  const lines = useMemo(() => (order.lines ?? []).filter(counts), [order.lines]);
+  const [mode, setMode] = useState<Mode>(order.split_mode === 'by_item' ? 'by_item' : 'equal');
+  const [parts, setParts] = useState(
+    order.split_mode === 'equal' ? Math.max(2, order.checks.length) : 2,
+  );
+  const [count, setCount] = useState(
+    order.split_mode === 'by_item' ? Math.max(2, order.checks.length) : 2,
+  );
+  const [placement, setPlacement] = useState<Record<string, number>>(() =>
+    order.split_mode === 'by_item'
+      ? currentPlacement(order)
+      : Object.fromEntries(lines.map((line) => [line.id, 1])),
+  );
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  // What the order would look like: the check totals, or the refusal that stops it.
+  const preview = useMemo(() => {
+    const actor = { by: order.opened_by, deviceId: order.device_id, now: Date.now() };
+    try {
+      const result =
+        mode === 'equal'
+          ? splitEqual(order, parts, actor)
+          : splitByItem(order, count, new Map(Object.entries(placement)), actor);
+      return { totals: [...result.checks].sort((a, b) => a.seq - b.seq), problem: null };
+    } catch (error) {
+      return { totals: [], problem: error };
+    }
+  }, [order, mode, parts, count, placement]);
+
+  const problem =
+    preview.problem instanceof PosError && preview.problem.code === 'empty_check'
+      ? T.emptyCheck(Number(/check (\d+)/.exec(preview.problem.message)?.[1] ?? 0))
+      : preview.problem === null
+        ? null
+        : refusalText(preview.problem);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await action();
+      onClose();
+    } catch (error) {
+      setFailure(refusalText(error));
+      setBusy(false);
+    }
+  }
+
+  const stepper = (value: number, set: (n: number) => void) => (
+    <div className="pos-split-step">
+      <button
+        type="button"
+        className="pos-chip"
+        aria-label={T.fewer}
+        disabled={busy || value <= 2}
+        onClick={() => {
+          set(value - 1);
+        }}
+      >
+        −
+      </button>
+      <output aria-live="polite">{value}</output>
+      <button
+        type="button"
+        className="pos-chip"
+        aria-label={T.more}
+        disabled={busy || value >= MAX_CHECKS}
+        onClick={() => {
+          set(value + 1);
+        }}
+      >
+        +
+      </button>
+    </div>
+  );
+
+  return (
+    <Sheet
+      title={T.title}
+      subtitle={T.subtitle}
+      onClose={onClose}
+      footer={
+        locked ? undefined : (
+          <>
+            {order.checks.length > 1 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                disabled={busy}
+                onClick={() => {
+                  void run(onSingle);
+                }}
+              >
+                {T.single}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary btn-pos pos-submit"
+              aria-disabled={busy || problem !== null}
+              onClick={() => {
+                if (busy || problem !== null) return;
+                void run(() => (mode === 'equal' ? onEqual(parts) : onByItem(count, placement)));
+              }}
+            >
+              <span>{busy ? T.saving : T.confirm}</span>
+            </button>
+          </>
+        )
+      }
+    >
+      <div className="pos-item-form pos-split">
+        {locked ? (
+          <p className="pos-ticket-error" role="alert">
+            <span>{T.locked}</span>
+          </p>
+        ) : (
+          <>
+            <div className="pos-group" role="radiogroup" aria-label={T.mode}>
+              <div className="pos-quick">
+                {(
+                  [
+                    ['equal', T.equal],
+                    ['by_item', T.byItem],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === value}
+                    className="pos-chip"
+                    disabled={busy}
+                    onClick={() => {
+                      setMode(value);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {mode === 'equal' ? (
+              <div className="pos-group">
+                <span className="pos-label">{T.parts}</span>
+                {stepper(parts, setParts)}
+              </div>
+            ) : (
+              <>
+                <div className="pos-group">
+                  <span className="pos-label">{T.list}</span>
+                  {stepper(count, (n) => {
+                    setCount(n);
+                    // A dish on a check that no longer exists goes back to check 1.
+                    setPlacement((now) =>
+                      Object.fromEntries(
+                        Object.entries(now).map(([id, seq]) => [id, seq > n ? 1 : seq]),
+                      ),
+                    );
+                  })}
+                </div>
+                <ul className="pos-split-lines">
+                  {lines.map((line) => (
+                    <li key={line.id}>
+                      <span>
+                        {formatLineQty(line, weightItems)} {S.pos.ticket.times} {line.name}
+                      </span>
+                      <div
+                        className="pos-quick"
+                        role="radiogroup"
+                        aria-label={T.pickCheck(line.name)}
+                      >
+                        {Array.from({ length: count }, (_, index) => index + 1).map((seq) => (
+                          <button
+                            key={seq}
+                            type="button"
+                            role="radio"
+                            aria-checked={placement[line.id] === seq}
+                            aria-label={S.pos.pay.checkName(seq)}
+                            className="pos-chip"
+                            disabled={busy}
+                            onClick={() => {
+                              setPlacement((now) => ({ ...now, [line.id]: seq }));
+                            }}
+                          >
+                            {seq}
+                          </button>
+                        ))}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <ol className="pos-split-preview" aria-label={T.list}>
+              {preview.totals.map((check) => (
+                <li key={check.id}>
+                  <span>
+                    {check.equal_part
+                      ? T.partOf(check.equal_part.part, check.equal_part.parts)
+                      : S.pos.pay.checkName(check.seq)}
+                  </span>
+                  <b>{formatCentavos(check.totals.total)}</b>
+                </li>
+              ))}
+            </ol>
+            {(problem ?? failure) !== null && (
+              <p className="pos-ticket-error" role="alert">
+                <span>{problem ?? failure}</span>
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}

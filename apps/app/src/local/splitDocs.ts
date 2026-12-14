@@ -1,0 +1,152 @@
+import type { Check, Order, OrderLine } from '@tamal/api-client';
+import { counts } from '@tamal/money';
+import {
+  type Actor,
+  eventOf,
+  instantOf,
+  noTotals,
+  PosError,
+  requireOpen,
+  saved,
+  uuidv7,
+} from './orderDocs';
+
+/**
+ * Splitting a table's bill into checks (#172), as pure functions like `orderDocs.ts`.
+ *
+ * - Equal parts: the order's `total`, `tax` and `discount` are each divided by the number of
+ *   checks and the first checks take the leftover centavos (contract money rule 10, computed by
+ *   `@tamal/money`; nothing is divided here).
+ * - By item: each dish sits on one check and each check sums its own dishes (rule 9).
+ * - A payment is never rewritten and a split is one fact that is replaced whole, so once any
+ *   payment exists (even a reversed one) the split cannot change: what was paid would no
+ *   longer line up with what the checks owe.
+ */
+
+/** More than this many checks does not fit on a tablet screen or a table. */
+export const MAX_CHECKS = 20;
+
+/** True when a payment, reversed or not, points at a check: the split is then fixed. */
+export function splitLocked(order: Order): boolean {
+  return (order.payments ?? []).length > 0;
+}
+
+function requireChangeable(order: Order): void {
+  requireOpen(order);
+  if (splitLocked(order)) {
+    throw new PosError('split_locked', 'the order already has a payment: its split is fixed');
+  }
+}
+
+function countedLines(order: Order): OrderLine[] {
+  return (order.lines ?? []).filter(counts);
+}
+
+function seqOrdered(order: Order): Check[] {
+  return [...order.checks].sort((a, b) => a.seq - b.seq);
+}
+
+/**
+ * The first `count` checks of the order kept (same ids) and new ones made after them, numbered
+ * 1..count. Nothing points at a dropped check: the caller moves every line first.
+ */
+function checksOf(order: Order, count: number, actor: Actor, equal: boolean): Check[] {
+  const kept = seqOrdered(order).filter((c) => c.in_split !== false);
+  return Array.from({ length: count }, (_, index) => {
+    const seq = index + 1;
+    const old = kept[index];
+    return {
+      id: old?.id ?? uuidv7(actor.now),
+      seq,
+      label: old?.label ?? null,
+      equal_part: equal ? { part: seq, parts: count } : null,
+      in_split: true,
+      status: 'open',
+      fiscal_status: old?.fiscal_status ?? 'none',
+      totals: noTotals(),
+    } satisfies Check;
+  });
+}
+
+function resplit(
+  order: Order,
+  mode: 'none' | 'by_item' | 'equal',
+  checks: Check[],
+  placement: (line: OrderLine) => string,
+  actor: Actor,
+): Order {
+  const at = instantOf(actor.now);
+  const lines = (order.lines ?? []).map((line) => {
+    const checkId = placement(line);
+    return checkId === line.check_id
+      ? line
+      : { ...line, check_id: checkId, changed_at: { ...line.changed_at, check: at } };
+  });
+  return saved(
+    order,
+    at,
+    {
+      split_mode: mode,
+      checks,
+      lines,
+      changed_at: { ...order.changed_at, split: at },
+    },
+    [eventOf('split_changed', actor, at, { split_mode: mode, checks: checks.length })],
+  );
+}
+
+/** The order divided in `parts` equal checks, 2 to `MAX_CHECKS`. Re-splitting needs no payment yet. */
+export function splitEqual(order: Order, parts: number, actor: Actor): Order {
+  requireChangeable(order);
+  if (!Number.isInteger(parts) || parts < 2 || parts > MAX_CHECKS) {
+    throw new PosError('invalid_parts', `an equal split has 2 to ${MAX_CHECKS} parts`);
+  }
+  if (countedLines(order).length === 0) {
+    throw new PosError('nothing_to_split', 'the order has no dish to split');
+  }
+  const checks = checksOf(order, parts, actor, true);
+  const home = checks[0]?.id ?? '';
+  // Every dish is shared by all parts: they all stay on check 1.
+  return resplit(order, 'equal', checks, () => home, actor);
+}
+
+/**
+ * Each dish on the check number given (1..`count`). Every dish needs a check and every check
+ * needs a dish. Dishes that no longer count (voided, replaced) follow check 1.
+ */
+export function splitByItem(
+  order: Order,
+  count: number,
+  placement: ReadonlyMap<string, number>,
+  actor: Actor,
+): Order {
+  requireChangeable(order);
+  if (!Number.isInteger(count) || count < 2 || count > MAX_CHECKS) {
+    throw new PosError('invalid_parts', `a split has 2 to ${MAX_CHECKS} checks`);
+  }
+  const live = countedLines(order);
+  const used = new Set<number>();
+  for (const line of live) {
+    const seq = placement.get(line.id);
+    if (seq === undefined || !Number.isInteger(seq) || seq < 1 || seq > count) {
+      throw new PosError('line_without_check', `dish ${line.name} has no check`);
+    }
+    used.add(seq);
+  }
+  if (live.length === 0) throw new PosError('nothing_to_split', 'the order has no dish to split');
+  for (let seq = 1; seq <= count; seq += 1) {
+    if (!used.has(seq)) throw new PosError('empty_check', `check ${String(seq)} has no dish`);
+  }
+  const checks = checksOf(order, count, actor, false);
+  const idOf = (seq: number): string => checks[seq - 1]?.id ?? '';
+  return resplit(order, 'by_item', checks, (line) => idOf(placement.get(line.id) ?? 1), actor);
+}
+
+/** Back to one check with every dish on it. Needs no payment yet. */
+export function unsplit(order: Order, actor: Actor): Order {
+  requireChangeable(order);
+  if (order.split_mode === 'none' && order.checks.length === 1) return order;
+  const checks = checksOf(order, 1, actor, false);
+  const home = checks[0]?.id ?? '';
+  return resplit(order, 'none', checks, () => home, actor);
+}

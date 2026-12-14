@@ -114,7 +114,7 @@ export const instantOf = (ms: number): string => new Date(ms).toISOString();
 
 const ZERO = 0 as Centavos;
 
-function noTotals(): Totals {
+export function noTotals(): Totals {
   return {
     gross: ZERO,
     subtotal: ZERO,
@@ -299,7 +299,7 @@ export interface LineInput {
   priceApproval?: { authorizedBy: string; authorizationProof: string; lineId: string };
 }
 
-function requireOpen(order: Order): void {
+export function requireOpen(order: Order): void {
   if (order.status !== 'open') {
     throw new PosError('order_not_open', `order ${order.folio} is ${order.status}`);
   }
@@ -366,8 +366,10 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
   return modifiers;
 }
 
+/** A new dish goes to the first check of the split that is not paid yet (the first, if all are). */
 function firstCheck(order: Order): string {
-  const [first] = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
+  const inSplit = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
+  const first = inSplit.find((c) => c.status !== 'paid') ?? inSplit[0];
   if (first === undefined) throw new PosError('invalid', 'the order has no check');
   return first.id;
 }
@@ -642,7 +644,7 @@ export function sendLines(
   );
 }
 
-function eventOf(
+export function eventOf(
   kind: OrderEvent['kind'],
   actor: Actor,
   at: string,
@@ -683,6 +685,10 @@ export function closedOnDevice(order: Order, deviceId: string | undefined): bool
   return latest?.device_id === deviceId;
 }
 
+/** A check of a split that has nothing on it (its dishes were taken off) owes nothing and blocks nothing. */
+const emptyCheck = (check: Order['checks'][number]): boolean =>
+  check.totals.total === 0 && check.totals.paid === 0;
+
 /**
  * Closes an open order whose every check of the split is paid (contract 5.5 rule 3: `closed_at`
  * is set once, the earliest stands; a `closed` event is added by id). An order with something
@@ -693,7 +699,11 @@ export function closeIfPaid(order: Order, actor: Actor): Order {
   if (order.status !== 'open') return order;
   const checks = order.checks.filter((check) => check.in_split !== false);
   const standing = (order.payments ?? []).some((p) => p.reversal == null);
-  if (!standing || checks.length === 0 || checks.some((check) => check.status !== 'paid')) {
+  if (
+    !standing ||
+    checks.length === 0 ||
+    checks.some((check) => check.status !== 'paid' && !emptyCheck(check))
+  ) {
     return order;
   }
   if (order.totals.due > 0) return order;
