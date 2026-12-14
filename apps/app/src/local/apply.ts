@@ -258,14 +258,21 @@ function pruneOrders(serverTime: string): SqlStatement {
 function pruneShifts(serverTime: string): SqlStatement[] {
   const old = `status = 'closed'
     AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?
+    AND id NOT IN (SELECT shift_id FROM shift_pending)
+    AND id NOT IN (SELECT m.shift_id FROM cash_pending p JOIN pos_cash_movement m
+                   ON m.id = p.movement_id)
     AND NOT EXISTS (
       SELECT 1 FROM pos_order, json_each(pos_order.doc, '$.payments') AS payment
       WHERE json_extract(payment.value, '$.shift_id') = pos_shift.id)`;
   const params = [serverTime, DRAWER_REACH_DAYS + 2];
   return [
     {
+      // Like an order (`pruneOrders`): what this device wrote and the server has not confirmed
+      // (`shift_pending`, `cash_pending`, refused ones too) is never pruned, whatever the
+      // server's clock says (#748). A waiting movement keeps its shift as well.
       sql: `DELETE FROM pos_cash_movement
-            WHERE shift_id IN (SELECT id FROM pos_shift WHERE ${old})`,
+            WHERE id NOT IN (SELECT movement_id FROM cash_pending)
+              AND shift_id IN (SELECT id FROM pos_shift WHERE ${old})`,
       params,
     },
     { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
