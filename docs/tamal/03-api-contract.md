@@ -1015,7 +1015,8 @@ does not make the other one go away. Exactly when each one is raised:
 - `sync_conflict`, when the merged order has any of: a check that was paid more than it owes
   (two devices charged it, or a line was voided or discounted after it was paid); status
   closed with something still due; status cancelled with a live payment; a check with
-  `in_split: false`; two lines of one family that were both sent (section 5.1, rule 10).
+  `in_split: false`; a check whose live tips together are more than its `total` (each tablet
+  kept its tip under the cap, two offline together did not; stored as sent); two lines of one family that were both sent (section 5.1, rule 10).
   Each device may have been right about what it knew, and the money rules have nothing to
   report: this flag is for that.
 - `sync_conflict` on a shift: a push brought an opening or a close the server had not

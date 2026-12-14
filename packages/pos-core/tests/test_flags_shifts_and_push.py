@@ -206,6 +206,30 @@ def test_sync_conflict_for_a_closed_order_that_is_not_fully_paid() -> None:
     assert conflict_after(base, closed, late) == [SyncFlag.sync_conflict]
 
 
+def test_sync_conflict_when_the_tips_of_a_check_together_pass_its_total() -> None:
+    """Each tablet kept its own tip under the cap (a tip is at most the check's total, tips
+    already on the check counted), yet two offline payments together exceed it (#713). Both
+    are stored; a manager looks."""
+    base = order([line(1)])
+    a = edit(base, 10, payments=[payment(1, 500, t=10, device=1, tip=700)])
+    b = edit(base, 20, payments=[payment(1, 500, t=20, device=2, tip=700)])
+    assert conflict_after(base, a) == []
+    assert conflict_after(base, a, b) == [SyncFlag.sync_conflict]
+    merged = merge_order(merge_order(base, a, CTX).document, b, CTX).document
+    assert merged is not None
+    assert [x.tip for x in merged.payments] == [700, 700]  # stored as sent, nothing refused
+    # it describes the document: a reversed payment takes its tip out of the sum
+    fixed = edit(b, 30, payments=with_payment(b, uid(6, 1, 2), reversal=reversal(30)))
+    assert conflict_after(base, a, b, fixed) == []
+
+
+def test_tips_exactly_at_the_total_of_a_check_are_not_flagged() -> None:
+    base = order([line(1)])
+    total = base.checks[0].totals.total
+    a = edit(base, 10, payments=[payment(1, 500, t=10, device=1, tip=total)])
+    assert conflict_after(base, a) == []
+
+
 def test_sync_conflict_for_a_cancelled_order_that_was_charged() -> None:
     base = order([line(1)])
     paid = edit(base, 10, payments=[payment(1, 1000, t=10, device=1)])
