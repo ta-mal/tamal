@@ -1,30 +1,20 @@
-import { centavos, type PushResult, type Shift } from '@tamal/api-client';
+import type { PushResult, Shift } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { LocalDb } from '../db/types';
 import { applySnapshot } from './apply';
 import { nextCashBatch, settleCash } from './cashOutbox';
-import { id, LOCATION_ID, OTHER_LOCATION_ID, snapshotOf, T0 } from './fixtures.testing';
+import {
+  id,
+  LOCATION_ID,
+  OTHER_LOCATION_ID,
+  shiftOf as shift,
+  snapshotOf,
+  T0,
+} from './fixtures.testing';
 
 const NOW = Date.parse(T0);
-
-function shift(n: number, more: Partial<Shift> = {}): Shift {
-  return {
-    id: id(n),
-    location_id: LOCATION_ID,
-    device_id: id(900),
-    business_date: '2026-12-13',
-    opened_at: T0,
-    opened_by: id(300),
-    opening_float: centavos(1000),
-    status: 'open',
-    close: null,
-    updated_at: T0,
-    flags: [],
-    ...more,
-  };
-}
 
 async function base(): Promise<LocalDb> {
   const db = openTestDb();

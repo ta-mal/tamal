@@ -112,4 +112,28 @@ describe('the local schema', () => {
     ]);
     db.close();
   });
+
+  it('6 (#734): a shift that waited before it counts as passed over by a snapshot, in flight if pushed', async () => {
+    const db = openTestDb();
+    await migrate(db, 5);
+    await db.batch([
+      {
+        sql: `INSERT INTO shift_pending (shift_id, rev, queued_at) VALUES ('a', 1, 0), ('b', 1, 0)`,
+      },
+      {
+        sql: `INSERT INTO cash_batch (slot, key, digest, sent, created_ms)
+              VALUES (1, 'k', 'd', '{"shifts":[{"id":"a","rev":1}],"movements":["b"]}', 0)`,
+      },
+    ]);
+    await migrate(db);
+    expect(
+      await db.query(
+        `SELECT shift_id, skipped, skipped_in_flight FROM shift_pending ORDER BY shift_id`,
+      ),
+    ).toEqual([
+      { shift_id: 'a', skipped: 'snapshot', skipped_in_flight: 1 },
+      { shift_id: 'b', skipped: 'snapshot', skipped_in_flight: 0 },
+    ]);
+    db.close();
+  });
 });
