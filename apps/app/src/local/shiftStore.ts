@@ -234,34 +234,6 @@ export function useShiftCommands(): ShiftCommands | null {
 }
 
 /** This tablet's drawer, read again when a sync or a write changed the local data. */
-/**
- * Reads the local database and hands the answer over; a failed read (the database busy with the
- * sync's own write) is tried again up to five times, 500 ms apart, so a screen never stays on
- * the old answer (#720). Returns the function that stops it: nothing is handed over after that.
- */
-export function readAgain<T>(read: () => Promise<T>, found: (answer: T) => void): () => void {
-  let stopped = false;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  const attempt = (n: number) => {
-    read().then(
-      (answer) => {
-        if (!stopped) found(answer);
-      },
-      () => {
-        if (!stopped && n < 5)
-          retry = setTimeout(() => {
-            attempt(n + 1);
-          }, 500);
-      },
-    );
-  };
-  attempt(0);
-  return () => {
-    stopped = true;
-    clearTimeout(retry);
-  };
-}
-
 export function useCashDesk(): { desk: CashDesk | null; ready: boolean } {
   const context = usePosContext();
   const { changes } = useSyncState();
@@ -273,12 +245,15 @@ export function useCashDesk(): { desk: CashDesk | null; ready: boolean } {
   const deviceId = context?.deviceId ?? null;
   useEffect(() => {
     if (deviceId === null) return;
-    return readAgain(
-      () => localDb().then((db) => readCashDesk(db, deviceId)),
-      (desk) => {
-        setState({ desk, ready: true });
-      },
-    );
+    let stopped = false;
+    void localDb()
+      .then((db) => readCashDesk(db, deviceId))
+      .then((desk) => {
+        if (!stopped) setState({ desk, ready: true });
+      });
+    return () => {
+      stopped = true;
+    };
   }, [deviceId, changes, writes]);
   return state;
 }
