@@ -154,7 +154,7 @@ test.describe('payments (#173)', () => {
   });
 
   test('the payment reaches the server with its order, once', async ({ page }, info) => {
-    const salon = info.project.name === 'firefox' ? '3' : '6';
+    const salon = info.project.name === 'firefox' ? '3' : '1';
     const name = unique('Tampiqueña');
     await orderOf(page, salon, [{ name, price: 43000 }], true);
     await page.getByRole('button', { name: /^Cobrar/ }).click();

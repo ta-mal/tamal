@@ -27,8 +27,7 @@ interface OrderScreenProps {
  * is the same with no network and no change waits for one. No order exists until the first
  * dish is added, so a table opened and left stays free.
  *
- * It stops where the next tickets start: sending to the kitchen (#166) and payment have
- * no buttons yet.
+ * "Enviar" (#166) sends what nobody sent to its stations; payment has no buttons yet.
  */
 export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
@@ -138,6 +137,9 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           onPay={() => {
             setPaying(true);
           }}
+          sending={actions.sending}
+          sendNote={actions.sendNote}
+          onSend={actions.send}
         />
       </div>
       <p className="pos-sr" role="status">

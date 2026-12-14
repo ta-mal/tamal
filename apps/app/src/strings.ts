@@ -418,6 +418,21 @@ export const S = {
       remove: (name: string) => `Quitar ${name}`,
       taxIncluded: 'IVA incluido',
       times: '×',
+      // DECISION (proposed, 2026-12-13): the send button and what the waiter reads after it.
+      send: (n: number) => `Enviar (${n})`,
+      sending: 'Enviando…',
+      allSent: 'Todo enviado',
+      sentAt: (time: string) => `Enviado ${time}`,
+      sentTo: (stations: string) => `Enviado a ${stations}.`,
+      sendFailed: (station: string, why: string) =>
+        `No salió el ticket de ${station}: ${why} Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.`,
+      printFailure: {
+        offline: 'la impresora no responde.',
+        paper_out: 'se acabó el papel.',
+        cover_open: 'la tapa de la impresora está abierta.',
+        timeout: 'la impresora tardó demasiado.',
+        no_printer: 'esta tablet no tiene una impresora conectada.',
+      } as Readonly<Record<string, string>>,
     },
     pay: {
       button: 'Cobrar',
@@ -483,6 +498,8 @@ export const S = {
       not_found: 'No encontramos ese platillo en el pedido.',
       // TODO: #702 reword: a browser with no OPFS has no other window.
       not_saved: 'Esta ventana no guarda los pedidos al cerrarse. Usa la otra ventana de Tamal.',
+      no_stations:
+        'Este restaurante no tiene estaciones (cocina, barra). Un gerente puede agregarlas en Menú, Estaciones.',
       device_not_ready: 'La tablet todavía no descarga el menú. Espera un momento.',
       no_open_shift: 'No hay un turno de caja abierto. Abre el turno en Caja antes de cobrar.',
       over_due: 'Es más de lo que falta por cobrar.',

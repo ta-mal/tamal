@@ -50,9 +50,15 @@ importers:
       '@tamal/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@tamal/escpos':
+        specifier: workspace:*
+        version: link:../../packages/escpos
       '@tamal/money':
         specifier: workspace:*
         version: link:../../packages/money
+      '@tamal/tickets':
+        specifier: workspace:*
+        version: link:../../packages/tickets
       jsqr:
         specifier: 1.4.0
         version: 1.4.0

@@ -480,6 +480,47 @@ function requireChangeable(line: OrderLine): void {
   }
 }
 
+/**
+ * The lines of one station received (contract 5.1: `sent_at` is set once, the earliest stands;
+ * the `sent` event is added by id). Only lines that count and were not sent are marked; a send
+ * with nothing left to mark returns the order it was given. Nothing else of a line changes.
+ */
+export function sendLines(
+  order: Order,
+  lineIds: readonly string[],
+  stationId: string | null,
+  actor: Actor,
+): Order {
+  requireOpen(order);
+  const wanted = new Set(lineIds);
+  const marked = (order.lines ?? []).filter(
+    (line) => wanted.has(line.id) && counts(line) && line.sent_at == null,
+  );
+  if (marked.length === 0) return order;
+  const at = instantOf(actor.now);
+  const ids = new Set(marked.map((line) => line.id));
+  const event: OrderEvent = {
+    id: uuidv7(actor.now),
+    kind: 'sent',
+    at,
+    by: actor.by,
+    authorized_by: null,
+    device_id: actor.deviceId,
+    reason_code: null,
+    note: null,
+    data: {
+      ...(stationId === null ? {} : { station_id: stationId }),
+      line_ids: marked.map((line) => line.id),
+    },
+  };
+  return saved(
+    order,
+    at,
+    { lines: (order.lines ?? []).map((l) => (ids.has(l.id) ? { ...l, sent_at: at } : l)) },
+    [event],
+  );
+}
+
 /** Another quantity, other options, another note or seat for a line nobody sent. */
 export function replaceLine(order: Order, lineId: string, input: LineInput, actor: Actor): Order {
   requireOpen(order);
