@@ -30,6 +30,8 @@ interface Props {
 
 const WATCH_MS = 5000;
 
+const samePending = (a: PendingQr, b: PendingQr) => a.codeId === b.codeId;
+
 type Note = { text: string; tone: 'ok' | 'error' } | null;
 
 /**
@@ -39,9 +41,17 @@ type Note = { text: string; tone: 'ok' | 'error' } | null;
 export function TabletList({ api, locations, watching, pending, onExpired, onList }: Props) {
   const onListRef = useRef(onList);
   onListRef.current = onList;
-  // TODO: #665 keep the last non-null pending for the look that closes the QR; three minor leftovers.
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
+  /**
+   * The QR last on screen, and whether its own tablet's note is up. The look that follows the QR
+   * closing still needs both: it must not let another tablet's news replace that note.
+   */
+  const qrRef = useRef<{ qr: PendingQr; noted: boolean } | null>(null);
+  const shown = qrRef.current;
+  if (pending !== null && (shown === null || !samePending(shown.qr, pending))) {
+    qrRef.current = { qr: pending, noted: false };
+  }
   const [tablets, setTablets] = useState<Device[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -98,22 +108,35 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
       try {
         const now = activeTablets(await api.listAll('listDevices', ACTIVE_TABLETS));
         if (!current()) return;
-        const added = newlyPaired(last.current, now);
-        last.current = now;
+        const qr = qrRef.current;
+        // No QR on screen: this look is the one that follows its closing.
+        const closing = pendingRef.current === null;
+        const qrNow = qr?.qr ?? null;
+        const ownIn = (list: readonly Device[]) =>
+          qrNow === null ? [] : list.filter((t) => pairedFor([t], qrNow));
+        // The reload after un-pairing says "quedó desvinculada" and must not close the QR
+        // without a word: the QR's tablet is left out of this look (and of the last look), so
+        // the next poll announces it and closes the QR.
+        const held = !announce && !closing ? ownIn(now) : [];
+        const seen = held.length > 0 ? now.filter((t) => !held.includes(t)) : now;
+        const added = newlyPaired(last.current, seen);
+        last.current = seen;
         setTablets(now);
         setFailed(null);
         // Nothing new, yet the QR's own tablet is listed (a first look that failed, or paired
         // again between two looks): ManagerApp closes the QR, so it is the news here (#678).
-        const news =
-          added.length > 0 ? added : now.filter((t) => pairedFor([t], pendingRef.current));
-        const first = notedTablet(news, pendingRef.current);
-        onListRef.current?.(now, added);
-        if (first !== undefined) {
-          // The reload after un-pairing must not replace "quedó desvinculada" with another
-          // tablet's news. The row is marked "Nueva" anyway.
-          if (announce) setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
-          setFresh((was) => new Set([...was, ...news.map((d) => d.id)]));
+        const news = added.length > 0 ? added : pendingRef.current === null ? [] : ownIn(seen);
+        onListRef.current?.(seen, added);
+        if (news.length > 0) setFresh((was) => new Set([...was, ...news.map((d) => d.id)]));
+        // The QR's own tablet already has its note: another tablet's news does not replace it
+        // (its row is marked "Nueva" anyway), nor does the reload after un-pairing.
+        const keep = closing && qr?.noted === true && ownIn(news).length === 0;
+        const first = keep ? undefined : notedTablet(news, qrNow);
+        if (first !== undefined && announce) {
+          setNote({ text: S.tablets.paired(first.name), tone: 'ok' });
+          if (qr !== null && pairedFor([first], qr.qr)) qr.noted = true;
         }
+        if (closing) qrRef.current = null;
       } catch (error) {
         if (!current()) return;
         const text = problem(error, S.tablets.loadError);
