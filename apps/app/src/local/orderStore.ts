@@ -89,7 +89,12 @@ export interface OrderCommands {
    * first dish, so a table nobody ordered at stays free. Returns the saved order.
    */
   addDish(
-    target: { orderId: string | null; tableId: string | null; channel?: 'takeout' | 'counter' },
+    target: {
+      orderId: string | null;
+      tableId: string | null;
+      channel?: 'takeout' | 'counter';
+      guests?: number | null;
+    },
     input: DishInput,
     options?: { merge?: boolean },
   ): Promise<Order>;
@@ -485,6 +490,7 @@ export function createOrderCommands(
               folio,
               table: table === null ? null : { id: table.id, label: table.label },
               ...(target.channel === undefined ? {} : { channel: target.channel }),
+              guests: table === null ? null : (target.guests ?? null),
             },
             actor,
           );

@@ -31,6 +31,7 @@ interface OrderScreenProps {
 }
 
 /** What the seat chooser needs: the guests of the order and the seats its lines use. */
+// TODO: #819 before the order exists, use the guests of the order target.
 function seatsOf(order: Order | null): { guests: number | null; used: number[] } {
   const used = (order?.lines ?? [])
     .filter(counts)
