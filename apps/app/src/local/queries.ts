@@ -1,4 +1,14 @@
-import type { Area, MenuItem, ModifierGroup, Order, PosStaff, Table } from '@tamal/api-client';
+import type {
+  Area,
+  Location,
+  MenuItem,
+  ModifierGroup,
+  Order,
+  PosStaff,
+  Station,
+  Table,
+} from '@tamal/api-client';
+import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
@@ -93,6 +103,40 @@ export async function readOrder(db: LocalDb, orderId: string): Promise<Order | n
   const rows = await db.query(`SELECT doc FROM pos_order WHERE id = ?`, [orderId]);
   const [row] = rows;
   return row === undefined ? null : (JSON.parse(String(row.doc)) as Order);
+}
+
+async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
+  const [row] = await db.query(`SELECT value FROM local_state WHERE key = ?`, [key]);
+  return row === undefined ? null : (JSON.parse(String(row.value)) as T);
+}
+
+/** The stations of this location in their order: where the kitchen's tickets go. */
+export async function readStations(db: LocalDb): Promise<Station[]> {
+  const rows = await db.query(`SELECT doc FROM station ORDER BY sort_order, name, id`);
+  return rows
+    .map((row) => JSON.parse(String(row.doc)) as Station)
+    .filter((station) => station.is_active !== false);
+}
+
+/** What a ticket needs that is not on the order, read from the snapshot (no network). */
+export async function readTicketContext(db: LocalDb): Promise<TicketContext | null> {
+  const location = await readState<Location>(db, 'location');
+  if (location === null) return null;
+  const tenant = await readState<{ name: string }>(db, 'tenant');
+  const settings = await readState<{ void_reasons?: { code: string; label_es: string }[] }>(
+    db,
+    'settings',
+  );
+  const staff: Record<string, string> = {};
+  for (const row of await db.query(`SELECT id, name FROM staff`)) {
+    staff[String(row.id)] = String(row.name);
+  }
+  return {
+    businessName: tenant?.name ?? location.name,
+    location,
+    staff,
+    reasons: Object.fromEntries((settings?.void_reasons ?? []).map((r) => [r.code, r.label_es])),
+  };
 }
 
 export interface FloorTable {

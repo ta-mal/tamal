@@ -2,6 +2,9 @@ import type { Location, MenuItem, ModifierGroup, Order, Table } from '@tamal/api
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
+import { kitchenTicket } from '@tamal/tickets';
+import { ticketRows } from '../modules/pos/order/lines';
+import { currentPrintDriver, type PrintDriver, type PrintFailure } from '../print/queue';
 import {
   addLine,
   type Actor,
@@ -10,8 +13,9 @@ import {
   PosError,
   removeLine,
   replaceLine,
+  sendLines,
 } from './orderDocs';
-import { type Catalog, readCatalog, readOrder } from './queries';
+import { type Catalog, readCatalog, readOrder, readStations, readTicketContext } from './queries';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -52,6 +56,22 @@ export interface OrderCommands {
   replaceDish(orderId: string, lineId: string, input: DishInput): Promise<Order>;
   /** A line nobody sent, taken off the order. */
   removeDish(orderId: string, lineId: string): Promise<Order>;
+  /**
+   * "Enviar" (#166): groups the lines nobody sent by station, prints one kitchen ticket per
+   * station through the print driver and, for each ticket that came out, marks its lines sent
+   * (`sent_at`, and a `sent` event). A ticket that did not come out marks nothing, so the next
+   * send tries it again; a line that was sent is never printed again. A dish with no station goes
+   * to the first kitchen station (else the first station). Refuses (`no_stations`) when the device knows no station.
+   */
+  sendOrder(orderId: string): Promise<SendResult>;
+}
+
+/** What one "enviar" did, station by station. A failure never hides a station that printed. */
+export interface SendResult {
+  /** Stations whose ticket came out and whose lines are now marked sent. */
+  sent: { stationName: string; lines: number }[];
+  /** Stations whose ticket did not come out: their lines are still unsent. */
+  failed: { stationName: string; reason: PrintFailure }[];
 }
 
 export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix'>;
@@ -130,6 +150,7 @@ export function createOrderCommands(
   database: () => Promise<LocalDb>,
   who: Who,
   clock: () => number = Date.now,
+  printer: () => PrintDriver = currentPrintDriver,
 ): OrderCommands {
   /** A change to an order that exists. */
   function onOrder(
@@ -218,6 +239,85 @@ export function createOrderCommands(
 
     removeDish: (orderId, lineId) =>
       onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
+
+    sendOrder: (orderId) =>
+      serially(async () => {
+        const db = await writable(database);
+        const first = await readOrder(db, orderId);
+        if (first === null) {
+          throw new PosError('not_found', `order ${orderId} is not on this device`);
+        }
+        if (first.status !== 'open') {
+          throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
+        }
+        const stations = await readStations(db);
+        // A dish with no station is cooked: the first kitchen station, else the first one.
+        const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+        if (fallback === undefined) throw new PosError('no_stations', 'the device has no station');
+        const context = await readTicketContext(db);
+        if (context === null) {
+          throw new PosError('device_not_ready', 'the device has no snapshot yet');
+        }
+        const unsent = ticketRows(first)
+          .map((row) => row.line)
+          .filter((line) => line.sent_at == null);
+        const result: SendResult = { sent: [], failed: [] };
+        const driver = printer();
+        // The kitchen first: it is the slow one.
+        const rank = { kitchen: 0, bar: 1, other: 2 };
+        const inOrder = [...stations].sort((a, b) => rank[a.kind] - rank[b.kind]);
+        for (const station of inOrder) {
+          const lines = unsent.filter(
+            (line) =>
+              (stations.some((s) => s.id === line.station_id) ? line.station_id : fallback.id) ===
+              station.id,
+          );
+          if (lines.length === 0) continue;
+          // Read again: the order moves on after each station's ticket.
+          const current = (await readOrder(db, orderId)) ?? first;
+          const now = clock();
+          const outcome = await driver.print({
+            // The same lines for the same station are the same job, so a driver that already
+            // printed it (and answered late) can tell a retry from a new ticket.
+            id: `${orderId}:${station.id}:${lines.map((line) => line.id).join(',')}`,
+            stationId: station.id,
+            stationName: station.name,
+            ticket: kitchenTicket({
+              order: current,
+              station,
+              lines,
+              // A dish with no station is cooked where the fallback is: it counts there too.
+              addition: (current.lines ?? []).some(
+                (line) =>
+                  line.sent_at != null &&
+                  !lines.some((l) => l.id === line.id) &&
+                  (stations.some((s) => s.id === line.station_id)
+                    ? line.station_id
+                    : fallback.id) === station.id,
+              ),
+              sentAt: new Date(now).toISOString(),
+              context,
+            }),
+          });
+          if (!outcome.ok) {
+            // TODO: #166 add a `print_failed` event (contract 5.6) and offer another printer.
+            result.failed.push({ stationName: station.name, reason: outcome.reason });
+            continue;
+          }
+          const after = sendLines(
+            current,
+            lines.map((line) => line.id),
+            station.id,
+            { by: who.staffId, deviceId: who.deviceId, now },
+          );
+          if (after !== current) {
+            await db.batch(saveOrder(after, now));
+            notifyWrite();
+          }
+          result.sent.push({ stationName: station.name, lines: lines.length });
+        }
+        return result;
+      }),
   };
 }
 

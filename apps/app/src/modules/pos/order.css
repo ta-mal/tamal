@@ -348,6 +348,46 @@
   padding-top: 10px;
   border-top: 2px solid var(--foreground);
 }
+.pos-send {
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.pos-send .icon {
+  width: 20px;
+  height: 20px;
+}
+.pos-all-sent,
+.pos-sent-mark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pos-all-sent {
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+.pos-all-sent .icon,
+.pos-sent-mark .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--success, var(--foreground));
+}
+.pos-send-note {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+.pos-send-note.is-bad {
+  border-color: var(--destructive-line);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
 .pos-ticket-foot small {
   color: var(--muted-foreground);
 }

@@ -1,0 +1,183 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+
+/**
+ * "Enviar" (#166), against the mock API: the lines nobody sent go to their stations, one ticket
+ * per station through the print driver the native shell will plug in, and only a ticket that
+ * came out marks its lines sent. The mock is shared and never reset, so every test makes its
+ * own dishes (names no other test uses), and what it sells stays on its tablet
+ * (`keepSalesOnTablet`).
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+interface Setup {
+  table: string;
+  cocina: string;
+  barra: string;
+  taco: string;
+  agua: string;
+}
+
+async function post(page: Page, path: string, data: unknown): Promise<{ id: string }> {
+  const answer = await page.request.post(`/v1${path}`, { headers: OWNER, data });
+  expect(answer.ok()).toBe(true);
+  return (await answer.json()) as { id: string };
+}
+
+/** Two dishes of this test's own, one for each of the demo's stations (Cocina and Barra). */
+async function makeSetup(page: Page): Promise<Setup> {
+  // The mock keeps no floor or station writes (it answers with the demo's), so the test uses the
+  // demo's two stations and table 6, which no other spec touches; what a test sells never
+  // leaves its own tablet.
+  const stations = await page.request.get('/v1/stations', { headers: OWNER });
+  const list = ((await stations.json()) as { items: { id: string; name: string }[] }).items;
+  const kitchen = list.find((s) => s.name === 'Cocina');
+  const bar = list.find((s) => s.name === 'Barra');
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (kitchen === undefined || bar === undefined || category === undefined) {
+    throw new Error('The demo has no Cocina and Barra stations.');
+  }
+  const names = {
+    table: '6',
+    cocina: 'Cocina',
+    barra: 'Barra',
+    taco: unique('Taco'),
+    agua: unique('Agua'),
+  };
+  const dish = (name: string, price: number, station_id: string) =>
+    post(page, '/menu/items', { name, category_id: category.id, price, station_id });
+  await dish(names.taco, 4000, kitchen.id);
+  await dish(names.agua, 3500, bar.id);
+  return names;
+}
+
+/** What the native shell does: a driver that records every ticket, and can be unplugged. */
+async function plugPrinter(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      printed: string[];
+      printerDown: string | null;
+      tamalPrinter: unknown;
+    };
+    w.printed = [];
+    w.printerDown = null;
+    w.tamalPrinter = {
+      print: (job: { stationName: string; ticket: { title: string } }) => {
+        if (w.printerDown !== null && job.stationName.startsWith(w.printerDown)) {
+          return Promise.resolve({ ok: false, reason: 'offline' });
+        }
+        w.printed.push(`${job.stationName}|${job.ticket.title}`);
+        return Promise.resolve({ ok: true });
+      },
+    };
+  });
+}
+
+const printed = (page: Page) =>
+  page.evaluate(() => (window as unknown as { printed: string[] }).printed);
+
+async function startOrder(page: Page, setup: Setup, withPrinter = true): Promise<void> {
+  if (withPrinter) await plugPrinter(page);
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Ana', '3333');
+  await page
+    .locator('.pos-table', {
+      has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${setup.table}$`) }),
+    })
+    .click();
+  await page.getByRole('button', { name: 'Abrir pedido' }).click();
+  await expect(page.getByRole('heading', { name: `Mesa ${setup.table}` })).toBeVisible();
+}
+
+async function tap(page: Page, name: string): Promise<void> {
+  const menu = page.getByRole('region', { name: 'Menú', exact: true });
+  await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+  await menu.getByRole('button', { name: new RegExp(name) }).click();
+}
+
+const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
+
+test.describe('send to kitchen and bar (#166)', () => {
+  test('food and drinks print two tickets, and a second send prints only what is new', async ({
+    page,
+  }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.taco);
+    await tap(page, setup.agua);
+    await ticket(page).getByRole('button', { name: 'Enviar (2)' }).click();
+
+    await expect(ticket(page).getByRole('status')).toContainText(
+      `Enviado a ${setup.cocina}, ${setup.barra}.`,
+    );
+    const first = await printed(page);
+    expect(first.map((p) => p.split('|')[0]).sort()).toEqual([setup.barra, setup.cocina].sort());
+    await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(2);
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+    await expect(ticket(page).getByRole('button', { name: /^Enviar/ })).toHaveCount(0);
+
+    // A new dish: the button counts only it, and only its station prints again.
+    await tap(page, setup.agua);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+    const all = await printed(page);
+    expect(all).toHaveLength(3);
+    expect(all[2]?.startsWith(setup.barra)).toBe(true);
+    // A second water is a line of its own: the first one was already with the bar.
+    await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(3);
+  });
+
+  test('a printer that does not answer is said loudly and marks nothing as sent', async ({
+    page,
+  }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.agua);
+    await page.evaluate((name) => {
+      (window as unknown as { printerDown: string }).printerDown = name.split(' ')[0] ?? '';
+    }, setup.barra);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+
+    const alert = ticket(page).getByRole('alert');
+    await expect(alert).toContainText(`No salió el ticket de ${setup.barra}`);
+    await expect(alert).toContainText('la impresora no responde');
+    await expect(alert).toContainText('siguen sin enviar');
+    await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(0);
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeEnabled();
+    expect(await printed(page)).toEqual([]);
+
+    // Plugged back in: the same button sends it.
+    await page.evaluate(() => {
+      (window as unknown as { printerDown: null }).printerDown = null;
+    });
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+    expect(await printed(page)).toHaveLength(1);
+  });
+
+  test('a tablet with no printer says so and sends nothing', async ({ page }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup, false);
+    await tap(page, setup.taco);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await expect(ticket(page).getByRole('alert')).toContainText(
+      'esta tablet no tiene una impresora conectada',
+    );
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeVisible();
+  });
+
+  test('the sent state has no accessibility violations', async ({ page }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.taco);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+    const result = await new AxeBuilder({ page }).analyze();
+    expect(result.violations).toEqual([]);
+  });
+});
