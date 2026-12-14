@@ -1,51 +1,56 @@
 #!/usr/bin/env bash
-# Builds the tablet's web app into apps/app/dist, which the API serves on its own origin
+# Puts the tablet's web app into apps/app/dist, which the API serves on its own origin
 # (TM-618, mermia_api.web_app). Run by render.yaml's buildCommand after `uv sync`, from anywhere.
 #
-# - Build environment: the host's build environment holds the service's secrets (database URL,
-#   server secret), and a build runs third-party code (Vite, its plugins). So the build gets a
-#   bare environment: PATH, HOME and the two PUBLIC values the page needs (the Supabase project's
-#   address and anon key, which end up in the bundle by design). Nothing else. This stops the
-#   secrets leaking into the bundle or a build tool's environment; it does not hide them from a
-#   malicious build dependency that reads the parent process's environment (/proc).
-# TODO: #640 build the app in a job that holds no secrets (GitHub Actions) and ship the result.
-# - Node: Render's Python runtime may not carry Node 24 (package.json "engines"). Without it this
-#   runs the build under the `nodejs-wheel-binaries` PyPI package (a pinned Node), through uv, with
-#   pnpm at the version package.json names.
-# - A failed build fails the deploy: Render keeps the version that is live, and the Deploy
-#   workflow's check of the app turns red. Never a silent API without its app.
+# The host does not build the app (TM-640). Its build environment holds the service's secrets, and
+# a build runs third-party code, which could read them. GitHub Actions builds the app in a job with
+# no secrets (.github/workflows/deploy.yml, `build-app`) and publishes it as a release asset named
+# after the commit (`publish-app`). This script downloads the asset of the commit being deployed
+# (Render's RENDER_GIT_COMMIT, the sha the Deploy workflow asked for), checks its checksum and
+# unpacks it. It runs no package manager and no code from the bundle.
+#
+# - The public values the page needs (the Supabase address and anon key) are baked in by that CI
+#   job, not read here.
+# - A missing release, a bad checksum or a bundle without index.html fails the deploy: Render keeps
+#   the version that is live. Never a silent API without its app.
+# - Overrides, for a local run or a test: TAMAL_APP_COMMIT, TAMAL_APP_BUNDLE_BASE (a folder URL),
+#   TAMAL_APP_DEST.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PNPM=pnpm@11.29.0
-NODE_WHEEL=nodejs-wheel-binaries==24.19.0
+fail() { echo "build_app: $*" >&2; exit 1; }
 
-# What the build may see (public values only; empty when the host sets none).
-PUBLIC=(
-  "CI=true"  # pnpm must never wait for a confirmation it cannot show
-  "TAMAL_SUPABASE_URL=${TAMAL_SUPABASE_URL:-}"
-  "TAMAL_AUTH_ANON_KEY=${TAMAL_AUTH_ANON_KEY:-}"
-)
+sha="${TAMAL_APP_COMMIT:-${RENDER_GIT_COMMIT:-}}"
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "need the full 40-character commit sha (RENDER_GIT_COMMIT), got '${sha}'"
+base="${TAMAL_APP_BUNDLE_BASE:-https://github.com/ta-mal/tamal/releases/download}/app-${sha}"
+dest="${TAMAL_APP_DEST:-apps/app/dist}"
 
-major=$(node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || true)
-if [ "${major:-0}" -ge 24 ] && command -v pnpm >/dev/null 2>&1; then
-  env -i PATH="$PATH" HOME="$HOME" "${PUBLIC[@]}" pnpm install --frozen-lockfile
-  env -i PATH="$PATH" HOME="$HOME" "${PUBLIC[@]}" pnpm --filter @tamal/app build
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+curl -fsSL --retry 3 --max-time 120 -o "$work/bundle.tar.gz" "$base/tamal-app.tar.gz" \
+  || fail "no app bundle for commit $sha at $base (did the Deploy workflow's publish-app job run?)"
+curl -fsSL --retry 3 --max-time 60 -o "$work/bundle.sha256" "$base/tamal-app.tar.gz.sha256" \
+  || fail "no checksum for the app bundle of commit $sha"
+
+expected=$(awk '{print $1; exit}' "$work/bundle.sha256")
+if command -v sha256sum >/dev/null 2>&1; then
+  actual=$(sha256sum "$work/bundle.tar.gz" | awk '{print $1}')
 else
-  # --no-project: the wheel's Node only, not the repo's Python environment. The whole workspace
-  # is installed: the app's type check needs the root's TypeScript. The wheel has no command
-  # entry points and its npm and npx wrappers are broken (they look for ../lib/cli.js), so: its
-  # node goes on PATH, and npm runs from its own folder to fetch the pinned pnpm.
-  PNPM="$PNPM" uv run --no-project --with "$NODE_WHEEL" -- bash -c '
-    set -euo pipefail
-    wheel=$(python -c "import nodejs_wheel, os; print(os.path.dirname(nodejs_wheel.__file__))")
-    export PATH="$wheel/bin:$PATH"
-    [ "$(node -v | sed -E "s/^v([0-9]+).*/\1/")" -ge 24 ] || { echo "build_app: wheel node is not 24+" >&2; exit 1; }
-    npm_cli="$wheel/lib/node_modules/npm/bin/npm-cli.js"
-    clean=(env -i PATH="$PATH" HOME="$HOME" "$@")
-    "${clean[@]}" node "$npm_cli" exec --yes --package="$PNPM" -- pnpm install --frozen-lockfile
-    "${clean[@]}" node "$npm_cli" exec --yes --package="$PNPM" -- pnpm --filter @tamal/app build
-  ' _ "${PUBLIC[@]}"
+  actual=$(shasum -a 256 "$work/bundle.tar.gz" | awk '{print $1}')
 fi
+[[ "$expected" =~ ^[0-9a-f]{64}$ && "$expected" == "$actual" ]] \
+  || fail "checksum of the app bundle does not match (expected '$expected', got '$actual')"
 
-test -f apps/app/dist/index.html || { echo "build_app: no apps/app/dist/index.html" >&2; exit 1; }
+# Refuse a bundle that names a path outside its folder (absolute, or with ..).
+if tar -tzf "$work/bundle.tar.gz" | grep -qE '(^|/)\.\.(/|$)|^/'; then
+  fail "the app bundle has a path outside its folder"
+fi
+mkdir "$work/out"
+tar -xzf "$work/bundle.tar.gz" -C "$work/out" --no-same-owner
+test -f "$work/out/index.html" || fail "the app bundle has no index.html"
+
+rm -rf "$dest"
+mkdir -p "$(dirname "$dest")"
+mv "$work/out" "$dest"
+echo "build_app: unpacked the app of commit ${sha:0:7} into $dest"

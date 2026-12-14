@@ -4,6 +4,7 @@ Reads render.yaml and .github/workflows/deploy.yml; no network, no database.
 """
 
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -33,8 +34,17 @@ def _services() -> list[dict[str, Any]]:
     return services  # type: ignore[no-any-return]
 
 
-def _deploy_jobs() -> dict[str, Any]:
+def _all_jobs() -> dict[str, Any]:
     return yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())["jobs"]  # type: ignore[no-any-return]
+
+
+def _deploy_jobs() -> dict[str, Any]:
+    """The jobs that migrate and deploy a service (not the app's build and publish jobs)."""
+    return {
+        name: job
+        for name, job in _all_jobs().items()
+        if any("supabase db push" in s.get("run", "") for s in job["steps"])
+    }
 
 
 @pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
@@ -144,11 +154,57 @@ def test_each_service_builds_the_tablet_app_it_serves(service: dict[str, Any]) -
     # The public key only: the service-role key is never on the host's API service.
     assert keys["TAMAL_AUTH_ANON_KEY"].get("sync") is False  # set by hand, never in git
     assert "TAMAL_SUPABASE_SERVICE_ROLE_KEY" not in keys
-    # The build sees only PATH, HOME and the two public values (the host's env holds secrets).
+    # The host only unpacks a prebuilt app (TM-640): it never touches its own secrets.
     script = (ROOT / "scripts/build_app.sh").read_text()
-    assert script.count("env -i") >= 3
     for secret in ("MERMIA_DB_URL", "TAMAL_SERVER_SECRET", "SENTRY_DSN", "SERVICE_ROLE"):
         assert secret not in script, secret
+
+
+def test_the_app_is_built_and_published_by_jobs_that_hold_no_secrets() -> None:
+    """TM-640: the build runs third-party code, so it never shares a job with a secret."""
+    jobs = _all_jobs()
+    build, publish = jobs["build-app"], jobs["publish-app"]
+    assert build["permissions"] == {"contents": "read"}
+    assert "secrets." not in yaml.safe_dump(build) and "github.token" not in yaml.safe_dump(build)
+    assert any("pnpm --filter @tamal/app build" in s.get("run", "") for s in build["steps"])
+    # The job that may write (a release) runs no repo code and no package manager.
+    assert publish["needs"] == "build-app"
+    assert publish["permissions"] == {"contents": "write"}
+    assert "secrets." not in yaml.safe_dump(publish)
+    for step in publish["steps"]:
+        assert "pnpm" not in step.get("run", "") and "checkout" not in step.get("uses", "")
+    assert any("gh release create" in s.get("run", "") for s in publish["steps"])
+
+
+def test_every_deploying_job_waits_for_the_published_app() -> None:
+    for name, job in _deploy_jobs().items():
+        assert "publish-app" in job["needs"], f"{name}: deploy only after the app is published"
+
+
+def test_the_build_job_reads_the_supabase_address_from_the_blueprint() -> None:
+    """The same address render.yaml gives the API; the key is a repository variable (public)."""
+    steps = _all_jobs()["build-app"]["steps"]
+    step = next(s for s in steps if "TAMAL_SUPABASE_URL" in s.get("run", ""))
+    env_file = ROOT / "scripts" / "tests" / ".tm640_github_env"
+    try:
+        done = subprocess.run(
+            ["bash", "-c", step["run"]],
+            cwd=ROOT,
+            env={"PATH": "/usr/bin:/bin", "GITHUB_ENV": str(env_file)},
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+        line = env_file.read_text().strip()
+    finally:
+        env_file.unlink(missing_ok=True)
+    expected = next(
+        v["value"] for v in _services()[0]["envVars"] if v["key"] == "TAMAL_SUPABASE_URL"
+    )
+    assert line == f"TAMAL_SUPABASE_URL={expected}"
+    assert "vars.STAGING_AUTH_ANON_KEY" in yaml.safe_dump(_all_jobs()["build-app"])
 
 
 def test_the_deploy_checks_that_staging_serves_the_app_after_the_commit_answers() -> None:
