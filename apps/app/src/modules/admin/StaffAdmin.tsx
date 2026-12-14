@@ -497,6 +497,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
       change((rows) => replaceRow(rows, saved));
       if (person.has_pin && !saved.has_pin && saved.location_ids.includes(place)) {
         // The API removed the PIN (a place was added): ask for the new one now.
+        // TODO: #717 when the current place was also removed, nobody is asked for the new PIN.
         say(T.savedNoPin(saved.display_name));
         setPending(null);
         setOpen({ what: 'pin', id: person.id });
@@ -572,6 +573,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
     if (problem !== null) setNote({ text: problem.text, tone: 'error' });
   };
 
+  // TODO: #717 opener, the place picker and the stale path must also clear `pending`.
   const opener = (what: 'edit' | 'pin' | 'deactivate', id: string) => () => {
     setNote(null);
     setOpen({ what, id });
