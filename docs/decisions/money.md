@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-14: #718 (in progress, branch `TM-718-corte-parity`): the tablet's corte equals the server's report on shared cases (entry below, proposed); the lists are #832.
 - 2026-12-14: #732 (in progress, branch `TM-732-totals-mismatch-list`, contract v0.35.0): a shift flagged `totals_mismatch` is listed in the manager's review list as "recount needed" and cleared with the same `clear` (entry below, proposed).
 - 2026-12-14: #718 (part of, in progress): a shift close with no count or a count that does not add up is stored and flagged `totals_mismatch`, never refused (entry below, proposed).
 - 2026-12-13: TM-173, first slice (in progress, branch `TM-173-payments-cash-card-transfer-mixed`): the tablet takes cash and card payments, partial and split, with a tip and the change, saved locally and pushed with the order (entry below, proposed). Left for #173: transfer and other, reversals, permission checks.
@@ -24,6 +25,14 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-14 · The tablet's corte is the server's, number for number, from the same documents: #718
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR for #718; no review by a founder. Nothing here was answered by a founder.
+- Why: the tablet's own corte was simplified (a sale counted where any payment was taken, courtesies and voids as 0, a payment reversed after the close dropped), so the printed paper could differ from the server's report for the same shift.
+- What it means (proposed, recommended default): the tablet works out every number of `ShiftReport` by the server's rules (the shift of the closing payment, courtesies, kitchen voids, cancelled and reopened orders, `paid_not_in_sales`, `sales_paid_elsewhere`, the drawer a late payment goes to, a payment taken by the count and reversed after it stays in the money). The expected cash of a shift, at its close and in its corte, is worked out from the documents the same way (it is no longer frozen at the close). Shared cases: `packages/api-contracts/vectors/shift_report.json`, built by the server's code. The long lists (`stray_payments`, `after_close`, `paid_into_closed`, `moved_sales`) stay the server's (#832).
+- Links: issue #718, #832.
 
 ### 2026-12-14 · The server flags a shift close with no count, it never refuses it: #718
 

@@ -46,19 +46,28 @@ function movement(n: number, kind: CashMovement['kind'], amount: number): CashMo
   };
 }
 
-function order(n: number, total: number, tax: number): Order {
+function order(n: number, total: number, tax: number, payments: Payment[]): Order {
   return {
     id: id(500 + n),
     status: 'closed',
+    location_id: LOCATION_ID,
+    business_date: '2026-12-13',
+    device_id: id(900),
+    closed_at: T0,
+    lines: [],
+    payments,
     totals: { total: centavos(total), tax: centavos(tax), discount: centavos(0) },
-  } as Order;
+  } as unknown as Order;
 }
 
 describe('the corte worked out on the tablet', () => {
   const report = localShiftReport({
     shift,
-    orders: [order(1, 50000, 6897), order(2, 30000, 4138)],
-    payments: [pay(1, 'cash', 50000, 2000), pay(2, 'card', 30000, 3000)],
+    shifts: [shift],
+    orders: [
+      order(1, 50000, 6897, [pay(1, 'cash', 50000, 2000)]),
+      order(2, 30000, 4138, [pay(2, 'card', 30000, 3000)]),
+    ],
     movements: [movement(1, 'cash_out', 45000), movement(2, 'correction', 40500)],
     names: { [BETO]: 'Beto' },
     locationName: 'Centro',

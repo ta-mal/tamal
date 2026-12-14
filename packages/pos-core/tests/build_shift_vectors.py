@@ -1,0 +1,309 @@
+"""Builds `packages/api-contracts/vectors/shift_report.json`: the corte every implementation must
+get, from the same documents.
+
+    uv run python packages/pos-core/tests/build_shift_vectors.py
+
+Each case is the documents a device holds (the shift under test, the location's other shifts, the
+orders, the cash movements, the names) and `expected`, the `ShiftReport` the server's
+`tamal_pos_core.shift_report.shift_report` works out from them. The tablet's own corte
+(`apps/app/src/local/shiftReport.ts`) must give the same numbers for every field it works out.
+To add a case: add it to `CASES`, run this file, commit the JSON.
+"""
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from pos_documents import (
+    CASHIER,
+    LOC,
+    MANAGER,
+    WAITER,
+    at,
+    cash,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    reversal,
+    shift,
+    shift_close,
+    uid,
+    void,
+)
+from test_shift_report import NAMES, _courtesy, _day, _sent
+
+from tamal_contracts import pos as p
+from tamal_pos_core.shift_report import shift_report
+
+TARGET = Path(__file__).resolve().parents[2] / "api-contracts" / "vectors" / "shift_report.json"
+DEVICE0, DEVICE1 = UUID(int=20), UUID(int=21)
+S1, S2 = uid(8, 1), uid(8, 2)
+
+# (name, why, the shift under test, every shift of the location, orders, movements, weekdays)
+Case = tuple[str, str, UUID, list[p.Shift], list[p.Order], list[p.CashMovement], list[int]]
+
+
+def _ended(doc: p.Order, status: p.OrderStatus, t: float) -> p.Order:
+    kind = "closed" if status is p.OrderStatus.closed else "cancelled"
+    instant: dict[str, Any] = {"closed_at" if kind == "closed" else "cancelled_at": at(t)}
+    return edit(doc, t, status=status, events=[event(1, kind, t=t)], **instant)
+
+
+def _day_case() -> list[Case]:
+    the_shift, orders, movements = _day()
+    other = shift(2)
+    open_shift = the_shift.model_copy(update={"status": p.ShiftStatus.open, "close": None})
+    return [
+        (
+            "closed_day",
+            "Courtesy, percent discount, kitchen void, cancelled and reopened orders, a merged "
+            "order kept for its void, another location's payment and another shift's order, "
+            "tips, and every kind of cash movement.",
+            the_shift.id, [the_shift, other], orders, movements, [],
+        ),
+        (
+            "same_day_still_open",
+            "The same documents while the shift is open: no count, the same expected cash.",
+            open_shift.id, [open_shift, other], orders, movements, [],
+        ),
+    ]  # fmt: skip
+
+
+def _reversals() -> list[Case]:
+    closed = shift(1, close=shift_close(200, counted=155000))
+    before = payment(1, 4000, method="cash", t=10, shift_id=S1).model_copy(
+        update={"reversal": reversal(20)}
+    )
+    kept = payment(2, 5000, method="cash", t=50, shift_id=S1, tip=500).model_copy(
+        update={"reversal": reversal(300)}
+    )
+    card = payment(3, 9000, method="card", t=60, shift_id=S1, tip=900).model_copy(
+        update={"reversal": reversal(310)}
+    )
+    late = payment(4, 7000, method="cash", t=250, shift_id=S1).model_copy(
+        update={"reversal": reversal(260)}
+    )
+    paid = [
+        _ended(
+            order([line(1, 4000)], payments=[before], id=uid(9, 1)), p.OrderStatus.cancelled, 30
+        ),
+        _ended(order([line(1, 5000)], payments=[kept], id=uid(9, 2)), p.OrderStatus.closed, 55),
+        _ended(order([line(1, 9000)], payments=[card], id=uid(9, 3)), p.OrderStatus.closed, 65),
+        _ended(order([line(1, 7000)], payments=[late], id=uid(9, 4)), p.OrderStatus.cancelled, 270),
+    ]
+    return [
+        (
+            "payment_reversed_after_close",
+            "A payment taken before the count and reversed after it stays in the money the "
+            "cashier counted (kept); one reversed before the close, or taken after the close "
+            "and reversed, is in no number.",
+            S1, [closed], paid, [], [],
+        )
+    ]  # fmt: skip
+
+
+def _drawers() -> list[Case]:
+    first = shift(1, close=shift_close(200, counted=150000))
+    next_one = shift(2, opened_at=at(250), business_date=first.business_date)
+    taken_late = _ended(
+        order(
+            [line(1, 6000)],
+            payments=[payment(1, 6000, method="cash", t=260, tip=400, shift_id=S1)],
+            id=uid(9, 1),
+        ),
+        p.OrderStatus.closed,
+        261,
+    )
+    taken_on_time = _ended(
+        order(
+            [line(1, 2000)],
+            payments=[payment(1, 2000, method="cash", t=100, device=1, shift_id=S1)],
+            id=uid(9, 2),
+        ),
+        p.OrderStatus.closed,
+        101,
+    )
+    docs = [taken_late, taken_on_time]
+    return [
+        (
+            "late_payment_in_next_drawer_closed_shift",
+            "A payment taken after the close goes to the drawer of the next shift of the "
+            "register, so the closed shift's money does not hold it.",
+            S1, [first, next_one], docs, [], [],
+        ),
+        (
+            "late_payment_in_next_drawer_next_shift",
+            "The same documents, the next shift's report: its drawer holds the late cash, and "
+            "the sale stays in the first shift.",
+            S2, [first, next_one], docs, [], [],
+        ),
+    ]  # fmt: skip
+
+
+def _split_and_no_payment() -> list[Case]:
+    a = shift(1, close=shift_close(30, counted=158000))
+    b = shift(2, device_id=DEVICE1, opened_at=at(20))
+    half = order([line(1, 20000)], payments=[payment(1, 8000, method="cash", t=10, shift_id=S1)])
+    split = edit(
+        half,
+        51,
+        payments=[*half.payments, payment(2, 12000, t=50, device=1, shift_id=S2)],
+        status=p.OrderStatus.closed,
+        closed_at=at(51),
+        events=[event(1, "closed", t=51, device=1)],
+    )
+    open_order = order(
+        [line(1, 3000)], payments=[payment(3, 3000, t=15, shift_id=S1)], id=uid(9, 2)
+    )
+    free = _courtesy()
+    given = line(1, 5000).model_copy(update={"discount": free})
+    whole_courtesy = _ended(order([given], id=uid(9, 3)), p.OrderStatus.closed, 25)
+    never_paid = _ended(order([line(1, 1500)], id=uid(9, 4)), p.OrderStatus.cancelled, 27)
+    docs = [split, open_order, whole_courtesy, never_paid]
+    return [
+        (
+            "split_across_shifts_first",
+            "An order paid in two shifts is sold in the shift of its closing payment; the first "
+            "shift took money for a sale counted elsewhere, and still-open and unpaid orders "
+            "are placed by the shift open when they ended.",
+            S1, [a, b], docs, [], [],
+        ),
+        (
+            "split_across_shifts_second",
+            "The same documents, the second shift: it sold what the first one took part of.",
+            S2, [a, b], docs, [], [],
+        ),
+    ]  # fmt: skip
+
+
+def _standing_values() -> list[Case]:
+    held = shift(
+        1,
+        close=shift_close(100, counted=140000),
+        flags=[p.SyncFlag.sync_conflict],
+        resolution=p.ShiftResolution(
+            at=at(150), by=UUID(int=99), opening_float=140000, counted_cash=135000
+        ),
+    )
+    recounted = shift(
+        2,
+        close=shift_close(100, counted=141000),
+        recount=p.ShiftReceived(
+            device_id=DEVICE0, received_at=at(500), close=shift_close(400, counted=143000)
+        ),
+    )
+    sale = _ended(
+        order(
+            [line(1, 8000)],
+            payments=[payment(1, 8000, method="cash", t=20, shift_id=S1)],
+            id=uid(9, 1),
+        ),
+        p.OrderStatus.closed,
+        21,
+    )
+    sale2 = _ended(
+        order(
+            [line(1, 3000)],
+            payments=[payment(1, 3000, method="cash", t=20, shift_id=S2)],
+            id=uid(9, 2),
+        ),
+        p.OrderStatus.closed,
+        21,
+    )
+    moves = [
+        cash(1, 1000, shift_id=S1, kind=p.CashMovementKind.cash_in, t=5, authorized_by=MANAGER),
+        cash(2, 500, shift_id=S2, kind=p.CashMovementKind.withdrawal, t=6),
+    ]
+    return [
+        (
+            "float_and_count_that_stand",
+            "A held shift reports the person's resolution (float and count), not the device's.",
+            S1, [held, recounted], [sale, sale2], moves, [],
+        ),
+        (
+            "recount_that_stands",
+            "A standing recount replaces the close's count.",
+            S2, [held, recounted], [sale, sale2], moves, [],
+        ),
+    ]  # fmt: skip
+
+
+def _long_list() -> list[Case]:
+    """Many voids and tickets: sums only, no cap on a number."""
+    the_shift = shift(1)
+    docs = [
+        _ended(
+            order(
+                [_sent(line(1, 1000 + n)).model_copy(update={"void": void(5)}), line(2, 500 + n)],
+                payments=[payment(1, 500 + n, method="transfer", t=10, shift_id=S1, tip=n)],
+                id=uid(9, n),
+                folio=f"A-{n:04d}",
+            ),
+            p.OrderStatus.closed,
+            20,
+        )
+        for n in range(1, 8)
+    ]
+    return [
+        (
+            "many_tickets_and_methods",
+            "Several tickets with kitchen voids paid by transfer, summed once each.",
+            S1, [the_shift], docs, [], [],
+        )
+    ]  # fmt: skip
+
+
+CASES: list[Callable[[], list[Case]]] = [
+    _day_case, _reversals, _drawers, _split_and_no_payment, _standing_values, _long_list,
+]  # fmt: skip
+
+NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
+
+
+def build() -> str:
+    cases = []
+    for make in CASES:
+        for name, why, under_test, shifts, orders, movements, weekdays in make():
+            report = shift_report(
+                next(s for s in shifts if s.id == under_test),
+                orders,
+                movements,
+                location_name="Centro",
+                names=NAMES_OF_ALL,
+                shifts=shifts,
+                closed_weekdays=weekdays,
+            )
+            cases.append(
+                {
+                    "name": name,
+                    "why": why,
+                    "shift_id": str(under_test),
+                    "shifts": [s.model_dump(mode="json") for s in shifts],
+                    "orders": [o.model_dump(mode="json") for o in orders],
+                    "cash_movements": [m.model_dump(mode="json") for m in movements],
+                    "names": {str(who): name for who, name in NAMES_OF_ALL.items()},
+                    "location_name": "Centro",
+                    "closed_weekdays": weekdays,
+                    "expected": report.model_dump(mode="json"),
+                }
+            )
+    names = [c["name"] for c in cases]
+    assert len(set(names)) == len(names), "case names must be unique"
+    doc = {
+        "about": "The corte of docs/tamal/03-api-contract.md section 5.5. For each case, the "
+        "shift `shift_id` of `shifts`, worked out from `orders` and `cash_movements`, must give "
+        "`expected` (every field except the four long lists, which a tablet does not work out: "
+        "stray_payments, after_close, paid_into_closed, moved_sales and their *_omitted).",
+        "cases": cases,
+    }
+    return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
+
+
+if __name__ == "__main__":
+    TARGET.write_text(build(), encoding="utf-8")
+    print(f"wrote {TARGET} ({len(CASES)} makers)")
+    _ = LOC

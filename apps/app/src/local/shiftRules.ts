@@ -1,0 +1,287 @@
+import type { CashMovement, Centavos, Order, OrderEvent, Payment, Shift } from '@tamal/api-client';
+import { sumCentavos } from '@tamal/money';
+
+/**
+ * The rules that decide what a shift's corte counts, as the server has them
+ * (`tamal_pos_core.shifts`, `.sale_shift`, `.shift_report`; contract 03 section 5.5). Pure
+ * functions of the documents; `shiftReport.vectors.test.ts` proves them on the cases the server
+ * works out (`packages/api-contracts/vectors/shift_report.json`).
+ *
+ * Instants are compared in milliseconds: a document with finer clocks than that is not told apart.
+ */
+
+const ZERO = 0 as Centavos;
+const DAY_MS = 86_400_000;
+/** Open days after a closed shift's business date that the register's next drawer may be. */
+const NEXT_DRAWER_DAYS = 2;
+const NEXT_DRAWER_REACH = 7 * NEXT_DRAWER_DAYS;
+
+const ms = (iso: string): number => Date.parse(iso);
+const dayOf = (date: string): number => Date.parse(`${date}T00:00:00Z`);
+
+type Key = readonly (number | string | boolean)[];
+
+function compareKeys(a: Key, b: Key): number {
+  for (const [i, x] of a.entries()) {
+    const y = b[i];
+    if (y === undefined) continue;
+    if (x < y) return -1;
+    if (x > y) return 1;
+  }
+  return 0;
+}
+
+/** The smallest by a key (a tuple compared left to right), like Python's `min(..., key=...)`. */
+function minBy<T>(items: readonly T[], key: (item: T) => Key): T | undefined {
+  let best: T | undefined;
+  for (const item of items) {
+    if (best === undefined || compareKeys(key(item), key(best)) < 0) best = item;
+  }
+  return best;
+}
+
+function maxBy<T>(items: readonly T[], key: (item: T) => Key): T | undefined {
+  let best: T | undefined;
+  for (const item of items) {
+    if (best === undefined || compareKeys(key(item), key(best)) > 0) best = item;
+  }
+  return best;
+}
+
+/** The opening float that stands: a person's resolution, else the shift's. */
+export function standingFloat(shift: Shift): Centavos {
+  return shift.resolution == null ? shift.opening_float : shift.resolution.opening_float;
+}
+
+/**
+ * The count that stands: a resolution's; else, while the shift is held (`sync_conflict`), the
+ * kept close's; else the standing recount's, or the close's. Null: still open.
+ */
+export function standingCount(shift: Shift): Centavos | null {
+  const resolution = shift.resolution;
+  if (resolution != null && resolution.counted_cash !== null) return resolution.counted_cash;
+  if (shift.close == null) return null;
+  const held = (shift.flags ?? []).includes('sync_conflict');
+  const recount = held ? null : (shift.recount?.close ?? null);
+  return (recount ?? shift.close).counted_cash;
+}
+
+/** Whether a shift of business date `nextOn` may be the next drawer of one closed on `closedOn`. */
+function inDrawerReach(
+  closedOn: string,
+  nextOn: string,
+  closedWeekdays: readonly number[],
+): boolean {
+  const gap = Math.round((dayOf(nextOn) - dayOf(closedOn)) / DAY_MS);
+  if (gap < 0 || gap > NEXT_DRAWER_REACH) return false;
+  let between = 0;
+  for (let n = 1; n < gap; n += 1) {
+    const weekday = new Date(dayOf(closedOn) + n * DAY_MS).getUTCDay() || 7; // ISO: Monday 1 to Sunday 7
+    if (!closedWeekdays.includes(weekday)) between += 1;
+  }
+  return Math.min(gap, 1) + between <= NEXT_DRAWER_DAYS;
+}
+
+export type Shifts = ReadonlyMap<string, Shift>;
+
+export function shiftsById(shifts: Iterable<Shift>): Map<string, Shift> {
+  return new Map([...shifts].map((s) => [s.id, s]));
+}
+
+/**
+ * The shift whose drawer holds a payment's money: the one it names, unless it was taken after
+ * that shift's close; then the shift of the same register opened next and open then, else the
+ * first one opened after, else still the closed shift.
+ */
+export function drawerOf(
+  payment: Payment,
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): string {
+  const named = known.get(payment.shift_id);
+  const when = ms(payment.created_at);
+  if (named?.close == null || when <= ms(named.close.at)) {
+    return payment.shift_id;
+  }
+  const reach = [...known.values()].filter(
+    (s) =>
+      s.location_id === named.location_id &&
+      s.device_id === named.device_id &&
+      inDrawerReach(named.business_date, s.business_date, closedWeekdays),
+  );
+  const then = reach.filter(
+    (s) => ms(s.opened_at) <= when && (s.close == null || when <= ms(s.close.at)),
+  );
+  if (then.length > 0) {
+    const latest = Math.max(...then.map((s) => ms(s.opened_at)));
+    return lowestId(then.filter((s) => ms(s.opened_at) === latest)) ?? named.id;
+  }
+  const after = reach.filter((s) => ms(s.opened_at) > when);
+  if (after.length === 0) return named.id;
+  const first = Math.min(...after.map((s) => ms(s.opened_at)));
+  return lowestId(after.filter((s) => ms(s.opened_at) === first)) ?? named.id;
+}
+
+function lowestId(shifts: readonly Shift[]): string | undefined {
+  return minBy(shifts, (s) => [s.id])?.id;
+}
+
+/**
+ * Whether a payment is in the shift's money: its drawer is the shift's, and it is live, or it
+ * was taken by the shift's close and reversed after it (so a refund after the count stays in
+ * what the cashier counted).
+ */
+function isCounted(
+  shift: Shift,
+  payment: Payment,
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): boolean {
+  if (drawerOf(payment, known, closedWeekdays) !== shift.id) return false;
+  if (payment.reversal == null) return true;
+  const close = shift.close;
+  return (
+    close != null &&
+    ms(payment.created_at) <= ms(close.at) &&
+    ms(close.at) < ms(payment.reversal.at)
+  );
+}
+
+export function countedPayments(
+  shift: Shift,
+  orders: readonly Order[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): Payment[] {
+  return orders.flatMap((order) =>
+    (order.payments ?? []).filter((p) => isCounted(shift, p, known, closedWeekdays)),
+  );
+}
+
+/** The orders with a payment in the shift's name or in its drawer. */
+export function ordersTaken(
+  shift: Shift,
+  orders: readonly Order[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): Order[] {
+  return orders.filter((order) =>
+    (order.payments ?? []).some(
+      (p) => p.shift_id === shift.id || drawerOf(p, known, closedWeekdays) === shift.id,
+    ),
+  );
+}
+
+/** What a movement does to the drawer: in is plus, out and withdrawal minus, a correction as typed. */
+export function movementEffect(movement: Pick<CashMovement, 'kind' | 'amount'>): Centavos {
+  if (movement.kind === 'cash_in' || movement.kind === 'correction') return movement.amount;
+  return -Number(movement.amount) as Centavos;
+}
+
+/** What should be in the drawer: the float, the counted cash with its tips, and the movements. */
+export function expectedCashOf(
+  shift: Shift,
+  taken: readonly Order[],
+  movements: readonly CashMovement[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): Centavos {
+  const cash = countedPayments(shift, taken, known, closedWeekdays).filter(
+    (p) => p.method === 'cash',
+  );
+  return sumCentavos([
+    standingFloat(shift),
+    ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
+    ...movements.filter((m) => m.shift_id === shift.id).map(movementEffect),
+  ]);
+}
+
+// Which shift a sale counts in ----------------------------------------------------------------
+
+const NO_PAYMENT_MS = DAY_MS;
+
+interface End {
+  at: number;
+  deviceId: string;
+  kind: 'closed' | 'cancelled';
+}
+
+function firstEnd(order: Order): End | null {
+  const ends = (order.events ?? []).filter((e) => e.kind === 'closed' || e.kind === 'cancelled');
+  const first = minBy(ends, (e: OrderEvent) => [ms(e.at), e.id]);
+  if (first !== undefined) {
+    return { at: ms(first.at), deviceId: first.device_id, kind: first.kind as End['kind'] };
+  }
+  if (order.status === 'closed' && order.closed_at != null) {
+    return { at: ms(order.closed_at), deviceId: order.device_id, kind: 'closed' };
+  }
+  if (order.status === 'cancelled' && order.cancelled_at != null) {
+    return { at: ms(order.cancelled_at), deviceId: order.device_id, kind: 'cancelled' };
+  }
+  return null;
+}
+
+/** The payment that closed the order when it first ended at `instant` (server: `_closing_payment`). */
+function closingPayment(
+  order: Order,
+  payments: readonly Payment[],
+  instant: number,
+): Payment | undefined {
+  let taken = payments.filter((p) => ms(p.created_at) <= instant);
+  if (taken.length === 0) {
+    const reopens = (order.events ?? []).filter((e) => e.kind === 'reopened').map((e) => ms(e.at));
+    const later = reopens.filter((t) => t > instant);
+    const until = reopens.length === 0 ? null : later.length === 0 ? instant : Math.min(...later);
+    taken = payments.filter((p) => until === null || ms(p.created_at) < until);
+  }
+  if (taken.length === 0) return undefined;
+  const live = taken.filter((p) => p.reversal == null || ms(p.reversal.at) > instant);
+  return maxBy(live.length > 0 ? live : taken, (p) => [ms(p.created_at), p.id]);
+}
+
+/**
+ * The shift an order's sale counts in, decided when the order first ended: the shift of its
+ * closing payment, else the shift open then (the one opened on the device that ended it, else
+ * of the order's business date, else the first opened). Null: it never ended, or no such shift.
+ */
+export function saleShiftId(order: Order, shifts: readonly Shift[]): string | null {
+  const here = shifts.filter((s) => s.location_id === order.location_id);
+  const ended = firstEnd(order);
+  if (ended === null) return null;
+  const known = new Set(here.map((s) => s.id));
+  const paid = (order.payments ?? []).filter((p) => known.has(p.shift_id));
+  const closing = closingPayment(order, paid, ended.at);
+  if (closing !== undefined) return closing.shift_id;
+  const openThen = here.filter(
+    (s) =>
+      Math.abs(dayOf(s.business_date) - dayOf(order.business_date)) <= NO_PAYMENT_MS &&
+      ms(s.opened_at) <= ended.at &&
+      (s.close == null || ended.at <= ms(s.close.at)),
+  );
+  const pick = minBy(openThen, (s) => [
+    s.device_id !== ended.deviceId,
+    s.business_date !== order.business_date,
+    ms(s.opened_at),
+    s.id,
+  ]);
+  return pick?.id ?? null;
+}
+
+/**
+ * False for an order merged into another with no line that counts and no live payment: it stays
+ * only for its voids. (The server also drops one a person cleared; a tablet knows no clearance.)
+ */
+export function countsAsTicket(order: Order): boolean {
+  if (order.merged_into_order_id == null) return true;
+  const lines = (order.lines ?? []).some((l) => l.void == null && l.superseded_by == null);
+  const paid = (order.payments ?? []).some((p) => p.reversal == null);
+  return lines || paid;
+}
+
+/** The lines voided after a station received them, and the gross they took off. */
+export function kitchenVoids(orders: readonly Order[]): { count: number; amount: Centavos } {
+  const voided = orders.flatMap((o) =>
+    (o.lines ?? []).filter((l) => l.void != null && l.sent_at != null),
+  );
+  return { count: voided.length, amount: sumCentavos(voided.map((l) => l.amounts.gross)) };
+}

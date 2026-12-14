@@ -111,6 +111,15 @@ describe('cash in and out', () => {
     });
   });
 
+  it('cuts a long note at 500 characters (not 500 code units), never in the middle of an emoji', () => {
+    const note = `${'a'.repeat(499)}\u{1F600}\u{1F600}`;
+    const made = recordMovement(
+      { shiftId: id(700), kind: 'cash_out', amount: 100, reasonCode: 'supplies', note },
+      ACTOR,
+    );
+    expect(made.note).toBe(`${'a'.repeat(499)}\u{1F600}`);
+  });
+
   it('refuses zero, a negative, a fraction and a correction made by hand', () => {
     for (const amount of [0, -5, 10.5]) {
       expect(() =>
