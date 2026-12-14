@@ -142,14 +142,16 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
 
 
 def reopened_with_no_new_event(stored: Order | None, merged: Order) -> bool:
-    """This push raised `reopen_count` and brought no `reopened` event the server did not have:
-    nobody is named for the new reopening (#837). Compared with what is stored, because events
-    of an earlier merged reopening (two devices, one count) must not pay for a later one."""
+    """This push raised `reopen_count` by more than the `reopened` events it brought that the
+    server did not have: some new reopening names nobody (#837). Compared with what is stored,
+    because events of an earlier merged reopening (two devices, one count) must not pay for a
+    later one, nor one new event for a jump of several."""
     before = stored.reopen_count if stored is not None else 0
     if merged.reopen_count <= before:
         return False
     known = {e.id for e in stored.events} if stored is not None else set()
-    return not any(e.kind is OrderEventKind.reopened and e.id not in known for e in merged.events)
+    new = sum(1 for e in merged.events if e.kind is OrderEventKind.reopened and e.id not in known)
+    return merged.reopen_count - before > new
 
 
 def reversed_while_closed(order: Order) -> bool:

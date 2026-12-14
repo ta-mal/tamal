@@ -77,6 +77,34 @@ def test_spare_events_of_a_merged_reopening_do_not_pay_for_a_later_bare_count() 
     assert SyncFlag.identity_unverified in flags_of(held, stored=held)
 
 
+def test_one_new_event_does_not_pay_for_a_count_that_jumps_by_two() -> None:
+    stored = edit(closed(), 15, status=p.OrderStatus.open, closed_at=None, reopen_count=1)
+    stored = edit(
+        stored,
+        15,
+        events=[*stored.events, event(5, "reopened", t=15, by=MANAGER)],
+    )
+    one_new = edit(
+        stored,
+        30,
+        reopen_count=3,
+        events=[*stored.events, event(6, "reopened", t=30, by=MANAGER)],
+    )
+    flags = flags_of(one_new, stored=stored)
+    assert SyncFlag.permission_missing in flags and SyncFlag.identity_unverified in flags
+    two_new = edit(
+        stored,
+        30,
+        reopen_count=3,
+        events=[
+            *stored.events,
+            event(6, "reopened", t=30, by=MANAGER),
+            event(7, "reopened", t=31, by=MANAGER),
+        ],
+    )
+    assert flags_of(two_new, stored=stored) == []
+
+
 def test_a_reopening_with_its_event_by_a_manager_raises_nothing() -> None:
     pushed = edit(
         closed(),
