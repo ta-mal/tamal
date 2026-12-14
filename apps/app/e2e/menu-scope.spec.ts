@@ -1,13 +1,13 @@
 import { expect, type Page, test } from './scoped';
 import { navigation, signInDemo } from './shell-helpers';
 
-/** TM-743: a manager who may see only some locations (the demo "gerente": `all_locations` false)
- * can still make a dish, for their own location, and the form says so; the owner sees every
- * location and makes dishes for all of them. Names are unique per run: the mock is shared. */
+/** TM-743: a dish is first made for every location; a manager limited to one of several
+ * locations is refused that (403), and the dish is then made for their own location. The mock
+ * never refuses, so these tests make it refuse. Names are unique per run: the mock is shared. */
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 
-async function openMenu(page: Page, who: 'gerente' | 'dueño'): Promise<void> {
-  await signInDemo(page, who);
+async function openMenu(page: Page): Promise<void> {
+  await signInDemo(page, 'gerente');
   const direct = navigation(page).getByRole('button', { name: 'Menú' });
   if ((await direct.count()) > 0) {
     await direct.click();
@@ -27,48 +27,91 @@ async function fillNew(page: Page, name: string, price: string): Promise<void> {
   await page.getByLabel('Precio con IVA').fill(price);
 }
 
-const isCreate = (r: { url(): string; method(): string }) =>
-  r.url().endsWith('/v1/menu/items') && r.method() === 'POST';
+/** The server's answer to a limited manager who asks for a dish at every location. */
+async function refuseUnscoped(page: Page): Promise<Record<string, unknown>[]> {
+  const bodies: Record<string, unknown>[] = [];
+  await page.route('**/v1/menu/items', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    bodies.push(body);
+    if ('location_id' in body) return route.fallback();
+    return route.fulfill({
+      status: 403,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: { code: 'forbidden', message: 'x', message_es: 'No tienes permiso.' },
+      }),
+    });
+  });
+  return bodies;
+}
 
-test.describe('a manager limited to one location (TM-743)', () => {
-  test('a new dish is made for that location and the form says so', async ({ page }) => {
-    await openMenu(page, 'gerente');
+test.describe('a manager limited to one of several locations (TM-743)', () => {
+  test('a new dish refused for every location is made for their own', async ({ page }) => {
+    const bodies = await refuseUnscoped(page);
+    await openMenu(page);
     await page.getByRole('button', { name: /Nuevo platillo/ }).click();
-    await expect(page.getByText(/Este platillo solo se venderá en /)).toBeVisible();
     const name = unique('Gordita');
     await fillNew(page, name, '40');
-    const created = page.waitForRequest(isCreate);
     await page.getByRole('button', { name: 'Crear platillo' }).click();
-    const sent = (await created).postDataJSON() as { location_id?: string };
-    expect(typeof sent.location_id).toBe('string');
-    await expect(page.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
+    await expect(page.locator('p[role="status"]')).toContainText(
+      `“${name}” quedó en el menú, solo en `,
+    );
+    expect(bodies).toHaveLength(2);
+    expect(Object.keys(bodies[0] ?? {})).not.toContain('location_id');
+    expect(typeof bodies[1]?.location_id).toBe('string');
+    expect(bodies[1]).toMatchObject({ name, price: 4000 });
   });
 
-  test('a copy of a dish is made for that location too', async ({ page }) => {
-    await openMenu(page, 'gerente');
+  test('a copy refused for every location is made for their own', async ({ page }) => {
+    await openMenu(page);
     await page.getByRole('button', { name: /Nuevo platillo/ }).click();
     const name = unique('Huarache');
     await fillNew(page, name, '60');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
     await page.getByRole('button', { name: new RegExp(name) }).click();
-    // An existing dish's form does not claim anything about where it is sold.
-    await expect(page.getByText(/Este platillo solo se venderá en /)).toHaveCount(0);
-    const copied = page.waitForRequest(isCreate);
+    const bodies = await refuseUnscoped(page);
     await page.getByRole('button', { name: 'Duplicar' }).click();
-    const sent = (await copied).postDataJSON() as { location_id?: string };
-    expect(typeof sent.location_id).toBe('string');
+    await expect(page.locator('p[role="status"]')).toContainText(`“${name} (copia)”, solo en `);
+    expect(bodies).toHaveLength(2);
+    expect(typeof bodies[1]?.location_id).toBe('string');
   });
-});
 
-test('an account that sees every location makes a dish for all of them (TM-743)', async ({
-  page,
-}) => {
-  await openMenu(page, 'dueño');
-  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
-  await expect(page.getByText(/Este platillo solo se venderá en /)).toHaveCount(0);
-  await fillNew(page, unique('Sincronizada'), '10');
-  const created = page.waitForRequest(isCreate);
-  await page.getByRole('button', { name: 'Crear platillo' }).click();
-  expect(Object.keys((await created).postDataJSON() as object)).not.toContain('location_id');
+  test('another refusal is shown as it is and nothing is retried for a location', async ({
+    page,
+  }) => {
+    await openMenu(page);
+    let posts = 0;
+    await page.route('**/v1/menu/items', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      posts += 1;
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'internal', message: 'x', message_es: 'Algo falló.' },
+        }),
+      });
+    });
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await fillNew(page, unique('Sope'), '30');
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.getByRole('alert')).toContainText('Algo falló.');
+    expect(posts).toBe(1);
+  });
+
+  test('where the server accepts a dish for every location, none is limited to one', async ({
+    page,
+  }) => {
+    await openMenu(page);
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await fillNew(page, unique('Sincronizada'), '10');
+    const created = page.waitForRequest(
+      (r) => r.url().endsWith('/v1/menu/items') && r.method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    expect(Object.keys((await created).postDataJSON() as object)).not.toContain('location_id');
+    await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  });
 });

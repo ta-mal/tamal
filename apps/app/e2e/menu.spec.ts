@@ -206,10 +206,8 @@ test.describe('the menu editor', () => {
     // The rate travels as a decimal string, never a number.
     expect(sent.tax_rate).toBe('0.08');
     expect(typeof sent.station_id).toBe('string');
-    // The demo manager is limited to its one location (`all_locations` false), so the dish is
-    // that location's own (TM-743); an account that sees every location sends none
-    // (`menu-scope.spec.ts`).
-    expect(typeof (sent as { location_id?: string }).location_id).toBe('string');
+    // No location: the dish is sold at every location, now and at any one opened later.
+    expect(Object.keys(sent)).not.toContain('location_id');
     await expect(page.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
 
     await row(page, name).click();

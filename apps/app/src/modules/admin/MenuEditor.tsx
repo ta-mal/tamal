@@ -36,8 +36,8 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   const [mode, setMode] = useState<Mode>({ k: 'none' });
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // An account limited to some locations may not make a dish for every location: with one in
-  // sight, a new dish (or a copy) is that location's own.
+  // An account limited to some locations may be refused a dish for every location (403): with
+  // one location in sight, the form then makes the dish that location's own.
   // TODO: #765 a manager limited to several (not all) locations still gets the server's refusal.
   const admin = useAdmin();
   const scope =

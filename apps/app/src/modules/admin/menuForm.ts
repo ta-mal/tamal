@@ -119,7 +119,8 @@ export function createBody(form: ItemForm, locationId: string | null = null): Me
     ...(form.taxRate !== undefined && form.taxRate !== ''
       ? { tax_rate: decimal(normRate(form.taxRate)) }
       : {}),
-    // No `location_id`: it would make the dish belong to that location alone, for good.
+    // `location_id` makes the dish belong to that location alone: the form sends it only after
+    // the server refused a dish for every location (TM-743).
     ...(form.stationId !== undefined && form.stationId !== ''
       ? { station_id: form.stationId }
       : {}),
