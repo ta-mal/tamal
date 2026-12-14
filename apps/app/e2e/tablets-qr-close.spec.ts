@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './scoped';
 
 /** Makes a QR for `name` on the manager's page, and a second page pairs with it. */
 async function pairNamed(page: Page, name: string): Promise<void> {
