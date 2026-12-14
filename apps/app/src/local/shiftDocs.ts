@@ -8,7 +8,7 @@ import type {
 } from '@tamal/api-client';
 import { cashDifference, countedCash, sumCentavos } from '@tamal/money';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
-import { movementEffect } from './shiftRules';
+import { movementEffect, standingFloat } from './shiftRules';
 
 /**
  * The cash shift of a drawer as pure functions (contract 03 section 5.1 rules 6 and 7, money
@@ -179,6 +179,8 @@ export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift
       counted_cash: counted,
       expected_cash: input.expected as Centavos,
       difference: cashDifference(counted, input.expected as Centavos),
+      // the float `expected` was summed from (`shiftStore` sums with `standingFloat` too)
+      opening_float: standingFloat(shift),
       ...(note === null ? {} : { note }),
     },
   };

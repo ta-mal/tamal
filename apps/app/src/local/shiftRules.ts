@@ -80,21 +80,26 @@ export function standingClose(shift: Shift): ShiftClose | null {
 
 /**
  * The cash a closed shift was counted against: the expected cash of the close that stands, which
- * the device summed when it closed, moved by a float a person cleared after the close. Null: still open.
+ * the device summed when it closed, moved by the float that stands now less the float that sum
+ * was from (`close.opening_float`, contract v0.43). Null: still open.
  */
 export function countedAgainst(shift: Shift): Centavos | null {
   const close = standingClose(shift);
   if (close === null) return null;
-  // A float cleared while the shift was open (`counted_cash` null) was pulled before the close
-  // and is already in `close.expected_cash`; only one cleared after the close (a count) is not.
-  if (shift.resolution?.counted_cash == null) {
-    return close.expected_cash;
-  }
   return sumCentavos([
     close.expected_cash,
     standingFloat(shift),
-    -Number(shift.opening_float) as Centavos,
+    -Number(close.opening_float ?? floatBeforeV043(shift)) as Centavos,
   ]);
+}
+
+/**
+ * A close from before v0.43 does not say its float: a float cleared while the shift was open
+ * (`counted_cash` null) is taken as pulled before the close, so already in its sum; one cleared
+ * with a count as cleared after it, so the sum is from the shift's own float.
+ */
+function floatBeforeV043(shift: Shift): Centavos {
+  return shift.resolution?.counted_cash == null ? standingFloat(shift) : shift.opening_float;
 }
 
 /** Whether a shift of business date `nextOn` may be the next drawer of one closed on `closedOn`. */

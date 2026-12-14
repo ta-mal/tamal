@@ -22,3 +22,17 @@ def test_the_vectors_cover_the_cases_the_tablet_must_match() -> None:
     kept = cases["payment_reversed_after_close"]["expected"]
     assert [m["method"] for m in kept["by_method"]] == ["cash", "card"]
     assert cases["split_across_shifts_first"]["expected"]["paid_not_in_sales"] == 11000
+
+
+def test_the_close_carries_the_float_its_device_summed_from() -> None:
+    """#718: the device's sum and the server's differ by the float cleared since the close."""
+    cases = {c["name"]: c for c in json.loads(TARGET.read_text(encoding="utf-8"))["cases"]}
+    for name, summed_from, device_sum, server_sum in (
+        ("float_cleared_again_after_the_close", 140000, 144000, 149000),
+        ("closed_offline_before_the_clearance", 150000, 154000, 144000),
+        ("float_cleared_while_open_then_closed", 140000, 144000, 144000),
+        ("float_cleared_while_open_then_closed_before_v0_43", None, 144000, 144000),
+    ):
+        close = cases[name]["shifts"][0]["close"]
+        assert (close["opening_float"], close["expected_cash"]) == (summed_from, device_sum), name
+        assert cases[name]["expected"]["expected_cash"] == server_sum, name

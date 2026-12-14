@@ -583,6 +583,16 @@ class ShiftClose(Model):
     counted_cash: NonNegativeCents
     expected_cash: Cents = Field(description="As the device computed it; the server recomputes.")
     difference: Cents = Field(description="counted_cash - expected_cash.")
+    opening_float: NonNegativeCents | None = Field(
+        default=None,
+        description="Since v0.43 (#718): the opening float `expected_cash` was summed from, the "
+        "one that stood on the device when it closed (a clearance it had pulled, else the "
+        "shift's). Part of the close, so set once with it. A float a person clears after it "
+        "moves the cash the shift was counted against by the float that stands minus this one. "
+        "Null: a close from before v0.43; a tablet then takes a float cleared while the shift "
+        "was open (`resolution.counted_cash` null) as already in `expected_cash`, and one "
+        "cleared with a count as not.",
+    )
     note: Note | None = None
     recount_reason: Note | None = Field(
         default=None,

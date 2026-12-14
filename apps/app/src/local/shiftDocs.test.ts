@@ -254,6 +254,22 @@ describe('closing', () => {
     expect(closed.updated_at).toBe(NOW);
   });
 
+  it('records the float its expected cash was summed from: a clearance it pulled, else the shift’s', () => {
+    const counted = [{ denomination: centavos(50000), count: 2 }];
+    const plain = closeShift(shift(), { counted, expected: 100000, note: null }, ACTOR);
+    expect(plain.close?.opening_float).toBe(100000);
+    const cleared = shift({
+      resolution: {
+        at: T0,
+        by: id(301),
+        opening_float: centavos(90000),
+        counted_cash: null,
+      },
+    });
+    const closed = closeShift(cleared, { counted, expected: 90000, note: null }, ACTOR);
+    expect(closed.close?.opening_float).toBe(90000);
+  });
+
   it('a short drawer has a negative difference', () => {
     const closed = closeShift(
       shift(),

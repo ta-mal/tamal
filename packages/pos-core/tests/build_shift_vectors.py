@@ -220,11 +220,11 @@ def _standing_values() -> list[Case]:
         cash(1, 1000, shift_id=S1, kind=p.CashMovementKind.cash_in, t=5, authorized_by=MANAGER),
         cash(2, 500, shift_id=S2, kind=p.CashMovementKind.withdrawal, t=6),
     ]
-    # the float was cleared while the shift was open (counted_cash null), so the device that
-    # then closed it already summed from the cleared float: nothing to move afterwards
+    # the float was cleared while the shift was open (counted_cash null) and the device pulled it
+    # before it closed, so it summed from the cleared float: nothing to move afterwards
     cleared_open = shift(
         3,
-        close=shift_close(100, counted=141000),
+        close=_summed_from(shift_close(100, counted=141000), 140000),
         opening_float=150000,
         resolution=p.ShiftResolution(
             at=at(50), by=UUID(int=99), opening_float=140000, counted_cash=None
@@ -257,6 +257,62 @@ def _standing_values() -> list[Case]:
             S2, [held, recounted], [sale, sale2], moves, [],
         ),
     ]  # fmt: skip
+
+
+def _summed_from(close: p.ShiftClose, opening_float: int) -> p.ShiftClose:
+    """The close as a device made it, summed from `opening_float` (`ShiftClose.opening_float`,
+    v0.43): `_counted_against` sums its `expected_cash` with the server's report from that float."""
+    return close.model_copy(update={"opening_float": opening_float})
+
+
+def _float_clearances() -> list[Case]:
+    """#718: the float a close was summed from decides how a float cleared later moves the cash
+    the shift was counted against; the order of the clearances alone cannot tell it."""
+    sale = _ended(
+        order(
+            [line(1, 4000)],
+            payments=[payment(1, 4000, method="cash", t=20, shift_id=S1)],
+            id=uid(9, 4),
+        ),
+        p.OrderStatus.closed,
+        21,
+    )
+    # cleared while open (140000), pulled, closed from it; a manager cleared again after the
+    # close, with a count and another float (145000)
+    again = shift(
+        1,
+        close=_summed_from(shift_close(100, counted=149000), 140000),
+        resolution=p.ShiftResolution(
+            at=at(150), by=UUID(int=99), opening_float=145000, counted_cash=149000
+        ),
+    )
+    # cleared while open (140000) but the tablet closed offline before it pulled the clearance
+    offline = shift(
+        1,
+        close=_summed_from(shift_close(100, counted=144000), 150000),
+        resolution=p.ShiftResolution(
+            at=at(50), by=UUID(int=99), opening_float=140000, counted_cash=None
+        ),
+    )
+    return [
+        (
+            "float_cleared_again_after_the_close",
+            "The close was summed from a float cleared while open; a later clearance moves it "
+            "by the new float less that one, not less the shift's opening float.",
+            S1, [again], [sale], [], [],
+        ),
+        (
+            "closed_offline_before_the_clearance",
+            "The tablet closed before it pulled a clearance made while open: its sum is from "
+            "the old float, and the cleared float moves it.",
+            S1, [offline], [sale], [], [],
+        ),
+    ]  # fmt: skip
+
+
+LEGACY_TWINS = ("float_cleared_while_open_then_closed", "float_and_count_that_stand")
+"""Cases sent again as a close from before v0.43 (`<name>_before_v0_43`): the same documents
+without `ShiftClose.opening_float`, where a tablet falls back to the clearance's kind."""
 
 
 def _long_list() -> list[Case]:
@@ -436,8 +492,8 @@ def _edges() -> list[Case]:
 
 
 CASES: list[Callable[[], list[Case]]] = [
-    _day_case, _reversals, _drawers, _split_and_no_payment, _standing_values, _long_list,
-    _edges,
+    _day_case, _reversals, _drawers, _split_and_no_payment, _standing_values, _float_clearances,
+    _long_list, _edges,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
@@ -469,27 +525,30 @@ def _counted_against(
     weekdays: list[int],
 ) -> list[p.Shift]:
     """The shifts with the closed one's `expected_cash` and `difference` as its device summed
-    them when it closed: what the server sums now, less a float a person resolved since. Left as
-    built when something changed after the close (`after_close`): then the two differ by design
-    (a tablet keeps what the cashier was counted against)."""
+    them when it closed: the server's report of the shift as the device held it, with no
+    clearance and the float the close was summed from (`ShiftClose.opening_float`; the shift's
+    own when the case sets none). So the sum never comes from the tablet's rule for moving it.
+    Left as built when something changed after the close (`after_close`): then the two differ by
+    design (a tablet keeps what the cashier was counted against)."""
     mine = next(s for s in shifts if s.id == under_test)
     if mine.close is None:
         return shifts
-    report = _report(shifts, under_test, orders, movements, weekdays)
-    if report.after_close:
+    if _report(shifts, under_test, orders, movements, weekdays).after_close:
         return shifts
-    resolution = mine.resolution
-    # a float cleared while the shift was open (counted_cash null) was already in the sum the
-    # device made when it closed; one cleared after the close (a count) was not
-    after = resolution is not None and resolution.counted_cash is not None
-    expected = report.expected_cash - (report.opening_float - mine.opening_float if after else 0)
 
     def fixed(close: p.ShiftClose, shift_by: int = 0) -> p.ShiftClose:
         # `shift_by`: a close that does not stand gets a different sum, so a tablet that
         # reads the wrong close fails
-        sum_ = expected + shift_by
+        summed_from = mine.opening_float if close.opening_float is None else close.opening_float
+        held_then = mine.model_copy(update={"opening_float": summed_from, "resolution": None})
+        then = [held_then if s.id == under_test else s for s in shifts]
+        sum_ = _report(then, under_test, orders, movements, weekdays).expected_cash + shift_by
         return close.model_copy(
-            update={"expected_cash": sum_, "difference": close.counted_cash - sum_}
+            update={
+                "expected_cash": sum_,
+                "difference": close.counted_cash - sum_,
+                "opening_float": summed_from,
+            }
         )
 
     recount = mine.recount
@@ -503,26 +562,55 @@ def _counted_against(
     return [s.model_copy(update=update) if s.id == under_test else s for s in shifts]
 
 
+def _before_v0_43(shifts: list[p.Shift], under_test: UUID) -> list[p.Shift]:
+    """The shifts with the closed one's closes as a device before v0.43 sent them: no float."""
+
+    def bare(close: p.ShiftClose | None) -> p.ShiftClose | None:
+        return None if close is None else close.model_copy(update={"opening_float": None})
+
+    def old(s: p.Shift) -> p.Shift:
+        recount = s.recount
+        if recount is not None:
+            recount = recount.model_copy(update={"close": bare(recount.close)})
+        return s.model_copy(update={"close": bare(s.close), "recount": recount})
+
+    return [old(s) if s.id == under_test else s for s in shifts]
+
+
+def _all_cases() -> list[tuple[str, str, UUID, list[p.Shift], Case]]:
+    """Each case with the shifts as its devices sent them, and the legacy twins."""
+    out: list[tuple[str, str, UUID, list[p.Shift], Case]] = []
+    for make in CASES:
+        for each in make():
+            name, why, under_test, built, orders, movements, weekdays = each
+            shifts = _counted_against(built, under_test, orders, movements, weekdays)
+            out.append((name, why, under_test, shifts, each))
+            if name in LEGACY_TWINS:
+                twin_why = f"{why} The close comes from before v0.43 (no `opening_float`)."
+                twin = _before_v0_43(shifts, under_test)
+                out.append((f"{name}_before_v0_43", twin_why, under_test, twin, each))
+    return out
+
+
 def build() -> str:
     cases = []
-    for make in CASES:
-        for name, why, under_test, built, orders, movements, weekdays in make():
-            shifts = _counted_against(built, under_test, orders, movements, weekdays)
-            report = _report(shifts, under_test, orders, movements, weekdays)
-            cases.append(
-                {
-                    "name": name,
-                    "why": why,
-                    "shift_id": str(under_test),
-                    "shifts": [s.model_dump(mode="json") for s in shifts],
-                    "orders": [o.model_dump(mode="json") for o in orders],
-                    "cash_movements": [m.model_dump(mode="json") for m in movements],
-                    "names": {str(who): name for who, name in NAMES_OF_ALL.items()},
-                    "location_name": "Centro",
-                    "closed_weekdays": weekdays,
-                    "expected": report.model_dump(mode="json"),
-                }
-            )
+    for name, why, under_test, shifts, each in _all_cases():
+        _, _, _, _, orders, movements, weekdays = each
+        report = _report(shifts, under_test, orders, movements, weekdays)
+        cases.append(
+            {
+                "name": name,
+                "why": why,
+                "shift_id": str(under_test),
+                "shifts": [s.model_dump(mode="json") for s in shifts],
+                "orders": [o.model_dump(mode="json") for o in orders],
+                "cash_movements": [m.model_dump(mode="json") for m in movements],
+                "names": {str(who): person for who, person in NAMES_OF_ALL.items()},
+                "location_name": "Centro",
+                "closed_weekdays": weekdays,
+                "expected": report.model_dump(mode="json"),
+            }
+        )
     names = [c["name"] for c in cases]
     assert len(set(names)) == len(names), "case names must be unique"
     doc = {
