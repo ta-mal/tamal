@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { type ApiClient, isApiError, type MenuCategory, type MenuItem } from '@tamal/api-client';
+import {
+  type ApiClient,
+  isApiError,
+  type Location,
+  type MenuCategory,
+  type MenuItem,
+  type ModifierGroup,
+} from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
 import { ItemForm } from './ItemForm';
@@ -17,6 +24,8 @@ const SEARCH_WAIT_MS = 250;
  */
 export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () => void }) {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
+  const [groups, setGroups] = useState<ModifierGroup[]>([]);
+  const [locations, setLocations] = useState<Location[]>([]);
   const [load, setLoad] = useState<Load>({ k: 'loading' });
   const [typed, setTyped] = useState('');
   const [q, setQ] = useState('');
@@ -38,8 +47,10 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
     const run = { stopped: false };
     void (async () => {
       try {
-        const [cats, items] = await Promise.all([
+        const [cats, found, places, items] = await Promise.all([
           api.listAll('listMenuCategories'),
+          api.listAll('listModifierGroups'),
+          api.listAll('listLocations'),
           api.listAll('listMenuItems', {
             query: {
               ...(q === '' ? {} : { q }),
@@ -49,6 +60,8 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
         ]);
         if (run.stopped) return;
         setCategories(cats.filter((c) => c.is_active !== false));
+        setGroups(found.filter((g) => g.is_active !== false));
+        setLocations(places);
         setLoad({ k: 'ready', items });
       } catch (error) {
         if (run.stopped) return;
@@ -183,9 +196,15 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
             api={api}
             item={mode.k === 'edit' ? mode.item : null}
             categories={categories}
+            groups={groups}
+            locations={locations}
             onDone={done}
             onCancel={() => {
               setMode({ k: 'none' });
+            }}
+            onChanged={(message) => {
+              setNotice(message);
+              reload();
             }}
             onCategory={(made) => {
               setCategories((all) => [...all, made]);

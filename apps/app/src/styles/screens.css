@@ -464,6 +464,90 @@
   margin-left: auto;
   color: var(--destructive);
 }
+/* The menu's two screens: dishes and modifier groups. */
+.menu-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  justify-self: start;
+}
+.menu-tab {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: 600 15px var(--font-sans, inherit);
+  cursor: pointer;
+}
+.menu-tab[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-lift);
+}
+.menu-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.menu-toolbar-end {
+  justify-items: start;
+}
+.menu-groups,
+.menu-options {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.menu-groups legend,
+.menu-options legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.menu-group-pick,
+.menu-option-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.check input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  accent-color: var(--primary);
+}
+.menu-option-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8.5rem) auto;
+  gap: 8px;
+  align-items: center;
+}
+.menu-option-tools {
+  display: inline-flex;
+  gap: 2px;
+}
+.menu-soldout {
+  display: grid;
+  gap: 8px;
+}
+.pane-subtitle {
+  margin: 0;
+  font-size: 16px;
+}
 /* A phone shows the list or the form, never both; from a tablet up they sit side by side. */
 .menu-editor[data-editing='true'] .menu-list-side {
   display: none;

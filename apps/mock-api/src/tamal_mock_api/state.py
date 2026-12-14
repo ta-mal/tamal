@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 from uuid import UUID
 
-from tamal_contracts.catalog import MenuCategory, MenuItem
+from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup
 from tamal_contracts.identity import Location, TenantSettings
 from tamal_contracts.pos import (
     CashMovement,
@@ -82,6 +82,9 @@ class PosState:
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
         self.menu: dict[UUID, tuple[int, MenuItem]] = {}
         self.new_categories: list[MenuCategory] = []
+        # TM-158: modifier groups made or changed in the menu editor, by id (demo ones included
+        # once changed), each with the number of its last change.
+        self.groups: dict[UUID, tuple[int, ModifierGroup]] = {}
         self.pin_sessions: dict[UUID, PinSession] = {}
         # When the mock first stored each payment, order event and shift, and each shift's
         # close, by its own clock: a shift report lists the sales that moved after its count
@@ -227,13 +230,24 @@ class PosState:
         created = [item for key, (_, item) in self.menu.items() if key not in demo_ids]
         return [*changed, *created]
 
+    def change_group(self, group: ModifierGroup) -> None:
+        """Remember a made, changed or archived modifier group; devices get it in their pull."""
+        self.groups[group.id] = (self._next(), group)
+
+    def modifier_groups(self) -> list[ModifierGroup]:
+        """The demo's groups, with the ones changed or created since the mock started."""
+        demo_ids = {g.id for g in demo.MODIFIER_GROUPS}
+        changed = [self.groups[g.id][1] if g.id in self.groups else g for g in demo.MODIFIER_GROUPS]
+        created = [g for key, (_, g) in self.groups.items() if key not in demo_ids]
+        return [*changed, *created]
+
     def menu_prices(self) -> MenuPrices:
         """What `price_changed` compares a pushed line with (#310). The demo has one price per
         item for every day, the one the menu shows now, with its tax rate (#462)."""
         items = self.menu_items()
         prices = {m.id: m.price for m in items}
         rates = {m.id: m.tax_rate for m in items}
-        groups = demo.MODIFIER_GROUPS
+        groups = self.modifier_groups()
         return MenuPrices(
             price_on=lambda item, _day: prices.get(item),
             open_price=frozenset(m.id for m in items if m.open_price),
@@ -307,6 +321,7 @@ class PosState:
             *self.shifts.values(),
             *self.cash.values(),
             *self.menu.values(),
+            *self.groups.values(),
             self.location,
             self.settings,
         ]
@@ -320,6 +335,9 @@ class PosState:
             if any(isinstance(x, TenantSettings) for x in sent)
             else None,
             menu_items=Changes[MenuItem](upserts=[x for x in sent if isinstance(x, MenuItem)]),
+            modifier_groups=Changes[ModifierGroup](
+                upserts=[x for x in sent if isinstance(x, ModifierGroup)]
+            ),
             orders=[x for x in sent if isinstance(x, Order)],
             shifts=[x for x in sent if isinstance(x, Shift)],
             cash_movements=[x for x in sent if isinstance(x, CashMovement)],

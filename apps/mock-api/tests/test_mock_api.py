@@ -255,7 +255,11 @@ def test_creates_echo_what_they_would_save() -> None:
         f"/v1/menu/modifier-groups/{demo.G_EXTRAS}",
         json={"options": [{"name": "Cebolla asada", "price_delta": 800}]},
     )
-    assert [o["name"] for o in group.json()["options"]] == ["Cebolla asada"]
+    # The full list: an option left out is deactivated, not dropped (contract section 6.2).
+    options = group.json()["options"]
+    assert [o["name"] for o in options if o["is_active"]] == ["Cebolla asada"]
+    assert any(not o["is_active"] for o in options)
+    STATE.groups.pop(demo.G_EXTRAS)  # the other tests sell with the demo's groups
 
 
 def test_uploads_use_multipart() -> None:

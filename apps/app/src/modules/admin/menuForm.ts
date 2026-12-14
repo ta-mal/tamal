@@ -47,6 +47,8 @@ export interface ItemForm {
   categoryId: string;
   /** Pesos, as typed. */
   price: string;
+  /** The modifier groups the dish asks, in the order they are asked. Left out: not touched. */
+  groupIds?: readonly string[];
 }
 
 export interface ItemErrors {
@@ -70,13 +72,24 @@ export function createBody(form: ItemForm): MenuItemCreate {
     name: form.name.trim(),
     category_id: form.categoryId,
     price: pesosToCents(form.price) ?? centavos(0),
+    ...(form.groupIds !== undefined && form.groupIds.length > 0
+      ? { modifier_group_ids: [...form.groupIds] }
+      : {}),
   };
 }
 
 /** The form as it starts for an item: what a person sees before typing. */
 export function formOf(item: MenuItem): ItemForm {
-  return { name: item.name, categoryId: item.category_id, price: centsToPesos(item.price) };
+  return {
+    name: item.name,
+    categoryId: item.category_id,
+    price: centsToPesos(item.price),
+    groupIds: item.modifier_group_ids ?? [],
+  };
 }
+
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, n) => x === b[n]);
 
 /**
  * Someone else saved the item first: the form keeps what this person changed and takes the new
@@ -89,6 +102,13 @@ export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): It
     name: typed.name === was.name ? now.name : typed.name,
     categoryId: typed.categoryId === was.categoryId ? now.categoryId : typed.categoryId,
     price: typed.price === was.price ? now.price : typed.price,
+    ...(typed.groupIds === undefined
+      ? {}
+      : {
+          groupIds: sameList(typed.groupIds, was.groupIds ?? [])
+            ? (now.groupIds ?? [])
+            : typed.groupIds,
+        }),
   };
 }
 
@@ -100,7 +120,32 @@ export function updateBody(item: MenuItem, form: ItemForm): MenuItemUpdate | nul
   if (name !== item.name) body.name = name;
   if (form.categoryId !== item.category_id) body.category_id = form.categoryId;
   if (price !== null && price !== item.price) body.price = price;
+  if (form.groupIds !== undefined && !sameList(form.groupIds, item.modifier_group_ids ?? [])) {
+    body.modifier_group_ids = [...form.groupIds];
+  }
   return Object.keys(body).length === 0 ? null : { ...body, version: item.version };
+}
+
+/** "Agotado" at one location (or back on sale): the one field of the mark and where it is for. */
+export function availabilityBody(
+  item: MenuItem,
+  available: boolean,
+  locationId: string | null,
+): MenuItemUpdate {
+  return {
+    is_available: available,
+    ...(locationId === null ? {} : { location_id: locationId }),
+    version: item.version,
+  };
+}
+
+/**
+ * The form's copy of the dish after a sold-out save. The answer shows the dish as one location
+ * sees it (its own price and tax), so only the new version is taken: the form's price and tax
+ * stay the dish's own.
+ */
+export function afterAvailability(current: MenuItem, saved: MenuItem): MenuItem {
+  return { ...current, version: saved.version };
 }
 
 /** A new dish like this one: same category, price, tax, station, groups and weight rules. The
