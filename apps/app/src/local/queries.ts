@@ -139,6 +139,27 @@ export async function readTicketContext(db: LocalDb): Promise<TicketContext | nu
   };
 }
 
+/** What the void sheet and the crossed-out lines need: the reasons to pick and who is who. */
+export interface VoidInfo {
+  reasons: { code: string; label: string }[];
+  names: Record<string, string>;
+}
+
+export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
+  const settings = await readState<{ void_reasons?: { code: string; label_es: string }[] }>(
+    db,
+    'settings',
+  );
+  const names: Record<string, string> = {};
+  for (const row of await db.query(`SELECT id, name FROM staff`)) {
+    names[String(row.id)] = String(row.name);
+  }
+  return {
+    reasons: (settings?.void_reasons ?? []).map((r) => ({ code: r.code, label: r.label_es })),
+    names,
+  };
+}
+
 export interface FloorTable {
   table: Table;
   /** Its open orders: none when the table is free, more than one when two were opened. */

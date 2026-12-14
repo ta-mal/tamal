@@ -423,6 +423,16 @@ export const S = {
       sending: 'Enviando…',
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, 2026-12-13, #168): the words of a void of a sent dish. "Anular" is
+      // the button; the waiter says why and whether it was made, a manager types their PIN.
+      voidButton: 'Anular',
+      void: (name: string) => `Anular ${name}`,
+      voided: 'Anulados',
+      voidedMark: 'Anulado',
+      voidedBy: (by: string, allowed: string, time: string) =>
+        `${time} · Anuló ${by} · Autorizó ${allowed}`,
+      voidedWhy: (reason: string, prepared: boolean) =>
+        prepared ? `${reason} · Ya estaba preparado (merma)` : `${reason} · No se preparó`,
       sentTo: (stations: string) => `Enviado a ${stations}.`,
       sendFailed: (station: string, why: string) =>
         `No salió el ticket de ${station}: ${why} Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.`,
@@ -433,6 +443,22 @@ export const S = {
         timeout: 'la impresora tardó demasiado.',
         no_printer: 'esta tablet no tiene una impresora conectada.',
       } as Readonly<Record<string, string>>,
+    },
+    voidSheet: {
+      // DECISION (proposed, 2026-12-13, #168): the sheet where a manager allows a void.
+      title: (name: string) => `Anular ${name}`,
+      subtitle: 'Ya se envió a cocina. Un gerente debe autorizarlo con su PIN.',
+      reason: 'Motivo',
+      prepared: '¿Ya se preparó?',
+      preparedYes: 'Sí, ya se preparó (merma)',
+      preparedNo: 'No, no se preparó',
+      who: 'Gerente que autoriza',
+      choose: 'Elige el motivo, si ya se preparó y quién autoriza para escribir el PIN.',
+      typePin: (name: string) => `${name}, escribe tu PIN para anular.`,
+      noManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
+      voidedToast: (name: string) => `${name} anulado.`,
     },
     orderScreen: {
       back: 'Volver a las mesas',
@@ -450,6 +476,9 @@ export const S = {
       modifier_unavailable: 'Una de las opciones ya no está disponible.',
       line_sent: 'Ese artículo ya se envió a cocina.',
       line_voided: 'Ese artículo ya no está en el pedido.',
+      line_not_sent: 'Ese artículo todavía no se envió: quítalo del pedido.',
+      authorization_needed: 'Falta el PIN de un gerente para anular.',
+      reason_needed: 'Elige el motivo de la anulación.',
       order_not_open: 'Este pedido ya no está abierto.',
       not_found: 'No encontramos ese platillo en el pedido.',
       // TODO: #702 reword: a browser with no OPFS has no other window.

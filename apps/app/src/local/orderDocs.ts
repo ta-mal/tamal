@@ -516,6 +516,55 @@ export function sendLines(
   );
 }
 
+/** What a void of a sent line records: why, waste or not, and the manager who allowed it. */
+export interface VoidInput {
+  reasonCode: string;
+  note?: string | null;
+  /** True: the kitchen already made it, so inventory counts it as waste. */
+  wasPrepared: boolean;
+  authorizedBy: string;
+  /** Contract 5.7: the manager's proof for this line and this instant (`void.at`). */
+  authorizationProof: string;
+}
+
+/**
+ * Voids a line the kitchen received. It stays on the order, crossed out, and stops counting.
+ * A sent line needs a manager's proof; a line nobody sent is taken off with `removeLine`.
+ */
+export function voidLine(order: Order, lineId: string, input: VoidInput, actor: Actor): Order {
+  requireOpen(order);
+  const line = findLine(order, lineId);
+  if (line.void != null) {
+    throw new PosError('line_voided', `"${line.name}" is no longer on the order`);
+  }
+  if (line.sent_at == null) {
+    throw new PosError('line_not_sent', `"${line.name}" was not sent: take it off the order`);
+  }
+  if (input.authorizedBy === '' || input.authorizationProof === '') {
+    throw new PosError(
+      'authorization_needed',
+      'authorization needed: a manager must allow this void with their PIN',
+    );
+  }
+  if (input.reasonCode === '') throw new PosError('reason_needed', 'a void needs a reason');
+  const at = instantOf(actor.now);
+  const voided: OrderLine = {
+    ...line,
+    void: {
+      at,
+      by: actor.by,
+      authorized_by: input.authorizedBy,
+      authorization_proof: input.authorizationProof,
+      reason_code: input.reasonCode,
+      note: input.note ?? null,
+      was_prepared: input.wasPrepared,
+    },
+  };
+  return saved(order, at, {
+    lines: (order.lines ?? []).map((each) => (each.id === lineId ? voided : each)),
+  });
+}
+
 /** Another quantity, other options, another note or seat for a line nobody sent. */
 export function replaceLine(order: Order, lineId: string, input: LineInput, actor: Actor): Order {
   requireOpen(order);

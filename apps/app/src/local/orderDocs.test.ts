@@ -11,6 +11,7 @@ import {
   replaceLine,
   sendLines,
   uuidv7,
+  voidLine,
 } from './orderDocs';
 
 const LOCATION = {
@@ -300,5 +301,70 @@ describe('sending lines to a station', () => {
     expect(() => sendLines(closed, [order.lines?.[0]?.id ?? ''], STATION, ana(2))).toThrow(
       /is closed/,
     );
+  });
+});
+
+describe('voiding a line the kitchen received', () => {
+  const MANAGER = id(301);
+  const PROOF = 'wXI8ZoK7JfwaeFwI6QiluHLVjt2yWmCg7plN7hHS0jw=';
+  const why = { reasonCode: 'customer_changed_mind', wasPrepared: false };
+  const auth = { authorizedBy: MANAGER, authorizationProof: PROOF };
+
+  function sentOrder() {
+    let order = addLine(fresh(), { item: PASTOR }, ana(1));
+    order = addLine(order, { item: GRINGA }, ana(2));
+    return sendLines(
+      order,
+      (order.lines ?? []).map((l) => l.id),
+      null,
+      ana(10),
+    );
+  }
+
+  it('keeps the line, crossed out, with who, who allowed it, when, why and waste', () => {
+    const order = sentOrder();
+    const [first] = order.lines ?? [];
+    const after = voidLine(
+      order,
+      first?.id ?? '',
+      { ...why, wasPrepared: true, note: 'frío', ...auth },
+      ana(50),
+    );
+    expect(after.lines).toHaveLength(2);
+    expect(after.lines?.[0]?.void).toEqual({
+      at: new Date(T + 50).toISOString(),
+      by: id(300),
+      authorized_by: MANAGER,
+      authorization_proof: PROOF,
+      reason_code: 'customer_changed_mind',
+      note: 'frío',
+      was_prepared: true,
+    });
+    // The voided line no longer counts: only the gringa is owed.
+    expect(after.totals.total).toBe(6500);
+  });
+
+  it('refuses a sent line with no manager or no proof', () => {
+    const order = sentOrder();
+    const lineId = order.lines?.[0]?.id ?? '';
+    const noProof = { ...why, authorizedBy: MANAGER, authorizationProof: '' };
+    expect(() => voidLine(order, lineId, noProof, ana(50))).toThrow(PosError);
+    expect(() =>
+      voidLine(order, lineId, { ...why, authorizedBy: '', authorizationProof: PROOF }, ana(50)),
+    ).toThrow(/authorization/);
+  });
+
+  it('refuses a line nobody sent (it is taken off, not voided), a voided one and a closed order', () => {
+    const open = addLine(fresh(), { item: PASTOR }, ana(1));
+    expect(() => voidLine(open, open.lines?.[0]?.id ?? '', { ...why, ...auth }, ana(2))).toThrow(
+      /not sent|line_not_sent/,
+    );
+    const order = sentOrder();
+    const lineId = order.lines?.[0]?.id ?? '';
+    const once = voidLine(order, lineId, { ...why, ...auth }, ana(50));
+    expect(() => voidLine(once, lineId, { ...why, ...auth }, ana(60))).toThrow(/no longer/);
+    expect(() =>
+      voidLine({ ...order, status: 'closed' }, lineId, { ...why, ...auth }, ana(50)),
+    ).toThrow(/is closed/);
   });
 });
