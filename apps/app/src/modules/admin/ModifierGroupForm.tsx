@@ -19,8 +19,8 @@ interface Props {
   api: ApiClient;
   /** The group being edited; none for a new one. */
   group: ModifierGroup | null;
-  /** Saved or archived: the list reloads and says so. */
-  onDone: (notice: string) => void;
+  /** Saved or archived (then `archived` is the group's id): the list reloads and says so. */
+  onDone: (notice: string, archived?: string) => void;
   onCancel: () => void;
 }
 
@@ -120,7 +120,7 @@ export function ModifierGroupForm({ api, group, onDone, onCancel }: Props) {
     setProblem(null);
     try {
       await api.call('archiveModifierGroup', { path: { id: current.id } });
-      onDone(S.modifiers.archived(current.name));
+      onDone(S.modifiers.archived(current.name), current.id);
     } catch (error) {
       setConfirming(false);
       setProblem(words(error, S.modifiers.saveError));
