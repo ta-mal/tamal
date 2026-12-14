@@ -86,8 +86,12 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
       shift.recount?.close != null && !(shift.flags ?? []).includes('sync_conflict')
         ? shift.recount.close
         : shift.close;
-    expect(report.expected_cash).toBe(closed.expected_cash);
-    expect(report.difference).toBe(closed.difference);
+    // a float a person cleared since moves it by the float that stands less the one the close
+    // was summed from (a close with none keeps the rule of `countedAgainst`, proven apart)
+    const standing = shift.resolution?.opening_float ?? shift.opening_float;
+    const moved = closed.opening_float == null ? 0 : standing - closed.opening_float;
+    expect(report.expected_cash).toBe(closed.expected_cash + moved);
+    expect(report.difference).toBe(closed.counted_cash - (closed.expected_cash + moved));
   });
 
   it.each(cases)('$name: the rules sum the same expected cash', (each) => {
