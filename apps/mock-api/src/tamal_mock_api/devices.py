@@ -152,6 +152,9 @@ class _Code:
     answer: i.PairResponse | None = None
     retry_secret: str = ""
     """The retry secret of the request that spent the code (contract 5.8, #321)."""
+    scope: str | None = None
+    """Mock only: the `X-Mock-Scope` of the caller that made the QR. Browser tests share one
+    mock; a scoped list shows only the tablets of its own scope's QRs."""
 
 
 @dataclass(slots=True)
@@ -168,7 +171,7 @@ class DeviceState:
 
     # Pairing codes ------------------------------------------------------------------------
 
-    def new_code(self, body: i.PairingCodeCreate) -> i.PairingCode:
+    def new_code(self, body: i.PairingCodeCreate, scope: str | None = None) -> i.PairingCode:
         code = ALWAYS_PAIRS
         while code in self.codes or code in _FIXED:
             code = i.PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
@@ -183,7 +186,9 @@ class DeviceState:
                 earlier.expires_at = now
         expires = now + dt.timedelta(minutes=CODE_MINUTES)
         code_id = uuid4()
-        self.codes[code] = _Code(body.location_id, expires, body.device_name, id=code_id)
+        self.codes[code] = _Code(
+            body.location_id, expires, body.device_name, id=code_id, scope=scope
+        )
         return i.PairingCode(
             id=code_id,
             code=code,
@@ -331,6 +336,14 @@ class DeviceState:
         return [
             d.model_copy(update={"revoked_at": when}) if d.id in self.revoked else d for d in named
         ]
+
+    def devices_in(self, scope: str | None) -> list[i.Device]:
+        """The list for one scope: only the tablets its own QRs paired (demo tablets and tablets
+        of unscoped QRs are left out). No scope: every device."""
+        if scope is None:
+            return self.devices()
+        mine = {c.id for c in self.codes.values() if c.scope == scope and c.id is not None}
+        return [d for d in self.devices() if d.pairing_code_id in mine]
 
     def rename(self, device_id: UUID, name: str) -> i.Device:
         """#325: a name is cosmetic, so the last write wins; an un-paired device can be renamed."""
