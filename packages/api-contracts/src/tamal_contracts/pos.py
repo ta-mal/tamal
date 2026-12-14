@@ -418,6 +418,10 @@ class SyncFlag(StrEnum):
     # another tax rate or an option off the
     # catalog still raises it. It stays and holds the sale until a person clears it.
     price_changed = "price_changed"
+    # Since v0.45 (#862): a payment's `reference` held a card number or a CLABE (digits split by
+    # spaces, dashes or neighbouring numbers included). The server stored the reference with those
+    # digits masked (`*`, the last four may stay). It does not hold the sale.
+    reference_redacted = "reference_redacted"
 
 
 class OrderChangedAt(Model):

@@ -79,6 +79,7 @@ from tamal_pos_core.identity import (
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
+from tamal_pos_core.references import redact_order_references
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
     floats_the_shift_had,
@@ -486,6 +487,14 @@ def merge_order(
         stored is not None and stored.location_id != ctx.location_id
     ):
         return Merged(None, _rejected(PushEntity.order, pushed.id, _WRONG, _OTHER_LOCATION))
+    # #862: no card number or CLABE is kept, in what the device sent or in what the server holds.
+    # `held` stays as stored: `_finish` compares the merge with it, so a document that held a
+    # number is written again, masked.
+    held = stored
+    pushed, redacted = redact_order_references(pushed)
+    if stored is not None:
+        stored, held_one = redact_order_references(stored)
+        redacted = redacted or held_one
     as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
     try:
@@ -551,7 +560,9 @@ def merge_order(
         if ctx.proof_keys is not UNCHECKED:
             flags.add(SyncFlag.identity_unverified)
     flags |= state_flags_of_order(merged, ctx)
-    done = _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
+    if redacted:
+        flags.add(SyncFlag.reference_redacted)
+    done = _finish(PushEntity.order, held, merged, flags, ctx, pushed.updated_at)
     return replace(done, backed_by=backed_by) if backed_by and done.changed else done
 
 

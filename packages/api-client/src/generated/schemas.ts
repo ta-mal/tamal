@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.44.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.45.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -205,7 +205,8 @@ export type SyncFlag =
   | 'duplicate_folio'
   | 'sync_conflict'
   | 'identity_unverified'
-  | 'price_changed';
+  | 'price_changed'
+  | 'reference_redacted';
 export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correction';
 /**
  * Cash that enters or leaves the drawer outside a sale. Append-only.
