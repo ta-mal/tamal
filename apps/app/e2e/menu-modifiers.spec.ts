@@ -243,6 +243,39 @@ test.describe('modifier groups', () => {
     await expect(page.locator('p[role="status"]').first()).toContainText('se vende otra vez.');
   });
 
+  test('a sold-out mark refused for a stale version reads the dish again and works on the next try', async ({
+    page,
+  }) => {
+    await openGroups(page);
+    await openDishes(page);
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    const dish = unique('Caldo');
+    await page.getByLabel('Nombre', { exact: true }).fill(dish);
+    await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel('Precio con IVA').fill('70');
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    await page.getByRole('button', { name: new RegExp(dish) }).click();
+    let patches = 0;
+    await page.route('**/v1/menu/items/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      patches += 1;
+      if (patches > 1) return route.continue();
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'version_conflict', message: 'x', message_es: 'Cambió.' },
+        }),
+      });
+    });
+    await page.getByRole('button', { name: 'Marcar como agotado' }).click();
+    await expect(page.getByRole('alert')).toContainText('Ya está al día');
+    await page.getByRole('button', { name: 'Marcar como agotado' }).click();
+    await expect(page.locator('p[role="status"]').first()).toContainText('quedó agotado.');
+    expect(patches).toBe(2);
+  });
+
   for (const size of ['phone', 'desktop'] as const) {
     test(`works and passes axe on a ${size}`, async ({ page }) => {
       await page.setViewportSize(SIZES[size]);

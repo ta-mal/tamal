@@ -139,6 +139,15 @@ export function availabilityBody(
   };
 }
 
+/**
+ * The form's copy of the dish after a sold-out save. The answer shows the dish as one location
+ * sees it (its own price and tax), so only the new version is taken: the form's price and tax
+ * stay the dish's own.
+ */
+export function afterAvailability(current: MenuItem, saved: MenuItem): MenuItem {
+  return { ...current, version: saved.version };
+}
+
 /** A new dish like this one: same category, price, tax, station, groups and weight rules. The
  * SKU stays behind (it is unique to one dish). */
 export function duplicateBody(item: MenuItem): MenuItemCreate & { name: string } {

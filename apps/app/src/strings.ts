@@ -419,6 +419,7 @@ export const S = {
     markSoldOut: 'Marcar como agotado',
     backOnSale: 'Volver a vender',
     soldOutLocation: 'Sucursal',
+    soldOutChanged: 'Este platillo cambió desde que lo viste. Ya está al día: intenta de nuevo.',
     soldOutDone: (name: string) => `“${name}” quedó agotado.`,
     backOnSaleDone: (name: string) => `“${name}” se vende otra vez.`,
   },

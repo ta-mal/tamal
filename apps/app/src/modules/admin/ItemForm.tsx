@@ -13,6 +13,7 @@ import { GroupPicker } from './GroupPicker';
 import { SoldOut } from './SoldOut';
 import {
   centsToPesos,
+  afterAvailability,
   createBody,
   duplicateBody,
   type ItemErrors,
@@ -300,8 +301,11 @@ export function ItemForm({
           api={api}
           item={current}
           locations={locations}
+          onVersion={(version) => {
+            setCurrent((c) => (c === null ? c : { ...c, version }));
+          }}
           onSaved={(saved, notice) => {
-            setCurrent(saved);
+            setCurrent((c) => (c === null ? c : afterAvailability(c, saved)));
             onChanged(notice);
           }}
         />

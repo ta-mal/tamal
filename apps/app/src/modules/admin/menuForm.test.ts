@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { centavos, decimal, type MenuItem } from '@tamal/api-client';
 import {
+  afterAvailability,
   availabilityBody,
   createBody,
   duplicateBody,
@@ -153,6 +154,21 @@ describe('availabilityBody', () => {
   });
   it('puts it back on sale; with no location asked, the item is for every location', () => {
     expect(availabilityBody(ITEM, true, null)).toEqual({ is_available: true, version: 4 });
+  });
+});
+
+describe('afterAvailability', () => {
+  it('takes only the new version: the saved answer shows a location own price and tax', () => {
+    const saved: MenuItem = {
+      ...ITEM,
+      price: centavos(3500),
+      tax_rate: decimal('0.08'),
+      is_available: false,
+      version: 5,
+    };
+    const next = afterAvailability(ITEM, saved);
+    expect(next).toEqual({ ...ITEM, version: 5 });
+    expect(next.price).toBe(2800);
   });
 });
 

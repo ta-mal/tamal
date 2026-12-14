@@ -10,27 +10,27 @@ interface Props {
   locations: readonly Location[];
   /** The dish as the server now has it: the form keeps working from this version. */
   onSaved: (saved: MenuItem, notice: string) => void;
+  /** Someone changed the dish meanwhile: the version to work from now. */
+  onVersion: (version: number) => void;
 }
 
 /**
  * "Agotado" (#158): one tap takes a dish off sale at a location and one tap puts it back. With
  * more than one location the person picks which; the dish is read as that location sees it.
  */
-export function SoldOut({ api, item, locations, onSaved }: Props) {
+export function SoldOut({ api, item, locations, onSaved, onVersion }: Props) {
   const id = useId();
   const [locationId, setLocationId] = useState<string | null>(locations[0]?.id ?? null);
   const [seen, setSeen] = useState(item);
+  // With several locations the dish is read again for the one picked; until then, no toggle.
+  const [ready, setReady] = useState(locations.length < 2);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-
-  // The form's own copy changed (it saved, or someone else did): follow it.
-  useEffect(() => {
-    setSeen(item);
-  }, [item]);
 
   // Another location may sell the dish differently: read it as that location sees it.
   useEffect(() => {
     if (locations.length < 2 || locationId === null) return;
+    setReady(false);
     const run = { stopped: false };
     void (async () => {
       try {
@@ -38,9 +38,12 @@ export function SoldOut({ api, item, locations, onSaved }: Props) {
           path: { id: item.id },
           query: { location_id: locationId },
         });
-        if (!run.stopped) setSeen(there);
+        if (!run.stopped) {
+          setSeen(there);
+          setReady(true);
+        }
       } catch {
-        // The last copy stands; saving will say what is wrong.
+        if (!run.stopped) setProblem(S.menu.saveError);
       }
     })();
     return () => {
@@ -56,7 +59,7 @@ export function SoldOut({ api, item, locations, onSaved }: Props) {
     try {
       const saved = await api.call('updateMenuItem', {
         path: { id: item.id },
-        body: availabilityBody(seen, !available, locationId),
+        body: availabilityBody({ ...seen, version: item.version }, !available, locationId),
       });
       setSeen(saved);
       onSaved(
@@ -65,6 +68,19 @@ export function SoldOut({ api, item, locations, onSaved }: Props) {
       );
     } catch (error) {
       setProblem(isApiError(error) && !error.unreachable ? error.messageEs : S.menu.saveError);
+      if (isApiError(error) && error.code === 'version_conflict') {
+        try {
+          const fresh = await api.call('getMenuItem', {
+            path: { id: item.id },
+            ...(locationId === null ? {} : { query: { location_id: locationId } }),
+          });
+          setSeen(fresh);
+          onVersion(fresh.version);
+          setProblem(S.menu.soldOutChanged);
+        } catch {
+          // The first message stands.
+        }
+      }
     } finally {
       setBusy(false);
     }
@@ -100,7 +116,7 @@ export function SoldOut({ api, item, locations, onSaved }: Props) {
         <button
           type="button"
           className="btn btn-outline btn-pos"
-          disabled={busy}
+          disabled={busy || !ready}
           onClick={() => {
             void toggle();
           }}
