@@ -131,6 +131,8 @@ jobs:
               exit 0
             fi
             echo "Install attempt $attempt failed or timed out"
+            # A killed attempt can leave dpkg half-configured; mend it so the retry can run.
+            sudo dpkg --configure -a || true
           done
           exit 1
 
