@@ -369,6 +369,43 @@ describe('a page of a pull', () => {
     expect(batch?.movements.map((m) => m.id)).toEqual([id(691)]);
   });
 
+  it("a snapshot keeps this device's own unpushed shift open (#755)", async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    await applyPull(db, { ...pullOf('11'), changes: { shifts: [shiftOf(690)] } });
+    await db.batch([
+      {
+        sql: `INSERT INTO shift_pending (shift_id, rev, queued_at, refused) VALUES (?, 1, 0, 'x')`,
+        params: [id(690)],
+      },
+    ]);
+    await applySnapshot(db, snapshotOf());
+    expect(await readPaymentShift(db, id(900))).toMatchObject({ id: id(690), status: 'open' });
+  });
+
+  it('a closed order paid into a stale shift stays like one paid into a shift the device never saw (#755)', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    await applyPull(db, {
+      ...pullOf('11'),
+      changes: {
+        shifts: [shiftOf(690)],
+        cash_movements: [{ id: id(691), shift_id: id(690) } as unknown as CashMovement],
+      },
+    });
+    await db.batch([
+      { sql: `INSERT INTO cash_pending (movement_id, queued_at) VALUES (?, 0)`, params: [id(691)] },
+    ]);
+    await applySnapshot(db, snapshotOf());
+    const paid = {
+      ...order(520, 'closed'),
+      payments: [{ id: id(1520), shift_id: id(690), created_at: T0 }],
+    } as Order;
+    await applyPull(db, { ...pullOf('12'), changes: { orders: [paid] }, server_time: T0 });
+    const kept = (await db.query(`SELECT id FROM pos_order`)).map((r) => r.id);
+    expect(kept).toContain(paid.id);
+  });
+
   it('a snapshot that brings the shift a waiting movement names replaces the kept copy (#755)', async () => {
     const db = await fresh();
     await applySnapshot(db, snapshotOf());

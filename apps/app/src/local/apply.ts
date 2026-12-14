@@ -222,12 +222,12 @@ function pruneOrders(serverTime: string): SqlStatement {
               LEFT JOIN pos_shift AS named
                 ON named.id = json_extract(payment.value, '$.shift_id')
               WHERE named.status = 'open'
-                 OR ((named.id IS NULL
+                 OR (((named.id IS NULL OR named.status = 'stale')
                       OR julianday(json_extract(payment.value, '$.created_at'))
                          >= julianday(json_extract(named.doc, '$.close.at')))
                      AND (EXISTS (SELECT 1 FROM pos_shift AS live
                                   WHERE live.status = 'open'
-                                    AND (named.id IS NULL
+                                    AND (named.id IS NULL OR named.status = 'stale'
                                          OR json_extract(live.doc, '$.device_id')
                                             = json_extract(named.doc, '$.device_id')))
                           OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
@@ -243,6 +243,7 @@ function pruneOrders(serverTime: string): SqlStatement {
  * names it (#697). Open and recent closed shifts stay: they may be the drawer of a payment still
  * to come. Runs after `pruneOrders`, on the same page.
  */
+// TODO: #763 a shift a snapshot marked 'stale' (#755) is never pruned here; it goes at the next snapshot.
 function pruneShifts(serverTime: string): SqlStatement[] {
   const old = `status = 'closed'
     AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?
