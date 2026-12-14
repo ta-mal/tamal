@@ -1068,7 +1068,8 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   latest `reopened` event (a reopening dated before the reversal counts as open, in the same
   push or whenever it arrives). The reversal is stored, never refused (it still needs its
   manager proof); the tablet reopens first. Facts are never removed, so this cause does not go
-  away by itself: like a shift's, it stays until a person clears it from the held list. A tablet
+  away by itself: a person can clear the hold (section 5.9), but the order is held again on its
+next flagged change, as for any `sync_conflict` of an order (no carry-over). A tablet
   whose clock is behind the one that reopened can raise it by mistake.
   Each device may have been right about what it knew, and the money rules have nothing to
   report: this flag is for that.
