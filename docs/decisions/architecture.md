@@ -14,6 +14,7 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 - 2026-12-13: on main: the app shell (#139, PR #666), proposed. `apps/app` has a navigation built from `GET /v1/me` (modules by permission, loaded per family), four layouts by container width and a connectivity store, on main's sign-in, PIN session and routing. PR #252 is closed in its favour. Five product questions are open in `docs/tamal/05-app-shell.md` section 7. No native shell yet (#137).
 - 2026-12-13: in this PR (#159, second slice, no contract change, no migration), proposed: the manager's side has the floor screens, "Menú > Salón y mesas" (areas and tables: add, rename, reorder, archive) and "Menú > Estaciones" (add, rename, change kind, archive), on the existing `/v1/floor/*` and `/v1/stations` routes. Staff, PINs and the menu editor (#158) are not built yet. Entry "The manager sets up the floor and the stations" below.
 - 2026-12-13: in this PR (#159, staff slice, no contract change, no migration), proposed: "Personal > Equipo" on the manager's side lists the people of a location and adds a person with a role and an optional PIN, changes the name or the role, sets or replaces the PIN and deactivates, on the existing `/v1/staff` and `/v1/staff/{id}/pin` routes (#157, #557). Entry "The manager runs the team from the app" below.
+- 2026-12-13: in this PR (TM-694, items 2 to 4 of #694; contract v0.34.0, one migration), proposed: the staff list gets a "Dados de baja" view and a manager can bring a person back, which clears their PIN; adding a location asks before it removes the PIN; `Staff.editable` hides edit buttons the server would refuse. Entry "Staff: bringing people back, places and who is editable" below.
 - Waiting on: hardware checks (H2 and others) before T3 is final.
 
 ## Open questions
@@ -27,6 +28,15 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 - T1 says "decide on purpose whether it stays public". PR #269 (2026-12-02) records the repo as private, but `CLAUDE.md` (line 11), `docs/tamal/00-roadmap.md` (line 7), `docs/tamal/01-architecture.md` (T1) and `docs/process/ticket-guide.md` (banner) still say public. Decides: both. Found while seeding this log.
 
 ## Decisions
+
+### 2026-12-13 · Staff: bringing people back, places and who is editable
+
+- Status: proposed (recommended default; ERMO was told and did not object; neither founder has reviewed it)
+- Recorded by: this PR (TM-694, items 2 to 4 of issue #694), author campolloram (Guillermo's agent). Not decided by Arturo.
+- Why: follow-ups of the staff screen (#692): deactivated people could not be seen or brought back; the API drops the PIN when a location is added but the screen had no way to add one and no warning; a person who also works at a place outside the manager's scope showed buttons that answered 404.
+- What it means: (1) "Personal > Equipo" has a "Activos | Dados de baja" view; a manager brings a person back with "Reactivar". Bringing back CLEARS the person's PIN (`has_pin: false`, audit `pin_cleared: reactivated`): the old PIN never comes back to life, there is no PIN collision on a re-activation and it is not counted as a PIN attempt (migration `20261215130000`, `app.update_staff`); the screen then asks for a new PIN. (2) With more than one place, the edit form lists the places the person works at; adding one to a person who has a PIN first shows a confirmation, then the API removes the PIN and the screen asks for a new one; removing a place keeps it; at least one place stays. (3) `Staff.editable` (new, required, contract v0.34.0): true when every location of the person is in the caller's scope and the caller's role may touch theirs (owner any, admin any but owner, manager only cashier, waiter, kitchen); the screen shows no edit buttons when false; the server still refuses.
+- DECISION (copy, proposed): "Ver", "Activos", "Dados de baja", "Nadie está dado de baja en esta sucursal.", "Dado de baja", "Reactivar" / "Reactivar a Rosa", "Se reactivó a Rosa. Su PIN anterior no se conserva: ponle uno nuevo.", "Sucursales donde trabaja", "Elige al menos una sucursal.", "¿Agregar otra sucursal a Beto?", "Al agregar una sucursal se borra su PIN actual. Al guardar, te pediremos uno nuevo.", "Sí, guardar y borrar el PIN", "Se guardaron los cambios de Beto. Su PIN se borró: ponle uno nuevo.", and the reason for a row with no buttons (replaces "Tu rol no puede cambiar a esta persona."): "No puedes cambiar a esta persona: su rol o alguna de sus sucursales no es tuya."
+- Links: issue #694, PR #692 (the staff screen), PR #701.
 
 ### 2026-12-13 · The manager runs the team from the app
 

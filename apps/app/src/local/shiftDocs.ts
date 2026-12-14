@@ -160,6 +160,10 @@ export interface CloseInput {
 
 export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift {
   if (shift.status !== 'open') throw new PosError('shift_closed', 'the shift is closed already');
+  // The screen disables the button, but the rule lives here: an empty count never closes a shift.
+  if (input.counted.length === 0) {
+    throw new PosError('count_required', 'nothing counted: count the drawer before closing');
+  }
   const counted = countedCash(input.counted); // MoneyError when a count is out of range
   const at = iso(actor.now);
   const note = cleanNote(input.note);

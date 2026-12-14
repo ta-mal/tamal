@@ -255,6 +255,19 @@ describe('closing', () => {
     expect(closed.close?.note).toBe('faltó');
   });
 
+  it('refuses a close with nothing counted, whatever the screen allowed', () => {
+    expect(() => closeShift(shift(), { counted: [], expected: 60000, note: null }, ACTOR)).toThrow(
+      /nothing counted/,
+    );
+    // A drawer counted as zero is a count: "0" typed on a denomination still closes.
+    const empty = closeShift(
+      shift(),
+      { counted: [{ denomination: centavos(100), count: 0 }], expected: 0, note: null },
+      ACTOR,
+    );
+    expect(empty.close?.counted_cash).toBe(0);
+  });
+
   it('refuses a shift already closed and a count out of range', () => {
     const closed = closeShift(
       shift(),

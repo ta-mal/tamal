@@ -23,6 +23,13 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 
 ## Decisions
 
+### 2026-12-14 · A shift never closes with nothing counted: #175
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR of #175; no review by a founder.
+- What it means (proposed, recommended default): the rule lives in `closeShift`, not only in the disabled button. A close with no count at all is refused; a drawer counted as "0" still closes.
+- DECISION (copy, proposed): new error text "Cuenta el efectivo antes de cerrar." (`S.pos.errors.count_required`).
+
 ### 2026-12-13 · The cash drawer on the tablet: first slice of #175
 
 - Status: proposed

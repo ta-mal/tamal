@@ -43,6 +43,9 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     strictPort: true,
+    // Browser tests write traces (html files) under e2e/.results while they run; watched, each
+    // one reloaded every other test's open page and wiped a sheet half filled in (#175).
+    watch: { ignored: ['**/e2e/.results/**'] },
     // Vite's own list plus the repo's local keys: a dev server started with `--host` must not
     // serve `supabase/signing_keys.json` (or any key) to the network.
     fs: {

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.33.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.34.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2060,6 +2060,8 @@ export interface Staff {
    * @maxLength 120
    */
   display_name: string;
+  /** Whether the caller may change this person: every location they work at is in the caller's scope and the caller's role may touch theirs (only an owner touches an owner; a manager only cashier, waiter and kitchen). A screen hides its edit buttons when false; the server still refuses the write. */
+  editable: boolean;
   has_pin: boolean;
   id: string;
   is_active: boolean;

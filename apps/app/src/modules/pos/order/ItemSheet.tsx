@@ -87,6 +87,7 @@ function ItemForm({
     editing === undefined ? {} : selectionOf(editing.line, rules),
   );
   const [note, setNote] = useState(editing?.line.note ?? '');
+  // TODO: #720 a seat chooser: the edit sheet drops the line's seat.
   // What is sold by weight keeps the quantity it came with: this sheet counts whole things.
   const [count, setCount] = useState(() =>
     editing === undefined ? 1 : (wholeQty(editing.line.qty) ?? 1),
@@ -146,7 +147,7 @@ function ItemForm({
             ) : (
               <>
                 <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
-                <span>{formatCentavos(unit * count)}</span>
+                <span>{S.pos.item.estimate(formatCentavos(unit * count))}</span>
               </>
             )}
           </button>

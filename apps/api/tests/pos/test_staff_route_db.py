@@ -427,18 +427,67 @@ def test_two_active_people_of_a_location_cannot_share_a_pin(t: Team) -> None:
 
     assert t.call("DELETE", f"{STAFF}/{ana['id']}").status_code == 204
     assert t.put_pin(bea["id"], shared).status_code == 204, "a deactivated person frees the PIN"
+    # TM-694: a person brought back never has the old PIN, so it cannot clash with Bea's
     back = t.call("PATCH", f"{STAFF}/{ana['id']}", json={"is_active": True})
-    assert error(back)[:2] == (409, "conflict"), "the PIN was taken meanwhile"
-    assert t.read(ana["id"]).json()["is_active"] is False
-    assert t.collisions() == 4
-
-    assert t.put_pin(bea["id"], t.new_pin()).status_code == 204
-    again = t.call("PATCH", f"{STAFF}/{ana['id']}", json={"is_active": True})
-    assert (again.status_code, again.json()["is_active"], again.json()["has_pin"]) == (
+    assert (back.status_code, back.json()["is_active"], back.json()["has_pin"]) == (
         200,
         True,
-        True,
+        False,
     )
+    assert t.collisions() == 3, "no new collision: the old PIN was not tried"
+
+
+def test_bringing_a_person_back_clears_the_pin_and_the_old_one_never_returns(t: Team) -> None:
+    old = t.new_pin()
+    ana = t.person(pin_code=old)
+    ben = t.person(name="Ben", pin_code=t.new_pin())
+    assert t.call("DELETE", f"{STAFF}/{ana['id']}").status_code == 204
+    back = t.call("PATCH", f"{STAFF}/{ana['id']}", json={"is_active": True})
+    assert (back.status_code, back.json()["is_active"], back.json()["has_pin"]) == (
+        200,
+        True,
+        False,
+    )
+    assert t.lookups(ana["id"]) == {CENTRO: None}
+    assert t.row(ana["id"])[4:] == (None, None, None, None)
+    after = t.m.qr.one(
+        "select after from public.audit_log where entity_id = %s and action = 'staff.updated'"
+        " order by ts desc, id desc limit 1",
+        (UUID(ana["id"]),),
+    )
+    assert after["pin_cleared"] == "reactivated" and after["has_pin"] is False
+    assert old not in json.dumps(after)
+    # the old PIN is free for a colleague, and a new one for her is set as usual
+    assert t.put_pin(ben["id"], old).status_code == 204
+    assert t.put_pin(ana["id"], t.new_pin()).status_code == 204
+    assert t.read(ana["id"]).json()["has_pin"] is True
+    # an active person with a PIN is not touched by is_active true again
+    same = t.call("PATCH", f"{STAFF}/{ana['id']}", json={"is_active": True})
+    assert same.json()["has_pin"] is True
+
+
+def test_each_person_says_whether_this_manager_may_edit_them(t: Team) -> None:
+    cashier = t.person(name="Caja")
+    chief = t.person("owner", name="Jefe")
+    boss = t.person("manager", name="Gerente")
+    polanco = t.person(locations=(POLANCO,), name="Polanco")
+    both = t.person(locations=(CENTRO, POLANCO), name="Ambos")
+    mine = {p["id"]: p for p in t.call("GET", f"{STAFF}?limit=100", MANAGER).json()["items"]}
+    assert mine[cashier["id"]]["editable"] is True
+    assert mine[chief["id"]]["editable"] is False, "only an owner touches an owner"
+    assert mine[boss["id"]]["editable"] is False, "a manager touches only the POS roles"
+    assert mine[both["id"]]["editable"] is False, "seen, but a location is out of scope"
+    assert polanco["id"] not in mine
+    assert t.read(both["id"], MANAGER).json()["editable"] is False
+    assert t.read(cashier["id"], MANAGER).json()["editable"] is True
+    theirs = {p["id"]: p for p in t.call("GET", f"{STAFF}?limit=100", OWNER).json()["items"]}
+    assert all(theirs[p["id"]]["editable"] is True for p in (cashier, chief, boss, polanco, both))
+    admin = t.m.qr.cashier("admin")
+    seen = {p["id"]: p for p in t.call("GET", f"{STAFF}?limit=100", admin).json()["items"]}
+    assert seen[chief["id"]]["editable"] is False and seen[boss["id"]]["editable"] is True
+    # what the screen hides is what the server refuses
+    r = t.call("PATCH", f"{STAFF}/{boss['id']}", MANAGER, json={"display_name": "Otro"})
+    assert error(r)[:2] == (403, "forbidden")
 
 
 def test_too_many_refused_pins_are_answered_429_and_nothing_is_made(t: Team) -> None:
