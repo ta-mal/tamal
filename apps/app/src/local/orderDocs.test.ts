@@ -344,6 +344,26 @@ describe('voiding a line the kitchen received', () => {
     expect(after.totals.total).toBe(6500);
   });
 
+  it('does not bring back an older version of a dish tapped twice (a family goes together)', () => {
+    let order = addLine(fresh(), { item: PASTOR, merge: true }, ana(1));
+    order = addLine(order, { item: PASTOR, merge: true }, ana(2));
+    // Two lines: the first replaced by the second; only the one that counts is sent.
+    expect(order.lines).toHaveLength(2);
+    order = sendLines(
+      order,
+      (order.lines ?? []).map((l) => l.id),
+      null,
+      ana(10),
+    );
+    const sent = (order.lines ?? []).find((l) => l.sent_at != null);
+    const after = voidLine(order, sent?.id ?? '', { ...why, ...auth }, ana(50));
+    expect(after.totals.total).toBe(0);
+    expect((after.lines ?? []).every((l) => l.void != null)).toBe(true);
+    // The older version was never sent: it goes off with no manager's name on it.
+    const older = (after.lines ?? []).find((l) => l.id !== sent?.id);
+    expect(older?.void).toMatchObject({ reason_code: 'not_sent', authorized_by: null });
+  });
+
   it('refuses a sent line with no manager or no proof', () => {
     const order = sentOrder();
     const lineId = order.lines?.[0]?.id ?? '';

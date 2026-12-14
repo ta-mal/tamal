@@ -516,6 +516,31 @@ export function sendLines(
   );
 }
 
+/** The ids of a dish and every version that replaced it or was replaced by it. */
+function familyOf(order: Order, lineId: string): Set<string> {
+  const family = new Set([lineId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const each of order.lines ?? []) {
+      const linked =
+        family.has(each.id) || (each.replaces_line_id != null && family.has(each.replaces_line_id));
+      if (linked && !family.has(each.id)) {
+        family.add(each.id);
+        grew = true;
+      }
+      if (
+        family.has(each.id) &&
+        each.replaces_line_id != null &&
+        !family.has(each.replaces_line_id)
+      ) {
+        family.add(each.replaces_line_id);
+        grew = true;
+      }
+    }
+  }
+  return family;
+}
+
 /** What a void of a sent line records: why, waste or not, and the manager who allowed it. */
 export interface VoidInput {
   reasonCode: string;
@@ -560,8 +585,28 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       was_prepared: input.wasPrepared,
     },
   };
+  // The older versions of this dish that nobody sent would count again once this one is gone
+  // (a family always has a line that counts): they go off with it, with no manager's name.
+  const family = familyOf(order, lineId);
+  const offTheOrder = (each: OrderLine): OrderLine => ({
+    ...each,
+    void: {
+      at,
+      by: actor.by,
+      authorized_by: null,
+      reason_code: 'not_sent',
+      note: null,
+      was_prepared: false,
+    },
+  });
   return saved(order, at, {
-    lines: (order.lines ?? []).map((each) => (each.id === lineId ? voided : each)),
+    lines: (order.lines ?? []).map((each) =>
+      each.id === lineId
+        ? voided
+        : family.has(each.id) && each.void == null && each.sent_at == null
+          ? offTheOrder(each)
+          : each,
+    ),
   });
 }
 
@@ -582,26 +627,7 @@ export function removeLine(order: Order, lineId: string, actor: Actor): Order {
   const at = instantOf(actor.now);
   // Taking off only the newest version of a changed dish would bring its older version back
   // (a family always has a line that counts), so every version of the dish goes in one step.
-  const family = new Set([line.id]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const each of order.lines ?? []) {
-      const linked =
-        family.has(each.id) || (each.replaces_line_id != null && family.has(each.replaces_line_id));
-      if (linked && !family.has(each.id)) {
-        family.add(each.id);
-        grew = true;
-      }
-      if (
-        family.has(each.id) &&
-        each.replaces_line_id != null &&
-        !family.has(each.replaces_line_id)
-      ) {
-        family.add(each.replaces_line_id);
-        grew = true;
-      }
-    }
-  }
+  const family = familyOf(order, line.id);
   const gone = (each: OrderLine): OrderLine =>
     family.has(each.id) && each.void == null && each.sent_at == null
       ? {

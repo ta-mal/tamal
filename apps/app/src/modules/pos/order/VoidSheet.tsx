@@ -97,6 +97,9 @@ export function VoidSheet({ line, authority, reasons, onConfirm, onClose }: Prop
             setMessage(messageOf(error));
           }
         }
+      } catch (error) {
+        // The tablet could not count or save the try: said, never a silent sheet.
+        setMessage(messageOf(error));
       } finally {
         digits.current = [];
         setTyped(0);
@@ -119,9 +122,11 @@ export function VoidSheet({ line, authority, reasons, onConfirm, onClose }: Prop
     [ready, busy, waitMs, manager, submit],
   );
   const onErase = useCallback(() => {
+    // While the PIN is being checked the digits are not touched: that would cost a wrong try.
+    if (busy) return;
     digits.current.pop();
     setTyped(digits.current.length);
-  }, []);
+  }, [busy]);
 
   const blocker =
     authority.managers.length === 0
