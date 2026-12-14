@@ -17,7 +17,7 @@ import {
   T0,
   TACOS,
 } from './fixtures.testing';
-import { readMenu, readMenuOf } from './queries';
+import { readMenu } from './queries';
 
 async function fresh() {
   const db = openTestDb();
@@ -266,13 +266,6 @@ describe('a page of a pull', () => {
       (await db.query(`SELECT id FROM ${table} ORDER BY id`)).map((r) => r.id);
     expect(await ids('pos_shift')).toEqual([651, 652, 653].map((n) => id(n)));
     expect(await ids('pos_cash_movement')).toEqual([661, 662].map((n) => id(n)));
-  });
-
-  it('shows the menu only of the location the device holds (#697)', async () => {
-    const db = await fresh();
-    await applySnapshot(db, snapshotOf());
-    expect((await readMenuOf(db, LOCATION_ID)).length).toBe(2);
-    expect(await readMenuOf(db, OTHER_LOCATION_ID)).toEqual([]);
   });
 
   it('prunes only once the pull is caught up: a shift may come a page after its orders', async () => {

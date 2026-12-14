@@ -3,7 +3,7 @@ import { connectivity } from '../connectivity/store';
 import { openLocalDb } from '../db/open';
 import type { LocalDb } from '../db/types';
 import { cachedOpener } from './opener';
-import { type Floor, readFloor, readMenuOf, type MenuSection } from './queries';
+import { type Floor, readFloor, readMenu, type MenuSection } from './queries';
 import { createSyncEngine, type SyncState } from './sync';
 import { localWrites } from './writes';
 
@@ -39,7 +39,7 @@ export interface LocalFloor {
 
 /** The floor on the device, read again every time the sync changed the local data. */
 export function useLocalFloor(): LocalFloor {
-  const { changes: synced } = useSyncState();
+  const { changes: synced, hasSnapshot } = useSyncState();
   // Also when this device wrote an order: the table shows it at once.
   const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
   const changes = `${String(synced)}:${String(writes)}`;
@@ -47,7 +47,8 @@ export function useLocalFloor(): LocalFloor {
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then(readFloor)
+      // The device holds another location's data (an emptying that failed): no floor of it (#697).
+      .then((db) => (hasSnapshot === false ? NO_FLOOR : readFloor(db)))
       .then(
         (floor) => {
           if (!stopped) setState({ floor, failed: false });
@@ -59,9 +60,11 @@ export function useLocalFloor(): LocalFloor {
     return () => {
       stopped = true;
     };
-  }, [changes]);
+  }, [changes, hasSnapshot]);
   return state;
 }
+
+const NO_FLOOR: Floor = { areas: [], elsewhere: [], names: {} };
 
 export interface LocalMenu {
   /** Null until the first read answers. */
@@ -71,14 +74,15 @@ export interface LocalMenu {
 }
 
 /** The menu on the device, read again every time the sync changed the local data. */
-export function useLocalMenu(locationId: string): LocalMenu {
-  const { changes } = useSyncState();
+export function useLocalMenu(): LocalMenu {
+  const { changes, hasSnapshot } = useSyncState();
   const [menu, setMenu] = useState<LocalMenu>({ sections: null, persistent: true });
   useEffect(() => {
     let stopped = false;
     void localDb()
       .then(async (db) => ({
-        sections: await readMenuOf(db, locationId),
+        // Another location's data (an emptying that failed) is not shown (#697).
+        sections: hasSnapshot === false ? [] : await readMenu(db),
         persistent: db.persistent,
       }))
       .then(
@@ -93,6 +97,6 @@ export function useLocalMenu(locationId: string): LocalMenu {
     return () => {
       stopped = true;
     };
-  }, [changes, locationId]);
+  }, [changes, hasSnapshot]);
   return menu;
 }
