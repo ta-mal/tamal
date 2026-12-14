@@ -133,6 +133,11 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
                 needs.append((Permission.pos_void, event.by, event.authorized_by))
         elif event.kind is OrderEventKind.reopened:
             needs.append((Permission.pos_reopen, event.by, event.authorized_by))
+    # A reopening with no `reopened` event has nobody to check for `pos.reopen` (#837). More
+    # events than the count is fine: two devices reopening one check merge to one count.
+    reopenings = sum(1 for event in order.events if event.kind is OrderEventKind.reopened)
+    if order.reopen_count > reopenings:
+        return False
     return all(_allowed(staff, permission, by, auth) for permission, by, auth in needs)
 
 
@@ -148,7 +153,8 @@ def reversed_while_closed(order: Order) -> bool:
     closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
     if order.closed_at is not None:
         closes.append(order.closed_at)
-    # TODO: #837 a `reopen_count` raised with no `reopened` event is not read here
+    # A `reopen_count` raised with no `reopened` event is not read here; it raises
+    # `permission_missing` on its own (#837).
     opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
     for payment in order.payments:
         if payment.reversal is None:

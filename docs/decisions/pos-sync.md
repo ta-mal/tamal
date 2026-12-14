@@ -1403,3 +1403,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): a payment reversed at an instant when the merged order stood closed (its latest `closed` event or `closed_at` up to then is later than its latest `reopened` event) raises `sync_conflict` on the order: stored whole, held for a person. It still needs its manager proof. A reopening dated before the reversal counts as open, in the same push or whenever it arrives, so a tablet that reopens and reverses offline raises nothing. Facts are never removed, so a person can clear the hold but it is held again on the order's next flagged change (a named exception to "describes", contract 5.2; carrying a clearance over would need ERMO's decision); a tablet clock behind the reopening tablet's can raise it by mistake (no tolerance). Options: (a) this; (b) a new flag (a contract bump); (c) refuse.
 - What it means: a second tablet reverses a payment of a check the first one closed, with no reopening: the order is held as "las tabletas no coinciden" and a manager looks at it. Before, a refund that left nothing due raised nothing. The unused string `closedHint` is removed from the app.
 - Links: issue #831, #826, #803, `packages/pos-core/tests/test_flags_reversal_open.py`.
+
+### 2026-12-14 · A reopening with no `reopened` event is stored and flagged (#837, proposed)
+
+- Status: proposed, the recommended default. Nobody was asked. Contract v0.43.1 (no text or field changes).
+- Recorded by: the TM-837 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: a push can raise `reopen_count` with no `reopened` event, so the `pos.reopen` check had no `by` to read and passed.
+- DECISION (proposed): the existing flag `permission_missing` is reused (contract 5.2 already says "a reopening ... without the permission or an authorizer"): it is raised when the merged order's `reopen_count` is higher than its number of `reopened` events. Stored as pushed, never refused. More events than the count is fine, so two devices reopening one check (one count, two events) raise nothing. Options: (a) this; (b) `sync_conflict`.
+- What it means: an old or modified tablet that marks a check reopened without saying who is held for a manager instead of passing silently.
+- Links: issue #837, `packages/pos-core/tests/test_flags_reopen_count.py`.
