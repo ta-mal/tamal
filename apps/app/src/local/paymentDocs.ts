@@ -1,5 +1,5 @@
 import type { Centavos, Order, Payment } from '@tamal/api-client';
-import { changeDue, MoneyError } from '@tamal/money';
+import { changeDue, MoneyError, sumCentavos } from '@tamal/money';
 import { type Actor, instantOf, PosError, saved, uuidv7 } from './orderDocs';
 
 /**
@@ -64,9 +64,13 @@ export function addPayment(
   }
   if (!whole(input.amount, 1)) throw new PosError('amount_invalid', 'the amount is not centavos');
   if (!whole(input.tip, 0)) throw new PosError('tip_invalid', 'the tip is not centavos');
-  // A tip is typed by hand and a card terminal never sees it: at most 100 % of the check. It is
-  // the check's, not this payment's: the last small payment of a table carries the table's tip.
-  if (input.tip > check.totals.total) {
+  // A tip is typed by hand and a card terminal never sees it: all the tips of a check together
+  // are at most 100 % of it. The cap is the check's, not this payment's (the last small payment
+  // of a table carries the table's tip), and counts the tips already on the check.
+  if (
+    input.tip > 0 &&
+    sumCentavos([input.tip as Centavos, check.totals.tip]) > check.totals.total
+  ) {
     throw new PosError('tip_invalid', 'the tip is more than the check');
   }
   if (input.amount > check.totals.due) {

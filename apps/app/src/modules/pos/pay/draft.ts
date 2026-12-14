@@ -20,6 +20,8 @@ export interface CheckDue {
   /** The check's total: the most a tip may be. */
   total: number;
   due: number;
+  /** The tips already on the check: with this one they stay within `total`. 0 when left out. */
+  tipped?: number;
 }
 
 export type Problem =
@@ -66,7 +68,10 @@ export function readDraft(form: Form, check: CheckDue): Draft {
   } else if (form.tip !== 'none') {
     tip = tipOf(form.tip, amount);
   }
-  if (tip > check.total) return { ok: false, problem: 'tip_over' };
+  // No tip is never over the cap, whatever the check's total has become since.
+  if (tip > 0 && sumCentavos([(check.tipped ?? 0) as Centavos, tip as Centavos]) > check.total) {
+    return { ok: false, problem: 'tip_over' };
+  }
   const charged = sumCentavos([amount as Centavos, tip as Centavos]);
 
   if (form.method === 'card') {

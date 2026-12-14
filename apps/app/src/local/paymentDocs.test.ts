@@ -268,6 +268,38 @@ describe('what is refused', () => {
     expect(paid.totals.tip).toBe(9000);
   });
 
+  it('all the tips of a check together are at most the check’s total', () => {
+    const order = orderOf90();
+    const first = addPayment(
+      order,
+      cash(order, { amount: 100, tip: 9000, tendered: 9100 }),
+      ana(10),
+      SHIFT,
+    );
+    // Another 1-centavo payment cannot bring another full tip.
+    expect(
+      refusal(() =>
+        addPayment(first, cash(first, { amount: 100, tip: 1, tendered: 101 }), ana(11), SHIFT),
+      ),
+    ).toBe('tip_invalid');
+    const free = addPayment(first, cash(first, { amount: 100, tendered: 100 }), ana(11), SHIFT);
+    expect(free.totals.tip).toBe(9000);
+  });
+
+  it('a payment with no tip is never refused for the tips already on the check', () => {
+    const order = orderOf90();
+    const first = addPayment(
+      order,
+      cash(order, { amount: 100, tip: 9000, tendered: 9100 }),
+      ana(10),
+      SHIFT,
+    );
+    // A dish comes off: the total ($65.00) is now below the tips taken ($90.00).
+    const cheaper = removeLine(first, first.lines?.[0]?.id ?? '', ana(11));
+    const next = addPayment(cheaper, cash(cheaper, { amount: 100, tendered: 100 }), ana(12), SHIFT);
+    expect(next.payments).toHaveLength(2);
+  });
+
   it('the last small payment of a table can carry the tip of the whole check', () => {
     const order = orderOf90();
     const first = addPayment(order, cash(order, { amount: 8000, tendered: 8000 }), ana(10), SHIFT);

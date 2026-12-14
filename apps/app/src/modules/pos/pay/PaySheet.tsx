@@ -144,7 +144,11 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     setForm((before) => ({ ...before, ...patch }));
     setError(null);
   };
-  const draft = readDraft(form, { due: check.totals.due, total: check.totals.total });
+  const draft = readDraft(form, {
+    due: check.totals.due,
+    total: check.totals.total,
+    tipped: check.totals.tip,
+  });
   const problem = draft.ok
     ? null
     : draft.problem === 'cash_short'

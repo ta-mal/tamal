@@ -58,6 +58,15 @@ describe('what the cashier typed, read as a payment', () => {
     expect(readDraft(form({ tip: 'other', tipText: '430' }), CHECK)).toMatchObject({ ok: true });
   });
 
+  it('the tips already on the check count against the cap', () => {
+    const draft = readDraft(form({ tip: 'other', tipText: '10' }), {
+      due: 43000,
+      total: 43000,
+      tipped: 42500,
+    });
+    expect(draft).toMatchObject({ ok: false, problem: 'tip_over' });
+  });
+
   it('the last small payment of a bill can carry the tip of the whole check', () => {
     // $500.00 check, $490.00 paid; $10.00 left by card with a $75.00 tip for the table.
     const draft = readDraft(
