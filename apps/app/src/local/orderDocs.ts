@@ -430,6 +430,8 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     menu_item_id: item.id,
     name: item.name,
     short_name: item.short_name ?? null,
+    // Kept like the name and price: the menu may change, the line must still read as sold (#760).
+    sold_by_weight: byWeight,
     qty,
     price,
     tax_rate: item.tax_rate,

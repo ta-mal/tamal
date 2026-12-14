@@ -52,6 +52,18 @@ describe('a weight line', () => {
     expect(ticketRows({ id: 'o', lines: [pulled] } as unknown as Order)[0]?.weight).toBe(false);
   });
 
+  it('says so itself when it was sold by weight (#760), whatever the menu holds', () => {
+    const kilo = line({ qty: '2', menu_item_id: 'gone', sold_by_weight: true });
+    expect(isWeightLine(kilo)).toBe(true);
+    expect(isWeightLine(kilo, new Set())).toBe(true);
+    const count = line({ qty: '2', menu_item_id: 'kilo', sold_by_weight: false });
+    expect(isWeightLine(count, new Set(['kilo']))).toBe(false);
+    // no fact (an old line, or null): the menu answers, as before
+    const old = line({ qty: '2', menu_item_id: 'kilo', sold_by_weight: null });
+    expect(isWeightLine(old, new Set(['kilo']))).toBe(true);
+    expect(isWeightLine(old)).toBe(false);
+  });
+
   it('is said in kilos without trailing zeros', () => {
     expect(kilosText(decimal('0.350'))).toBe('0.35 kg');
     expect(kilosText(decimal('2.000'))).toBe('2 kg');

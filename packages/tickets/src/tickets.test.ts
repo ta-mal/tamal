@@ -850,6 +850,35 @@ describe('a line sold by weight (#749)', () => {
     expect(kitchen(kilo('2'), SAMPLE_CONTEXT)).toContain('2 x Carnitas');
   });
 
+  describe('a line that says it was sold by weight (#760)', () => {
+    const snap = (qty: string, sold: boolean | null | undefined): Order => {
+      const order = kilo(qty);
+      const [only] = order.lines ?? [];
+      if (only === undefined) throw new Error('no line');
+      const line = sold === undefined ? only : { ...only, sold_by_weight: sold };
+      return { ...order, lines: [line] };
+    };
+
+    it('prints kilos with no menu at all, whole kilos included', () => {
+      expect(kitchen(snap('2', true), SAMPLE_CONTEXT)).toContain('2 kg Carnitas');
+      for (const make of [billTicket, receiptTicket]) {
+        expect(
+          text(make({ order: snap('2', true), printedAt, context: SAMPLE_CONTEXT })),
+        ).toContain('2 kg Carnitas');
+      }
+    });
+
+    it('keeps a count a count even when the menu now lists the dish by weight', () => {
+      expect(kitchen(snap('2', false), weighed)).toContain('2 x Carnitas');
+    });
+
+    it('asks the menu when the line says nothing (an old line)', () => {
+      expect(kitchen(snap('2', null), weighed)).toContain('2 kg Carnitas');
+      expect(kitchen(snap('2', undefined), weighed)).toContain('2 kg Carnitas');
+      expect(kitchen(snap('2', undefined), SAMPLE_CONTEXT)).toContain('2 x Carnitas');
+    });
+  });
+
   it('prints the weight on the bill and on the receipt', () => {
     for (const make of [billTicket, receiptTicket]) {
       const out = text(make({ order: kilo('2'), printedAt, context: weighed }));

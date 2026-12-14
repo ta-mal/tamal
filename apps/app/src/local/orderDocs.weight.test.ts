@@ -48,6 +48,13 @@ describe('a dish sold by weight', () => {
     expect(order.totals.due).toBe(16800);
   });
 
+  it('snapshots on the line that it was sold by weight, or that it was a count (#760)', () => {
+    const kilo = addLine(fresh(), { item: ARRACHERA, weightKg: '2' }, ana(1));
+    expect(kilo.lines?.[0]?.sold_by_weight).toBe(true);
+    const count = addLine(fresh(), { item: PASTOR, qty: 2 }, ana(1));
+    expect(count.lines?.[0]?.sold_by_weight).toBe(false);
+  });
+
   it('keeps a whole number of kilos as a weight, not as a count', () => {
     const order = addLine(fresh(), { item: ARRACHERA, weightKg: '2' }, ana(1));
     expect(order.lines?.[0]?.qty).toBe('2.000');

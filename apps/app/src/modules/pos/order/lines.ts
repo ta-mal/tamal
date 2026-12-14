@@ -99,12 +99,13 @@ export function pieces(rows: readonly TicketRow[]): number {
 }
 
 /**
- * A line whose quantity is kilos. The dish says so (`weightItems`: the ids of the dishes sold by
- * weight): the server writes "2.000" back as "2", so the text alone is not enough. A quantity
- * with decimals is a weight whatever the menu says now (the dish may have changed since).
+ * A line whose quantity is kilos. The server writes "2.000" back as "2", so the text alone is
+ * not enough: the line says so itself (`sold_by_weight`, kept when it was sold, #760). A line
+ * that says nothing (an old one) asks the menu (`weightItems`: the ids of the dishes sold by
+ * weight). A quantity with decimals is a weight whatever the menu says now.
  */
 export const isWeightLine = (line: OrderLine, weightItems?: ReadonlySet<string>): boolean =>
-  line.qty.includes('.') || weightItems?.has(line.menu_item_id) === true;
+  line.qty.includes('.') || (line.sold_by_weight ?? weightItems?.has(line.menu_item_id) === true);
 
 /** Kilos as the ticket says them: "0.350" is "0.35 kg", "2.000" is "2 kg". */
 export function kilosText(qty: DecimalString): string {

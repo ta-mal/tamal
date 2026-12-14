@@ -42,13 +42,16 @@ export function formatQty(qty: DecimalString): string {
 
 /**
  * The quantity of a line as printed: a count ("2") or kilos ("0.35 kg", "2 kg"). Kilos when the
- * quantity has decimals or the dish is one of `weightItems`. Text only, never a float.
+ * quantity has decimals or the line says it was sold by weight (`sold_by_weight`, #760); a
+ * line that says nothing (an old one) asks the menu: the dish is one of `weightItems`. Text
+ * only, never a float.
  */
 export function formatLineQty(
-  line: { qty: DecimalString; menu_item_id: string },
+  line: { qty: DecimalString; menu_item_id: string; sold_by_weight?: boolean | null },
   weightItems?: ReadonlySet<string>,
 ): string {
-  const kilos = line.qty.includes('.') || weightItems?.has(line.menu_item_id) === true;
+  const kilos =
+    line.qty.includes('.') || (line.sold_by_weight ?? weightItems?.has(line.menu_item_id) === true);
   return kilos ? `${trimDecimal(line.qty)} kg` : formatQty(line.qty);
 }
 

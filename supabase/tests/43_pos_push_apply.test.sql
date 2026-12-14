@@ -115,6 +115,9 @@ select is(app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f30000
           pg_temp.doc('f3000000-0000-7000-8000-00000000a001', 'A-1') - array['opened_at', 'updated_at', 'lines', 'events'],
           'and read back as the same document');
 select is((select count(*) from public.pos_order_line where order_id = 'f3000000-0000-7000-8000-00000000a001'), 1::bigint, 'with its line');
+-- TM-760: the weight flag of a line is written with it and read back; a line without it reads null
+select is(app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-00000000a001') -> 'lines' -> 0 -> 'sold_by_weight',
+          'null'::jsonb, 'a pushed line without the flag reads back with a null one');
 select ok((select change_seq from public.pos_order where id = 'f3000000-0000-7000-8000-00000000a001')
             = app.sync_head('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-0000000000a1'),
           'it took the location''s newest sync number');
@@ -130,6 +133,13 @@ select is((select a.before::text || ' ' || (a.after - '_pushed_by_device')::text
           '{"note": null} {"note": "sin cebolla"}', 'its audit row holds only what changed');
 select is((select count(*) from public.pos_order_event where order_id = 'f3000000-0000-7000-8000-00000000a001'), 1::bigint,
           'an event is written once');
+
+-- TM-760: a line sold by weight is written with the fact and read back with it
+select lives_ok($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1',
+  jsonb_set(pg_temp.doc('f3000000-0000-7000-8000-00000000a077', 'A-77', 'f3000000-0000-7000-8000-0000000000a1', 'f3000000-0000-7000-8000-00000000e077'),
+            '{lines,0,sold_by_weight}', 'true'))$$, 'a line sold by weight is written');
+select is(app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-00000000a077') -> 'lines' -> 0 -> 'sold_by_weight',
+          'true'::jsonb, 'and read back as sold by weight');
 
 -- ids that are another document's ------------------------------------------------------------------
 select throws_ok($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1',

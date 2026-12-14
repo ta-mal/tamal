@@ -1199,6 +1199,14 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Gap: a line whose dish is sold by weight but not in the local menu at all, or read before the menu loaded, still shows as a count. The lasting fix is a snapshot flag on the order line (a contract and database change), not made here.
 - Links: issue #749, `packages/tickets/src/format.ts` (`formatLineQty`), `apps/app/src/local/queries.ts` (`readWeightItems`), tests `tickets.test.ts`, `queries.weight.test.ts`, `e2e/weight.spec.ts`.
 
+### 2026-12-16 · An order line keeps that it was sold by weight (#760, proposed)
+
+- Status: proposed, the recommended default. Nobody was asked.
+- Recorded by: the TM-760 PR, author campolloram (Guillermo's agent).
+- Why: the #749 fix asks the local menu whether a whole-number quantity is kilos. A weighed dish missing from the local menu, or read before the menu loaded, still showed and printed as a count, since the server writes "2.000" back as "2".
+- DECISION (proposed): contract v0.36.0 adds `OrderLine.sold_by_weight` (`bool | null`, default null) and the column `pos_order_line.sold_by_weight boolean` (null allowed). The device sets it once when it creates the line (true for a dish sold by weight, false otherwise), like the name and price; it is fixed after that (merge keeps the first; the database refuses a change, also from null). A reader treats true as kilos and false as a count; null or absent (a line from before this, or an old device) asks the local menu as in #749. A quantity with decimals is still kilos. The server never refuses a sale for it. No new Spanish text.
+- Links: issue #760, `packages/tickets/src/format.ts` (`formatLineQty`), `apps/app/src/modules/pos/order/lines.ts` (`isWeightLine`), `apps/app/src/local/orderDocs.ts`, migration `20261216090000_pos_line_sold_by_weight.sql`.
+
 ### 2026-12-14 · Pruning never deletes a cash record the server has not confirmed (#748, proposed)
 
 - Status: proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #748 with the idea of #700's order guard. Neither founder has answered.

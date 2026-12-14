@@ -189,6 +189,14 @@ class OrderLine(Model):
         "kitchen ticket prints. None: the ticket prints `name`.",
     )
     qty: Qty = Field(description="Above 0. Decimal for items sold by weight.")
+    sold_by_weight: bool | None = Field(
+        default=None,
+        description="Since v0.36.0 (#760, proposed): whether the item was sold by weight when "
+        "the line was created (`MenuItem.sold_by_weight`): true, `qty` is kilos, also a whole "
+        "number the server wrote back as '2'; false, a count. Set once on the device and fixed "
+        "like the name and price. Absent or null (a line from before v0.36.0): unknown, read "
+        "it as a weight when the menu says the item is sold by weight, else as a count.",
+    )
     price: NonNegativeCents = Field(description="With IVA, without modifiers.")
     tax_rate: Rate
     modifiers: list[LineModifier] = []
