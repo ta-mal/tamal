@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   roleHasPermission,
   type StockItem,
@@ -17,6 +17,7 @@ import {
   needsHint,
   type StockFilter,
   sortMovements,
+  sumQty,
   totalValue,
 } from './stock';
 
@@ -61,6 +62,8 @@ function Movements({
     T.movementsError,
   );
   const rows = sortMovements(data ?? []);
+  // What the movements themselves add up to, never the row's number copied over.
+  const sum = sumQty(rows.map((m) => m.qty_delta));
   const unit = item.base_unit;
   return (
     <section className="stock-moves" aria-label={T.movementsTitle(item.name)}>
@@ -120,7 +123,7 @@ function Movements({
           </table>
           <p className="hint">
             {rows.length > shown ? T.movementsShown(shown, rows.length) : ''}{' '}
-            {T.movementsSum(formatQty(item.on_hand, unit))}
+            {sum !== null && T.movementsSum(formatQty(sum, unit))}
           </p>
           {rows.length > shown && (
             <button
@@ -155,11 +158,13 @@ function Row({
   place: string;
 }) {
   const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
   const unit = item.base_unit;
   const value = money(item.value);
   return (
     <li className={`stock-row stock-${item.status}`} data-status={item.status}>
       <button
+        ref={button}
         type="button"
         className="stock-main"
         aria-expanded={open}
@@ -188,7 +193,16 @@ function Row({
         {open &&
           // TODO: #851 the kitchen may read stock but not movements (`costing.read`); show them without costs once the API allows it.
           (canSeeMovements ? (
-            <Movements item={item} admin={admin} place={place} onClose={onToggle} />
+            <Movements
+              item={item}
+              admin={admin}
+              place={place}
+              onClose={() => {
+                // "Cerrar" goes away with the panel: the keyboard goes back to the row.
+                onToggle();
+                button.current?.focus();
+              }}
+            />
           ) : (
             <p className="hint stock-moves">{T.movementsNoAccess}</p>
           ))}
@@ -203,18 +217,29 @@ export function StockScreen({ admin }: { admin: AdminContextValue }) {
   const [place, setPlace] = useState(locations[0]?.id ?? '');
   const [filter, setFilter] = useState<StockFilter>('all');
   const [openId, setOpenId] = useState<string | null>(null);
-  const { data, failed, reload } = useServerData<{ rows: StockItem[]; areas: StorageArea[] }>(
+  const {
+    data: loaded,
+    failed,
+    reload,
+  } = useServerData<{ place: string; rows: StockItem[]; areas: StorageArea[] }>(
     async () => {
       const [rows, areas] = await Promise.all([
         api.listAll('listStock', { query: { location_id: place } }),
         api.listAll('listStorageAreas'),
       ]);
-      return { rows, areas: areas.filter((a) => a.location_id === place && a.is_active !== false) };
+      return {
+        place,
+        rows,
+        areas: areas.filter((a) => a.location_id === place && a.is_active !== false),
+      };
     },
     place,
     onExpired,
     T.loadError,
   );
+  // What was loaded for another place is not this place's stock: until its own answer comes,
+  // the screen is loading (or says it failed), never showing the other place's numbers.
+  const data = loaded !== null && loaded.place === place ? loaded : null;
   if (place === '') return <p className="notice">{T.noPlace}</p>;
 
   const rows = data?.rows ?? [];

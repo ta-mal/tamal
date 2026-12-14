@@ -74,6 +74,7 @@ test.describe('stock (#185)', () => {
     // Closing returns to the list.
     await moves.getByRole('button', { name: 'Cerrar' }).click();
     await expect(moves).toHaveCount(0);
+    await expect(rowButton(page, 'Piña')).toBeFocused();
   });
 
   test('has no accessibility violations, list and movements open', async ({ page }) => {

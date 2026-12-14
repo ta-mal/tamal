@@ -49,16 +49,38 @@ export function formatQty(qty: string, unit: BaseUnit): string {
   const value = micro(qty);
   const names = BIG[unit];
   if (value === null) return `${qty} ${unit}`;
-  if (names !== null && (value >= 1000n * SCALE || value <= -1000n * SCALE)) {
+  // The unit is picked from the rounded number, so 999.996 g reads "1 kg", never "1,000 g".
+  if (names !== null && roundedAbs(value) >= 1000n * SCALE) {
     return `${show(value / 1000n)} ${names.big}`;
   }
   return `${show(value)} ${names?.unit ?? unit}`;
 }
 
-/** A movement's quantity with its sign: "+2.5 kg", "-300 g". */
+/** The size of a quantity after it is rounded to 2 decimals, in millionths. */
+function roundedAbs(value: bigint): bigint {
+  const step = 10_000n;
+  const abs = value < 0n ? -value : value;
+  return ((abs + step / 2n) / step) * step;
+}
+
+/** A movement's quantity with its sign: "+2.5 kg", "-300 g". Nothing signs a zero. */
 export function formatDelta(qty: string, unit: BaseUnit): string {
   const text = formatQty(qty, unit);
-  return text.startsWith('-') || micro(qty) === 0n ? text : `+${text}`;
+  return text.startsWith('-') || text.startsWith('0 ') ? text : `+${text}`;
+}
+
+/** Decimal strings added exactly, as a decimal string; null if any is not a quantity. */
+export function sumQty(quantities: readonly string[]): string | null {
+  let total = 0n;
+  for (const q of quantities) {
+    const value = micro(q);
+    if (value === null) return null;
+    total += value;
+  }
+  const negative = total < 0n;
+  const abs = negative ? -total : total;
+  const frac = (abs % SCALE).toString().padStart(6, '0').replace(/0+$/, '');
+  return `${negative ? '-' : ''}${(abs / SCALE).toString()}${frac === '' ? '' : `.${frac}`}`;
 }
 
 /** Below the minimum or below zero: what the owner has to reorder. */

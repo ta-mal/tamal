@@ -116,7 +116,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   - Negative stock gets the chip "En negativo" and the text "Salió más de lo que se registró. Casi siempre es una compra que no se capturó, una receta con más cantidad de la real o un conteo pendiente."
   - Tapping an ingredient opens its movements, newest first (kinds in Spanish: "Saldo inicial", "Compra", "Venta", "Merma", "Ajuste por conteo"...), with "Todos suman <on hand>."
   - Without `costing.read` the movements are not shown and the row says "Los movimientos los ve quien tiene acceso a los costos. Pídele al dueño que los revise contigo." Proposed API change in #851.
-  - Rows with no storage area (or an archived one) show under "Sin almacén asignado".
+  - Rows with no storage area (or an archived one) show under "Sin almacén activo".
 - Links: #185, #851
 
 ### 2026-12-14 · Takeout and quick sale start from the floor (#164, proposed)

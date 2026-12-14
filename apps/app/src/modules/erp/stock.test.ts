@@ -13,6 +13,7 @@ import {
   isLow,
   needsHint,
   sortMovements,
+  sumQty,
   totalValue,
 } from './stock';
 
@@ -71,6 +72,29 @@ describe('formatDelta', () => {
     expect(formatDelta('2500', 'g')).toBe('+2.5 kg');
     expect(formatDelta('-300', 'g')).toBe('-300 g');
     expect(formatDelta('0', 'g')).toBe('0 g');
+  });
+  it('never signs a movement that rounds to nothing', () => {
+    expect(formatDelta('-0.004', 'g')).toBe('0 g');
+    expect(formatDelta('0.004', 'g')).toBe('0 g');
+  });
+});
+
+describe('formatQty rounding at the unit edge', () => {
+  it('switches to kilos when the rounded grams reach 1,000', () => {
+    expect(formatQty('999.996', 'g')).toBe('1 kg');
+    expect(formatQty('-999.996', 'ml')).toBe('-1 l');
+    expect(formatQty('999.99', 'g')).toBe('999.99 g');
+  });
+});
+
+describe('sumQty', () => {
+  it('adds decimal strings exactly, as the ledger does', () => {
+    expect(sumQty(['0.1', '0.2'])).toBe('0.3');
+    expect(sumQty(['-505.401248', '1000', '-1000'])).toBe('-505.401248');
+    expect(sumQty([])).toBe('0');
+  });
+  it('gives null when one of them is not a quantity', () => {
+    expect(sumQty(['1', 'x'])).toBeNull();
   });
 });
 
