@@ -214,8 +214,10 @@ export async function settleCash(
 }
 
 /**
- * A cash push of this location is on its way: sent, not answered, and carrying a document that
- * still waits (`pushOnItsWay`'s twin; a batch of another location does not count, and neither
+ * A cash push of this location is on its way: sent, not answered, and carrying a SHIFT that
+ * still waits (`pushOnItsWay`'s twin; a snapshot marks a waiting shift `skipped_in_flight`, but
+ * never touches a waiting movement: `applySnapshot` and the prune keep every `cash_pending`
+ * row and its shift, so a batch of only movements does not hold it, #802; a batch of another location does not count, and neither
  * does one whose documents were confirmed some other way). `settleCash` and a `409` clear the
  * batch; one that fails for good stays, so the engine puts the snapshot off only a few cycles.
  */
@@ -225,14 +227,8 @@ export async function cashPushOnItsWay(db: LocalDb, locationId: string): Promise
        JOIN shift_pending p ON p.shift_id = json_extract(sent.value, '$.id')
        JOIN pos_shift s ON s.id = p.shift_id
       WHERE json_extract(s.doc, '$.location_id') = ?
-     UNION ALL
-     SELECT 1 FROM cash_batch, json_each(cash_batch.sent, '$.movements') AS sent
-       JOIN cash_pending p ON p.movement_id = sent.value
-       JOIN pos_cash_movement m ON m.id = p.movement_id
-       JOIN pos_shift s ON s.id = m.shift_id
-      WHERE json_extract(s.doc, '$.location_id') = ?
      LIMIT 1`,
-    [locationId, locationId],
+    [locationId],
   );
   return rows.length > 0;
 }
