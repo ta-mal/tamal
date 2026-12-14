@@ -167,6 +167,62 @@ test.describe('close and print the receipt (#174)', () => {
     await expect(table(page, '5')).toContainText('Libre');
   });
 
+  test('a person without pos.pay who closes the order still sends the kitchen and prints no receipt (#727)', async ({
+    page,
+  }) => {
+    const first = unique('Sope');
+    const second = unique('Pozole');
+    const third = unique('Flautas');
+    await sit(page, first, 10000, { name: second, price: 20000 });
+    await page.getByRole('button', { name: /^Enviar/ }).click();
+    await expect(page.getByText('Todo enviado')).toBeVisible();
+    // A third dish nobody has sent yet.
+    const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+    const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
+    if (category === undefined) throw new Error('The demo menu has no categories.');
+    const made = await page.request.post('/v1/menu/items', {
+      headers: OWNER,
+      data: { name: third, category_id: category.id, price: 30000 },
+    });
+    expect(made.ok()).toBe(true);
+    const menu = page.getByRole('region', { name: 'Menú', exact: true });
+    await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(third);
+    await menu.getByRole('button', { name: new RegExp(third) }).click();
+    // The cashier part-pays $400.00 of $600.00.
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    await pay.getByLabel('Monto a cobrar').fill('400');
+    await pay.getByLabel('Recibido').fill('400');
+    await pay.getByRole('button', { name: 'Cobrar $400.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $200.00');
+    await page.getByRole('button', { name: 'Listo' }).click();
+    const stationsBefore = (await printed(page)).filter((p) => p.startsWith('station|')).length;
+
+    // A waiter, who has no pos.pay, has the sent $200.00 dish voided: that closes the order.
+    await page.getByRole('button', { name: 'Bloquear' }).click();
+    await enter(page, 'Ana', '3333');
+    await table(page, '5').click();
+    await page.getByRole('button', { name: 'Seguir pedido' }).click();
+    await page.getByRole('button', { name: `Anular ${second}` }).click();
+    const sheet = page.getByRole('dialog', { name: /^Anular / });
+    await sheet.getByRole('radio', { name: 'Se capturó mal' }).click();
+    await sheet.getByRole('radio', { name: 'No, no se preparó' }).click();
+    await sheet.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+
+    const notice = page.getByTestId('closed-notice');
+    await expect(notice).toContainText('Cuenta cerrada. La mesa quedó libre.');
+    // The kitchen still got the third dish; nobody printed a receipt or offers to.
+    await expect
+      .poll(async () => (await printed(page)).filter((p) => p.startsWith('station|')).length)
+      .toBe(stationsBefore + 1);
+    expect((await printed(page)).filter((p) => p.startsWith('receipt|'))).toHaveLength(0);
+    await expect(notice).not.toContainText('Recibo');
+    await expect(notice.getByRole('button', { name: 'Intentar otra vez' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(table(page, '5')).toContainText('Libre');
+  });
+
   test('with no printer connected the close still stands', async ({ page }) => {
     await sit(page, unique('Pastor'), 9000);
     await page.evaluate(() => {
