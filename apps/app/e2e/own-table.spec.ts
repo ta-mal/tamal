@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 
 /**
  * A table of a test's own (#775). The mock is shared and never reset: an order that reaches it
@@ -48,6 +48,8 @@ test('an order that reaches the mock takes only its own tablet’s table', async
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await sellOn(page, first, dish);
+  const sold: { id: string | null } = { id: null };
+  // TODO: #787 this poll reads only the first 200 open orders of the mock (same in order, void)
   await expect
     .poll(
       async () => {
@@ -62,16 +64,18 @@ test('an order that reaches the mock takes only its own tablet’s table', async
             ).json()) as {
               lines?: { name: string }[];
             };
-            return (body.lines ?? []).some((l) => l.name === dish);
+            return (body.lines ?? []).some((l) => l.name === dish) ? id : null;
           }),
         );
-        return lines.includes(true);
+        sold.id = lines.find((id) => id !== null) ?? null;
+        return sold.id !== null;
       },
       { timeout: 30_000, intervals: [1000] },
     )
     .toBe(true);
 
-  // Tablet B has a table of its own: free, and A's is not on its floor.
+  // Tablet B has a table of its own, free. It downloads A's order, which sits on a table B's
+  // floor does not have, so it shows under "Sin mesa" and takes none of B's tables.
   const context = await browser.newContext({
     locale: 'es-MX',
     ...(baseURL === undefined ? {} : { baseURL }),
@@ -80,10 +84,14 @@ test('an order that reaches the mock takes only its own tablet’s table', async
     const other = await context.newPage();
     const second = await giveOwnTable(other);
     expect(second).not.toBe(first);
+    await keepSalesOnTablet(other);
     await pairByLink(other);
     await enter(other, 'Ana', '3333');
     await expect(table(other, second)).toContainText('Libre');
     await expect(table(other, first)).toHaveCount(0);
+    await expect(
+      other.getByRole('region', { name: 'Sin mesa' }).locator(`[data-order-id="${sold.id ?? ''}"]`),
+    ).toHaveCount(1);
     await sellOn(other, second, dish);
   } finally {
     await context.close();

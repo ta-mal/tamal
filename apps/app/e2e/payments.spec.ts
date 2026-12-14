@@ -7,7 +7,7 @@ import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
  * with two methods, a tip, what is refused, and the payment reaching the server. The mock is
  * shared and never reset, so every dish has a name no other run uses, each test pairs a tablet
  * with its own database, and what a test sells stays on its tablet (`keepSalesOnTablet`) but in
- * the push test, which sells on a Salón table no other spec uses, one per browser.
+ * the push test; every test sells on a table of its own (`giveOwnTable`, #775).
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 
 /** The mock's fixed pairing tokens (apps/mock-api/README.md). Never valid on a real server. */
@@ -55,37 +56,43 @@ export async function keepSalesOnTablet(page: Page): Promise<void> {
  */
 export async function giveOwnTable(page: Page): Promise<string> {
   const label = `M${Math.random().toString(36).slice(2, 7)}`;
-  await page.addInitScript((own) => {
-    const send = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-      const response = await send(input, init);
-      const url = input instanceof Request ? input.url : String(input);
-      if (!new URL(url, window.location.href).pathname.endsWith('/v1/pos/snapshot')) {
-        return response;
-      }
-      if (!response.ok) return response;
-      const body = (await response.clone().json()) as {
-        areas: { id: string }[];
-        tables: Record<string, unknown>[];
+  // The id is made here, once: a second snapshot (after a `reset_required` or a `snapshot_due`)
+  // must give the same table, or the test's open order would end up on a table the tablet lost.
+  const id = randomUUID();
+  await page.addInitScript(
+    (own) => {
+      const send = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const response = await send(input, init);
+        const url = input instanceof Request ? input.url : String(input);
+        if (!new URL(url, window.location.href).pathname.endsWith('/v1/pos/snapshot')) {
+          return response;
+        }
+        if (!response.ok) return response;
+        const body = (await response.clone().json()) as {
+          areas: { id: string }[];
+          tables: Record<string, unknown>[];
+        };
+        const [area] = body.areas;
+        if (area === undefined) return response;
+        body.tables.push({
+          id: own.id,
+          area_id: area.id,
+          label: own.label,
+          seats: 4,
+          sort_order: 1000,
+          is_active: true,
+          version: 1,
+        });
+        return new Response(JSON.stringify(body), {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
       };
-      const [area] = body.areas;
-      if (area === undefined) return response;
-      body.tables.push({
-        id: crypto.randomUUID(),
-        area_id: area.id,
-        label: own,
-        seats: 4,
-        sort_order: 1000,
-        is_active: true,
-        version: 1,
-      });
-      return new Response(JSON.stringify(body), {
-        status: response.status,
-        statusText: response.statusText,
-        headers: response.headers,
-      });
-    };
-  }, label);
+    },
+    { id, label },
+  );
   return label;
 }
 

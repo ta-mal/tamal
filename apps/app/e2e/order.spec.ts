@@ -8,7 +8,7 @@ import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
  * saved on the tablet. The mock is shared by every browser's tests, so the dishes made here
  * have names no other run uses, each test pairs a tablet with its own empty database, and
  * what a test sells stays on its tablet (`keepSalesOnTablet`) but in the one test that checks
- * the push, which sells on a table of its own per browser.
+ * the push; every test sells on a table of its own (`giveOwnTable`, #775).
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
