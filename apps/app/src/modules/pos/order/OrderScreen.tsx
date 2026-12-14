@@ -1,8 +1,8 @@
 import type { MenuItem, OrderLine } from '@tamal/api-client';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useLocalCatalog, useLocalOrder, useVoidInfo } from '../../../local/orderStore';
 import { S } from '../../../strings';
-import { PaySheet } from '../pay/PaySheet';
+import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { VoidSheet } from './VoidSheet';
 import { type OrderTarget, useOrderActions } from '../useOrderActions';
@@ -41,6 +41,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  // An order that closed while this screen was on it (a payment, or the last dish taken off
+  // after a part payment) gets its kitchen ticket and receipt here; one opened closed does not.
+  const sawOpen = useRef(false);
+  if (order?.status === 'open') sawOpen.current = true;
   const pos = usePosContext();
   const voidInfo = useVoidInfo();
   const reasonLabels = useMemo(
@@ -122,7 +126,15 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
     return (
       <div className="pos-order">
         {header}
-        {!paying && (
+        {!paying && order?.status === 'closed' && sawOpen.current && (
+          <div className="pos-empty">
+            <ClosedNotice orderId={order.id} hasTable={order.table_id != null} />
+            <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
+              {S.pos.pay.finish}
+            </button>
+          </div>
+        )}
+        {!paying && !(order?.status === 'closed' && sawOpen.current) && (
           <div className="pos-empty" role="status">
             <b>{unavailable.title}</b>
             <span>{unavailable.body}</span>
@@ -133,6 +145,8 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
             key="pay"
             order={order}
             onClose={() => {
+              // The sheet showed the notice already: the screen must not print it again.
+              sawOpen.current = false;
               setPaying(false);
               onLeave();
             }}

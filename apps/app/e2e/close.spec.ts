@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 
 /**
  * Closing a check and printing (#174), against the mock API: the bill before paying, the close
@@ -41,15 +41,23 @@ const table = (page: Page, label: string) =>
     has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
   });
 
-async function sit(page: Page, name: string, price: number): Promise<void> {
+async function sit(
+  page: Page,
+  name: string,
+  price: number,
+  second?: { name: string; price: number },
+): Promise<void> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
   if (first === undefined) throw new Error('The demo menu has no categories.');
-  const made = await page.request.post('/v1/menu/items', {
-    headers: OWNER,
-    data: { name, category_id: first.id, price },
-  });
-  expect(made.ok()).toBe(true);
+  const dishes = [{ name, price }, ...(second === undefined ? [] : [second])];
+  for (const dish of dishes) {
+    const made = await page.request.post('/v1/menu/items', {
+      headers: OWNER,
+      data: { name: dish.name, category_id: first.id, price: dish.price },
+    });
+    expect(made.ok()).toBe(true);
+  }
   await plugPrinter(page);
   await keepSalesOnTablet(page);
   await pairByLink(page);
@@ -57,10 +65,13 @@ async function sit(page: Page, name: string, price: number): Promise<void> {
   await table(page, '5').click();
   await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
-  await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  for (const dish of dishes) {
+    await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
+    await menu.getByRole('button', { name: new RegExp(dish.name) }).click();
+  }
+  const total = dishes.reduce((sum, dish) => sum + dish.price, 0);
   await expect(page.getByTestId('order-total')).toHaveText(
-    `$${(price / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+    `$${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
   );
 }
 
@@ -122,6 +133,38 @@ test.describe('close and print the receipt (#174)', () => {
     await unplug(page, null);
     await notice.getByRole('button', { name: 'Intentar otra vez' }).click();
     await expect(notice).toContainText('Recibo impreso.');
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(table(page, '5')).toContainText('Libre');
+  });
+
+  test('voiding the last unpaid dish after a part payment closes the check and prints the receipt', async ({
+    page,
+  }) => {
+    const second = unique('Tripa');
+    await sit(page, unique('Gaonera'), 10000, { name: second, price: 20000 });
+    await page.getByRole('button', { name: /^Enviar/ }).click();
+    await expect(page.getByText('Todo enviado')).toBeVisible();
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    await pay.getByLabel('Monto a cobrar').fill('100');
+    await pay.getByLabel('Recibido').fill('100');
+    await pay.getByRole('button', { name: 'Cobrar $100.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $200.00');
+    await pay.getByRole('button', { name: 'Listo' }).click();
+    await table(page, '5').click();
+    await page.getByRole('button', { name: 'Seguir pedido' }).click();
+
+    await page.getByRole('button', { name: `Anular ${second}` }).click();
+    const sheet = page.getByRole('dialog', { name: /^Anular / });
+    await sheet.getByRole('radio', { name: 'Se capturó mal' }).click();
+    await sheet.getByRole('radio', { name: 'No, no se preparó' }).click();
+    await sheet.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+
+    const notice = page.getByTestId('closed-notice');
+    await expect(notice).toContainText('Cuenta cerrada. La mesa quedó libre.');
+    await expect(notice).toContainText('Recibo impreso.');
+    expect((await printed(page)).filter((p) => p.startsWith('receipt|'))).toHaveLength(1);
     await page.getByRole('button', { name: 'Listo' }).click();
     await expect(table(page, '5')).toContainText('Libre');
   });

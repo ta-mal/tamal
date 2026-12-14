@@ -39,24 +39,34 @@ type ReceiptState = 'printing' | 'ok' | { failed: string };
  * The receipt of an order the last payment just closed: it prints once on its own, and a
  * printer that fails leaves the close as it is with a button to try again.
  */
-function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable: boolean }) {
+export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable: boolean }) {
   const commands = useOrderCommands();
   const [state, setState] = useState<ReceiptState>('printing');
   const started = useRef(false);
   const [kitchen, setKitchen] = useState<string | null>(null);
+  // What already went: a retry redoes only the step that failed, never a receipt that came out.
+  const done = useRef({ kitchen: false, receipt: false });
   const print = (run: OrderCommands) => {
     setState('printing');
     setKitchen(null);
     void (async () => {
-      try {
-        const sent = await run.sendOrder(orderId);
-        const [bad] = sent.failed;
-        if (bad !== undefined) setKitchen(T.kitchenFailed(printFailureText(bad.reason)));
-      } catch (failure) {
-        setKitchen(T.kitchenFailed(messageOf(failure)));
+      if (!done.current.kitchen) {
+        try {
+          const sent = await run.sendOrder(orderId);
+          const [bad] = sent.failed;
+          if (bad === undefined) done.current.kitchen = true;
+          else setKitchen(T.kitchenFailed(printFailureText(bad.reason)));
+        } catch (failure) {
+          setKitchen(T.kitchenFailed(messageOf(failure)));
+        }
+      }
+      if (done.current.receipt) {
+        setState('ok');
+        return;
       }
       try {
         const outcome = await run.printReceipt(orderId);
+        done.current.receipt = outcome.ok;
         setState(outcome.ok ? 'ok' : { failed: printFailureText(outcome.reason) });
       } catch (failure) {
         setState({ failed: messageOf(failure) });
