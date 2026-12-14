@@ -192,7 +192,12 @@ function candidates(order: Order, floor: Floor): Order[] {
     ...floor.areas.flatMap((a) => a.tables.flatMap((t) => t.orders)),
     ...floor.elsewhere,
   ];
-  return all.filter((each) => each.id !== order.id && each.location_id === order.location_id);
+  return all.filter(
+    (each) =>
+      each.id !== order.id &&
+      each.location_id === order.location_id &&
+      each.split_mode !== 'by_item',
+  );
 }
 
 function MergePanel({ order, floor, authority, canVoid, onMerge, onClose }: Props) {

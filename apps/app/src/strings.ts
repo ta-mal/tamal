@@ -650,11 +650,9 @@ export const S = {
       moveHint: 'Elige una mesa libre.',
       noFreeTables: 'No hay mesas libres.',
       moveConfirm: (label: string) => `Mover a Mesa ${label}`,
-      moved: (label: string) => `Cuenta movida a Mesa ${label}.`,
       mergeHint: 'Los platillos pasan a la cuenta que elijas y esta cuenta se cierra sin cobrar.',
       noOthers: 'No hay otras cuentas abiertas.',
       mergeConfirm: (name: string) => `Unir con ${name}`,
-      merged: (name: string) => `Cuentas unidas en ${name}.`,
       mergePaid: 'Esta cuenta ya tiene pagos: no se puede unir con otra.',
       mergeSplit: 'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
       mergeManager:
@@ -668,7 +666,6 @@ export const S = {
       waiterNow: (name: string) => `Ahora la atiende ${name}.`,
       noWaiters: 'No hay otras personas que puedan tomar cuentas.',
       waiterConfirm: (name: string) => `Pasar a ${name}`,
-      handed: (name: string) => `Cuenta pasada a ${name}.`,
     },
     // DECISION (proposed, 2026-12-14, #727): reopening a closed check. A manager allows it with
     // their PIN and a reason; it stays on the check's trail.

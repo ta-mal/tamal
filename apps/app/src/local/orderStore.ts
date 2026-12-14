@@ -746,7 +746,15 @@ export function createOrderCommands(
           const joined = mergeOrders(source, target, actor, input);
           // TODO: #170 both orders are queued at the same instant so they leave in one push, but
           // the outbox may still cut a push between them (100 orders or the size limit).
-          await db.batch([...saveOrder(joined.source, now), ...saveOrder(joined.target, now)]);
+          await db.batch([
+            ...saveOrder(joined.source, now),
+            ...saveOrder(joined.target, now),
+            // An order that was already waiting keeps its place in the queue: queue both as one.
+            {
+              sql: `UPDATE order_pending SET queued_at = ? WHERE order_id IN (?, ?)`,
+              params: [now, joined.source.id, joined.target.id],
+            },
+          ]);
           notifyWrite();
           return joined.target;
         });

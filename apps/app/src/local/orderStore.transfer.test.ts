@@ -114,7 +114,18 @@ describe('merging tables saved on the tablet (#170)', () => {
     const { db, commands, open } = await tablet();
     const a = await open(id(401));
     const b = await open(id(402));
+    // Both were already waiting, queued at different times: the join queues them as one.
+    const [before] = await db.query(
+      `SELECT COUNT(DISTINCT queued_at) AS n FROM order_pending WHERE order_id IN (?, ?)`,
+      [a.id, b.id],
+    );
+    expect(Number(before?.n)).toBe(2);
     const joined = await commands.mergeOrders(a.id, b.id);
+    const [after] = await db.query(
+      `SELECT COUNT(DISTINCT queued_at) AS n FROM order_pending WHERE order_id IN (?, ?)`,
+      [a.id, b.id],
+    );
+    expect(Number(after?.n)).toBe(1);
     expect(joined.totals.total).toBe(a.totals.total + b.totals.total);
     const source = await readOrder(db, a.id);
     expect(source?.merged_into_order_id).toBe(b.id);
