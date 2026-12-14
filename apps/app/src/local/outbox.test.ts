@@ -5,7 +5,7 @@ import { migrate } from '../db/schema';
 import type { LocalDb } from '../db/types';
 import { applyPull, applySnapshot, clearLocal } from './apply';
 import { LOCATION_ID, OTHER_LOCATION_ID, order, pullOf, snapshotOf } from './fixtures.testing';
-import { forgetBatch, nextBatch, readOutbox, refuseBatch, settle } from './outbox';
+import { forgetBatch, nextBatch, readOutbox, settle } from './outbox';
 import { readFloor, readOrder } from './queries';
 
 const NOW = Date.parse('2026-12-13T18:00:00Z');
@@ -106,7 +106,7 @@ describe('settling what the server answered', () => {
       result(order(1), 'applied'),
       result(order(2), 'unchanged'),
     ]);
-    expect(report).toEqual({ confirmed: 2, refused: 0, unanswered: 0 });
+    expect(report).toEqual({ confirmed: 2, refused: 0, misplaced: 0, unanswered: 0 });
     expect(await pendingIds(db)).toEqual([]);
     expect(await db.query(`SELECT * FROM push_batch`)).toEqual([]);
   });
@@ -129,7 +129,7 @@ describe('settling what the server answered', () => {
     if (batch === null) throw new Error('no batch');
     await write(db, order(2));
     const report = await settle(db, batch, [result(order(2), 'applied')]);
-    expect(report).toEqual({ confirmed: 0, refused: 0, unanswered: 1 });
+    expect(report).toEqual({ confirmed: 0, refused: 0, misplaced: 0, unanswered: 1 });
     expect(await pendingIds(db)).toEqual([order(1).id, order(2).id].sort());
   });
 
@@ -148,14 +148,32 @@ describe('settling what the server answered', () => {
     expect((await nextBatch(db, LOCATION_ID, NOW))?.sent).toEqual([{ id: order(1).id, rev: 2 }]);
   });
 
-  it('a 422 for one order alone marks it refused; the rest still goes', async () => {
+  it('a refusal of the device or the location, or an unknown outcome, leaves it waiting', async () => {
     const db = await fresh();
-    await write(db, order(1), NOW + 1);
-    await write(db, order(2), NOW + 2);
-    const one = await nextBatch(db, LOCATION_ID, NOW, 1);
-    if (one === null) throw new Error('no batch');
-    await refuseBatch(db, one, 'unprocessable');
-    expect((await nextBatch(db, LOCATION_ID, NOW))?.sent).toEqual([{ id: order(2).id, rev: 1 }]);
+    await write(db, order(1));
+    await write(db, order(2));
+    await write(db, order(3));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    const report = await settle(db, batch, [
+      result(order(1), 'rejected', { code: 'wrong_location' }),
+      result(order(2), 'rejected', { code: 'wrong_device' }),
+      result(order(3), 'stored_later' as PushResult['outcome']),
+    ]);
+    expect(report).toEqual({ confirmed: 0, refused: 0, misplaced: 2, unanswered: 1 });
+    expect(await readOutbox(db, LOCATION_ID)).toMatchObject({ waiting: 3, refused: 0 });
+  });
+
+  it('keeps the server’s words about a refusal, at most 500 characters', async () => {
+    const db = await fresh();
+    await write(db, order(1));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [
+      result(order(1), 'rejected', { code: 'invalid', message: 'x'.repeat(2000) }),
+    ]);
+    const [row] = await db.query(`SELECT refused FROM order_pending`);
+    expect(String(row?.refused)).toHaveLength(500);
   });
 
   it('forgetting the batch keeps its orders, and the next one has a new key', async () => {
@@ -191,11 +209,15 @@ describe('what the server sends never replaces what was not pushed', () => {
   it('a snapshot of another location keeps it, off the new location’s floor', async () => {
     const db = await fresh();
     await write(db, order(1));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
     const other = snapshotOf({ open_orders: [] });
     await applySnapshot(db, { ...other, location: { ...other.location, id: OTHER_LOCATION_ID } });
     expect(await readOrder(db, order(1).id)).not.toBeNull();
     expect((await readFloor(db)).elsewhere).toEqual([]);
     expect(await readOutbox(db, OTHER_LOCATION_ID)).toMatchObject({ waiting: 0, elsewhere: 1 });
+    // Not pushed from the other location; its batch waits for a pairing back here.
+    expect(await nextBatch(db, OTHER_LOCATION_ID, NOW)).toBeNull();
+    expect((await nextBatch(db, LOCATION_ID, NOW))?.key).toBe(batch?.key);
   });
 
   it('forgetting the location keeps it and its batch, and nothing else', async () => {

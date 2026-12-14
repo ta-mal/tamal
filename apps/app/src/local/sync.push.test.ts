@@ -243,14 +243,49 @@ describe('the push (contract 5.3, rules 9 and 10)', () => {
     expect(server.stored.get(order(1).id)?.note).toBe('sin cebolla');
   });
 
-  it('a 422 is narrowed down to the one order that is wrong; the rest goes', async () => {
+  it('a 422 (the envelope’s) marks no order: it waits and goes again later', async () => {
+    const { db, server, engine, advance } = await setup();
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    server.failures.push(apiError('validation_error', 422));
+    await engine.syncNow();
+    expect(server.asked.filter((each) => each.startsWith('push'))).toEqual(['push 2']);
+    expect(engine.getState().outbox).toMatchObject({ waiting: 2, refused: 0, problem: 'failed' });
+    advance((engine.getState().outbox.retryAt ?? T) - T);
+    await engine.syncNow();
+    expect(server.stored.size).toBe(2);
+  });
+
+  it('a push too large is halved until it passes', async () => {
     const { db, server, engine } = await setup();
     await sell(db, order(1), T + 1);
     await sell(db, order(2), T + 2);
-    server.failures.push(apiError('validation_error', 422), apiError('validation_error', 422));
+    server.failures.push(apiError('payload_too_large', 413));
     await engine.syncNow();
-    expect([...server.stored.keys()]).toEqual([order(2).id]);
-    expect(engine.getState().outbox).toMatchObject({ waiting: 0, refused: 1 });
+    expect(server.asked.filter((each) => each.startsWith('push'))).toEqual([
+      'push 2',
+      'push 1',
+      'push 1',
+    ]);
+    expect(server.stored.size).toBe(2);
+  });
+
+  it('orders refused for this device or location stay waiting, and the push backs off', async () => {
+    const { db, server, engine } = await setup();
+    await sell(db, order(1));
+    const wrong = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) =>
+      wrong(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.map((each) => ({
+          ...each,
+          outcome: 'rejected' as const,
+          code: 'wrong_location' as const,
+        })),
+      }));
+    await engine.syncNow();
+    expect(engine.getState().outbox).toMatchObject({ waiting: 1, refused: 0, problem: 'failed' });
+    expect(engine.getState().outbox.retryAt).toBeGreaterThan(T);
   });
 
   it('a key the server says was used for other documents is dropped for a new one', async () => {

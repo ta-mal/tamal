@@ -82,6 +82,29 @@ async function dish(page: Page, name: string): Promise<Locator> {
   return button;
 }
 
+interface ServerLine {
+  name: string;
+  qty: string;
+  superseded_by?: string | null;
+  void?: unknown;
+}
+
+/** The quantity of `name` in each of the server's open orders that has it (back office read). */
+async function serverQuantities(page: Page, name: string): Promise<number[]> {
+  const list = await page.request.get('/v1/orders?status=open&limit=200', { headers: OWNER });
+  const { items } = (await list.json()) as { items: { id: string }[] };
+  const found: number[] = [];
+  for (const { id } of items) {
+    const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
+    const { lines } = (await answer.json()) as { lines?: ServerLine[] };
+    const live = (lines ?? []).filter(
+      (line) => line.name === name && line.superseded_by == null && line.void == null,
+    );
+    if (live.length > 0) found.push(live.reduce((sum, line) => sum + Number(line.qty), 0));
+  }
+  return found;
+}
+
 test.describe('the order screen (#165)', () => {
   test('a table opened and left stays free until the first dish', async ({ page }) => {
     await startOrder(page, 'T1');
@@ -110,6 +133,18 @@ test.describe('the order screen (#165)', () => {
     await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await expect(ticket(page)).toContainText(water);
     await expect(total(page)).toHaveText('$70.00');
+  });
+
+  test('what the tablet sold reaches the server, once (#143)', async ({ page }) => {
+    const { water } = await startOrder(page, 'T1');
+    const button = await dish(page, water);
+    await button.click();
+    await button.click();
+    await expect(total(page)).toHaveText('$70.00');
+    // The sync engine pushes at its next cycle (every 5 s): one order on the server, 2 waters.
+    await expect
+      .poll(() => serverQuantities(page, water), { timeout: 30_000, intervals: [1000] })
+      .toEqual([2]);
   });
 
   test('a dish with options asks for them, with the extra price, and a note', async ({ page }) => {

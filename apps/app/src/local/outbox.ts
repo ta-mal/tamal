@@ -43,7 +43,9 @@ export interface SettleReport {
   confirmed: number;
   /** Orders it refused: kept, marked, not sent again until they change. */
   refused: number;
-  /** Orders the answer said nothing about: they stay waiting. */
+  /** Orders it refused for this device or location (a pairing problem): they stay waiting. */
+  misplaced: number;
+  /** Orders the answer said nothing about, or with an outcome unknown here: they stay waiting. */
   unanswered: number;
 }
 
@@ -165,10 +167,9 @@ export async function nextBatch(
     taken.push(each);
     bytes += size;
   }
-  if (taken.length === 0) {
-    await forgetBatch(db);
-    return null;
-  }
+  // Nothing of this location waits. A batch of another location's orders stays for when the
+  // tablet is paired there again.
+  if (taken.length === 0) return null;
   const key = newIdempotencyKey();
   await db.batch([
     {
@@ -185,12 +186,22 @@ export async function nextBatch(
   return batchOf(key, taken, total);
 }
 
+/** Outcomes that say the server holds the revision that was sent. */
+const CONFIRMING: ReadonlySet<string> = new Set(['applied', 'merged', 'unchanged']);
+/** Refusals of where the push came from, not of the order: it stays waiting. */
+const MISPLACED: ReadonlySet<string> = new Set(['wrong_device', 'wrong_location']);
+/** The server's words are for a developer; a bound keeps a broken server from filling the disk. */
+const MAX_REFUSAL_CHARS = 500;
+
 /**
  * What the server answered, in one transaction. `applied`, `merged` and `unchanged` confirm the
- * revision that was sent; `rejected` is kept, marked with the server's code and message, and is
- * not sent again until the order changes. The batch is forgotten.
+ * revision that was sent. `rejected` (`invalid`, `out_of_range`) is kept, marked with the
+ * server's code and message, and is not sent again until the order changes. `rejected` for the
+ * device or the location (`misplaced`), an outcome this app does not know, or no answer at all
+ * leave the order waiting. The batch is forgotten.
  */
 // TODO: #143 keep each result's flags for a manager (contract 5.3, rule 13), never the waiter.
+// TODO: #704 show refused orders to a manager and send them again after an app update.
 export async function settle(
   db: LocalDb,
   batch: PushBatch,
@@ -198,41 +209,35 @@ export async function settle(
 ): Promise<SettleReport> {
   const revOf = new Map(batch.sent.map((each) => [each.id, each.rev]));
   const answered = new Set<string>();
-  const report: SettleReport = { confirmed: 0, refused: 0, unanswered: 0 };
+  const report: SettleReport = { confirmed: 0, refused: 0, misplaced: 0, unanswered: 0 };
   const statements: SqlStatement[] = [{ sql: `DELETE FROM push_batch` }];
   for (const result of results) {
     const rev = revOf.get(result.id);
     // An answer for something this push did not carry, or the same answer twice.
     if (result.entity !== 'order' || rev === undefined || answered.has(result.id)) continue;
     answered.add(result.id);
-    if (result.outcome === 'rejected') {
+    if (result.outcome === 'rejected' && MISPLACED.has(result.code ?? '')) {
+      report.misplaced += 1;
+    } else if (result.outcome === 'rejected') {
       report.refused += 1;
+      const words = `${result.code ?? 'rejected'}: ${result.message ?? ''}`.trim();
       statements.push({
         sql: `UPDATE order_pending SET refused = ? WHERE order_id = ? AND rev = ?`,
-        params: [`${result.code ?? 'rejected'}: ${result.message ?? ''}`.trim(), result.id, rev],
+        params: [words.slice(0, MAX_REFUSAL_CHARS), result.id, rev],
       });
-      continue;
+    } else if (CONFIRMING.has(result.outcome)) {
+      report.confirmed += 1;
+      statements.push({
+        sql: `DELETE FROM order_pending WHERE order_id = ? AND rev = ?`,
+        params: [result.id, rev],
+      });
+    } else {
+      answered.delete(result.id);
     }
-    report.confirmed += 1;
-    statements.push({
-      sql: `DELETE FROM order_pending WHERE order_id = ? AND rev = ?`,
-      params: [result.id, rev],
-    });
   }
   report.unanswered = batch.sent.length - answered.size;
   await db.batch(statements);
   return report;
-}
-
-/** The server refused the push itself (a `422`) and it carried one order: that one is wrong. */
-export async function refuseBatch(db: LocalDb, batch: PushBatch, message: string): Promise<void> {
-  await db.batch([
-    { sql: `DELETE FROM push_batch` },
-    ...batch.sent.map(({ id, rev }) => ({
-      sql: `UPDATE order_pending SET refused = ? WHERE order_id = ? AND rev = ?`,
-      params: [`unprocessable: ${message}`, id, rev],
-    })),
-  ]);
 }
 
 /** Forgets the batch on its way, never its orders: the next one gets a new key. */

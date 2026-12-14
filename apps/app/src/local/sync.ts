@@ -204,10 +204,10 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
    * back, under the same key. Any other failure waits longer each time, or as long as the
    * server's `Retry-After`, and lets the pull go on: the menu keeps arriving meanwhile.
    */
-  async function pushStep(db: LocalDb, run: SyncRun): Promise<void> {
+  async function pushStep(db: LocalDb, run: SyncRun, stillMine: () => boolean): Promise<void> {
     if (now() < pushNotBefore) return;
     try {
-      await pushOutbox(db, run.api, run.locationId, now);
+      await pushOutbox(db, run.api, run.locationId, now, () => !stillMine());
       pushFailures = 0;
       pushNotBefore = 0;
       setOutbox({ problem: null, retryAt: null });
@@ -258,7 +258,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         return;
       }
       // What this device sold goes first: a snapshot or a pull never has to wait on it.
-      await pushStep(db, run);
+      await pushStep(db, run, stillMine);
       if (!stillMine()) return;
       let cursor = hasSnapshot ? held.cursor : null;
       let snapshots = 0;
@@ -281,7 +281,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
           if (snapshots > 0) throw new Error('The server asks for a snapshot right after one.');
           snapshots += 1;
           // A sale made while this cycle pulled goes before the snapshot too.
-          await pushStep(db, run);
+          await pushStep(db, run, stillMine);
           if (!stillMine()) return;
           cursor = await takeSnapshot();
           continue;
