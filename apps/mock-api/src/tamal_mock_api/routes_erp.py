@@ -389,7 +389,7 @@ def close_count(id: UUID) -> inv.Variance:
     description="Costing data: what the count expected and what the difference is worth. The "
     "person counting never sees the expected quantity. Read through `count_variance`, which "
     "answers only `costing.read`, in the caller's tenant and locations (the expected "
-    "quantities alone are `inventory.write`).",
+    "quantities and their unit cost are `costing.read` too, so a PIN session never reads them).",
     **perm(P.costing_read),
 )
 def get_count_variance(id: UUID) -> inv.Variance:
