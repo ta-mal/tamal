@@ -11,6 +11,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices and bulk prices (#134) are still open on #158. 2026-12-14: the third slice (the dish's tax rate and station) is on main once TM-158's third PR merges.
 - 2026-12-14: the POS floor's "Para llevar" and "Venta rápida" buttons are on main once the TM-164 takeout PR merges; the number of guests is still open on #164.
 - 2026-12-14: a dish archived while its form is open closes that form (#806, on main once its PR merges). A late modifier-group answer likewise touches only its own form (#813, on main once its PR merges).
+- 2026-12-14: a dish's price per location (the form's "Precio para") is on main once TM-820's PR merges (#820).
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
@@ -64,6 +65,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: after a refused "Duplicar" the picker appeared, a manager picked a location and pressed "Guardar cambios", and got "No cambiaste nada." and no copy; and admins, not only owners, can make a category.
 - Copy (proposed): after a refused copy, "Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál va la copia y presiona “Duplicar” otra vez."; "Guardar cambios" with nothing changed then says "Para hacer la copia, elige la sucursal y presiona “Duplicar” otra vez."; the category refusal ends "Pídele a un dueño o administrador que la cree."
 - Links: #772, `apps/app/src/modules/admin/ItemForm.tsx`.
+
+### 2026-12-14 · Menu editor: a dish's price per location (TM-820, proposed)
+
+- Status: proposed
+- Recorded by: TM-820 (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: the contract already prices a dish per location (`MenuItemUpdate.location_id`, `GET /v1/menu/items/{id}?location_id=`), but the form wrote one price for all of them. No contract change.
+- What it means: with more than one location, an existing dish's form shows "Precio para", defaulting to "Todas las sucursales" (the price is written with no location, as before). Picking a location reads the dish as that place sells it, replaces the price shown with that place's, renames the field "Precio con IVA en <sucursal>" and saves the price with `location_id`. A place with no price of its own shows the price it sells at today (the all-locations one); saving a different number gives it its own. Switching place discards an unsaved price typed for the previous one. If the read fails the form returns to "Todas las sucursales". A new dish's price stays for every location (set per place afterwards). With one location nothing changes. Name, category and groups are the dish's, never per location.
+- Copy (proposed): "Precio para", "Todas las sucursales", "El precio nuevo vale en todas las sucursales.", "Solo cambia el precio en <sucursal>. Las demás sucursales no cambian.", "Precio con IVA en <sucursal>", "“<platillo>” se guardó: $45.00 en Polanco."
+- Links: #820, #158, `apps/app/src/modules/admin/ItemForm.tsx`, `apps/app/e2e/menu-location-price.spec.ts` (the mock has one location and one price per dish, so the test answers the per-location calls itself).
 
 ### 2026-12-14 · Menu editor: a manager limited to several locations picks the dish's location (TM-765, proposed)
 
