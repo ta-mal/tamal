@@ -112,6 +112,60 @@ test.describe('dish costing (#191)', () => {
     await expect(rowOf(page, 'Gringa de pastor').getByRole('button')).toBeFocused();
   });
 
+  test('a dish already at its target is not told to raise its price', async ({ page }) => {
+    // A real API may send a suggested price for any dish: only one above target is offered it.
+    await page.route(
+      (url) => /^\/v1\/costing\/dishes\/[^/]+$/.test(url.pathname),
+      async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as Record<string, unknown>;
+        await route.fulfill({
+          response: answer,
+          json: { ...body, over_target: false, suggested_price: 9900 },
+        });
+      },
+    );
+    await openCosting(page);
+    await rowOf(page, 'Gringa de pastor').getByRole('button').click();
+    await expect(page.getByText('Con el precio actual ya cumple el objetivo.')).toBeVisible();
+    await expect(page.getByText(/véndelo en/)).toHaveCount(0);
+  });
+
+  test("another place's costs are never shown under the place just picked", async ({ page }) => {
+    // Two places: the mock's, and a copy of it. The copy's costs are held back.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let secondId = '';
+    await page.route(
+      (url) => url.pathname === '/v1/locations',
+      async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { items: Record<string, unknown>[] };
+        const first = body.items[0] ?? {};
+        secondId = '00000000-0000-4000-8000-0000000000b2';
+        body.items.push({ ...first, id: secondId, name: 'Sucursal Norte' });
+        await route.fulfill({ response: answer, json: body });
+      },
+    );
+    await page.route(
+      (url) => url.pathname === '/v1/costing/dishes',
+      async (route) => {
+        if (new URL(route.request().url()).searchParams.get('location_id') === secondId) {
+          await held;
+        }
+        await route.fallback();
+      },
+    );
+    await openCosting(page);
+    await page.getByLabel('Sucursal').selectOption({ label: 'Sucursal Norte' });
+    await expect(page.getByText('Calculando los costos…')).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+    release();
+    await expect(rows(page).first()).toBeVisible();
+  });
+
   test('a failed read says so and can be retried', async ({ page }) => {
     let fail = true;
     await page.route(
