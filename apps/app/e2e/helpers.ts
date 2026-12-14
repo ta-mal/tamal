@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 
 /** The mock's fixed pairing tokens (apps/mock-api/README.md). Never valid on a real server. */
@@ -41,6 +42,58 @@ export async function keepSalesOnTablet(page: Page): Promise<void> {
       );
     };
   });
+}
+
+/**
+ * A Salón table that exists only for this test's tablet, and its label (#775). The mock never
+ * resets and its floor is fixed, so a spec that sold on "Salón 5" shared that table with every
+ * other test that did: one order that ever reached the mock took it for all of them. Here the
+ * tablet's download (`/v1/pos/snapshot`) gets one more table with a new id and a label no other
+ * test has, so nothing another test leaves in the mock can occupy it, and what this test sells
+ * can occupy no one else's. The page's own `fetch` adds it, like `keepSalesOnTablet`, so a
+ * closing context cannot skip it (#759). Call it before the page loads the app, once per test.
+ * A fresh tablet is already its own: pairing with the demo code makes a new device each time.
+ */
+export async function giveOwnTable(page: Page): Promise<string> {
+  const label = `M${Math.random().toString(36).slice(2, 7)}`;
+  // The id is made here, once: a second snapshot (after a `reset_required` or a `snapshot_due`)
+  // must give the same table, or the test's open order would end up on a table the tablet lost.
+  const id = randomUUID();
+  await page.addInitScript(
+    (own) => {
+      const send = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const response = await send(input, init);
+        const url = input instanceof Request ? input.url : String(input);
+        if (!new URL(url, window.location.href).pathname.endsWith('/v1/pos/snapshot')) {
+          return response;
+        }
+        if (!response.ok) return response;
+        const body = (await response.clone().json()) as {
+          areas: { id: string }[];
+          tables: Record<string, unknown>[];
+        };
+        const [area] = body.areas;
+        if (area === undefined) return response;
+        body.tables.push({
+          id: own.id,
+          area_id: area.id,
+          label: own.label,
+          seats: 4,
+          sort_order: 1000,
+          is_active: true,
+          version: 1,
+        });
+        return new Response(JSON.stringify(body), {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
+      };
+    },
+    { id, label },
+  );
+  return label;
 }
 
 /** Opens the pairing link the way a tablet's camera app would, and pairs. Gives the device id. */
