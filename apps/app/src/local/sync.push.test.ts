@@ -394,4 +394,47 @@ describe('the push (contract 5.3, rules 9 and 10)', () => {
     await within(engine.syncNow());
     expect(engine.getState().outbox).toMatchObject({ waiting: 1, misplaced: 1 });
   });
+
+  it('what an earlier pairing said was misplaced is forgotten when a new one starts', async () => {
+    const { db, server, engine, stop, unpaired } = await setup();
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    const normal = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) =>
+      normal(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.map((each, index) =>
+          index === 0
+            ? { ...each, outcome: 'rejected' as const, code: 'wrong_device' as const }
+            : each,
+        ),
+      }));
+    await within(engine.syncNow());
+    expect(engine.getState().outbox.misplaced).toBe(1);
+    stop();
+    engine.start({ api: server.api, locationId: LOCATION_ID, onUnpaired: (r) => unpaired.push(r) });
+    expect(engine.getState().outbox.misplaced).toBe(0);
+    await engine.forget();
+    expect(engine.getState().outbox.misplaced).toBe(0);
+  });
+
+  it('an order the server never answers waits its own pause while others go through', async () => {
+    const { db, server, engine, advance } = await setup();
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    const normal = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) =>
+      normal(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.filter((each) => each.id !== order(1).id),
+      }));
+    const pushes = () => server.asked.filter((line) => line.startsWith('push')).length;
+    await within(engine.syncNow());
+    expect(pushes()).toBe(1);
+    await within(engine.syncNow());
+    expect(pushes()).toBe(1);
+    advance(3_000);
+    await within(engine.syncNow());
+    expect(pushes()).toBe(2);
+  });
 });

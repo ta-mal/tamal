@@ -21,6 +21,16 @@ export interface PushApi {
 export interface PushCycle {
   /** Orders the server refused for this device or location: they stay waiting. */
   misplaced: number;
+  /** Orders this cycle could not settle (misplaced, unanswered, too large alone), still waiting. */
+  stuck: string[];
+}
+
+/** What the engine hands a cycle and reads back even when the cycle throws. */
+export interface PushOptions {
+  /** Orders still in their own pause: left out of this cycle. */
+  paused?: ReadonlySet<string>;
+  /** Filled as the cycle goes, so an error that ends it does not lose the count. */
+  tally?: { misplaced: number };
 }
 
 /** Batches in one cycle; what is left goes in the next, after a pull. */
@@ -69,10 +79,12 @@ export async function pushOutbox(
   locationId: string,
   now: () => number,
   stopped: () => boolean = () => false,
+  options: PushOptions = {},
 ): Promise<PushCycle> {
   let limit = MAX_ORDERS_IN_A_PUSH;
   let conflicts = 0;
-  const skip = new Set<string>();
+  const skip = new Set<string>(options.paused);
+  const stuck = new Set<string>();
   let progress = 0;
   let misplaced = 0;
   let unanswered = 0;
@@ -91,7 +103,10 @@ export async function pushOutbox(
         continue;
       }
       if (tooLarge) {
-        for (const each of batch.sent) skip.add(each.id);
+        for (const each of batch.sent) {
+          skip.add(each.id);
+          stuck.add(each.id);
+        }
         tooLargeAlone = error;
         if (!batch.more) break;
         continue;
@@ -107,11 +122,16 @@ export async function pushOutbox(
     progress += report.confirmed + report.refused;
     misplaced += report.misplaced;
     unanswered += report.unanswered;
-    for (const id of report.stuck) skip.add(id);
+    if (options.tally) options.tally.misplaced = misplaced;
+    for (const id of report.stuck) {
+      skip.add(id);
+      stuck.add(id);
+    }
+    // The server refuses by device or location, never by order: the next push would be too.
+    if (report.misplaced > 0 && report.misplaced === batch.sent.length) break;
     if (!batch.more) break;
   }
-  // TODO: #710 stop early when one push misplaced everything; pause orders that stay unanswered.
-  if (stopped() || progress > 0 || skip.size === 0) return { misplaced };
+  if (stopped() || progress > 0 || stuck.size === 0) return { misplaced, stuck: [...stuck] };
   if (tooLargeAlone !== null) throw tooLargeAlone as Error;
   throw new StalledPushError(misplaced, unanswered);
 }
