@@ -26,6 +26,17 @@ async function openMenu(page: Page): Promise<void> {
   await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
 }
 
+/** Opens a dish by searching for it: the list reloads after a save and the shared mock holds
+ * other tests' dishes, so a row in the full list can move under the click. With one row left the
+ * click has one place to land. */
+async function openDish(page: Page, name: string): Promise<void> {
+  await page.getByLabel('Buscar platillo').fill(name);
+  const rows = page.getByRole('list', { name: 'Platillos del menú' }).getByRole('button');
+  await expect(rows).toHaveCount(1);
+  await rows.click();
+  await expect(page.getByRole('button', { name: 'Guardar' })).toBeVisible();
+}
+
 /** Two locations, and a dish whose price at a location is whatever was last written for it. */
 async function twoLocations(page: Page) {
   const prices = new Map<string, number>();
@@ -48,12 +59,16 @@ async function twoLocations(page: Page) {
     const request = route.request();
     const where = new URL(request.url()).searchParams.get('location_id');
     if (request.method() === 'GET' && where !== null) {
-      const answer = await route.fetch();
-      const item = (await answer.json()) as { id: string; price: number };
-      await route.fulfill({
-        response: answer,
-        json: { ...item, price: prices.get(`${item.id}/${where}`) ?? item.price },
-      });
+      try {
+        const answer = await route.fetch();
+        const item = (await answer.json()) as { id: string; price: number };
+        await route.fulfill({
+          response: answer,
+          json: { ...item, price: prices.get(`${item.id}/${where}`) ?? item.price },
+        });
+      } catch {
+        // The test ended (the page closed) while this read was in flight; nothing to answer.
+      }
       return;
     }
     if (request.method() !== 'PATCH') return route.fallback();
@@ -84,7 +99,7 @@ test('a dish gets its own price at one location, and the form says which', async
   await page.getByRole('button', { name: 'Crear platillo' }).click();
   await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
 
-  const open = () => page.getByRole('button', { name: new RegExp(name) }).click();
+  const open = () => openDish(page, name);
   const price = page.getByLabel(/^Precio con IVA/);
   await open();
   const picker = page.getByLabel('Precio para');
@@ -133,7 +148,7 @@ test('a price that cannot be read for a location falls back to every location', 
   await page.getByLabel('Precio con IVA').fill('30');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
   await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
-  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await openDish(page, name);
   await page.route(/\/v1\/menu\/items\/[0-9a-f-]{36}\?location_id=/, (route) =>
     route.fulfill({
       status: 500,
@@ -157,7 +172,7 @@ test('a sold-out conflict keeps the price of the picked location', async ({ page
   await page.getByLabel('Precio con IVA').fill('28');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
   await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
-  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await openDish(page, name);
   await page.getByLabel('Precio para').selectOption({ label: 'Polanco' });
   await expect(page.getByLabel('Precio con IVA en Polanco')).toHaveValue(/^28(\.00)?$/);
   // Someone raised the dish's price for every location (30) while Polanco still sells at 28,
@@ -203,7 +218,7 @@ test('typing the price shown for every location again still writes it to all', a
   await page.getByLabel('Precio con IVA').fill('35');
   await page.getByRole('button', { name: 'Crear platillo' }).click();
   await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
-  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await openDish(page, name);
   // Saved as it is, nothing is written; typed again, it goes to every location.
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByRole('alert')).toBeVisible();
