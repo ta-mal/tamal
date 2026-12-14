@@ -7,7 +7,7 @@ import {
 } from '@tamal/api-client';
 import type { LocalDb } from '../db/types';
 import { forgetCashBatch, nextCashBatch, settleCash } from './cashOutbox';
-import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle } from './outbox';
+import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle, unpinOrders } from './outbox';
 
 /**
  * One push cycle: sends what waits in the outbox, batch after batch (contract 5.3, rule 9). The
@@ -193,6 +193,10 @@ async function pushOrders(
           skip.add(each.id);
           stuck.add(each.id);
         }
+        await unpinOrders(
+          db,
+          batch.sent.map((each) => each.id),
+        );
         tooLargeAlone = error;
         if (options.tally) options.tally.stuck = [...stuck];
         if (!batch.more) break;

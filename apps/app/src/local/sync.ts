@@ -9,7 +9,7 @@ import type { LocalDb } from '../db/types';
 import { unpairedBy } from '../device/sync';
 import type { UnpairedReason } from '../device/tablet';
 import { applyPull, applySnapshot, clearLocal, readCursor, readHeld } from './apply';
-import { type OutboxCounts, readOutbox } from './outbox';
+import { type OutboxCounts, pushOnItsWay, readOutbox } from './outbox';
 import { type PushApi, pushOutbox, StalledPushError } from './push';
 
 /**
@@ -376,6 +376,17 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         set({ hasSnapshot: true });
         return snapshot.cursor;
       };
+      if (hasSnapshot && cursor === null) {
+        // A confirmed push asked for a snapshot (`snapshot_due`). While a push is still on its
+        // way (its answers keep getting lost), the snapshot would mark that batch's orders
+        // `skipped_in_flight` each cycle: it waits for a cycle with none (#735).
+        if (await pushOnItsWay(db, run.locationId)) {
+          set({ phase: 'idle', problem: null });
+          return;
+        }
+        // It counts as this cycle's snapshot: a reset right after it is not answered with another.
+        snapshots += 1;
+      }
       cursor ??= await takeSnapshot();
       while (cursor !== null) {
         set({ phase: 'pulling' });

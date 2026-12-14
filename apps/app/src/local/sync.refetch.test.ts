@@ -123,3 +123,54 @@ describe('a payment made elsewhere while this tablet waited shows here (#720)', 
     expect(engine.getState().hasSnapshot).toBe(true);
   });
 });
+
+describe('a snapshot asked for by a confirmed push is not taken again and again (#735)', () => {
+  const askForSnapshot = (db: LocalDb) =>
+    db.batch([
+      { sql: `INSERT OR REPLACE INTO local_state (key, value) VALUES ('snapshot_due', '1')` },
+    ]);
+
+  it('waits for a cycle with no push on its way: a lost answer does not cost a snapshot each cycle', async () => {
+    const server = fakeServer(snapshotOf({ open_orders: [theirs], cursor: '11' }));
+    const { db, engine, later } = await setup(server, true);
+    await sell(db, mine);
+    await askForSnapshot(db);
+    // The first push fails: its batch stays on its way. No snapshot beside it.
+    await engine.syncNow();
+    expect(server.asked).toEqual(['push']);
+    later();
+    // The push is answered: nothing is on its way any more, and the snapshot comes.
+    await engine.syncNow();
+    expect(server.asked.slice(1)).toEqual(['push', 'snapshot', 'pull 11']);
+  });
+
+  it('counts as the cycle’s snapshot: a reset right after it is not answered with a second one', async () => {
+    const asked: string[] = [];
+    const api: SyncApi = {
+      snapshot() {
+        asked.push('snapshot');
+        return Promise.resolve(snapshotOf({ open_orders: [], cursor: '11' }));
+      },
+      pull() {
+        asked.push('pull');
+        return Promise.resolve({ ...pullOf('99'), reset_required: true });
+      },
+      push: () => Promise.reject(new Error('nothing to push')),
+      pushCash: () => Promise.reject(new Error('no cash in this test')),
+    };
+    const db = openTestDb();
+    await migrate(db);
+    await applySnapshot(db, snapshotOf({ open_orders: [], cursor: '10' }));
+    await askForSnapshot(db);
+    const engine = createSyncEngine({
+      db: () => Promise.resolve(db),
+      connectivity,
+      pollMs: 1_000_000,
+      now: () => T,
+    });
+    engine.start({ api, locationId: LOCATION_ID, onUnpaired: () => undefined });
+    await engine.syncNow();
+    expect(asked).toEqual(['snapshot', 'pull']);
+    expect(engine.getState().problem).not.toBeNull();
+  });
+});

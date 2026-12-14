@@ -168,6 +168,19 @@ describe('a copy the pull passed over comes back once the push is confirmed (#72
     }
   });
 
+  it('a refusal of one revision leaves the mark of the next one, written while the push was out (#735)', async () => {
+    const db = await fresh();
+    await write(db, mine);
+    await applyPull(db, pullOf('11', { orders: [theirs] }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await write(db, { ...mine, note: 'mía, otra vez' });
+    await settle(db, batch, [result(mine, 'rejected', { code: 'invalid' })]);
+    // Revision 2 still waits with its `'pull'` mark: its confirmed push goes back to the page.
+    await push(db, (doc) => result(doc, 'unchanged'));
+    expect(await readCursor(db)).toBe('10');
+  });
+
   it('nor does one refused before the skip, or one the server leaves unanswered', async () => {
     for (const answer of ['refused', 'unanswered'] as const) {
       const db = await fresh();

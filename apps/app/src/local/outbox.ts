@@ -294,6 +294,29 @@ export async function settle(
   return report;
 }
 
+/**
+ * Orders too large to push even alone: they wait until edited, so they stop holding the page to
+ * go back to (#735), as a refused one does.
+ */
+export async function unpinOrders(db: LocalDb, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await db.batch([...ids.map((id) => unpin(WAITING_ORDERS, id)), dropRefetchFrom()]);
+}
+
+/**
+ * A push of this location's orders is on its way: sent, not answered. (A batch of another
+ * location, kept for when the tablet is paired there again, does not count.)
+ */
+export async function pushOnItsWay(db: LocalDb, locationId: string): Promise<boolean> {
+  const rows = await db.query(
+    `SELECT 1 FROM push_batch, json_each(push_batch.sent) AS sent
+       JOIN pos_order o ON o.id = json_extract(sent.value, '$.id')
+      WHERE json_extract(o.doc, '$.location_id') = ? LIMIT 1`,
+    [locationId],
+  );
+  return rows.length > 0;
+}
+
 /** Forgets the batch on its way, never its orders: the next one gets a new key. */
 export async function forgetBatch(db: LocalDb): Promise<void> {
   await db.batch([{ sql: `DELETE FROM push_batch` }]);
