@@ -88,6 +88,25 @@ def test_a_fraction_is_held_until_the_item_is_marked_sold_by_weight() -> None:
         client.patch(f"/v1/menu/items/{ITEM.id}", json={"sold_by_weight": False})
 
 
+def test_a_dish_floor_holds_an_open_price_line_under_it_and_is_stored() -> None:
+    """#750 (proposed): the same PATCH sets the floor; a line under it is held, never refused."""
+    url = f"/v1/menu/items/{ITEM.id}"
+    assert client.patch(url, json={"open_price": True}).status_code == 200
+    try:
+        assert _flags(_weighed(price_delta=-ITEM.price + 5000, qty="1")) == []
+        set_ = client.patch(url, json={"min_price": 15000})
+        assert set_.status_code == 200 and set_.json()["min_price"] == 15000
+        assert _flags(_weighed(price_delta=-ITEM.price + 14999, qty="1")) == [
+            p.SyncFlag.price_changed
+        ]
+        assert _flags(_weighed(price_delta=-ITEM.price + 15000, qty="1")) == []
+        assert client.patch(url, json={"min_price": 0}).status_code == 422
+        assert client.patch(url, json={"min_price": None}).json()["min_price"] is None
+        assert _flags(_weighed(price_delta=-ITEM.price + 5000, qty="1")) == []
+    finally:
+        client.patch(url, json={"open_price": False, "min_price": None})
+
+
 def test_a_minimum_weight_holds_a_plate_rung_as_one_gram() -> None:
     """#477 (proposed): the owner sets the least a plate weighs through the same `PATCH`."""
     url = f"/v1/menu/items/{ITEM.id}"

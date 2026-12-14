@@ -1,0 +1,76 @@
+import { expect, type Page, test } from '@playwright/test';
+import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+
+/**
+ * The price floor of an open-price dish (#750, proposed), against the mock: the tablet refuses a
+ * price under it and says what the least is. The dish has a name no other run uses.
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+async function makeFish(page: Page, floor: number | null): Promise<string> {
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (first === undefined) throw new Error('The demo menu has no categories.');
+  const name = unique('Robalo');
+  const made = await page.request.post('/v1/menu/items', {
+    headers: OWNER,
+    data: { name, category_id: first.id, price: 9000, modifier_group_ids: [] },
+  });
+  expect(made.ok()).toBe(true);
+  const { id } = (await made.json()) as { id: string };
+  const marked = await page.request.patch(`/v1/menu/items/${id}`, {
+    headers: OWNER,
+    data: { open_price: true, ...(floor === null ? {} : { min_price: floor }) },
+  });
+  expect(marked.ok()).toBe(true);
+  return name;
+}
+
+async function startCounterOrder(page: Page, floor: number | null): Promise<string> {
+  const fish = await makeFish(page, floor);
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Ana', '3333');
+  await page
+    .getByRole('group', { name: 'Pedido sin mesa' })
+    .getByRole('button', { name: 'Venta rápida' })
+    .click();
+  const menu = page.getByRole('region', { name: 'Menú', exact: true });
+  await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(fish);
+  await menu.getByRole('button', { name: new RegExp(fish) }).click();
+  return fish;
+}
+
+const sheet = (page: Page) => page.getByRole('dialog');
+
+test.describe('the price floor of an open-price dish (#750)', () => {
+  test('the tablet refuses a price under the floor and takes the floor itself', async ({
+    page,
+  }) => {
+    await startCounterOrder(page, 15000);
+    const price = sheet(page).getByLabel('Precio', { exact: true });
+    await price.fill('149.99');
+    await sheet(page)
+      .getByRole('button', { name: /^Agregar/ })
+      .click();
+    await expect(sheet(page)).toContainText('El precio mínimo de este platillo es $150.00.');
+    await expect(page.getByTestId('order-total')).not.toHaveText('$149.99');
+
+    await price.fill('150');
+    await sheet(page)
+      .getByRole('button', { name: /^Agregar/ })
+      .click();
+    await expect(page.getByTestId('order-total')).toHaveText('$150.00');
+  });
+
+  test('a dish with no floor takes any price above zero', async ({ page }) => {
+    await startCounterOrder(page, null);
+    await sheet(page).getByLabel('Precio', { exact: true }).fill('1');
+    await sheet(page)
+      .getByRole('button', { name: /^Agregar/ })
+      .click();
+    await expect(page.getByTestId('order-total')).toHaveText('$1.00');
+  });
+});

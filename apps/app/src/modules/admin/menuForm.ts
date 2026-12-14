@@ -54,6 +54,8 @@ export interface ItemForm {
   taxRate?: string;
   /** A station's id; "" = no station. Left out: not touched. */
   stationId?: string;
+  /** An open-price dish's own floor in pesos, as typed (#750); "" = none. Left out: not touched. */
+  minPrice?: string;
 }
 
 /** A rate without trailing zeros, as a string: "0.1600" is "0.16", "0.0000" is "0". */
@@ -94,6 +96,7 @@ export interface ItemErrors {
   name?: true;
   category?: true;
   price?: true;
+  minPrice?: true;
 }
 
 export function validateItem(form: ItemForm): ItemErrors {
@@ -102,6 +105,10 @@ export function validateItem(form: ItemForm): ItemErrors {
   if (name === '' || name.length > MAX_NAME) errors.name = true;
   if (form.categoryId === '') errors.category = true;
   if (pesosToCents(form.price) === null) errors.price = true;
+  if (form.minPrice !== undefined && form.minPrice.trim() !== '') {
+    const floor = pesosToCents(form.minPrice);
+    if (floor === null || floor < 1) errors.minPrice = true;
+  }
   return errors;
 }
 
@@ -136,6 +143,7 @@ export function formOf(item: MenuItem): ItemForm {
     groupIds: item.modifier_group_ids ?? [],
     taxRate: normRate(item.tax_rate),
     stationId: item.station_id ?? '',
+    minPrice: item.min_price != null ? centsToPesos(item.min_price) : '',
   };
 }
 
@@ -166,6 +174,9 @@ export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): It
     ...(typed.stationId === undefined
       ? {}
       : { stationId: typed.stationId === was.stationId ? now.stationId : typed.stationId }),
+    ...(typed.minPrice === undefined
+      ? {}
+      : { minPrice: typed.minPrice === was.minPrice ? now.minPrice : typed.minPrice }),
   };
 }
 
@@ -193,6 +204,12 @@ export function updateBody(
   }
   if (form.stationId !== undefined && form.stationId !== (item.station_id ?? '')) {
     body.station_id = form.stationId === '' ? null : form.stationId;
+  }
+  if (form.minPrice !== undefined) {
+    const floor = form.minPrice.trim() === '' ? null : pesosToCents(form.minPrice);
+    if (floor !== (item.min_price ?? null) && (floor !== null || form.minPrice.trim() === '')) {
+      body.min_price = floor;
+    }
   }
   if (Object.keys(body).length === 0) return null;
   // Tax and station are per location: the form shows one location's, so it writes that one's.
@@ -258,5 +275,6 @@ export function duplicateBody(
     open_price: item.open_price ?? false,
     sold_by_weight: item.sold_by_weight ?? false,
     ...(item.min_weight_kg != null ? { min_weight_kg: item.min_weight_kg } : {}),
+    ...(item.min_price != null ? { min_price: item.min_price } : {}),
   };
 }

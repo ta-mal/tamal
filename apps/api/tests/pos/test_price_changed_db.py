@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
-from push_rig import Rig, min_weight, open_price, sold_by_weight
+from push_rig import Rig, min_price, min_weight, open_price, sold_by_weight
 from review_rig import DAY, LUPITA, OWNER, Review, error, review
 from sales_rig import edited, found, gap, on, paid_order, ticket
 
@@ -111,6 +111,26 @@ def test_an_open_price_fish_goes_through_at_todays_price(
     assert PRICE not in menu.push(menu.devices[-1], orders=[order]).results[0].flags
     assert gap(menu, order.id) is None
     assert found(menu, order.id)["total"] == 38000
+
+
+def test_an_open_price_line_under_the_dishs_floor_is_held_and_stored(
+    review: Review, menu: Rig, db_url: str
+) -> None:
+    """#750 (proposed): the fish has a floor of 150 pesos. A line at 140 is stored and held; one
+    at 150 goes through. Clearing the floor puts the 1 peso one back."""
+    open_price(db_url, menu.item, True)
+    min_price(db_url, menu.item, 15000)
+    try:
+        low = _rung(menu, 14000, by=menu.person("waiter"))
+        assert PRICE in menu.push(menu.devices[-1], orders=[low]).results[0].flags
+        assert gap(menu, low.id) == "held: price_changed"
+        fair = _rung(menu, 15000, by=menu.person("waiter"))
+        assert PRICE not in menu.push(menu.devices[-1], orders=[fair]).results[0].flags
+        assert found(menu, fair.id)["total"] == 15000
+    finally:
+        min_price(db_url, menu.item, None)
+    again = _rung(menu, 14000, by=menu.person("waiter"))
+    assert PRICE not in menu.push(menu.devices[-1], orders=[again]).results[0].flags
 
 
 @pytest.fixture

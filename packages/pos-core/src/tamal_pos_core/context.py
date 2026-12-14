@@ -51,6 +51,11 @@ class MenuPrices:
     """Items marked "sold by weight" (#462): priced per kilo, so a line of one may have any
     quantity; its price per kilo is still checked."""
 
+    min_price: Mapping[UUID, int] = field(default_factory=dict)
+    """#750 (proposed): an open-price item's own floor, in centavos (per kilo when sold by
+    weight): a line of it under this is held, on top of the 1 peso floor
+    (`prices.OPEN_PRICE_FLOOR`). An item not here has none set."""
+
     min_weight: Mapping[UUID, Decimal] = field(default_factory=dict)
     """#477 (proposed): the least, in kilos, a line of an item sold by weight may weigh. An item
     not here has none set: the 1 g floor (`prices.MIN_WEIGHT_KG`) is all."""

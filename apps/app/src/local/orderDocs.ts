@@ -398,14 +398,18 @@ export function weightQty(item: MenuItem, weightKg: string | undefined): Decimal
 }
 
 /**
- * The open price a waiter typed, in whole centavos above zero.
- * TODO: #746 a floor per dish, or a manager's PIN under it: today any seller may ring $0.01.
+ * The open price a waiter typed, in whole centavos above zero and not under the dish's own floor
+ * (`min_price`, #750, proposed). The server holds a lower one too and never refuses the sale.
+ * TODO: #750 a manager's PIN under the floor, and under the 1 peso floor that only the server holds.
  */
 function openPriceOf(input: LineInput): Centavos {
   const { item, unitPrice } = input;
   if (unitPrice === undefined) throw new PosError('price_required', `"${item.name}" needs a price`);
   if (!Number.isSafeInteger(unitPrice) || unitPrice < 1) {
     throw new PosError('price_invalid', 'a price is whole centavos above zero');
+  }
+  if (item.min_price != null && unitPrice < item.min_price) {
+    throw new PosError('price_too_low', `"${item.name}" is sold from ${item.min_price} centavos`);
   }
   return unitPrice as Centavos;
 }

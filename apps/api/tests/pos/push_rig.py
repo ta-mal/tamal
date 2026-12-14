@@ -72,6 +72,13 @@ def min_weight(db_url: str, item: UUID, value: Decimal | None) -> None:
         admin.execute("update public.menu_item set min_weight_kg = %s where id = %s", (value, item))
 
 
+def min_price(db_url: str, item: UUID, value: int | None) -> None:
+    """Set the item's own price floor in centavos (#750), or clear it, as `open_price` does."""
+    with psycopg.connect(db_url) as admin:
+        admin.execute("set session_replication_role = replica")
+        admin.execute("update public.menu_item set min_price = %s where id = %s", (value, item))
+
+
 def proof_keys(device: PushDevice, sealed: Mapping[UUID, bytes]) -> dict[UUID, bytes]:
     """The test stand-in for the server secret: open the sealed keys, derive the device's key."""
     key = verifier_key(device.verifier_key_salt)

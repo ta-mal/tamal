@@ -418,6 +418,9 @@ export const S = {
       weight: 'Peso en kilos',
       weightPlaceholder: 'Ej. 0.350',
       perKilo: (amount: string) => `${amount} por kilo`,
+      // DECISION (proposed, 2026-12-14, #750): what the sheet says under an open price below the
+      // dish's floor.
+      priceTooLowAt: (minimum: string) => `El precio mínimo de este platillo es ${minimum}.`,
       price: 'Precio',
       priceKilo: 'Precio por kilo',
       pricePlaceholder: 'Ej. 125.50',
@@ -642,6 +645,8 @@ export const S = {
       weight_too_small: 'Ese peso es menor al mínimo de este platillo.',
       price_required: 'Escribe el precio.',
       price_invalid: 'Revisa el precio: en pesos y centavos, mayor que cero.',
+      // DECISION (proposed, 2026-12-14, #750): the tablet refuses an open price under the dish's floor.
+      price_too_low: 'Ese precio es menor al mínimo de este platillo.',
       modifiers_required: 'Falta elegir una opción obligatoria.',
       modifiers_too_many: 'Elegiste más opciones de las permitidas.',
       modifier_unavailable: 'Una de las opciones ya no está disponible.',
@@ -777,6 +782,11 @@ export const S = {
     price: 'Precio con IVA',
     priceHint: 'En pesos, por ejemplo 85 u 85.50.',
     priceError: 'Escribe un precio en pesos, con hasta dos decimales.',
+    // DECISION (proposed, 2026-12-14, #750): the floor of an open-price dish, shown only for one.
+    minPrice: 'Precio mínimo',
+    minPriceHint:
+      'La tablet no deja vender este platillo por menos. Déjalo vacío para no poner mínimo.',
+    minPriceError: 'Escribe un precio mínimo en pesos, mayor que cero, o déjalo vacío.',
     // DECISION (proposed, 2026-12-14, #158): the dish form's tax and station fields.
     tax: 'IVA',
     taxDefault: 'Como el restaurante',

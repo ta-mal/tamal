@@ -11,15 +11,16 @@ from uuid import UUID
 
 from pydantic import Field
 
-from tamal_contracts.common import Cents, Model, Name, NonNegativeCents, Qty, Rate
+from tamal_contracts.common import Cents, Model, Name, NonNegativeCents, PositiveCents, Qty, Rate
 
 _OPEN_PRICE = (
     "Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily "
     "special). Its price and quantity are not compared with the menu's (since #746, proposed), "
-    "but a POS line of it under 1 peso (per kilo when sold by weight), or charging less than "
-    "1 peso in all, or with another tax rate or option than the catalog's, raises "
-    "`price_changed` and holds the sale for review; so does a line of any other item at "
-    "another price than the menu's that day. Set by who may change the menu (`catalog.write`), "
+    "but a POS line of it under 1 peso (per kilo when sold by weight) or under its own floor "
+    "`min_price` (since v0.37.0, #750), or charging less than 1 peso in all, or with another "
+    "tax rate or option than the catalog's, raises `price_changed` and holds the sale for "
+    "review; so does a line of any other item at another price than the menu's "
+    "that day. Set by who may change the menu (`catalog.write`), "
     "on the real API too since v0.18 (#462)."
 )
 _SOLD_BY_WEIGHT = (
@@ -36,6 +37,15 @@ _MIN_WEIGHT = (
     "holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor "
     "stays. It counts only while `sold_by_weight` is true. Set by who may change the menu "
     "(`catalog.write`)."
+)
+_MIN_PRICE = (
+    "Since v0.37.0 (#750, proposed): the dish's own price floor, in centavos (per kilo when sold "
+    "by weight), for an `open_price` item: the tablet refuses a lower typed price, and a POS "
+    "line whose `price`, or whose price after its money-off options, is under it, or a part of a "
+    "plate of an item not sold by weight, raises `price_changed` and holds the sale for review "
+    "(the sale is stored either way). It adds to the 1 peso floor, never lowers it. "
+    "Null: none set. It counts only while `open_price` is true. "
+    "Set by who may change the menu (`catalog.write`)."
 )
 
 
@@ -95,6 +105,7 @@ class MenuItem(Model):
     open_price: bool = Field(default=False, description=_OPEN_PRICE)
     sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
     min_weight_kg: Qty | None = _min_kg()
+    min_price: PositiveCents | None = Field(default=None, description=_MIN_PRICE)
     version: int
 
 
@@ -113,6 +124,7 @@ class MenuItemCreate(Model):
     open_price: bool = Field(default=False, description=_OPEN_PRICE)
     sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
     min_weight_kg: Qty | None = _min_kg()
+    min_price: PositiveCents | None = Field(default=None, description=_MIN_PRICE)
 
 
 class MenuItemUpdate(Model):
@@ -136,6 +148,7 @@ class MenuItemUpdate(Model):
     open_price: bool | None = Field(default=None, description=_OPEN_PRICE)
     sold_by_weight: bool | None = Field(default=None, description=_SOLD_BY_WEIGHT)
     min_weight_kg: Qty | None = _min_kg()
+    min_price: PositiveCents | None = Field(default=None, description=_MIN_PRICE)
     version: int | None = None
 
 

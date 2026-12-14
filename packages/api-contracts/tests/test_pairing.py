@@ -251,6 +251,11 @@ def test_the_contract_is_v0_24_0() -> None:
     assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 24, 0)
 
 
+def test_the_contract_is_v0_37_0() -> None:
+    """v0.37.0 (#750, proposed): `MenuItem.min_price`, an open-price dish's own price floor."""
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 37, 0)
+
+
 def test_the_contract_is_v0_24_1() -> None:
     """v0.24.1 (#476), no new field: moved sales read an order's end columns as the server last
     stored them by the count."""

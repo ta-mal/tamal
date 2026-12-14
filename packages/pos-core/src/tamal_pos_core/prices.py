@@ -28,7 +28,8 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
   order's date's when not lower (#473, proposed, `_rate_ok`).
 A line of an item marked "open price" (market fish, the daily special) is held only for the
 checks above that are not its price or quantity (#746, proposed: its options and tax rate), or
-when its `price` is under `OPEN_PRICE_FLOOR`. A line of an item
+when its `price` is under `OPEN_PRICE_FLOOR` or under the item's own floor, `MenuItem.min_price`
+(#750, proposed). A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
 """
@@ -45,8 +46,9 @@ from tamal_pos_core.context import MenuPrices, PushContext
 OPEN_PRICE_FLOOR = 100
 """#746 (proposed, the recommended default): the least an open-price line's `price` may be, in
 centavos (1 peso; for an item sold by weight, per kilo). Under it the line is held, so a
-waiter cannot ring the fish at 1 centavo. A floor per dish is a follow-up."""
-# TODO: #750 a floor per dish (a menu item field) and a manager PIN under it on the tablet.
+waiter cannot ring the fish at 1 centavo. Since #750 (proposed) a dish may have a higher floor of
+its own (`MenuPrices.min_price`)."""
+# TODO: #750 a manager PIN under the floor on the tablet.
 
 MIN_WEIGHT_KG = Decimal("0.001")
 """#470 (proposed, the recommended default): the least a line of an item sold by weight may weigh,
@@ -117,6 +119,18 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
         )
         if line.price < OPEN_PRICE_FLOOR or charged < OPEN_PRICE_FLOOR:
             return True
+        # #750 (proposed): the dish's own floor, when an owner set one, on the net unit price
+        # (a money-off option must not get under it); and a part of a plate of a dish not sold
+        # by weight is held, as it would charge less than the floor.
+        floor = prices.min_price.get(item)
+        if floor is not None:
+            net = line.price + sum(m.price_delta * m.qty for m in line.modifiers)
+            if (
+                line.price < floor
+                or net < floor
+                or (item not in prices.by_weight and line.qty != line.qty.to_integral_value())
+            ):
+                return True
     elif any(line.price != prices.price_on(item, day) for day in days):
         return True
     if item in prices.open_price:
