@@ -51,10 +51,13 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
   const [count, setCount] = useState(
     order.split_mode === 'by_item' ? Math.max(2, order.checks.length) : 2,
   );
-  const [placement, setPlacement] = useState<Record<string, number>>(() =>
-    order.split_mode === 'by_item'
-      ? currentPlacement(order)
-      : Object.fromEntries(lines.map((line) => [line.id, 1])),
+  // What the person chose. A dish with no choice (it arrived after the sheet opened) is on check 1.
+  const [picked, setPlacement] = useState<Record<string, number>>(() =>
+    order.split_mode === 'by_item' ? currentPlacement(order) : {},
+  );
+  const placement = useMemo(
+    () => Object.fromEntries(lines.map((line) => [line.id, picked[line.id] ?? 1])),
+    [lines, picked],
   );
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
