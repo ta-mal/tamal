@@ -97,11 +97,14 @@ jobs:
 
       - name: Publish the release
         run: |
-          if ! gh release view "app-$SHA" >/dev/null 2>&1; then
-            gh release create "app-$SHA" --target "$SHA" --prerelease \
-              --title "Tablet app of $SHA" --notes "Built by the Deploy workflow (TM-640)." \
-              tamal-app.tar.gz tamal-app.tar.gz.sha256
+          # A release (or tag) of this name made earlier, by anyone or by a failed run, is replaced
+          # by this run's own build, so what the host unpacks is always what this run built.
+          if gh release view "app-$SHA" >/dev/null 2>&1; then
+            gh release delete "app-$SHA" --cleanup-tag --yes
           fi
+          gh release create "app-$SHA" --target "$SHA" --prerelease \
+            --title "Tablet app of $SHA" --notes "Built by the Deploy workflow (TM-640)." \
+            tamal-app.tar.gz tamal-app.tar.gz.sha256
 
       - name: Delete older app releases
         run: |

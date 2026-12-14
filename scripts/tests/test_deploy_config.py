@@ -173,7 +173,9 @@ def test_the_app_is_built_and_published_by_jobs_that_hold_no_secrets() -> None:
     assert "secrets." not in yaml.safe_dump(publish)
     for step in publish["steps"]:
         assert "pnpm" not in step.get("run", "") and "checkout" not in step.get("uses", "")
-    assert any("gh release create" in s.get("run", "") for s in publish["steps"])
+    release = next(s["run"] for s in publish["steps"] if "gh release create" in s.get("run", ""))
+    # A release someone made first for this commit is replaced by this run's own build.
+    assert 0 <= release.index("gh release delete") < release.index("gh release create")
 
 
 def test_every_deploying_job_waits_for_the_published_app() -> None:

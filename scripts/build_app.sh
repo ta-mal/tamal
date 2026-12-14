@@ -48,6 +48,12 @@ if tar -tzf "$work/bundle.tar.gz" | grep -qE '(^|/)\.\.(/|$)|^/'; then
 fi
 mkdir "$work/out"
 tar -xzf "$work/bundle.tar.gz" -C "$work/out" --no-same-owner
+# Only plain files and folders: a link (index.html -> /proc/self/environ) would make the API serve
+# a host file. A hard link extracts as a plain file, so the listing is checked as well.
+if tar -tvzf "$work/bundle.tar.gz" | grep -qE '^[^-d]| link to | -> '; then
+  fail "the app bundle has an entry that is not a plain file or folder"
+fi
+[ -z "$(find "$work/out" ! -type f ! -type d)" ] || fail "the app bundle has a link or special file"
 test -f "$work/out/index.html" || fail "the app bundle has no index.html"
 
 rm -rf "$dest"

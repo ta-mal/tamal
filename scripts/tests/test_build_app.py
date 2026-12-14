@@ -109,6 +109,26 @@ def test_a_bundle_that_climbs_out_of_its_folder_is_refused(tmp_path: Path) -> No
     assert not (tmp_path / "escaped.txt").exists()
 
 
+@pytest.mark.parametrize("kind", [tarfile.SYMTYPE, tarfile.LNKTYPE])
+def test_a_bundle_with_a_link_is_refused(tmp_path: Path, kind: bytes) -> None:
+    """A link in the bundle could make index.html serve a host file such as /proc/self/environ."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        ok = tarfile.TarInfo("assets.js")
+        ok.size = 1
+        tar.addfile(ok, io.BytesIO(b"x"))
+        link = tarfile.TarInfo("index.html")
+        link.type = kind
+        target = tmp_path / "host-file.txt"  # stands in for /proc/self/environ
+        target.write_text("DATABASE_URL=secret")
+        link.linkname = str(target) if kind == tarfile.SYMTYPE else "assets.js"
+        tar.addfile(link)
+    _release(tmp_path / "releases", buf.getvalue())
+    done = _run(tmp_path)
+    assert done.returncode != 0
+    assert not (tmp_path / "dist").exists()
+
+
 def test_the_script_runs_no_third_party_code_on_the_host() -> None:
     text = SCRIPT.read_text()
     for word in ("pnpm", "npm", "node", "vite", "uv run"):
