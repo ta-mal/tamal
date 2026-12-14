@@ -19,6 +19,50 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The bill ("Cuenta") sits above Cobrar: a quieter button that prints, never changes the order. */
+.pos-bill-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  margin-top: 10px;
+}
+.pos-bill-button .icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* After the last payment: the check is closed, and the receipt says how it went. */
+.pos-closed {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.pos-closed-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+.pos-closed-line .icon {
+  width: 20px;
+  height: 20px;
+}
+.pos-receipt-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.pos-receipt-note.is-bad {
+  border-color: var(--destructive-line);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font-weight: 600;
+}
+
 .pos-paid-lines {
   display: grid;
   gap: 2px;

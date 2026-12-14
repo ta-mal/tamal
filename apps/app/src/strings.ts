@@ -424,6 +424,13 @@ export const S = {
       sending: 'Enviando…',
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, 2026-12-13, #174): the button that prints the bill before payment
+      // and what the waiter reads after it. The check stays open either way.
+      bill: 'Cuenta',
+      billing: 'Imprimiendo…',
+      billPrinted: 'Cuenta impresa.',
+      billFailed: (why: string) =>
+        `No salió la cuenta: ${why} El pedido sigue abierto. Revisa la impresora y toca Cuenta otra vez.`,
       // DECISION (proposed, 2026-12-13, #168): the words of a void of a sent dish. "Anular" is
       // the button; the waiter says why and whether it was made, a manager types their PIN.
       voidButton: 'Anular',
@@ -478,6 +485,17 @@ export const S = {
       payRest: 'Cobrar el resto',
       allPaid: 'La cuenta está pagada.',
       finish: 'Listo',
+      // DECISION (proposed, 2026-12-13, #174): what the cashier reads when the last payment
+      // closes the check. A printer that fails never undoes the close.
+      closed: 'Cuenta cerrada. La mesa quedó libre.',
+      closedTakeout: 'Cuenta cerrada.',
+      kitchenFailed: (why: string) =>
+        `No salió a cocina: ${why} Esos artículos siguen sin enviar. Toca el botón para intentar otra vez.`,
+      receiptPrinting: 'Imprimiendo el recibo…',
+      receiptPrinted: 'Recibo impreso.',
+      receiptFailed: (why: string) =>
+        `No salió el recibo: ${why} La cuenta ya está cerrada y el cobro quedó guardado.`,
+      receiptRetry: 'Intentar otra vez',
       cashPaid: (amount: string) => `Efectivo ${amount}`,
       cardPaid: (amount: string) => `Tarjeta ${amount}`,
       problems: {
@@ -527,6 +545,7 @@ export const S = {
       authorization_needed: 'Falta el PIN de un gerente para anular.',
       reason_needed: 'Elige el motivo de la anulación.',
       order_not_open: 'Este pedido ya no está abierto.',
+      order_not_closed: 'Este pedido todavía no está cerrado.',
       not_found: 'No encontramos ese platillo en el pedido.',
       not_saved:
         'Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome.',

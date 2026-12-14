@@ -25,6 +25,11 @@ export function messageOf(error: unknown): string {
   return ERRORS[code] ?? S.pos.errors.unknown;
 }
 
+/** Why a printer did not answer, in words. */
+export function printFailureText(reason: string): string {
+  return S.pos.ticket.printFailure[reason] ?? S.pos.ticket.printFailure.offline ?? '';
+}
+
 export interface OrderActions {
   /** The last refusal, in words; null when the last change was saved. */
   error: string | null;
@@ -42,6 +47,8 @@ export interface OrderActions {
   sending: boolean;
   /** What the last send did, in words: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
+  /** #174: prints the bill ("Cuenta"); its result is said in `sendNote`. The order stays open. */
+  printBill: () => void;
   /** #168: voids a sent line with a manager's PIN proof; rejects with a `PosError`. */
   voidSent: (line: OrderLine, input: VoidDishInput) => Promise<void>;
 }
@@ -192,6 +199,27 @@ export function useOrderActions(
     });
   }, [commands]);
 
+  const printBill = useCallback(() => {
+    if (commands === null || known.current.id === null) return;
+    const orderId = known.current.id;
+    setSending(true);
+    setSendNote(null);
+    tail.current = tail.current.then(async () => {
+      try {
+        const outcome = await commands.printBill(orderId);
+        setSendNote(
+          outcome.ok
+            ? { tone: 'ok', text: S.pos.ticket.billPrinted }
+            : { tone: 'bad', text: S.pos.ticket.billFailed(printFailureText(outcome.reason)) },
+        );
+      } catch (failure) {
+        setSendNote({ tone: 'bad', text: messageOf(failure) });
+      } finally {
+        setSending(false);
+      }
+    });
+  }, [commands]);
+
   const voidSent = useCallback<OrderActions['voidSent']>(
     (line, input) => {
       const orderId = known.current.id;
@@ -226,6 +254,7 @@ export function useOrderActions(
     send,
     sending,
     sendNote,
+    printBill,
     voidSent,
   };
 }

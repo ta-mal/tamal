@@ -87,6 +87,7 @@ const ICONS = {
   trash: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />,
   back: <path d="M14.5 5.5L8 12l6.5 6.5" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />,
+  receipt: <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2v-17zM9 8h6M9 12h6" />,
   bag: <path d="M5.5 8h13l-1 11.5h-11L5.5 8zM9 8V6.5a3 3 0 016 0V8" />,
   bolt: <path d="M13 3.5L6 13.5h5.5L10.5 20.5l7-10H12L13 3.5z" />,
   truck: (

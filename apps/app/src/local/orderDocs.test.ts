@@ -296,12 +296,13 @@ describe('sending lines to a station', () => {
     expect(twice.lines?.[0]?.sent_at).toBe(new Date(T + 10).toISOString());
   });
 
-  it('refuses an order that is not open', () => {
+  it('refuses a cancelled order, and still sends what a paid, closed one never sent', () => {
     const order = addLine(fresh(), { item: PASTOR }, ana(1));
+    const lineId = order.lines?.[0]?.id ?? '';
+    const cancelled = { ...order, status: 'cancelled' as const };
+    expect(() => sendLines(cancelled, [lineId], STATION, ana(2))).toThrow(/is cancelled/);
     const closed = { ...order, status: 'closed' as const };
-    expect(() => sendLines(closed, [order.lines?.[0]?.id ?? ''], STATION, ana(2))).toThrow(
-      /is closed/,
-    );
+    expect(sendLines(closed, [lineId], STATION, ana(2)).lines?.[0]?.sent_at).toBeTruthy();
   });
 });
 

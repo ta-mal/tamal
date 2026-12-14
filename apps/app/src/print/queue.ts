@@ -18,11 +18,20 @@ export type PrintOutcome = { ok: true } | { ok: false; reason: PrintFailure };
 
 /** One ticket for one printer. */
 export interface PrintJob {
-  /** Made on the device, so a driver that gets a job twice can tell. */
+  /**
+   * Made on the device, so a driver that gets a job twice can tell: a driver skips a job id it
+   * already printed (a retry after a late answer must not pulse the cash drawer twice).
+   */
   id: string;
   /** The station the ticket is for: the printer behind it is the device's setting. */
   stationId: string;
   stationName: string;
+  /**
+   * What the customer is handed, for the receipt printer of the device (`stationId` is then
+   * `cashier`). Left out: a ticket of a station.
+   * TODO: #167 let a device choose which printer prints the bill and the receipt.
+   */
+  document?: 'bill' | 'receipt';
   ticket: Ticket;
 }
 
