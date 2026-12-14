@@ -2,6 +2,7 @@ import type { MenuItem, OrderLine } from '@tamal/api-client';
 import { useCallback, useMemo, useState } from 'react';
 import { useLocalCatalog, useLocalOrder, useVoidInfo } from '../../../local/orderStore';
 import { S } from '../../../strings';
+import { PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { VoidSheet } from './VoidSheet';
 import { type OrderTarget, useOrderActions } from '../useOrderActions';
@@ -38,6 +39,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
 
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
+  const [paying, setPaying] = useState(false);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
   const pos = usePosContext();
   const voidInfo = useVoidInfo();
@@ -142,6 +144,9 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           onStep={actions.step}
           onEdit={edit}
           onRemove={actions.remove}
+          onPay={() => {
+            setPaying(true);
+          }}
           sending={actions.sending}
           sendNote={actions.sendNote}
           onSend={actions.send}
@@ -154,6 +159,14 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       <p className="pos-sr" role="status">
         {actions.said}
       </p>
+      {paying && order !== null && (
+        <PaySheet
+          order={order}
+          onClose={() => {
+            setPaying(false);
+          }}
+        />
+      )}
       {voiding !== null && pos !== null && (
         <VoidSheet
           line={voiding}

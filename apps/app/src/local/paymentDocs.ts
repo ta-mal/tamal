@@ -1,0 +1,126 @@
+import type { Centavos, Order, Payment } from '@tamal/api-client';
+import { changeDue, MoneyError, sumCentavos } from '@tamal/money';
+import { type Actor, instantOf, PosError, saved, uuidv7 } from './orderDocs';
+
+/**
+ * Taking a payment, as a pure function like the rest of `orderDocs.ts`: the order as it is, what
+ * the cashier typed, who and when; the order as it becomes (contract section 5.3).
+ *
+ * A payment is added and never rewritten (a mistake is a reversal, a later ticket). Every
+ * amount is a whole number of centavos the person typed: nothing here multiplies, divides or
+ * rounds. What the order owes and has paid comes back from `@tamal/money` (`saved` computes
+ * every total again), the change from `changeDue`.
+ */
+
+// TODO: #173 transfer and other methods, payment reversals with a reason, the `pos.pay` check.
+/** What a tablet takes today; the contract also has transfer, voucher and other. */
+export type TakenMethod = 'cash' | 'card';
+
+export interface PaymentInput {
+  checkId: string;
+  method: TakenMethod;
+  /** Applied to the check, without tip: whole centavos, from 1. */
+  amount: number;
+  /** Whole centavos, from 0. Kept apart from the sale. */
+  tip: number;
+  /** Cash only: what the customer handed over. */
+  tendered?: number | undefined;
+  /** Card only: the last digits or the terminal's reference (`cardReference`). */
+  reference?: string | null | undefined;
+}
+
+const REFERENCE_MAX = 20;
+
+/**
+ * What a card payment keeps from the terminal's slip: the last digits or an approval code, so
+ * letters, digits, spaces and hyphens, never a card number (13 digits or more are refused: the
+ * tablet and the server must not hold one). Null when it is none or not one of those.
+ */
+export function cardReference(text: string | null | undefined): string | null {
+  const clean = (text ?? '').trim();
+  if (clean === '' || clean.length > REFERENCE_MAX) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(clean)) return null;
+  if (clean.replace(/\D/g, '').length >= 13) return null;
+  return clean;
+}
+
+function whole(value: number, min: number): boolean {
+  return Number.isSafeInteger(value) && value >= min;
+}
+
+/** The order with one more payment on a check, or a `PosError` that says what to fix. */
+export function addPayment(
+  order: Order,
+  input: PaymentInput,
+  actor: Actor,
+  shiftId: string,
+): Order {
+  if (order.status !== 'open') {
+    throw new PosError('order_not_open', `order ${order.folio} is ${order.status}`);
+  }
+  const check = order.checks.find((each) => each.id === input.checkId && each.in_split !== false);
+  if (check === undefined) {
+    throw new PosError('check_not_found', `check ${input.checkId} is not in the order`);
+  }
+  if (!whole(input.amount, 1)) throw new PosError('amount_invalid', 'the amount is not centavos');
+  if (!whole(input.tip, 0)) throw new PosError('tip_invalid', 'the tip is not centavos');
+  // A tip is typed by hand and a card terminal never sees it: all the tips of a check together
+  // are at most 100 % of it. The cap is the check's, not this payment's (the last small payment
+  // of a table carries the table's tip), and counts the tips already on the check.
+  if (
+    input.tip > 0 &&
+    sumCentavos([input.tip as Centavos, check.totals.tip]) > check.totals.total
+  ) {
+    throw new PosError('tip_invalid', 'the tip is more than the check');
+  }
+  if (input.amount > check.totals.due) {
+    throw new PosError('over_due', `${input.amount} is more than the ${check.totals.due} due`);
+  }
+
+  let tendered: number | null = null;
+  let change: number | null = null;
+  if (input.method === 'cash') {
+    if (input.tendered === undefined || !whole(input.tendered, 1)) {
+      throw new PosError('tendered_short', 'cash needs what the customer handed over');
+    }
+    try {
+      change = changeDue({
+        amount: input.amount as Centavos,
+        tip: input.tip as Centavos,
+        tendered: input.tendered as Centavos,
+      });
+    } catch (error) {
+      if (error instanceof MoneyError) {
+        throw new PosError('tendered_short', 'the cash does not cover the amount and the tip');
+      }
+      throw error;
+    }
+    tendered = input.tendered;
+  }
+
+  let reference: string | null = null;
+  if (input.method === 'card') {
+    reference = cardReference(input.reference);
+    if (reference === null) {
+      throw new PosError('reference_invalid', 'a card payment needs its last digits or code');
+    }
+  }
+
+  const at = instantOf(actor.now);
+  const payment = {
+    id: uuidv7(actor.now),
+    check_id: check.id,
+    shift_id: shiftId,
+    method: input.method,
+    amount: input.amount as Centavos,
+    tip: input.tip as Centavos,
+    tendered: tendered as Centavos | null,
+    change: change as Centavos | null,
+    reference,
+    created_at: at,
+    created_by: actor.by,
+    device_id: actor.deviceId,
+    reversal: null,
+  } as Payment;
+  return saved(order, at, { payments: [...(order.payments ?? []), payment] });
+}

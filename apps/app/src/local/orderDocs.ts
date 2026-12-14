@@ -108,7 +108,7 @@ export function businessDate(instant: string, timeZone: string, cutoff: string):
   return date.toISOString().slice(0, 10);
 }
 
-const instantOf = (ms: number): string => new Date(ms).toISOString();
+export const instantOf = (ms: number): string => new Date(ms).toISOString();
 
 // The totals and the family rule ---------------------------------------------------------------
 
@@ -173,7 +173,12 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
 }
 
 /** The change in the form every saved order has: families settled, every amount computed. */
-function saved(order: Order, now: string, patch: Partial<Order>, events: OrderEvent[] = []): Order {
+export function saved(
+  order: Order,
+  now: string,
+  patch: Partial<Order>,
+  events: OrderEvent[] = [],
+): Order {
   const lines = withSupersession(patch.lines ?? order.lines ?? []);
   return computeOrder({
     ...order,
@@ -516,6 +521,24 @@ export function sendLines(
   );
 }
 
+/**
+ * A dish changed after a payment must leave the check owing no less than nothing: a payment is
+ * never rewritten, so the server would flag a check paid more than it owes.
+ */
+function covered(before: Order, order: Order): Order {
+  const owed = new Map(before.checks.map((check) => [check.id, check.totals.due]));
+  // Only a change that lowers what a check owes, below nothing: an order a sync already left
+  // over-paid can still be worked on.
+  if (
+    order.checks.some(
+      (check) => check.totals.due < 0 && check.totals.due < (owed.get(check.id) ?? 0),
+    )
+  ) {
+    throw new PosError('paid_over_total', 'the order was already paid more than this would cost');
+  }
+  return order;
+}
+
 /** The ids of a dish and every version that replaced it or was replaced by it. */
 function familyOf(order: Order, lineId: string): Set<string> {
   const family = new Set([lineId]);
@@ -599,15 +622,18 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       was_prepared: false,
     },
   });
-  return saved(order, at, {
-    lines: (order.lines ?? []).map((each) =>
-      each.id === lineId
-        ? voided
-        : family.has(each.id) && each.void == null && each.sent_at == null
-          ? offTheOrder(each)
-          : each,
-    ),
-  });
+  return covered(
+    order,
+    saved(order, at, {
+      lines: (order.lines ?? []).map((each) =>
+        each.id === lineId
+          ? voided
+          : family.has(each.id) && each.void == null && each.sent_at == null
+            ? offTheOrder(each)
+            : each,
+      ),
+    }),
+  );
 }
 
 /** Another quantity, other options, another note or seat for a line nobody sent. */
@@ -615,7 +641,7 @@ export function replaceLine(order: Order, lineId: string, input: LineInput, acto
   requireOpen(order);
   const line = findLine(order, lineId);
   requireChangeable(line);
-  return put(order, input, actor, line);
+  return covered(order, put(order, input, actor, line));
 }
 
 /** Takes a line nobody sent off the order. No reason from the list, no manager: nobody made it. */
@@ -642,5 +668,5 @@ export function removeLine(order: Order, lineId: string, actor: Actor): Order {
           },
         }
       : each;
-  return saved(order, at, { lines: (order.lines ?? []).map(gone) });
+  return covered(order, saved(order, at, { lines: (order.lines ?? []).map(gone) }));
 }

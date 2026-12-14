@@ -124,6 +124,8 @@ interface TicketProps extends TicketHandlers {
   /** The last refusal, in words. */
   error: string | null;
   onDismissError: () => void;
+  /** Opens the payment sheet. */
+  onPay?: () => void;
   sending: boolean;
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
@@ -145,6 +147,7 @@ export function Ticket({
   rows,
   error,
   onDismissError,
+  onPay,
   sending,
   sendNote,
   onSend,
@@ -263,6 +266,36 @@ export function Ticket({
           <b data-testid="order-total">{formatCentavos(order?.totals.total ?? 0)}</b>
         </p>
         <small>{S.pos.ticket.taxIncluded}</small>
+        {order !== null && order.totals.paid > 0 && (
+          <dl className="pos-paid-lines">
+            <div>
+              <dt>{S.pos.pay.paid}</dt>
+              <dd data-testid="order-paid">{formatCentavos(order.totals.paid)}</dd>
+            </div>
+            {order.totals.tip > 0 && (
+              <div>
+                <dt>{S.pos.pay.tipLabel}</dt>
+                <dd data-testid="order-tip">{formatCentavos(order.totals.tip)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>{S.pos.pay.dueLabel}</dt>
+              <dd data-testid="order-due">{formatCentavos(order.totals.due)}</dd>
+            </div>
+          </dl>
+        )}
+        {onPay !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
+          <button
+            type="button"
+            // Sending is the next step while dishes wait; paying is, once all went.
+            className={`btn ${unsent > 0 ? 'btn-outline' : 'btn-primary'} btn-pos pos-pay-button`}
+            onClick={onPay}
+          >
+            <Icon name="cash" />
+            {S.pos.pay.button}
+            <span>{formatCentavos(order.totals.due)}</span>
+          </button>
+        )}
       </footer>
     </section>
   );
