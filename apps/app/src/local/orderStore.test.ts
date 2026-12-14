@@ -159,7 +159,7 @@ describe('what the device wrote and the server has not seen', () => {
     expect(await readOrder(db, order.id)).toEqual(order);
   });
 
-  it('does not survive a snapshot of another location', async () => {
+  it('survives a snapshot of another location too: a sale is never dropped (#143)', async () => {
     const { db, commands } = await tablet();
     const order = await commands.addDish(
       { orderId: null, tableId: TABLE_ID },
@@ -167,8 +167,8 @@ describe('what the device wrote and the server has not seen', () => {
     );
     const other = snapshotOf();
     await applySnapshot(db, { ...other, location: { ...other.location, id: id(77) } });
-    expect(await readOrder(db, order.id)).toBeNull();
-    expect(await pending(db)).toEqual([]);
+    expect(await readOrder(db, order.id)).toEqual(order);
+    expect(await pending(db)).toEqual([{ order_id: order.id, rev: 1 }]);
   });
 
   it('counts each change of the order in its pending revision', async () => {
@@ -180,6 +180,20 @@ describe('what the device wrote and the server has not seen', () => {
     const line = order.lines?.[0];
     await commands.replaceDish(order.id, line?.id ?? '', { menuItemId: PASTOR.id, qty: 3 });
     expect(await pending(db)).toEqual([{ order_id: order.id, rev: 2 }]);
+  });
+
+  it('a change after the server refused a revision makes it go again', async () => {
+    const { db, commands } = await tablet();
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: PASTOR.id },
+    );
+    await db.batch([{ sql: `UPDATE order_pending SET refused = 'invalid'` }]);
+    const line = order.lines?.[0];
+    await commands.replaceDish(order.id, line?.id ?? '', { menuItemId: PASTOR.id, qty: 2 });
+    expect(await db.query(`SELECT rev, refused FROM order_pending`)).toEqual([
+      { rev: 2, refused: null },
+    ]);
   });
 });
 
