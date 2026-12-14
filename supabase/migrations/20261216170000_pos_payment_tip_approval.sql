@@ -1,4 +1,4 @@
--- TM-858 (proposed): a payment keeps the manager's approval of a big tip (contract v0.45.0,
+-- TM-858 (proposed): a payment keeps the manager's approval of a big tip (contract v0.46.0,
 -- Payment.tip_approval): who, and the proof that they typed their PIN on the device for this one
 -- payment and tip (message `tamal/pin-authorization/v2`, subject `tip`). The server checks the
 -- proof when the payment arrives (tamal_pos_core.identity) and flags the order
@@ -18,8 +18,9 @@ alter table public.pos_payment
 
 select app.add_text_checks('public.pos_payment');
 
--- The two functions below are 20261216140000_pos_line_price_approval_verified.sql with one more
--- fact on the payment (`tip_approval`), nothing else changed.
+-- The document function below is 20261216140000_pos_line_price_approval_verified.sql, the write is
+-- 20261216160000_pos_reference_redacted_flag.sql (#862), each with one more fact on the payment
+-- (`tip_approval`), nothing else changed.
 
 create or replace function app.pos_order_document(p_tenant_id uuid, p_order_id uuid) returns jsonb
 language sql stable set search_path = ''
@@ -223,7 +224,7 @@ begin
          excluded.void_authorization_proof, excluded.void_reason_code, excluded.void_note,
          excluded.void_was_prepared);
 
-  -- A payment never changes except its reversal.
+  -- A payment never changes except its reversal and, since #862, the masking of its reference.
   insert into public.pos_payment as p (
     id, tenant_id, location_id, order_id, check_id, shift_id, method, amount, tip,
     tip_authorized_by, tip_authorization_proof, tendered, change,
@@ -239,15 +240,16 @@ begin
          j -> 'reversal' ->> 'reason_code', j -> 'reversal' ->> 'note'
   from jsonb_array_elements(p_doc -> 'payments') j
   on conflict (id) do update set
+    reference = excluded.reference,
     reversal_at = excluded.reversal_at, reversal_by = excluded.reversal_by,
     reversal_authorized_by = excluded.reversal_authorized_by,
     reversal_authorization_proof = excluded.reversal_authorization_proof,
     reversal_reason_code = excluded.reversal_reason_code, reversal_note = excluded.reversal_note
   where p.tenant_id = t and p.order_id = oid
-    and (p.reversal_at, p.reversal_by, p.reversal_authorized_by, p.reversal_authorization_proof,
-         p.reversal_reason_code, p.reversal_note)
+    and (p.reference, p.reversal_at, p.reversal_by, p.reversal_authorized_by,
+         p.reversal_authorization_proof, p.reversal_reason_code, p.reversal_note)
         is distinct from
-        (excluded.reversal_at, excluded.reversal_by, excluded.reversal_authorized_by,
+        (excluded.reference, excluded.reversal_at, excluded.reversal_by, excluded.reversal_authorized_by,
          excluded.reversal_authorization_proof, excluded.reversal_reason_code, excluded.reversal_note);
 
   -- Events are append-only: only the new ones are written.

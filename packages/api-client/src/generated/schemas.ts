@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.45.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.46.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -205,7 +205,8 @@ export type SyncFlag =
   | 'duplicate_folio'
   | 'sync_conflict'
   | 'identity_unverified'
-  | 'price_changed';
+  | 'price_changed'
+  | 'reference_redacted';
 export type CashMovementKind = 'cash_in' | 'cash_out' | 'withdrawal' | 'correction';
 /**
  * Cash that enters or leaves the drawer outside a sale. Append-only.
@@ -1602,7 +1603,7 @@ export interface PaymentReversal {
 }
 
 /**
- * Since v0.45.0 (#858, proposed): a manager allowed this payment's big tip (the live tips
+ * Since v0.46.0 (#858, proposed): a manager allowed this payment's big tip (the live tips
  * of its check over `tamal_contracts.money.BIG_TIP_PCT` percent of the check's total). The
  * manager typed their PIN on the device for this payment and tip
  * (`tamal_contracts.pin.tip_authorization_message`, at the payment's `created_at`); the server
@@ -1643,7 +1644,7 @@ export interface Payment {
   tendered?: Centavos | null;
   /** Centavos, >= 0. */
   tip?: Centavos;
-  /** Since v0.45.0 (#858): a manager's PIN for a big tip. */
+  /** Since v0.46.0 (#858): a manager's PIN for a big tip. */
   tip_approval?: TipApproval | null;
 }
 

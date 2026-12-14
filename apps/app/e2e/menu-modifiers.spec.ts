@@ -37,6 +37,16 @@ async function openDishes(page: Page): Promise<void> {
   await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
 }
 
+/** Opens a saved dish. The list is the whole shared menu and other tests add dishes to it, so a
+ * reload can slide a row down between the click's press and release and the click does nothing:
+ * search for the dish first, so the one row cannot move. */
+async function openDish(page: Page, dish: string): Promise<void> {
+  await page.getByLabel('Buscar platillo').fill(dish);
+  const rows = page.getByRole('list', { name: 'Platillos del menú' }).getByRole('listitem');
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole('button', { name: new RegExp(dish) }).click();
+}
+
 function row(page: Page, name: string) {
   return page.getByRole('list', { name: 'Grupos de modificadores' }).getByRole('button', {
     name: new RegExp(name),
@@ -203,7 +213,7 @@ test.describe('modifier groups', () => {
       .modifier_group_ids;
     expect(groups).toHaveLength(2);
     // Untick one on the saved dish: the full list goes, the other stays.
-    await page.getByRole('button', { name: new RegExp(dish) }).click();
+    await openDish(page, dish);
     await expect(page.getByLabel(new RegExp(first))).toBeChecked();
     await page.getByLabel(new RegExp(second)).uncheck();
     const patch = page.waitForRequest(
@@ -225,8 +235,8 @@ test.describe('modifier groups', () => {
     await page.getByLabel('Precio con IVA').fill('90');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    await openDish(page, dish);
     const item = page.getByRole('button', { name: new RegExp(dish) });
-    await item.click();
     const sent = page.waitForRequest(
       (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
     );
@@ -255,7 +265,7 @@ test.describe('modifier groups', () => {
     await page.getByLabel('Precio con IVA').fill('70');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
-    await page.getByRole('button', { name: new RegExp(dish) }).click();
+    await openDish(page, dish);
     let patches = 0;
     await page.route('**/v1/menu/items/*', async (route) => {
       if (route.request().method() !== 'PATCH') return route.continue();

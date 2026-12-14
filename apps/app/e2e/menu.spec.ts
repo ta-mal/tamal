@@ -31,6 +31,7 @@ async function create(page: Page, name: string, price: string): Promise<void> {
   await expect(page.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
 }
 
+// TODO: #884 clicking this row can miss when a reload slides it; search for the dish first.
 function row(page: Page, name: string) {
   return page.getByRole('button', { name: new RegExp(name) });
 }

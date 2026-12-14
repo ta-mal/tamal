@@ -333,7 +333,7 @@ class PaymentReversal(Model):
 
 
 class TipApproval(Model):
-    """Since v0.45.0 (#858, proposed): a manager allowed this payment's big tip (the live tips
+    """Since v0.46.0 (#858, proposed): a manager allowed this payment's big tip (the live tips
     of its check over `tamal_contracts.money.BIG_TIP_PCT` percent of the check's total). The
     manager typed their PIN on the device for this payment and tip
     (`tamal_contracts.pin.tip_authorization_message`, at the payment's `created_at`); the server
@@ -355,7 +355,7 @@ class Payment(Model):
     amount: PositiveCents = Field(description="Applied to the check. Does not include the tip.")
     tip: NonNegativeCents = 0
     tip_approval: TipApproval | None = Field(
-        default=None, description="Since v0.45.0 (#858): a manager's PIN for a big tip."
+        default=None, description="Since v0.46.0 (#858): a manager's PIN for a big tip."
     )
     tendered: PositiveCents | None = Field(
         default=None, description="Cash handed over (amount + tip + change)."
@@ -434,6 +434,10 @@ class SyncFlag(StrEnum):
     # another tax rate or an option off the
     # catalog still raises it. It stays and holds the sale until a person clears it.
     price_changed = "price_changed"
+    # Since v0.45 (#862): a payment's `reference` held a card number or a CLABE (digits split by
+    # spaces, dashes or neighbouring numbers included). The server stored the reference with those
+    # digits masked (`*`, the last four may stay). It does not hold the sale.
+    reference_redacted = "reference_redacted"
 
 
 class OrderChangedAt(Model):

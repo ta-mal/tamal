@@ -164,7 +164,7 @@ export async function provePriceAuthorization(
 }
 
 /**
- * What a manager's PIN allows for a big tip (#858, proposed, contract v0.45.0): the payment's
+ * What a manager's PIN allows for a big tip (#858, proposed, contract v0.46.0): the payment's
  * id, its tip, the device that took it and the payment's `created_at`.
  */
 export function tipAuthorizationMessage(

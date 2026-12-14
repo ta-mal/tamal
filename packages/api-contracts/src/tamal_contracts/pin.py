@@ -152,7 +152,7 @@ def price_authorization_message(
 def tip_authorization_message(
     staff_id: UUID, device_id: UUID, payment_id: UUID, at: dt.datetime, tip: int
 ) -> bytes:
-    """#858 (proposed, v0.45.0): what the proof of a manager's allowing a big tip signs: this
+    """#858 (proposed, v0.46.0): what the proof of a manager's allowing a big tip signs: this
     person allowed this tip on this payment, on the device that took it, at the payment's
     `created_at`. `tip` is the payment's `tip` in whole centavos."""
     parts = (

@@ -363,7 +363,7 @@ def build_pin() -> str:
                     "message": priced.decode("ascii"),
                     "proof": pin.prove(proofs, priced),
                 },
-                # #858 (proposed, v0.45.0): a big tip signs the payment's id and the tip.
+                # #858 (proposed, v0.46.0): a big tip signs the payment's id and the tip.
                 "tip_authorization": {
                     "staff_id": str(staff),
                     "device_id": str(device),
