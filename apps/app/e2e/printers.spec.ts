@@ -43,6 +43,11 @@ const sent = (page: Page) =>
  * pairing: a tablet that is not paired keeps nothing, so a start before pairing clears it.
  */
 async function seedPrinter(page: Page, host: string): Promise<void> {
+  // Reload only once the tablet's first download is stored ("Al día"). A reload right after
+  // pairing cuts the sync engine off while it holds the local database open, and the next page
+  // then cannot open it (SQLITE_CANTOPEN): Caja stays empty. Beto signs in again after this.
+  await enter(page, 'Beto', '2222');
+  await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
   await page.evaluate((address) => {
     window.localStorage.setItem(
       'tamal.print.config',
