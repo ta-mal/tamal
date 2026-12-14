@@ -142,7 +142,9 @@ interface Page {
 }
 
 function buildUrl(baseUrl: string, route: Route, args: LooseArgs): string {
-  const path = route.path.replace(/\{(\w+)\}/g, (_, key: string) => {
+  const path = route.path.replace(/\{(\w+)\}/g, (_, name: string) => {
+    // The route names its parameter in snake_case; the generated types key it in camelCase.
+    const key = name.replace(/_([a-z0-9])/g, (_m, c: string) => c.toUpperCase());
     const value = args.path?.[key];
     if (value === undefined) throw new TypeError(`${route.path} needs path.${key}`);
     return encodeURIComponent(String(value));

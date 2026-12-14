@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { S } from '../strings';
-import { BadLogin, NotSetUp, signInErrorText, signInWithPassword } from './account';
+import {
+  BadLogin,
+  NotSetUp,
+  refreshSession,
+  SessionOver,
+  signInErrorText,
+  signInWithPassword,
+} from './account';
 
 const session = { access_token: 't', expires_in: 3600 };
 
@@ -57,6 +64,40 @@ describe('the manager password sign-in', () => {
     expect(signInErrorText(new NotSetUp('x'))).toBe(S.manager.notSetUp);
     expect(signInErrorText(new BadLogin('x'))).toBe(S.manager.badLogin);
     expect(signInErrorText(new Error('Auth server unreachable'))).toBe(S.pairing.offline);
+  });
+
+  it('keeps the refresh token the server sends with a sign-in', async () => {
+    setup(true, 'https://proj.supabase.co', 'anon-public');
+    answer(200, { ...session, refresh_token: 'r1' });
+    expect((await signInWithPassword('a@b.mx', 'pw')).refreshToken).toBe('r1');
+  });
+
+  it('renews a session with the refresh token, in the body and never in the address', async () => {
+    setup(true, 'https://proj.supabase.co', 'anon-public');
+    const fetchMock = answer(200, { ...session, refresh_token: 'r2' });
+    const account = await refreshSession('r1');
+    expect(account).toMatchObject({ token: 't', refreshToken: 'r2' });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://proj.supabase.co/auth/v1/token?grant_type=refresh_token');
+    expect(url).not.toContain('r1');
+    expect(JSON.parse(init.body as string)).toEqual({ refresh_token: 'r1' });
+  });
+
+  it('says the session is over only when the server turns the refresh down', async () => {
+    setup(true, 'https://proj.supabase.co', 'anon-public');
+    for (const status of [400, 401, 403]) {
+      answer(status, { error: 'invalid_grant' });
+      await expect(refreshSession('r1')).rejects.toBeInstanceOf(SessionOver);
+    }
+    for (const status of [429, 500, 503]) {
+      answer(status, {});
+      await expect(refreshSession('r1')).rejects.not.toBeInstanceOf(SessionOver);
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('offline'))),
+    );
+    await expect(refreshSession('r1')).rejects.not.toBeInstanceOf(SessionOver);
   });
 
   it('tells a wrong login from other failures', async () => {

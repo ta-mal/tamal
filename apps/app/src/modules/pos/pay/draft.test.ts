@@ -86,6 +86,39 @@ describe('what the cashier typed, read as a payment', () => {
     ).toMatchObject({ ok: false, problem: 'reference_bad' });
   });
 
+  it('a transfer needs its tracking key, takes a tip and has no change', () => {
+    expect(readDraft(form({ method: 'transfer', reference: ' ' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'reference_bad',
+    });
+    expect(
+      readDraft(form({ method: 'transfer', reference: '4242424242424242' }), CHECK),
+    ).toMatchObject({ ok: false, problem: 'reference_bad' });
+    expect(
+      readDraft(
+        form({ method: 'transfer', reference: 'MBAN0100', tip: 'other', tipText: '43' }),
+        CHECK,
+      ),
+    ).toEqual({
+      ok: true,
+      input: { method: 'transfer', amount: 43000, tip: 4300, reference: 'MBAN0100' },
+      charged: 47300,
+      change: null,
+    });
+  });
+
+  it('an other payment needs to say what it was', () => {
+    expect(readDraft(form({ method: 'other', reference: '' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'reference_bad',
+    });
+    expect(readDraft(form({ method: 'other', reference: 'Vale 12' }), CHECK)).toMatchObject({
+      ok: true,
+      input: { method: 'other', amount: 43000, tip: 0, reference: 'Vale 12' },
+      change: null,
+    });
+  });
+
   it('a typed tip', () => {
     const draft = readDraft(form({ tip: 'other', tipText: '58' }), CHECK);
     expect(draft).toMatchObject({ ok: true, input: { tip: 5800 }, charged: 48800 });
