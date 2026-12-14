@@ -22,13 +22,14 @@ from pos_documents import (
     order,
     payment,
     pin_session,
+    reversal,
 )
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
-from tamal_pos_core.flags import order_staff
+from tamal_pos_core.flags import big_tips, order_staff
 from tamal_pos_core.identity import new_acts_of_order
 
 CHECKED = replace(
@@ -119,6 +120,21 @@ def test_a_cashier_who_may_discount_needs_no_approval() -> None:
     staff = dict(STAFF)
     staff[CASHIER] = STAFF[MANAGER]
     assert flags(tipped(400), ctx=replace(CHECKED, staff=staff)) == []
+
+
+def test_a_reversed_payment_is_left_out_of_the_sum() -> None:
+    first = payment(1, 500, tip=200, t=0).model_copy(update={"reversal": reversal(5)})
+    second = payment(2, 500, tip=200, t=1)
+    assert big_tips(order([line(1, 1000)], payments=[first, second])) == []
+    live = payment(1, 500, tip=200, t=0)
+    assert big_tips(order([line(1, 1000)], payments=[live, second])) == [second]
+
+
+def test_the_payment_that_crosses_30_percent_is_the_later_one() -> None:
+    early = payment(1, 500, tip=200, t=0)
+    late = payment(2, 500, tip=200, t=1)
+    # given in either order, the one taken later is the big one
+    assert big_tips(order([line(1, 1000)], payments=[late, early])) == [late]
 
 
 def test_the_approval_is_a_person_the_order_names() -> None:

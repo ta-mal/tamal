@@ -82,6 +82,8 @@ def big_tips(order: Order) -> list[Payment]:
     `BIG_TIP_PCT` percent of its total. The tips of a check add up in the order the payments
     were taken (`created_at`, then id), reversed payments left out, so a big tip cannot be
     split into small ones."""
+    # TODO: #888 the order follows `created_at` (tablets with clocks apart can mark the wrong
+    # payment) and the total is the check's now, not when the payment was taken.
     totals = {check.id: check.totals.total for check in order.checks}
     running: dict[UUID, int] = {}
     big: list[Payment] = []
