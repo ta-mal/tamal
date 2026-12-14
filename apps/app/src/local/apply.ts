@@ -137,7 +137,8 @@ const emptyAll = (): SqlStatement[] =>
  * - one whose drawer the device cannot tell (`drawer_of`): taken after its shift's close (by
  *   `>=`: `julianday` keeps milliseconds only), or into a shift the device does not hold. Its
  *   drawer may be an open shift, or one that opens later within the reach, so it stays while
- *   any shift is open, or until the server's clock is past that reach.
+ *   a shift is open (of the named shift's register when the device holds that shift, else any),
+ *   or until the server's clock is past that reach.
  * A superset of the server's rule. It runs on the page that ends the pull (`has_more` false),
  * when every shift up to the cursor is in (a shift changed after its orders comes on a later
  * page), in that page's transaction and after its shifts. `json_each` and `julianday` are
@@ -162,10 +163,15 @@ function pruneOrders(serverTime: string): SqlStatement {
                  OR ((named.id IS NULL
                       OR julianday(json_extract(payment.value, '$.created_at'))
                          >= julianday(json_extract(named.doc, '$.close.at')))
-                     AND (EXISTS (SELECT 1 FROM pos_shift WHERE status = 'open')
+                     AND (EXISTS (SELECT 1 FROM pos_shift AS live
+                                  WHERE live.status = 'open'
+                                    AND (named.id IS NULL
+                                         OR json_extract(live.doc, '$.device_id')
+                                            = json_extract(named.doc, '$.device_id')))
                           OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
                              <= ?)))`,
-    params: [serverTime, DRAWER_REACH_DAYS + 1],
+    // +2: a cutoff or time-zone change may put the next drawer hours past 15 days (#697).
+    params: [serverTime, DRAWER_REACH_DAYS + 2],
   };
 }
 
