@@ -3,7 +3,7 @@ import type { PinSession, PosStaff } from '@tamal/api-client';
 import { makeApi } from './api';
 import { codeFromLocation } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
-import { forgetLocal, localSync } from './local/store';
+import { forgetLocal, localSync, useSyncState } from './local/store';
 import { syncApiOf } from './local/sync';
 import { type StaffRefresh, startStaffRefresh, unpairedBy } from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
@@ -46,8 +46,9 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   const [view, setView] = useState<View>({ k: 'loading' });
   const [device, setDevice] = useState<{ paired: Paired; secrets: Secrets } | null>(null);
   const [staff, setStaff] = useState<PosStaff[] | null>(null);
-  // TODO: #808 only the staff refresh sets this, which now waits up to 5 minutes after a start.
   const [online, setOnline] = useState(true);
+  // The staff refresh may wait up to 5 minutes after a start (#774): the sync tells at once.
+  const unreachable = useSyncState().problem === 'unreachable';
   const [person, setPerson] = useState<{ who: PosStaff; tokens: StaffTokens } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -235,7 +236,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
           verifierKeyB64={device.secrets.verifierKeyB64}
           staff={staff}
           tablet={tablet}
-          online={online}
+          online={online && !unreachable}
           notice={notice}
           onEnter={enter}
         />
