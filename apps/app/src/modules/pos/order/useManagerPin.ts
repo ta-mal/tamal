@@ -80,6 +80,9 @@ export function useManagerPin(
             await onKeys(manager, asked.keys);
           } catch (error) {
             setMessage(messageOf(error));
+          } finally {
+            // A proof key is for one proof: whatever the form did with it, it ends here.
+            asked.keys.proofKey.fill(0);
           }
         }
       } catch (error) {

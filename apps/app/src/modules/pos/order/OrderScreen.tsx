@@ -1,6 +1,6 @@
 import { hasPermission, type MenuItem, type OrderLine } from '@tamal/api-client';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { canCloseAgain, closedOnDevice } from '../../../local/orderDocs';
+import { canCloseAgain, closedOnDevice, PosError } from '../../../local/orderDocs';
 import {
   useLocalCatalog,
   useLocalOrder,
@@ -184,7 +184,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
               setReopening(false);
             }}
             onConfirm={async (input) => {
-              if (commands === null) return;
+              if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
               await commands.reopenOrder(order.id, input);
               setReopening(false);
             }}

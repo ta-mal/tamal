@@ -87,7 +87,7 @@ test.describe('reopen a closed check (#727)', () => {
   }) => {
     await paidCheck(page);
     await openReopenSheet(page);
-    await sheet(page).getByRole('radio', { name: 'Se cobró mal' }).click();
+    await sheet(page).getByRole('radio', { name: 'Otro motivo' }).click();
     await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '9999');
     await expect(sheet(page)).toContainText('PIN incorrecto. Te quedan 4 intentos.');

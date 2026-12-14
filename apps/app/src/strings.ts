@@ -543,7 +543,6 @@ export const S = {
       reasons: [
         { code: 'add_items', label: 'El cliente pidió algo más' },
         { code: 'fix_order', label: 'Corregir un platillo o una cantidad' },
-        { code: 'wrong_charge', label: 'Se cobró mal' },
         { code: 'other', label: 'Otro motivo' },
       ] as readonly { code: string; label: string }[],
       who: 'Gerente que autoriza',
