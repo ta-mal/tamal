@@ -22,6 +22,7 @@ const EVERYTHING = [
   'staff',
   'devices',
   'settings',
+  'printers.list',
 ];
 
 const NAVIGATION: Record<Role, string[]> = {
@@ -95,7 +96,11 @@ describe('what each role sees', () => {
 describe('a tablet before the server answers', () => {
   it('keeps only what opens the POS, which works without the server', () => {
     expect(posOnly(ROLE_PERMISSIONS.manager).every((p) => p.startsWith('pos.'))).toBe(true);
-    expect(keys(posOnly(ROLE_PERMISSIONS.manager))).toEqual(['pos.floor', 'pos.cash']);
+    expect(keys(posOnly(ROLE_PERMISSIONS.manager))).toEqual([
+      'pos.floor',
+      'pos.cash',
+      'printers.list',
+    ]);
     expect(keys(posOnly(ROLE_PERMISSIONS.waiter))).toEqual(['pos.floor']);
   });
 
@@ -143,6 +148,7 @@ describe('a PIN session, once the server answers', () => {
       'reports',
       'inventory',
       'alerts',
+      'printers.list',
     ]);
   });
 });

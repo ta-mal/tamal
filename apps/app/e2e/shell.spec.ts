@@ -43,7 +43,7 @@ test.describe('what each person sees (#139)', () => {
     // purchasing.read by PIN).
     await expect
       .poll(() => places(page))
-      .toEqual(['Mesas', 'Caja', 'Reportes', 'Inventario', 'Alertas']);
+      .toEqual(['Mesas', 'Caja', 'Impresoras', 'Reportes', 'Inventario', 'Alertas']);
   });
 
   test('the kitchen opens in the inventory, its only area', async ({ page }) => {

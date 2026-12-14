@@ -172,6 +172,20 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
       },
     },
   },
+  // DECISION (proposed, 2026-12-14, #167): the printers screen is a place of the POS family, for
+  // whoever may void (owner, admin, manager), because the printers belong to the tablet and a
+  // PIN session never holds `devices.manage`.
+  printers: {
+    label: 'Impresoras',
+    description:
+      'Las impresoras de esta tablet: agregarlas, probarlas y elegir qué imprime cada una.',
+    sections: {
+      list: {
+        label: 'Impresoras',
+        description: 'Agregar una impresora por su dirección, probarla y elegir qué imprime.',
+      },
+    },
+  },
   settings: {
     label: 'Ajustes',
     description: 'Los ajustes del restaurante: IVA, propinas y motivos.',
