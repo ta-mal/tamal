@@ -87,7 +87,9 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- TM-194: the same for fixed monthly costs (spread_over_days and daily_fixed_cost are internal: no client)
                     'read_recurring_expenses', 'create_recurring_expense', 'update_recurring_expense', 'delete_recurring_expense',
                     -- TM-195: the same for payroll (daily_payroll, payroll_dates_es and the checks are internal: no client)
-                    'read_payroll_entries', 'create_payroll_entry', 'update_payroll_entry', 'delete_payroll_entry'],
+                    'read_payroll_entries', 'create_payroll_entry', 'update_payroll_entry', 'delete_payroll_entry',
+                    -- TM-196: the income statement (income_statement_days is internal: no client)
+                    'read_income_statement'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 -- TM-182: the sale depletion is the service connection's alone; its helpers nobody's

@@ -281,6 +281,13 @@ def test_the_demo_adds_up() -> None:
     statement = client.get("/v1/finance/income-statement", params=WEEK).json()["total"]["lines"]
     assert statement["gross_profit"] == statement["net_sales"] - statement["cost_of_goods"]
     assert statement["expenses"] == sum(x["amount"] for x in statement["expenses_by_category"])
+    # the seed opens every day: the demo week (23-29 November, 7 of November's 30 open days)
+    # charges 7/30 of the 30,000.00 rent (100000 a day) and the light by the same rule
+    # (floor(650000 / 30) a day)
+    assert [(x["name"], x["amount"]) for x in statement["expenses_by_category"]][:2] == [
+        ("Renta", 7 * 100000),
+        ("Luz, agua y gas", 7 * 21666),
+    ]
     assert statement["net_profit"] == (
         statement["gross_profit"]
         - statement["expenses"]

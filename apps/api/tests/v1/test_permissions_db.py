@@ -178,6 +178,12 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/v1/menu/items"): {"name": "Taco", "category_id": str(uuid4()), "price": 2500},
 }
 
+# A route with required query parameters answers 422 to a request without them, before the
+# permission is looked at.
+PARAMS: dict[tuple[str, str], dict[str, Any]] = {
+    ("GET", "/v1/finance/income-statement"): {"start": "2026-12-01", "end": "2026-12-07"},
+}
+
 _OPS = [
     (method.upper(), path, op)
     for path, ops in app.openapi()["paths"].items()
@@ -208,7 +214,9 @@ def test_every_account_route_but_me_declares_a_permission() -> None:
 def _call(client: TestClient, auth_id: UUID, method: str, path: str) -> Any:
     url = re.sub(r"\{\w+\}", lambda _: str(uuid4()), path)
     body = BODIES.get((method, path), {})
-    return client.request(method, url, headers=_as(auth_id), json=body)
+    return client.request(
+        method, url, headers=_as(auth_id), json=body, params=PARAMS.get((method, path))
+    )
 
 
 @pytest.mark.parametrize(("method", "path", "permission"), DECLARED, ids=str)
@@ -230,3 +238,21 @@ def test_a_declared_route_answers_by_its_permission(
     for holder in _holders(permission):
         r = _call(client, accounts[holder], method, path)
         assert r.status_code not in (401, 403), f"{holder.value}: {r.status_code} {r.text}"
+
+
+FINANCE = [(m, p) for m, p, _ in DECLARED if p.startswith("/v1/finance")]
+
+
+def test_there_are_21_finance_operations() -> None:
+    """Categories, expenses, recurring expenses and payroll (5 each) and the income statement."""
+    assert len(FINANCE) == 21 and ("GET", "/v1/finance/income-statement") in FINANCE
+
+
+@pytest.mark.parametrize(("method", "path"), FINANCE, ids=str)
+def test_a_waiter_gets_403_on_every_finance_operation(
+    client: TestClient, accounts: dict[Role, UUID], method: str, path: str
+) -> None:
+    """TM-196: a waiter (pos.sell and catalog.read only) never reaches the finances."""
+    assert set(permissions_of(Role.waiter)) == {Permission.pos_sell, Permission.catalog_read}
+    r = _call(client, accounts[Role.waiter], method, path)
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "forbidden"), r.text

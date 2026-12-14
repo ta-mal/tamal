@@ -15,13 +15,14 @@
 - Another tenant's id, or an expense at a location outside the caller's, is `404`.
 """
 
+import datetime as dt
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
@@ -30,7 +31,7 @@ from tamal_contracts.common import ErrorCode, ErrorDetail, Page
 from tamal_contracts.permissions import Permission as P
 
 from .core import perm
-from .errors import ApiError, forbidden, not_found
+from .errors import ApiError, forbidden, not_found, unavailable
 from .inventory import _REFUSED_BY_CATALOG, _RESPONSES, CHECK_ES, IncludeInactive, _no_nulls
 from .pages import CursorParam, Limit, after, page
 from .session import Session, UserSession
@@ -39,6 +40,8 @@ from .writes import IdempotencyKey, idempotent
 log = logging.getLogger(__name__)
 router = APIRouter()
 TAG = "Finance"
+STATEMENT_TIMEOUT = "10s"  # as the POS shift report: a slow answer is a 503, not a hung request
+RETRY_AFTER = 5
 
 CATEGORY_IN_USE_ES = (
     "Esta categoría ya tiene gastos. Desactívala en lugar de borrarla:"
@@ -609,3 +612,47 @@ def update_payroll_entry(id: UUID, body: f.PayrollEntryUpdate, s: UserSession) -
 )
 def archive_payroll_entry(id: UUID, s: UserSession) -> Response:
     return _delete(s, "payroll entry", "delete_payroll_entry", id, CHECK_ES)
+
+
+# Income statement (TM-196) --------------------------------------------------------------
+@router.get(
+    "/finance/income-statement",
+    tags=[TAG],
+    summary="Real profit for a period",
+    description="Sales - cost of goods - expenses - payroll - card fees. Every period says how "
+    "much to trust it (`quality`).",
+    responses={404: _RESPONSES[404], 422: _RESPONSES[422]},
+    **perm(P.finance_read),
+)
+def get_income_statement(
+    s: UserSession,
+    start: Annotated[dt.date, Query(description="First business date, inclusive.")],
+    end: Annotated[dt.date, Query(description="Last business date, inclusive.")],
+    location_id: Annotated[
+        UUID | None, Query(description="None = every location you can see.")
+    ] = None,
+    granularity: Annotated[f.Granularity, Query()] = f.Granularity.total,
+) -> f.IncomeStatement:
+    _need(s, P.finance_read, "income statement")
+
+    def read() -> Any:
+        try:
+            s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+            return s.conn.execute(
+                "select app.read_income_statement(%s, %s, %s, %s)",
+                (start, end, location_id, granularity.value),
+            ).fetchone()
+        except psycopg.errors.QueryCanceled:
+            log.warning("finance: income statement ran past %s, answered 503", STATEMENT_TIMEOUT)
+            raise unavailable(RETRY_AFTER) from None
+        except psycopg.errors.InvalidParameterValue as exc:  # only the range is checked there
+            raise ApiError(
+                422,
+                ErrorCode.validation_error,
+                "The date range is not valid.",
+                exc.diag.message_hint or CHECK_ES,
+                details=[ErrorDetail(field=exc.diag.message_detail, message="refused")],
+            ) from None
+
+    row = _run(s, "location", location_id, CHECK_ES, read)
+    return f.IncomeStatement.model_validate(row[0])

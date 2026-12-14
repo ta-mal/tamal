@@ -1163,13 +1163,36 @@ PAYROLL = [
     ),
 ]
 
-_NO_RECIPE = [m.name for m in t.POS_MENU if not m.recipe]
+
+def fixed_cost_of(amount: int, first: dt.date, last: dt.date) -> int:
+    """What a monthly cost charges to the OPEN days first..last of one month, as the real income
+    statement does (TM-194): the month's amount over its open days, each day the whole number of
+    centavos below it, and the leftover on the month's last open day."""
+    month = [
+        first.replace(day=n)
+        for n in range(1, 32)
+        if _has_day(first, n) and first.replace(day=n).isoweekday() not in t.CLOSED_WEEKDAYS
+    ]
+    each = amount // len(month)
+    return sum(
+        amount - (len(month) - 1) * each if d == month[-1] else each
+        for d in month
+        if first <= d <= last
+    )
+
+
+def _has_day(month: dt.date, day: int) -> bool:
+    try:
+        month.replace(day=day)
+    except ValueError:
+        return False
+    return True
+
+
 QUALITY = f.StatementQuality(
     cogs_basis=f.CogsBasis.theoretical,
     sales_without_recipe_pct=D("12.4"),
-    missing_es=[
-        f"{len(_NO_RECIPE)} platillos del menú no tienen receta, como {', '.join(_NO_RECIPE[:2])}."
-    ],
+    missing_es=["Margen poco confiable: 12 % de las ventas no tiene receta"],
 )
 
 
@@ -1219,9 +1242,10 @@ def income_statement(granularity: f.Granularity = f.Granularity.total) -> f.Inco
         lines=_statement_lines(
             18450000,
             6280000,
-            692300,
-            150000,
-            120000,
+            # rent and light of the demo week by the seed's open days (every day)
+            fixed_cost_of(t.RECURRING[0].amount, WEEK_START, WEEK_END),
+            fixed_cost_of(t.RECURRING[1].amount, WEEK_START, WEEK_END),
+            next(e.amount for e in t.EXPENSES if e.key == "plomero"),
             t.PAYROLL_AMOUNT,
             310000,
             1620000,
