@@ -9,9 +9,9 @@ import { Navigation } from '../shell/Navigation';
 import { useDestination } from '../shell/useDestination';
 import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
-import { type Account, refreshSession } from './account';
+import { type Account, refreshSession, revokeSession } from './account';
 import { PlacePicker } from './PlacePicker';
-import { type EndReason, pageStore, SessionKeeper } from './sessionKeeper';
+import { type EndReason, pageStore, SESSION_KEY, SessionKeeper } from './sessionKeeper';
 import { PairTablet } from './PairTablet';
 import { Settings } from './Settings';
 import { SignIn } from './SignIn';
@@ -47,6 +47,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         store: pageStore(),
         now: Date.now,
         refresh: refreshSession,
+        revoke: revokeSession,
         onEnded: (reason) => {
           endedRef.current(reason);
         },
@@ -123,6 +124,17 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     };
   }, [keeper, attempt]);
 
+  // Signing out in another tab ends this one too (the storage event fires only in other tabs).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SESSION_KEY && e.newValue === null) keeper.end('expired');
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [keeper]);
+
   // Using the app moves the idle clock on.
   useEffect(() => {
     if (account === null) return;
@@ -144,11 +156,12 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   // A real account with several locations is asked which one it works on. The mock's demo
   // accounts are not: they open on every location, as before.
   const asksPlace = __TAMAL_SIGN_IN__ !== 'demo' && all.length > 1;
-  // Once a location is picked, every screen works on it alone.
-  const places = useMemo(
-    () => (place === null ? all : all.filter((l) => l.id === place)),
-    [all, place],
-  );
+  // Once a location is picked, every screen opens on it (first in the list); the others stay
+  // one choice away for the screens that offer several (the team, the menu).
+  const places = useMemo(() => {
+    const picked = all.find((l) => l.id === place);
+    return picked === undefined ? all : [picked, ...all.filter((l) => l !== picked)];
+  }, [all, place]);
   const role = state.k === 'ready' ? state.me.role : 'waiter';
   const staffId = state.k === 'ready' ? (state.me.staff_id ?? null) : null;
   const allLocations = state.k === 'ready' ? state.me.all_locations : true;

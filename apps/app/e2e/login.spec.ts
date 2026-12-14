@@ -77,9 +77,17 @@ test.describe('the manager signs in with their account', () => {
 
   test('Salir forgets the session: the next opening asks for the password', async ({ page }) => {
     const grants = await fakeAuth(page);
+    const logouts: string[] = [];
+    await page.route('**/auth/v1/logout*', (route) => {
+      logouts.push(route.request().url());
+      return route.fulfill({ status: 204 });
+    });
     await signIn(page);
     await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
     await page.getByRole('button', { name: 'Salir' }).click();
+    // The session is cancelled at the server too, for this device only.
+    await expect.poll(() => logouts).toHaveLength(1);
+    expect(logouts[0]).toContain('scope=local');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Entra con tu cuenta' })).toBeVisible();
     expect(grants.refreshed).toEqual([]);

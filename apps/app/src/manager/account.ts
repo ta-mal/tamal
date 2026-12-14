@@ -94,6 +94,25 @@ export function refreshSession(refreshToken: string): Promise<Account> {
   return grant('refresh_token', { refresh_token: refreshToken });
 }
 
+/**
+ * Cancels this one session at Supabase (`scope=local`: the manager's other devices stay in), so
+ * a token copied before signing out stops working. Best effort: it fails quietly offline.
+ */
+export async function revokeSession(accessToken: string): Promise<void> {
+  if (__TAMAL_HOSTED__ && (__TAMAL_AUTH_URL__ === '' || __TAMAL_AUTH_KEY__ === '')) return;
+  try {
+    await fetch(`${__TAMAL_AUTH_URL__}/auth/v1/logout?scope=local`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...(__TAMAL_AUTH_KEY__ === '' ? {} : { apikey: __TAMAL_AUTH_KEY__ }),
+      },
+    });
+  } catch {
+    // No internet: the session still ends on this device.
+  }
+}
+
 export function demoAccount(role: 'manager' | 'owner'): Account {
   return { token: `mock-${role}`, expiresAt: Date.now() + 8 * 3600_000 };
 }

@@ -29,9 +29,79 @@ const acct = (over: Partial<Account> = {}): Account => ({
 
 function keeper(refresh = vi.fn(), store = memory(), clock = { t: T0 }) {
   const ended = vi.fn();
-  const k = new SessionKeeper({ store, now: () => clock.t, refresh, onEnded: ended });
-  return { k, store, refresh, ended, clock };
+  const revoke = vi.fn(() => Promise.resolve());
+  const k = new SessionKeeper({ store, now: () => clock.t, refresh, onEnded: ended, revoke });
+  return { k, store, refresh, ended, clock, revoke };
 }
+
+describe('an open app, other tabs and the idle limit', () => {
+  it('ends a session left open and unused past the limit, even on the next tap', async () => {
+    const { k, clock, ended, store } = keeper();
+    k.begin(acct({ expiresAt: T0 + 100 * 3600_000 }));
+    clock.t += IDLE_LIMIT_MS + 1;
+    k.touch();
+    expect(ended).toHaveBeenCalledWith('expired');
+    expect(await k.token()).toBeNull();
+    expect(store.data.size).toBe(0);
+  });
+
+  it('a token renewal is not use: it does not move the idle clock', async () => {
+    const refresh = vi.fn(() => Promise.resolve(acct({ refreshToken: 'refresh-2' })));
+    const { k, clock, ended } = keeper(refresh);
+    k.begin(acct());
+    clock.t = T0 + 3600_000; // renewed by a background call
+    await k.token();
+    clock.t = T0 + IDLE_LIMIT_MS + 1;
+    expect(await k.token()).toBeNull();
+    expect(ended).toHaveBeenCalledWith('expired');
+  });
+
+  it('a tap keeps the session going', async () => {
+    const { k, clock, ended } = keeper();
+    k.begin(acct({ expiresAt: T0 + 100 * 3600_000 }));
+    for (let h = 1; h <= 30; h++) {
+      clock.t = T0 + h * 3600_000;
+      k.touch();
+    }
+    expect(ended).not.toHaveBeenCalled();
+    expect(await k.token()).toBe('access-1');
+  });
+
+  it('a sign-out in another tab ends this one and is not written back', () => {
+    const { k, store, ended, clock } = keeper();
+    k.begin(acct());
+    store.removeItem(SESSION_KEY); // the other tab signed out
+    clock.t += 120_000;
+    k.touch();
+    expect(ended).toHaveBeenCalledWith('expired');
+    expect(store.data.size).toBe(0);
+  });
+
+  it('renews with the refresh token another tab wrote, never the one it already used up', async () => {
+    const refresh = vi.fn(() => Promise.resolve(acct({ token: 'access-3', refreshToken: 'r3' })));
+    const { k, store, clock } = keeper(refresh);
+    k.begin(acct());
+    store.setItem(SESSION_KEY, JSON.stringify({ refreshToken: 'r2-from-other-tab', lastUsed: T0 }));
+    clock.t = T0 + 3600_000;
+    expect(await k.token()).toBe('access-3');
+    expect(refresh).toHaveBeenCalledWith('r2-from-other-tab');
+  });
+
+  it('signing out also cancels the session at the server, once, with the access token', () => {
+    const { k, revoke } = keeper();
+    k.begin(acct());
+    k.end('signed-out');
+    expect(revoke).toHaveBeenCalledWith('access-1');
+    expect(revoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('a demo account has nothing to cancel', () => {
+    const { k, revoke } = keeper();
+    k.begin({ token: 'mock-manager', expiresAt: T0 + 1000 });
+    k.end('signed-out');
+    expect(revoke).not.toHaveBeenCalled();
+  });
+});
 
 describe('staying signed in', () => {
   it('keeps only the refresh token on the device, never the access token or a password', () => {

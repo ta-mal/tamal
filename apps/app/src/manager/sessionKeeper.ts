@@ -7,8 +7,9 @@ import { type Account, SessionOver } from './account';
  * browser's own storage for this site. The access token is never stored (it is made again from
  * the refresh token when the app opens), and neither is the password. A web page has no
  * hardware-backed store; the native shells (#137) keep this in the Keychain / Keystore. So
- * the risk is bounded instead: a session left unused for `IDLE_LIMIT_MS` is dropped without
- * asking the server, and signing out removes it.
+ * the risk is bounded instead: a session left unused for `IDLE_LIMIT_MS` is dropped (when the app
+ * opens and while it stays open), signing out removes it here and at the server, and a sign-out
+ * in another tab ends this one.
  *
  * Nothing here touches the tablet's local database or its outbox: a session that ends never
  * costs unsynced work, which belongs to the paired device and not to this account.
@@ -16,7 +17,7 @@ import { type Account, SessionOver } from './account';
 
 export const SESSION_KEY = 'tamal.manager.session';
 export const PLACE_KEY = 'tamal.manager.place';
-/** Not opened for this long: the next opening asks for the password again. */
+/** Not used for this long: the next use asks for the password again. */
 export const IDLE_LIMIT_MS = 12 * 3600_000;
 /** An access token is renewed when it has less than this left. */
 export const REFRESH_AHEAD_MS = 60_000;
@@ -29,7 +30,7 @@ export interface KeyValueStore {
   removeItem: (key: string) => void;
 }
 
-/** Why a session ended on its own: the server turned the session down. */
+/** Why a session ended on its own: the server turned the session down, or it sat unused. */
 export type EndReason = 'signed-out' | 'expired';
 
 export type Restored =
@@ -42,19 +43,29 @@ interface Deps {
   refresh: (refreshToken: string) => Promise<Account>;
   /** Called when the session ended without the person asking (not for `signed-out`). */
   onEnded: (reason: EndReason) => void;
+  /** Cancels the session at the server (best effort) when the person signs out. */
+  revoke?: (accessToken: string) => Promise<void>;
+}
+
+interface Stored {
+  refreshToken: string;
+  lastUsed: number;
 }
 
 export class SessionKeeper {
   private account: Account | null = null;
   private renewing: Promise<Account> | null = null;
   private restoring: Promise<Restored> | null = null;
-  private touched = 0;
+  /** The last time a person used the app (a tap or a key), not a token renewal. */
+  private lastUsed = 0;
+  private saved = 0;
 
   constructor(private readonly deps: Deps) {}
 
   /** A new sign-in. Demo accounts (no refresh token) are kept in memory only. */
   begin(account: Account): void {
     this.account = account;
+    this.lastUsed = this.deps.now();
     this.deps.store?.removeItem(PLACE_KEY); // another person may be signing in
     this.save(account.refreshToken);
   }
@@ -70,11 +81,14 @@ export class SessionKeeper {
   }
 
   private async restoreOnce(): Promise<Restored> {
-    const stored = this.load();
-    if (stored === null) return { k: 'none' };
+    const stored = this.parse();
+    if (stored === null || this.deps.now() - stored.lastUsed > IDLE_LIMIT_MS) {
+      this.forget();
+      return { k: 'none' };
+    }
     let account: Account;
     try {
-      account = await this.deps.refresh(stored);
+      account = await this.deps.refresh(stored.refreshToken);
     } catch (error) {
       if (error instanceof SessionOver) {
         this.forget();
@@ -83,6 +97,7 @@ export class SessionKeeper {
       return { k: 'offline' };
     }
     this.account = account;
+    this.lastUsed = this.deps.now(); // opening the app is use
     this.save(account.refreshToken);
     return { k: 'account', account };
   }
@@ -91,18 +106,20 @@ export class SessionKeeper {
   async token(): Promise<string | null> {
     const current = this.account;
     if (current === null) return null;
-    if (
-      current.refreshToken === undefined ||
-      current.expiresAt - this.deps.now() > REFRESH_AHEAD_MS
-    ) {
-      return current.token;
+    if (current.refreshToken === undefined) return current.token;
+    if (this.idle() || !this.adoptStored()) {
+      this.end('expired');
+      return null;
     }
+    const fresh = this.account;
+    if (fresh?.refreshToken === undefined) return null;
+    if (fresh.expiresAt - this.deps.now() > REFRESH_AHEAD_MS) return fresh.token;
     try {
-      this.renewing ??= this.deps.refresh(current.refreshToken).finally(() => {
+      this.renewing ??= this.deps.refresh(fresh.refreshToken).finally(() => {
         this.renewing = null;
       });
       const next = await this.renewing;
-      if (this.account === current) {
+      if (this.account === fresh) {
         this.account = next;
         this.save(next.refreshToken);
       }
@@ -113,15 +130,20 @@ export class SessionKeeper {
         return null;
       }
       // No internet right now: the call goes out with the token it has and fails on its own.
-      return current.token;
+      return fresh.token;
     }
   }
 
-  /** The person is using the app: moves the idle clock on (at most once a minute). */
+  /** A person is using the app: moves the idle clock on, unless it already ran out. */
   touch(): void {
+    if (this.account?.refreshToken === undefined) return;
+    if (this.idle() || !this.adoptStored()) {
+      this.end('expired');
+      return;
+    }
     const now = this.deps.now();
-    if (this.account?.refreshToken === undefined || now - this.touched < TOUCH_EVERY_MS) return;
-    this.save(this.account.refreshToken);
+    this.lastUsed = now;
+    if (now - this.saved >= TOUCH_EVERY_MS) this.save(this.account.refreshToken);
   }
 
   choosePlace(id: string): void {
@@ -138,11 +160,34 @@ export class SessionKeeper {
 
   /** Forgets the session and the chosen place, and nothing else. */
   end(reason: EndReason): void {
-    const had = this.account !== null;
+    const had = this.account;
     this.account = null;
     this.renewing = null;
     this.forget();
-    if (reason !== 'signed-out' && had) this.deps.onEnded(reason);
+    if (reason === 'signed-out') {
+      if (had?.refreshToken !== undefined)
+        void this.deps.revoke?.(had.token).catch(() => undefined);
+    } else if (had !== null) {
+      this.deps.onEnded(reason);
+    }
+  }
+
+  private idle(): boolean {
+    return this.deps.now() - this.lastUsed > IDLE_LIMIT_MS;
+  }
+
+  /**
+   * Another tab shares this storage. false: the session is gone from it (signed out there).
+   * A renewed refresh token written there replaces the one held here, which that renewal used up.
+   */
+  private adoptStored(): boolean {
+    if (this.deps.store === null || this.account === null) return true;
+    const stored = this.parse();
+    if (stored === null) return false;
+    if (stored.refreshToken !== this.account.refreshToken) {
+      this.account = { ...this.account, refreshToken: stored.refreshToken };
+    }
+    return true;
   }
 
   private forget(): void {
@@ -157,34 +202,27 @@ export class SessionKeeper {
       store.removeItem(SESSION_KEY);
       return;
     }
-    this.touched = this.deps.now();
+    this.saved = this.deps.now();
     try {
-      store.setItem(SESSION_KEY, JSON.stringify({ refreshToken, lastUsed: this.touched }));
+      const value: Stored = { refreshToken, lastUsed: this.lastUsed };
+      store.setItem(SESSION_KEY, JSON.stringify(value));
     } catch {
       // Storage full or refused: the session still works until the page closes.
     }
   }
 
-  private load(): string | null {
+  private parse(): Stored | null {
     const raw = this.deps.store?.getItem(SESSION_KEY) ?? null;
     if (raw === null) return null;
     let value: unknown;
     try {
       value = JSON.parse(raw);
     } catch {
-      this.forget();
       return null;
     }
     const v = value as { refreshToken?: unknown; lastUsed?: unknown } | null;
-    if (
-      typeof v?.refreshToken !== 'string' ||
-      typeof v.lastUsed !== 'number' ||
-      this.deps.now() - v.lastUsed > IDLE_LIMIT_MS
-    ) {
-      this.forget();
-      return null;
-    }
-    return v.refreshToken;
+    if (typeof v?.refreshToken !== 'string' || typeof v.lastUsed !== 'number') return null;
+    return { refreshToken: v.refreshToken, lastUsed: v.lastUsed };
   }
 }
 
