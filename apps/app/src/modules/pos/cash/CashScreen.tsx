@@ -3,6 +3,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { localDb, useSyncState } from '../../../local/store';
 import { type CashDesk, useCashDesk, useShiftCommands } from '../../../local/shiftStore';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
+import { P as PRINT } from '../../../print/printStrings';
+import { printQueue } from '../../../print/service';
+import { ShiftPrintStatus } from '../../../print/ShiftPrintStatus';
+import { printShiftReport } from '../../../print/shiftPrint';
 import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
@@ -13,6 +17,7 @@ import '../pay.css';
 import './cash.css';
 
 const T = S.pos.cash;
+const PT = PRINT.shiftReport;
 
 interface Reason {
   code: string;
@@ -530,12 +535,15 @@ function Closed({ shiftId, onDone }: { shiftId: string; onDone: () => void }) {
     counted: number;
     difference: number;
   } | null>(null);
+  const [source, setSource] = useState<Parameters<typeof printShiftReport>[1] | null>(null);
+  const [printed, setPrinted] = useState<'printing' | 'copy' | null>(null);
   useEffect(() => {
     void localDb()
       .then((db) => readShiftReport(db, shiftId))
       .then((found) => {
         if (found === null) return;
         const { report, context } = found;
+        setSource({ shiftId, report, context, nowIso: new Date().toISOString() });
         setView({
           lines: shiftReportLines(report, context, new Date().toISOString()),
           expected: report.expected_cash,
@@ -569,6 +577,22 @@ function Closed({ shiftId, onDone }: { shiftId: string; onDone: () => void }) {
       <pre className="cash-ticket" data-testid="cash-ticket">
         {view.lines.join('\n')}
       </pre>
+      {source !== null && (
+        <>
+          <button
+            type="button"
+            className="btn btn-outline btn-pos"
+            onClick={() => {
+              setPrinted(
+                printShiftReport(printQueue, { ...source, nowIso: new Date().toISOString() }),
+              );
+            }}
+          >
+            {printed === null ? PT.button : PT.again}
+          </button>
+          {printed !== null && <ShiftPrintStatus shiftId={shiftId} />}
+        </>
+      )}
       <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onDone}>
         {T.reportClose}
       </button>

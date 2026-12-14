@@ -1,0 +1,44 @@
+.printers {
+  display: grid;
+  gap: var(--space-4, 1rem);
+  max-width: 44rem;
+}
+.printer-list,
+.print-job-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.printer-row,
+.print-job {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line, #d9d4c9);
+  border-radius: 0.75rem;
+}
+.print-job[data-state='failed'],
+.print-job[data-state='uncertain'] {
+  border-color: var(--danger, #b3261e);
+}
+.printer-info {
+  display: grid;
+}
+.printer-form {
+  display: grid;
+  gap: 0.75rem;
+}
+.print-jobs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.printers .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}

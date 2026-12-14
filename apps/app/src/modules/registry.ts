@@ -138,6 +138,17 @@ export const MODULES: readonly ModuleDefinition[] = [
     sections: [{ id: 'restaurant', anyOf: ['settings.manage'], icon: 'sliders' }],
     load: admin,
   },
+  {
+    // The printers belong to the tablet, and a PIN session never holds `devices.manage`, so they
+    // are a place of the POS family for whoever may void (a manager's authority): the contract
+    // has no printer permission. Last in the list so the phone's bar keeps its places (#167).
+    id: 'printers',
+    group: 'pos',
+    icon: 'tablet',
+    navigation: 'sections',
+    sections: [{ id: 'list', anyOf: ['pos.void'], icon: 'tablet' }],
+    load: pos,
+  },
 ];
 
 export function moduleById(id: ModuleId): ModuleDefinition {
