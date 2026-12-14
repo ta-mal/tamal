@@ -350,19 +350,28 @@ def archive_expense_category(id: UUID, s: UserSession) -> Response:
     "/finance/expenses",
     tags=[TAG],
     summary="List expenses",
+    description="All filters are optional and work with the cursor. `start` and `end` are on the"
+    " business date, inclusive. A `location_id` you cannot see is `404`; `start` after `end` is"
+    " `422`; a `category_id` that matches nothing gives an empty list.",
+    responses={404: _RESPONSES[404], 422: _RESPONSES[422]},
     **perm(P.finance_read),
 )
 def list_expenses(
     s: UserSession,
     include_inactive: IncludeInactive = False,
+    location_id: Annotated[UUID | None, Query()] = None,
+    start: Annotated[dt.date | None, Query(description="First business date, inclusive.")] = None,
+    end: Annotated[dt.date | None, Query(description="Last business date, inclusive.")] = None,
+    category_id: Annotated[UUID | None, Query()] = None,
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[f.Expense]:
     _need(s, P.finance_read, "expense")
     rows = _run(
-        s, "expense", None, CHECK_ES,
+        s, "location" if location_id else "expense", location_id, CHECK_ES,
         lambda: s.conn.execute(
-            f"select {_EXPENSE} from app.read_expenses(null, %s, %s)", (after(cursor), limit + 1)
+            f"select {_EXPENSE} from app.read_expenses(null, %s, %s, %s, %s, %s, %s)",
+            (after(cursor), limit + 1, location_id, start, end, category_id),
         ).fetchall(),
     )  # fmt: skip
     return page([_expense(r) for r in rows], limit, lambda m: m.id)
@@ -433,21 +442,26 @@ def archive_expense(id: UUID, s: UserSession) -> Response:
     tags=[TAG],
     summary="List recurring expenses",
     description="By default the ones with no end or an end of today or later;"
-    " `include_inactive` also gives the ended ones.",
+    " `include_inactive` also gives the ended ones. `active_on` gives the ones running that day"
+    " (`starts_on` <= day and no end or `ends_on` >= day) and then decides alone, so"
+    " `include_inactive` is ignored. A `location_id` you cannot see is `404`.",
+    responses={404: _RESPONSES[404]},
     **perm(P.finance_read),
 )
 def list_recurring_expenses(
     s: UserSession,
     include_inactive: IncludeInactive = False,
+    location_id: Annotated[UUID | None, Query()] = None,
+    active_on: Annotated[dt.date | None, Query(description="Running on this date.")] = None,
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[f.RecurringExpense]:
     _need(s, P.finance_read, "recurring expense")
     rows = _run(
-        s, "recurring expense", None, CHECK_ES,
+        s, "location" if location_id else "recurring expense", location_id, CHECK_ES,
         lambda: s.conn.execute(
-            f"select {_RECURRING} from app.read_recurring_expenses(null, %s, %s, %s)",
-            (after(cursor), include_inactive, limit + 1),
+            f"select {_RECURRING} from app.read_recurring_expenses(null, %s, %s, %s, %s, %s)",
+            (after(cursor), include_inactive, limit + 1, location_id, active_on),
         ).fetchall(),
     )  # fmt: skip
     return page([_recurring(r) for r in rows], limit, lambda m: m.id)
@@ -534,20 +548,27 @@ def archive_recurring_expense(id: UUID, s: UserSession) -> Response:
     "/finance/payroll",
     tags=[TAG],
     summary="List payroll entries",
+    description="All filters are optional and work with the cursor. `start` and `end` keep the"
+    " entries that touch the range (`period_start` <= end and `period_end` >= start). A"
+    " `location_id` you cannot see is `404`; `start` after `end` is `422`.",
+    responses={404: _RESPONSES[404], 422: _RESPONSES[422]},
     **perm(P.finance_read),
 )
 def list_payroll_entries(
     s: UserSession,
     include_inactive: IncludeInactive = False,
+    location_id: Annotated[UUID | None, Query()] = None,
+    start: Annotated[dt.date | None, Query(description="Entries that end on or after it.")] = None,
+    end: Annotated[dt.date | None, Query(description="Entries that start on or before it.")] = None,
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[f.PayrollEntry]:
     _need(s, P.finance_read, "payroll entry")
     rows = _run(
-        s, "payroll entry", None, CHECK_ES,
+        s, "location" if location_id else "payroll entry", location_id, CHECK_ES,
         lambda: s.conn.execute(
-            f"select {_PAYROLL} from app.read_payroll_entries(null, %s, %s)",
-            (after(cursor), limit + 1),
+            f"select {_PAYROLL} from app.read_payroll_entries(null, %s, %s, %s, %s, %s)",
+            (after(cursor), limit + 1, location_id, start, end),
         ).fetchall(),
     )  # fmt: skip
     return page([_payroll(r) for r in rows], limit, lambda m: m.id)

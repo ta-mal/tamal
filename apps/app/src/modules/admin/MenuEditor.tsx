@@ -139,7 +139,14 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
     opened.current += 1;
     const reopened: Mode =
       open === undefined ? { k: 'none' } : { k: 'edit', item: open, n: opened.current };
-    setMode((current) => (current.k === 'none' || current.n !== formN ? current : reopened));
+    // An archived dish's form closes whichever opening it is: a reopened form of it would
+    // otherwise stay editable though the dish left the list (#806).
+    const archivedId = listed !== undefined && 'removed' in listed ? listed.removed : null;
+    setMode((current) => {
+      if (current.k === 'none') return current;
+      if (current.k === 'edit' && current.item.id === archivedId) return { k: 'none' };
+      return current.n !== formN ? current : reopened;
+    });
     reload();
   }
 

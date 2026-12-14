@@ -2,7 +2,13 @@
 
 Date: 2026-12-02. Status: **proposed, v0.42.0** (`API_VERSION` 0.42.0; v0.42.0, 2026-12-14, #796, proposed:
 `LinePriceApproval.server_verified`, the server's per-line mark that it proved the approval, `bool`
-default false; v0.40.0, 2026-12-14, #629, proposed:
+default false; v0.41.0, 2026-12-14, #632, proposed: the finance lists take
+optional filters, all additive. `GET /v1/finance/expenses`: `location_id`, `start` and `end` (on the business date,
+inclusive), `category_id`; `GET /v1/finance/recurring-expenses`: `location_id`, `active_on` (`starts_on` <= day and no
+end or `ends_on` >= day; it decides alone, `include_inactive` is ignored); `GET /v1/finance/payroll`: `location_id`,
+`start` and `end` (the entries that touch the range: `period_start` <= end and `period_end` >= start). A `location_id`
+you cannot see is `404`, `start` after `end` is `422`, a `category_id` that matches nothing is an empty list (as the
+costing routes); every filter works with the cursor; with none the answer is what it was; v0.40.0, 2026-12-14, #629, proposed:
 `DishCost.category_id` (and so `DishCostDetail`) may be null, `UUID | None = None`: `GET /v1/costing/dishes`
 lists a dish with no category (the importer can make them) with its cost like any other; a client that
 read `category_id` as always set must handle null; the `category_id` filter still returns only that

@@ -9,11 +9,12 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
-from tamal_contracts.common import Page
+from tamal_contracts.common import ErrorCode, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import costs, demo
 from tamal_mock_api.costs import SeesCosts
 from tamal_mock_api.kit import (
+    ApiError,
     CursorParam,
     IdempotencyKey,
     Limit,
@@ -621,6 +622,103 @@ crud(
     what_es="expense category",
     build=lambda b: f.ExpenseCategory(id=uuid4(), version=1, **b.model_dump()),
 )
+
+
+def _location(location_id: UUID | None) -> None:
+    if location_id is not None and location_id != demo.LOC:
+        raise not_found("location")
+
+
+def _in_order(start: dt.date | None, end: dt.date | None) -> None:
+    if start is not None and end is not None and start > end:
+        raise ApiError(
+            422, ErrorCode.validation_error, "start is after end",
+            "La fecha de inicio no puede ser después de la fecha final.",
+        )  # fmt: skip
+
+
+@router.get(
+    "/finance/expenses",
+    name="list_expenses",
+    tags=[FINANCE],
+    summary="List expenses",
+    description="Filters are optional and work with the cursor. `start` and `end` are on the"
+    " business date, inclusive.",
+    **perm(P.finance_read),
+)
+def list_expenses(
+    include_inactive: Annotated[bool, Query(description="Also return archived rows.")] = False,
+    location_id: Annotated[UUID | None, Query()] = None,
+    start: Annotated[dt.date | None, Query(description="First business date, inclusive.")] = None,
+    end: Annotated[dt.date | None, Query(description="Last business date, inclusive.")] = None,
+    category_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.Expense]:
+    _location(location_id)
+    _in_order(start, end)
+    rows = [
+        e
+        for e in demo.EXPENSES
+        if (start is None or e.business_date >= start)
+        and (end is None or e.business_date <= end)
+        and (category_id is None or e.category_id == category_id)
+    ]
+    return page(rows, limit, cursor)
+
+
+@router.get(
+    "/finance/recurring-expenses",
+    name="list_recurring_expenses",
+    tags=[FINANCE],
+    summary="List recurring expenses",
+    description="`active_on` gives the ones running that day (`starts_on` <= day and no end or"
+    " `ends_on` >= day).",
+    **perm(P.finance_read),
+)
+def list_recurring_expenses(
+    include_inactive: Annotated[bool, Query(description="Also return archived rows.")] = False,
+    location_id: Annotated[UUID | None, Query()] = None,
+    active_on: Annotated[dt.date | None, Query(description="Running on this date.")] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.RecurringExpense]:
+    _location(location_id)
+    rows = [
+        r
+        for r in demo.RECURRING
+        if active_on is None
+        or (r.starts_on <= active_on and (r.ends_on is None or r.ends_on >= active_on))
+    ]
+    return page(rows, limit, cursor)
+
+
+@router.get(
+    "/finance/payroll",
+    name="list_payroll_entries",
+    tags=[FINANCE],
+    summary="List payroll entries",
+    description="`start` and `end` keep the entries that touch the range.",
+    **perm(P.finance_read),
+)
+def list_payroll_entries(
+    include_inactive: Annotated[bool, Query(description="Also return archived rows.")] = False,
+    location_id: Annotated[UUID | None, Query()] = None,
+    start: Annotated[dt.date | None, Query(description="Entries that end on or after it.")] = None,
+    end: Annotated[dt.date | None, Query(description="Entries that start on or before it.")] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.PayrollEntry]:
+    _location(location_id)
+    _in_order(start, end)
+    rows = [
+        p
+        for p in demo.PAYROLL
+        if (end is None or p.period_start <= end) and (start is None or p.period_end >= start)
+    ]
+    return page(rows, limit, cursor)
+
+
 crud(
     router,
     "/finance/expenses",
@@ -633,6 +731,7 @@ crud(
     items=lambda: demo.EXPENSES,
     read=P.finance_read,
     write=P.finance_write,
+    listed=False,
     what_es="expense",
     build=lambda b: f.Expense(
         id=uuid4(),
@@ -654,6 +753,7 @@ crud(
     items=lambda: demo.RECURRING,
     read=P.finance_read,
     write=P.finance_write,
+    listed=False,
     what_es="recurring expense",
     build=lambda b: f.RecurringExpense(id=uuid4(), version=1, **b.model_dump()),
 )
@@ -669,6 +769,7 @@ crud(
     items=lambda: demo.PAYROLL,
     read=P.finance_read,
     write=P.finance_write,
+    listed=False,
     what_es="payroll entry",
     build=lambda b: f.PayrollEntry(id=uuid4(), version=1, **b.model_dump()),
 )
