@@ -204,6 +204,8 @@ test.describe('a manager limited to several locations (TM-765)', () => {
     await page.getByLabel('Nombre de la categoría nueva').fill(unique('Antojos'));
     await page.getByLabel('Precio con IVA').fill('50');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
-    await expect(page.getByRole('alert')).toContainText('Pídele a un dueño que la cree.');
+    await expect(page.getByRole('alert')).toContainText(
+      'Pídele a un dueño o administrador que la cree.',
+    );
   });
 });

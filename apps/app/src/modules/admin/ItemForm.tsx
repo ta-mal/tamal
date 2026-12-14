@@ -135,8 +135,19 @@ export function ItemForm({
     (keys.current[kind] ??= crypto.randomUUID());
 
   // A limited account that sees several locations is asked which one the dish is for (TM-765).
-  const [choose, setChoose] = useState(false);
+  // `choose` says which action was refused: "Duplicar" must be pressed again, not "Guardar".
+  const [choose, setChoose] = useState<'item' | 'copy' | null>(null);
   const [chosen, setChosen] = useState('');
+  // The picker shows the refusal as an error until a location is picked.
+  const [placeMissing, setPlaceMissing] = useState(false);
+  const picker = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (choose !== null) picker.current?.focus();
+  }, [choose]);
+  const placeNeeded = (kind: 'item' | 'copy') => {
+    setPlaceMissing(true);
+    setProblem(kind === 'copy' ? S.menu.placeNeededCopy : S.menu.placeNeeded);
+  };
 
   /**
    * A dish for every location first. An account limited to some locations is refused (403)
@@ -151,8 +162,8 @@ export function ItemForm({
   ): Promise<{ made: MenuItem; place: string | null } | null> {
     const hereKey = kind === 'item' ? 'itemHere' : 'copyHere';
     const pick = locations.find((l) => l.id === chosen);
-    if (choose && pick === undefined) {
-      setProblem(S.menu.placeNeeded);
+    if (choose !== null && pick === undefined) {
+      placeNeeded(kind);
       return null;
     }
     if (pick !== undefined) {
@@ -173,8 +184,8 @@ export function ItemForm({
       const next = afterDishRefusal(!limited, locations);
       if (next.k === 'none') throw error;
       if (next.k === 'choose') {
-        setChoose(true);
-        setProblem(S.menu.placeNeeded);
+        setChoose(kind);
+        placeNeeded(kind);
         return null;
       }
       const made = await api.call('createMenuItem', {
@@ -244,7 +255,7 @@ export function ItemForm({
       }
       const body = updateBody(current, ready, place);
       if (body === null) {
-        setProblem(S.menu.nothingChanged);
+        setProblem(choose === 'copy' ? S.menu.pressDuplicate : S.menu.nothingChanged);
         return;
       }
       const saved = await api.call('updateMenuItem', { path: { id: current.id }, body });
@@ -410,16 +421,19 @@ export function ItemForm({
           </span>
         </div>
       )}
-      {/* TODO: #772 after a refused copy say "Duplicar" again; focus and aria for this list. */}
-      {choose && (
+      {choose !== null && (
         <div className="field">
           <label htmlFor={`${id}-place`}>{S.menu.placeLabel}</label>
           <select
             id={`${id}-place`}
+            ref={picker}
             value={chosen}
+            aria-invalid={placeMissing && chosen === ''}
+            aria-describedby={placeMissing && problem !== null ? `${id}-problem` : undefined}
             onChange={(e) => {
               keys.current = {};
               setChosen(e.target.value);
+              setPlaceMissing(false);
               setProblem(null);
             }}
           >
@@ -528,7 +542,7 @@ export function ItemForm({
         />
       )}
       {problem !== null && (
-        <p className="notice notice-error" role="alert">
+        <p id={`${id}-problem`} className="notice notice-error" role="alert">
           {problem}
         </p>
       )}
