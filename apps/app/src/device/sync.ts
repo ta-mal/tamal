@@ -28,6 +28,44 @@ export async function refreshStaff(
   }
 }
 
+/**
+ * Keeps the staff list fresh while the app is open: one refresh now and one every `everyMs`.
+ * `onResult` hears each answer until the returned function stops it.
+ */
+export function startStaffRefresh(options: {
+  api: ApiClient;
+  tablet: Tablet;
+  paired: Paired;
+  everyMs: number;
+  onResult: (result: StaffRefresh) => void;
+}): () => void {
+  const { api, tablet, paired, everyMs, onResult } = options;
+  let stopped = false;
+  const isStopped = () => stopped;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const refresh = async () => {
+    const result = await refreshStaff(api, tablet, paired);
+    if (!stopped) onResult(result);
+  };
+  const every = () => {
+    void refresh();
+    timer = setTimeout(every, everyMs);
+  };
+  void (async () => {
+    // A list taken a moment ago (pairing, an earlier start) is still fresh: wait out the rest of
+    // its time instead of downloading the whole snapshot again; the sync takes its own (#774).
+    const saved = await tablet.loadStaff().catch(() => null);
+    if (isStopped()) return;
+    const age = saved === null ? Infinity : Date.now() - Date.parse(saved.savedAt);
+    const wait = age >= 0 && age < everyMs ? everyMs - age : 0;
+    timer = setTimeout(every, wait);
+  })();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
 /** The reason a device-token call says this tablet is not paired, else null. */
 export function unpairedBy(error: unknown): UnpairedReason | null {
   if (!isApiError(error) || error.status !== 401) return null;
