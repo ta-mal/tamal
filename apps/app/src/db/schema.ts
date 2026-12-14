@@ -96,9 +96,20 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        sent TEXT NOT NULL, created_ms INTEGER NOT NULL) STRICT`,
   ],
   // 5. #720: a pull or a snapshot passed over the server's copy of this waiting order and its
-  // cursor moved on, so no later pull brings that copy. Once the push is confirmed the device
-  // asks again: a pull from before that page (`local_state` `refetch_from`), or a new snapshot.
-  [`ALTER TABLE order_pending ADD COLUMN skipped TEXT CHECK (skipped IN ('pull', 'snapshot'))`],
+  // cursor moved on, so no later pull brings that copy. When the push is confirmed with nothing
+  // new to pull (`unchanged`, or an answer to a push that was out when the copy was skipped:
+  // `skipped_in_flight`), the device asks again: a pull from before that page (`local_state`
+  // `refetch_from`), or a new snapshot.
+  [
+    `ALTER TABLE order_pending ADD COLUMN skipped TEXT CHECK (skipped IN ('pull', 'snapshot'))`,
+    `ALTER TABLE order_pending ADD COLUMN skipped_in_flight INTEGER NOT NULL DEFAULT 0`,
+    // What waits from before this version may have been skipped already: no cursor before it
+    // is known, so it counts as passed over by a snapshot, and by one taken while its push was
+    // out when a push carries it.
+    `UPDATE order_pending SET skipped = 'snapshot', skipped_in_flight = EXISTS (
+       SELECT 1 FROM push_batch, json_each(push_batch.sent) AS sent
+       WHERE json_extract(sent.value, '$.id') = order_pending.order_id)`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */

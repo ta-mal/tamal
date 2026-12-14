@@ -92,13 +92,20 @@ function order(o: Order): SqlStatement {
   };
 }
 
+/** SQL: the push on its way (`push_batch`) carries this `order_pending` row's order. */
+const IN_FLIGHT = `EXISTS (
+  SELECT 1 FROM push_batch, json_each(push_batch.sent) AS sent
+  WHERE json_extract(sent.value, '$.id') = order_pending.order_id)`;
+
 /**
  * An order a pull brings and passes over because this device changed it (`order`): the page's
  * cursor moves past that copy, so the order is marked and the cursor held before the first
- * such page is kept (`refetch_from`, set once). When the server confirms the push, `settle`
- * (`outbox.ts`) sends the cursor back there, and the next pull brings the server's copy as it
- * is then (contract 5.5: a pull from an older cursor repeats documents as they are now). Runs
- * before the page moves the cursor. One marked by a snapshot takes a snapshot instead (#720).
+ * such page is kept (`refetch_from`, set once). Also whether a push carrying the order was out
+ * then: its answer may be a replay of one given before that copy (#726). When the server
+ * confirms the push and wrote nothing newer, `settle` (`outbox.ts`) sends the cursor back
+ * there, and the next pull brings the server's copy as it is then (contract 5.5: a pull from an
+ * older cursor repeats documents as they are now). Runs before the page moves the cursor. One
+ * marked by a snapshot takes a snapshot instead (#720).
  */
 function pulledOrder(o: Order): SqlStatement[] {
   return [
@@ -111,7 +118,10 @@ function pulledOrder(o: Order): SqlStatement[] {
       params: [o.id],
     },
     {
-      sql: `UPDATE order_pending SET skipped = 'pull' WHERE order_id = ? AND skipped IS NULL`,
+      sql: `UPDATE order_pending
+            SET skipped = COALESCE(skipped, 'pull'),
+                skipped_in_flight = skipped_in_flight OR ${IN_FLIGHT}
+            WHERE order_id = ?`,
       params: [o.id],
     },
   ];
@@ -157,10 +167,15 @@ const PENDING_TABLES: ReadonlySet<string> = new Set([
 const emptyAll = (): SqlStatement[] =>
   DATA_TABLES.flatMap((table): SqlStatement[] => {
     // The new snapshot passes over each of these orders (or leaves it out), and no cursor before
-    // it is kept: once its push is confirmed, only another snapshot brings the server's copy
-    // (#720).
+    // it is kept: when its push is confirmed with nothing newer written, only another snapshot
+    // brings the server's copy (#720).
     if (table === 'order_pending') {
-      return [{ sql: `UPDATE order_pending SET skipped = 'snapshot'` }];
+      return [
+        {
+          sql: `UPDATE order_pending SET skipped = 'snapshot',
+                  skipped_in_flight = skipped_in_flight OR ${IN_FLIGHT}`,
+        },
+      ];
     }
     if (PENDING_TABLES.has(table)) return [];
     if (table === 'pos_shift') {

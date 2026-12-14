@@ -91,10 +91,25 @@ describe('a copy the pull passed over comes back once the push is confirmed (#72
   it('`merged` after a lost answer (#726): the pull that skipped the merge is asked again', async () => {
     const db = await fresh();
     await write(db, mine);
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
     // The push was stored as `merged`, its answer was lost, and the pull skipped the merge.
     await applyPull(db, pullOf('11', { orders: [theirs] }));
-    await push(db, (doc) => result(doc, 'merged'));
+    // The same batch again, under the same key: the server repeats its first answer.
+    await settle(db, batch, [result(mine, 'merged')]);
     expect(await readCursor(db)).toBe('10');
+  });
+
+  it('`applied` or `merged` for a push built after the skip writes a newer copy: no going back', async () => {
+    const db = await fresh();
+    await write(db, mine);
+    await applyPull(db, pullOf('11', { orders: [theirs] }));
+    await push(db, (doc) => result(doc, 'merged'));
+    expect(await readCursor(db)).toBe('11');
+    // The merge has a number after the cursor: the next pull brings it.
+    const merged = { ...theirs, note: 'mezcla' } as Order;
+    await applyPull(db, pullOf('12', { orders: [merged] }));
+    expect(await readOrder(db, mine.id)).toEqual(merged);
   });
 
   it('goes back to the earliest page that skipped it', async () => {
@@ -129,20 +144,28 @@ describe('a copy the pull passed over comes back once the push is confirmed (#72
     await settle(db, batch, [result(mine, 'unchanged')]);
     expect(await readCursor(db)).toBe('11');
     expect(await readOrder(db, mine.id)).toEqual(again);
-    await push(db, (doc) => result(doc, 'merged'));
+    // A replay of the change says `unchanged` too: nothing new to pull, so it goes back.
+    await push(db, (doc) => result(doc, 'unchanged'));
     expect(await readCursor(db)).toBe('10');
   });
 
-  it('a refused order goes back only when a change of it is confirmed', async () => {
-    const db = await fresh();
-    await write(db, mine);
-    await applyPull(db, pullOf('11', { orders: [theirs] }));
-    await push(db, (doc) => result(doc, 'rejected', { code: 'invalid' }));
-    expect(await readCursor(db)).toBe('11');
-    expect(await readOrder(db, mine.id)).toEqual(mine);
-    await write(db, { ...mine, note: 'corregida' });
-    await push(db, (doc) => result(doc, 'applied'));
-    expect(await readCursor(db)).toBe('10');
+  it('a refused or misplaced order keeps its copy and does not hold the place to go back to', async () => {
+    for (const code of ['invalid', 'wrong_device'] as const) {
+      const db = await fresh();
+      await write(db, mine);
+      await applyPull(db, pullOf('11', { orders: [theirs] }));
+      await push(db, (doc) => result(doc, 'rejected', { code }));
+      expect(await readCursor(db)).toBe('11');
+      expect(await readOrder(db, mine.id)).toEqual(mine);
+      // Another order is skipped later and confirmed: it goes back to its own page only.
+      const other = order(2);
+      await write(db, other);
+      await applyPull(db, pullOf('12', { orders: [{ ...other, note: 'del servidor' }] }));
+      const batch = await nextBatch(db, LOCATION_ID, NOW);
+      if (batch === null) throw new Error('no batch');
+      await settle(db, batch, [result(other, 'unchanged')]);
+      expect(await readCursor(db)).toBe('11');
+    }
   });
 });
 
@@ -159,6 +182,25 @@ describe('a copy a snapshot passed over comes back with a new snapshot (#720)', 
     await applySnapshot(db, snapshotOf({ open_orders: [theirs], cursor: '21' }));
     expect(await readOrder(db, mine.id)).toEqual(theirs);
     expect(await readCursor(db)).toBe('21');
+  });
+
+  it('a change made while a snapshot was out is pushed as usual: no snapshot after another', async () => {
+    const db = await fresh();
+    await write(db, mine);
+    await applySnapshot(db, snapshotOf({ open_orders: [theirs], cursor: '20' }));
+    // A real change is written with a number after the snapshot's cursor: the pull brings it.
+    await push(db, (doc) => result(doc, 'applied'));
+    expect(await readCursor(db)).toBe('20');
+  });
+
+  it('a snapshot taken while the push was out asks for another after a replayed `merged`', async () => {
+    const db = await fresh();
+    await write(db, mine);
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await applySnapshot(db, snapshotOf({ open_orders: [theirs], cursor: '20' }));
+    await settle(db, batch, [result(mine, 'merged')]);
+    expect(await readCursor(db)).toBeNull();
   });
 
   it('an order still waiting from a snapshot does not turn a pull’s skip into a snapshot', async () => {
