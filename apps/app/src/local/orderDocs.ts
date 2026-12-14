@@ -646,10 +646,26 @@ function eventOf(
   };
 }
 
-/** True when this device made the close: a close that arrived by sync was printed elsewhere. */
+/**
+ * True when this device made the latest close: a close that arrived by sync was printed
+ * elsewhere, and after a reopen another tablet may have closed it again (#727). The latest is by
+ * time, then by id (ids are time-ordered), never by the list's order: events arrive in any order.
+ */
 export function closedOnDevice(order: Order, deviceId: string | undefined): boolean {
   if (order.status !== 'closed' || deviceId === undefined) return false;
-  return (order.events ?? []).some((e) => e.kind === 'closed' && e.device_id === deviceId);
+  // Times are read as instants: the contract allows any offset and any fraction of a second.
+  // TODO: #803 this trusts each tablet's clock: a tablet minutes behind another that closed
+  // first does not print its own close; recording the close on the screen that made it would not.
+  let latest: OrderEvent | null = null;
+  for (const e of order.events ?? []) {
+    if (e.kind !== 'closed') continue;
+    const later =
+      latest === null ||
+      Date.parse(e.at) > Date.parse(latest.at) ||
+      (Date.parse(e.at) === Date.parse(latest.at) && e.id > latest.id);
+    if (later) latest = e;
+  }
+  return latest?.device_id === deviceId;
 }
 
 /**

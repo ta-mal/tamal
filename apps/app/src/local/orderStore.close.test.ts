@@ -130,6 +130,36 @@ describe('closing a check', () => {
     expect(closedOnDevice(closed, undefined)).toBe(false);
   });
 
+  it('looks only at the latest close: after A closes, A reopens and B closes again, A did not close it (#727)', async () => {
+    const { db, commands, order } = await tablet(printer().driver);
+    await commands.pay(order.id, cash(order, 5000));
+    const closed = (await readOrder(db, order.id)) ?? order;
+    const first = (closed.events ?? []).find((e) => e.kind === 'closed');
+    if (first === undefined) throw new Error('The close left no event.');
+    const reopened = {
+      ...first,
+      id: id(960),
+      kind: 'reopened' as const,
+      at: '2026-12-13T19:00:00Z',
+    };
+    const again = {
+      ...first,
+      id: id(961),
+      // 20:30 UTC written with an offset: as text it sorts before the first close.
+      at: '2026-12-13T14:30:00-06:00',
+      device_id: id(950),
+    };
+    // The events arrive in any order: the latest by time decides, never the list's last.
+    for (const events of [
+      [...(closed.events ?? []), reopened, again],
+      [again, reopened, ...(closed.events ?? [])],
+    ]) {
+      const now = { ...closed, events };
+      expect(closedOnDevice(now, WHO.deviceId)).toBe(false);
+      expect(closedOnDevice(now, id(950))).toBe(true);
+    }
+  });
+
   it('refuses a change to a closed check', async () => {
     const { commands, order } = await tablet(printer().driver);
     await commands.pay(order.id, cash(order, 5000));
