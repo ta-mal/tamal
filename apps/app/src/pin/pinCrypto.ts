@@ -163,6 +163,49 @@ export async function provePriceAuthorization(
   }
 }
 
+/**
+ * What a manager's PIN allows for a big tip (#858, proposed, contract v0.46.0): the payment's
+ * id, its tip, the device that took it and the payment's `created_at`.
+ */
+export function tipAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  paymentId: string,
+  atMs: number,
+  tip: number,
+): string {
+  return [
+    'tamal/pin-authorization/v2',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'tip',
+    paymentId.toLowerCase(),
+    String(Math.floor(atMs)),
+    String(tip),
+  ].join('\n');
+}
+
+/** The proof of `tipAuthorizationMessage`; zeroes `keys` when done, also when it fails. */
+export async function proveTipAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  paymentId: string,
+  atMs: number,
+  tip: number,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(tipAuthorizationMessage(staffId, deviceId, paymentId, atMs, tip)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
 export function authorizationMessage(
   staffId: string,
   deviceId: string,

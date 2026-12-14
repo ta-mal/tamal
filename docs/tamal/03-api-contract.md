@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.45.0** (`API_VERSION` 0.45.0; v0.45.0, 2026-12-14, #862, proposed: the flag `reference_redacted`, section 5.1;
+Date: 2026-12-02. Status: **proposed, v0.46.0** (`API_VERSION` 0.46.0; v0.46.0, 2026-12-14, #858, proposed: `Payment.tip_approval`
+(`TipApproval`: `authorized_by`, `authorization_proof`), a manager's PIN for a tip over 30 % of the check
+(section 5.7), `BIG_TIP_PCT`, `is_big_tip`; additive; v0.45.0, 2026-12-14, #862, proposed: the flag `reference_redacted`, section 5.1;
 v0.44.0, 2026-12-14, #319, proposed: a register with no
 camera pairs with a typed code, `PairingCodeCreate.way` `qr` (default) or `typed`, `PairingCode.way`, `qr_text` null
 for a typed code, `code` of lookup and pair take the token or `K7QM-4XD2` (section 5.8); additive; v0.43.2, 2026-12-14, #841, proposed: text only, no model
@@ -1766,6 +1768,16 @@ key. Since v0.42.0 (#796, proposed) that is told per line, not per order: `price
 is the server's (a device never sets it; what a push brings is ignored and a stored line keeps its
 own), true when the proof checked and its person may discount when the line first arrived. Another
 line's `identity_unverified` no longer makes a good approval held.
+
+A big tip (`Payment.tip_approval`, #858, v0.46.0, proposed) is the same kind of exception: the
+tips of a check together (its live payments, in the order they were taken, the new one included)
+over `BIG_TIP_PCT` (30) percent of the check's `total` (`is_big_tip` in `tamal_contracts.money`,
+`isBigTip` in `@tamal/money`; whole centavos, no rounding) need a person who holds `pos.discount`
+or a manager's PIN. The message is `tamal/pin-authorization/v2`, the manager's staff id, the device
+id, `tip`, the payment's id, the payment's `created_at` and its `tip` in centavos
+(`tip_authorization_message`). The server never refuses the payment: a big tip whose taker and
+approver both lack `pos.discount` is `permission_missing`, and an approval whose proof does not
+check is `identity_unverified`. A small tip with an approval is checked the same way.
 
 A proof made for one line does not allow another, and one made at one instant does not
 allow a later change. Ids in a message are lower case with hyphens; a proof is standard

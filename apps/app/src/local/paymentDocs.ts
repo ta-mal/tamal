@@ -1,5 +1,5 @@
 import type { Centavos, Order, Payment } from '@tamal/api-client';
-import { changeDue, MoneyError } from '@tamal/money';
+import { changeDue, isBigTip, MoneyError } from '@tamal/money';
 import { type Actor, instantOf, PosError, saved, textOrNull, uuidv7 } from './orderDocs';
 
 /**
@@ -26,6 +26,24 @@ export interface PaymentInput {
   tendered?: number | undefined;
   /** Card only: the last digits or the terminal's reference (`cardReference`). */
   reference?: string | null | undefined;
+  /** The person holds `pos.discount`: a big tip (#858) is theirs to allow. */
+  mayAllowBigTip?: boolean | undefined;
+  /** A manager's PIN for a big tip: who, and the proof for this payment's id, `at` and tip. */
+  tipApproval?: { authorizedBy: string; proof: string } | undefined;
+  /** The payment's id and instant, when the caller must know them to make the proof. */
+  fixed?: { id: string; at: string } | undefined;
+}
+
+/** Whether `input` makes the tips of its check a big tip (#858, contract `BIG_TIP_PCT`). */
+export function isBigTipOn(order: Order, input: PaymentInput): boolean {
+  const check = order.checks.find((each) => each.id === input.checkId);
+  if (check === undefined || input.tip === 0) return false;
+  try {
+    return isBigTip((check.totals.tip + input.tip) as Centavos, check.totals.total);
+  } catch (error) {
+    if (error instanceof MoneyError) return true; // not carryable money: never silently small
+    throw error;
+  }
 }
 
 const REFERENCE_MAX = 20;
@@ -146,7 +164,6 @@ export function addPayment(
   }
   if (!whole(input.amount, 1)) throw new PosError('amount_invalid', 'the amount is not centavos');
   if (!whole(input.tip, 0)) throw new PosError('tip_invalid', 'the tip is not centavos');
-  // TODO: #858 a tip above the limit needs a manager's PIN.
   // A tip is typed by hand and a card terminal never sees it: all the tips of a check together
   // are at most 100 % of it. The cap is the check's, not this payment's (the last small payment
   // of a table carries the table's tip), and counts the tips already on the check.
@@ -156,6 +173,15 @@ export function addPayment(
   }
   if (input.amount > check.totals.due) {
     throw new PosError('over_due', `${input.amount} is more than the ${check.totals.due} due`);
+  }
+  // #858 (proposed): a tip over 30 % of the check needs a person who may discount, or a
+  // manager's PIN. The server never refuses it: it stores it and flags `permission_missing`.
+  const needsManager = isBigTipOn(order, input);
+  if (needsManager && input.mayAllowBigTip !== true && input.tipApproval === undefined) {
+    throw new PosError(
+      'authorization_needed',
+      'a tip this big needs a person who may allow it, or a manager PIN',
+    );
   }
 
   let tendered: number | null = null;
@@ -189,14 +215,21 @@ export function addPayment(
     }
   }
 
-  const at = instantOf(actor.now);
+  const at = input.fixed?.at ?? instantOf(actor.now);
   const payment = {
-    id: uuidv7(actor.now),
+    id: input.fixed?.id ?? uuidv7(actor.now),
     check_id: check.id,
     shift_id: shiftId,
     method: input.method,
     amount: input.amount as Centavos,
     tip: input.tip as Centavos,
+    tip_approval:
+      needsManager && input.tipApproval !== undefined
+        ? {
+            authorized_by: input.tipApproval.authorizedBy,
+            authorization_proof: input.tipApproval.proof,
+          }
+        : null,
     tendered: tendered as Centavos | null,
     change: change as Centavos | null,
     reference,

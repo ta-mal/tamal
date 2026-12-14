@@ -146,3 +146,28 @@ def test_a_price_authorization_signs_the_price() -> None:
 def test_a_line_price_has_no_price_free_message() -> None:
     with pytest.raises(ValueError, match="price"):
         pin.authorization_message(STAFF, DEVICE, "line_price", LINE, T0)
+
+
+def test_a_tip_authorization_signs_the_tip() -> None:
+    """#858 (proposed): the manager's PIN allowed this tip on this payment, not any tip."""
+    one = pin.tip_authorization_message(STAFF, DEVICE, LINE, T0, 5000)
+    assert one.decode("ascii").split("\n") == [
+        "tamal/pin-authorization/v2",
+        str(STAFF),
+        str(DEVICE),
+        "tip",
+        str(LINE),
+        str(pin.instant_ms(T0)),
+        "5000",
+    ]
+    assert one != pin.tip_authorization_message(STAFF, DEVICE, LINE, T0, 1)
+    assert one != pin.price_authorization_message(STAFF, DEVICE, LINE, T0, 5000)
+    proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))
+    assert not pin.verify(
+        proofs, pin.tip_authorization_message(STAFF, DEVICE, LINE, T0, 1), pin.prove(proofs, one)
+    )
+
+
+def test_a_tip_has_no_tip_free_message() -> None:
+    with pytest.raises(ValueError, match="tip"):
+        pin.authorization_message(STAFF, DEVICE, "tip", LINE, T0)

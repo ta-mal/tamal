@@ -49,6 +49,9 @@ def _full_order() -> p.Order:
     pay = payment(1, 500, t=10).model_copy(
         update={
             "created_by": _person(6),
+            "tip_approval": p.TipApproval(
+                authorized_by=_person(17), authorization_proof="A" * 42 + "A="
+            ),
             "reversal": reversal(20, by=_person(7), authorized_by=_person(8)),
         }
     )
@@ -101,7 +104,7 @@ def _staff_fields(schema: dict[str, Any]) -> set[tuple[str, str]]:
 def test_order_staff_names_every_person_the_order_names() -> None:
     doc = _full_order()
     named = set(_staff_values(doc.model_dump(mode="json")))
-    assert named == {_person(n) for n in range(1, 17)}  # the fixture fills every field
+    assert named == {_person(n) for n in range(1, 18)}  # the fixture fills every field
     assert {x for x in order_staff(doc) if x is not None} == named
 
 
@@ -118,6 +121,7 @@ def test_the_fixture_fills_every_staff_field_of_the_contract() -> None:
         ("Discount", "by"),
         ("Discount", "authorized_by"),
         ("Payment", "created_by"),
+        ("TipApproval", "authorized_by"),
         ("PaymentReversal", "by"),
         ("PaymentReversal", "authorized_by"),
         ("OrderEvent", "by"),

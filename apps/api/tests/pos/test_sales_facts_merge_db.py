@@ -45,6 +45,8 @@ def _merged_away(
     one, two = rig.device(), rig.device()
     cashier = rig.person("cashier")
     closed = paid_order(rig, two, cashier, on(day), 2800, 4500)
+    # no tip: A's check ends with nothing to pay, and any tip on it would be a big one (#858)
+    closed = edited(closed, payments=[closed.payments[0].model_copy(update={"tip": 0})])
     base = edited(closed, payments=[], status=p.OrderStatus.open, closed_at=None)
     rig.push(two, orders=[base])
 

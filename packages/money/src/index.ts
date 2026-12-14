@@ -7,6 +7,8 @@
  */
 export {
   allocate,
+  BIG_TIP_PCT,
+  isBigTip,
   checkStatus,
   computeOrder,
   counts,

@@ -16,7 +16,7 @@ import datetime as dt
 from collections.abc import Collection, Iterable, Mapping
 from uuid import UUID
 
-from tamal_contracts.money import line_gross
+from tamal_contracts.money import is_big_tip, line_gross
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import (
     CashMovement,
@@ -25,6 +25,7 @@ from tamal_contracts.pos import (
     OrderEventKind,
     OrderLine,
     OrderStatus,
+    Payment,
     Shift,
     SyncFlag,
 )
@@ -78,6 +79,26 @@ def may_void(staff: Staff | None, line: OrderLine, void: LineVoid) -> bool:
     return _allowed(staff, Permission.pos_void, void.by, void.authorized_by)
 
 
+def big_tips(order: Order) -> list[Payment]:
+    """#858 (proposed): the payments whose tip makes the tips of their check more than
+    `BIG_TIP_PCT` percent of its total. The tips of a check add up in the order the payments
+    were taken (`created_at`, then id), reversed payments left out, so a big tip cannot be
+    split into small ones."""
+    # TODO: #888 the order follows `created_at` (tablets with clocks apart can mark the wrong
+    # payment) and the total is the check's now, not when the payment was taken.
+    totals = {check.id: check.totals.total for check in order.checks}
+    running: dict[UUID, int] = {}
+    big: list[Payment] = []
+    for payment in sorted(order.payments, key=lambda p: (p.created_at, p.id)):
+        if payment.reversal is not None or payment.tip == 0:
+            continue
+        running[payment.check_id] = running.get(payment.check_id, 0) + payment.tip
+        total = totals.get(payment.check_id, order.totals.total)
+        if is_big_tip(running[payment.check_id], total):
+            big.append(payment)
+    return big
+
+
 def order_staff(order: Order) -> list[UUID | None]:
     """Every person the order names: who opened, served, sold, discounted, voided, took or
     reversed a payment, or did an event, and who authorized any of it. `unknown_staff` and
@@ -95,6 +116,8 @@ def order_staff(order: Order) -> list[UUID | None]:
                 ids += [fact.by, fact.authorized_by]
     for payment in order.payments:
         ids.append(payment.created_by)
+        if payment.tip_approval is not None:
+            ids.append(payment.tip_approval.authorized_by)
         if payment.reversal is not None:
             ids += [payment.reversal.by, payment.reversal.authorized_by]
     for event in order.events:
@@ -108,6 +131,11 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
     table merge's voids need `pos.void` too (#626, proposed: `merge_voids`)."""
     needs: list[tuple[Permission, UUID, UUID | None]] = []
     needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
+    # A big tip (#858, proposed) is allowed like a discount: by a person who may discount or by
+    # a manager's PIN. A small one needs nobody else.
+    for payment in big_tips(order):
+        approver = payment.tip_approval.authorized_by if payment.tip_approval else None
+        needs.append((Permission.pos_discount, payment.created_by, approver))
     # Selling has no authorizer either: whoever added a line, sent to the kitchen or changed the
     # split needs `pos.sell` (#838). A modified or old tablet may still push it.
     # A person the server does not know is `unknown_staff`'s business, not raised twice.

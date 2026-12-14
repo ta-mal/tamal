@@ -490,6 +490,22 @@ export function tipSuggestions(
   });
 }
 
+/**
+ * #858 (proposed): the tips of a check together over this percent of its total are a big tip,
+ * which a person without `pos.discount` needs a manager's PIN for. `BIG_TIP_PCT` in
+ * `tamal_contracts.money`.
+ */
+export const BIG_TIP_PCT = 30;
+
+/**
+ * Whether `tips` (all the live tips of a check, the new one included) are more than
+ * `BIG_TIP_PCT` percent of the check's `total`. Whole centavos, exact, no rounding. A
+ * `MoneyError` for anything that is not whole centavos.
+ */
+export function isBigTip(tips: Centavos, total: Centavos): boolean {
+  return integer(tips, 'tips', 0n) * 100n > integer(total, 'total', 0n) * BigInt(BIG_TIP_PCT);
+}
+
 /** The amounts of a cash shift, all in centavos. */
 export interface ExpectedCash {
   openingFloat: Centavos;

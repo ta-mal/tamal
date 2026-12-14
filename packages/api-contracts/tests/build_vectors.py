@@ -323,6 +323,7 @@ def build_pin() -> str:
         voided_line = _id(2, n)
         allowed = pin.authorization_message(staff, device, "void", voided_line, started)
         priced = pin.price_authorization_message(staff, device, voided_line, started, 10_000 + n)
+        tipped = pin.tip_authorization_message(staff, device, voided_line, started, 5_000 + n)
         cases.append(
             {
                 "pin": digits,
@@ -361,6 +362,16 @@ def build_pin() -> str:
                     "at": started.isoformat(),
                     "message": priced.decode("ascii"),
                     "proof": pin.prove(proofs, priced),
+                },
+                # #858 (proposed, v0.46.0): a big tip signs the payment's id and the tip.
+                "tip_authorization": {
+                    "staff_id": str(staff),
+                    "device_id": str(device),
+                    "payment_id": str(voided_line),
+                    "tip": 5_000 + n,
+                    "at": started.isoformat(),
+                    "message": tipped.decode("ascii"),
+                    "proof": pin.prove(proofs, tipped),
                 },
             }
         )

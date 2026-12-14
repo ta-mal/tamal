@@ -332,6 +332,19 @@ class PaymentReversal(Model):
     note: Note | None = None
 
 
+class TipApproval(Model):
+    """Since v0.46.0 (#858, proposed): a manager allowed this payment's big tip (the live tips
+    of its check over `tamal_contracts.money.BIG_TIP_PCT` percent of the check's total). The
+    manager typed their PIN on the device for this payment and tip
+    (`tamal_contracts.pin.tip_authorization_message`, at the payment's `created_at`); the server
+    checks the proof like a void's, and the person needs `pos.discount`. Set once with the
+    payment. The server never refuses a payment for it: without a valid one it stores it and
+    flags `permission_missing` or `identity_unverified`."""
+
+    authorized_by: UUID
+    authorization_proof: Proof
+
+
 class Payment(Model):
     """Money received for one check. Never edited: a mistake is fixed with a reversal."""
 
@@ -341,6 +354,9 @@ class Payment(Model):
     method: PaymentMethod
     amount: PositiveCents = Field(description="Applied to the check. Does not include the tip.")
     tip: NonNegativeCents = 0
+    tip_approval: TipApproval | None = Field(
+        default=None, description="Since v0.46.0 (#858): a manager's PIN for a big tip."
+    )
     tendered: PositiveCents | None = Field(
         default=None, description="Cash handed over (amount + tip + change)."
     )

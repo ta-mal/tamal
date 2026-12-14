@@ -10,6 +10,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   allocate,
+  BIG_TIP_PCT,
+  isBigTip,
   checkStatus,
   computeOrder,
   discountAmount,
@@ -227,6 +229,23 @@ describe('gross and suggested tips', () => {
     expect(() => tips(MAX, '101')).toThrow(MoneyError);
     expect(() => tips(100, '10.00001')).toThrow(MoneyError);
     expect(() => tipSuggestions(1.5 as Centavos, [decimal('10')])).toThrow(MoneyError);
+  });
+});
+
+describe('a big tip (#858, same cases as test_money.py)', () => {
+  const big = (tips: number, total: number) => isBigTip(centavos(tips), centavos(total));
+
+  it('is more than 30 % of the check, with no rounding', () => {
+    expect(BIG_TIP_PCT).toBe(30);
+    expect([big(3000, 10000), big(3001, 10000)]).toEqual([false, true]);
+    expect([big(0, 0), big(1, 0), big(0, 10000)]).toEqual([false, true, false]);
+    expect([big(99, 333), big(100, 333)]).toEqual([false, true]);
+    expect(big(MAX, MAX)).toBe(true);
+  });
+
+  it('refuses what is not whole centavos', () => {
+    expect(() => isBigTip(1.5 as Centavos, centavos(100))).toThrow(MoneyError);
+    expect(() => isBigTip(centavos(1), -1 as Centavos)).toThrow(MoneyError);
   });
 });
 
