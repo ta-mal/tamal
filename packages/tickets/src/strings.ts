@@ -87,6 +87,7 @@ export const paper = {
     title: (cashier: string, date: string) => `Corte de caja · ${cashier} · ${date}`,
     heading: 'CORTE DE CAJA',
     partial: 'TURNO ABIERTO: CORTE PARCIAL',
+    inReview: 'EN REVISIÓN: CORTE NO DEFINITIVO',
     cashier: 'Cajero',
     businessDate: 'Día de venta',
     opened: 'Apertura',
