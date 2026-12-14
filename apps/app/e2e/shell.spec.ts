@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './scoped';
 import { pairByLink, enter } from './helpers';
 import { ALL_PLACES, navigation, openTabletAs, places, signInDemo } from './shell-helpers';
 

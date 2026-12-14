@@ -183,6 +183,7 @@ def set_staff_pin(id: UUID, body: i.PinSet) -> Response:
     "/devices", tags=["Staff and devices"], summary="List paired devices", **perm(P.devices_manage)
 )
 def list_devices(
+    request: Request,
     location_id: Annotated[UUID | None, Query()] = None,
     active: Annotated[
         bool,
@@ -191,7 +192,8 @@ def list_devices(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[i.Device]:
-    devices = DEVICES.devices()
+    # Mock only, not in the contract: browser tests share this mock and ask for a private list.
+    devices = DEVICES.devices_in(request.headers.get("x-mock-scope"))
     if active:
         devices = [d for d in devices if d.revoked_at is None]
     return page(devices, limit, cursor)
@@ -211,7 +213,9 @@ def list_devices(
     },
     **perm(P.devices_manage),
 )
-def create_pairing_code(body: i.PairingCodeCreate, auth: UserAuth) -> i.PairingCode:
+def create_pairing_code(
+    body: i.PairingCodeCreate, auth: UserAuth, request: Request
+) -> i.PairingCode:
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
     minutes and for one device, which gets the name chosen here. Nobody types it. Mock: the
     token `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,
@@ -225,7 +229,7 @@ def create_pairing_code(body: i.PairingCodeCreate, auth: UserAuth) -> i.PairingC
         can_save = P.settings_manage in me_of(auth.credentials).permissions
         words = SETTINGS_NOT_SAVED if can_save else SETTINGS_NOT_SAVED_ASK
         raise ApiError(422, ErrorCode.settings_not_saved, *words)
-    return DEVICES.new_code(body)
+    return DEVICES.new_code(body, request.headers.get("x-mock-scope"))
 
 
 def _caller_address(request: Request) -> str:

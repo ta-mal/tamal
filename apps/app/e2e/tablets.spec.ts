@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, test } from './scoped';
 
 /** The manager makes a QR for `name`; gives its text. */
 async function makeQr(page: Page, name: string): Promise<string> {
@@ -325,7 +325,11 @@ test.describe("the manager's tablets (contract 5.8)", () => {
       },
     );
     await row.getByRole('button', { name: `Desvincular ${name}` }).click();
+    const revoked = page.waitForResponse((r) => r.request().method() === 'DELETE');
     await row.getByRole('button', { name: 'Sí, desvincular' }).click();
+    // The revoke itself is not slow; on a loaded runner its answer can take over 1.5 s, so the
+    // clock starts when it lands. The reload it starts takes 3 s: focus must not wait for it.
+    await revoked;
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeFocused({
       timeout: 1500,
     });
@@ -398,6 +402,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     offline = false;
     await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await expect(page.getByRole('list')).toBeVisible();
+    // This test's list is its own (see `scoped.ts`) and still empty: the list loaded.
+    await expect(page.getByText(/^Todavía no hay tablets vinculadas/)).toBeVisible();
   });
 });
