@@ -568,7 +568,7 @@ describe('the push (contract 5.3, rules 9 and 10)', () => {
     silent = false;
     advance(3_000);
     await within(engine.syncNow());
-    expect(await server.stored.has(order(1).id)).toBe(true);
+    expect(server.stored.has(order(1).id)).toBe(true);
     // Edited later, unanswered once while another order goes through: the first pause (2 s).
     silent = true;
     await sell(db, order(1), T + 10_000);
