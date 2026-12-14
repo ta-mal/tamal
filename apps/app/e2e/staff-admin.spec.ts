@@ -86,13 +86,17 @@ test.describe('the team (#159)', () => {
     await expect(form.getByLabel('Rol').locator('option')).toHaveText(['Caja', 'Mesero', 'Cocina']);
     const pin = form.getByLabel('PIN (opcional, 4 a 6 números)');
     await expect(pin).toHaveAttribute('type', 'password');
-    await expect(pin).toHaveAttribute('autocomplete', 'off');
+    // No saved password is filled in, and the browser does not offer to save the PIN as one.
+    await expect(pin).toHaveAttribute('autocomplete', 'one-time-code');
 
     const sent = page.waitForRequest(isStaffWrite('POST', /\/v1\/staff$/));
     await form.getByLabel('Nombre').fill('Lupita');
     await form.getByLabel('Rol').selectOption({ label: 'Mesero' });
     await pin.fill('5678');
     await form.getByLabel('Repite el PIN').fill('5678');
+    // Typed, the PIN is in the inputs only: not in any attribute of the page's HTML.
+    await expect(pin).not.toHaveAttribute('value', /./);
+    expect(await page.content()).not.toContain('5678');
     await form.getByRole('button', { name: 'Agregar persona' }).click();
     const request = await sent;
     const body = request.postDataJSON() as Record<string, unknown>;
@@ -166,6 +170,7 @@ test.describe('the team (#159)', () => {
     const sent = page.waitForRequest(isStaffWrite('PUT', /\/v1\/staff\/[^/]+\/pin$/));
     await pin.fill('9876');
     await form.getByLabel('Repite el PIN').fill('9876');
+    expect(await page.content()).not.toContain('9876');
     await form.getByRole('button', { name: 'Guardar PIN' }).click();
     expect((await sent).postDataJSON()).toEqual({ pin: '9876' });
     await expect(page.getByText('Se guardó el PIN de Ana.')).toBeVisible();
@@ -202,6 +207,150 @@ test.describe('the team (#159)', () => {
     await expect(pin).toHaveAttribute('aria-invalid', 'true');
     await expect(pin).toHaveValue('');
     await expect(form.getByLabel('Repite el PIN')).toHaveValue('');
+  });
+
+  test('a create that got no answer keeps the PIN and is retried as the same request', async ({
+    page,
+  }) => {
+    await openTeam(page);
+    const sent: { key: string | undefined; pin: unknown }[] = [];
+    let first = true;
+    await page.route(
+      (url) => url.pathname === '/v1/staff',
+      async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        const body = route.request().postDataJSON() as { pin?: unknown };
+        sent.push({ key: route.request().headers()['idempotency-key'], pin: body.pin });
+        if (first) {
+          first = false;
+          return route.abort('connectionreset');
+        }
+        return route.fallback();
+      },
+    );
+    const form = page.getByRole('form', { name: 'Agregar persona' });
+    const pin = form.getByLabel('PIN (opcional, 4 a 6 números)');
+    await form.getByLabel('Nombre').fill('Paco');
+    await pin.fill('2468');
+    await form.getByLabel('Repite el PIN').fill('2468');
+    await form.getByRole('button', { name: 'Agregar persona' }).click();
+    await expect(
+      form.getByText('No se pudo guardar. Revisa tu conexión e intenta de nuevo.'),
+    ).toBeVisible();
+    await expect(pin).toHaveValue('2468');
+    await form.getByRole('button', { name: 'Agregar persona' }).click();
+    await expect(page.getByText('Se agregó a Paco al equipo.')).toBeVisible();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+    expect(sent[0]?.key).toBeTruthy();
+    await expect(pin).toHaveValue('');
+  });
+
+  test('a create refused for a taken PIN clears it, and the next try is a new request', async ({
+    page,
+  }) => {
+    await openTeam(page);
+    const keys: (string | undefined)[] = [];
+    await page.route(
+      (url) => url.pathname === '/v1/staff',
+      async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        keys.push(route.request().headers()['idempotency-key']);
+        if (keys.length > 1) return route.fallback();
+        return route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: {
+              code: 'conflict',
+              message: 'A colleague uses this PIN.',
+              message_es: 'Otra persona activa de esta sucursal ya usa ese PIN. Elige otro.',
+              details: [{ field: 'pin', message: 'taken' }],
+            },
+          }),
+        });
+      },
+    );
+    const form = page.getByRole('form', { name: 'Agregar persona' });
+    const pin = form.getByLabel('PIN (opcional, 4 a 6 números)');
+    await form.getByLabel('Nombre').fill('Paco');
+    await pin.fill('3333');
+    await form.getByLabel('Repite el PIN').fill('3333');
+    await form.getByRole('button', { name: 'Agregar persona' }).click();
+    await expect(
+      form.getByText('Otra persona activa de esta sucursal ya usa ese PIN. Elige otro.'),
+    ).toBeVisible();
+    await expect(pin).toHaveAttribute('aria-invalid', 'true');
+    await expect(pin).toHaveValue('');
+    await pin.fill('1357');
+    await form.getByLabel('Repite el PIN').fill('1357');
+    await form.getByRole('button', { name: 'Agregar persona' }).click();
+    await expect(page.getByText('Se agregó a Paco al equipo.')).toBeVisible();
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toEqual(keys[0]);
+  });
+
+  test('after a PIN is set, the next change sends the version the server has now', async ({
+    page,
+  }) => {
+    await openTeam(page);
+    // Setting a PIN raises the person's version on the real API; the mock keeps 1.
+    await page.route(
+      (url) => /^\/v1\/staff\/[^/]+$/.test(url.pathname),
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const answer = await route.fetch();
+        const body = (await answer.json()) as Record<string, unknown>;
+        await route.fulfill({ response: answer, json: { ...body, version: 2 } });
+      },
+    );
+    await row(page, 'Beto').getByRole('button', { name: 'Cambiar PIN de Beto' }).click();
+    const pinForm = page.getByRole('form', { name: 'PIN de Beto' });
+    await pinForm.getByLabel('PIN nuevo (4 a 6 números)').fill('8642');
+    await pinForm.getByLabel('Repite el PIN').fill('8642');
+    await pinForm.getByRole('button', { name: 'Guardar PIN' }).click();
+    await expect(page.getByText('Se guardó el PIN de Beto.')).toBeVisible();
+
+    const sent = page.waitForRequest(isStaffWrite('PATCH', /\/v1\/staff\/[^/]+$/));
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    await form.getByLabel('Rol').selectOption({ label: 'Cocina' });
+    await form.getByRole('button', { name: 'Guardar' }).click();
+    expect((await sent).postDataJSON()).toMatchObject({ role: 'kitchen', version: 2 });
+  });
+
+  test('an edit refused because the person changed meanwhile says so on the screen', async ({
+    page,
+  }) => {
+    await openTeam(page);
+    await page.route(
+      (url) => /^\/v1\/staff\/[^/]+$/.test(url.pathname),
+      async (route) => {
+        if (route.request().method() !== 'PATCH') return route.fallback();
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: {
+              code: 'version_conflict',
+              message: 'The staff member is at version 2.',
+              message_es: 'Esta persona cambió desde que la viste. Revísala otra vez.',
+              details: [],
+            },
+          }),
+        });
+      },
+    );
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    await form.getByLabel('Rol').selectOption({ label: 'Mesero' });
+    await form.getByRole('button', { name: 'Guardar' }).click();
+    // The list is read again and the row may leave it: the words stay on the screen.
+    await expect(form).toHaveCount(0);
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Esta persona cambió desde que la viste.' }),
+    ).toBeVisible();
+    await expect(page.locator('.admin-screen')).toBeFocused();
   });
 
   test('deactivates a person after asking', async ({ page }) => {

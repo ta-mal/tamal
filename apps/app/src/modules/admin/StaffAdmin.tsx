@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { isApiError, newIdempotencyKey, type Role, type Staff } from '@tamal/api-client';
 import { S, ROLE_ES } from '../../strings';
 import { Spinner } from '../../ui/Shell';
@@ -24,71 +24,78 @@ interface Problem {
   pin: boolean;
   /** No answer came (offline): the PIN stays typed, so a retry is the same request. */
   keepPin: boolean;
+  /** The person is gone or changed meanwhile (404, 409 other than a PIN taken). */
+  stale: boolean;
 }
 
 /**
- * A PIN typed twice, never shown: `type="password"`, no autocomplete, kept only in the form's
- * memory while it is open and cleared after every answer of the server. Never logged.
+ * The two PIN inputs of a form. They are uncontrolled on purpose: a controlled input makes React
+ * copy what is typed into the element's `value` attribute, where the PIN would sit in the page's
+ * HTML. The PIN lives only in the inputs themselves, is read on submit and cleared after every
+ * answer of the server. Never in React state, never logged.
+ */
+function usePinPair() {
+  const pinRef = useRef<HTMLInputElement>(null);
+  const againRef = useRef<HTMLInputElement>(null);
+  return {
+    pinRef,
+    againRef,
+    read: (): [string, string] => [pinRef.current?.value ?? '', againRef.current?.value ?? ''],
+    clear: () => {
+      if (pinRef.current !== null) pinRef.current.value = '';
+      if (againRef.current !== null) againRef.current.value = '';
+    },
+  };
+}
+
+/**
+ * A PIN typed twice, never shown: `type="password"` with `autocomplete="one-time-code"`, so the
+ * browser fills in no saved password and does not offer to save the PIN as one (`off` is
+ * ignored on password fields; `new-password` invites a save). `data-1p-ignore` and
+ * `data-lpignore` ask 1Password and LastPass to leave it alone.
  */
 function PinFields({
   id,
   label,
-  pin,
-  again,
+  pinRef,
+  againRef,
   error,
   focus,
-  onPin,
-  onAgain,
+  onType,
 }: {
   id: string;
   label: string;
-  pin: string;
-  again: string;
+  pinRef: RefObject<HTMLInputElement | null>;
+  againRef: RefObject<HTMLInputElement | null>;
   error: string | null;
   focus?: boolean;
-  onPin: (value: string) => void;
-  onAgain: (value: string) => void;
+  onType: () => void;
 }) {
-  const first = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (focus === true) first.current?.focus();
-  }, [focus]);
+    if (focus === true) pinRef.current?.focus();
+  }, [focus, pinRef]);
   const described = [`${id}-ph`, ...(error === null ? [] : [`${id}-pe`])].join(' ');
   const common = {
     type: 'password',
     inputMode: 'numeric',
-    autoComplete: 'off',
+    autoComplete: 'one-time-code',
     maxLength: 6,
     spellCheck: false,
     'data-1p-ignore': true,
     'data-lpignore': 'true',
     'aria-invalid': error !== null,
     'aria-describedby': described,
+    onInput: onType,
   } as const;
   return (
     <>
       <div className="field admin-pin">
         <label htmlFor={`${id}-p`}>{label}</label>
-        <input
-          id={`${id}-p`}
-          ref={first}
-          {...common}
-          value={pin}
-          onChange={(e) => {
-            onPin(e.target.value);
-          }}
-        />
+        <input id={`${id}-p`} ref={pinRef} {...common} />
       </div>
       <div className="field admin-pin">
         <label htmlFor={`${id}-p2`}>{T.pinAgain}</label>
-        <input
-          id={`${id}-p2`}
-          {...common}
-          value={again}
-          onChange={(e) => {
-            onAgain(e.target.value);
-          }}
-        />
+        <input id={`${id}-p2`} ref={againRef} {...common} />
       </div>
       <p id={`${id}-ph`} className="hint admin-error">
         {T.pinHint}
@@ -141,8 +148,7 @@ function PersonForm({
 }) {
   const [name, setName] = useState(initial.name);
   const [role, setRole] = useState<Role | null>(initial.role ?? roles[0] ?? null);
-  const [pin, setPin] = useState('');
-  const [again, setAgain] = useState('');
+  const pins = usePinPair();
   const [nameError, setNameError] = useState<string | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -159,16 +165,15 @@ function PersonForm({
 
   async function submit() {
     const checked = checkName(name);
-    const pinWrong = withPin && (pin !== '' || again !== '') ? pinProblem(pin, again) : null;
+    const [pin, again] = withPin ? pins.read() : ['', ''];
+    const pinWrong = pin !== '' || again !== '' ? pinProblem(pin, again) : null;
     setNameError(checked.ok ? null : T.nameError);
     setPinError(pinWrong);
     setFormError(null);
     if (!checked.ok || pinWrong !== null) return;
-    const sent = withPin && pin !== '' ? pin : null;
-    const problem = await onSubmit(checked.value, role, sent, key.current);
+    const problem = await onSubmit(checked.value, role, pin === '' ? null : pin, key.current);
     if (problem === null) {
-      setPin('');
-      setAgain('');
+      pins.clear();
       if (initial.name === '') {
         setName('');
         key.current = newIdempotencyKey();
@@ -176,8 +181,7 @@ function PersonForm({
       return;
     }
     if (!problem.keepPin) {
-      setPin('');
-      setAgain('');
+      pins.clear();
       // The PIN is gone from the form: the next try is a new request.
       key.current = newIdempotencyKey();
     }
@@ -241,16 +245,10 @@ function PersonForm({
         <PinFields
           id={id}
           label={T.pinOptional}
-          pin={pin}
-          again={again}
+          pinRef={pins.pinRef}
+          againRef={pins.againRef}
           error={pinError}
-          onPin={(v) => {
-            setPin(v);
-            setPinError(null);
-            fresh();
-          }}
-          onAgain={(v) => {
-            setAgain(v);
+          onType={() => {
             setPinError(null);
             fresh();
           }}
@@ -288,20 +286,17 @@ function PinForm({
   onSubmit: (pin: string) => Promise<Problem | null>;
   onCancel: () => void;
 }) {
-  const [pin, setPin] = useState('');
-  const [again, setAgain] = useState('');
+  const pins = usePinPair();
   const [error, setError] = useState<string | null>(null);
   const id = useId();
   async function submit() {
+    const [pin, again] = pins.read();
     const wrong = pinProblem(pin, again);
     setError(wrong);
     if (wrong !== null) return;
     const problem = await onSubmit(pin);
-    if (problem === null) return; // the form closes, and its memory with it
-    if (!problem.keepPin) {
-      setPin('');
-      setAgain('');
-    }
+    if (problem === null) return; // the form closes, and its inputs with it
+    if (!problem.keepPin) pins.clear();
     setError(problem.text);
   }
   return (
@@ -315,16 +310,11 @@ function PinForm({
       <PinFields
         id={id}
         label={T.pinNew}
-        pin={pin}
-        again={again}
+        pinRef={pins.pinRef}
+        againRef={pins.againRef}
         error={error}
         focus
-        onPin={(v) => {
-          setPin(v);
-          setError(null);
-        }}
-        onAgain={(v) => {
-          setAgain(v);
+        onType={() => {
           setError(null);
         }}
       />
@@ -389,7 +379,25 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
     });
     if (text === null) return null;
     const offline = isApiError(seen.error) && seen.error.unreachable;
-    return { text, pin: isPinTaken(seen.error), keepPin: offline };
+    const pin = isPinTaken(seen.error);
+    // Gone or changed meanwhile (the list is being read again): not a problem of what was typed.
+    const stale =
+      !pin && isApiError(seen.error) && (seen.error.status === 404 || seen.error.status === 409);
+    return { text, pin, keepPin: offline, stale };
+  }
+
+  /**
+   * A write from a row's open form. When the person is gone or changed meanwhile, the list is
+   * read again and the row may leave it: the words go to the screen, the form closes and focus
+   * goes to the screen, instead of vanishing with the row.
+   */
+  async function fromRow(call: () => Promise<void>): Promise<Problem | null> {
+    const problem = await attempt(call);
+    if (!problem?.stale) return problem;
+    setNote({ text: problem.text, tone: 'error' });
+    setOpen(null);
+    root.current?.focus();
+    return null;
   }
 
   const add = (name: string, role: Role | null, pin: string | null, key: string) =>
@@ -415,7 +423,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
       close(button);
       return null;
     }
-    return attempt(async () => {
+    return fromRow(async () => {
       const saved = await api.call('updateStaffMember', {
         path: { id: person.id },
         body: {
@@ -431,7 +439,7 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
   };
 
   const setPin = (person: Staff, pin: string) =>
-    attempt(async () => {
+    fromRow(async () => {
       await api.call('setStaffPin', { path: { id: person.id }, body: { pin } });
       say(T.pinSaved(person.display_name));
       close(`pin-${person.id}`);
@@ -439,8 +447,9 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
       try {
         const fresh = await api.call('getStaffMember', { path: { id: person.id } });
         change((rows) => replaceRow(rows, fresh));
-      } catch {
-        reload();
+      } catch (error) {
+        if (isApiError(error) && error.status === 401) onExpired();
+        else reload();
       }
     });
 
