@@ -1,13 +1,14 @@
-import type {
-  Area,
-  Location,
-  MenuItem,
-  ModifierGroup,
-  Order,
-  PosStaff,
-  Shift,
-  Station,
-  Table,
+import {
+  type Area,
+  hasPermission,
+  type Location,
+  type MenuItem,
+  type ModifierGroup,
+  type Order,
+  type PosStaff,
+  type Shift,
+  type Station,
+  type Table,
 } from '@tamal/api-client';
 import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
@@ -217,6 +218,8 @@ export interface Floor {
   elsewhere: Order[];
   /** Staff names by id, for "who has this table". */
   names: Readonly<Record<string, string>>;
+  /** Active people who may take orders (`pos.sell`): who an order can be handed to (#170). */
+  waiters: readonly { id: string; name: string }[];
 }
 
 /**
@@ -254,11 +257,17 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
     }
   }
   const names: Record<string, string> = {};
+  const waiters: { id: string; name: string }[] = [];
   for (const row of staffRows) {
     const person = JSON.parse(String(row.doc)) as PosStaff;
     names[person.id] = person.display_name;
+    if (person.is_active && hasPermission(person.permissions, 'pos.sell')) {
+      waiters.push({ id: person.id, name: person.display_name });
+    }
   }
+  waiters.sort((a, b) => a.name.localeCompare(b.name, 'es'));
   return {
+    waiters,
     areas: areas.map((area) => ({
       area,
       tables: tables

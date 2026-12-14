@@ -171,6 +171,22 @@
   outline: 3px solid var(--destructive-line);
   outline-offset: 2px;
 }
+/* Move, join, hand over (#170): the chosen table, order or person fills with the primary colour. */
+.pos-transfer {
+  gap: 16px;
+}
+.pos-transfer .pos-chip {
+  min-width: 56px;
+}
+.pos-transfer .pos-chip small {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+}
+.pos-transfer .pos-chip:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
 .pos-void-pad {
   padding: 12px;
   border: 1px dashed var(--destructive-line);
