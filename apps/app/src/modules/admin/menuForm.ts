@@ -106,7 +106,7 @@ export function validateItem(form: ItemForm): ItemErrors {
 }
 
 /** What `POST /v1/menu/items` needs: a name, a category and a price. Call after `validateItem`. */
-export function createBody(form: ItemForm): MenuItemCreate {
+export function createBody(form: ItemForm, locationId: string | null = null): MenuItemCreate {
   return {
     name: form.name.trim(),
     category_id: form.categoryId,
@@ -117,8 +117,12 @@ export function createBody(form: ItemForm): MenuItemCreate {
     ...(form.taxRate !== undefined && form.taxRate !== ''
       ? { tax_rate: decimal(normRate(form.taxRate)) }
       : {}),
+    // A station is at one location, so a dish made with one starts at that location.
     ...(form.stationId !== undefined && form.stationId !== ''
-      ? { station_id: form.stationId }
+      ? {
+          station_id: form.stationId,
+          ...(locationId === null ? {} : { location_id: locationId }),
+        }
       : {}),
   };
 }
@@ -166,7 +170,11 @@ export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): It
 }
 
 /** What changed, with the version the item was read at; null when nothing did. */
-export function updateBody(item: MenuItem, form: ItemForm): MenuItemUpdate | null {
+export function updateBody(
+  item: MenuItem,
+  form: ItemForm,
+  locationId: string | null = null,
+): MenuItemUpdate | null {
   const name = form.name.trim();
   const price = pesosToCents(form.price);
   const body: MenuItemUpdate = {};
@@ -186,7 +194,10 @@ export function updateBody(item: MenuItem, form: ItemForm): MenuItemUpdate | nul
   if (form.stationId !== undefined && form.stationId !== (item.station_id ?? '')) {
     body.station_id = form.stationId === '' ? null : form.stationId;
   }
-  return Object.keys(body).length === 0 ? null : { ...body, version: item.version };
+  if (Object.keys(body).length === 0) return null;
+  // Tax and station are per location: the form shows one location's, so it writes that one's.
+  const scoped = locationId !== null && ('tax_rate' in body || 'station_id' in body);
+  return { ...body, ...(scoped ? { location_id: locationId } : {}), version: item.version };
 }
 
 /** "Agotado" at one location (or back on sale): the one field of the mark and where it is for. */

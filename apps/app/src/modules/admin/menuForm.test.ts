@@ -275,6 +275,24 @@ describe('station and tax on the form (#158)', () => {
     });
     expect(updateBody({ ...ITEM, station_id: null }, { ...base, stationId: '' })).toBeNull();
   });
+  it('a tax or station change is for the one location the form shows (location_id); others are not', () => {
+    const LOC = '77777777-7777-4777-8777-777777777777';
+    expect(updateBody(ITEM, { ...base, taxRate: '0' }, LOC)).toEqual({
+      tax_rate: '0',
+      location_id: LOC,
+      version: 4,
+    });
+    expect(updateBody(ITEM, { ...base, stationId: '' }, LOC)).toEqual({
+      station_id: null,
+      location_id: LOC,
+      version: 4,
+    });
+    // A price change alone is not scoped by this form.
+    expect(updateBody(ITEM, { ...base, price: '30' }, LOC)).toEqual({ price: 3000, version: 4 });
+    // A create with a station starts at that one location; with only a tax rate it does not.
+    expect(createBody({ ...base, stationId: STATION }, LOC)).toMatchObject({ location_id: LOC });
+    expect(createBody({ ...base, taxRate: '0.08' }, LOC)).not.toHaveProperty('location_id');
+  });
   it('after a conflict the person typed tax is kept and an untouched station is the new one', () => {
     const was = { ...base, taxRate: '0.16', stationId: STATION };
     const fresh: MenuItem = { ...ITEM, tax_rate: decimal('0.08'), station_id: OTHER_STATION };

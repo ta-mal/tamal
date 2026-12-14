@@ -222,6 +222,7 @@ test.describe('the menu editor', () => {
     expect((await patched).postDataJSON()).toMatchObject({
       tax_rate: '0',
       station_id: null,
+      location_id: expect.any(String),
       version: 1,
     });
     await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
