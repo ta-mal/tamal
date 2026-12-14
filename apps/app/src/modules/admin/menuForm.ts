@@ -106,7 +106,7 @@ export function validateItem(form: ItemForm): ItemErrors {
 }
 
 /** What `POST /v1/menu/items` needs: a name, a category and a price. Call after `validateItem`. */
-export function createBody(form: ItemForm, locationId: string | null = null): MenuItemCreate {
+export function createBody(form: ItemForm): MenuItemCreate {
   return {
     name: form.name.trim(),
     category_id: form.categoryId,
@@ -117,12 +117,9 @@ export function createBody(form: ItemForm, locationId: string | null = null): Me
     ...(form.taxRate !== undefined && form.taxRate !== ''
       ? { tax_rate: decimal(normRate(form.taxRate)) }
       : {}),
-    // A station is at one location, so a dish made with one starts at that location.
+    // No `location_id`: it would make the dish belong to that location alone, for good.
     ...(form.stationId !== undefined && form.stationId !== ''
-      ? {
-          station_id: form.stationId,
-          ...(locationId === null ? {} : { location_id: locationId }),
-        }
+      ? { station_id: form.stationId }
       : {}),
   };
 }

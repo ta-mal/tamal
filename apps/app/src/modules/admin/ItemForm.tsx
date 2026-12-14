@@ -149,7 +149,7 @@ export function ItemForm({
       const ready = { ...form, categoryId };
       if (current === null) {
         const made = await api.call('createMenuItem', {
-          body: createBody(ready, place),
+          body: createBody(ready),
           idempotencyKey: keyOf('item'),
         });
         onDone(S.menu.created(made.name));

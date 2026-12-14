@@ -289,9 +289,9 @@ describe('station and tax on the form (#158)', () => {
     });
     // A price change alone is not scoped by this form.
     expect(updateBody(ITEM, { ...base, price: '30' }, LOC)).toEqual({ price: 3000, version: 4 });
-    // A create with a station starts at that one location; with only a tax rate it does not.
-    expect(createBody({ ...base, stationId: STATION }, LOC)).toMatchObject({ location_id: LOC });
-    expect(createBody({ ...base, taxRate: '0.08' }, LOC)).not.toHaveProperty('location_id');
+    // A create never carries a location: that would make the dish belong to it alone, for good.
+    expect(createBody({ ...base, stationId: STATION })).not.toHaveProperty('location_id');
+    expect(createBody({ ...base, taxRate: '0.08' })).not.toHaveProperty('location_id');
   });
   it('after a conflict the person typed tax is kept and an untouched station is the new one', () => {
     const was = { ...base, taxRate: '0.16', stationId: STATION };
