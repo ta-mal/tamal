@@ -19,6 +19,7 @@ import {
   afterDishRefusal,
   createBody,
   duplicateBody,
+  formatCents,
   type ItemErrors,
   type ItemForm as Form,
   MAX_NAME,
@@ -118,6 +119,58 @@ export function ItemForm({
   // The item the form last read: a conflict reloads it and keeps working from the new version.
   const [current, setCurrent] = useState(item);
 
+  // TM-820: a dish's price can differ per location. With several locations an existing dish's
+  // price is edited for "all" ('') or for one location, and the form says which. `priceSeen` is
+  // the dish as that location sells it; the price field is for it until another is picked.
+  const priceChoice = current !== null && locations.length > 1;
+  const [priceAt, setPriceAt] = useState('');
+  const [priceSeen, setPriceSeen] = useState<MenuItem | null>(null);
+  const [priceBusy, setPriceBusy] = useState(false);
+  const priceRun = useRef(0);
+  const [rereading, setRereading] = useState(false);
+  // The price field was typed in since the place was last picked.
+  const [priceTyped, setPriceTyped] = useState(false);
+  const priceName = locations.find((l) => l.id === priceAt)?.name ?? null;
+  // The dish with the price the form shows: what a save compares against.
+  const priced = (c: MenuItem): MenuItem =>
+    priceAt !== '' && priceSeen !== null ? { ...c, price: priceSeen.price } : c;
+
+  async function pickPriceLocation(next: string) {
+    if (current === null) return;
+    priceRun.current += 1;
+    const run = priceRun.current;
+    keys.current = {};
+    setPriceAt(next);
+    setPriceTyped(false);
+    setProblem(null);
+    setErrors({});
+    if (next === '') {
+      setPriceSeen(null);
+      setPriceBusy(false);
+      setForm((f) => ({ ...f, price: centsToPesos(current.price) }));
+      return;
+    }
+    setPriceBusy(true);
+    try {
+      const there = await api.call('getMenuItem', {
+        path: { id: current.id },
+        query: { location_id: next },
+      });
+      if (run !== priceRun.current) return;
+      setPriceSeen(there);
+      setForm((f) => ({ ...f, price: centsToPesos(there.price) }));
+    } catch (error) {
+      if (run !== priceRun.current) return;
+      // Back to every location's price: the form never shows one place's price for another.
+      setPriceAt('');
+      setPriceSeen(null);
+      setForm((f) => ({ ...f, price: centsToPesos(current.price) }));
+      setProblem(words(error, S.menu.priceReadError));
+    } finally {
+      if (run === priceRun.current) setPriceBusy(false);
+    }
+  }
+
   useEffect(() => {
     name.current?.focus();
   }, []);
@@ -206,6 +259,29 @@ export function ItemForm({
     setProblem(null);
   }
 
+  /** Someone else changed the dish: read it again (also as the picked location sells it) and
+   * keep working from it; the form keeps what was typed and takes every field not touched. */
+  async function rereadDish(read: MenuItem) {
+    // The place cannot be changed while the dish is read again: the answer is merged for the
+    // place that was showing.
+    setRereading(true);
+    try {
+      const fresh = await api.call('getMenuItem', { path: { id: read.id } });
+      const here =
+        priceAt === ''
+          ? fresh
+          : await api.call('getMenuItem', {
+              path: { id: read.id },
+              query: { location_id: priceAt },
+            });
+      setCurrent(fresh);
+      if (priceAt !== '') setPriceSeen(here);
+      setForm((typed) => mergeFresh(priced(read), here, typed));
+    } finally {
+      setRereading(false);
+    }
+  }
+
   async function save(e: SyntheticEvent) {
     e.preventDefault();
     const found: ItemErrors & { newCategory?: true } = validateItem(
@@ -256,21 +332,30 @@ export function ItemForm({
         );
         return;
       }
-      const body = updateBody(current, ready, place);
+      const body = updateBody(
+        priced(current),
+        ready,
+        place,
+        priceChoice && priceAt !== '' ? priceAt : null,
+        priceChoice && priceAt === '' && priceTyped,
+      );
       if (body === null) {
         const copyHint = chosen === '' ? S.menu.pressDuplicate : S.menu.pressDuplicatePicked;
         setProblem(choose === 'copy' ? copyHint : S.menu.nothingChanged);
         return;
       }
       const saved = await api.call('updateMenuItem', { path: { id: current.id }, body });
+      if ('location_id' in body && 'price' in body && priceName !== null) {
+        // The row's price is the list's, not this location's: the list reloads to show its own.
+        onDone(S.menu.savedPriceAt(saved.name, priceName, formatCents(body.price ?? 0)));
+        return;
+      }
       onDone(S.menu.saved(saved.name), undefined, saved);
     } catch (error) {
       setProblem(words(error, S.menu.saveError));
       if (current !== null && isApiError(error) && error.code === 'version_conflict') {
         try {
-          const fresh = await api.call('getMenuItem', { path: { id: current.id } });
-          setCurrent(fresh);
-          setForm((typed) => mergeFresh(current, fresh, typed));
+          await rereadDish(current);
           setProblem(S.menu.changedMeanwhile);
         } catch {
           // The first message stands.
@@ -353,6 +438,34 @@ export function ItemForm({
           </span>
         )}
       </div>
+      {priceChoice && (
+        <div className="field">
+          <label htmlFor={`${id}-price-at`}>{S.menu.priceAtLabel}</label>
+          <select
+            id={`${id}-price-at`}
+            value={priceAt}
+            disabled={busy || rereading}
+            aria-describedby={`${id}-price-at-hint`}
+            onChange={(e) => {
+              void pickPriceLocation(e.target.value);
+            }}
+          >
+            <option value="">{S.menu.priceAtAll}</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+          <span id={`${id}-price-at-hint`} className="hint" role="status">
+            {priceBusy
+              ? S.menu.priceReading
+              : priceName === null
+                ? S.menu.priceAtAllHint
+                : S.menu.priceAtHint(priceName)}
+          </span>
+        </div>
+      )}
       <div className="menu-form-row">
         <div className="field">
           <label htmlFor={`${id}-category`}>{S.menu.category}</label>
@@ -380,17 +493,21 @@ export function ItemForm({
           )}
         </div>
         <div className="field">
-          <label htmlFor={`${id}-price`}>{S.menu.price}</label>
+          <label htmlFor={`${id}-price`}>
+            {priceName === null ? S.menu.price : S.menu.priceIn(priceName)}
+          </label>
           <div className="money-input">
             <span aria-hidden="true">$</span>
             <input
               id={`${id}-price`}
               inputMode="decimal"
               autoComplete="off"
+              disabled={priceBusy}
               value={form.price}
               aria-invalid={errors.price === true}
               aria-describedby={`${id}-price-hint`}
               onChange={(e) => {
+                setPriceTyped(true);
                 set({ price: e.target.value });
               }}
             />
@@ -533,11 +650,7 @@ export function ItemForm({
           item={current}
           locations={locations}
           onStale={async () => {
-            // Read the dish whole (no location): the form keeps what was typed and takes the
-            // other person's changes for every field not touched, as after a failed save.
-            const fresh = await api.call('getMenuItem', { path: { id: current.id } });
-            setForm((typed) => mergeFresh(current, fresh, typed));
-            setCurrent(fresh);
+            await rereadDish(current);
           }}
           onSaved={(saved, notice) => {
             setCurrent((c) => (c === null ? c : afterAvailability(c, saved)));
@@ -581,7 +694,7 @@ export function ItemForm({
         </div>
       ) : (
         <div className="row menu-form-actions">
-          <button type="submit" className="btn btn-primary btn-pos" disabled={busy}>
+          <button type="submit" className="btn btn-primary btn-pos" disabled={busy || priceBusy}>
             {busy && <Spinner />}
             {current === null ? S.menu.create : S.menu.save}
           </button>

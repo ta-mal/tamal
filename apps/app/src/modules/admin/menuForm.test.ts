@@ -158,6 +158,46 @@ describe('updateBody', () => {
   it('is null when nothing changed', () => {
     expect(updateBody(ITEM, { name: 'Taco de bistec', categoryId: CAT, price: '28' })).toBeNull();
   });
+  // TM-820: with several locations the price is one location's, and says which.
+  const POLANCO = '66666666-6666-4666-8666-666666666666';
+  it('writes a new price for the location it was picked for', () => {
+    const form = { name: 'Taco de bistec', categoryId: CAT, price: '35.50' };
+    expect(updateBody(ITEM, form, null, POLANCO)).toEqual({
+      price: 3550,
+      location_id: POLANCO,
+      version: 4,
+    });
+  });
+  it('compares with the price at that location, not the dish list price', () => {
+    const polanco = { ...ITEM, price: centavos(3500) };
+    const form = { name: 'Taco de bistec', categoryId: CAT, price: '35' };
+    expect(updateBody(polanco, form, null, POLANCO)).toBeNull();
+    expect(updateBody(ITEM, form, null, POLANCO)).toEqual({
+      price: 3500,
+      location_id: POLANCO,
+      version: 4,
+    });
+  });
+  it('leaves the location out when only the name changes', () => {
+    const form = { name: 'Taco de res', categoryId: CAT, price: '28' };
+    expect(updateBody(ITEM, form, null, POLANCO)).toEqual({ name: 'Taco de res', version: 4 });
+  });
+  it('sends the price typed for every location even when it equals the one shown', () => {
+    // Read with no location, the API answers with one location's price; typing it again is
+    // how a person makes every location match it.
+    const form = { name: 'Taco de bistec', categoryId: CAT, price: '28' };
+    expect(updateBody(ITEM, form, null, null, true)).toEqual({ price: 2800, version: 4 });
+    expect(updateBody(ITEM, form, null, null, false)).toBeNull();
+    const renamed = { ...form, name: 'Taco de res' };
+    expect(updateBody(ITEM, renamed, null, null, false)).toEqual({
+      name: 'Taco de res',
+      version: 4,
+    });
+  });
+  it('sends no location for a price of every location', () => {
+    const form = { name: 'Taco de bistec', categoryId: CAT, price: '30' };
+    expect(updateBody(ITEM, form, null, null)).toEqual({ price: 3000, version: 4 });
+  });
 });
 
 describe('mergeFresh', () => {

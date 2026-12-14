@@ -185,13 +185,20 @@ export function updateBody(
   item: MenuItem,
   form: ItemForm,
   locationId: string | null = null,
+  /** With several locations: the one whose price the form shows. `item.price` is then that
+   * location's price. Null: the price is the dish's, for every location (TM-820). */
+  priceLocationId: string | null = null,
+  /** The person typed a price for every location: send it even when it equals the one shown,
+   * which with several locations is only one of them (a read with no location answers with
+   * one place's price). */
+  everywhere = false,
 ): MenuItemUpdate | null {
   const name = form.name.trim();
   const price = pesosToCents(form.price);
   const body: MenuItemUpdate = {};
   if (name !== item.name) body.name = name;
   if (form.categoryId !== item.category_id) body.category_id = form.categoryId;
-  if (price !== null && price !== item.price) body.price = price;
+  if (price !== null && (price !== item.price || everywhere)) body.price = price;
   if (form.groupIds !== undefined && !sameList(form.groupIds, item.modifier_group_ids ?? [])) {
     body.modifier_group_ids = [...form.groupIds];
   }
@@ -214,7 +221,9 @@ export function updateBody(
   if (Object.keys(body).length === 0) return null;
   // Tax and station are per location: the form shows one location's, so it writes that one's.
   const scoped = locationId !== null && ('tax_rate' in body || 'station_id' in body);
-  return { ...body, ...(scoped ? { location_id: locationId } : {}), version: item.version };
+  const priced = priceLocationId !== null && 'price' in body;
+  const where = scoped ? locationId : priced ? priceLocationId : null;
+  return { ...body, ...(where === null ? {} : { location_id: where }), version: item.version };
 }
 
 /** "Agotado" at one location (or back on sale): the one field of the mark and where it is for. */

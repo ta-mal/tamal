@@ -843,6 +843,20 @@ export const S = {
     newCategoryName: 'Nombre de la categoría nueva',
     price: 'Precio con IVA',
     priceHint: 'En pesos, por ejemplo 85 u 85.50.',
+    // DECISION (proposed, 2026-12-14, TM-820): with several locations, an existing dish's price
+    // is edited for "Todas las sucursales" (the default, as before) or for one location. Picking
+    // another replaces the price shown with the one that place sells at; the label and the hint
+    // name the place, and the notice after saving says where the new price holds.
+    priceAtLabel: 'Precio para',
+    priceAtAll: 'Todas las sucursales',
+    priceAtAllHint: 'El precio nuevo vale en todas las sucursales.',
+    priceAtHint: (place: string) =>
+      `Solo cambia el precio en ${place}. Las demás sucursales no cambian.`,
+    priceIn: (place: string) => `Precio con IVA en ${place}`,
+    priceReading: 'Leyendo el precio de esa sucursal…',
+    priceReadError: 'No se pudo leer el precio de esa sucursal. Se muestra el de todas.',
+    savedPriceAt: (name: string, place: string, price: string) =>
+      `“${name}” se guardó: ${price} en ${place}.`,
     priceError: 'Escribe un precio en pesos, con hasta dos decimales.',
     // DECISION (proposed, 2026-12-14, #750): the floor of an open-price dish, shown only for one.
     minPrice: 'Precio mínimo',
