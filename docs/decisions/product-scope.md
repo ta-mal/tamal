@@ -8,7 +8,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
-- 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices, bulk prices (#134), and the station and tax fields are still open on #158.
+- 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices and bulk prices (#134) are still open on #158. 2026-12-14: the third slice (the dish's tax rate and station) is on main once TM-158's third PR merges.
 - 2026-12-14: the POS floor's "Para llevar" and "Venta rápida" buttons are on main once the TM-164 takeout PR merges; the number of guests is still open on #164.
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
@@ -29,6 +29,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Twelve open questions are listed in `docs/tamal/00-roadmap.md` ("Pay-at-table QR"). Decides: ERMO (idea owner), then both. Asked 2026-12-03 in #280.
 
 ## Decisions
+
+### 2026-12-14 · Menu editor: a dish's tax rate and station
+
+- Status: proposed
+- Recorded by: TM-158, third slice (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: a dish's IVA and the station its ticket prints at are the two settings a kitchen cannot start without; both already exist in the contract, so only the form was missing. No contract change.
+- What it means: the dish form has an "IVA" choice: "Como el restaurante" (the tenant default; saving it sends a null, which puts the rate back to the default), "IVA 16 %", "IVA 8 %", "Sin IVA (0 %)", and a dish's own rate when it has another one (so saving never changes it). Rates travel as decimal strings ("0.16"), never numbers; the price already includes IVA and nothing is computed on the screen. A dish with an unchanged rate sends nothing. The "Estación" choice lists the active stations ("Ninguna: no se imprime" clears it). Tax and station are per location on the server, so both fields show only when the person sees exactly one location, and what they save is written for that location (`location_id` on an edit; a new dish never carries one, so it is sold at every location, now and later). With several locations the form leaves both alone (TODO #158, tax and station per location). Costs and recipes are Arturo's ERP and stay out. The mock now clears a null tax rate to the default, as the real API does.
+- Copy (all proposed): "IVA", "Como el restaurante", "IVA 16 %", "IVA 8 %", "Sin IVA (0 %)", "El precio de arriba ya lleva el IVA incluido.", "Estación", "Ninguna: no se imprime", "Estación archivada", "Dónde se imprime el ticket de este platillo."
+- Links: #158, `apps/app/src/modules/admin/`.
 
 ### 2026-12-14 · Takeout and quick sale start from the floor (#164, proposed)
 

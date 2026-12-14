@@ -187,6 +187,73 @@ test.describe('the menu editor', () => {
     await expect(page.getByLabel('Filtrar por categoría')).toContainText(category);
   });
 
+  test('a dish gets a station and a tax rate on create, then both change on edit (#158)', async ({
+    page,
+  }) => {
+    await openMenu(page);
+    const name = unique('Refresco');
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill(name);
+    await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel('Precio con IVA').fill('30');
+    await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'IVA 8 %' });
+    await page.getByLabel('Estación', { exact: true }).selectOption({ label: 'Barra' });
+    const created = page.waitForRequest(
+      (r) => r.url().endsWith('/v1/menu/items') && r.method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    const sent = (await created).postDataJSON() as { tax_rate?: string; station_id?: string };
+    // The rate travels as a decimal string, never a number.
+    expect(sent.tax_rate).toBe('0.08');
+    expect(typeof sent.station_id).toBe('string');
+    // No location: the dish is sold at every location, now and at any one opened later.
+    expect(Object.keys(sent)).not.toContain('location_id');
+    await expect(page.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
+
+    await row(page, name).click();
+    await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0.08');
+    await expect(page.getByLabel('Estación', { exact: true })).toContainText('Barra');
+    await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Sin IVA (0 %)' });
+    await page
+      .getByLabel('Estación', { exact: true })
+      .selectOption({ label: 'Ninguna: no se imprime' });
+    const patched = page.waitForRequest(
+      (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
+    );
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    expect((await patched).postDataJSON()).toMatchObject({
+      tax_rate: '0',
+      station_id: null,
+      location_id: expect.any(String),
+      version: 1,
+    });
+    await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
+    await row(page, name).click();
+    await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0');
+    await expect(page.getByLabel('Estación', { exact: true })).toHaveValue('');
+  });
+
+  test('"Como el restaurante" puts a dish back on the restaurant rate (#158)', async ({ page }) => {
+    await openMenu(page);
+    const name = unique('Café');
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill(name);
+    await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel('Precio con IVA').fill('35');
+    await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Sin IVA (0 %)' });
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    await row(page, name).click();
+    await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Como el restaurante' });
+    const patched = page.waitForRequest(
+      (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
+    );
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    expect((await patched).postDataJSON()).toMatchObject({ tax_rate: null });
+    await row(page, name).click();
+    await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0.16');
+  });
+
   for (const size of ['phone', 'desktop'] as const) {
     test(`works and passes axe on a ${size}`, async ({ page }) => {
       await page.setViewportSize(SIZES[size]);

@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-14: #732 (in progress, branch `TM-732-totals-mismatch-list`, contract v0.35.0): a shift flagged `totals_mismatch` is listed in the manager's review list as "recount needed" and cleared with the same `clear` (entry below, proposed).
 - 2026-12-14: #718 (part of, in progress): a shift close with no count or a count that does not add up is stored and flagged `totals_mismatch`, never refused (entry below, proposed).
 - 2026-12-13: TM-173, first slice (in progress, branch `TM-173-payments-cash-card-transfer-mixed`): the tablet takes cash and card payments, partial and split, with a tip and the change, saved locally and pushed with the order (entry below, proposed). Left for #173: transfer and other, reversals, permission checks.
 - 2026-12-07: on main: the totals engine on the server and in the client with shared test cases, compared on random orders (#278).
@@ -115,3 +116,13 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Why: the schema and costing engine are reused.
 - What it means: bigint centavos in the database; unit prices numeric pesos; `*_pct` in percent points (34.1 means 34.1 %); no floats; round once at the end. The LLM never computes money (see `ai-llm.md`).
 - Links: `CLAUDE.md` ("Conventions", "Agent rules"), `docs/tamal/00-roadmap.md` ("Reused from MermIA").
+
+### 2026-12-14 · Shifts flagged totals_mismatch are in the manager's review list: #732
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR of #732; no review by a founder. Nothing here was answered by a founder.
+- Owner: the POS (the manager's sales review list, `/v1/sales/review`, as for a held shift of #293).
+- Why: #718 flags a close with no count, but the list only showed `sync_conflict`, so nobody saw it.
+- What it means (proposed, recommended default): the shift is a `shift` row with `held_because` `totals_mismatch` (a shift with both flags shows `sync_conflict`). The same `clear` settles it: the person picks the float and count that stand; one clearance removes both flags; the same roles and the same "not the person who closed it" rule apply. Contract v0.35.0. The mock keeps its one example shift (it answers the same shape). The tablet app has no screen for this list yet.
+- DECISION (copy, proposed): `why_es` "El corte de esta caja no se contó billete por billete o sus montos no cuadran. Revisa el corte y confirma el monto correcto."
+- Links: issue #732, PR #738 (follows PR #731).

@@ -35,6 +35,20 @@ def _item(**extra: Any) -> dict[str, Any]:
     }
 
 
+def test_a_shift_row_may_be_held_by_totals_mismatch_with_its_own_line() -> None:
+    row: dict[str, Any] = {
+        "shift_id": str(UUID(int=3)), "location_id": str(UUID(int=2)),
+        "business_date": "2026-12-01", "status": "closed", "opening_float": 100000,
+        "counted_cash": 115000, "received": [], "change_seq": 4, "can_act": True,
+        "held_because": "totals_mismatch", "why_es": s.WHY_SHIFT_RECOUNT_ES,
+    }  # fmt: skip
+    item = s.ShiftReviewItem.model_validate(row)
+    assert item.held_because is s.HoldCause.totals_mismatch
+    assert s.WHY_SHIFT_RECOUNT_ES != s.WHY_SHIFT_ES
+    with pytest.raises(ValidationError):
+        s.ShiftReviewItem.model_validate(row | {"held_because": "price_changed"})
+
+
 def _cutover(**extra: Any) -> dict[str, Any]:
     return {
         "location_id": str(UUID(int=2)),

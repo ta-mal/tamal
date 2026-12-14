@@ -6,6 +6,7 @@ import {
   type MenuCategory,
   type MenuItem,
   type ModifierGroup,
+  type Station,
 } from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
@@ -26,6 +27,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [groups, setGroups] = useState<ModifierGroup[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
+  const [stations, setStations] = useState<Station[]>([]);
   const [load, setLoad] = useState<Load>({ k: 'loading' });
   const [typed, setTyped] = useState('');
   const [q, setQ] = useState('');
@@ -47,10 +49,11 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
     const run = { stopped: false };
     void (async () => {
       try {
-        const [cats, found, places, items] = await Promise.all([
+        const [cats, found, places, kitchens, items] = await Promise.all([
           api.listAll('listMenuCategories'),
           api.listAll('listModifierGroups'),
           api.listAll('listLocations'),
+          api.listAll('listStations'),
           api.listAll('listMenuItems', {
             query: {
               ...(q === '' ? {} : { q }),
@@ -62,6 +65,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
         setCategories(cats.filter((c) => c.is_active !== false));
         setGroups(found.filter((g) => g.is_active !== false));
         setLocations(places);
+        setStations(kitchens.filter((s) => s.is_active !== false));
         setLoad({ k: 'ready', items });
       } catch (error) {
         if (run.stopped) return;
@@ -198,6 +202,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
             categories={categories}
             groups={groups}
             locations={locations}
+            stations={stations}
             onDone={done}
             onCancel={() => {
               setMode({ k: 'none' });

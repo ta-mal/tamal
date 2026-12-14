@@ -1,6 +1,7 @@
 import {
   centavos,
   type Centavos,
+  decimal,
   type MenuItem,
   type MenuItemCreate,
   type MenuItemUpdate,
@@ -49,6 +50,44 @@ export interface ItemForm {
   price: string;
   /** The modifier groups the dish asks, in the order they are asked. Left out: not touched. */
   groupIds?: readonly string[];
+  /** A tax rate as a decimal string ("0.16"); "" = the restaurant's own. Left out: not touched. */
+  taxRate?: string;
+  /** A station's id; "" = no station. Left out: not touched. */
+  stationId?: string;
+}
+
+/** A rate without trailing zeros, as a string: "0.1600" is "0.16", "0.0000" is "0". */
+export function normRate(rate: string): string {
+  const [whole = '0', frac = ''] = rate.trim().split('.');
+  const kept = frac.replace(/0+$/, '');
+  return kept === '' ? whole : `${whole}.${kept}`;
+}
+
+/** A rate in percent points, moving the decimal point (no float): "0.075" is "7.5". */
+export function ratePercent(rate: string): string {
+  const [whole = '0', frac = ''] = normRate(rate).split('.');
+  const digits = frac.padEnd(2, '0');
+  const int = `${whole}${digits.slice(0, 2)}`.replace(/^0+(?=\d)/, '');
+  return normRate(`${int}.${digits.slice(2)}`);
+}
+
+export interface TaxChoice {
+  /** The rate to send; "" = the restaurant's own. */
+  value: string;
+  /** Only for a rate that is not one of the usual three: its percent, for the label. */
+  percent?: string;
+}
+
+const USUAL_RATES = ['0.16', '0.08', '0'] as const;
+
+/** What the tax select offers: the restaurant's own, the three usual rates, and the dish's own
+ * rate when it is none of them (so opening and saving never changes it). */
+export function taxChoices(current: string | null): TaxChoice[] {
+  const choices: TaxChoice[] = [{ value: '' }, ...USUAL_RATES.map((value) => ({ value }))];
+  if (current !== null && !(USUAL_RATES as readonly string[]).includes(normRate(current))) {
+    choices.push({ value: normRate(current), percent: ratePercent(current) });
+  }
+  return choices;
 }
 
 export interface ItemErrors {
@@ -75,6 +114,13 @@ export function createBody(form: ItemForm): MenuItemCreate {
     ...(form.groupIds !== undefined && form.groupIds.length > 0
       ? { modifier_group_ids: [...form.groupIds] }
       : {}),
+    ...(form.taxRate !== undefined && form.taxRate !== ''
+      ? { tax_rate: decimal(normRate(form.taxRate)) }
+      : {}),
+    // No `location_id`: it would make the dish belong to that location alone, for good.
+    ...(form.stationId !== undefined && form.stationId !== ''
+      ? { station_id: form.stationId }
+      : {}),
   };
 }
 
@@ -85,6 +131,8 @@ export function formOf(item: MenuItem): ItemForm {
     categoryId: item.category_id,
     price: centsToPesos(item.price),
     groupIds: item.modifier_group_ids ?? [],
+    taxRate: normRate(item.tax_rate),
+    stationId: item.station_id ?? '',
   };
 }
 
@@ -109,11 +157,21 @@ export function mergeFresh(read: MenuItem, fresh: MenuItem, typed: ItemForm): It
             ? (now.groupIds ?? [])
             : typed.groupIds,
         }),
+    ...(typed.taxRate === undefined
+      ? {}
+      : { taxRate: typed.taxRate === was.taxRate ? now.taxRate : typed.taxRate }),
+    ...(typed.stationId === undefined
+      ? {}
+      : { stationId: typed.stationId === was.stationId ? now.stationId : typed.stationId }),
   };
 }
 
 /** What changed, with the version the item was read at; null when nothing did. */
-export function updateBody(item: MenuItem, form: ItemForm): MenuItemUpdate | null {
+export function updateBody(
+  item: MenuItem,
+  form: ItemForm,
+  locationId: string | null = null,
+): MenuItemUpdate | null {
   const name = form.name.trim();
   const price = pesosToCents(form.price);
   const body: MenuItemUpdate = {};
@@ -123,7 +181,20 @@ export function updateBody(item: MenuItem, form: ItemForm): MenuItemUpdate | nul
   if (form.groupIds !== undefined && !sameList(form.groupIds, item.modifier_group_ids ?? [])) {
     body.modifier_group_ids = [...form.groupIds];
   }
-  return Object.keys(body).length === 0 ? null : { ...body, version: item.version };
+  if (form.taxRate !== undefined) {
+    // "" is "like the restaurant": a null puts the rate back to the tenant's default.
+    if (form.taxRate === '') body.tax_rate = null;
+    else if (normRate(form.taxRate) !== normRate(item.tax_rate)) {
+      body.tax_rate = decimal(normRate(form.taxRate));
+    }
+  }
+  if (form.stationId !== undefined && form.stationId !== (item.station_id ?? '')) {
+    body.station_id = form.stationId === '' ? null : form.stationId;
+  }
+  if (Object.keys(body).length === 0) return null;
+  // Tax and station are per location: the form shows one location's, so it writes that one's.
+  const scoped = locationId !== null && ('tax_rate' in body || 'station_id' in body);
+  return { ...body, ...(scoped ? { location_id: locationId } : {}), version: item.version };
 }
 
 /** "Agotado" at one location (or back on sale): the one field of the mark and where it is for. */

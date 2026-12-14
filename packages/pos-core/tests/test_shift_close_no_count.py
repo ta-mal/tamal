@@ -41,6 +41,29 @@ def test_a_close_with_rows_raises_nothing_and_a_counted_zero_drawer_too() -> Non
     assert merge_shift(None, shift(t=10, close=close(zero, 0)), KNOWS).result.flags == []
 
 
+def test_a_cleared_flag_is_not_raised_again_by_a_replay_of_the_same_close() -> None:
+    """#732: a manager clears the flag; a tablet that retries the old close changes nothing."""
+    bare = shift(t=10, close=close([], 150000))
+    stored = merge_shift(None, bare, KNOWS).document
+    assert stored is not None and stored.flags == [SyncFlag.totals_mismatch]
+    cleared = stored.model_copy(update={"flags": []})
+    repeat = merge_shift(cleared, bare, KNOWS)
+    assert repeat.result.outcome is PushOutcome.unchanged
+    assert repeat.result.flags == []
+
+
+def test_a_cleared_wrong_difference_is_not_raised_again_by_a_replay() -> None:
+    rows = [p.DenominationCount(denomination=50000, count=3)]
+    wrong = shift(t=10, close=close(rows, 150000))
+    assert wrong.close is not None
+    wrong = wrong.model_copy(update={"close": wrong.close.model_copy(update={"difference": 700})})
+    stored = merge_shift(None, wrong, KNOWS).document
+    assert stored is not None and stored.flags == [SyncFlag.totals_mismatch]
+    repeat = merge_shift(stored.model_copy(update={"flags": []}), wrong, KNOWS)
+    assert repeat.result.outcome is PushOutcome.unchanged
+    assert repeat.result.flags == []
+
+
 def test_the_flag_stays_when_the_same_close_is_pushed_again() -> None:
     first = merge_shift(None, shift(t=10, close=shift_close(10)), KNOWS)
     assert first.document is not None
