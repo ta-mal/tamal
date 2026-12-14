@@ -125,6 +125,11 @@ def test_the_approval_covers_the_price_only() -> None:
     """A part of a plate, a line that charges nothing, a wrong tax rate: still held."""
     assert flags(order([approved(qty="0.5")])) == [SyncFlag.price_changed]
     assert flags(order([approved(0)])) == [SyncFlag.price_changed]
+    # #791 (proposed): nor a line that charges under 1 peso in all (50 grams of a 100 peso kilo)
+    weighed = replace(
+        CHECKED, menu_prices=replace(PRICES, min_price={FISH: 15000}, by_weight=frozenset({FISH}))
+    )
+    assert flags(order([approved(10000, qty="0.005")]), weighed) == [SyncFlag.price_changed]
     wrong_rate = approved().model_copy(update={"tax_rate": D("0.08")})
     rated = replace(PRICES, min_price={FISH: 15000}, tax_rate_on=lambda *_: D("0.16"))
     taxed = replace(CHECKED, menu_prices=rated)
