@@ -31,6 +31,7 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - 2026-12-12: on main with the TM-593 PR (issue #593, contract v0.29.0, migration `20261214130000_pin_change_ends_tokens.sql`): a PIN session still only reads and its permission list leaves out the back-office writes; the mock refuses those writes; a PIN set again or cleared ends that person's tokens; the hourly job deletes old token rows; a POS connection dropped mid-request is `503`. See "A PIN session still only reads, and its list says so" below.
 - 2026-12-13: on main with the TM-643 PR (issue #643, contract v0.30.0, migration `20261214190000_pin_session_no_costing.sql`): a PIN session reads no dish cost, margin, recipe, price or stock ledger; the manager's own account still does. See "A PIN session reads no dish cost or margin" below.
 - 2026-12-13: on main with the TM-648 PR (issue #648, contract v0.32.0, migration `20261214230000_pin_session_no_purchasing.sql`): a PIN session reads no purchase or purchase price either, a tablet's snapshot lists each person with what a PIN session holds, and a refused read RPC names the PIN session instead of the role. Next: #659 (a count's expected cost, food cost in metrics and alerts, before their real routes). See "A PIN session reads no purchase price either" below.
+- 2026-12-13: on main with the TM-659 PR (issue #659, contract v0.33.0, text only, migration `20261215110000_pin_session_no_count_or_alert_cost.sql`): the database keeps a count's expected cost and every alert with money (all but `low_stock`) from a PIN session; pending changes and the audit log were already out of its reach (class F). #659 stays open, with the reason in a comment there, for the food cost in `daily_location_metrics`, which nothing writes or reads yet. See "A PIN session reads no count cost or cost alert in the database either" below.
 - 2026-12-12: on main with the TM-603 PR (issue #603, no migration, no contract change, no `render.yaml` change): the pairing routes count a caller per network (an IPv4 address, an IPv6 /48) for one request at a time, and give each network 20 pairing requests a minute (`429` + `Retry-After` past it, before the share), so two addresses no longer hold the pairing share. See "Pairing counts per network, with a budget a minute" below.
 - Waiting on: #140 (account login), #151 (above), and the rest of #295. #157 (staff API with PINs) is done in PR #557: it calls `app.set_pin_lookups` and `app.reactivate_staff` with the session's user, commits right after `pin_taken` or `wait`, and inserts `staff_location` without `pin_lookup`.
 
@@ -53,6 +54,20 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-13 · A PIN session reads no count cost or cost alert in the database either (#659, proposed)
+
+- Status: proposed
+- Recorded by: the TM-659 PR (issue #659), author campolloram (ERMO's agent). The choice is the supervisor's recommended default, the same as #643 and #648 (a PIN session on a shared tablet sees no cost or price data; a manager's own account sees everything), unanswered by ERMO; not decided by ERMO or Arturo.
+- Why: after #648, two cost figures still sat behind permissions the database leaves a PIN session. No real API route reads them yet, but the first count-variance or alerts route would have shown them to whoever stands at the tablet for the token's 10 minutes.
+- What it means:
+  - A count's expected quantities and their unit cost (`stock_count_expected`) ask for `costing.read` instead of `inventory.write` (the API holds that write back from a PIN session, the database did not). By account the same owner, admin and manager read it, plus `support`, which already reads the variance with `costing.read`.
+  - An alert of any kind but `low_stock` (`price_increase`, `inventory_variance`, `margin_breach`) asks for `costing.read` besides `alerts.read`, as the mock already answers (#643). A kind added later counts as costing data until it is listed.
+  - `pending_change` (proposed prices) and `audit_log` needed nothing: they are class F (read only with every location) and a PIN session is always at its tablet's location alone. A test now proves it.
+  - Contract v0.33.0, text only: the variance route's description and sections 3 and 6 say so. Migration `20261215110000_pin_session_no_count_or_alert_cost.sql`.
+  - Left in #659, which stays open for it (reason in a comment there): the food cost in `daily_location_metrics` (`reports.read`). Nothing writes or reads that table, and no contract route reads it; splitting one column out of an empty table now would be redone by the route that first fills it, which gates that column on `costing.read`.
+  - The first route that reads `pending_change` or `audit_log` gates their price content on `costing.read`, so the rule does not rest on a PIN session's location list alone.
+- Links: #659, #648, #643, PR #660, `supabase/tests/99_pin_session_count_alert_costs.test.sql`, `apps/api/tests/pos/test_pin_session_cost_rows_db.py`, `docs/tamal/02-data-model.md` section 3.4.
 
 ### 2026-12-13 · A PIN session reads no purchase price either (#648, proposed)
 
