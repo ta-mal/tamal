@@ -1,6 +1,7 @@
 """#349 with #293 (contract v0.8, section 5.9): held cash shifts on the held list and in `clear`.
 
-A shift held by `sync_conflict` is a `ShiftReviewItem`, listed with the orders by business date then
+A shift held by `sync_conflict`, or flagged `totals_mismatch` (v0.35, #732), is a
+`ShiftReviewItem`, listed with the orders by business date then
 id. As for orders, every query runs as the backend inside the request's transaction and takes the
 caller's locations (`scope`, read as the person under row-level security). The clearance itself is
 `mermia_api.pos.shift_holds.clear_conflict_in` (`app.pos_shift_clear_conflict`); who may is
@@ -28,8 +29,7 @@ log = logging.getLogger(__name__)
 _ROWS = """
 select s.business_date, s.id, s.change_seq, app.pos_shift_document(s.tenant_id, s.id)::text
 from public.pos_shift s
--- TODO: #732 also list shifts flagged totals_mismatch (a close with no count)
-where s.tenant_id = %(tenant)s and 'sync_conflict' = any(s.flags)
+where s.tenant_id = %(tenant)s and s.flags && array['sync_conflict', 'totals_mismatch']
   and s.location_id = any(%(scope)s)
   and (%(location)s::uuid is null or s.location_id = %(location)s::uuid)
   and (%(start)s::date is null or s.business_date >= %(start)s::date)
@@ -91,7 +91,9 @@ def rows(
 
 def _item(shift: p.Shift, seq: int, who: Who, own: sales_rules.Refusal | None) -> s.ShiftReviewItem:
     refusal = sales_rules.act_refusal(who.role, pin=who.pin, action=s.ReviewAction.clear, own=own)
+    conflict = p.SyncFlag.sync_conflict in shift.flags  # the first cause, as for an order
     return s.ShiftReviewItem(
+        held_because=s.HoldCause.sync_conflict if conflict else s.HoldCause.totals_mismatch,
         shift_id=shift.id,
         location_id=shift.location_id,
         business_date=shift.business_date,
@@ -102,7 +104,7 @@ def _item(shift: p.Shift, seq: int, who: Who, own: sales_rules.Refusal | None) -
         change_seq=seq,
         can_act=refusal is None,
         cannot_act_es=None if refusal is None else refusal.message_es,
-        why_es=s.WHY_SHIFT_ES,
+        why_es=s.WHY_SHIFT_ES if conflict else s.WHY_SHIFT_RECOUNT_ES,
     )
 
 
@@ -157,7 +159,7 @@ def held_at(conn: Conn, tenant_id: UUID, shift_id: UUID, change_seq: int) -> boo
     """The shift is at `change_seq` and held: what a clearance would decide."""
     row = conn.execute(
         """select 1 from public.pos_shift where tenant_id = %s and id = %s and change_seq = %s
-             and 'sync_conflict' = any(flags)""",
+             and flags && array['sync_conflict', 'totals_mismatch']""",
         (tenant_id, shift_id, change_seq),
     ).fetchone()
     return row is not None
