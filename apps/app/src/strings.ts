@@ -812,10 +812,16 @@ export const S = {
     // every location's, so it is refused too and the text says who can make it.
     placeNeeded:
       'Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál se venderá.',
+    // DECISION (proposed, 2026-12-14, TM-772): after a refused copy the text says to press
+    // "Duplicar" again (also when "Guardar cambios" is pressed with nothing changed), and the
+    // category text names owners and admins: "Pídele a un dueño o administrador que la cree."
+    placeNeededCopy:
+      'Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál va la copia y presiona “Duplicar” otra vez.',
+    pressDuplicate: 'Para hacer la copia, elige la sucursal y presiona “Duplicar” otra vez.',
     placeLabel: 'Sucursal del platillo',
     placePick: 'Elige una sucursal',
     categoryLimited:
-      'Una categoría nueva es de todo el restaurante y tu cuenta solo ve algunas sucursales. Pídele a un dueño que la cree.',
+      'Una categoría nueva es de todo el restaurante y tu cuenta solo ve algunas sucursales. Pídele a un dueño o administrador que la cree.',
     createdHere: (name: string, place: string) => `“${name}” quedó en el menú, solo en ${place}.`,
     duplicatedHere: (name: string, place: string) =>
       `Se creó “${name}”, solo en ${place}. Cámbiale lo que haga falta.`,
