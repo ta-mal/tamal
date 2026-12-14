@@ -102,7 +102,6 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
 
   return (
     <div className="pos-floor">
-      {/* TODO: #164 ask for the number of guests (optional) when opening a table or an order. */}
       <div className="pos-floor-new" role="group" aria-label={S.pos.floor.newOrder}>
         <button
           type="button"

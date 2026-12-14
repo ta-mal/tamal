@@ -21,6 +21,7 @@ import {
   addLine,
   type Actor,
   closeIfPaid,
+  instantOf,
   type LineInput,
   openOrder,
   PosError,
@@ -28,6 +29,7 @@ import {
   recordPrintFailed,
   removeLine,
   reopenOrder,
+  saved,
   requireClosed,
   replaceLine,
   sendLines,
@@ -89,7 +91,12 @@ export interface OrderCommands {
    * first dish, so a table nobody ordered at stays free. Returns the saved order.
    */
   addDish(
-    target: { orderId: string | null; tableId: string | null; channel?: 'takeout' | 'counter' },
+    target: {
+      orderId: string | null;
+      tableId: string | null;
+      channel?: 'takeout' | 'counter';
+      guests?: number | null;
+    },
     input: DishInput,
     options?: { merge?: boolean },
   ): Promise<Order>;
@@ -465,8 +472,16 @@ export function createOrderCommands(
           if (open !== undefined) {
             const before = await readOrder(db, String(open.id));
             if (before !== null) {
+              // The waiter's guests are not lost: they go onto the joined order if it has none.
+              const joined =
+                before.guests == null && target.guests != null
+                  ? saved(before, instantOf(now), {
+                      guests: target.guests,
+                      changed_at: { ...before.changed_at, guests: instantOf(now) },
+                    })
+                  : before;
               const after = addLine(
-                before,
+                joined,
                 { ...(await lineInput(db, input, actor)), merge },
                 actor,
               );
@@ -498,6 +513,7 @@ export function createOrderCommands(
               folio,
               table: table === null ? null : { id: table.id, label: table.label },
               ...(target.channel === undefined ? {} : { channel: target.channel }),
+              guests: table === null ? null : (target.guests ?? null),
             },
             actor,
           );

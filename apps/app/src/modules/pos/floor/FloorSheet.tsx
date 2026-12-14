@@ -1,12 +1,21 @@
 import type { Order } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
-import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { counts } from '../order/lines';
 import { minutesOpen, orderTitle, stageOf } from '../orders';
 import type { OrderTarget } from '../useOrderActions';
+import { parseGuests } from './floor';
 import { OrderCard } from './OrderCard';
 import { OrderFacts, STAGE_PILL } from './TableTile';
 
@@ -129,6 +138,78 @@ function OrderDetail({ order, now, who, weightItems }: OrderDetailProps) {
   );
 }
 
+/** A free table: say so, ask how many people (optional), and open its order. */
+function FreeTableSheet({
+  title,
+  floorTable,
+  onClose,
+  onOrder,
+}: {
+  title: string;
+  floorTable: FloorTable;
+  onClose: () => void;
+  onOrder: (target: OrderTarget) => void;
+}) {
+  const [typed, setTyped] = useState('');
+  const fieldId = useId();
+  const read = parseGuests(typed);
+  const open = () => {
+    if (!read.ok) return;
+    onOrder({
+      orderId: null,
+      tableId: floorTable.table.id,
+      tableLabel: floorTable.table.label,
+      guests: read.guests,
+    });
+  };
+  return (
+    <Sheet
+      title={title}
+      onClose={onClose}
+      footer={
+        <button
+          type="button"
+          className="btn btn-primary btn-pos btn-block"
+          disabled={!read.ok}
+          onClick={open}
+        >
+          {S.pos.floor.openOrder}
+        </button>
+      }
+    >
+      <p className="pos-free-body">
+        {S.pos.floor.freeTableBody}
+        {floorTable.table.seats != null && ` ${S.pos.floor.seats(floorTable.table.seats)}.`}
+      </p>
+      <div className="field pos-guests">
+        <label htmlFor={fieldId}>{S.pos.floor.guestsLabel}</label>
+        <input
+          id={fieldId}
+          inputMode="numeric"
+          autoComplete="off"
+          value={typed}
+          aria-invalid={!read.ok}
+          aria-describedby={read.ok ? undefined : `${fieldId}-e`}
+          onChange={(e) => {
+            setTyped(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            // Enter on the tablet keyboard opens the order, as the button does.
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            open();
+          }}
+        />
+        {!read.ok && (
+          <p id={`${fieldId}-e`} role="alert" className="pos-detail-empty">
+            {S.pos.floor.guestsBad}
+          </p>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
 export type Picked =
   { kind: 'table'; tableId: string; orderId: string | null } | { kind: 'order'; orderId: string };
 
@@ -223,30 +304,7 @@ export function FloorSheet({
   const title = S.pos.orderTitle.table(floorTable.table.label);
   if (floorTable.orders.length === 0) {
     return (
-      <Sheet
-        title={title}
-        onClose={onClose}
-        footer={
-          <button
-            type="button"
-            className="btn btn-primary btn-pos btn-block"
-            onClick={() => {
-              onOrder({
-                orderId: null,
-                tableId: floorTable.table.id,
-                tableLabel: floorTable.table.label,
-              });
-            }}
-          >
-            {S.pos.floor.openOrder}
-          </button>
-        }
-      >
-        <p className="pos-free-body">
-          {S.pos.floor.freeTableBody}
-          {floorTable.table.seats != null && ` ${S.pos.floor.seats(floorTable.table.seats)}.`}
-        </p>
-      </Sheet>
+      <FreeTableSheet title={title} floorTable={floorTable} onClose={onClose} onOrder={onOrder} />
     );
   }
   return (

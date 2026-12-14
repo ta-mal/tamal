@@ -39,6 +39,30 @@ async function queueShift(db: LocalDb, s: Shift) {
   ]);
 }
 
+/** A shift the server already has (no `shift_pending`) and a cash movement of it that waits. */
+async function queueMovement(db: LocalDb, n: number, s: Shift) {
+  const doc = {
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    shift_id: s.id,
+    kind: 'cash_in',
+    amount: 500,
+  };
+  await db.batch([
+    {
+      sql: `INSERT OR REPLACE INTO pos_shift (id, status, doc) VALUES (?, ?, ?)`,
+      params: [s.id, s.status, JSON.stringify(s)],
+    },
+    {
+      sql: `INSERT INTO pos_cash_movement (id, shift_id, doc) VALUES (?, ?, ?)`,
+      params: [doc.id, s.id, JSON.stringify(doc)],
+    },
+    {
+      sql: `INSERT INTO cash_pending (movement_id, queued_at) VALUES (?, ?)`,
+      params: [doc.id, T],
+    },
+  ]);
+}
+
 interface Options {
   /** How many cash pushes fail (the answer is lost) before one is answered. */
   cashFailures: number;
@@ -71,11 +95,10 @@ function fakeServer({ cashFailures, snapshotFailures = 0 }: Options) {
       if (cash <= cashFailures) return Promise.reject(new Error('the answer was lost'));
       const answer: PushResponse = {
         server_time: '2026-12-14T18:00:00Z',
-        results: docs.shifts.map((doc) => ({
-          entity: 'shift',
-          id: doc.id,
-          outcome: 'applied',
-        })),
+        results: [
+          ...docs.shifts.map((doc) => ({ entity: 'shift' as const, id: doc.id })),
+          ...docs.cashMovements.map((doc) => ({ entity: 'cash_movement' as const, id: doc.id })),
+        ].map((each) => ({ ...each, outcome: 'applied' as const })),
       };
       return Promise.resolve(answer);
     },
@@ -147,6 +170,34 @@ describe('a snapshot asked for by a confirmed push waits for a lost cash answer 
     await askForSnapshot(db);
     await engine.syncNow();
     expect(server.asked).toEqual(['snapshot', 'pull 11']);
+  });
+
+  it('a batch of only movements does not hold the snapshot, and the movement still goes (#802)', async () => {
+    const server = fakeServer({ cashFailures: 100 });
+    const { db, engine } = await setup(server);
+    await queueMovement(db, 800, shiftOf(700));
+    await nextCashBatch(db, LOCATION_ID, T);
+    await askForSnapshot(db);
+    // The batch is out, but a snapshot cannot touch a movement: it comes at once.
+    await engine.syncNow();
+    expect(server.asked).toEqual(['pushCash', 'snapshot', 'pull 11']);
+    // Coverage: the snapshot left the movement and its shift in place, still waiting to go.
+    const [waiting] = await db.query(`SELECT COUNT(*) AS n FROM cash_pending`);
+    expect(Number(waiting?.n)).toBe(1);
+    const [kept] = await db.query(`SELECT COUNT(*) AS n FROM pos_cash_movement`);
+    expect(Number(kept?.n)).toBe(1);
+  });
+
+  it('a movement that waits with its shift in the same batch still holds the snapshot (#802)', async () => {
+    const server = fakeServer({ cashFailures: 1 });
+    const { db, engine } = await setup(server);
+    await queueShift(db, shiftOf(700));
+    await queueMovement(db, 800, shiftOf(700));
+    await askForSnapshot(db);
+    await engine.syncNow();
+    expect(server.asked).toEqual(['pushCash', 'pull 10']);
+    await engine.syncNow();
+    expect(server.asked.slice(2)).toEqual(['pushCash', 'snapshot', 'pull 11']);
   });
 
   it('a batch whose documents no longer wait does not hold the snapshot', async () => {

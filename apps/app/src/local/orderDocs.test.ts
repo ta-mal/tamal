@@ -56,6 +56,13 @@ describe('opening an order with no table', () => {
     expect(openOrder({ ...base, table: null, channel: 'counter' }, ana()).channel).toBe('counter');
     expect(openOrder({ ...base, table: TABLE, channel: 'counter' }, ana()).channel).toBe('dine_in');
   });
+
+  it('keeps the guests said when the table was opened, and none when nobody said', () => {
+    const base = { location: LOCATION, folio: 'A-0001', table: TABLE };
+    expect(openOrder({ ...base, guests: 4 }, ana()).guests).toBe(4);
+    expect(openOrder({ ...base, guests: null }, ana()).guests).toBeNull();
+    expect(openOrder(base, ana()).guests).toBeNull();
+  });
 });
 
 describe('opening an order', () => {

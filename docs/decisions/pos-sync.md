@@ -8,6 +8,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 - 2026-12-14: in the TM-803 reversal PR (no contract change, proposed): the tablet reverses a payment with a reason and a manager's PIN; entry "Reversing a payment from the tablet (#803 item 1, proposed)" below.
 - 2026-12-14: in the TM-796 trust PR (contract v0.42.0, migration `20261216140000_pos_line_price_approval_verified.sql`, proposed): the server trusts a price approval line by line (`server_verified`); entry "The server trusts a price approval line by line (#796 item 1, proposed)" below.
+- 2026-12-14: in the TM-802 PR (no contract change, proposed): a cash batch of only movements no longer holds the snapshot; entry "A batch of only movements does not hold the snapshot (#802, proposed)" below.
 - 2026-12-14: in the TM-796 PR (no contract change, proposed): the tablet checks what an open-price line charges and its net price, as the server does; entry "The tablet checks the whole line (#796, proposed)" below.
 - 2026-12-14: in the TM-791 PR (contract v0.39.0, proposed): the proof of a price approval signs the price (message v2); no dish takes a price under 1 peso on the tablet; entry "A price approval signs the price; 1 peso is the plain floor" below. Part of #791, closes #788.
 - 2026-12-14: on main with the TM-763 PR (no contract change, proposed): a stale shift goes from the tablet as soon as the cash push confirms its last waiting movement; entry "A stale shift goes once its movements are confirmed" below.
@@ -1324,6 +1325,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): (1) contract v0.42.0: `LinePriceApproval.server_verified` (bool, default false), the server's like `flags`: when a line first arrives the server sets it from its own check (proof checks and the person may discount; taken as given when the server checks no proofs); what a device sends is ignored and a stored line keeps its own mark. Column `pos_order_line.price_approval_verified` (migration `20261216140000_pos_line_price_approval_verified.sql`, fixed once written; it starts true for stored approvals whose order was not flagged `identity_unverified`, which is what was trusted until now). (2) When another device's push checks a stored line again, an approval with the mark stands whatever the order's other flags; one without it is checked again as before. (3) No new Spanish text.
 - What it means: Pedro's fish line at $100.00 has Marisol's good approval, and Juan's other line on the order has no PIN session, so the order is flagged `identity_unverified`. When another tablet later makes the server check the lines again, Pedro's fish is no longer held `price_changed`; only Juan's line keeps the order in review.
 - Links: issue #796, `packages/pos-core/src/tamal_pos_core/prices.py` (`with_verified_approvals`, `rung_off_menu`), `packages/api-contracts/src/tamal_contracts/pos.py`.
+
+### 2026-12-14 · A batch of only movements does not hold the snapshot (#802, proposed)
+
+- Status: proposed, the recommended default. Nobody was asked. Narrows the entry for #793 above.
+- Recorded by: the TM-802 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: a snapshot marks a waiting shift `skipped_in_flight`, but it never touches a waiting cash movement: it keeps every `cash_pending` row, its document and its shift (a shift only a movement names becomes `stale`, kept for the cash push), and the prune never deletes an unpushed cash record. So holding the snapshot for a movements-only batch cost up to 5 cycles of a stale shift copy and protected nothing.
+- DECISION (proposed): (1) `cashPushOnItsWay` counts only a shift of the batch that still waits; a batch of only movements, lost answer or not, does not put the snapshot off. A batch with a waiting shift still does, movements beside it or not. (2) Tests: a movements-only batch gets the snapshot at once and the movement still waits to go (failed before, passes now); a shift with a movement in one batch still holds it (coverage). No new Spanish text.
+- What it means: after Marisol records a cash-in with a lost answer, the floor takes the server's snapshot on the next cycle instead of waiting up to 5; the cash-in is still sent.
+- Links: issue #802 (from #800, #793), `apps/app/src/local/cashOutbox.ts` (`cashPushOnItsWay`), `apps/app/src/local/apply.ts` (`emptyAll`, `pruneShifts`).
 
 ### 2026-12-14 · Reversing a payment from the tablet (#803 item 1, proposed)
 
