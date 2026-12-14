@@ -1,6 +1,7 @@
 """Wire rules and the shape checks the models enforce."""
 
 import datetime as dt
+import inspect
 from decimal import Decimal as D
 from typing import Any
 from uuid import UUID
@@ -576,6 +577,18 @@ def test_a_menu_item_is_not_open_price_unless_marked() -> None:
     # only who may change the menu sets it (`catalog.write`: owner, admin, manager)
     may = {r for r, perms in ROLE_PERMISSIONS.items() if Permission.catalog_write in perms}
     assert may == {Role.owner, Role.admin, Role.manager}
+
+
+def test_the_open_price_texts_say_what_the_server_holds() -> None:
+    """#750 (found in the review of #751): since #746 an open-price line is held
+    (`price_changed`) for a price under 1 peso, a wrong option or a wrong tax rate; the
+    contract texts must not still say it is never held or "at any price and quantity"."""
+    text = catalog.MenuItem.model_fields["open_price"].description or ""
+    assert "any price and quantity" not in text
+    assert "1 peso" in text and "tax rate" in text and "option" in text
+    flag = inspect.getsource(pos.SyncFlag)
+    assert "unless its item is `open_price`" not in flag
+    assert "1 peso" in flag
 
 
 def test_a_menu_item_is_not_sold_by_weight_unless_marked() -> None:

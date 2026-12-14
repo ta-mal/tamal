@@ -3,7 +3,7 @@
 Date: 2026-12-02. Status: **proposed, v0.36.0** (`API_VERSION` 0.36.0; v0.36.0, 2026-12-16, #760,
 proposed: `OrderLine.sold_by_weight`, whether the item was sold by weight when the line was
 created, set once on the device, null for older lines, section 5.1 and rule 14 of the
-client list; v0.35.0, 2026-12-14, #732,
+client list; v0.35.1, 2026-12-14, #750, text only: the open-price texts say a line under 1 peso, or with another tax rate or option, is held, #746; v0.35.0, 2026-12-14, #732,
 proposed: a cash shift flagged `totals_mismatch` is a `ShiftReviewItem` too
 (`held_because` `totals_mismatch`), cleared with the same `clear`, which removes both flags,
 section 5.9; v0.34.1, 2026-12-14, #718,
@@ -1080,8 +1080,10 @@ does not make the other one go away. Exactly when each one is raised:
   has archived (since v0.18), a group the item does not offer, an option with a negative
   `price_delta` taken more than once (in one entry or several), or more such options of a group
   than its `max_select`. Higher or lower, any difference. A line of an item marked
-  `MenuItem.open_price` ("precio abierto": market fish, the daily special) never raises it; a
-  line of an item the catalog does not know is
+  `MenuItem.open_price` ("precio abierto": market fish, the daily special) skips the price and
+  quantity check only (since #746, proposed): a line of it under 1 peso (per kilo when sold by
+  weight), charging less than 1 peso in all, or with another tax rate or option than the
+  catalog's still raises it; a line of an item the catalog does not know is
   `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
   `permission_missing`'s business (`pos.discount`). Since v0.22 (#463, proposed), when the server
   receives the line on another business date than the order's (a tablet that backdates an order,

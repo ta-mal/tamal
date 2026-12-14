@@ -385,8 +385,9 @@ class SyncFlag(StrEnum):
     sync_conflict = "sync_conflict"  # devices disagreed: the merged order or shift needs a person
     identity_unverified = "identity_unverified"  # no proof that the person typed their PIN
     # Since v0.16 (#310): a line arrived at another price than the menu's on the order's business
-    # date (or a fractional qty, or an option off the catalog), unless its item is `open_price`.
-    # It stays and holds the sale until a person clears it.
+    # date (or a fractional qty, or an option off the catalog). An `open_price` item skips the
+    # price and quantity check only: under 1 peso (#746), another tax rate or an option off the
+    # catalog still raises it. It stays and holds the sale until a person clears it.
     price_changed = "price_changed"
 
 
