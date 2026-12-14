@@ -109,8 +109,13 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
     item = line.menu_item_id
     if item in prices.open_price:
         # #746 (proposed): open price turns off the price and quantity checks only; a price
-        # under the floor, the tax rate and the options are checked like any other line's.
-        if line.price < OPEN_PRICE_FLOOR:
+        # under the floor, the tax rate and the options are checked like any other line's. The
+        # floor is on the price and on what the line charges (a tiny quantity or a money-off
+        # option must not get round it).
+        charged = round_half_up(
+            line.qty * (line.price + sum(m.price_delta * m.qty for m in line.modifiers))
+        )
+        if line.price < OPEN_PRICE_FLOOR or charged < OPEN_PRICE_FLOOR:
             return True
     elif any(line.price != prices.price_on(item, day) for day in days):
         return True

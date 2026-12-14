@@ -51,6 +51,7 @@ PRICES = MenuPrices(
     item_groups={TACOS: frozenset({EXTRAS})},
 )
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS, menu_prices=PRICES)
+OFFERS_FISH = replace(PRICES, item_groups={TACOS: frozenset({EXTRAS}), FISH: frozenset({EXTRAS})})
 
 
 def flags(document: p.Order) -> list[SyncFlag]:
@@ -99,6 +100,16 @@ def test_an_open_price_line_under_the_floor_is_flagged() -> None:
     assert flags(order([line(1, 0, item=1)])) == [SyncFlag.price_changed]
     assert flags(order([line(1, OPEN_PRICE_FLOOR - 1, item=1)])) == [SyncFlag.price_changed]
     assert flags(order([line(1, OPEN_PRICE_FLOOR, item=1)])) == []
+
+
+def test_an_open_price_line_that_charges_under_the_floor_is_flagged() -> None:
+    """#746 round 1: a tiny quantity or a money-off option must not get round the floor."""
+    assert flags(order([line(1, 38000, "0.000001", item=1)])) == [SyncFlag.price_changed]
+    assert flags(order([line(1, 38000, "0.0026", item=1)])) == [SyncFlag.price_changed]
+    assert flags(order([line(1, 38000, "0.75", item=1)])) == []
+    cheap = line(1, 100, item=1).model_copy(update={"modifiers": [mod(NO_TORTILLA, -500)]})
+    free = merge_order(None, order([cheap]), replace(KNOWS, menu_prices=OFFERS_FISH))
+    assert free.result.flags == [SyncFlag.price_changed]
 
 
 def test_an_item_with_no_menu_price_that_day_is_flagged() -> None:
