@@ -1,16 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 
 /**
  * Voiding a dish the kitchen already has (#168), against the mock API: a waiter asks, a manager
  * types their PIN, picks why and whether it was made. The mock is shared and never reset, so
- * every test makes its own dish, uses a Salón table no other spec sells on (5, or 1 and 2 for
- * the one test that lets the order reach the server) and, unless it checks the push, keeps what
- * it sells on its own tablet (`keepSalesOnTablet`).
+ * every test makes its own dish, sells on a table of its own (`giveOwnTable`, #775) and, unless
+ * it checks the push, keeps what it sells on its own tablet (`keepSalesOnTablet`).
  */
 
-// TODO: #775 a table of its own per test (close.spec sells on table 5 too)
 const OWNER = { Authorization: 'Bearer mock-owner' };
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 
@@ -42,7 +40,8 @@ const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact:
 const sheet = (page: Page) => page.getByRole('dialog', { name: /^Anular / });
 
 /** A sent dish on a table of this test's own, as Ana the waiter. */
-async function sentDish(page: Page, tableLabel: string, push = false): Promise<string> {
+async function sentDish(page: Page, push = false): Promise<string> {
+  const tableLabel = await giveOwnTable(page);
   const name = await makeDish(page);
   await plugPrinter(page);
   if (!push) await keepSalesOnTablet(page);
@@ -74,7 +73,7 @@ test.describe('voids with a manager PIN (#168)', () => {
   test('a sent dish is voided with a manager PIN, stays crossed out and the total drops', async ({
     page,
   }) => {
-    const name = await sentDish(page, '5');
+    const name = await sentDish(page);
     await expect(page.getByTestId('order-total')).toHaveText('$40.00');
     await ticket(page)
       .getByRole('button', { name: `Anular ${name}` })
@@ -95,7 +94,7 @@ test.describe('voids with a manager PIN (#168)', () => {
   test('a wrong PIN voids nothing, says so, and the pad waits for the three choices', async ({
     page,
   }) => {
-    const name = await sentDish(page, '5');
+    const name = await sentDish(page);
     await ticket(page)
       .getByRole('button', { name: `Anular ${name}` })
       .click();
@@ -113,12 +112,15 @@ test.describe('voids with a manager PIN (#168)', () => {
   });
 
   test('a dish nobody sent is only taken off: no Anular button', async ({ page }) => {
+    const own = await giveOwnTable(page);
     const name = await makeDish(page);
     await keepSalesOnTablet(page);
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
     await page
-      .locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: /\s5$/ }) })
+      .locator('.pos-table', {
+        has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${own}$`) }),
+      })
       .click();
     await page.getByRole('button', { name: 'Abrir pedido' }).click();
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
@@ -129,7 +131,7 @@ test.describe('voids with a manager PIN (#168)', () => {
   });
 
   test('the void sheet has no accessibility violations', async ({ page }) => {
-    const name = await sentDish(page, '5');
+    const name = await sentDish(page);
     await ticket(page)
       .getByRole('button', { name: `Anular ${name}` })
       .click();
@@ -140,8 +142,8 @@ test.describe('voids with a manager PIN (#168)', () => {
 
   test('the void reaches the server with the manager and a proof, flagged as waste', async ({
     page,
-  }, info) => {
-    const name = await sentDish(page, info.project.name === 'firefox' ? '2' : '1', true);
+  }) => {
+    const name = await sentDish(page, true);
     await ticket(page)
       .getByRole('button', { name: `Anular ${name}` })
       .click();
