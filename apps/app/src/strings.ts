@@ -756,6 +756,8 @@ export const S = {
       authorization_needed: 'Falta el PIN de un gerente para anular.',
       reason_needed: 'Elige el motivo de la anulación.',
       pay_permission_missing: 'Tu puesto no puede cobrar. Pide a un cajero o gerente que lo haga.',
+      sell_permission_missing:
+        'Tu puesto no puede tomar pedidos. Pide a un mesero, cajero o gerente que lo haga.',
       order_not_open: 'Este pedido ya no está abierto.',
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',

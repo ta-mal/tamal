@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import { type Actor, addLine, closeIfPaid, openOrder, PosError, replaceLine } from './orderDocs';
 import { addPayment } from './paymentDocs';
-import { splitByItem, splitEqual, splitLocked, unsplit } from './splitDocs';
+import {
+  currentPlacement,
+  placeDishes,
+  splitByItem,
+  splitEqual,
+  splitLocked,
+  unsplit,
+} from './splitDocs';
 
 const LOCATION = {
   id: LOCATION_ID,
@@ -215,6 +222,32 @@ describe('split by item', () => {
       second?.id,
     );
     expect(dues(changed)).toEqual([2500, 13000]);
+  });
+
+  it('a dish that changed after the sheet opened shows on the check the order holds it on (#838)', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const opened = currentPlacement(split);
+    // Another tablet changes the gringa: a new line on check 2 while the sheet is open.
+    const changed = replaceLine(split, gringa?.id ?? '', { item: GRINGA, qty: 2 }, ana(20));
+    const next = changed.lines?.find((l) => l.replaces_line_id === gringa?.id);
+    const placed = placeDishes(changed, opened);
+    expect(placed[next?.id ?? '']).toBe(2);
+    expect(placed[taco?.id ?? '']).toBe(1);
+    // A person's own choice on the old dish carries to its replacement.
+    const moved = placeDishes(changed, { ...opened, [gringa?.id ?? '']: 1 });
+    expect(moved[next?.id ?? '']).toBe(1);
+    // An order that is not split by dish puts everything on check 1.
+    expect(Object.values(placeDishes(ninety(), {}))).toEqual([1, 1]);
   });
 
   it('closes when the checks with something on them are paid, an emptied one included', () => {

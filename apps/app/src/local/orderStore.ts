@@ -211,6 +211,13 @@ function requirePay(who: Who): void {
   }
 }
 
+/** Selling (dishes, splits, bills, sending to the kitchen) is for people whose role holds `pos.sell`. */
+function requireSell(who: Who): void {
+  if (!hasPermission(who.permissions, 'pos.sell')) {
+    throw new PosError('sell_permission_missing', 'this person may not sell');
+  }
+}
+
 /** Receipt jobs whose first try timed out: the drawer may already have pulsed (#727, #167). */
 const drawerMaybePulsed = new Set<string>();
 
@@ -478,9 +485,16 @@ export function createOrderCommands(
     });
   }
 
+  /** Refuses (as a rejected promise) before anything is read or saved. */
+  async function selling<T>(run: () => Promise<T>): Promise<T> {
+    requireSell(who);
+    return run();
+  }
+
   return {
     addDish: (target, input, options) =>
       forgetting(input, () => {
+        requireSell(who);
         const merge = options?.merge === true;
         if (target.orderId !== null) {
           return onOrder(target.orderId, async (order, actor, db) =>
@@ -568,14 +582,15 @@ export function createOrderCommands(
       }),
 
     replaceDish: (orderId, lineId, input) =>
-      forgetting(input, () =>
-        onOrder(orderId, async (order, actor, db) =>
+      forgetting(input, () => {
+        requireSell(who);
+        return onOrder(orderId, async (order, actor, db) =>
           replaceLine(order, lineId, await lineInput(db, input, actor), actor),
-        ),
-      ),
+        );
+      }),
 
     removeDish: (orderId, lineId) =>
-      onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
+      selling(() => onOrder(orderId, (order, actor) => removeLine(order, lineId, actor))),
 
     // The payment that settles the last check closes the order in the same save.
     pay: (orderId, input) =>
@@ -588,15 +603,17 @@ export function createOrderCommands(
         return addPayment(order, input, actor, shift.id);
       }),
 
-    printBill: (orderId, checkId) => printDocument(orderId, 'bill', false, checkId),
+    printBill: (orderId, checkId) => selling(() => printDocument(orderId, 'bill', false, checkId)),
 
     splitEqual: (orderId, parts) =>
-      onOrder(orderId, (order, actor) => splitEqual(order, parts, actor)),
+      selling(() => onOrder(orderId, (order, actor) => splitEqual(order, parts, actor))),
     splitByItem: (orderId, count, placement) =>
-      onOrder(orderId, (order, actor) =>
-        splitByItem(order, count, new Map(Object.entries(placement)), actor),
+      selling(() =>
+        onOrder(orderId, (order, actor) =>
+          splitByItem(order, count, new Map(Object.entries(placement)), actor),
+        ),
       ),
-    unsplit: (orderId) => onOrder(orderId, (order, actor) => unsplit(order, actor)),
+    unsplit: (orderId) => selling(() => onOrder(orderId, (order, actor) => unsplit(order, actor))),
     printReceipt: (orderId) => printDocument(orderId, 'receipt'),
     reprintReceipt: (orderId) => printDocument(orderId, 'receipt', true),
 
@@ -690,6 +707,7 @@ export function createOrderCommands(
 
     sendOrder: (orderId) =>
       serially(async () => {
+        requireSell(who);
         const db = await writable(database);
         const first = await readOrder(db, orderId);
         if (first === null) {
