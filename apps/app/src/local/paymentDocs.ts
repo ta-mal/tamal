@@ -12,9 +12,8 @@ import { type Actor, instantOf, PosError, saved, textOrNull, uuidv7 } from './or
  * every total again), the change from `changeDue`.
  */
 
-// TODO: #173 transfer and other methods.
-/** What a tablet takes today; the contract also has transfer, voucher and other. */
-export type TakenMethod = 'cash' | 'card';
+/** What a tablet takes today; the contract also has `voucher`, which no screen offers yet. */
+export type TakenMethod = 'cash' | 'card' | 'transfer' | 'other';
 
 export interface PaymentInput {
   checkId: string;
@@ -44,6 +43,43 @@ export function cardReference(text: string | null | undefined): string | null {
   return clean;
 }
 
+const TRANSFER_REFERENCE_MAX = 30;
+
+/**
+ * What a transfer keeps: its tracking key (clave de rastreo): letters, digits, spaces and
+ * hyphens, at most 30. A string of only digits, 16 or more, is refused: it could be a card number
+ * or a CLABE (account number), which the tablet and the server must not hold.
+ */
+export function transferReference(text: string | null | undefined): string | null {
+  const clean = (text ?? '').trim();
+  if (clean === '' || clean.length > TRANSFER_REFERENCE_MAX) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(clean)) return null;
+  if (/^\d+$/.test(clean.replace(/[ -]/g, '')) && clean.replace(/[ -]/g, '').length >= 16) {
+    return null;
+  }
+  return clean;
+}
+
+/**
+ * What an "other" payment keeps: a few words that say what it was ("Vale 123"). Letters (with
+ * accents), digits, spaces, hyphens and dots, at most 30, and never 13 digits or more.
+ */
+export function otherReference(text: string | null | undefined): string | null {
+  const clean = (text ?? '').trim();
+  if (clean === '' || clean.length > TRANSFER_REFERENCE_MAX) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} .-]*$/u.test(clean)) return null;
+  if (clean.replace(/\D/g, '').length >= 13) return null;
+  return clean;
+}
+
+/** The reference a method keeps, or null when the text is not allowed for it (cash has none). */
+export function referenceFor(method: TakenMethod, text: string | null | undefined): string | null {
+  if (method === 'card') return cardReference(text);
+  if (method === 'transfer') return transferReference(text);
+  if (method === 'other') return otherReference(text);
+  return null;
+}
+
 function whole(value: number, min: number): boolean {
   return Number.isSafeInteger(value) && value >= min;
 }
@@ -64,6 +100,7 @@ export function addPayment(
   }
   if (!whole(input.amount, 1)) throw new PosError('amount_invalid', 'the amount is not centavos');
   if (!whole(input.tip, 0)) throw new PosError('tip_invalid', 'the tip is not centavos');
+  // TODO: #858 a tip above the limit needs a manager's PIN.
   // A tip is typed by hand and a card terminal never sees it: all the tips of a check together
   // are at most 100 % of it. The cap is the check's, not this payment's (the last small payment
   // of a table carries the table's tip), and counts the tips already on the check.
@@ -97,10 +134,12 @@ export function addPayment(
   }
 
   let reference: string | null = null;
-  if (input.method === 'card') {
-    reference = cardReference(input.reference);
+  if (input.method !== 'cash') {
+    reference = referenceFor(input.method, input.reference);
     if (reference === null) {
-      throw new PosError('reference_invalid', 'a card payment needs its last digits or code');
+      const code =
+        input.method === 'card' ? 'reference_invalid' : `${input.method}_reference_invalid`;
+      throw new PosError(code, `a ${input.method} payment needs its reference`);
     }
   }
 

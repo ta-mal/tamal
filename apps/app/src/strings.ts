@@ -577,6 +577,28 @@ export const S = {
       method: 'Forma de pago',
       cash: 'Efectivo',
       card: 'Tarjeta',
+      // DECISION (proposed, 2026-12-14, #173): transfer and other payments; both need a
+      // reference so no money is untraceable.
+      methodNames: {
+        cash: 'Efectivo',
+        card: 'Tarjeta',
+        transfer: 'Transferencia',
+        other: 'Otro',
+      } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
+      referenceLabel: {
+        cash: '',
+        card: 'Últimos 4 dígitos o código de aprobación',
+        transfer: 'Clave de rastreo de la transferencia',
+        other: 'Qué es (por ejemplo, Vale 123)',
+      } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
+      referenceBad: {
+        cash: '',
+        card: 'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+        transfer:
+          'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+        other:
+          'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
+      } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
       amount: 'Monto a cobrar',
       amountHint: 'Cobra solo una parte para dividir el pago.',
       all: 'Todo',
@@ -747,7 +769,12 @@ export const S = {
       button: 'Revertir',
       reversed: (reason: string, who: string | null) =>
         who === null ? `Revertido: ${reason}.` : `Revertido: ${reason}. Autorizó ${who}.`,
-      methods: { cash: 'Efectivo', card: 'Tarjeta' } as Readonly<Record<string, string>>,
+      methods: {
+        cash: 'Efectivo',
+        card: 'Tarjeta',
+        transfer: 'Transferencia',
+        other: 'Otro',
+      } as Readonly<Record<string, string>>,
       title: (folio: string, what: string) => `Revertir el cobro de ${what} en ${folio}`,
       subtitle:
         'Un gerente debe autorizarlo con su PIN. El cobro queda en el historial y la cuenta vuelve a deber ese dinero.',
@@ -888,6 +915,10 @@ export const S = {
       check_not_found: 'No encontramos esa cuenta en el pedido.',
       reference_invalid:
         'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+      transfer_reference_invalid:
+        'Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.',
+      other_reference_invalid:
+        'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       paid_over_total:
         'Ese cambio dejaría la cuenta con más pagado de lo que cuesta. Cobra de menos o pide a un gerente que lo corrija.',
       invalid: 'No se pudo guardar el cambio. Intenta de nuevo.',

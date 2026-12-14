@@ -139,6 +139,74 @@ describe('a card payment', () => {
   });
 });
 
+describe('a transfer payment (#173)', () => {
+  const transfer = (order: ReturnType<typeof orderOf90>, reference: string | null | undefined) =>
+    addPayment(
+      order,
+      { checkId: checkOf(order), method: 'transfer', amount: 9000, tip: 500, reference },
+      ana(10),
+      SHIFT,
+    );
+
+  it('keeps the tracking key, the tip apart, and has no tendered or change', () => {
+    const paid = transfer(orderOf90(), ' MBAN01002312140012 ');
+    expect(paid.payments?.[0]).toMatchObject({
+      method: 'transfer',
+      reference: 'MBAN01002312140012',
+      amount: 9000,
+      tip: 500,
+    });
+    expect(paid.payments?.[0]?.tendered ?? null).toBeNull();
+    expect(paid.payments?.[0]?.change ?? null).toBeNull();
+    expect(paid.checks[0]?.status).toBe('paid');
+  });
+
+  it('needs a tracking key: a transfer nobody can find could hide money that never came', () => {
+    const order = orderOf90();
+    for (const none of ['   ', '', null, undefined]) {
+      expect(refusal(() => transfer(order, none))).toBe('transfer_reference_invalid');
+    }
+  });
+
+  it('never keeps a card number or a CLABE, or anything that is not a short key', () => {
+    const order = orderOf90();
+    for (const bad of [
+      '4242424242424242',
+      '4242 4242 4242 4242',
+      '012180004567891234',
+      'x'.repeat(31),
+      '12\n34',
+      '<b>1</b>',
+    ]) {
+      expect(refusal(() => transfer(order, bad))).toBe('transfer_reference_invalid');
+    }
+  });
+});
+
+describe('an other payment (#173)', () => {
+  const other = (order: ReturnType<typeof orderOf90>, reference: string | null | undefined) =>
+    addPayment(
+      order,
+      { checkId: checkOf(order), method: 'other', amount: 9000, tip: 0, reference },
+      ana(10),
+      SHIFT,
+    );
+
+  it('keeps what it was, in the cashier words', () => {
+    expect(other(orderOf90(), 'Vale 123 de Ñandú').payments?.[0]).toMatchObject({
+      method: 'other',
+      reference: 'Vale 123 de Ñandú',
+    });
+  });
+
+  it('needs to say what it was, and refuses long numbers and markup', () => {
+    const order = orderOf90();
+    for (const bad of [null, '', '  ', '4242424242424242', 'x'.repeat(31), '<b>1</b>', 'a\nb']) {
+      expect(refusal(() => other(order, bad))).toBe('other_reference_invalid');
+    }
+  });
+});
+
 describe('several payments on one check', () => {
   it('a $90.00 check paid with $30.00 cash and $60.00 card closes with nothing due and the tip kept apart', () => {
     const order = orderOf90();

@@ -163,6 +163,31 @@ test.describe('payments (#173)', () => {
     await expect(page.getByTestId('order-paid')).toHaveCount(0);
   });
 
+  test('a transfer needs its tracking key; an other payment says what it was (#173)', async ({
+    page,
+  }) => {
+    const own = await orderOf(page, [{ name: unique('Cecina'), price: 30000 }]);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = sheet(page);
+    await pay.getByLabel('Monto a cobrar').fill('200');
+    await pay.getByRole('radio', { name: 'Transferencia' }).check();
+    await pay.getByLabel('Clave de rastreo de la transferencia').fill('4242424242424242');
+    await pay.getByRole('button', { name: /^Cobrar/ }).click({ force: true });
+    await expect(pay.getByRole('alert')).toContainText('Nunca un número de tarjeta ni una CLABE');
+    await pay.getByLabel('Clave de rastreo de la transferencia').fill('MBAN01002312140012');
+    await pay.getByRole('button', { name: 'Cobrar $200.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $100.00');
+    await expect(page.getByTestId('change-due')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Cobrar el resto' }).click();
+    await pay.getByRole('radio', { name: 'Otro' }).check();
+    await pay.getByLabel(/^Qué es/).fill('Vale 123');
+    await pay.getByRole('button', { name: 'Cobrar $100.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(table(page, own)).toContainText('Libre');
+  });
+
   test('the payment sheet passes the accessibility check', async ({ page }) => {
     await orderOf(page, [{ name: unique('Pozole'), price: 9000 }]);
     await page.getByRole('button', { name: /^Cobrar/ }).click();

@@ -8,6 +8,7 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 
 - 2026-12-14: #718 (in progress, branch `TM-718-corte-parity`): the tablet's corte equals the server's report on shared cases (entry below, proposed); the lists are #832.
 - 2026-12-14: #732 (in progress, branch `TM-732-totals-mismatch-list`, contract v0.35.0): a shift flagged `totals_mismatch` is listed in the manager's review list as "recount needed" and cleared with the same `clear` (entry below, proposed).
+- 2026-12-14: TM-173 transfer slice (in progress, branch `TM-173-payments-gaps`, no contract change): the tablet takes transfer and other payments with a typed reference; a payment with no open shift stays refused (entry below, proposed). Left for #173: a manager PIN for a big tip (#858).
 - 2026-12-14: #718 (part of, in progress): a shift close with no count or a count that does not add up is stored and flagged `totals_mismatch`, never refused (entry below, proposed).
 - 2026-12-13: TM-173, first slice (in progress, branch `TM-173-payments-cash-card-transfer-mixed`): the tablet takes cash and card payments, partial and split, with a tip and the change, saved locally and pushed with the order (entry below, proposed). Left for #173: transfer and other, reversals, permission checks.
 - 2026-12-07: on main: the totals engine on the server and in the client with shared test cases, compared on random orders (#278).
@@ -25,6 +26,20 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-14 · Transfer and other payments on the tablet; drawer with no shift stays refused: #173
+
+- Status: proposed (recommended defaults; no founder has answered)
+- Recorded by: ERMO's agent in the #173 transfer slice.
+- Why: a restaurant takes bank transfers and vouchers; money that comes without a typed reference cannot be found later.
+- What it means:
+  - The payment sheet offers cash, card, transfer and other. A transfer needs its tracking key (clave de rastreo: letters, digits, spaces, hyphens, at most 30); "other" needs a few words saying what it was ("Vale 123", at most 30, accents allowed). Both take a tip and give no change, like a card.
+  - Neither keeps a card number or an account number: a transfer key of only digits, 16 or more, is refused (card number or CLABE); "other" refuses 13 digits or more.
+  - Neither touches the drawer: expected cash counts cash only, the corte already lists transfer and other by method.
+  - The open question of 2026-12-13 (a payment with no open shift) is answered as proposed: the tablet keeps refusing, with "No hay un turno de caja abierto. Abre el turno en Caja antes de cobrar."; a tablet can now open its shift in Caja (#175), so no drawer picker is built. A payment goes to this tablet's open shift, else the location's latest open one.
+  - Not in this change: a manager PIN for a big tip (needs a contract field and the server's proof check; filed as its own issue).
+  - New copy, proposed (Mexican Spanish, tú): DECISION "Transferencia", "Otro", "Clave de rastreo de la transferencia", "Qué es (por ejemplo, Vale 123)", "Escribe la clave de rastreo de la transferencia (hasta 30 letras y números). Nunca un número de tarjeta ni una CLABE.", "Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123)."
+- Links: #173, `apps/app/src/local/paymentDocs.ts`, `apps/app/e2e/payments.spec.ts`.
 
 ### 2026-12-14 · The tablet's corte is the server's, number for number, from the same documents: #718
 

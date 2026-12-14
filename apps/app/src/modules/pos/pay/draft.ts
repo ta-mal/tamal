@@ -1,6 +1,6 @@
 import type { Centavos, DecimalString } from '@tamal/api-client';
 import { cashDifference, changeDue, sumCentavos, tipSuggestions } from '@tamal/money';
-import { cardReference, type PaymentInput, type TakenMethod } from '../../../local/paymentDocs';
+import { type PaymentInput, referenceFor, type TakenMethod } from '../../../local/paymentDocs';
 import { parsePesos } from './pesos';
 
 /** The payment sheet's fields, as typed. */
@@ -74,12 +74,12 @@ export function readDraft(form: Form, check: CheckDue): Draft {
   }
   const charged = sumCentavos([amount as Centavos, tip as Centavos]);
 
-  if (form.method === 'card') {
-    const reference = cardReference(form.reference);
+  if (form.method !== 'cash') {
+    const reference = referenceFor(form.method, form.reference);
     if (reference === null) return { ok: false, problem: 'reference_bad' };
     return {
       ok: true,
-      input: { method: 'card', amount, tip, reference },
+      input: { method: form.method, amount, tip, reference },
       charged,
       change: null,
     };
