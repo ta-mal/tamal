@@ -567,6 +567,8 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
   }
   if (replaces !== null) {
     added.replaces_line_id = replaces.id;
+    // In a split the new version stays on the check of the dish it replaces (#172).
+    added.check_id = replaces.check_id;
     if (replaces.discount != null) added.discount = replaces.discount;
     // The family counts its newest line: the change must be newer than the line it replaces,
     // whatever this clock says (a tablet whose clock ran ahead made that line).

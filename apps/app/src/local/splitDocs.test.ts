@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
-import { type Actor, addLine, closeIfPaid, openOrder, PosError } from './orderDocs';
+import { type Actor, addLine, closeIfPaid, openOrder, PosError, replaceLine } from './orderDocs';
 import { addPayment } from './paymentDocs';
 import { splitByItem, splitEqual, splitLocked, unsplit } from './splitDocs';
 
@@ -195,6 +195,26 @@ describe('split by item', () => {
     const more = addLine(paid, { item: PASTOR }, ana(30));
     const added = more.lines?.[more.lines.length - 1];
     expect(added?.check_id).toBe(split.checks[1]?.id);
+  });
+
+  it('changing a dish keeps the new version on the check of the dish it replaces', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const changed = replaceLine(split, gringa?.id ?? '', { item: GRINGA, qty: 2 }, ana(20));
+    const second = changed.checks.find((c) => c.seq === 2);
+    expect(changed.lines?.find((l) => l.replaces_line_id === gringa?.id)?.check_id).toBe(
+      second?.id,
+    );
+    expect(dues(changed)).toEqual([2500, 13000]);
   });
 
   it('closes when the checks with something on them are paid, an emptied one included', () => {
