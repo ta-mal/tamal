@@ -10,10 +10,18 @@ interface OrderHeaderProps {
   fallbackTitle: string;
   onBack: () => void;
   headingLevel: 1 | 2;
+  /** Move the order, join it into another or hand it to another waiter (#170); left out: no button. */
+  onTransfer?: (() => void) | undefined;
 }
 
 /** The bar at the top of an order: the way back to the floor, which order it is, its folio. */
-export function OrderHeader({ order, fallbackTitle, onBack, headingLevel }: OrderHeaderProps) {
+export function OrderHeader({
+  order,
+  fallbackTitle,
+  onBack,
+  headingLevel,
+  onTransfer,
+}: OrderHeaderProps) {
   const Title = headingLevel === 1 ? 'h1' : 'h2';
   return (
     <header className="pos-order-head">
@@ -23,6 +31,12 @@ export function OrderHeader({ order, fallbackTitle, onBack, headingLevel }: Orde
       </button>
       <Title>{order === null ? fallbackTitle : orderTitle(order)}</Title>
       {order !== null && <small className="pos-folio">{order.folio}</small>}
+      {onTransfer !== undefined && (
+        <button type="button" className="pos-transfer-button" onClick={onTransfer}>
+          <Icon name="edit" />
+          <span>{S.pos.transferSheet.open}</span>
+        </button>
+      )}
     </header>
   );
 }

@@ -4,6 +4,7 @@ import {
   type MenuItem,
   type ModifierGroup,
   type Order,
+  type PosStaff,
   type Table,
 } from '@tamal/api-client';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -44,6 +45,7 @@ import {
 import { type PinKeys, proveAuthorization, provePriceAuthorization } from '../pin/pinCrypto';
 import { addPayment, type PaymentInput, reversePayment } from './paymentDocs';
 import { splitByItem, splitEqual, unsplit } from './splitDocs';
+import { changeWaiter, mergeBlock, mergeOrders, moveTable, sentToMove } from './transferDocs';
 import {
   type Catalog,
   readCatalog,
@@ -190,6 +192,24 @@ export interface OrderCommands {
    * why; the check owes the money again. For people who may take payments (`pos.pay`).
    */
   reversePayment(orderId: string, paymentId: string, input: ReversePaymentInput): Promise<Order>;
+  /**
+   * #170: moves an open order to a table nobody has (`table_taken` otherwise: that is a merge).
+   * Writes `table_changed` and moves the table's clock.
+   */
+  moveTable(orderId: string, tableId: string): Promise<Order>;
+  /** #170: hands an open order to an active person who may sell. Writes `waiter_changed`. */
+  changeWaiter(orderId: string, staffId: string): Promise<Order>;
+  /**
+   * #170: joins `sourceId` into `targetId` in one save (contract 5.3 rule 17): both orders are
+   * written together and pushed together. Dishes the kitchen already has are voided on the
+   * source, which needs `pos.void`: a person without it passes a manager's PIN in `authorizer`
+   * (`keys` is zeroed whatever happens), else `authorization_needed`. Returns the target.
+   */
+  mergeOrders(
+    sourceId: string,
+    targetId: string,
+    authorizer?: { staffId: string; keys: PinKeys },
+  ): Promise<Order>;
 }
 
 export type DiscountCommandInput = Omit<DiscountInput, 'authorizedBy' | 'authorizationProof'> & {
@@ -744,6 +764,99 @@ export function createOrderCommands(
         });
       } finally {
         keys.proofKey.fill(0);
+      }
+    },
+
+    moveTable: (orderId, tableId) =>
+      selling(() =>
+        onOrder(orderId, async (order, actor, db) => {
+          const table = await readDoc<Table>(db, 'floor_table', tableId);
+          if (table === null || table.is_active === false) {
+            throw new PosError('not_found', `table ${tableId} is not on this device`);
+          }
+          if (order.table_id === tableId) return order;
+          const [taken] = await db.query(
+            `SELECT id FROM pos_order WHERE status = 'open' AND table_id = ? AND id <> ?`,
+            [tableId, orderId],
+          );
+          if (taken !== undefined) {
+            throw new PosError('table_taken', `table ${table.label} already has an open order`);
+          }
+          return moveTable(order, { id: table.id, label: table.label }, actor);
+        }),
+      ),
+
+    changeWaiter: (orderId, staffId) =>
+      selling(() =>
+        onOrder(orderId, async (order, actor, db) => {
+          const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [staffId]);
+          const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+          if (
+            person === null ||
+            !person.is_active ||
+            !hasPermission(person.permissions, 'pos.sell')
+          ) {
+            throw new PosError('waiter_not_allowed', 'that person may not take orders');
+          }
+          return changeWaiter(order, staffId, actor);
+        }),
+      ),
+
+    mergeOrders: async (sourceId, targetId, authorizer) => {
+      try {
+        requireSell(who);
+        return await serially(async () => {
+          const db = await writable(database);
+          const source = await readOrder(db, sourceId);
+          const target = await readOrder(db, targetId);
+          if (source === null || target === null) {
+            throw new PosError('not_found', 'an order of the merge is not on this device');
+          }
+          const now = clock();
+          const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
+          const block = mergeBlock(source, target);
+          if (block !== null) throw block;
+          let input: Parameters<typeof mergeOrders>[3] = {};
+          const sent = sentToMove(source);
+          // Voiding what the kitchen has needs `pos.void`: the person's own, or a manager's PIN.
+          if (sent.length > 0 && !hasPermission(who.permissions, 'pos.void')) {
+            if (authorizer === undefined) {
+              throw new PosError(
+                'authorization_needed',
+                'authorization needed: a manager must allow joining dishes already sent',
+              );
+            }
+            const proofs: Record<string, string> = {};
+            for (const line of sent) {
+              // `proveAuthorization` wipes the key it is given: each line gets its own copy.
+              proofs[line.id] = await proveAuthorization(
+                { proofKey: authorizer.keys.proofKey.slice() },
+                authorizer.staffId,
+                actor.deviceId,
+                'void',
+                line.id,
+                actor.now,
+              );
+            }
+            input = { authorizedBy: authorizer.staffId, proofs };
+          }
+          const joined = mergeOrders(source, target, actor, input);
+          // TODO: #170 both orders are queued at the same instant so they leave in one push, but
+          // the outbox may still cut a push between them (100 orders or the size limit).
+          await db.batch([
+            ...saveOrder(joined.source, now),
+            ...saveOrder(joined.target, now),
+            // An order that was already waiting keeps its place in the queue: queue both as one.
+            {
+              sql: `UPDATE order_pending SET queued_at = ? WHERE order_id IN (?, ?)`,
+              params: [now, joined.source.id, joined.target.id],
+            },
+          ]);
+          notifyWrite();
+          return joined.target;
+        });
+      } finally {
+        authorizer?.keys.proofKey.fill(0);
       }
     },
 
