@@ -127,6 +127,7 @@ export function ItemForm({
   const [priceSeen, setPriceSeen] = useState<MenuItem | null>(null);
   const [priceBusy, setPriceBusy] = useState(false);
   const priceRun = useRef(0);
+  const [rereading, setRereading] = useState(false);
   const priceName = locations.find((l) => l.id === priceAt)?.name ?? null;
   // The dish with the price the form shows: what a save compares against.
   const priced = (c: MenuItem): MenuItem =>
@@ -258,17 +259,24 @@ export function ItemForm({
   /** Someone else changed the dish: read it again (also as the picked location sells it) and
    * keep working from it; the form keeps what was typed and takes every field not touched. */
   async function rereadDish(read: MenuItem) {
-    const fresh = await api.call('getMenuItem', { path: { id: read.id } });
-    const here =
-      priceAt === ''
-        ? fresh
-        : await api.call('getMenuItem', {
-            path: { id: read.id },
-            query: { location_id: priceAt },
-          });
-    setCurrent(fresh);
-    if (priceAt !== '') setPriceSeen(here);
-    setForm((typed) => mergeFresh(priced(read), here, typed));
+    // The place cannot be changed while the dish is read again: the answer is merged for the
+    // place that was showing.
+    setRereading(true);
+    try {
+      const fresh = await api.call('getMenuItem', { path: { id: read.id } });
+      const here =
+        priceAt === ''
+          ? fresh
+          : await api.call('getMenuItem', {
+              path: { id: read.id },
+              query: { location_id: priceAt },
+            });
+      setCurrent(fresh);
+      if (priceAt !== '') setPriceSeen(here);
+      setForm((typed) => mergeFresh(priced(read), here, typed));
+    } finally {
+      setRereading(false);
+    }
   }
 
   async function save(e: SyntheticEvent) {
@@ -432,7 +440,7 @@ export function ItemForm({
           <select
             id={`${id}-price-at`}
             value={priceAt}
-            disabled={busy}
+            disabled={busy || rereading}
             aria-describedby={`${id}-price-at-hint`}
             onChange={(e) => {
               void pickPriceLocation(e.target.value);

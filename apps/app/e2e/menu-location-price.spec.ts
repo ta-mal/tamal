@@ -162,6 +162,10 @@ test('a sold-out conflict keeps the price of the picked location', async ({ page
   await expect(page.getByLabel('Precio con IVA en Polanco')).toHaveValue(/^28(\.00)?$/);
   // Someone raised the dish's price for every location (30) while Polanco still sells at 28,
   // and the sold-out tap is refused as stale.
+  let open: () => void = () => undefined;
+  const release = new Promise<void>((resolve) => {
+    open = resolve;
+  });
   await page.route(/\/v1\/menu\/items\/[0-9a-f-]{36}(\?.*)?$/, async (route) => {
     const request = route.request();
     const where = new URL(request.url()).searchParams.get('location_id');
@@ -177,9 +181,14 @@ test('a sold-out conflict keeps the price of the picked location', async ({ page
     if (request.method() !== 'GET' || where !== null) return route.fallback();
     const answer = await route.fetch();
     const item = (await answer.json()) as Record<string, unknown>;
+    await release;
     await route.fulfill({ response: answer, json: { ...item, price: 3000 } });
   });
   await page.getByRole('button', { name: 'Marcar como agotado' }).click();
+  // While the form reads the dish again, the place cannot be changed under it.
+  await expect(page.getByLabel('Precio para')).toBeDisabled();
+  open();
   await expect(page.getByText('Este platillo cambió desde que lo viste.')).toBeVisible();
+  await expect(page.getByLabel('Precio para')).toBeEnabled();
   await expect(page.getByLabel('Precio con IVA en Polanco')).toHaveValue(/^28(\.00)?$/);
 });
