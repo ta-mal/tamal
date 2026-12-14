@@ -1,4 +1,5 @@
 import type { Station } from '@tamal/api-client';
+import { paper } from '@tamal/tickets';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -103,6 +104,26 @@ describe('send to kitchen and bar', () => {
     expect(jobs[0]?.ticket.kind).toBe('kitchen');
   });
 
+  it('a second ticket to a station that already cooks for the table is marked as an addition', async () => {
+    const { jobs, driver } = printer();
+    const { commands } = await tablet(driver);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(order.id);
+    await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    // And one for a dish with no station, which is cooked in the first kitchen station too.
+    await commands.sendOrder(order.id);
+    await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: SIN_ESTACION.id });
+    jobs.length = 0;
+    await commands.sendOrder(order.id);
+    const text = (job: PrintJob | undefined) =>
+      JSON.stringify(job?.ticket.blocks ?? []).toLowerCase();
+    expect(jobs).toHaveLength(1);
+    expect(text(jobs[0])).toContain(paper.kitchen.addition.toLowerCase());
+  });
+
   it('a printer that does not answer leaves its lines unsent and the other station sent', async () => {
     const { jobs, driver, answers } = printer({ Barra: { ok: false, reason: 'offline' } });
     const { db, commands } = await tablet(driver);
@@ -120,10 +141,13 @@ describe('send to kitchen and bar', () => {
     expect(bySent).toEqual({ [TACO.name]: true, [BEBIDA.name]: false });
 
     // Plugged back in, the next send prints the bar's ticket and nothing else.
+    const failedId = jobs.find((j) => j.stationName === 'Barra')?.id;
     jobs.length = 0;
     answers.Barra = { ok: true };
     const second = await commands.sendOrder(order.id);
     expect(names(jobs)).toEqual(['Barra']);
+    // The retry is the same job: a driver that printed it and answered late can tell.
+    expect(jobs[0]?.id).toBe(failedId);
     expect(second.failed).toEqual([]);
     expect((await readOrder(db, order.id))?.lines?.every((l) => l.sent_at != null)).toBe(true);
   });

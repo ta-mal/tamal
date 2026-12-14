@@ -161,22 +161,21 @@ export function useOrderActions(
     tail.current = tail.current.then(async () => {
       try {
         const result = await commands.sendOrder(orderId);
-        const failure = result.failed[0];
-        if (failure !== undefined) {
-          const why =
-            S.pos.ticket.printFailure[failure.reason] ?? S.pos.ticket.printFailure.offline ?? '';
-          const stations = result.failed.map((f) => f.stationName).join(', ');
-          setSendNote({
-            tone: 'bad',
-            text: S.pos.ticket.sendFailed(
-              result.failed.length > 1 ? stations : failure.stationName,
-              why,
-            ),
-          });
+        if (result.failed.length > 0) {
+          // One sentence per station: each printer has its own reason.
+          const text = result.failed
+            .map((f) =>
+              S.pos.ticket.sendFailed(
+                f.stationName,
+                S.pos.ticket.printFailure[f.reason] ?? S.pos.ticket.printFailure.offline ?? '',
+              ),
+            )
+            .join(' ');
+          setSendNote({ tone: 'bad', text });
         } else if (result.sent.length > 0) {
           const text = S.pos.ticket.sentTo(result.sent.map((s) => s.stationName).join(', '));
+          // The note is a live region: it is what a screen reader hears.
           setSendNote({ tone: 'ok', text });
-          setSaid(text);
         }
       } catch (failure) {
         setSendNote({ tone: 'bad', text: messageOf(failure) });

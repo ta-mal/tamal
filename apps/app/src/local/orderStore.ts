@@ -14,7 +14,6 @@ import {
   removeLine,
   replaceLine,
   sendLines,
-  uuidv7,
 } from './orderDocs';
 import { type Catalog, readCatalog, readOrder, readStations, readTicketContext } from './queries';
 import { localDb, useSyncState } from './store';
@@ -278,13 +277,24 @@ export function createOrderCommands(
           const current = (await readOrder(db, orderId)) ?? first;
           const now = clock();
           const outcome = await driver.print({
-            id: uuidv7(now),
+            // The same lines for the same station are the same job, so a driver that already
+            // printed it (and answered late) can tell a retry from a new ticket.
+            id: `${orderId}:${station.id}:${lines.map((line) => line.id).join(',')}`,
             stationId: station.id,
             stationName: station.name,
             ticket: kitchenTicket({
               order: current,
               station,
               lines,
+              // A dish with no station is cooked where the fallback is: it counts there too.
+              addition: (current.lines ?? []).some(
+                (line) =>
+                  line.sent_at != null &&
+                  !lines.some((l) => l.id === line.id) &&
+                  (stations.some((s) => s.id === line.station_id)
+                    ? line.station_id
+                    : fallback.id) === station.id,
+              ),
               sentAt: new Date(now).toISOString(),
               context,
             }),

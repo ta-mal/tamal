@@ -53,25 +53,40 @@ export function setPrintDriver(driver: PrintDriver | null): void {
   installed = driver;
 }
 
-/** A driver that fails or answers nonsense is a printer that did not answer. */
-function guarded(driver: PrintDriver): PrintDriver {
+/** How long a printer may take to answer before the POS stops waiting for it. */
+export const PRINT_TIMEOUT_MS = 15_000;
+
+/**
+ * A driver that fails or answers nonsense is a printer that did not answer, and one that never
+ * answers is a `timeout`: the POS runs its commands one at a time, so a printer that stalls
+ * must not hold every table of the tablet behind it.
+ */
+function guarded(driver: PrintDriver, timeoutMs: number): PrintDriver {
   return {
     print: async (job) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<PrintOutcome>((resolve) => {
+        timer = setTimeout(() => {
+          resolve({ ok: false, reason: 'timeout' });
+        }, timeoutMs);
+      });
       try {
-        const outcome = await driver.print(job);
+        const outcome = await Promise.race([driver.print(job), late]);
         if (outcome.ok) return { ok: true };
         return { ok: false, reason: REASONS.includes(outcome.reason) ? outcome.reason : 'offline' };
       } catch {
         return { ok: false, reason: 'offline' };
+      } finally {
+        clearTimeout(timer);
       }
     },
   };
 }
 
 /** The driver in use: the one set, else the shell's, else one that says there is no printer. */
-export function currentPrintDriver(): PrintDriver {
+export function currentPrintDriver(timeoutMs: number = PRINT_TIMEOUT_MS): PrintDriver {
   const found = installed ?? (typeof window === 'undefined' ? undefined : window.tamalPrinter);
   return found === undefined
     ? { print: () => Promise.resolve({ ok: false, reason: 'no_printer' }) }
-    : guarded(found);
+    : guarded(found, timeoutMs);
 }
