@@ -9,6 +9,7 @@ import type { LocalDb } from '../db/types';
 import { unpairedBy } from '../device/sync';
 import type { UnpairedReason } from '../device/tablet';
 import { applyPull, applySnapshot, clearLocal, readCursor, readHeld } from './apply';
+import { cashPushOnItsWay } from './cashOutbox';
 import { type OutboxCounts, pushOnItsWay, readOutbox } from './outbox';
 import { type PushApi, pushOutbox, StalledPushError } from './push';
 
@@ -371,6 +372,9 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       // Read again: a confirmed push may have sent the cursor back, or asked for a snapshot (#720).
       let cursor = hasSnapshot ? await readCursor(db) : null;
       let snapshots = 0;
+      // The put-off ran out: the count starts again only once this snapshot is taken, so one that
+      // fails is tried again next cycle, not five cycles later (#793).
+      let forcedSnapshot = false;
       const takeSnapshot = async () => {
         set({ phase: 'snapshot' });
         const snapshot = await run.api.snapshot(run.locationId);
@@ -382,20 +386,19 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       };
       if (hasSnapshot && cursor === null) {
         // A confirmed push asked for a snapshot (`snapshot_due`). While a push is still on its
-        // way (its answers keep getting lost), the snapshot would mark that batch's orders
-        // `skipped_in_flight` each cycle: it waits for a cycle with none (#735).
-        // TODO: #793 the same for a cash push whose answers keep getting lost (`cash_batch`).
+        // way (its answers keep getting lost), the snapshot would mark that batch's orders or
+        // shifts `skipped_in_flight` each cycle: it waits for a cycle with none (#735, #793).
         // The pull goes on from the cursor the device holds, so the floor stays fresh meanwhile.
         // A push that keeps failing for good (a `422`, a `500` that stored nothing) keeps its
         // batch too: after MOST_SNAPSHOT_DEFERRALS cycles the snapshot comes anyway.
         if (
           snapshotDeferrals < MOST_SNAPSHOT_DEFERRALS &&
-          (await pushOnItsWay(db, run.locationId))
+          ((await pushOnItsWay(db, run.locationId)) || (await cashPushOnItsWay(db, run.locationId)))
         ) {
           snapshotDeferrals += 1;
           cursor = await readCursor(db, true);
         } else {
-          snapshotDeferrals = 0;
+          forcedSnapshot = true;
           // It counts as this cycle's snapshot: a reset right after it is not answered with another.
           snapshots += 1;
         }
@@ -403,6 +406,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         snapshotDeferrals = 0;
       }
       cursor ??= await takeSnapshot();
+      if (forcedSnapshot && cursor !== null) snapshotDeferrals = 0;
       while (cursor !== null) {
         set({ phase: 'pulling' });
         const page = await run.api.pull(run.locationId, cursor, PAGE_SIZE);

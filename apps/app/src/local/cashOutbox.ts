@@ -213,6 +213,30 @@ export async function settleCash(
   return report;
 }
 
+/**
+ * A cash push of this location is on its way: sent, not answered, and carrying a document that
+ * still waits (`pushOnItsWay`'s twin; a batch of another location does not count, and neither
+ * does one whose documents were confirmed some other way). `settleCash` and a `409` clear the
+ * batch; one that fails for good stays, so the engine puts the snapshot off only a few cycles.
+ */
+export async function cashPushOnItsWay(db: LocalDb, locationId: string): Promise<boolean> {
+  const rows = await db.query(
+    `SELECT 1 FROM cash_batch, json_each(cash_batch.sent, '$.shifts') AS sent
+       JOIN shift_pending p ON p.shift_id = json_extract(sent.value, '$.id')
+       JOIN pos_shift s ON s.id = p.shift_id
+      WHERE json_extract(s.doc, '$.location_id') = ?
+     UNION ALL
+     SELECT 1 FROM cash_batch, json_each(cash_batch.sent, '$.movements') AS sent
+       JOIN cash_pending p ON p.movement_id = sent.value
+       JOIN pos_cash_movement m ON m.id = p.movement_id
+       JOIN pos_shift s ON s.id = m.shift_id
+      WHERE json_extract(s.doc, '$.location_id') = ?
+     LIMIT 1`,
+    [locationId, locationId],
+  );
+  return rows.length > 0;
+}
+
 /** Forgets the batch on its way, never its documents: the next one gets a new key. */
 export async function forgetCashBatch(db: LocalDb): Promise<void> {
   await db.batch([{ sql: `DELETE FROM cash_batch` }]);
