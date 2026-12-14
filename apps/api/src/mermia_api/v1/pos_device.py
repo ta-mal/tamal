@@ -129,11 +129,13 @@ def new_typed_code() -> str:
     return "".join(pick[:4]) + "-" + "".join(pick[4:])
 
 
-def code_hash(code: str, secrets: ServerSecrets) -> str:
+def code_hash(code: str, secrets: ServerSecrets | None) -> str:
     """What `device_pairing_code.code_hash` keeps of a pairing code. A token (256 bits) is a
     plain SHA-256; a typed code (40 bits) is a keyed hash, so a copy of the table cannot give
     back a live code (#319). The shape decides: the two never overlap."""
     if re.fullmatch(TYPED_CODE_PATTERN, code) is not None:
+        if secrets is None:
+            raise RuntimeError("a typed pairing code is hashed with the server secret")
         try:
             return secrets.typed_code_hash(code)
         except UnknownSecretVersion:  # v1 must stay in the secret store (pin lookups need it too)

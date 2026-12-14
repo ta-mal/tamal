@@ -11,6 +11,7 @@ import pytest
 from pairing_rig import CENTRO, OWNER, RETRY_SECRET, Pairing, pairing, sha256
 from route_rig import SECRETS
 
+from mermia_api.v1.devices import _lazy_pos_secrets
 from tamal_contracts.identity import PairingCode, PairingWay, PairResponse
 
 pytestmark = pytest.mark.db
@@ -87,6 +88,32 @@ def test_a_register_pairs_with_the_typed_code_once(
     stranger = qr.pair(made.code, device, retry_secret="t" * 42 + "w")
     assert stranger.status_code == 409
     assert RETRY_SECRET != "t" * 42 + "w"
+
+
+def test_only_a_typed_code_needs_the_server_secret(qr: Pairing) -> None:
+    """Skeptic round 2: a QR is a plain hash, and a caller who may not make codes gets 403,
+    both with no secret in the environment (as CI's database job has none)."""
+
+    def missing() -> object:
+        raise RuntimeError("no server secret")
+
+    qr.api.app.dependency_overrides[_lazy_pos_secrets] = lambda: missing  # type: ignore[attr-defined]
+    try:
+        made = qr.api.post(
+            "/v1/devices/pairing-codes",
+            json={"location_id": str(CENTRO), "device_name": "Caja sin secreto"},
+            headers=qr.bearer(OWNER),
+        )
+        assert made.status_code == 201, made.text
+        qr.made(made.json()["code"])
+        waiter = qr.api.post(
+            "/v1/devices/pairing-codes",
+            json={"location_id": str(CENTRO), "device_name": "Caja", "way": "typed"},
+            headers=qr.bearer(qr.cashier("waiter")),
+        )
+        assert waiter.status_code == 403, waiter.text
+    finally:
+        qr.api.app.dependency_overrides[_lazy_pos_secrets] = lambda: lambda: SECRETS  # type: ignore[attr-defined]
 
 
 def test_a_new_typed_code_ends_the_one_before(qr: Pairing) -> None:

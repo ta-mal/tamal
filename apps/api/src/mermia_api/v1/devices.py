@@ -49,11 +49,12 @@ from .pos_device import (
     Conn,
     PosDevice,
     PosSecrets,
+    code_hash,
     new_device_token,
     new_pairing_token,
-    code_hash,
     new_typed_code,
     paired,
+    pos_secrets,
     secret_version_missing,
     token_hash,
 )
@@ -64,6 +65,14 @@ from .writes import audit
 log = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def _lazy_pos_secrets() -> Callable[[], ServerSecrets]:
+    """The server secret only when asked for: a QR needs none (a typed code does, #319)."""
+    return pos_secrets
+
+
+LazyPosSecrets = Annotated[Callable[[], ServerSecrets], Depends(_lazy_pos_secrets)]
 
 TAG = "Staff and devices"
 RETRY_AFTER = 2
@@ -202,14 +211,17 @@ _PAIR_ERRORS: dict[int | str, dict[str, Any]] = {
     **perm(P.devices_manage),
 )
 def create_pairing_code(
-    body: i.PairingCodeCreate, s: UserSession, response: Response, secrets: PosSecrets
+    body: i.PairingCodeCreate, s: UserSession, response: Response, lazy: LazyPosSecrets
 ) -> i.PairingCode:
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
-    minutes and for one device, which gets the name chosen here. With `way` `typed` (#319) it is a short code to type on a
-    register with no camera, kept as a keyed hash, and `qr_text` is null. It ends the
-    caller's earlier unused code for the same location and device name (#624)."""
+    minutes and for one device, which gets the name chosen here. With `way` `typed` (#319) it
+    is a short code to type on a register with no camera, kept as a keyed hash, and `qr_text`
+    is null. It ends the caller's earlier unused code for the same location and device name (#624)."""
     s.require(P.devices_manage)
     typed = body.way is i.PairingWay.typed
+    # Only a typed code needs the server secret: a QR token is a plain hash, and a caller who
+    # may not make codes is refused before any secret is read.
+    secrets = lazy() if typed else None
     for _ in range(CREATE_TRIES):
         code = new_typed_code() if typed else new_pairing_token()
         try:
