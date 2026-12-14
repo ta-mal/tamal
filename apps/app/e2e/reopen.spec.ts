@@ -149,6 +149,29 @@ test.describe('reopen a closed check (#727)', () => {
     await expect(page.getByTestId('closed-notice')).toBeVisible();
   });
 
+  test('a sheet with nobody waiting never shows the PIN countdown (#761)', async ({ page }) => {
+    // A clock that moves on every read, as a busy machine's does between two reads.
+    await page.addInitScript(() => {
+      const real = Date.now.bind(Date);
+      let reads = 0;
+      Date.now = () => real() + reads++;
+      const w = window as unknown as { pinWaitSeen: boolean };
+      w.pinWaitSeen = false;
+      new MutationObserver(() => {
+        if (document.querySelector('.pin-wait') !== null) w.pinWaitSeen = true;
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await paidCheck(page);
+    await openReopenSheet(page);
+    await sheet(page).getByRole('radio', { name: 'Otro motivo' }).click();
+    await expect(sheet(page).locator('.pin-key').first()).toBeEnabled();
+    // Past the 500 ms tick that would have cleared a phantom wait.
+    await page.waitForTimeout(1000);
+    expect(
+      await page.evaluate(() => (window as unknown as { pinWaitSeen: boolean }).pinWaitSeen),
+    ).toBe(false);
+  });
+
   test('the reopen sheet has no accessibility violations', async ({ page }) => {
     await paidCheck(page);
     await openReopenSheet(page);

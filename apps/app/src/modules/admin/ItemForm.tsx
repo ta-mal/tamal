@@ -16,6 +16,7 @@ import { SoldOut } from './SoldOut';
 import {
   centsToPesos,
   afterAvailability,
+  afterDishRefusal,
   createBody,
   duplicateBody,
   type ItemErrors,
@@ -39,8 +40,8 @@ interface Props {
   /** The active modifier groups a dish can ask. */
   groups: readonly ModifierGroup[];
   locations: readonly Location[];
-  /** The one location a limited account makes new dishes for; none for an account that sees all. */
-  scope: Location | null;
+  /** True when the account is limited to the locations it sees (`Me.all_locations` false). */
+  limited: boolean;
   /** The active stations of the restaurant's one location. */
   stations: readonly Station[];
   /** Saved, duplicated or archived: the list reloads and says so. `open` is the dish to edit next. */
@@ -91,7 +92,7 @@ export function ItemForm({
   categories,
   groups,
   locations,
-  scope,
+  limited,
   stations,
   onDone,
   onCancel,
@@ -130,16 +131,34 @@ export function ItemForm({
   const keyOf = (kind: 'item' | 'category' | 'copy' | 'itemHere' | 'copyHere'): string =>
     (keys.current[kind] ??= crypto.randomUUID());
 
+  // A limited account that sees several locations is asked which one the dish is for (TM-765).
+  const [choose, setChoose] = useState(false);
+  const [chosen, setChosen] = useState('');
+
   /**
-   * A dish for every location first. An account limited to one of several locations is refused
-   * (403) that, and then the dish is made for its own location; the server decides, so a
-   * one-location restaurant's manager keeps making dishes for every location (TM-743).
+   * A dish for every location first. An account limited to some locations is refused (403)
+   * that: with one location in sight the dish is made for it; with several the form asks which
+   * (the API takes one `location_id`, not a list) and returns null. The server decides, so a
+   * one-location restaurant's manager keeps making dishes for every location (TM-743, TM-765).
    */
   async function makeDish(
     plain: () => MenuItemCreate,
     here: (locationId: string) => MenuItemCreate,
     kind: 'item' | 'copy',
-  ): Promise<{ made: MenuItem; place: string | null }> {
+  ): Promise<{ made: MenuItem; place: string | null } | null> {
+    const hereKey = kind === 'item' ? 'itemHere' : 'copyHere';
+    const pick = locations.find((l) => l.id === chosen);
+    if (choose && pick === undefined) {
+      setProblem(S.menu.placeNeeded);
+      return null;
+    }
+    if (pick !== undefined) {
+      const made = await api.call('createMenuItem', {
+        body: here(pick.id),
+        idempotencyKey: keyOf(hereKey),
+      });
+      return { made, place: pick.name };
+    }
     try {
       const made = await api.call('createMenuItem', {
         body: plain(),
@@ -147,12 +166,19 @@ export function ItemForm({
       });
       return { made, place: null };
     } catch (error) {
-      if (scope === null || !isApiError(error) || error.status !== 403) throw error;
+      if (!isApiError(error) || error.status !== 403) throw error;
+      const next = afterDishRefusal(!limited, locations);
+      if (next.k === 'none') throw error;
+      if (next.k === 'choose') {
+        setChoose(true);
+        setProblem(S.menu.placeNeeded);
+        return null;
+      }
       const made = await api.call('createMenuItem', {
-        body: here(scope.id),
-        idempotencyKey: keyOf(kind === 'item' ? 'itemHere' : 'copyHere'),
+        body: here(next.place.id),
+        idempotencyKey: keyOf(hereKey),
       });
-      return { made, place: scope.name };
+      return { made, place: next.place.name };
     }
   }
 
@@ -178,10 +204,20 @@ export function ItemForm({
     try {
       let categoryId = form.categoryId;
       if (creatingCategory) {
-        const made = await api.call('createMenuCategory', {
-          body: { name: newCategory.trim() },
-          idempotencyKey: keyOf('category'),
-        });
+        let made: MenuCategory;
+        try {
+          made = await api.call('createMenuCategory', {
+            body: { name: newCategory.trim() },
+            idempotencyKey: keyOf('category'),
+          });
+        } catch (error) {
+          // A category is every location's: a limited account is refused it (TM-765).
+          if (limited && isApiError(error) && error.status === 403) {
+            setProblem(S.menu.categoryLimited);
+            return;
+          }
+          throw error;
+        }
         onCategory(made);
         categoryId = made.id;
         setForm((f) => ({ ...f, categoryId: made.id }));
@@ -189,11 +225,13 @@ export function ItemForm({
       }
       const ready = { ...form, categoryId };
       if (current === null) {
-        const { made, place: only } = await makeDish(
+        const result = await makeDish(
           () => createBody(ready),
           (locationId) => createBody(ready, locationId),
           'item',
         );
+        if (result === null) return;
+        const { made, place: only } = result;
         onDone(only === null ? S.menu.created(made.name) : S.menu.createdHere(made.name, only));
         return;
       }
@@ -226,11 +264,13 @@ export function ItemForm({
     setBusy(true);
     setProblem(null);
     try {
-      const { made: copy, place: only } = await makeDish(
+      const result = await makeDish(
         () => duplicateBody(current),
         (locationId) => duplicateBody(current, locationId),
         'copy',
       );
+      if (result === null) return;
+      const { made: copy, place: only } = result;
       onDone(
         only === null ? S.menu.duplicated(copy.name) : S.menu.duplicatedHere(copy.name, only),
         copy,
@@ -360,6 +400,28 @@ export function ItemForm({
           >
             {errors.minPrice === true ? S.menu.minPriceError : S.menu.minPriceHint}
           </span>
+        </div>
+      )}
+      {/* TODO: #772 after a refused copy say "Duplicar" again; focus and aria for this list. */}
+      {choose && (
+        <div className="field">
+          <label htmlFor={`${id}-place`}>{S.menu.placeLabel}</label>
+          <select
+            id={`${id}-place`}
+            value={chosen}
+            onChange={(e) => {
+              keys.current = {};
+              setChosen(e.target.value);
+              setProblem(null);
+            }}
+          >
+            <option value="">{S.menu.placePick}</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       {creatingCategory && (

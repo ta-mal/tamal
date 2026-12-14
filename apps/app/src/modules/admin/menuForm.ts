@@ -239,6 +239,21 @@ export function afterAvailability(current: MenuItem, saved: MenuItem): MenuItem 
   return { ...current, version: saved.version };
 }
 
+/** What to do after the server refused a dish for every location (403): nothing for an account
+ * that sees every location, a retry for its one location, or ask which of several (`POST
+ * /v1/menu/items` takes one `location_id`, not a list; TM-765). */
+export type DishRefusal =
+  { k: 'none' } | { k: 'choose' } | { k: 'retry'; place: { id: string; name: string } };
+
+export function afterDishRefusal(
+  allLocations: boolean,
+  seen: readonly { id: string; name: string }[],
+): DishRefusal {
+  const [only, ...rest] = seen;
+  if (allLocations || only === undefined) return { k: 'none' };
+  return rest.length === 0 ? { k: 'retry', place: only } : { k: 'choose' };
+}
+
 /** A new dish like this one: same category, price, tax, station, groups and weight rules. The
  * SKU stays behind (it is unique to one dish). */
 export function duplicateBody(
