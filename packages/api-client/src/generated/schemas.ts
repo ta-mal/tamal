@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.39.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.40.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -791,7 +791,8 @@ export interface Discount {
 }
 
 export interface DishCost {
-  category_id: string;
+  /** None for a dish with no category (since v0.40.0). */
+  category_id?: string | null;
   confidence: CostConfidence;
   /** Per portion. None when missing. */
   cost?: Centavos | null;
@@ -815,7 +816,8 @@ export interface DishCost {
 
 export interface DishCostDetail {
   as_of: string;
-  category_id: string;
+  /** None for a dish with no category (since v0.40.0). */
+  category_id?: string | null;
   components: CostComponent[];
   confidence: CostConfidence;
   /** Per portion. None when missing. */

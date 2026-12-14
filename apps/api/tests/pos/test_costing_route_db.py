@@ -270,15 +270,28 @@ def test_a_116_dish_at_16_percent_and_a_missing_cost(own: Own) -> None:
     assert (gone["cost"], gone["margin_after_card_fee"]) == (None, None)
 
 
-def test_an_uncategorized_dish_is_left_out_and_a_near_free_dish_has_no_pct(own: Own) -> None:
+def test_an_uncategorized_dish_is_listed_and_a_near_free_dish_has_no_pct(own: Own) -> None:
     answer = own.get(f"{DISHES}?location_id={own.loc}")
     assert answer.status_code == 200, answer.text
     by_name = {d["name"]: d for d in answer.json()["items"]}
-    assert set(by_name) == {"Plato", "Casi gratis"}  # "Sin categoría" is not listed
+    assert set(by_name) == {"Plato", "Casi gratis", "Sin categoría"}
+    bare = by_name["Sin categoría"]  # TM-629: no category, a recipe: it has its cost
+    assert (bare["category_id"], bare["cost"], bare["price"]) == (None, 400, 1500)
     free = by_name["Casi gratis"]  # cost 400 on a net of 26: over 1000 %
     assert (free["cost"], free["food_cost_pct"], free["over_target"]) == (400, None, False)
     assert free["suggested_price"] is None
-    assert own.get(f"{DISHES}/{own.bare}?location_id={own.loc}").status_code == 404
+
+
+def test_the_category_filter_leaves_the_uncategorized_dish_out_and_its_detail_works(
+    own: Own,
+) -> None:
+    got = own.get(f"{DISHES}?location_id={own.loc}&category_id={own.cat}").json()["items"]
+    assert {d["name"] for d in got} == {"Plato", "Casi gratis"}
+    assert all(d["category_id"] == str(own.cat) for d in got)
+    detail = own.get(f"{DISHES}/{own.bare}?location_id={own.loc}")
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert (body["category_id"], body["cost"], len(body["components"])) == (None, 400, 1)
 
 
 def test_another_tenants_dish_and_a_scoped_users_other_location_are_404(i: Inv, own: Own) -> None:

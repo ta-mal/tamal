@@ -1089,6 +1089,30 @@ def dish_cost_detail(item: c.MenuItem) -> f.DishCostDetail:
     )
 
 
+# TM-629: a dish with no category (the importer can make them) is costed like any other, so a
+# screen sees `category_id: null`. It copies the cost of P002 and is not in the catalog (MenuItem
+# needs a category), so only the costing routes list it.
+UNCATEGORIZED_DISH_ID = uid("dish:uncategorized")
+_UNCATEGORIZED = {
+    "menu_item_id": UNCATEGORIZED_DISH_ID,
+    "name": "Platillo del día",
+    "category_id": None,
+}
+
+
+def dish_costs(category_id: UUID | None = None) -> list[f.DishCost]:
+    rows = [dish_cost(m) for m in MENU_ITEMS if category_id is None or m.category_id == category_id]
+    if category_id is None:
+        rows.append(dish_cost(ITEM[item_id("P002")]).model_copy(update=_UNCATEGORIZED))
+    return rows
+
+
+def dish_cost_detail_of(menu_item_id: UUID) -> f.DishCostDetail | None:
+    if menu_item_id == UNCATEGORIZED_DISH_ID:
+        return dish_cost_detail(ITEM[item_id("P002")]).model_copy(update=_UNCATEGORIZED)
+    return dish_cost_detail(ITEM[menu_item_id]) if menu_item_id in ITEM else None
+
+
 PRICE_HISTORY = [
     f.IngredientPricePoint(
         effective_from=r.FIRST_DAY - dt.timedelta(days=16),

@@ -579,11 +579,7 @@ def list_dish_costs(
     limit: Limit = 200,
     cursor: CursorParam = None,
 ) -> Page[f.DishCost]:
-    rows = [
-        demo.dish_cost(m)
-        for m in demo.MENU_ITEMS
-        if category_id is None or m.category_id == category_id
-    ]
+    rows = demo.dish_costs(category_id)
     return page(
         [r for r in rows if over_target is None or r.over_target is over_target], limit, cursor
     )
@@ -600,7 +596,10 @@ def get_dish_cost(
     location_id: LocationId,
     as_of: Annotated[dt.date | None, Query(description="None = today.")] = None,
 ) -> f.DishCostDetail:
-    return demo.dish_cost_detail(find(demo.MENU_ITEMS, menu_item_id, "menu item"))
+    detail = demo.dish_cost_detail_of(menu_item_id)
+    if detail is None:
+        raise not_found("menu item")
+    return detail
 
 
 # Finance -------------------------------------------------------------------------------------
