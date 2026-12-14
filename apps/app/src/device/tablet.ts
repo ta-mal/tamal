@@ -109,10 +109,13 @@ export class Tablet {
    * staff list go; its device id stays, so pairing it again keeps the same id (contract 5.8).
    */
   async forget(reason: UnpairedReason): Promise<void> {
+    // The reason goes first: each write is its own step, and a page that starts (a reload) or
+    // another tab that looks between two of them must find the reason as soon as the pairing no
+    // longer loads, never the plain welcome.
+    await this.kv.set('unpaired', reason);
     await this.vault.remove('secrets');
     await this.kv.delete('paired');
     await this.kv.delete('staff');
-    await this.kv.set('unpaired', reason);
   }
 
   async unpairedReason(): Promise<UnpairedReason | null> {

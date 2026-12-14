@@ -4,8 +4,13 @@ import type { WorkerRequest, WorkerResponse } from './wasm.worker';
 // Distributes Omit over the union, so each request keeps its own fields.
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
 
+export interface WasmDbOptions {
+  /** The worker crashed: this database is dead, and the next need should open a new one. */
+  onCrash?: () => void;
+}
+
 /** The browser: SQLite in WebAssembly, in a worker, stored in the Origin Private File System. */
-export async function openWasmDb(): Promise<LocalDb> {
+export async function openWasmDb(options: WasmDbOptions = {}): Promise<LocalDb> {
   const worker = new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module' });
   const pending = new Map<number, (response: WorkerResponse) => void>();
   let nextId = 1;
@@ -18,6 +23,15 @@ export async function openWasmDb(): Promise<LocalDb> {
     pending.clear();
   };
 
+  /** A crash: the worker is ended, so its file is let go and a new open can own it (#675). */
+  // TODO: #695 a reopen that lands in memory while OPFS exists cannot empty the file.
+  const crash = (message: string) => {
+    if (broken !== null) return;
+    breakAll(message);
+    worker.terminate();
+    options.onCrash?.();
+  };
+
   worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
     const waiting = pending.get(event.data.id);
     pending.delete(event.data.id);
@@ -25,11 +39,11 @@ export async function openWasmDb(): Promise<LocalDb> {
   };
   worker.onerror = (event) => {
     event.preventDefault();
-    breakAll(`The database worker failed: ${event.message}`);
+    crash(`The database worker failed: ${event.message}`);
   };
   // An answer the browser could not copy back: no call may wait for it forever.
   worker.onmessageerror = () => {
-    breakAll('The database worker sent an answer that could not be read.');
+    crash('The database worker sent an answer that could not be read.');
   };
 
   const call = (request: WithoutId<WorkerRequest>): Promise<WorkerResponse & { ok: true }> =>

@@ -138,4 +138,30 @@ describe('the tablet’s storage', () => {
     await tablet.savePairing(ANSWER);
     expect(await tablet.unpairedReason()).toBeNull();
   });
+
+  it('never leaves a start between the pairing going and the reason being saved', async () => {
+    // A page reloaded while another page of the same tablet is forgetting (each write is its own
+    // step in the browser) must start on the "a manager un-paired it" screen, not on the
+    // welcome: after every single write, a tablet that no longer loads already holds its reason.
+    const bad: string[] = [];
+    const kv = new MemoryKeyValue();
+    const tablet = new Tablet(kv);
+    await tablet.savePairing(ANSWER);
+    const check = (after: string) => {
+      const loads = kv.map.has('paired') && kv.map.has('sealed:secrets');
+      if (!loads && kv.map.get('unpaired') === undefined) bad.push(after);
+    };
+    const set = kv.set.bind(kv);
+    const del = kv.delete.bind(kv);
+    kv.set = async (k, v) => {
+      await set(k, v);
+      check(`set ${k}`);
+    };
+    kv.delete = async (k) => {
+      await del(k);
+      check(`delete ${k}`);
+    };
+    await tablet.forget('revoked');
+    expect(bad).toEqual([]);
+  });
 });

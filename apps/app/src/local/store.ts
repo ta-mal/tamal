@@ -2,25 +2,19 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { connectivity } from '../connectivity/store';
 import { openLocalDb } from '../db/open';
 import type { LocalDb } from '../db/types';
+import { cachedOpener } from './opener';
 import { type Floor, readFloor, readMenu, type MenuSection } from './queries';
 import { createSyncEngine, type SyncState } from './sync';
 import { localWrites } from './writes';
 
 /**
  * The app's one local database and its sync engine. The database opens the first time someone
- * needs it; a failed open is tried again at the next need. `DeviceApp` starts the engine while
- * the tablet is paired and tells it to forget when it is un-paired.
+ * needs it; a failed open, or one whose worker crashed, is opened again at the next need
+ * (`opener.ts`). `DeviceApp` starts the engine while the tablet is paired and tells it to forget
+ * when it is un-paired.
  */
 
-let opened: Promise<LocalDb> | null = null;
-
-export function localDb(): Promise<LocalDb> {
-  opened ??= openLocalDb().catch((error: unknown) => {
-    opened = null;
-    throw error;
-  });
-  return opened;
-}
+export const localDb: () => Promise<LocalDb> = cachedOpener(openLocalDb);
 
 export const localSync = createSyncEngine({ db: localDb, connectivity });
 
@@ -77,6 +71,7 @@ export interface LocalMenu {
 }
 
 /** The menu on the device, read again every time the sync changed the local data. */
+// TODO: #697 show it only when the data on the device is the paired location's.
 export function useLocalMenu(): LocalMenu {
   const { changes } = useSyncState();
   const [menu, setMenu] = useState<LocalMenu>({ sections: null, persistent: true });
