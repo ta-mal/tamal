@@ -69,17 +69,20 @@ def load(
     rates: dict[tuple[UUID, dt.date], Decimal] = {}
     open_price: set[UUID] = set()
     by_weight: set[UUID] = set()
+    min_price: dict[UUID, int] = {}
     min_weight: dict[tuple[UUID, dt.date], Decimal | None] = {}
     item_groups: dict[UUID, frozenset[UUID]] = {}
     if items:
         rows = conn.execute(
             "select item_id, on_day, is_open, price_gross, group_ids, is_by_weight, tax_rate,"
-            " min_weight_kg"
+            " min_weight_kg, min_price"
             " from app.pos_push_menu_prices(%s, %s, %s)",
             (device_id, items, sorted(days_of(pushed, stored, business_date_of, today=today))),
         ).fetchall()
-        for item_id, day, is_open, price, groups, is_by_weight, rate, min_kg in rows:
+        for item_id, day, is_open, price, groups, is_by_weight, rate, min_kg, floor in rows:
             prices[(item_id, day)] = price
+            if floor is not None:
+                min_price[item_id] = floor  # #750 (proposed): the current floor, not dated
             rates[(item_id, day)] = rate
             item_groups[item_id] = frozenset(groups)
             if is_open:
@@ -107,6 +110,7 @@ def load(
         price_on=lambda item, day: prices.get((item, day)),
         open_price=frozenset(open_price),
         by_weight=frozenset(by_weight),
+        min_price=min_price,
         min_weight_on=lambda item, day: min_weight.get((item, day)),
         option_deltas=deltas,
         option_groups=option_groups,

@@ -6,6 +6,7 @@ import {
   availabilityBody,
   createBody,
   duplicateBody,
+  formOf,
   formatCents,
   type ItemForm,
   mergeFresh,
@@ -334,5 +335,46 @@ describe('station and tax on the form (#158)', () => {
       taxRate: '0',
       stationId: OTHER_STATION,
     });
+  });
+});
+
+describe('the floor of an open-price dish (#750)', () => {
+  const FISH: MenuItem = { ...ITEM, open_price: true, min_price: centavos(15000) };
+  const base: ItemForm = { name: FISH.name, categoryId: CAT, price: '28.00', minPrice: '150.00' };
+
+  it('starts the form with the floor in pesos, empty when there is none', () => {
+    expect(formOf(FISH).minPrice).toBe('150.00');
+    expect(formOf({ ...FISH, min_price: null }).minPrice).toBe('');
+    expect(formOf(ITEM).minPrice).toBe('');
+  });
+
+  it('sends a floor only when it changed, null when it is emptied', () => {
+    expect(updateBody(FISH, base)).toBeNull();
+    expect(updateBody(FISH, { ...base, minPrice: '175.5' })).toEqual({
+      min_price: 17550,
+      version: 4,
+    });
+    expect(updateBody(FISH, { ...base, minPrice: '' })).toEqual({ min_price: null, version: 4 });
+    expect(updateBody({ ...FISH, min_price: null }, { ...base, minPrice: '' })).toBeNull();
+    expect(updateBody(FISH, { name: FISH.name, categoryId: CAT, price: '28.00' })).toBeNull();
+  });
+
+  it('names a floor that is not pesos above zero', () => {
+    expect(validateItem({ ...base, minPrice: '150.00' })).toEqual({});
+    expect(validateItem({ ...base, minPrice: '' })).toEqual({});
+    for (const bad of ['0', '0.00', 'x', '1.234', '-5']) {
+      expect(validateItem({ ...base, minPrice: bad })).toEqual({ minPrice: true });
+    }
+  });
+
+  it('keeps what was typed, and takes the new floor of a field nobody touched', () => {
+    const fresh = { ...FISH, min_price: centavos(20000), version: 5 };
+    expect(mergeFresh(FISH, fresh, base).minPrice).toBe('200.00');
+    expect(mergeFresh(FISH, fresh, { ...base, minPrice: '180' }).minPrice).toBe('180');
+  });
+
+  it('copies the floor into a duplicate', () => {
+    expect(duplicateBody(FISH)).toMatchObject({ open_price: true, min_price: 15000 });
+    expect(duplicateBody(ITEM)).not.toHaveProperty('min_price');
   });
 });

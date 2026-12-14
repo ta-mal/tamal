@@ -33,8 +33,8 @@ select is((select string_agg(c.relname || '.' || a.attname, ', ' order by c.reln
              and obj_description(c.oid, 'pg_class') !~ '^rls_class=(X|LP)'
              and coalesce(substring(obj_description(c.oid, 'pg_class') from 'perm=([a-z_.]+)'), 'catalog.read')
                  = any (app.role_permissions('kitchen'))),
-          'menu_item_price.price_gross, modifier_link.price_delta, modifier_option.price_delta',
-          'the only money a kitchen login can read is the menu''s sale prices');
+          'menu_item.min_price, menu_item_price.price_gross, modifier_link.price_delta, modifier_option.price_delta',
+          'the only money a kitchen login can read is the menu''s sale prices (and an open-price dish''s floor, #750)');
 
 -- how many of El Güero's rows of a table a member with these claims reads ----------------------
 create function pg_temp.seen(claims text, tbl text) returns bigint language plpgsql as $$
