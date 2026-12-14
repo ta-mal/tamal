@@ -1,0 +1,165 @@
+/* Dish costing (#191). Phone first: one column, the list as big tappable rows. */
+.costing-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+@media (min-width: 700px) {
+  .costing-toolbar {
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  }
+}
+.costing-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.costing-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.costing-check input {
+  width: 22px;
+  height: 22px;
+}
+.costing-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.costing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  overflow: hidden;
+}
+.costing-item + .costing-item {
+  border-top: 1px solid var(--border);
+}
+.costing-item[data-over='true'] {
+  background: var(--warning-soft);
+  box-shadow: inset 4px 0 0 var(--warning);
+}
+.costing-open {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.costing-open:focus-visible,
+.costing-link:focus-visible,
+.costing-scroll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.costing-name {
+  font-weight: 700;
+}
+.costing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.costing-figures,
+.costing-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+@media (min-width: 700px) {
+  .costing-figures {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .costing-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.costing-figures dt,
+.costing-summary dt {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.costing-figures dd,
+.costing-summary dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.costing-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+.costing-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.costing-table th,
+.costing-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.costing-table thead th {
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.costing-table tbody th {
+  font-weight: 600;
+}
+.costing-table .num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.costing-table tr[data-over='true'] > * {
+  background: var(--warning-soft);
+}
+.costing-table .chip {
+  margin-left: 8px;
+}
+.costing-link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.costing-sub {
+  margin: 8px 0 0;
+}
+.costing-history ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.costing-history li {
+  margin: 4px 0;
+}
+.costing-history .chip {
+  margin-left: 8px;
+}

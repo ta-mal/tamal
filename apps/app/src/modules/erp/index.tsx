@@ -1,7 +1,20 @@
+import type { ReactNode } from 'react';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
+import { useAdmin } from '../admin/AdminContext';
+import { DishCosting } from './costing/DishCosting';
 
-/** The business family (reports, inventory, purchasing, costs, finance, alerts). */
+/**
+ * The business family (reports, inventory, purchasing, costs, finance, alerts). The screens
+ * that exist are listed by module and section; the rest still show their placeholder. The
+ * screens need the signed-in account's API client (`AdminContext`), so a tablet shows only
+ * placeholders.
+ */
 export default function ErpModule(props: ModuleScreenProps) {
-  return <ModulePlaceholder {...props} />;
+  const admin = useAdmin();
+  const built: Record<string, ReactNode> = {};
+  if (admin !== null) {
+    if (props.moduleId === 'costing') built.dishes = <DishCosting admin={admin} />;
+  }
+  return <ModulePlaceholder {...props} built={built} />;
 }

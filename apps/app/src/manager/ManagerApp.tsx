@@ -91,7 +91,8 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         const needsPlaces =
           answer.permissions.includes('devices.manage') ||
           answer.permissions.includes('catalog.write') ||
-          answer.permissions.includes('staff.manage');
+          answer.permissions.includes('staff.manage') ||
+          answer.permissions.includes('costing.read');
         const locations = !needsPlaces
           ? []
           : answer.all_locations
