@@ -418,6 +418,25 @@ describe('the push (contract 5.3, rules 9 and 10)', () => {
     expect(engine.getState().outbox.misplaced).toBe(0);
   });
 
+  it('a refused order in its own pause still counts as misplaced on a cycle that sends nothing', async () => {
+    const { db, server, engine } = await setup();
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    const normal = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) =>
+      normal(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.map((each, index) =>
+          index === 0
+            ? { ...each, outcome: 'rejected' as const, code: 'wrong_location' as const }
+            : each,
+        ),
+      }));
+    await within(engine.syncNow());
+    await within(engine.syncNow());
+    expect(engine.getState().outbox).toMatchObject({ waiting: 1, misplaced: 1 });
+  });
+
   it('an order the server never answers waits its own pause while others go through', async () => {
     const { db, server, engine, advance } = await setup();
     await sell(db, order(1), T + 1);

@@ -142,6 +142,13 @@ const PUSH_PAUSE_MS = 2000;
 const MAX_PUSH_PAUSE_MS = 120_000;
 const MAX_RETRY_AFTER_MS = 600_000;
 
+/** An order a push could not settle: how many times in a row, until when, refused or not. */
+interface StuckOrder {
+  tries: number;
+  until: number;
+  misplaced: boolean;
+}
+
 function retryAfterMs(error: unknown): number | null {
   if (!isApiError(error) || error.retryAfterSeconds === null) return null;
   return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, error.retryAfterSeconds * 1000));
@@ -180,7 +187,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
    * Orders a cycle that got others through could not settle: each waits its own pause, longer
    * each time, so it is not sent again every cycle.
    */
-  let stuckOrders = new Map<string, { tries: number; until: number }>();
+  let stuckOrders = new Map<string, StuckOrder>();
   /** Goes up when a run stops: a cycle of an older run writes nothing more. */
   let generation = 0;
   let running: Promise<void> | null = null;
@@ -235,19 +242,22 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       if (!stillMine()) return;
       pushFailures = 0;
       pushNotBefore = 0;
-      const next = new Map<string, { tries: number; until: number }>();
+      const next = new Map<string, StuckOrder>();
       for (const [id, each] of stuckOrders) if (paused.has(id)) next.set(id, each);
       for (const id of cycle.stuck) {
         const tries = (stuckOrders.get(id)?.tries ?? 0) + 1;
         const wait = Math.min(MAX_PUSH_PAUSE_MS, PUSH_PAUSE_MS * 2 ** (tries - 1));
-        next.set(id, { tries, until: now() + wait });
+        next.set(id, { tries, until: now() + wait, misplaced: cycle.misplacedIds.includes(id) });
       }
       stuckOrders = next;
       // Orders refused for this device or location stay waiting while others got through: a
-      // pairing problem that the clean look of the push would hide.
-      setOutbox({ problem: null, retryAt: null, misplaced: cycle.misplaced });
+      // pairing problem that the clean look of the push would hide. The paused ones count too.
+      const kept = [...paused].filter((id) => next.get(id)?.misplaced === true).length;
+      setOutbox({ problem: null, retryAt: null, misplaced: cycle.misplaced + kept });
     } catch (error) {
       if (unpairedBy(error) !== null) throw error;
+      // An old run's failure must not write over what `start` or `forget` reset.
+      if (!stillMine()) return;
       const problem = problemOf(error);
       const asked = retryAfterMs(error);
       if (problem === 'unreachable') {

@@ -135,6 +135,23 @@ describe('one push cycle', () => {
     expect(sizes).toEqual([100]);
   });
 
+  it('orders all refused for their location (per document) do not hold back newer ones', async () => {
+    const db = await withOrders(101);
+    const { api, sizes } = server((orders) =>
+      orders.length === 100
+        ? orders.map((o) => ({
+            entity: 'order',
+            id: o.id,
+            outcome: 'rejected',
+            code: 'wrong_location',
+          }))
+        : orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+    );
+    const cycle = await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(sizes).toEqual([100, 1]);
+    expect(cycle.misplacedIds).toHaveLength(100);
+  });
+
   it('says which orders it could not settle, and leaves paused ones out of the push', async () => {
     const db = await withOrders(101);
     const { api, sizes } = server((orders) =>

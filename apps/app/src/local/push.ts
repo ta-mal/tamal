@@ -23,6 +23,8 @@ export interface PushCycle {
   misplaced: number;
   /** Orders this cycle could not settle (misplaced, unanswered, too large alone), still waiting. */
   stuck: string[];
+  /** The refused ones among them. */
+  misplacedIds: string[];
 }
 
 /** What the engine hands a cycle and reads back even when the cycle throws. */
@@ -85,6 +87,7 @@ export async function pushOutbox(
   let conflicts = 0;
   const skip = new Set<string>(options.paused);
   const stuck = new Set<string>();
+  const misplacedIds = new Set<string>();
   let progress = 0;
   let misplaced = 0;
   let unanswered = 0;
@@ -121,17 +124,21 @@ export async function pushOutbox(
     const report = await settle(db, batch, answer.results);
     progress += report.confirmed + report.refused;
     misplaced += report.misplaced;
+    for (const id of report.misplacedIds) misplacedIds.add(id);
     unanswered += report.unanswered;
     if (options.tally) options.tally.misplaced = misplaced;
     for (const id of report.stuck) {
       skip.add(id);
       stuck.add(id);
     }
-    // The server refuses by device or location, never by order: the next push would be too.
-    if (report.misplaced > 0 && report.misplaced === batch.sent.length) break;
+    // `wrong_device` is the whole device's: the next push would be refused too. A
+    // `wrong_location` is per document, so newer orders may still get through.
+    if (report.wrongDevice > 0 && report.wrongDevice === batch.sent.length) break;
     if (!batch.more) break;
   }
-  if (stopped() || progress > 0 || stuck.size === 0) return { misplaced, stuck: [...stuck] };
+  if (stopped() || progress > 0 || stuck.size === 0) {
+    return { misplaced, misplacedIds: [...misplacedIds], stuck: [...stuck] };
+  }
   if (tooLargeAlone !== null) throw tooLargeAlone as Error;
   throw new StalledPushError(misplaced, unanswered);
 }

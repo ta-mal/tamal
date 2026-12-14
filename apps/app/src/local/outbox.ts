@@ -45,6 +45,9 @@ export interface SettleReport {
   refused: number;
   /** Orders it refused for this device or location (a pairing problem): they stay waiting. */
   misplaced: number;
+  /** Ids of those, and how many of them were refused as `wrong_device` (the whole device). */
+  misplacedIds: string[];
+  wrongDevice: number;
   /** Orders the answer said nothing about, or with an outcome unknown here: they stay waiting. */
   unanswered: number;
   /** Ids of the orders that stay waiting after this answer (misplaced or unanswered). */
@@ -232,7 +235,15 @@ export async function settle(
 ): Promise<SettleReport> {
   const revOf = new Map(batch.sent.map((each) => [each.id, each.rev]));
   const answered = new Set<string>();
-  const report: SettleReport = { confirmed: 0, refused: 0, misplaced: 0, unanswered: 0, stuck: [] };
+  const report: SettleReport = {
+    confirmed: 0,
+    refused: 0,
+    misplaced: 0,
+    misplacedIds: [],
+    wrongDevice: 0,
+    unanswered: 0,
+    stuck: [],
+  };
   const statements: SqlStatement[] = [{ sql: `DELETE FROM push_batch` }];
   for (const result of results) {
     const rev = revOf.get(result.id);
@@ -241,6 +252,8 @@ export async function settle(
     answered.add(result.id);
     if (result.outcome === 'rejected' && MISPLACED.has(result.code ?? '')) {
       report.misplaced += 1;
+      if (result.code === 'wrong_device') report.wrongDevice += 1;
+      report.misplacedIds.push(result.id);
       report.stuck.push(result.id);
     } else if (result.outcome === 'rejected') {
       report.refused += 1;
