@@ -308,6 +308,14 @@ def revoke_device(id: UUID) -> Response:
 
 MENU = "Menu"
 
+
+def _remember_category(body: c.MenuCategoryCreate) -> c.MenuCategory:
+    """A category made in the menu editor is listed and can hold items (TM-158)."""
+    made = c.MenuCategory(id=uuid4(), version=1, **body.model_dump())
+    STATE.new_categories.append(made)
+    return made
+
+
 crud(
     router,
     "/menu/categories",
@@ -317,11 +325,11 @@ crud(
     resource=c.MenuCategory,
     create=c.MenuCategoryCreate,
     update=c.MenuCategoryUpdate,
-    items=lambda: demo.CATEGORIES,
+    items=lambda: [*demo.CATEGORIES, *STATE.new_categories],
     read=P.catalog_read,
     write=P.catalog_write,
     what_es="category",
-    build=lambda b: c.MenuCategory(id=uuid4(), version=1, **b.model_dump()),
+    build=_remember_category,
 )
 
 
@@ -341,6 +349,8 @@ def list_menu_items(
     cursor: CursorParam = None,
 ) -> Page[c.MenuItem]:
     rows = [m for m in STATE.menu_items() if category_id is None or m.category_id == category_id]
+    if not include_inactive:
+        rows = [m for m in rows if m.is_active]
     if q:
         rows = [m for m in rows if q.lower() in m.name.lower()]
     return page(rows, limit, cursor)
@@ -357,7 +367,9 @@ def list_menu_items(
 def create_menu_item(body: c.MenuItemCreate, idempotency_key: IdempotencyKey = None) -> c.MenuItem:
     data = body.model_dump(exclude={"location_id"})
     data["tax_rate"] = data["tax_rate"] or demo.SETTINGS.default_tax_rate
-    return c.MenuItem(id=uuid4(), version=1, **data)
+    item = c.MenuItem(id=uuid4(), version=1, **data)
+    STATE.change_menu_item(item)  # remembered: listed, read, and sent to the devices
+    return item
 
 
 @router.get("/menu/items/{id}", tags=[MENU], summary="Read a menu item", **perm(P.catalog_read))
@@ -387,7 +399,8 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
     **perm(P.catalog_write),
 )
 def archive_menu_item(id: UUID) -> Response:
-    find(STATE.menu_items(), id, "menu item")
+    item = find(STATE.menu_items(), id, "menu item")
+    STATE.change_menu_item(patched(item, c.MenuItemUpdate(is_active=False)))
     return Response(status_code=204)
 
 

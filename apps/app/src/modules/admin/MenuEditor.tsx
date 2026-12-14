@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type ApiClient, isApiError, type MenuCategory, type MenuItem } from '@tamal/api-client';
+import { S } from '../../strings';
+import { Spinner } from '../../ui/Shell';
+import { ItemForm } from './ItemForm';
+import { formatCents } from './menuForm';
+
+type Mode = { k: 'none' } | { k: 'new' } | { k: 'edit'; item: MenuItem };
+type Load = { k: 'loading' } | { k: 'error'; message: string } | { k: 'ready'; items: MenuItem[] };
+
+const SEARCH_WAIT_MS = 250;
+
+/**
+ * The menu's dishes (#158): a list with search and a category filter, a form to create one
+ * with only a name, a category and a price, and the same form to edit, duplicate or archive.
+ * On a phone the form takes the place of the list; from a tablet up they sit side by side.
+ */
+export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () => void }) {
+  const [categories, setCategories] = useState<MenuCategory[]>([]);
+  const [load, setLoad] = useState<Load>({ k: 'loading' });
+  const [typed, setTyped] = useState('');
+  const [q, setQ] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [mode, setMode] = useState<Mode>({ k: 'none' });
+  const [notice, setNotice] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const wait = setTimeout(() => {
+      setQ(typed.trim());
+    }, SEARCH_WAIT_MS);
+    return () => {
+      clearTimeout(wait);
+    };
+  }, [typed]);
+
+  useEffect(() => {
+    const run = { stopped: false };
+    void (async () => {
+      try {
+        const [cats, items] = await Promise.all([
+          api.listAll('listMenuCategories'),
+          api.listAll('listMenuItems', {
+            query: {
+              ...(q === '' ? {} : { q }),
+              ...(categoryId === '' ? {} : { category_id: categoryId }),
+            },
+          }),
+        ]);
+        if (run.stopped) return;
+        setCategories(cats.filter((c) => c.is_active !== false));
+        setLoad({ k: 'ready', items });
+      } catch (error) {
+        if (run.stopped) return;
+        // The sign-in ended: back to the sign-in screen, as the other admin screens do.
+        if (isApiError(error) && error.status === 401) onExpired();
+        setLoad({
+          k: 'error',
+          message: isApiError(error) && !error.unreachable ? error.messageEs : S.menu.loadError,
+        });
+      }
+    })();
+    return () => {
+      run.stopped = true;
+    };
+  }, [api, onExpired, q, categoryId, attempt]);
+
+  const reload = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
+  const names = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+
+  function done(message: string, open?: MenuItem) {
+    setNotice(message);
+    setMode(open === undefined ? { k: 'none' } : { k: 'edit', item: open });
+    reload();
+  }
+
+  const editing = mode.k !== 'none';
+  const items = load.k === 'ready' ? load.items : [];
+  return (
+    <div className="menu-editor" data-editing={editing}>
+      <div className="menu-list-side">
+        <div className="menu-toolbar">
+          <div className="field menu-search">
+            <label htmlFor="menu-search">{S.menu.search}</label>
+            <input
+              id="menu-search"
+              type="search"
+              autoComplete="off"
+              value={typed}
+              onChange={(e) => {
+                setTyped(e.target.value);
+              }}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="menu-category-filter">{S.menu.categoryFilter}</label>
+            <select
+              id="menu-category-filter"
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+              }}
+            >
+              <option value="">{S.menu.allCategories}</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-pos"
+            onClick={() => {
+              setNotice(null);
+              setMode({ k: 'new' });
+            }}
+          >
+            ＋ {S.menu.newItem}
+          </button>
+        </div>
+        {notice !== null && (
+          <p className="notice notice-ok" role="status">
+            {notice}
+          </p>
+        )}
+        {load.k === 'loading' && (
+          <p aria-busy="true">
+            <Spinner /> {S.menu.loading}
+          </p>
+        )}
+        {load.k === 'error' && (
+          <div className="stack">
+            <p className="notice notice-error" role="alert">
+              {load.message}
+            </p>
+            <button type="button" className="btn btn-outline btn-pos" onClick={reload}>
+              {S.menu.retry}
+            </button>
+          </div>
+        )}
+        {load.k === 'ready' && items.length === 0 && (
+          <p className="hint">
+            {q === '' && categoryId === '' ? S.menu.empty : S.menu.emptySearch}
+          </p>
+        )}
+        {items.length > 0 && (
+          <ul className="menu-list" aria-label={S.menu.listLabel}>
+            {items.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className="menu-row"
+                  aria-pressed={mode.k === 'edit' && mode.item.id === item.id}
+                  onClick={() => {
+                    setNotice(null);
+                    setMode({ k: 'edit', item });
+                  }}
+                >
+                  <span className="menu-row-what">
+                    <span className="menu-row-name">{item.name}</span>
+                    <span className="menu-row-meta">
+                      {names.get(item.category_id) ?? ''}
+                      {item.is_available === false && (
+                        <span className="chip chip-warn">{S.menu.soldOut}</span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="menu-row-price">{formatCents(item.price)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {mode.k !== 'none' && (
+        <div className="menu-form-side">
+          <ItemForm
+            key={mode.k === 'edit' ? mode.item.id : 'new'}
+            api={api}
+            item={mode.k === 'edit' ? mode.item : null}
+            categories={categories}
+            onDone={done}
+            onCancel={() => {
+              setMode({ k: 'none' });
+            }}
+            onCategory={(made) => {
+              setCategories((all) => [...all, made]);
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

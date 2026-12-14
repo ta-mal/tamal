@@ -3,6 +3,7 @@ import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { type AdminContextValue, useAdmin } from './AdminContext';
 import { FloorAdmin } from './FloorAdmin';
+import { MenuEditor } from './MenuEditor';
 import { StationsAdmin } from './StationsAdmin';
 
 /** The screens that exist, by module and section. The rest still show their placeholder. */
@@ -12,6 +13,7 @@ function builtScreens(
 ): Record<string, ReactNode> {
   if (moduleId === 'catalog') {
     return {
+      menu: <MenuEditor api={admin.api} onExpired={admin.onExpired} />,
       floor: <FloorAdmin admin={admin} />,
       stations: <StationsAdmin admin={admin} />,
     };
@@ -22,9 +24,9 @@ function builtScreens(
 
 /**
  * The admin family (menu, staff, devices, settings). On the manager's side, devices and
- * settings open the screens that already exist (`manager/ManagerApp.tsx`), and the floor and
- * the stations open here, given the signed-in account through `AdminContext`. On a tablet
- * there is no account: every section shows its placeholder.
+ * settings open the screens that already exist (`manager/ManagerApp.tsx`); the menu's dishes
+ * (#158), the floor and the stations open here, given the signed-in account through
+ * `AdminContext`. On a tablet there is no account: every section shows its placeholder.
  */
 export default function AdminModule(props: ModuleScreenProps) {
   const admin = useAdmin();
