@@ -1,5 +1,5 @@
 import type { Order } from '@tamal/api-client';
-import { type MouseEvent, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -145,18 +145,27 @@ export function FloorSheet({
   onBack,
   onClose,
 }: FloorSheetProps) {
-  if (picked === null) return null;
   const floorTable =
-    picked.kind === 'table'
+    picked?.kind === 'table'
       ? floorTables.find(({ table }) => table.id === picked.tableId)
       : undefined;
-  const orders = floorTable?.orders ?? elsewhere;
-  const order =
-    picked.kind === 'order'
-      ? orders.find((each) => each.id === picked.orderId)
-      : floorTable?.orders.find((each) => each.id === picked.orderId);
-  // The table or the order is gone (paid on another device, then pulled): nothing to show.
-  if (floorTable === undefined && order === undefined) return null;
+  let order: Order | undefined;
+  if (picked?.kind === 'order') {
+    order = elsewhere.find((each) => each.id === picked.orderId);
+  } else if (picked !== null && floorTable !== undefined) {
+    const { orders } = floorTable;
+    // The one order of the table, even when the table was free (or had two) when it was tapped.
+    order =
+      orders.find((each) => each.id === picked.orderId) ??
+      (orders.length === 1 ? orders[0] : undefined);
+  }
+  // The table or the order is gone (paid on another device, then pulled): close, so it does
+  // not reopen by itself if the same order comes back.
+  const gone = picked !== null && floorTable === undefined && order === undefined;
+  useEffect(() => {
+    if (gone) onClose();
+  }, [gone, onClose]);
+  if (picked === null || gone) return null;
 
   if (order !== undefined) {
     const canGoBack = floorTable !== undefined && floorTable.orders.length > 1;

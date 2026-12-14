@@ -59,7 +59,14 @@ export function FloorScreen() {
       </div>
     );
   }
-  if (floor === null) return null;
+  if (floor === null) {
+    return (
+      <div className="pos-empty" role="status">
+        <b>{S.pos.floor.readFailedTitle}</b>
+        <span>{S.pos.floor.readFailedBody}</span>
+      </div>
+    );
+  }
   return <FloorBody floor={floor} />;
 }
 
@@ -71,7 +78,8 @@ function FloorBody({ floor }: { floor: Floor }) {
 
   const who = useCallback((staffId: string) => floor.names[staffId] ?? null, [floor.names]);
   const areas = useMemo(() => filterAreas(floor, areaId), [floor, areaId]);
-  const chosenArea = areas.length === 1 && areas[0] !== undefined ? areas[0].area.id : null;
+  // An area archived while it was chosen: back to every area.
+  const chosenArea = floor.areas.some(({ area }) => area.id === areaId) ? areaId : null;
   const summary = useMemo(() => summarize(floor), [floor]);
   const allTables = useMemo(() => floor.areas.flatMap((each) => each.tables), [floor.areas]);
   const elsewhere = useMemo(() => byAttention(floor.elsewhere), [floor.elsewhere]);

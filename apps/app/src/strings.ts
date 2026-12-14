@@ -348,6 +348,8 @@ export const S = {
       noAreasBody: 'Un gerente puede crear las áreas y las mesas en Administración.',
       noDataTitle: 'Esta tablet aún no tiene las mesas',
       noDataBody: 'Conéctala a internet una vez para descargar las mesas y los pedidos.',
+      readFailedTitle: 'No se pudieron abrir las mesas de esta tablet',
+      readFailedBody: 'Deja abierta solo una pestaña de Tamal y recarga la página.',
       loading: 'Cargando las mesas…',
       freeTableBody: 'Mesa libre.',
       freeTableHint: 'Abrir un pedido desde aquí llega pronto.',
