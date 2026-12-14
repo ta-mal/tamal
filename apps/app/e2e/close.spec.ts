@@ -150,9 +150,7 @@ test.describe('close and print the receipt (#174)', () => {
     await pay.getByLabel('Recibido').fill('100');
     await pay.getByRole('button', { name: 'Cobrar $100.00' }).click();
     await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $200.00');
-    await pay.getByRole('button', { name: 'Listo' }).click();
-    await table(page, '5').click();
-    await page.getByRole('button', { name: 'Seguir pedido' }).click();
+    await page.getByRole('button', { name: 'Listo' }).click();
 
     await page.getByRole('button', { name: `Anular ${second}` }).click();
     const sheet = page.getByRole('dialog', { name: /^Anular / });
