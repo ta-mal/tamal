@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { openDish } from './menu-helpers';
 import { navigation, signInDemo, SIZES } from './shell-helpers';
 
 /** The menu editor (#158) on the manager's side, against the mock. Names are unique per run:
@@ -31,7 +32,7 @@ async function create(page: Page, name: string, price: string): Promise<void> {
   await expect(page.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
 }
 
-// TODO: #884 clicking this row can miss when a reload slides it; search for the dish first.
+/** Only for reading a row; open a dish with `openDish`, since a click on this row can miss. */
 function row(page: Page, name: string) {
   return page.getByRole('button', { name: new RegExp(name) });
 }
@@ -90,7 +91,7 @@ test.describe('the menu editor', () => {
     await openMenu(page);
     const name = unique('Enchilada');
     await create(page, name, '70');
-    await row(page, name).click();
+    await openDish(page, name);
     const bodies: unknown[] = [];
     await page.route('**/v1/menu/items/*', async (route) => {
       if (route.request().method() !== 'PATCH') return route.continue();
@@ -134,7 +135,7 @@ test.describe('the menu editor', () => {
     await expect(
       page.getByRole('list', { name: 'Platillos del menú' }).getByRole('listitem'),
     ).toHaveCount(1);
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByLabel('Precio con IVA').fill('45');
     const sent = page.waitForRequest(
       (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
@@ -151,7 +152,7 @@ test.describe('the menu editor', () => {
     await openMenu(page);
     const name = unique('Sope');
     await create(page, name, '30');
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await expect(page.locator('p[role="status"]')).toContainText(`“${name} (copia)”`);
     await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(`${name} (copia)`);
@@ -162,7 +163,7 @@ test.describe('the menu editor', () => {
     await openMenu(page);
     const name = unique('Quesadilla');
     await create(page, name, '55');
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByRole('button', { name: 'Archivar' }).click();
     await expect(page.getByText(`¿Archivar “${name}”?`)).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar' }).last().click();
@@ -211,7 +212,7 @@ test.describe('the menu editor', () => {
     expect(Object.keys(sent)).not.toContain('location_id');
     await expect(page.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
 
-    await row(page, name).click();
+    await openDish(page, name);
     await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0.08');
     await expect(page.getByLabel('Estación', { exact: true })).toContainText('Barra');
     await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Sin IVA (0 %)' });
@@ -229,7 +230,7 @@ test.describe('the menu editor', () => {
       version: 1,
     });
     await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
-    await row(page, name).click();
+    await openDish(page, name);
     await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0');
     await expect(page.getByLabel('Estación', { exact: true })).toHaveValue('');
   });
@@ -244,7 +245,7 @@ test.describe('the menu editor', () => {
     await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Sin IVA (0 %)' });
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Como el restaurante' });
     // The save answers late (a slow Firefox run, #780): the form closes only then.
     await page.route(
@@ -262,7 +263,7 @@ test.describe('the menu editor', () => {
     expect((await patched).postDataJSON()).toMatchObject({ tax_rate: null });
     // Open the row only once the save is done: the form closes when the answer arrives.
     await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
-    await row(page, name).click();
+    await openDish(page, name);
     await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0.16');
   });
 
@@ -272,7 +273,7 @@ test.describe('the menu editor', () => {
     await openMenu(page);
     const name = unique('Atole');
     await create(page, name, '20');
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Sin IVA (0 %)' });
     // The list takes its time to come back: what the row shows meanwhile must be the saved dish.
     let held = 0;
@@ -287,7 +288,7 @@ test.describe('the menu editor', () => {
     );
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
-    await row(page, name).click();
+    await openDish(page, name);
     await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0');
     // The reload was really held while the row was open.
     expect(held).toBeGreaterThan(0);
@@ -302,7 +303,7 @@ test.describe('the menu editor', () => {
     const second = unique('Gordita');
     await create(page, first, '30');
     await create(page, second, '40');
-    await row(page, first).click();
+    await openDish(page, first);
     await page.getByLabel('Precio con IVA').fill('31');
     // Hold the save's answer until the other dish is open and has text typed in it.
     let release = (): void => undefined;
@@ -322,7 +323,7 @@ test.describe('the menu editor', () => {
     );
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await patched;
-    await row(page, second).click();
+    await openDish(page, second);
     await page.getByLabel('Precio con IVA').fill('44');
     release();
     await expect(page.locator('p[role="status"]')).toContainText(`“${first}” se guardó.`);
@@ -358,7 +359,7 @@ test.describe('the menu editor', () => {
     await page.getByLabel('Precio con IVA').fill('45');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(row(page, name)).toContainText('$45.00', quick);
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await expect(row(page, `${name} \\(copia\\)`)).toContainText('$45.00', quick);
     await page.getByRole('button', { name: 'Archivar' }).click();

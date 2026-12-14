@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { openDish } from './menu-helpers';
 import { navigation, signInDemo, SIZES } from './shell-helpers';
 
 /** The menu editor's modifier groups, the groups on a dish and "Agotado" (#158), on the
@@ -35,16 +36,6 @@ async function fillNewGroup(page: Page, name: string): Promise<void> {
 async function openDishes(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Platillos', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
-}
-
-/** Opens a saved dish. The list is the whole shared menu and other tests add dishes to it, so a
- * reload can slide a row down between the click's press and release and the click does nothing:
- * search for the dish first, so the one row cannot move. */
-async function openDish(page: Page, dish: string): Promise<void> {
-  await page.getByLabel('Buscar platillo').fill(dish);
-  const rows = page.getByRole('list', { name: 'Platillos del menú' }).getByRole('listitem');
-  await expect(rows).toHaveCount(1);
-  await rows.getByRole('button', { name: new RegExp(dish) }).click();
 }
 
 function row(page: Page, name: string) {

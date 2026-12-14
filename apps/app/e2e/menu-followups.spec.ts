@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './scoped';
+import { openDish } from './menu-helpers';
 import { navigation, signInDemo } from './shell-helpers';
 
 /** TM-820 follow-ups on the menu editor: a dish in an archived category, where focus lands when
@@ -31,18 +32,6 @@ async function makeDish(page: Page, name: string): Promise<string> {
   await page.getByRole('button', { name: 'Crear platillo' }).click();
   await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
   return label;
-}
-
-function dishRow(page: Page) {
-  return page.getByRole('list', { name: 'Platillos del menú' }).getByRole('button');
-}
-
-/** Searches for the dish so one row is left, and opens it. */
-async function openDish(page: Page, name: string): Promise<void> {
-  await page.getByLabel('Buscar platillo').fill(name);
-  await expect(dishRow(page)).toHaveCount(1);
-  await dishRow(page).click();
-  await expect(page.getByRole('button', { name: 'Guardar' })).toBeVisible();
 }
 
 test('a dish in an archived category shows it, not "Elige una categoría"', async ({ page }) => {

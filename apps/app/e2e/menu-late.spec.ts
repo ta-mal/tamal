@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './scoped';
+import { openDish } from './menu-helpers';
 import { navigation, signInDemo, SIZES } from './shell-helpers';
 
 /**
@@ -76,7 +77,7 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await held.sent;
     // Meanwhile: another dish, then a new form again, with text typed in it.
-    await row(page, other).click();
+    await openDish(page, other);
     await page.getByRole('button', { name: /Nuevo platillo/ }).click();
     await page.getByLabel('Nombre', { exact: true }).fill('Borrador');
     held.release();
@@ -90,13 +91,13 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Quesadilla');
     await create(page, a, '40');
     await create(page, b, '45');
-    await row(page, a).click();
+    await openDish(page, a);
     await page.getByLabel('Precio con IVA').fill('41');
     const held = await hold(page, 'PATCH', isItem);
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await held.sent;
-    await row(page, b).click();
-    await row(page, a).click();
+    await openDish(page, b);
+    await openDish(page, a);
     await page.getByLabel('Precio con IVA').fill('77');
     held.release();
     await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se guardó.`);
@@ -110,11 +111,11 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Pozole');
     await create(page, a, '60');
     await create(page, b, '95');
-    await row(page, a).click();
+    await openDish(page, a);
     const held = await hold(page, 'POST', isItems);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await held.sent;
-    await row(page, b).click();
+    await openDish(page, b);
     await page.getByLabel('Precio con IVA').fill('96');
     held.release();
     await expect(row(page, `${a} \\(copia\\)`)).toBeVisible();
@@ -128,12 +129,12 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Elote');
     await create(page, a, '55');
     await create(page, b, '35');
-    await row(page, a).click();
+    await openDish(page, a);
     const held = await hold(page, 'POST', isItems);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await held.sent;
-    await row(page, b).click();
-    await row(page, a).click();
+    await openDish(page, b);
+    await openDish(page, a);
     await page.getByLabel('Precio con IVA').fill('58');
     held.release();
     await expect(row(page, `${a} \\(copia\\)`)).toBeVisible();
@@ -149,13 +150,13 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Birria');
     await create(page, a, '85');
     await create(page, b, '120');
-    await row(page, a).click();
+    await openDish(page, a);
     await page.getByRole('button', { name: 'Archivar' }).click();
     const held = await hold(page, 'DELETE', isItem);
     await page.getByRole('button', { name: 'Sí, archivar' }).click();
     await held.sent;
-    await row(page, b).click();
-    await row(page, a).click();
+    await openDish(page, b);
+    await openDish(page, a);
     await page.getByLabel('Precio con IVA').fill('88');
     held.release();
     // The dish is archived: its reopened form must not stay editable.
@@ -171,12 +172,12 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Tostada');
     await create(page, a, '50');
     await create(page, b, '40');
-    await row(page, a).click();
+    await openDish(page, a);
     await page.getByRole('button', { name: 'Archivar' }).click();
     const held = await hold(page, 'DELETE', isItem);
     await page.getByRole('button', { name: 'Sí, archivar' }).click();
     await held.sent;
-    await row(page, b).click();
+    await openDish(page, b);
     await page.getByLabel('Precio con IVA').fill('41');
     held.release();
     await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se archivó.`);
@@ -240,7 +241,7 @@ test.describe('a copy refused to a manager limited to several locations (TM-772)
         }),
       });
     });
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     const picker = page.getByLabel('Sucursal del platillo');
     await expect(picker).toBeVisible();
@@ -283,7 +284,7 @@ test.describe('a copy refused to a manager limited to several locations (TM-772)
         }),
       });
     });
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     const picker = page.getByLabel('Sucursal del platillo');
     await expect(picker).toBeFocused();
@@ -311,7 +312,7 @@ test.describe('a copy refused to a manager limited to several locations (TM-772)
         }),
       });
     });
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await page.getByLabel('Sucursal del platillo').selectOption({ label: 'Centro' });
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
