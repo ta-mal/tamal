@@ -731,8 +731,9 @@ export function createOrderCommands(
             }
             const proofs: Record<string, string> = {};
             for (const line of sent) {
+              // `proveAuthorization` wipes the key it is given: each line gets its own copy.
               proofs[line.id] = await proveAuthorization(
-                authorizer.keys,
+                { proofKey: authorizer.keys.proofKey.slice() },
                 authorizer.staffId,
                 actor.deviceId,
                 'void',

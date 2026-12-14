@@ -2,7 +2,8 @@ import type { Permission, PosStaff, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
-import type { PinKeys } from '../pin/pinCrypto';
+import { toBase64, utf8 } from '../lib/bytes';
+import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
@@ -149,6 +150,40 @@ describe('merging tables saved on the tablet (#170)', () => {
     await boss.commands.sendOrder(c.id);
     await boss.commands.mergeOrders(c.id, d.id);
     expect((await readOrder(boss.db, c.id))?.lines?.[0]?.void?.authorized_by).toBeNull();
+  });
+
+  it('gives every sent dish a proof made with the manager key, not with a wiped one', async () => {
+    const { db, commands, open } = await tablet();
+    const a = await open(id(401));
+    const more = await commands.addDish(
+      { orderId: a.id, tableId: id(401) },
+      { menuItemId: TACO.id, note: 'sin cebolla' },
+    );
+    const b = await open(id(402));
+    await commands.sendOrder(more.id);
+    const keys = proofKey();
+    const secret = Uint8Array.from(keys.proofKey);
+    await commands.mergeOrders(a.id, b.id, { staffId: MANAGER, keys });
+    const lines = (await readOrder(db, a.id))?.lines?.filter((l) => l.void != null) ?? [];
+    expect(lines.length).toBeGreaterThan(1);
+    const key = await crypto.subtle.importKey(
+      'raw',
+      secret,
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    for (const line of lines) {
+      const message = authorizationMessage(
+        MANAGER,
+        id(900),
+        'void',
+        line.id,
+        Date.parse(line.void?.at ?? ''),
+      );
+      const proof = toBase64(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8(message))));
+      expect(line.void?.authorization_proof).toBe(proof);
+    }
   });
 
   it('refuses a merge into itself or a missing order, and still forgets the key', async () => {
