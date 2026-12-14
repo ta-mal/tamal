@@ -65,6 +65,18 @@ const MIGRATIONS: readonly (readonly string[])[] = [
     // send it back to 0, or the device would repeat a folio.
     `CREATE TABLE folio_counter (id INTEGER PRIMARY KEY CHECK (id = 1), value INTEGER NOT NULL) STRICT`,
   ],
+  // 3. #143: the push.
+  [
+    // The server refused this revision (`rejected`, or a `422` for it alone): a bug to report,
+    // never a sale to drop. It stays on the device and is not sent again until it changes.
+    `ALTER TABLE order_pending ADD COLUMN refused TEXT`,
+    // The one push on its way: which revisions it carries, a fingerprint of their documents and
+    // the `Idempotency-Key`. Written before the push leaves, so every try at the same documents,
+    // after a lost answer or a killed app, goes under the same key (contract 5.3, rule 9).
+    `CREATE TABLE push_batch (
+       slot INTEGER PRIMARY KEY CHECK (slot = 1), key TEXT NOT NULL, digest TEXT NOT NULL,
+       sent TEXT NOT NULL, created_ms INTEGER NOT NULL) STRICT`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
@@ -84,6 +96,7 @@ export const DATA_TABLES = [
   'pos_shift',
   'pos_cash_movement',
   'order_pending',
+  'push_batch',
 ] as const;
 
 /** Every driver's database before first use: settings of the connection, then the schema. */

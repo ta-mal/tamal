@@ -9,30 +9,45 @@ import type { LocalDb } from '../db/types';
 import { unpairedBy } from '../device/sync';
 import type { UnpairedReason } from '../device/tablet';
 import { applyPull, applySnapshot, clearLocal, readHeld } from './apply';
+import { type OutboxCounts, readOutbox } from './outbox';
+import { type PushApi, pushOutbox } from './push';
 
 /**
- * Keeps the local database in step with the server (contract section 5, #142): the snapshot
- * the first time, then the pull, page after page, for as long as the tablet is paired.
+ * Keeps the local database in step with the server (contract section 5, #142, #143): every
+ * cycle first pushes what this device sold and the server has not confirmed (`push.ts`), then
+ * takes the snapshot the first time and pulls, page after page, while the tablet is paired.
  *
- * One cycle at a time. It can be stopped anywhere: each page is saved with its cursor in one
- * transaction (`apply.ts`), so a cycle that was cut, by a dead network or a killed app, costs
- * nothing but asking for the same page again. Like connectivity, this is a store outside React.
+ * One cycle at a time, so a push never runs beside a pull or a snapshot. It can be stopped
+ * anywhere: each page is saved with its cursor in one transaction (`apply.ts`), and a push
+ * whose answer was lost goes again under the same key (`outbox.ts`), so a cycle that was cut,
+ * by a dead network or a killed app, costs nothing but asking again. Like connectivity, this is
+ * a store outside React.
  */
-// TODO: #143 push the outbox before every pull (`setPusher`), never both at once.
 
-/** The two calls the engine makes, so tests can answer them without HTTP. */
-export interface SyncApi {
+/** The calls the engine makes, so tests can answer them without HTTP. */
+export interface SyncApi extends PushApi {
   snapshot(locationId: string): Promise<PosSnapshot>;
   pull(locationId: string, cursor: string, limit: number): Promise<PullResponse>;
 }
 
 /** The app's client, with the tablet's device token, as the engine calls it. */
-export function syncApiOf(api: ApiClient): SyncApi {
+export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
   return {
     snapshot: (locationId) =>
       api.call('getPosSnapshot', { query: { location_id: locationId }, timeoutMs: 30_000 }),
     pull: (locationId, cursor, limit) =>
       api.call('pullPosChanges', { query: { location_id: locationId, cursor, limit } }),
+    push: (locationId, orders, key) =>
+      api.call('pushPosChanges', {
+        body: {
+          device_id: deviceId,
+          location_id: locationId,
+          orders,
+          sent_at: new Date().toISOString(),
+        },
+        idempotencyKey: key,
+        timeoutMs: 30_000,
+      }),
   };
 }
 
@@ -64,7 +79,25 @@ export interface SyncState {
   lastSyncedAt: number | null;
   /** Goes up every time the local data changed: screens read again. */
   changes: number;
+  outbox: OutboxState;
 }
+
+/** What this device sold and the server has not confirmed, and how its push goes. */
+export interface OutboxState extends OutboxCounts {
+  /** Why the last push did not get through. Null: it did, or nothing waited. */
+  problem: SyncProblem | null;
+  /** When the push is tried again (device clock). Null: at the next cycle. */
+  retryAt: number | null;
+}
+
+const NO_OUTBOX: OutboxState = {
+  waiting: 0,
+  refused: 0,
+  elsewhere: 0,
+  oldestQueuedAt: null,
+  problem: null,
+  retryAt: null,
+};
 
 export interface SyncEngine {
   getState: () => SyncState;
@@ -73,8 +106,12 @@ export interface SyncEngine {
   start: (run: SyncRun) => () => void;
   /** Runs a cycle now, or one more after the one running. Resolves when it is done. */
   syncNow: () => Promise<void>;
-  /** The tablet left its location: stop, let a cycle in flight end, and empty the database. */
-  forget: () => Promise<void>;
+  /**
+   * The tablet left its location: stop, let a cycle in flight end, and empty the database but
+   * for the sales the server has not confirmed. Resolves with how many orders stayed (also in
+   * `outbox`), so the screen can say so.
+   */
+  forget: () => Promise<number>;
 }
 
 export interface SyncOptions {
@@ -89,6 +126,15 @@ const POLL_MS = 5000;
 /** Changes per page: small enough for a phone's bridge, large enough to catch up fast. */
 const PAGE_SIZE = 100;
 const MAX_PAUSE_MS = 60_000;
+/** A push the server failed waits 2 s, 4 s, 8 s... up to 2 minutes; a `Retry-After` up to 10. */
+const PUSH_PAUSE_MS = 2000;
+const MAX_PUSH_PAUSE_MS = 120_000;
+const MAX_RETRY_AFTER_MS = 600_000;
+
+function retryAfterMs(error: unknown): number | null {
+  if (!isApiError(error) || error.retryAfterSeconds === null) return null;
+  return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, error.retryAfterSeconds * 1000));
+}
 
 function problemOf(error: unknown): SyncProblem {
   if (!isApiError(error)) return 'failed';
@@ -112,13 +158,17 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     problem: null,
     lastSyncedAt: null,
     changes: 0,
+    outbox: NO_OUTBOX,
   };
   let current: SyncRun | null = null;
+  /** Server failures of the push in a row, and when it may try again. A dead network is neither. */
+  let pushFailures = 0;
+  let pushNotBefore = 0;
   /** Goes up when a run stops: a cycle of an older run writes nothing more. */
   let generation = 0;
   let running: Promise<void> | null = null;
   /** `forget` emptying the database: cycles wait for it. */
-  let clearing: Promise<void> | null = null;
+  let clearing: Promise<unknown> | null = null;
   let again = false;
   let failures = 0;
   let notBefore = 0;
@@ -134,6 +184,52 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   const changed = () => {
     set({ changes: state.changes + 1 });
   };
+
+  function setOutbox(patch: Partial<OutboxState>): void {
+    const next = { ...state.outbox, ...patch };
+    const keys = Object.keys(next) as (keyof OutboxState)[];
+    if (keys.every((key) => next[key] === state.outbox[key])) return;
+    set({ outbox: next });
+  }
+
+  async function countOutbox(db: LocalDb, locationId: string | null): Promise<number> {
+    const counts = await readOutbox(db, locationId);
+    setOutbox(counts);
+    return counts.waiting + counts.refused + counts.elsewhere;
+  }
+
+  /**
+   * Pushes what waits, unless a server failure asked for a pause. A dead network ends the cycle
+   * (the pull would fail too) and costs no try: the push goes again as soon as the network is
+   * back, under the same key. Any other failure waits longer each time, or as long as the
+   * server's `Retry-After`, and lets the pull go on: the menu keeps arriving meanwhile.
+   */
+  async function pushStep(db: LocalDb, run: SyncRun, stillMine: () => boolean): Promise<void> {
+    if (now() < pushNotBefore) return;
+    try {
+      await pushOutbox(db, run.api, run.locationId, now, () => !stillMine());
+      // Stopped between two pushes: what it did not try says nothing about the server.
+      if (!stillMine()) return;
+      pushFailures = 0;
+      pushNotBefore = 0;
+      setOutbox({ problem: null, retryAt: null });
+    } catch (error) {
+      if (unpairedBy(error) !== null) throw error;
+      const problem = problemOf(error);
+      const asked = retryAfterMs(error);
+      if (problem === 'unreachable') {
+        pushNotBefore = asked === null ? 0 : now() + asked;
+        setOutbox({ problem, retryAt: asked === null ? null : pushNotBefore });
+        throw error;
+      }
+      pushFailures += 1;
+      pushNotBefore =
+        now() + (asked ?? Math.min(MAX_PUSH_PAUSE_MS, PUSH_PAUSE_MS * 2 ** (pushFailures - 1)));
+      setOutbox({ problem, retryAt: pushNotBefore });
+    } finally {
+      await countOutbox(db, run.locationId);
+    }
+  }
 
   async function cycle(): Promise<void> {
     const run = current;
@@ -159,9 +255,13 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       set({ hasSnapshot });
       if (offline(connectivity.getState())) {
         // The device says there is no network: do not ask. What is on the device is enough.
+        await countOutbox(db, run.locationId);
         set({ phase: 'idle', problem: 'unreachable' });
         return;
       }
+      // What this device sold goes first: a snapshot or a pull never has to wait on it.
+      await pushStep(db, run, stillMine);
+      if (!stillMine()) return;
       let cursor = hasSnapshot ? held.cursor : null;
       let snapshots = 0;
       const takeSnapshot = async () => {
@@ -182,6 +282,9 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
           // The cursor is too old: take a snapshot and pull from its cursor (contract 5).
           if (snapshots > 0) throw new Error('The server asks for a snapshot right after one.');
           snapshots += 1;
+          // A sale made while this cycle pulled goes before the snapshot too.
+          await pushStep(db, run, stillMine);
+          if (!stillMine()) return;
           cursor = await takeSnapshot();
           continue;
         }
@@ -269,6 +372,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       generation += 1;
       failures = 0;
       notBefore = 0;
+      pushFailures = 0;
+      pushNotBefore = 0;
       set({ active: true });
       let wasOffline = offline(connectivity.getState());
       const stopConnectivity = connectivity.subscribe(() => {
@@ -310,19 +415,25 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       // empty. No deadlock: `before` started before this call, so no cycle of it waits on
       // `work` (a cycle reads `clearing` once, when it starts), and an earlier `forget` waits
       // only on loops older still.
+      // The sales the server has not confirmed stay (`clearLocal`): with no pairing they cannot
+      // be pushed, and dropping them would lose money that changed hands (#143).
       const before = running;
       const prior = clearing;
       const work = (async () => {
         if (prior !== null) await prior.catch(() => undefined);
         if (before !== null) await before;
-        await clearLocal(await options.db());
+        const db = await options.db();
+        await clearLocal(db);
+        return db;
       })();
       clearing = work;
+      let db: LocalDb;
       try {
-        await work;
+        db = await work;
       } finally {
         if (clearing === work) clearing = null;
       }
+      const kept = await countOutbox(db, null);
       // A new pairing may have started meanwhile: its run is not this one to end.
       if (mine === generation) {
         set({
@@ -334,6 +445,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         });
       }
       changed();
+      return kept;
     },
   };
 }

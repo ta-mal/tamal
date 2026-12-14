@@ -1,12 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, pairByLink } from './helpers';
 
 /**
  * The order screen (#165), against the mock API: a free table's order is opened by its first
  * dish, dishes with options ask for them, the ticket's total is the order's, and everything is
  * saved on the tablet. The mock is shared by every browser's tests, so the dishes made here
- * have names no other run uses, and each test pairs a tablet with its own empty database.
+ * have names no other run uses, each test pairs a tablet with its own empty database, and
+ * what a test sells stays on its tablet (`keepSalesOnTablet`) but in the one test that checks
+ * the push, which sells on a table of its own per browser.
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
@@ -63,9 +65,13 @@ const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: tr
 const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
 const total = (page: Page) => page.getByTestId('order-total');
 
-/** The tablet on the floor, then the order screen of a free table. */
-async function startOrder(page: Page, label: string): Promise<Dishes> {
+/**
+ * The tablet on the floor, then the order screen of a free table. `push` lets what it sells
+ * reach the shared mock, where it takes `label` for the rest of the run.
+ */
+async function startOrder(page: Page, label: string, push = false): Promise<Dishes> {
   const dishes = await makeDishes(page);
+  if (!push) await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await table(page, label).click();
@@ -80,6 +86,29 @@ async function dish(page: Page, name: string): Promise<Locator> {
   const button = menu(page).getByRole('button', { name: new RegExp(name) });
   await expect(button).toBeVisible();
   return button;
+}
+
+interface ServerLine {
+  name: string;
+  qty: string;
+  superseded_by?: string | null;
+  void?: unknown;
+}
+
+/** The quantity of `name` in each of the server's open orders that has it (back office read). */
+async function serverQuantities(page: Page, name: string): Promise<number[]> {
+  const list = await page.request.get('/v1/orders?status=open&limit=200', { headers: OWNER });
+  const { items } = (await list.json()) as { items: { id: string }[] };
+  const found: number[] = [];
+  for (const { id } of items) {
+    const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
+    const { lines } = (await answer.json()) as { lines?: ServerLine[] };
+    const live = (lines ?? []).filter(
+      (line) => line.name === name && line.superseded_by == null && line.void == null,
+    );
+    if (live.length > 0) found.push(live.reduce((sum, line) => sum + Number(line.qty), 0));
+  }
+  return found;
 }
 
 test.describe('the order screen (#165)', () => {
@@ -110,6 +139,20 @@ test.describe('the order screen (#165)', () => {
     await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await expect(ticket(page)).toContainText(water);
     await expect(total(page)).toHaveText('$70.00');
+  });
+
+  test('what the tablet sold reaches the server, once (#143)', async ({ page }, info) => {
+    // A table no other test uses, one per browser: this order stays on the server, so a second
+    // run against the same mock (`TAMAL_E2E_BASE_URL`) finds it taken. CI starts a fresh mock.
+    const { water } = await startOrder(page, info.project.name === 'firefox' ? 'T3' : 'T2', true);
+    const button = await dish(page, water);
+    await button.click();
+    await button.click();
+    await expect(total(page)).toHaveText('$70.00');
+    // The sync engine pushes at its next cycle (every 5 s): one order on the server, 2 waters.
+    await expect
+      .poll(() => serverQuantities(page, water), { timeout: 30_000, intervals: [1000] })
+      .toEqual([2]);
   });
 
   test('a dish with options asks for them, with the extra price, and a note', async ({ page }) => {

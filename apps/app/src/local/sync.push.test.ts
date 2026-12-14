@@ -1,0 +1,332 @@
+import { ApiError, type Order, type PushResponse } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import type { ConnectivityState } from '../connectivity/connectivity';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { LocalDb } from '../db/types';
+import { applySnapshot } from './apply';
+import { LOCATION_ID, order, pullOf, snapshotOf } from './fixtures.testing';
+import { createSyncEngine, type SyncApi } from './sync';
+
+const T = Date.parse('2026-12-13T18:00:00Z');
+/** A deadlock fails the test in this time instead of hanging the run. */
+const SOON = 2000;
+
+function within<T>(promise: Promise<T>, ms = SOON): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => {
+        reject(new Error(`stuck for ${String(ms)} ms`));
+      }, ms),
+    ),
+  ]);
+}
+
+function apiError(
+  code: ApiError['code'],
+  status: number,
+  extra: { retryAfterSeconds?: number } = {},
+) {
+  return new ApiError({
+    operation: 'pushPosChanges',
+    code,
+    status,
+    message: code,
+    messageEs: code,
+    ...extra,
+  });
+}
+const UNREACHABLE = () => apiError('network_error', 0);
+
+/**
+ * A server that merges pushed orders by id, as `merge_push` does, and answers a repeated key
+ * with the answer it gave the first time. `failures` are thrown in turn before anything is
+ * stored; `lost` stores the push and then loses the answer on the way back.
+ */
+function fakeServer() {
+  const asked: string[] = [];
+  const stored = new Map<string, Order>();
+  const answers = new Map<string, PushResponse>();
+  const keys: string[] = [];
+  const failures: Error[] = [];
+  const control = { lost: 0, hold: null as Promise<void> | null };
+  const api: SyncApi = {
+    snapshot(locationId) {
+      asked.push(`snapshot ${locationId}`);
+      return Promise.resolve(snapshotOf({ open_orders: [] }));
+    },
+    pull(_locationId, cursor) {
+      asked.push(`pull ${cursor}`);
+      return Promise.resolve(pullOf(cursor));
+    },
+    async push(_locationId, orders, key) {
+      asked.push(`push ${String(orders.length)}`);
+      keys.push(key);
+      if (control.hold !== null) await control.hold;
+      const failure = failures.shift();
+      if (failure !== undefined) throw failure;
+      const answer = answers.get(key) ?? {
+        server_time: '2026-12-13T18:00:00Z',
+        results: orders.map((doc) => {
+          const before = stored.get(doc.id);
+          stored.set(doc.id, doc);
+          const same = before !== undefined && JSON.stringify(before) === JSON.stringify(doc);
+          return { entity: 'order' as const, id: doc.id, outcome: same ? 'unchanged' : 'applied' };
+        }),
+      };
+      answers.set(key, answer);
+      if (control.lost > 0) {
+        control.lost -= 1;
+        throw UNREACHABLE();
+      }
+      return answer;
+    },
+  };
+  return { api, asked, stored, keys, failures, control };
+}
+
+function fakeConnectivity(network: ConnectivityState['network'] = 'online') {
+  const state: ConnectivityState = { network, api: 'unknown' };
+  const listeners = new Set<() => void>();
+  return {
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    set(next: ConnectivityState['network']) {
+      state.network = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+/** What `orderStore.ts` writes for a change of the device. */
+async function sell(db: LocalDb, doc: Order, at = T): Promise<void> {
+  await db.batch([
+    {
+      sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
+      params: [doc.id, doc.status, doc.table_id ?? null, JSON.stringify(doc)],
+    },
+    {
+      sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)
+            ON CONFLICT (order_id) DO UPDATE SET rev = rev + 1, refused = NULL`,
+      params: [doc.id, at],
+    },
+  ]);
+}
+
+async function setup(options: { network?: 'online' | 'offline'; snapshot?: boolean } = {}) {
+  const db = openTestDb();
+  await migrate(db);
+  if (options.snapshot !== false) await applySnapshot(db, snapshotOf({ open_orders: [] }));
+  const server = fakeServer();
+  const connectivity = fakeConnectivity(options.network);
+  let clock = T;
+  const unpaired: string[] = [];
+  const engine = createSyncEngine({
+    db: () => Promise.resolve(db),
+    connectivity,
+    pollMs: 1_000_000,
+    now: () => clock,
+  });
+  const stop = engine.start({
+    api: server.api,
+    locationId: LOCATION_ID,
+    onUnpaired: (reason) => unpaired.push(reason),
+  });
+  const pending = async () => (await db.query(`SELECT order_id FROM order_pending`)).length;
+  const advance = (ms: number) => {
+    clock += ms;
+  };
+  return { db, server, connectivity, engine, stop, unpaired, pending, advance };
+}
+
+describe('the push (contract 5.3, rules 9 and 10)', () => {
+  it('sends what waits before it pulls, and the server’s copy may then replace it', async () => {
+    const { db, server, engine, pending } = await setup();
+    await sell(db, order(1));
+    await engine.syncNow();
+    expect(server.asked).toEqual(['push 1', 'pull 10']);
+    expect(await pending()).toBe(0);
+    expect(engine.getState().outbox).toMatchObject({ waiting: 0, problem: null });
+  });
+
+  it('sends what waits before it takes a snapshot', async () => {
+    const { db, server, engine } = await setup({ snapshot: false });
+    await sell(db, order(1));
+    await engine.syncNow();
+    expect(server.asked).toEqual(['push 1', `snapshot ${LOCATION_ID}`, 'pull 10']);
+  });
+
+  it('20 orders sold with no network reach the server exactly once', async () => {
+    const { db, server, connectivity, engine, pending } = await setup({ network: 'offline' });
+    for (let n = 1; n <= 20; n += 1) await sell(db, order(n), T + n);
+    await engine.syncNow();
+    expect(server.asked).toEqual([]);
+    expect(engine.getState().outbox.waiting).toBe(20);
+    connectivity.set('online');
+    await engine.syncNow();
+    expect(server.stored.size).toBe(20);
+    expect(await pending()).toBe(0);
+    server.asked.length = 0;
+    await engine.syncNow();
+    expect(server.asked).toEqual(['pull 10']);
+  });
+
+  it('an answer lost on the way goes again under the same key and changes nothing', async () => {
+    const { db, server, engine, pending } = await setup();
+    await sell(db, order(1));
+    server.control.lost = 1;
+    await engine.syncNow();
+    expect(await pending()).toBe(1);
+    await engine.syncNow();
+    expect(server.keys).toHaveLength(2);
+    expect(server.keys[1]).toBe(server.keys[0]);
+    expect(server.stored.size).toBe(1);
+    expect(await pending()).toBe(0);
+  });
+
+  it('a network outage costs no try: it goes again as soon as the network is back', async () => {
+    const { db, server, engine } = await setup();
+    await sell(db, order(1));
+    for (let n = 0; n < 5; n += 1) server.failures.push(UNREACHABLE());
+    for (let n = 0; n < 5; n += 1) await engine.syncNow();
+    expect(engine.getState().outbox).toMatchObject({ problem: 'unreachable', retryAt: null });
+    expect(new Set(server.keys).size).toBe(1);
+    await engine.syncNow();
+    expect(server.stored.size).toBe(1);
+  });
+
+  it('a server failure waits longer each time; a Retry-After is obeyed', async () => {
+    const { db, server, engine, advance } = await setup();
+    await sell(db, order(1));
+    server.failures.push(apiError('internal', 500));
+    await engine.syncNow();
+    const first = engine.getState().outbox.retryAt ?? 0;
+    expect(first).toBeGreaterThan(T);
+    // Before its time the push is not tried; the pull still runs.
+    server.asked.length = 0;
+    await engine.syncNow();
+    expect(server.asked).toEqual(['pull 10']);
+    advance(first - T);
+    server.failures.push(apiError('rate_limited', 429, { retryAfterSeconds: 300 }));
+    await engine.syncNow();
+    expect(engine.getState().outbox.retryAt).toBe(first + 300_000);
+    advance(300_000);
+    await engine.syncNow();
+    expect(server.stored.size).toBe(1);
+    expect(engine.getState().outbox).toMatchObject({ problem: null, retryAt: null });
+  });
+
+  it('an order changed while its push is on the way stays waiting and goes next', async () => {
+    const { db, server, engine, pending } = await setup();
+    await sell(db, order(1));
+    let release: () => void = () => undefined;
+    server.control.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const cycle = engine.syncNow();
+    await within(
+      (async () => {
+        while (server.keys.length === 0) await new Promise((r) => setTimeout(r, 1));
+      })(),
+    );
+    await sell(db, { ...order(1), note: 'sin cebolla' });
+    server.control.hold = null;
+    release();
+    await within(cycle);
+    expect(await pending()).toBe(1);
+    await within(engine.syncNow());
+    expect(await pending()).toBe(0);
+    expect(server.stored.get(order(1).id)?.note).toBe('sin cebolla');
+  });
+
+  it('a 422 (the envelope’s) marks no order: it waits and goes again later', async () => {
+    const { db, server, engine, advance } = await setup();
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    server.failures.push(apiError('validation_error', 422));
+    await engine.syncNow();
+    expect(server.asked.filter((each) => each.startsWith('push'))).toEqual(['push 2']);
+    expect(engine.getState().outbox).toMatchObject({ waiting: 2, refused: 0, problem: 'failed' });
+    advance((engine.getState().outbox.retryAt ?? T) - T);
+    await engine.syncNow();
+    expect(server.stored.size).toBe(2);
+  });
+
+  it('a push too large is halved until it passes', async () => {
+    const { db, server, engine } = await setup();
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    server.failures.push(apiError('payload_too_large', 413));
+    await engine.syncNow();
+    expect(server.asked.filter((each) => each.startsWith('push'))).toEqual([
+      'push 2',
+      'push 1',
+      'push 1',
+    ]);
+    expect(server.stored.size).toBe(2);
+  });
+
+  it('orders refused for this device or location stay waiting, and the push backs off', async () => {
+    const { db, server, engine } = await setup();
+    await sell(db, order(1));
+    const wrong = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) =>
+      wrong(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.map((each) => ({
+          ...each,
+          outcome: 'rejected' as const,
+          code: 'wrong_location' as const,
+        })),
+      }));
+    await engine.syncNow();
+    expect(engine.getState().outbox).toMatchObject({ waiting: 1, refused: 0, problem: 'failed' });
+    expect(engine.getState().outbox.retryAt).toBeGreaterThan(T);
+  });
+
+  it('a key the server says was used for other documents is dropped for a new one', async () => {
+    const { db, server, engine } = await setup();
+    await sell(db, order(1));
+    server.failures.push(apiError('idempotency_conflict', 409));
+    await engine.syncNow();
+    await engine.syncNow();
+    expect(server.keys[1]).not.toBe(server.keys[0]);
+    expect(server.stored.size).toBe(1);
+  });
+
+  it('a revoked tablet keeps what it did not push, and says how many', async () => {
+    const { db, server, engine, unpaired, pending } = await setup();
+    await sell(db, order(1));
+    server.failures.push(apiError('device_revoked', 401));
+    await engine.syncNow();
+    expect(unpaired).toEqual(['revoked']);
+    expect(await within(engine.forget())).toBe(1);
+    expect(await pending()).toBe(1);
+    expect(engine.getState().outbox).toMatchObject({ elsewhere: 1 });
+  });
+
+  it('forgetting while a push is on the way neither hangs nor drops it', async () => {
+    const { db, server, engine, pending } = await setup();
+    await sell(db, order(1));
+    let release: () => void = () => undefined;
+    server.control.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.control.lost = 1;
+    const cycle = engine.syncNow();
+    await within(
+      (async () => {
+        while (server.keys.length === 0) await new Promise((r) => setTimeout(r, 1));
+      })(),
+    );
+    const forgotten = engine.forget();
+    release();
+    expect(await within(forgotten)).toBe(1);
+    await within(cycle);
+    expect(await pending()).toBe(1);
+  });
+});
