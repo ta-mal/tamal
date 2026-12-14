@@ -51,6 +51,7 @@ export function ModifierGroupForm({ api, group, onDone, onCancel }: Props) {
   const [current, setCurrent] = useState(group);
   const name = useRef<HTMLInputElement>(null);
   const focusKey = useRef<string | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     name.current?.focus();
@@ -209,6 +210,7 @@ export function ModifierGroupForm({ api, group, onDone, onCancel }: Props) {
                 maxLength={MAX_NAME}
                 autoComplete="off"
                 aria-invalid={badRows.has(row.key)}
+                aria-describedby={badRows.has(row.key) ? `${id}-options-note` : undefined}
                 ref={(el) => {
                   if (el !== null && focusKey.current === row.key) {
                     focusKey.current = null;
@@ -228,6 +230,7 @@ export function ModifierGroupForm({ api, group, onDone, onCancel }: Props) {
                   placeholder="0.00"
                   value={row.price}
                   aria-invalid={badRows.has(row.key)}
+                  aria-describedby={badRows.has(row.key) ? `${id}-options-note` : undefined}
                   onChange={(e) => {
                     setRow(row.key, { price: e.target.value });
                   }}
@@ -261,6 +264,11 @@ export function ModifierGroupForm({ api, group, onDone, onCancel }: Props) {
                   className="btn btn-ghost btn-icon"
                   aria-label={S.modifiers.removeOption(n + 1)}
                   onClick={() => {
+                    // The row's button is about to go: focus moves to the row that takes its
+                    // place (the one before it when it was the last), else to "Agregar opción".
+                    const next = form.options[n + 1] ?? form.options[n - 1];
+                    if (next === undefined) addButton.current?.focus();
+                    else focusKey.current = next.key;
                     set({ options: form.options.filter((o) => o.key !== row.key) });
                   }}
                 >
@@ -271,6 +279,7 @@ export function ModifierGroupForm({ api, group, onDone, onCancel }: Props) {
           ))}
         </ul>
         <span
+          id={`${id}-options-note`}
           className={errors.rows !== undefined || errors.options === true ? 'field-error' : 'hint'}
         >
           {errors.options === true
@@ -281,6 +290,7 @@ export function ModifierGroupForm({ api, group, onDone, onCancel }: Props) {
         </span>
         <button
           type="button"
+          ref={addButton}
           className="btn btn-outline btn-pos"
           onClick={() => {
             const added = blankOption(newKey());
