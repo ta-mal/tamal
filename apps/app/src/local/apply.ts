@@ -226,6 +226,7 @@ function pruneOrders(serverTime: string): SqlStatement {
  * names it (#697). Open and recent closed shifts stay: they may be the drawer of a payment still
  * to come. Runs after `pruneOrders`, on the same page.
  */
+// TODO: #748 keep shifts and movements that still wait for the server's confirmation.
 function pruneShifts(serverTime: string): SqlStatement[] {
   const old = `status = 'closed'
     AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?

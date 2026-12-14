@@ -111,8 +111,8 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        WHERE json_extract(sent.value, '$.id') = order_pending.order_id)`,
   ],
   // 6. #734: the same marks for a cash shift this device opened or closed and has not pushed
-  // (`shift_pending`), against the cash push on its way (`cash_batch`). Cash movements are
-  // append-only: a pull never passes over a newer copy of one.
+  // (`shift_pending`), against the cash push on its way (`cash_batch`). Cash movements get no
+  // mark (see `refetch.ts`).
   [
     `ALTER TABLE shift_pending ADD COLUMN skipped TEXT CHECK (skipped IN ('pull', 'snapshot'))`,
     `ALTER TABLE shift_pending ADD COLUMN skipped_in_flight INTEGER NOT NULL DEFAULT 0`,

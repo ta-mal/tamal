@@ -9,8 +9,9 @@ import type { SqlStatement } from '../db/types';
  * before the first such page (`local_state` `refetch_from`, set once). When the server confirms
  * the push and wrote nothing newer, the cursor goes back there, or a new snapshot is asked for
  * (`snapshot_due`), so the copy comes the usual way, as it is then (contract 5.5). The device
- * never merges copies itself. Cash movements are append-only: they need none of this.
+ * never merges copies itself. Cash movements get no mark: this device only ever adds one.
  */
+// TODO: #748 a waiting cash movement whose server copy got `flags` is skipped the same way.
 export interface Waiting {
   /** Where this device's unconfirmed documents of one kind wait. */
   readonly table: 'order_pending' | 'shift_pending';
