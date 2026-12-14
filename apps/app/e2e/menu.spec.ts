@@ -254,6 +254,25 @@ test.describe('the menu editor', () => {
     await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0.16');
   });
 
+  test('a dish opened right after a save shows what was saved, before the list reloads (#753)', async ({
+    page,
+  }) => {
+    await openMenu(page);
+    const name = unique('Atole');
+    await create(page, name, '20');
+    await row(page, name).click();
+    await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Sin IVA (0 %)' });
+    // The list takes its time to come back: what the row shows meanwhile must be the saved dish.
+    await page.route('**/v1/menu/items?*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.continue();
+    });
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
+    await row(page, name).click();
+    await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0');
+  });
+
   for (const size of ['phone', 'desktop'] as const) {
     test(`works and passes axe on a ${size}`, async ({ page }) => {
       await page.setViewportSize(SIZES[size]);

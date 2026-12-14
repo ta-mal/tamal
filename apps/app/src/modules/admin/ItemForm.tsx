@@ -41,7 +41,8 @@ interface Props {
   /** The active stations of the restaurant's one location. */
   stations: readonly Station[];
   /** Saved, duplicated or archived: the list reloads and says so. `open` is the dish to edit next. */
-  onDone: (notice: string, open?: MenuItem) => void;
+  /** `saved`: the dish as the server now has it, so the list shows it before it reloads. */
+  onDone: (notice: string, open?: MenuItem, saved?: MenuItem) => void;
   onCancel: () => void;
   /** The dish's sold-out mark changed: the list reloads, the form stays open. */
   onChanged: (notice: string) => void;
@@ -161,7 +162,7 @@ export function ItemForm({
         return;
       }
       const saved = await api.call('updateMenuItem', { path: { id: current.id }, body });
-      onDone(S.menu.saved(saved.name));
+      onDone(S.menu.saved(saved.name), undefined, saved);
     } catch (error) {
       setProblem(words(error, S.menu.saveError));
       if (current !== null && isApiError(error) && error.code === 'version_conflict') {
