@@ -111,18 +111,101 @@ describe('one push cycle', () => {
     const db = await withOrders(101);
     const { api, sizes } = server((orders) =>
       orders.length === 100
-        ? orders.map((o) => ({
+        ? orders.map((o, index) => ({
             entity: 'order',
             id: o.id,
-            outcome: 'rejected',
-            code: 'wrong_device',
+            ...(index < 50
+              ? { outcome: 'rejected', code: 'wrong_device' }
+              : { outcome: 'applied' }),
           }))
         : orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
     );
     const cycle = await pushOutbox(db, api, LOCATION_ID, () => NOW);
     expect(sizes).toEqual([100, 1]);
-    expect(await waiting(db)).toBe(100);
-    expect(cycle.misplaced).toBe(100);
+    expect(await waiting(db)).toBe(50);
+    expect(cycle.misplaced).toBe(50);
+  });
+
+  it('a push that misplaced every order it carried ends the cycle: the next would be refused too', async () => {
+    const db = await withOrders(101);
+    const { api, sizes } = server((orders) =>
+      orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'rejected', code: 'wrong_device' })),
+    );
+    await expect(pushOutbox(db, api, LOCATION_ID, () => NOW)).rejects.toMatchObject({
+      misplaced: 100,
+    });
+    expect(sizes).toEqual([100]);
+  });
+
+  it('orders all refused for their location (per document) do not hold back newer ones', async () => {
+    const db = await withOrders(101);
+    const { api, sizes } = server((orders) =>
+      orders.length === 100
+        ? orders.map((o) => ({
+            entity: 'order',
+            id: o.id,
+            outcome: 'rejected',
+            code: 'wrong_location',
+          }))
+        : orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+    );
+    const cycle = await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(sizes).toEqual([100, 1]);
+    expect(cycle.misplacedIds).toHaveLength(100);
+  });
+
+  it('says which orders it could not settle, and leaves paused ones out of the push', async () => {
+    const db = await withOrders(101);
+    const { api, sizes } = server((orders) =>
+      orders.length === 100
+        ? []
+        : orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+    );
+    const first = await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(first.stuck).toHaveLength(100);
+    const second = await pushOutbox(
+      db,
+      api,
+      LOCATION_ID,
+      () => NOW,
+      () => false,
+      {
+        paused: new Set(first.stuck),
+      },
+    );
+    expect(sizes).toEqual([100, 1]);
+    expect(second.stuck).toEqual([]);
+  });
+
+  it('counts the orders refused for the device even when a 413 ends the cycle', async () => {
+    const db = await withOrders(101);
+    const tally = { misplaced: 0 };
+    const api: PushApi = {
+      pushCash: () => Promise.reject(new Error('no cash here')),
+      push(_locationId, orders): Promise<PushResponse> {
+        if (orders.length === 1) return Promise.reject(error('payload_too_large', 413));
+        return Promise.resolve({
+          server_time: '2026-12-13T18:00:00Z',
+          results: orders.map((o, index) => ({
+            entity: 'order',
+            id: o.id,
+            outcome: index < 50 ? 'rejected' : 'unanswered',
+            ...(index < 50 ? { code: 'wrong_device' } : {}),
+          })) as PushResult[],
+        });
+      },
+    };
+    await expect(
+      pushOutbox(
+        db,
+        api,
+        LOCATION_ID,
+        () => NOW,
+        () => false,
+        { tally },
+      ),
+    ).rejects.toMatchObject({ status: 413 });
+    expect(tally.misplaced).toBe(50);
   });
 
   it('unanswered orders do not hold back newer ones either', async () => {

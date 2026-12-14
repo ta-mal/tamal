@@ -162,7 +162,8 @@ const emptyAll = (): SqlStatement[] =>
  * - one whose drawer the device cannot tell (`drawer_of`): taken after its shift's close (by
  *   `>=`: `julianday` keeps milliseconds only), or into a shift the device does not hold. Its
  *   drawer may be an open shift, or one that opens later within the reach, so it stays while
- *   any shift is open, or until the server's clock is past that reach.
+ *   a shift is open (of the named shift's register when the device holds that shift, else any),
+ *   or until the server's clock is past that reach.
  * A superset of the server's rule. It runs on the page that ends the pull (`has_more` false),
  * when every shift up to the cursor is in (a shift changed after its orders comes on a later
  * page), in that page's transaction and after its shifts. `json_each` and `julianday` are
@@ -170,7 +171,6 @@ const emptyAll = (): SqlStatement[] =>
  */
 // An order in `order_pending` (this device's changes the server has not confirmed, pushed or
 // not: `outbox.ts` removes the row only on the server's answer) is never pruned.
-// TODO: #697 prune closed shifts and their cash movements that nothing kept needs.
 /** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
 const DRAWER_REACH_DAYS = 14;
 
@@ -187,11 +187,39 @@ function pruneOrders(serverTime: string): SqlStatement {
                  OR ((named.id IS NULL
                       OR julianday(json_extract(payment.value, '$.created_at'))
                          >= julianday(json_extract(named.doc, '$.close.at')))
-                     AND (EXISTS (SELECT 1 FROM pos_shift WHERE status = 'open')
+                     AND (EXISTS (SELECT 1 FROM pos_shift AS live
+                                  WHERE live.status = 'open'
+                                    AND (named.id IS NULL
+                                         OR json_extract(live.doc, '$.device_id')
+                                            = json_extract(named.doc, '$.device_id')))
                           OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
                              <= ?)))`,
-    params: [serverTime, DRAWER_REACH_DAYS + 1],
+    // +2: a cutoff or time-zone change may put the next drawer hours past 15 days (#697).
+    params: [serverTime, DRAWER_REACH_DAYS + 2],
   };
+}
+
+/**
+ * A closed shift goes, with its cash movements, once it closed more than the reach (with the
+ * orders' margin) before the server's clock and no order the device keeps has a payment that
+ * names it (#697). Open and recent closed shifts stay: they may be the drawer of a payment still
+ * to come. Runs after `pruneOrders`, on the same page.
+ */
+function pruneShifts(serverTime: string): SqlStatement[] {
+  const old = `status = 'closed'
+    AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?
+    AND NOT EXISTS (
+      SELECT 1 FROM pos_order, json_each(pos_order.doc, '$.payments') AS payment
+      WHERE json_extract(payment.value, '$.shift_id') = pos_shift.id)`;
+  const params = [serverTime, DRAWER_REACH_DAYS + 2];
+  return [
+    {
+      sql: `DELETE FROM pos_cash_movement
+            WHERE shift_id IN (SELECT id FROM pos_shift WHERE ${old})`,
+      params,
+    },
+    { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
+  ];
 }
 
 /**
@@ -249,7 +277,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...deletions('staff', c.staff?.deleted_ids),
     ...(c.location ? [state('location', json(c.location))] : []),
     ...(c.settings ? [state('settings', json(c.settings))] : []),
-    ...(page.has_more ? [] : [pruneOrders(page.server_time)]),
+    ...(page.has_more ? [] : [pruneOrders(page.server_time), ...pruneShifts(page.server_time)]),
     state('cursor', page.cursor),
   ]);
 }

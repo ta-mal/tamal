@@ -412,12 +412,14 @@ function useChanges(): string {
 }
 
 export function useLocalCatalog(): { catalog: Catalog | null } {
-  const { changes } = useSyncState();
+  const { changes, hasSnapshot } = useSyncState();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then(readCatalog)
+      // The device holds another location's data (an emptying that failed): nothing to sell
+      // until its own snapshot lands (#697).
+      .then((db) => (hasSnapshot === false ? { sections: [], groups: {} } : readCatalog(db)))
       .then(
         (next) => {
           if (!stopped) setCatalog(next);
@@ -429,7 +431,7 @@ export function useLocalCatalog(): { catalog: Catalog | null } {
     return () => {
       stopped = true;
     };
-  }, [changes]);
+  }, [changes, hasSnapshot]);
   return { catalog };
 }
 

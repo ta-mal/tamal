@@ -173,6 +173,26 @@ describe('the sync engine (contract section 5)', () => {
     expect(await readHeld(db)).toEqual({ locationId: OTHER_LOCATION_ID, cursor: '5' });
   });
 
+  it('a device holding another location, and no snapshot yet: says it holds none of its own (#697)', async () => {
+    const db = openTestDb();
+    await migrate(db);
+    const first = await setup({ db });
+    await first.engine.syncNow();
+    first.stop();
+    const engine = createSyncEngine({
+      db: () => Promise.resolve(db),
+      connectivity: fakeConnectivity(),
+      pollMs: 1_000_000,
+    });
+    engine.start({
+      api: { ...fakeServer().api, snapshot: () => Promise.reject(new TypeError('offline')) },
+      locationId: OTHER_LOCATION_ID,
+      onUnpaired: () => undefined,
+    });
+    await engine.syncNow();
+    expect(engine.getState().hasSnapshot).toBe(false);
+  });
+
   it('a revoked device token: says the tablet was un-paired and stops asking', async () => {
     const { server, engine, unpaired } = await setup();
     await engine.syncNow();
