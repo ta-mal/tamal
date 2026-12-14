@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.43.2).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.44.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2269,10 +2269,6 @@ export interface PairRequest {
    * @pattern \S
    */
   app_version: string;
-  /**
-   * One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.
-   * @pattern ^tamal_pair_[A-Za-z0-9_-]{43}$
-   */
   code: string;
   /** Generated once by the device and kept forever. The same code from the same `device_id` with the same `retry_secret` pairs again until the code expires, so a lost answer does not spend the code. A `device_id` already paired (to another location or restaurant, or still paired here) gets `409 device_id_taken`: the device makes a new id and tries again with the same code. */
   device_id: string;
@@ -2302,20 +2298,22 @@ export interface PairResponse {
 }
 
 /**
- * A pairing QR: good for 5 minutes and for one device.
+ * How a new device gets its code (v0.44.0, #319, proposed).
+ */
+export type PairingWay = 'qr' | 'typed';
+/**
+ * A pairing QR or typed code: good for 5 minutes and for one device.
  */
 export interface PairingCode {
-  /**
-   * One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.
-   * @pattern ^tamal_pair_[A-Za-z0-9_-]{43}$
-   */
   code: string;
   expires_at: string;
-  /** Names this QR (not the token: it pairs no one). The device paired with it has it as `Device.pairing_code_id`. */
+  /** Names this code (not the code itself: it pairs no one). The device paired with it has it as `Device.pairing_code_id`. */
   id: string;
   location_id: string;
-  /** The exact text to draw as the QR: `https://tamal.app/p#` + `code`. The server makes it, so a client never builds it. */
-  qr_text: string;
+  /** `way` qr: the exact text to draw as the QR, `https://tamal.app/p#` + `code`; the server makes it, so a client never builds it. `way` typed: null, nothing to draw; show `code` to be typed. */
+  qr_text?: string | null;
+  /** What was asked for. */
+  way?: PairingWay;
 }
 
 export interface PairingCodeCreate {
@@ -2327,6 +2325,8 @@ export interface PairingCodeCreate {
    */
   device_name: string;
   location_id: string;
+  /** `qr` (default): a token drawn as a QR. `typed` (v0.44.0, #319, proposed): a short code to type, for a register with no camera. Both pair one device in 5 minutes. */
+  way?: PairingWay;
 }
 
 /**
@@ -2339,10 +2339,6 @@ export interface PairingCodeInfo {
 }
 
 export interface PairingCodeLookup {
-  /**
-   * One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.
-   * @pattern ^tamal_pair_[A-Za-z0-9_-]{43}$
-   */
   code: string;
 }
 

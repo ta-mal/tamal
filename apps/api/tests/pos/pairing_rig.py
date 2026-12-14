@@ -15,7 +15,7 @@ from route_rig import SECRETS, Clock, client
 from v1_rig import VERIFIER, token
 
 from mermia_api.main import app
-from mermia_api.v1.pos_device import new_pairing_token
+from mermia_api.v1.pos_device import code_hash, new_pairing_token
 from mermia_api.v1.session import token_verifier
 
 Conn = psycopg.Connection[Any]
@@ -66,7 +66,7 @@ class Pairing:
 
     def made(self, code: str) -> None:
         """A code the route made: removed after the test."""
-        self.codes.append(sha256(code))
+        self.codes.append(code_hash(code, SECRETS))
 
     def pair(self, code: str, device: UUID | None = None, **extra: Any) -> Any:
         device = device or uuid4()

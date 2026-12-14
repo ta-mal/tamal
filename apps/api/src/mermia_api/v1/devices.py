@@ -49,9 +49,12 @@ from .pos_device import (
     Conn,
     PosDevice,
     PosSecrets,
+    code_hash,
     new_device_token,
     new_pairing_token,
+    new_typed_code,
     paired,
+    pos_secrets,
     secret_version_missing,
     token_hash,
 )
@@ -62,6 +65,14 @@ from .writes import audit
 log = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def _lazy_pos_secrets() -> Callable[[], ServerSecrets]:
+    """The server secret only when asked for: a QR needs none (a typed code does, #319)."""
+    return pos_secrets
+
+
+LazyPosSecrets = Annotated[Callable[[], ServerSecrets], Depends(_lazy_pos_secrets)]
 
 TAG = "Staff and devices"
 RETRY_AFTER = 2
@@ -200,18 +211,24 @@ _PAIR_ERRORS: dict[int | str, dict[str, Any]] = {
     **perm(P.devices_manage),
 )
 def create_pairing_code(
-    body: i.PairingCodeCreate, s: UserSession, response: Response
+    body: i.PairingCodeCreate, s: UserSession, response: Response, lazy: LazyPosSecrets
 ) -> i.PairingCode:
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
-    minutes and for one device, which gets the name chosen here. Nobody types it. It ends the
-    caller's earlier unused code for the same location and device name (#624)."""
+    minutes and for one device, which gets the name chosen here. With `way` `typed` (#319) it
+    is a short code to type on a register with no camera, kept as a keyed hash, and `qr_text`
+    is null. It ends the caller's earlier unused code for the same location and device name
+    (#624)."""
     s.require(P.devices_manage)
+    typed = body.way is i.PairingWay.typed
+    # Only a typed code needs the server secret: a QR token is a plain hash, and a caller who
+    # may not make codes is refused before any secret is read.
+    secrets = lazy() if typed else None
     for _ in range(CREATE_TRIES):
-        code = new_pairing_token()
+        code = new_typed_code() if typed else new_pairing_token()
         try:
             row = s.conn.execute(
                 "select code_id, code_expires_at from app.create_pairing_code(%s, %s, %s)",
-                (body.location_id, token_hash(code), body.device_name),
+                (body.location_id, code_hash(code, secrets), body.device_name),
             ).fetchone()
         except psycopg.errors.InsufficientPrivilege:
             raise forbidden() from None
@@ -234,8 +251,9 @@ def create_pairing_code(
     _never_cached(response)
     return i.PairingCode(
         id=row[0],
+        way=body.way,
         code=code,
-        qr_text=i.PAIRING_QR_PREFIX + code,
+        qr_text=None if typed else i.PAIRING_QR_PREFIX + code,
         location_id=body.location_id,
         expires_at=row[1],
     )
@@ -286,7 +304,8 @@ def look_up_pairing_code(
     address = _address(request, secrets)
     with _transaction(connect) as cur:
         row = cur.execute(
-            "select * from app.pairing_code_lookup(%s, %s)", (token_hash(body.code), address)
+            "select * from app.pairing_code_lookup(%s, %s)",
+            (code_hash(body.code, secrets), address),
         ).fetchone()
     assert row is not None
     if row["outcome"] != "ok":
@@ -304,7 +323,8 @@ def look_up_pairing_code(
     tags=[TAG],
     status_code=201,
     summary="Trade a pairing code for a device token",
-    description="No login: the code, scanned from the manager's QR, is the credential. It "
+    description="No login: the code, scanned from the manager's QR or typed on a register with "
+    "no camera, is the credential. It "
     "pairs one device, which gets the name chosen with the code, and expires in 5 minutes. "
     "Safe to repeat: the same code from the same `device_id` with the same `retry_secret` "
     "pairs it again until the code expires, with a new token and the same verifier key, so a "
@@ -327,7 +347,7 @@ def pair_device(
             """select * from app.pair_device(%s, %s, %s, %s::app.device_platform, %s, %s,
                                              %s::smallint, %s, %s)""",
             (
-                token_hash(body.code),
+                code_hash(body.code, secrets),
                 address,
                 body.device_id,
                 body.platform.value,

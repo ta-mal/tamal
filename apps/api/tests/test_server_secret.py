@@ -146,6 +146,20 @@ def test_the_pairing_address_is_the_documented_keyed_hash() -> None:
     assert ServerSecrets({1: V1}).pairing_address("203.0.113.7") != expected
 
 
+def test_a_typed_pairing_code_is_kept_as_a_keyed_hash_of_secret_v1() -> None:
+    """#319: 40 bits under a plain SHA-256 fall to one GPU inside the code's 5 minutes, so the
+    database keeps HMAC-SHA-256(HMAC-SHA-256(secret v1, label), code), hex. v1 for good: a
+    rotation must not make a live code unfindable."""
+    key = hmac.new(V1, b"tamal/pairing-typed-code/v1", hashlib.sha256).digest()
+    expected = hmac.new(key, b"K7QM-4XD2", hashlib.sha256).hexdigest()
+    assert ServerSecrets({1: V1}).typed_code_hash("K7QM-4XD2") == expected
+    assert ServerSecrets({1: V1, 2: V2}).typed_code_hash("K7QM-4XD2") == expected
+    assert expected != hashlib.sha256(b"K7QM-4XD2").hexdigest()
+    assert ServerSecrets({1: V1}).typed_code_hash("K7QM-4XD3") != expected
+    with pytest.raises(UnknownSecretVersion):
+        ServerSecrets({2: V2}).typed_code_hash("K7QM-4XD2")
+
+
 def test_the_pin_lookup_is_the_documented_hmac() -> None:
     location = uuid4()
     key = hmac.new(V1, b"tamal/pin-lookup/v1" + location.bytes, hashlib.sha256).digest()

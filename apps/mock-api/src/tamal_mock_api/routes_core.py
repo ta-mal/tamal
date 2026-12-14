@@ -244,7 +244,8 @@ def create_pairing_code(
     body: i.PairingCodeCreate, auth: UserAuth, request: Request
 ) -> i.PairingCode:
     """A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5
-    minutes and for one device, which gets the name chosen here. Nobody types it. Mock: the
+    minutes and for one device, which gets the name chosen here. With `way` `typed` (#319) it
+    is a short code to type on a register with no camera instead, and `qr_text` is null. Mock: the
     token `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,
     until it changes them (#305). It ends the earlier unused code for the same location and
     device name (#624)."""
@@ -298,7 +299,8 @@ def look_up_pairing_code(body: i.PairingCodeLookup, request: Request) -> i.Pairi
     tags=["Staff and devices"],
     status_code=201,
     summary="Trade a pairing code for a device token",
-    description="No login: the code, scanned from the manager's QR, is the credential. It "
+    description="No login: the code, scanned from the manager's QR or typed on a register with "
+    "no camera, is the credential. It "
     "pairs one device, which gets the name chosen with the code, and expires in 5 minutes. "
     "Safe to repeat: the same code from the same `device_id` with the same `retry_secret` "
     "gets the same answer until the code expires, so a lost answer does not spend the code. "

@@ -12,10 +12,12 @@ from tamal_contracts.common import ErrorCode
 from tamal_contracts.identity import (
     PAIRING_CODE_PREFIX,
     PAIRING_QR_PREFIX,
+    PAIRING_TYPED_ALPHABET,
     DeviceUpdate,
     PairingCode,
     PairingCodeCreate,
     PairingCodeLookup,
+    PairingWay,
     PairRequest,
 )
 from tamal_contracts.pos import ShiftReport, ShiftResolution
@@ -74,7 +76,7 @@ def test_the_qr_carries_the_token_and_nothing_else() -> None:
     made = PairingCode(
         id=LOC, code=TOKEN, qr_text=PAIRING_QR_PREFIX + TOKEN, location_id=LOC, expires_at=T0
     )
-    assert made.qr_text.removeprefix(PAIRING_QR_PREFIX) == made.code
+    assert (made.qr_text or "").removeprefix(PAIRING_QR_PREFIX) == made.code
     for qr in (
         TOKEN,  # the bare token
         "https://evil.example/p#" + TOKEN,  # another server
@@ -307,6 +309,73 @@ def test_an_app_version_is_not_blank_and_at_most_64_characters() -> None:
     for bad in ("", " ", "\t", chr(0xA0), "1" * 65):  # a no-break space is blank too
         with pytest.raises(ValidationError):
             _pair(TOKEN, app_version=bad)
+
+
+TYPED = "K7QM-4XD2"
+NOT_TYPED = [
+    "K7QM4XD2",  # no dash: the app writes it in, the server takes one shape
+    "k7qm-4xd2",  # lower case
+    "K7QM-4XD",  # one short
+    "K7QM-4XD22",  # one too many
+    "K7QM-4XD0",  # 0, O, 1 and I are not in the alphabet: they are read wrong
+    "K7QM-4XDO",
+    "K7QM-4XD1",
+    "K7QI-4XD2",
+    " K7QM-4XD2",
+    "K7QM-4XD2\n",
+    "K7Q-M4XD2",
+]
+
+
+def test_a_typed_code_has_one_shape_and_pairs_like_a_token() -> None:
+    """TM-319 (v0.44.0, proposed): a register with no camera pairs with 8 letters and digits."""
+    assert PAIRING_TYPED_ALPHABET == "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    assert PairingCodeLookup(code=TYPED).code == TYPED
+    assert _pair(TYPED).code == TYPED
+    for bad in NOT_TYPED:
+        with pytest.raises(ValidationError):
+            PairingCodeLookup(code=bad)
+        with pytest.raises(ValidationError):
+            _pair(bad)
+
+
+def test_the_manager_chooses_a_typed_code_and_it_has_no_qr() -> None:
+    assert PairingCodeCreate(location_id=LOC, device_name="Caja 2").way is PairingWay.qr
+    typed_create = PairingCodeCreate.model_validate(
+        {"location_id": str(LOC), "device_name": "Caja 2", "way": "typed"}
+    )
+    assert typed_create.way is PairingWay.typed
+    with pytest.raises(ValidationError):
+        PairingCodeCreate.model_validate(
+            {"location_id": str(LOC), "device_name": "Caja 2", "way": "sms"}
+        )
+    typed = PairingCode.model_validate(
+        {
+            "id": str(LOC),
+            "code": TYPED,
+            "way": "typed",
+            "qr_text": None,
+            "location_id": str(LOC),
+            "expires_at": T0,
+        }
+    )
+    assert typed.qr_text is None
+    # a typed code drawn as a QR, or a QR code with no QR text, or a way that does not fit
+    for bad in (
+        {"code": TYPED, "way": "typed", "qr_text": PAIRING_QR_PREFIX + TYPED},
+        {"code": TOKEN, "way": "typed", "qr_text": None},
+        {"code": TYPED, "way": "qr", "qr_text": None},
+        {"code": TOKEN, "way": "qr", "qr_text": None},
+        {"code": TYPED, "way": "qr", "qr_text": PAIRING_QR_PREFIX + TYPED},
+    ):
+        with pytest.raises(ValidationError):
+            PairingCode.model_validate(
+                {"id": str(LOC), "location_id": str(LOC), "expires_at": T0, **bad}
+            )
+
+
+def test_the_contract_is_v0_44() -> None:
+    assert tuple(int(part) for part in API_VERSION.split(".")) >= (0, 44, 0)
 
 
 def test_a_device_name_on_the_qr_is_not_blank() -> None:

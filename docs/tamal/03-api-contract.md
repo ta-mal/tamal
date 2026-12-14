@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.43.2** (`API_VERSION` 0.43.2; v0.43.2, 2026-12-14, #841, proposed: text only, no model
+Date: 2026-12-02. Status: **proposed, v0.44.0** (`API_VERSION` 0.44.0; v0.44.0, 2026-12-14, #319, proposed: a register with no
+camera pairs with a typed code, `PairingCodeCreate.way` `qr` (default) or `typed`, `PairingCode.way`, `qr_text` null
+for a typed code, `code` of lookup and pair take the token or `K7QM-4XD2` (section 5.8); additive; v0.43.2, 2026-12-14, #841, proposed: text only, no model
 change: a close whose `opening_float` is a float the shift never had is stored and flagged `totals_mismatch`, and
 `same_close` ignores a missing float (section 5.1 rule 6). Deploy order: a v0.43 tablet pushing to a v0.42 API has its
 shift refused (models refuse unknown fields), so deploy the API and its migration before the app build; v0.43.1, 2026-12-14, #831, proposed: no
@@ -1914,6 +1916,19 @@ o un administrador debe guardar los ajustes del restaurante (IVA, motivos y prop
 caller who may not create a QR still gets `403` or `404`. Pairing with a code already made is not
 refused: the manager acts on the QR, the tablet has no login.
 
+**A register with no camera** (v0.44.0, #319, proposed). `POST /v1/devices/pairing-codes` with
+`"way": "typed"` makes a typed code instead of a token: 8 symbols of
+`ABCDEFGHJKLMNPQRSTUVWXYZ23456789` in two groups of four (`K7QM-4XD2`; 40 bits, no 0, O, 1 or I),
+`qr_text` null. The phone shows it; the register's person types it. Everything else is as for the
+token: 5 minutes, one device, named on the phone, the retry secret, `lookup` and `pair` take it in
+`code`, a new code ends the unused one before it, and the errors are the same. The server takes
+only the written shape (`422` otherwise, not counted); the app adds the capitals and the dash,
+and refuses text that cannot be a code with no request. A typed code is far easier to guess than
+a token, so the limit on wrong codes below is what protects it: 5 unknown codes in 10 minutes from
+one address, then `429`, also for a right code. The real server stores a typed code only as a
+keyed hash (HMAC with the server secret; a plain hash of 40 bits can be reversed in minutes), and
+never logs or audits it.
+
 1. **Look (optional).** `POST /v1/devices/pairing-codes/lookup` with the code answers the
    restaurant (`tenant`), the `location` and when the code expires, and spends nothing. The
    app may show "Taquería El Güero, Centro" and ask to confirm, or show the place and pair at
@@ -2267,8 +2282,8 @@ a row of any kind but `low_stock` asks for `costing.read` besides `alerts.read`.
   payment (rule 1): the server keeps no time for when a reversal arrived, so the report reads
   every reversal as known at the count. A tablet's own sum lists no move.
   No cash or tips move, and the day still counts each sale once.
-- **Pairing needs a camera** (since v0.5). A register with no camera (a PC) pairs only with a
-  USB webcam until #319 decides another way.
+- **A register with no camera** (v0.44.0, #319, proposed) pairs with a typed code
+  (section 5.8); until ERMO answers, that is the proposed default.
 - **`Idempotency-Key` on three ERP operations: a question for their owner.**
   `import_purchase_cfdi`, `import_purchase_photo` and `upload_file` each create something and
   take no key, so a retry after a lost answer makes a second draft purchase, spends a second
