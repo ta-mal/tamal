@@ -1404,7 +1404,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed):
   1. A close whose `opening_float` is none of the floats the server knows for the shift (the opening's, an opening in `received`, the clearance's) is stored as sent and raises `totals_mismatch`, once, when first seen. The server never refuses it.
   2. `same_close` ignores a missing `opening_float`: a close echoed without it is the same close, not a `sync_conflict`. A different float is another close.
-  3. Spanish text (proposed): a corte of a shift held for `sync_conflict` prints the line `EN REVISIÓN: CORTE NO DEFINITIVO`.
+  3. Spanish text (proposed): a corte of a shift held for `sync_conflict`, or flagged `totals_mismatch` (a close that does not add up, or names a float the shift never had), prints the line `EN REVISIÓN: CORTE NO DEFINITIVO`.
   4. Deploy order (note): the API and its migration go out before the app build; a v0.43 tablet pushing to a v0.42 API has its shift refused.
 - What it means: a tablet that closes with a float the shift never had still saves its close, and a manager sees it in held sales; a held shift's printed corte says it is not final. Contract v0.43.1, no migration.
 - Links: issue #841, `packages/pos-core/src/tamal_pos_core/merge.py`, `shift_values.py`, `packages/tickets/src/shiftReport.ts`, contract section 5.1 rule 6.

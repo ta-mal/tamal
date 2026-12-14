@@ -969,9 +969,11 @@ The details:
      kept, so a float of an older clearance can raise it too: a person looks and clears it.
      A close echoed without `opening_float` (a client from before v0.43, or one that drops keys
      it does not know) is the same close as the stored one, not a conflict; a different float is
-     another close. Two closes at one instant: the one that sorts first as text, the float
-     included, stands, whichever arrives first. A corte of a shift held for `sync_conflict`
-     prints "EN REVISIÓN" (the tablet's ticket).
+     another close; a close stored with no float keeps none when a later echo carries one (and
+     that float is not checked). Two closes at one instant: the one that sorts first as text,
+     the float included, stands, whichever arrives first. A corte of a shift held for
+     `sync_conflict`, or flagged `totals_mismatch`, prints "EN REVISIÓN: CORTE NO DEFINITIVO"
+     (the tablet's ticket).
 7. **Cash movements** are append-only: the first version of an id is the one, with the flags
    it got when it arrived. A mistake is a new `correction` that points at it.
 8. **Things that are not here yet.** A payment or a cash movement may point at a shift the

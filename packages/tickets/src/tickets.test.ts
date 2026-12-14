@@ -426,6 +426,16 @@ describe('shiftReportTicket', () => {
       context: SAMPLE_CONTEXT,
     });
     expect(text(held)).toContain(paper.shift.inReview);
+    // a close that names a float the shift never had waits for a person too
+    const mismatch = shiftReportTicket({
+      report: {
+        ...SAMPLE_SHIFT_REPORT,
+        shift: { ...SAMPLE_SHIFT_REPORT.shift, flags: ['totals_mismatch'] },
+      },
+      printedAt: '2026-12-01T17:20:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    expect(text(mismatch)).toContain(paper.shift.inReview);
     expect(paper.shift.inReview).toBe('EN REVISIÓN: CORTE NO DEFINITIVO');
     expect(text(SAMPLE_TICKETS.shiftReport())).not.toContain(paper.shift.inReview);
   });
