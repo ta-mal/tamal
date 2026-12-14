@@ -174,6 +174,11 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   ];
   if (shift.status === 'open')
     blocks.push(center(paper.shift.partial, { invert: true, bold: true }));
+  // A shift held for `sync_conflict`, or whose close does not add up (`totals_mismatch`, which a
+  // close summed from a float the shift never had raises), waits for a person: its numbers can
+  // change (#841).
+  if (shift.flags?.some((flag) => flag === 'sync_conflict' || flag === 'totals_mismatch'))
+    blocks.push(center(paper.shift.inReview, { invert: true, bold: true }));
   blocks.push(
     rule(),
     row(paper.shift.cashier, report.cashier_name),

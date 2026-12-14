@@ -43,11 +43,22 @@ select is(app.pos_shift_document('f7180000-0000-7000-8000-000000000000', 'f71800
             -> 'close' -> 'opening_float',
           '140000'::jsonb, 'the document gives it back in the close');
 
-select is(pg_temp.attempt($$update public.pos_shift set closed_at = '2026-12-03T23:00:00-06:00', close_opening_float = 150000
-                            where id = 'f7180000-0000-7000-8000-00000000c001'$$),
-          'ERR 42501', 'a later close brings no other float: the earliest close stands with its own');select lives_ok($$update public.pos_shift set closed_at = '2026-12-03T21:00:00-06:00', close_opening_float = 150000
+select throws_ok($$update public.pos_shift set closed_at = '2026-12-03T23:00:00-06:00', close_opening_float = 150000
+                   where id = 'f7180000-0000-7000-8000-00000000c001'$$,
+                 '42501', 'pos_shift.close_opening_float is kept: only an earlier one replaces it, and it is never cleared',
+                 'a later close brings no other float: the earliest close stands with its own (the message names the float)');
+select lives_ok($$update public.pos_shift set closed_at = '2026-12-03T21:00:00-06:00', close_opening_float = 150000
                   where id = 'f7180000-0000-7000-8000-00000000c001'$$,
                 'it changes with an earlier close that replaces the kept one');
+select lives_ok($$update public.pos_shift set close_opening_float = 160000
+                  where id = 'f7180000-0000-7000-8000-00000000c001'$$,
+                'and with a close at the same instant (every close column changes at an equal instant)');
+select lives_ok($$select app.pos_push_write_shift('f7180000-0000-7000-8000-0000000000d1',
+                  jsonb_set(pg_temp.closed('f7180000-0000-7000-8000-00000000c001', 120000), '{close,at}',
+                            '"2026-12-03T20:00:00-06:00"'))$$,
+                'an earlier close with another float is pushed through the write');
+select is((select close_opening_float from public.pos_shift where id = 'f7180000-0000-7000-8000-00000000c001'),
+          120000::bigint, 'and it replaces the kept one with its float');
 
 select lives_ok($$select app.pos_push_write_shift('f7180000-0000-7000-8000-0000000000d1',
                   pg_temp.closed('f7180000-0000-7000-8000-00000000c002', null))$$,
@@ -67,14 +78,16 @@ select throws_ok($$insert into public.pos_shift (id, tenant_id, location_id, dev
                      opening_float, client_updated_at, change_seq, close_opening_float)
                    values (gen_random_uuid(), 'f7180000-0000-7000-8000-000000000000', 'f7180000-0000-7000-8000-0000000000a1',
                      gen_random_uuid(), '2026-12-03', now(), gen_random_uuid(), 0, now(), 1, 0)$$,
-                 '23514', null, 'an open shift has no close float');
+                 '23514', 'new row for relation "pos_shift" violates check constraint "pos_shift_close_opening_float"',
+                 'an open shift has no close float (the check is named)');
 select throws_ok($$insert into public.pos_shift (id, tenant_id, location_id, device_id, business_date, opened_at, opened_by,
                      opening_float, client_updated_at, change_seq, status, closed_at, closed_by, counted_cash,
                      device_expected_cash, close_opening_float)
                    values (gen_random_uuid(), 'f7180000-0000-7000-8000-000000000000', 'f7180000-0000-7000-8000-0000000000a1',
                      gen_random_uuid(), '2026-12-03', now(), gen_random_uuid(), 0, now(), 1, 'closed', now(),
                      gen_random_uuid(), 0, 0, -1)$$,
-                 '23514', null, 'nor a closed one a negative one');
+                 '23514', 'new row for relation "pos_shift" violates check constraint "pos_shift_close_opening_float"',
+                 'nor a closed one a negative one');
 
 select * from finish();
 rollback;
