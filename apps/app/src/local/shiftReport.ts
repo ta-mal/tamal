@@ -52,7 +52,7 @@ export interface LocalReportInput {
   closedWeekdays?: readonly number[];
 }
 
-const METHOD_ORDER: PaymentMethod[] = ['cash', 'card', 'transfer', 'other'];
+const METHOD_ORDER: PaymentMethod[] = ['cash', 'card', 'transfer', 'voucher', 'other'];
 /** What the server prints for a person it does not know. */
 const UNKNOWN_CASHIER = '?';
 const ZERO = 0 as Centavos;
@@ -88,7 +88,12 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
       },
     ];
   });
-  const expected = expectedCashOf(shift, taken, movements, known, weekdays);
+  // A pull drops the orders of a closed shift (`apply.ts` `pruneOrders`): with none of its
+  // payments left to sum, the cash it was counted against is the best number the device has.
+  const expected =
+    shift.close != null && taken.length === 0
+      ? shift.close.expected_cash
+      : expectedCashOf(shift, taken, movements, known, weekdays);
   const count = standingCount(shift);
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);

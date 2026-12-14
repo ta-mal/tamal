@@ -10,6 +10,7 @@ orders, the cash movements, the names) and `expected`, the `ShiftReport` the ser
 To add a case: add it to `CASES`, run this file, commit the JSON.
 """
 
+import datetime as dt
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +21,7 @@ from pos_documents import (
     CASHIER,
     LOC,
     MANAGER,
+    T0,
     WAITER,
     at,
     cash,
@@ -41,7 +43,7 @@ from tamal_pos_core.shift_report import shift_report
 
 TARGET = Path(__file__).resolve().parents[2] / "api-contracts" / "vectors" / "shift_report.json"
 DEVICE0, DEVICE1 = UUID(int=20), UUID(int=21)
-S1, S2 = uid(8, 1), uid(8, 2)
+S1, S2, S3 = uid(8, 1), uid(8, 2), uid(8, 3)
 
 # (name, why, the shift under test, every shift of the location, orders, movements, weekdays)
 Case = tuple[str, str, UUID, list[p.Shift], list[p.Order], list[p.CashMovement], list[int]]
@@ -257,8 +259,158 @@ def _long_list() -> list[Case]:
     ]  # fmt: skip
 
 
+def _edges() -> list[Case]:
+    """The rules a plain day never reaches: open days, equal clocks, devices, dates."""
+    day = T0.date()
+    first = shift(1, close=shift_close(200, counted=150000))
+    cash_late = _ended(
+        order(
+            [line(1, 4000)],
+            payments=[payment(1, 4000, method="cash", t=300, tip=100, shift_id=S1)],
+            id=uid(9, 1),
+        ),
+        p.OrderStatus.closed,
+        301,
+    )
+    far = shift(2, opened_at=at(400), business_date=day + dt.timedelta(days=4))
+    twin2 = shift(2, opened_at=at(250), business_date=day)
+    twin3 = shift(3, opened_at=at(250), business_date=day)
+    docs_twin = [
+        _ended(
+            order(
+                [line(1, 2500)],
+                payments=[payment(1, 2500, method="cash", t=260, shift_id=S1)],
+                id=uid(9, 2),
+            ),
+            p.OrderStatus.closed,
+            261,
+        )
+    ]
+    # unpaid orders ended on different devices and dates, with three shifts open
+    sa = shift(1)
+    sb = shift(2, device_id=DEVICE1, opened_at=at(5))
+    sc = shift(3, device_id=DEVICE1, opened_at=at(6), business_date=day + dt.timedelta(days=1))
+
+    def unpaid(n: int, device: int, date: dt.date) -> p.Order:
+        base = order([line(1, 1000 * n)], id=uid(9, n), business_date=date)
+        return edit(
+            base,
+            20,
+            status=p.OrderStatus.cancelled,
+            cancelled_at=at(20),
+            events=[event(1, "cancelled", t=20, device=device)],
+        )
+
+    unpaid_docs = [
+        unpaid(1, 1, day),
+        unpaid(2, 0, day),
+        unpaid(3, 1, day + dt.timedelta(days=3)),
+    ]
+    # a payment stamped after the order ended (a clock behind), with and without a reopen
+    ahead = _ended(
+        order([line(1, 3000)], payments=[payment(1, 3000, t=60, shift_id=S1)], id=uid(9, 4)),
+        p.OrderStatus.closed,
+        50,
+    )
+    reopened = edit(
+        _ended(
+            order([line(1, 3500)], payments=[payment(1, 3500, t=60, shift_id=S1)], id=uid(9, 5)),
+            p.OrderStatus.closed,
+            50,
+        ),
+        55,
+        events=[event(1, "closed", t=50), event(2, "reopened", t=55)],
+        reopen_count=1,
+    )
+    open_s1 = shift(1, close=shift_close(500, counted=150000))
+    open_s2 = shift(2, device_id=DEVICE1, opened_at=at(0))
+    # voucher, and a late payment reversed after the next shift's own close
+    nxt = shift(2, opened_at=at(250), close=shift_close(400, counted=150000))
+    voucher = _ended(
+        order(
+            [line(1, 1200)],
+            payments=[payment(1, 1200, method="voucher", t=100, tip=50, shift_id=S1)],
+            id=uid(9, 6),
+        ),
+        p.OrderStatus.closed,
+        101,
+    )
+    refunded = _ended(
+        order(
+            [line(1, 800)],
+            payments=[
+                payment(1, 800, method="cash", t=260, shift_id=S1).model_copy(
+                    update={"reversal": reversal(450)}
+                )
+            ],
+            id=uid(9, 7),
+        ),
+        p.OrderStatus.closed,
+        261,
+    )
+    return [
+        (
+            "drawer_reach_without_closed_days",
+            "A late payment four days on is out of the next shift's reach with no closed day.",
+            S2, [first, far], [cash_late], [], [],
+        ),
+        (
+            "drawer_reach_counts_open_days_only",
+            "The same documents with Wednesday and Thursday closed: reach, so the cash is in.",
+            S2, [first, far], [cash_late], [], [3, 4],
+        ),
+        (
+            "drawer_equal_clocks_lowest_id_holds",
+            "Two shifts opened at the same instant: the lowest id holds the late cash.",
+            S2, [first, twin2, twin3], docs_twin, [], [],
+        ),
+        (
+            "drawer_equal_clocks_other_one_empty",
+            "The same documents, the other twin: nothing of the late cash.",
+            S3, [first, twin2, twin3], docs_twin, [], [],
+        ),
+        (
+            "unpaid_orders_device_and_date_a",
+            "Unpaid orders go to the shift of the device that ended them, within a day.",
+            S1, [sa, sb, sc], unpaid_docs, [], [],
+        ),
+        (
+            "unpaid_orders_device_and_date_b",
+            "The same documents, the second shift (the other device).",
+            S2, [sa, sb, sc], unpaid_docs, [], [],
+        ),
+        (
+            "unpaid_orders_device_and_date_c",
+            "The same documents, the third shift (the next day).",
+            S3, [sa, sb, sc], unpaid_docs, [], [],
+        ),
+        (
+            "payment_stamped_after_the_end_first",
+            "A payment stamped after the order ended closes it, unless a reopen came between.",
+            S1, [open_s1, open_s2], [ahead, reopened], [], [],
+        ),
+        (
+            "payment_stamped_after_the_end_second",
+            "The same documents, the other shift: the reopened order falls to the open one.",
+            S2, [open_s1, open_s2], [ahead, reopened], [], [],
+        ),
+        (
+            "voucher_and_late_cash_refunded_after_next_close",
+            "Voucher is a method; a late payment reversed after the next shift's close stays "
+            "in that drawer's money.",
+            S2, [first, nxt], [voucher, refunded], [], [],
+        ),
+        (
+            "voucher_and_late_cash_refunded_first",
+            "The same documents, the first shift: the voucher and no late cash.",
+            S1, [first, nxt], [voucher, refunded], [], [],
+        ),
+    ]  # fmt: skip
+
+
 CASES: list[Callable[[], list[Case]]] = [
     _day_case, _reversals, _drawers, _split_and_no_payment, _standing_values, _long_list,
+    _edges,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

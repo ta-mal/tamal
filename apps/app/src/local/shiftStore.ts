@@ -98,7 +98,9 @@ export async function heldOrders(db: LocalDb): Promise<Order[]> {
 
 /** Every shift the device holds: its open ones and those its payments name. */
 export async function heldShifts(db: LocalDb): Promise<Shift[]> {
-  const rows = await db.query(`SELECT doc FROM pos_shift`);
+  // A 'stale' row is a shift the server no longer has open, kept for its waiting movements: its
+  // copy still reads as open, so it is not one the rules may place a sale or a payment in.
+  const rows = await db.query(`SELECT doc FROM pos_shift WHERE status != 'stale'`);
   return rows.map((row) => JSON.parse(String(row.doc)) as Shift);
 }
 
@@ -110,7 +112,8 @@ async function expectedOf(db: LocalDb, shift: Shift, movements: CashMovement[]):
   const known = shiftsById([...(await heldShifts(db)), shift]);
   const location = await readState<Location>(db, 'location');
   const weekdays = location?.closed_weekdays ?? [];
-  const taken = ordersTaken(shift, await heldOrders(db), known, weekdays);
+  const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
+  const taken = ordersTaken(shift, ours, known, weekdays);
   return expectedCashOf(shift, taken, movements, known, weekdays);
 }
 

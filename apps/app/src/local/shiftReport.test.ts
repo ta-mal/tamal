@@ -87,6 +87,30 @@ describe('the corte worked out on the tablet', () => {
     expect(report.counted_cash).toBeNull();
   });
 
+  it('keeps the cash it was counted against once a pull dropped the closed shift orders', () => {
+    const closed = {
+      ...shift,
+      status: 'closed',
+      close: {
+        at: T0,
+        by: BETO,
+        counted_cash: centavos(152000),
+        expected_cash: centavos(152000),
+        difference: centavos(0),
+      },
+    } as Shift;
+    const later = localShiftReport({
+      shift: closed,
+      shifts: [closed],
+      orders: [],
+      movements: [],
+      names: {},
+      locationName: 'Centro',
+    });
+    expect(later.expected_cash).toBe(152000);
+    expect(later.difference).toBe(0);
+  });
+
   it('prints with the ticket, the correction in the list', () => {
     const text = shiftReportLines(
       report,
