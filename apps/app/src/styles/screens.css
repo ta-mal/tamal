@@ -838,6 +838,50 @@
 .admin-pin input {
   letter-spacing: 0.3em;
 }
+/* TM-694: which people to list, and the places a person works at (big targets, tablet first). */
+.staff-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.staff-view legend {
+  float: left;
+  padding: 0;
+  margin-right: 4px;
+  font-weight: 600;
+}
+.staff-view .btn[aria-pressed='true'] {
+  background: var(--ink, #1c1b19);
+  color: var(--paper, #fff);
+}
+.admin-places {
+  flex: 1 1 100%;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.admin-places legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.admin-places label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.admin-places input {
+  width: 22px;
+  height: 22px;
+}
 
 /* ---- small screens ------------------------------------------------------------------------ */
 

@@ -117,6 +117,7 @@ STAFF = [
         is_active=True,
         has_pin=True,
         version=1,
+        editable=True,
     )
     for person in t.STAFF
 ]

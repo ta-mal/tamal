@@ -22,18 +22,28 @@ export function rolesYouMayGive(mine: Role): readonly Role[] {
   return [];
 }
 
-/** Whether someone may change, set the PIN of or deactivate a person who has `theirs` today. */
-export function mayManage(mine: Role, theirs: Role): boolean {
-  return rolesYouMayGive(mine).includes(theirs);
-}
-
 const collator = new Intl.Collator('es-MX', { numeric: true, sensitivity: 'base' });
 
-/** The active people who work at one location, by name ("Mesero 2" before "Mesero 10"). */
-export function peopleAt(staff: readonly Staff[], place: string): Staff[] {
+/**
+ * The active (or deactivated) people who work at one location, by name ("Mesero 2" before
+ * "Mesero 10"). Whether the manager may change one is the server's `Staff.editable`.
+ */
+export function peopleAt(
+  staff: readonly Staff[],
+  place: string,
+  which: 'active' | 'inactive' = 'active',
+): Staff[] {
   return staff
-    .filter((p) => p.is_active && p.location_ids.includes(place))
+    .filter((p) => p.is_active === (which === 'active') && p.location_ids.includes(place))
     .sort((a, b) => collator.compare(a.display_name, b.display_name));
+}
+
+/**
+ * Saving these locations for this person would remove their PIN: the API clears it when a
+ * location is added to someone who has one (removing a location keeps it).
+ */
+export function clearsPin(person: Staff, picked: readonly string[]): boolean {
+  return person.has_pin && picked.some((id) => !person.location_ids.includes(id));
 }
 
 /** The contract's PIN: 4 to 6 digits (ASCII only). */

@@ -69,13 +69,14 @@ test.describe('the team (#159)', () => {
           id: '00000000-0000-4000-8000-0000000000a1',
           display_name: 'Rosa',
           role: 'admin',
+          editable: false,
         });
         await route.fulfill({ response: answer, json: body });
       },
     );
     await openTeam(page);
     await expect(row(page, 'Rosa')).toContainText('Admin');
-    await expect(row(page, 'Rosa')).toContainText('Tu rol no puede cambiar a esta persona.');
+    await expect(row(page, 'Rosa')).toContainText('No puedes cambiar a esta persona');
     await expect(row(page, 'Rosa').getByRole('button')).toHaveCount(0);
   });
 
@@ -443,6 +444,220 @@ test.describe('the team (#159)', () => {
     await expect(
       row(page, 'Marisol').getByRole('button', { name: 'Editar a Marisol' }),
     ).toBeVisible();
+  });
+
+  test('hides the buttons of a person the server says is not editable, whatever their role (TM-694)', async ({
+    page,
+  }) => {
+    await page.route(
+      (url) => url.pathname === '/v1/staff',
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { items: Record<string, unknown>[] };
+        body.items.push({
+          ...(body.items[0] ?? {}),
+          id: '00000000-0000-4000-8000-0000000000b2',
+          display_name: 'Nora',
+          role: 'cashier',
+          editable: false, // also works at a place this manager does not have
+        });
+        await route.fulfill({ response: answer, json: body });
+      },
+    );
+    await openTeam(page);
+    await expect(row(page, 'Nora')).toContainText('Caja');
+    await expect(row(page, 'Nora').getByRole('button')).toHaveCount(0);
+    await expect(row(page, 'Nora')).toContainText('No puedes cambiar a esta persona');
+    await expect(row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' })).toBeVisible();
+  });
+
+  const ROSA = '00000000-0000-4000-8000-0000000000c3';
+  const ZETA = '00000000-0000-4000-8000-0000000000c4';
+
+  /** Two inactive people (Rosa the manager may bring back, Zeta not) on top of the demo team. */
+  let placeIds: unknown = [];
+  async function withInactive(page: Page): Promise<void> {
+    await page.route(
+      (url) => url.pathname === '/v1/staff',
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { items: Record<string, unknown>[] };
+        const base = body.items.find((p) => p.display_name === 'Beto') ?? {};
+        placeIds = base.location_ids;
+        body.items.push(
+          { ...base, id: ROSA, display_name: 'Rosa', is_active: false, editable: true, version: 4 },
+          { ...base, id: ZETA, display_name: 'Zeta', is_active: false, editable: false },
+        );
+        await route.fulfill({ response: answer, json: body });
+      },
+    );
+  }
+
+  test('lists the people given up in their own view and brings one back with no PIN (TM-694)', async ({
+    page,
+  }) => {
+    await withInactive(page);
+    await openTeam(page);
+    await expect(row(page, 'Rosa')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Dados de baja' }).click();
+    await expect(team(page).getByRole('listitem')).toHaveCount(2);
+    await expect(row(page, 'Rosa')).toContainText('Dado de baja');
+    await expect(row(page, 'Rosa').getByRole('button')).toHaveCount(1);
+    await expect(row(page, 'Zeta').getByRole('button')).toHaveCount(0);
+
+    let sent: Record<string, unknown> = {};
+    await page.route(`**/v1/staff/${ROSA}`, async (route) => {
+      sent = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        json: {
+          id: ROSA,
+          display_name: 'Rosa',
+          role: 'cashier',
+          location_ids: placeIds,
+          is_active: true,
+          has_pin: false,
+          version: 5,
+          editable: true,
+        },
+      });
+    });
+    await row(page, 'Rosa').getByRole('button', { name: 'Reactivar a Rosa' }).click();
+    expect(sent).toEqual({ is_active: true, version: 4 });
+    await expect(
+      page.getByText('Se reactivó a Rosa. Su PIN anterior no se conserva: ponle uno nuevo.'),
+    ).toBeVisible();
+    // Back among the active people, with the form for a new PIN open (no PIN is shown or kept).
+    await page.getByRole('button', { name: 'Activos' }).waitFor();
+    await expect(page.getByRole('form', { name: 'PIN de Rosa' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reactivar a Rosa' })).toHaveCount(0);
+  });
+
+  test('says there is nobody given up when that is so', async ({ page }) => {
+    await openTeam(page);
+    await page.getByRole('button', { name: 'Dados de baja' }).click();
+    await expect(page.getByText('Nadie está dado de baja en esta sucursal.')).toBeVisible();
+  });
+
+  /** The manager has two places, so the edit form offers them. */
+  async function twoPlaces(page: Page): Promise<string> {
+    let first = '';
+    await page.route(
+      (url) => url.pathname === '/v1/me',
+      async (route) => {
+        const answer = await route.fetch();
+        const me = (await answer.json()) as Record<string, unknown>;
+        const staff = await page.request.get(new URL('/v1/staff', route.request().url()).href, {
+          headers: route.request().headers(),
+        });
+        const items = ((await staff.json()) as { items: { location_ids: string[] }[] }).items;
+        first = items[0]?.location_ids[0] ?? '';
+        me.all_locations = false;
+        me.locations = [
+          { id: first, name: 'Centro' },
+          { id: '00000000-0000-4000-8000-0000000000d5', name: 'Polanco' },
+        ];
+        await route.fulfill({ response: answer, json: me });
+      },
+    );
+    return first;
+  }
+
+  test('adding a place to a person with a PIN asks first and then asks for a new PIN (TM-694)', async ({
+    page,
+  }) => {
+    await twoPlaces(page);
+    await openTeam(page);
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    await expect(form.getByRole('checkbox', { name: 'Centro' })).toBeChecked();
+    await form.getByRole('checkbox', { name: 'Polanco' }).check();
+    const writes: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') writes.push(r.url());
+    });
+    await form.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('¿Agregar otra sucursal a Beto?')).toBeVisible();
+    await expect(
+      page.getByText(
+        'Al agregar una sucursal se borra su PIN actual. Al guardar, te pediremos uno nuevo.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+    expect(writes).toEqual([]);
+
+    // Cancel: back to the form with what was picked, and still nothing sent.
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(
+      page.getByRole('form', { name: 'Editar a Beto' }).getByRole('checkbox', { name: 'Polanco' }),
+    ).toBeChecked();
+    expect(writes).toEqual([]);
+
+    await page.route(/\/v1\/staff\/[^/]+$/, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      const body = route.request().postDataJSON() as { location_ids: string[] };
+      await route.fulfill({
+        json: {
+          id: '1',
+          display_name: 'Beto',
+          role: 'cashier',
+          location_ids: body.location_ids,
+          is_active: true,
+          has_pin: false,
+          version: 9,
+          editable: true,
+        },
+      });
+    });
+    const sent = page.waitForRequest(isStaffWrite('PATCH', /\/v1\/staff\/[^/]+$/));
+    await page
+      .getByRole('form', { name: 'Editar a Beto' })
+      .getByRole('button', { name: 'Guardar' })
+      .click();
+    await page.getByRole('button', { name: 'Sí, guardar y borrar el PIN' }).click();
+    const body = (await sent).postDataJSON() as { location_ids: string[] };
+    expect(body.location_ids).toHaveLength(2);
+    await expect(
+      page.getByText('Se guardaron los cambios de Beto. Su PIN se borró: ponle uno nuevo.'),
+    ).toBeVisible();
+    await expect(page.getByRole('form', { name: 'PIN de Beto' })).toBeVisible();
+  });
+
+  test('adding a place to a person with no PIN, or only renaming, asks nothing', async ({
+    page,
+  }) => {
+    await twoPlaces(page);
+    await page.route(
+      (url) => url.pathname === '/v1/staff',
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { items: Record<string, unknown>[] };
+        for (const p of body.items) if (p.display_name === 'Beto') p.has_pin = false;
+        await route.fulfill({ response: answer, json: body });
+      },
+    );
+    await openTeam(page);
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    await form.getByRole('checkbox', { name: 'Polanco' }).check();
+    const sent = page.waitForRequest(isStaffWrite('PATCH', /\/v1\/staff\/[^/]+$/));
+    await form.getByRole('button', { name: 'Guardar' }).click();
+    expect(((await sent).postDataJSON() as { location_ids: string[] }).location_ids).toHaveLength(
+      2,
+    );
+    await expect(page.getByText('¿Agregar otra sucursal a Beto?')).toHaveCount(0);
+  });
+
+  test('a person must keep at least one place', async ({ page }) => {
+    await twoPlaces(page);
+    await openTeam(page);
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    await form.getByRole('checkbox', { name: 'Centro' }).uncheck();
+    await form.getByRole('button', { name: 'Guardar' }).click();
+    await expect(form.getByText('Elige al menos una sucursal.')).toBeVisible();
   });
 
   test('has no accessibility problems', async ({ page }) => {
