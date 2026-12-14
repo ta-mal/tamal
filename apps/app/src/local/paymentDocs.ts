@@ -45,18 +45,59 @@ export function cardReference(text: string | null | undefined): string | null {
 
 const TRANSFER_REFERENCE_MAX = 30;
 
+function luhnValid(digits: string): boolean {
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let digit = Number(digits[i]);
+    if (double) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+function clabeValid(digits: string): boolean {
+  const weights = [3, 7, 1];
+  let sum = 0;
+  for (let i = 0; i < 17; i++) sum += (Number(digits[i]) * (weights[i % 3] ?? 0)) % 10;
+  return (10 - (sum % 10)) % 10 === Number(digits[17]);
+}
+
 /**
- * What a transfer keeps: its tracking key (clave de rastreo): letters, digits, spaces and
- * hyphens, at most 30. A string of only digits, 16 or more, is refused: it could be a card number
- * or a CLABE (account number), which the tablet and the server must not hold.
+ * True when the text holds a card number (13 to 19 digits that pass the Luhn check) or a CLABE
+ * (18 digits with a right check digit), in any run of digits once spaces and hyphens are taken
+ * out, so "A 4242 4242 4242 4242" is found. A tracking key with many digits still passes unless
+ * a window of it happens to be a valid number.
+ */
+function holdsAccountNumber(text: string): boolean {
+  for (const run of text.replace(/[ -]/g, '').match(/\d{13,}/g) ?? []) {
+    for (let start = 0; start < run.length; start++) {
+      for (let size = 13; size <= 19 && start + size <= run.length; size++) {
+        const part = run.slice(start, start + size);
+        if (luhnValid(part) || (size === 18 && clabeValid(part))) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * What a transfer keeps: its tracking key (clave de rastreo): ASCII letters, digits, spaces and
+ * hyphens (full-width forms are folded first, NFKC), at most 30. Refused: a key of only digits,
+ * 16 or more, and any text holding a card number or a CLABE (`holdsAccountNumber`), which the
+ * tablet and the server must not hold.
  */
 export function transferReference(text: string | null | undefined): string | null {
-  const clean = (text ?? '').trim();
+  const clean = (text ?? '').normalize('NFKC').trim();
   if (clean === '' || clean.length > TRANSFER_REFERENCE_MAX) return null;
   if (!/^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(clean)) return null;
-  if (/^\d+$/.test(clean.replace(/[ -]/g, '')) && clean.replace(/[ -]/g, '').length >= 16) {
-    return null;
-  }
+  const joined = clean.replace(/[ -]/g, '');
+  if (/^\d+$/.test(joined) && joined.length >= 16) return null;
+  if (holdsAccountNumber(clean)) return null;
   return clean;
 }
 
@@ -65,9 +106,10 @@ export function transferReference(text: string | null | undefined): string | nul
  * accents), digits, spaces, hyphens and dots, at most 30, and never 13 digits or more.
  */
 export function otherReference(text: string | null | undefined): string | null {
-  const clean = (text ?? '').trim();
+  const clean = (text ?? '').normalize('NFKC').trim();
   if (clean === '' || clean.length > TRANSFER_REFERENCE_MAX) return null;
-  if (!/^[\p{L}\p{N}][\p{L}\p{N} .-]*$/u.test(clean)) return null;
+  // Letters of any script, but only ASCII digits (full-width ones were folded by NFKC).
+  if (!/^[\p{L}0-9][\p{L}0-9 .-]*$/u.test(clean)) return null;
   if (clean.replace(/\D/g, '').length >= 13) return null;
   return clean;
 }

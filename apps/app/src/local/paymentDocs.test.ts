@@ -173,7 +173,12 @@ describe('a transfer payment (#173)', () => {
     for (const bad of [
       '4242424242424242',
       '4242 4242 4242 4242',
-      '012180004567891234',
+      '012180004567891239',
+      'CLABE 012180004567891239',
+      'Ref 4242424242424242',
+      'A 4242 4242 4242 4242',
+      '378282246310005',
+      'AMEX 3782-822463-10005',
       'x'.repeat(31),
       '12\n34',
       '<b>1</b>',
@@ -199,9 +204,23 @@ describe('an other payment (#173)', () => {
     });
   });
 
-  it('needs to say what it was, and refuses long numbers and markup', () => {
+  it('takes an accent typed as a letter and a combining mark', () => {
+    expect(other(orderOf90(), 'Vale Ñandú').payments?.[0]?.reference).toBe('Vale Ñandú');
+  });
+
+  it('needs to say what it was, and refuses long numbers, other scripts digits and markup', () => {
     const order = orderOf90();
-    for (const bad of [null, '', '  ', '4242424242424242', 'x'.repeat(31), '<b>1</b>', 'a\nb']) {
+    for (const bad of [
+      null,
+      '',
+      '  ',
+      '4242424242424242',
+      '４２４２４２４２４２４２４２４２',
+      '٤٢٤٢٤٢٤٢٤٢٤٢٤٢',
+      'x'.repeat(31),
+      '<b>1</b>',
+      'a\nb',
+    ]) {
       expect(refusal(() => other(order, bad))).toBe('other_reference_invalid');
     }
   });

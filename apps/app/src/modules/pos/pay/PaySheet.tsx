@@ -331,7 +331,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
                   name={`${formId}-method`}
                   checked={form.method === method}
                   onChange={() => {
-                    set({ method });
+                    // A reference belongs to its method: a card's last digits must not pass as a key.
+                    set({ method, reference: '' });
                   }}
                 />
                 <span>{T.methodNames[method]}</span>
