@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.42.0** (`API_VERSION` 0.42.0; v0.42.0, 2026-12-14, #796, proposed:
+Date: 2026-12-02. Status: **proposed, v0.42.1** (`API_VERSION` 0.42.1; v0.42.1, 2026-12-14, #831, proposed: no
+field changes; `sync_conflict` is also raised when a payment was reversed while the merged
+order stood closed (section 5.2); v0.42.0, 2026-12-14, #796, proposed:
 `LinePriceApproval.server_verified`, the server's per-line mark that it proved the approval, `bool`
 default false; v0.41.0, 2026-12-14, #632, proposed: the finance lists take
 optional filters, all additive. `GET /v1/finance/expenses`: `location_id`, `start` and `end` (on the business date,
@@ -1059,7 +1061,11 @@ does not make the other one go away. Exactly when each one is raised:
   closed with something still due; status cancelled with a live payment; a check with
   `in_split: false`; a check whose live tips together are more than its `total` (two tablets
   offline whose tips were each under the cap, or a void or discount that took the total below
-  the tips; stored as sent); two lines of one family that were both sent (section 5.1, rule 10).
+  the tips; stored as sent); two lines of one family that were both sent (section 5.1, rule 10);
+  since v0.42.1 (#831, proposed) a payment whose `reversal.at` falls when the merged order
+  stood closed, that is its latest `closed` event or `closed_at` up to then is later than its
+  latest `reopened` event (a reopening in the same push, or any arrival order, counts as open).
+  The reversal is stored, never refused (it still needs its manager proof); the tablet reopens first.
   Each device may have been right about what it knew, and the money rules have nothing to
   report: this flag is for that.
 - `sync_conflict` on a shift: a push brought an opening or a close the server had not

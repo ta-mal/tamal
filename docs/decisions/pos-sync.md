@@ -1344,3 +1344,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: Beto charged $210.00 in cash by mistake. A manager reopens the check ("Reabrir cuenta"), Beto taps "Revertir" on "Efectivo $210.00", picks "Se cobró mal", Marisol types her PIN, and Beto charges the right way. The history shows both payments.
 - Also (item 2, no change needed): two devices reopening the same closed check are ONE step on the server (`reopen_count` 1, open, first `closed_at`, both events); the tablet counts the same. Pinned by `test_two_devices_reopening_the_same_check_make_one_reopening_and_keep_both_events` and `orderStore.reopen.test.ts`.
 - Links: issue #803, #173, `apps/app/src/local/paymentDocs.ts` (`reversePayment`), `apps/app/src/modules/pos/order/ReversePaymentSheet.tsx`.
+
+### 2026-12-14 · A reversal on a closed order is stored and flagged, never refused (#831, proposed)
+
+- Status: proposed, the recommended default. Nobody was asked. Contract v0.42.1 (no field changes).
+- Recorded by: the TM-831 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: the tablet asks for a reopening before a reversal, but the server did not check it. The server never refuses a sale that already happened, so a refusal would lose a refund a device really made.
+- DECISION (proposed): a payment reversed at an instant when the merged order stood closed (its latest `closed` event or `closed_at` up to then is later than its latest `reopened` event) raises `sync_conflict` on the order: stored whole, held for a person. It still needs its manager proof. A reopening in the same push, or one that arrives before or after, counts as open, so a tablet that reopens and reverses offline raises nothing. A cancelled order is not read. Options: (a) this; (b) a new flag (a contract bump); (c) refuse.
+- What it means: a second tablet reverses a payment of a check the first one closed, with no reopening: the order is held as "las tabletas no coinciden" and a manager looks at it. Before, a refund that left nothing due raised nothing. The unused string `closedHint` is removed from the app.
+- Links: issue #831, #826, #803, `packages/pos-core/tests/test_flags_reversal_open.py`.
