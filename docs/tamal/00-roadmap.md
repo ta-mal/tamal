@@ -72,14 +72,15 @@ Everything a real restaurant needs to run a week on Tamal.
 - Alerts and the daily summary (in the app)
 - CFDI invoicing for customers (needs a founder decision)
 - App platform: releases on iOS, Android, Mac, Windows and web
+- Pay at the table by QR (TM-868; see "Pay-at-table QR" below)
 - Pilot readiness
 
 ### v1.1 · "Dime qué hacer"
 
 AI recommendations (price, supplier, portion, discontinue; target-margin pricing),
 multi-branch consolidation and transfers, anti-fraud views, upsell at the POS and menu
-engineering, purchase history with expiry dates and FIFO, the WhatsApp channel, subscription
-billing, and the pay-at-table QR (candidate, see "Pay-at-table QR" below).
+engineering, purchase history with expiry dates and FIFO, the WhatsApp channel and
+subscription billing. (The pay-at-table QR was a candidate here; since 2026-12-14 it is in M2.)
 
 ### v1.2+ · "Opera solo"
 
@@ -92,24 +93,29 @@ systems.
 Supplier marketplace: first a base of restaurants, then distributors. Interim idea: an agent
 that researches prices weekly. Hard parts already flagged: logistics, liability, supplier data.
 
-### Pay-at-table QR (candidate for v1.1, not scheduled)
+### Pay-at-table QR (launch scope, M2 · MVP pilot-ready)
 
-Requested by the founder, 2026-12-03. The restaurant prints a QR per table and sticks it on
-the table. A guest scans it, sees that table's open bill and pays with Apple Pay. The POS
-marks the bill paid by itself.
+Requested by the founder, 2026-12-03. **Moved into launch scope by ERMO on 2026-12-14, after
+meeting Arturo** (milestone M2, epic TM-868). The restaurant prints a QR per table and sticks
+it on the table. A guest scans it, sees that table's open bill live from the POS, adds a tip
+and pays with Apple Pay, Google Pay or a card. The POS marks the bill paid by itself. The
+plan is `docs/tamal/09-pay-at-table.md`.
 
 - **Who it is for:** only restaurants on Tamal's own POS. It needs the live open bill and a
   payment record, which are the `pos_order`, `pos_check` and `pos_payment` documents of
   contract v0.4 (`docs/tamal/02-data-model.md` §3.7). A Soft Restaurant-only customer has
   neither, so the feature does not apply to them.
-- **Why not earlier:** the payment-provider integration is new scope, and the M1 and M2
-  epics must be done first. This guest-facing payment page is a deliberate exception to
+- **When:** in M2, after the POS payments epic (TM-171) it builds on. It can be turned on per
+  location, so the pilot may start without it if the provider or legal steps are late.
+  This guest-facing payment page is a deliberate exception to
   "customer-facing display" in "Not doing" (decided by ERMO, 2026-12-03); other guest-facing
   screens stay on the Not doing list.
 - **Depends on:** POS orders, checks and payments live (M1); a payment provider with Apple
   Pay; a public, unauthenticated guest page; a way to push a paid event to the POS.
 
-Open questions (not answered here):
+Open questions. Each has a recommended default (proposed, 2026-12-14) in
+`docs/tamal/09-pay-at-table.md` section 14 and `docs/decisions/product-scope.md`, "Pay-at-table
+QR: recommended defaults for the twelve questions"; the founders confirm them:
 
 1. Which payment provider in Mexico: fees and payout timing.
 2. Google Pay too, since most guests in Mexico use Android?
