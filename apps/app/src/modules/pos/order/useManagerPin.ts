@@ -30,6 +30,12 @@ export function useManagerPin(
   const digits = useRef<number[]>([]);
   const waitMs = Math.max(0, waitUntil - now);
   const ready = formReady && manager !== null;
+  // One reading of the clock for both: two reads a millisecond apart would show a wait of 1 ms
+  // (the countdown, the pad disabled) until the next tick, when nobody is waiting (#761).
+  const startWait = useCallback((at: number, ms: number) => {
+    setNow(at);
+    setWaitUntil(at + ms);
+  }, []);
 
   useEffect(() => {
     if (waitMs === 0) return;
@@ -50,13 +56,12 @@ export function useManagerPin(
     let stopped = false;
     void authority.waitOf(manager).then((left) => {
       if (stopped) return;
-      setNow(Date.now());
-      setWaitUntil(Date.now() + left);
+      startWait(Date.now(), left);
     });
     return () => {
       stopped = true;
     };
-  }, [manager, authority]);
+  }, [manager, authority, startWait]);
 
   const submit = useCallback(
     async (entered: number[]) => {
@@ -67,13 +72,11 @@ export function useManagerPin(
         if (asked.kind === 'cantCheck') {
           setMessage(S.lock.cantCheck);
         } else if (asked.kind === 'blocked') {
-          setNow(readClock().wall);
-          setWaitUntil(readClock().wall + asked.waitMs);
+          startWait(readClock().wall, asked.waitMs);
           setMessage(null);
         } else if (asked.kind === 'wrong') {
           setShake(true);
-          setNow(Date.now());
-          setWaitUntil(Date.now() + asked.waitMs);
+          startWait(Date.now(), asked.waitMs);
           setMessage(asked.waitMs > 0 ? null : S.lock.wrong(asked.triesLeft));
         } else {
           try {
@@ -94,7 +97,7 @@ export function useManagerPin(
         setBusy(false);
       }
     },
-    [authority, manager, onKeys],
+    [authority, manager, onKeys, startWait],
   );
 
   const onDigit = useCallback(
