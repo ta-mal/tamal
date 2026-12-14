@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.36.0** (`API_VERSION` 0.36.0; v0.36.0, 2026-12-16, #760,
+Date: 2026-12-02. Status: **proposed, v0.36.0** (`API_VERSION` 0.36.0; v0.36.0, 2026-12-14, #760,
 proposed: `OrderLine.sold_by_weight`, whether the item was sold by weight when the line was
 created, set once on the device, null for older lines, section 5.1 and rule 14 of the
 client list; v0.35.1, 2026-12-14, #750, text only: the open-price texts say a line under 1 peso, or with another tax rate or option, is held, #746; v0.35.0, 2026-12-14, #732,
