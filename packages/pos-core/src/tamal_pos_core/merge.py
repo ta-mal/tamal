@@ -63,6 +63,7 @@ from tamal_pos_core.flags import (
     flags_of_cash_movement,
     in_contract_order,
     paid_into_closed_shift,
+    reopened_with_no_new_event,
     state_flags_of_order,
     state_flags_of_shift,
 )
@@ -540,6 +541,15 @@ def merge_order(
         flags.add(SyncFlag.price_changed)
     elif copies and rung_off_menu(stored, merged, ctx):
         backed_by = frozenset(source.id for source in merged_in)
+    # A reopening nobody is named for stays held through the sticky `identity_unverified` (where
+    # proofs are checked); `permission_missing` alone clears once later events cover the count
+    # (#837).
+    # Like every act check: asked only when the server has the staff list or checks PIN proofs.
+    if reopened_with_no_new_event(stored, merged):
+        if ctx.staff is not None:
+            flags.add(SyncFlag.permission_missing)
+        if ctx.proof_keys is not UNCHECKED:
+            flags.add(SyncFlag.identity_unverified)
     flags |= state_flags_of_order(merged, ctx)
     done = _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
     return replace(done, backed_by=backed_by) if backed_by and done.changed else done

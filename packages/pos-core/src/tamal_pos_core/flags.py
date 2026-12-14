@@ -133,7 +133,25 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
                 needs.append((Permission.pos_void, event.by, event.authorized_by))
         elif event.kind is OrderEventKind.reopened:
             needs.append((Permission.pos_reopen, event.by, event.authorized_by))
+    # A reopening with no `reopened` event has nobody to check for `pos.reopen` (#837). More
+    # events than the count is fine: two devices reopening one check merge to one count.
+    reopenings = sum(1 for event in order.events if event.kind is OrderEventKind.reopened)
+    if order.reopen_count > reopenings:
+        return False
     return all(_allowed(staff, permission, by, auth) for permission, by, auth in needs)
+
+
+def reopened_with_no_new_event(stored: Order | None, merged: Order) -> bool:
+    """This push raised `reopen_count` by more than the `reopened` events it brought that the
+    server did not have: some new reopening names nobody (#837). Compared with what is stored,
+    because events of an earlier merged reopening (two devices, one count) must not pay for a
+    later one, nor one new event for a jump of several."""
+    before = stored.reopen_count if stored is not None else 0
+    if merged.reopen_count <= before:
+        return False
+    known = {e.id for e in stored.events} if stored is not None else set()
+    new = sum(1 for e in merged.events if e.kind is OrderEventKind.reopened and e.id not in known)
+    return merged.reopen_count - before > new
 
 
 def reversed_while_closed(order: Order) -> bool:
@@ -148,7 +166,10 @@ def reversed_while_closed(order: Order) -> bool:
     closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
     if order.closed_at is not None:
         closes.append(order.closed_at)
-    # TODO: #837 a `reopen_count` raised with no `reopened` event is not read here
+    # A `reopen_count` raised with no `reopened` event is not read here; it raises
+    # `permission_missing` on its own (#837).
+    # TODO: #848 an open order whose latest `closed` event is later than its latest `reopened`
+    # one (never stored closed) raises no flag
     opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
     for payment in order.payments:
         if payment.reversal is None:
