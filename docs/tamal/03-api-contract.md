@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.43.0** (`API_VERSION` 0.43.0; v0.43.0, 2026-12-14, #718, proposed:
+Date: 2026-12-02. Status: **proposed, v0.43.1** (`API_VERSION` 0.43.1; v0.43.1, 2026-12-14, #841, proposed: text only, no model
+change: a close whose `opening_float` is a float the shift never had is stored and flagged `totals_mismatch`, and
+`same_close` ignores a missing float (section 5.1 rule 6). Deploy order: a v0.43 tablet pushing to a v0.42 API has its
+shift refused (models refuse unknown fields), so deploy the API and its migration before the app build; v0.43.0, 2026-12-14, #718, proposed:
 `ShiftClose.opening_float`, the opening float the close's `expected_cash` was summed from, `NonNegativeCents | None`
 default null (a close from before v0.43), additive, set once with the close (section 5.1 rule 6); v0.42.0, 2026-12-14, #796, proposed:
 `LinePriceApproval.server_verified`, the server's per-line mark that it proved the approval, `bool`
@@ -959,6 +962,16 @@ The details:
      float cleared while open (`resolution.counted_cash` null) is then taken as already in the
      sum, and one cleared with a count as not. The server's report sums from the documents and
      the float that stands, so it never needs it.
+   - **A float the shift never had** (since v0.43.1, #841, proposed): a close whose
+     `opening_float` is none of the floats the server knows for the shift (the kept opening's,
+     any opening in `received`, the clearance's) is stored as sent and raises `totals_mismatch`,
+     once, when the server first sees that close; it never refuses. Only the latest clearance is
+     kept, so a float of an older clearance can raise it too: a person looks and clears it.
+     A close echoed without `opening_float` (a client from before v0.43, or one that drops keys
+     it does not know) is the same close as the stored one, not a conflict; a different float is
+     another close. Two closes at one instant: the one that sorts first as text, the float
+     included, stands, whichever arrives first. A corte of a shift held for `sync_conflict`
+     prints "EN REVISIÓN" (the tablet's ticket).
 7. **Cash movements** are append-only: the first version of an id is the one, with the flags
    it got when it arrived. A mistake is a new `correction` that points at it.
 8. **Things that are not here yet.** A payment or a cash movement may point at a shift the

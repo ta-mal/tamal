@@ -6,6 +6,7 @@ Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-cont
 
 Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); a tablet reads the server's shift report and the back office reads orders, shifts and shift reports (TM-176), and since contract v0.9 a sale counts in one shift report, the one of its closing payment (TM-358, proposed), decided since v0.10 when the order first ends, with a closed shift keeping what its cashier counted and listing later changes (TM-377 to TM-380, proposed); a push has a time cap and runs one at a time per tablet (#329); each tablet has its own rate limits on the three routes, and a push checks its token and derives its proof keys before any lock (#330); closed orders reach the sales facts, with gaps, a reconcile, a re-project, holds a manager clears and a cut-over date per location (TM-291); contract v0.6 defines the back office's routes for held sales and the start date (TM-312 contract PR) and the #312 routes PR serves them for real with ERMO's `ownerdate` and `warn` answers of 2026-12-08, switchable in `mermia_api.pos.sales_rules` (under `ownerdate` only owners and admins clear holds until #157 links manager accounts to staff rows); `ingredient_effects`, the reset-clock, the late-fact and the settings pick-list and owner (#305) questions are open; the IVA 16 % settings default was decided on 2026-12-07.
 
+- 2026-12-14: in the TM-841 PR (contract v0.43.1, text only, no migration, proposed): a close with a float the shift never had is flagged `totals_mismatch`, a missing float is no conflict, a held shift's corte prints "EN REVISIÓN"; entry "The close's float: flag a foreign one, ignore a missing one, mark a held corte (#841, proposed)" below.
 - 2026-12-14: in the TM-838 PR (no contract change, proposed): the tablet's store refuses selling commands to a person without `pos.sell`; entry "The tablet store refuses selling without pos.sell (#838, proposed)" below.
 - 2026-12-14: in the TM-838 server PR (no contract change, proposed): the server flags `permission_missing` on an order whose lines, sends or split changes come from a person without `pos.sell`; entry "The server flags selling without pos.sell (#838 item 5, proposed)" below.
 - 2026-12-14: in the TM-172 PR (no contract change, proposed): the tablet splits a bill in equal parts or by dish, each check printed and paid on its own, fixed once a payment exists; entry "Splitting the bill: in equal parts and by dish, fixed once a payment exists (#172, proposed)" below.
@@ -1394,3 +1395,16 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
   2. The order is stored as pushed; the flag is worked out again on every push, like the payment rule. A person the server does not know gets only `unknown_staff`.
 - What it means: a kitchen login on an old tablet rings a taco and sends it; the sale is stored and shows in held sales for a manager, who clears it. Waiters, cashiers and managers are unchanged.
 - Links: issue #838, `packages/pos-core/src/tamal_pos_core/flags.py` (`_order_has_permissions`), `tests/test_flags_sell_permission.py`, contract section 5.
+
+### 2026-12-14 · The close's float: flag a foreign one, ignore a missing one, mark a held corte (#841, proposed)
+
+- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it (follow-ups of #833).
+- Recorded by: the TM-841 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: a close names the float its expected cash was summed from (`ShiftClose.opening_float`, v0.43); a device could send any value and only the tablet corte read it; an older client that drops the key would raise a false conflict; a corte printed for a shift held for review read as final.
+- DECISION (proposed):
+  1. A close whose `opening_float` is none of the floats the server knows for the shift (the opening's, an opening in `received`, the clearance's) is stored as sent and raises `totals_mismatch`, once, when first seen. The server never refuses it.
+  2. `same_close` ignores a missing `opening_float`: a close echoed without it is the same close, not a `sync_conflict`. A different float is another close.
+  3. Spanish text (proposed): a corte of a shift held for `sync_conflict` prints the line `EN REVISIÓN: CORTE NO DEFINITIVO`.
+  4. Deploy order (note): the API and its migration go out before the app build; a v0.43 tablet pushing to a v0.42 API has its shift refused.
+- What it means: a tablet that closes with a float the shift never had still saves its close, and a manager sees it in held sales; a held shift's printed corte says it is not final. Contract v0.43.1, no migration.
+- Links: issue #841, `packages/pos-core/src/tamal_pos_core/merge.py`, `shift_values.py`, `packages/tickets/src/shiftReport.ts`, contract section 5.1 rule 6.

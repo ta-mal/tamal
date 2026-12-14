@@ -413,6 +413,22 @@ describe('shiftReportTicket', () => {
     expect(text(open)).toContain(paper.shift.partial);
     expect(text(open)).not.toContain(paper.shift.counted);
   });
+
+  it('marks the corte of a shift held for review, so it does not read as final (#841)', () => {
+    const text = (ticket: Ticket) =>
+      ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
+    const held = shiftReportTicket({
+      report: {
+        ...SAMPLE_SHIFT_REPORT,
+        shift: { ...SAMPLE_SHIFT_REPORT.shift, flags: ['sync_conflict'] },
+      },
+      printedAt: '2026-12-01T17:20:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    expect(text(held)).toContain(paper.shift.inReview);
+    expect(paper.shift.inReview).toBe('EN REVISIÓN: CORTE NO DEFINITIVO');
+    expect(text(SAMPLE_TICKETS.shiftReport())).not.toContain(paper.shift.inReview);
+  });
 });
 
 describe('what the contract says a ticket prints (#673)', () => {

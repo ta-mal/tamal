@@ -45,9 +45,24 @@ def _canonical(close: ShiftClose) -> ShiftClose:
     return close.model_copy(update={"counted": counted})
 
 
+def floats_the_shift_had(shift: Shift) -> set[int]:
+    """Every opening float the server knows for the shift: the kept opening's, each opening a
+    device sent, and the clearance's. The float a close was summed from is one of them."""
+    found = {shift.opening_float}
+    found.update(r.opening.opening_float for r in shift.received if r.opening is not None)
+    if shift.resolution is not None:
+        found.add(shift.resolution.opening_float)
+    return found
+
+
 def same_close(one: ShiftClose | None, other: ShiftClose | None) -> bool:
     if one is None or other is None:
         return one is other
+    # A missing `opening_float` is no difference: a client from before v0.43, or one that drops
+    # keys it does not know, echoes the close without it (#841). A different float is.
+    if one.opening_float is None or other.opening_float is None:
+        one = one.model_copy(update={"opening_float": None})
+        other = other.model_copy(update={"opening_float": None})
     return _canonical(one) == _canonical(other)
 
 

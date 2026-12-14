@@ -80,6 +80,7 @@ from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
+    floats_the_shift_had,
     opening_of,
     received_now,
     same_close,
@@ -589,7 +590,15 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         if wrong:
             sent_close = sent_close.model_copy(update={"difference": difference})
             pushed = pushed.model_copy(update={"close": sent_close})
-        if (wrong or not sent_close.counted) and (
+        # A close that says it was summed from a float the shift never had (not the opening's,
+        # not another device's opening, not a clearance's) is stored and flagged too (#841).
+        # Only the latest clearance is kept, so an older one a device pulled can be flagged
+        # here; a person looks, and clears it.
+        foreign_float = sent_close.opening_float is not None and sent_close.opening_float not in {
+            pushed.opening_float,
+            *(() if stored is None else floats_the_shift_had(stored)),
+        }
+        if (wrong or foreign_float or not sent_close.counted) and (
             stored is None or not seen_close(stored, sent_close)
         ):
             flags.add(SyncFlag.totals_mismatch)

@@ -174,6 +174,9 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   ];
   if (shift.status === 'open')
     blocks.push(center(paper.shift.partial, { invert: true, bold: true }));
+  // A shift held for `sync_conflict` waits for a person to clear it: its numbers can change (#841).
+  if (shift.flags?.includes('sync_conflict'))
+    blocks.push(center(paper.shift.inReview, { invert: true, bold: true }));
   blocks.push(
     rule(),
     row(paper.shift.cashier, report.cashier_name),

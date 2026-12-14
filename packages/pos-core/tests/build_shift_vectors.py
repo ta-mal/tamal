@@ -294,7 +294,53 @@ def _float_clearances() -> list[Case]:
             at=at(50), by=UUID(int=99), opening_float=140000, counted_cash=None
         ),
     )
+    # a payment arrives after the close (the corte lists it in `after_close`), and a manager
+    # cleared the float with a count since
+    late = _ended(
+        order(
+            [line(1, 2500)],
+            payments=[payment(1, 2500, method="cash", t=300, shift_id=S1)],
+            id=uid(9, 5),
+        ),
+        p.OrderStatus.closed,
+        301,
+    )
+    changed_since = shift(
+        1,
+        close=_summed_from(shift_close(100, counted=149000), 150000).model_copy(
+            update={"expected_cash": 154000, "difference": -5000}  # 150000 + the 4000 sale
+        ),
+        resolution=p.ShiftResolution(
+            at=at(400), by=UUID(int=99), opening_float=145000, counted_cash=149000
+        ),
+    )
+    # the close was summed from 150000; the standing recount after a clearance to 140000 was
+    # summed from that float (the tablet pulled it in between)
+    recounted_after = shift(
+        1,
+        close=_summed_from(shift_close(100, counted=149000), 150000),
+        recount=p.ShiftReceived(
+            device_id=DEVICE0,
+            received_at=at(500),
+            close=_summed_from(shift_close(400, counted=143000), 140000),
+        ),
+        resolution=p.ShiftResolution(
+            at=at(200), by=UUID(int=99), opening_float=140000, counted_cash=None
+        ),
+    )
     return [
+        (
+            "closed_with_changes_after_the_close_and_a_float_cleared_since",
+            "Something changed after the count and a float was cleared since: the corte keeps "
+            "what the cashier was counted against, the float that stands is the clearance's.",
+            S1, [changed_since], [sale, late], [], [],
+        ),
+        (
+            "recount_summed_from_another_float_than_the_close",
+            "The recount that stands was summed from a float cleared after the close; the "
+            "close it follows was summed from the opening's.",
+            S1, [recounted_after], [sale], [], [],
+        ),
         (
             "float_cleared_again_after_the_close",
             "The close was summed from a float cleared while open; a later clearance moves it "
