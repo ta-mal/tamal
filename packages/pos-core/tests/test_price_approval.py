@@ -88,7 +88,11 @@ def test_a_price_under_the_floor_with_a_managers_proof_goes_through_unflagged() 
 def test_the_approval_is_kept_on_the_stored_line() -> None:
     merged = merge_order(None, order([approved()]), CHECKED)
     assert merged.document is not None
-    assert merged.document.lines[0].price_approval == approved().price_approval
+    sent = approved().price_approval
+    assert sent is not None
+    assert merged.document.lines[0].price_approval == sent.model_copy(
+        update={"server_verified": True}
+    )
 
 
 def test_a_proof_for_another_line_instant_or_person_does_not_count() -> None:
@@ -181,3 +185,55 @@ def test_an_approval_that_did_not_check_stays_held_when_another_device_checks_ag
     assert SyncFlag.identity_unverified in first.result.flags
     second = merge_order(first.document, order([bad]), replace(CHECKED, device_id=DEVICE1))
     assert SyncFlag.price_changed in second.result.flags
+
+
+def _stored_approval(document: p.Order | None) -> p.LinePriceApproval:
+    assert document is not None
+    approval = document.lines[0].price_approval
+    assert approval is not None
+    return approval
+
+
+def test_a_good_approval_stands_when_another_line_of_the_order_is_unproven() -> None:
+    """#796 (proposed): the trust is per line. Line 2 was rung by someone with no PIN session, so
+    the order is `identity_unverified`; line 1's approval was proven when received, so the push
+    that clears `unknown_menu_item` from another device does not hold it."""
+    stranger = line(2, 15000, item=1, by=CASHIER)
+    both = order([approved(), stranger])
+    first = merge_order(None, both, replace(CHECKED, menu_item_ids=[]))
+    assert first.document is not None
+    assert SyncFlag.identity_unverified in first.result.flags
+    second = merge_order(first.document, both, replace(CHECKED, device_id=DEVICE1))
+    assert SyncFlag.price_changed not in second.result.flags
+
+
+def test_the_server_marks_the_approval_it_proved_and_only_that() -> None:
+    good = merge_order(None, order([approved()]), CHECKED)
+    assert _stored_approval(good.document).server_verified is True
+    bad = merge_order(None, order([approved(proof_for=UUID(int=999))]), CHECKED)
+    assert _stored_approval(bad.document).server_verified is False
+
+
+def test_a_device_cannot_mark_its_own_approval_verified() -> None:
+    forged = approved(proof_for=UUID(int=999))
+    assert forged.price_approval is not None
+    forged = forged.model_copy(
+        update={
+            "price_approval": forged.price_approval.model_copy(update={"server_verified": True})
+        }
+    )
+    first = merge_order(None, order([forged]), replace(CHECKED, menu_item_ids=[]))
+    assert _stored_approval(first.document).server_verified is False
+    second = merge_order(first.document, order([forged]), replace(CHECKED, device_id=DEVICE1))
+    assert SyncFlag.price_changed in second.result.flags
+
+
+def test_a_later_push_cannot_raise_the_mark_of_a_stored_line() -> None:
+    bad = approved(proof_for=UUID(int=999))
+    first = merge_order(None, order([bad]), CHECKED)
+    assert bad.price_approval is not None
+    forged = bad.model_copy(
+        update={"price_approval": bad.price_approval.model_copy(update={"server_verified": True})}
+    )
+    second = merge_order(first.document, order([forged]), CHECKED)
+    assert _stored_approval(second.document).server_verified is False
